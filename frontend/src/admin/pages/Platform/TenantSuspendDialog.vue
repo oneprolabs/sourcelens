@@ -33,6 +33,7 @@
         {{ t('common.cancel') }}
       </BaseButton>
       <BaseButton
+        class="suspend-confirm"
         type="submit"
         :form="formId"
         variant="danger"
@@ -104,11 +105,30 @@ function confirm() {
   background: var(--sl-bg-surface);
   color: var(--sl-text-primary);
   font-size: 13px;
+  line-height: 1;
 }
 .suspend-name-field input:focus-visible {
   border-color: var(--sl-brand-strong);
   outline: 2px solid var(--sl-brand-strong);
   outline-offset: 1px;
+}
+.suspend-confirm {
+  line-height: 1;
+}
+:global(
+  :root[data-theme='dark'] button.suspend-confirm[data-variant='danger']
+) {
+  border-color: transparent;
+  background: #f2806f;
+  color: #17181c;
+}
+:global(:root[data-theme='dark'] .suspend-confirm:hover:not(:disabled)) {
+  filter: brightness(1.08);
+}
+@media (min-width: 821px) {
+  .suspend-name-field {
+    margin-bottom: 14px;
+  }
 }
 @media (max-width: 820px) {
   .suspend-name-field input {
