@@ -108,10 +108,8 @@ test('assistant list delegates lower-frequency data to a drawer', async () => {
   assert.match(detailView, /activeTab === 'data'/)
   assert.match(detailView, /activeTab === 'capabilities'/)
   assert.match(detailView, /assistant.visibility === 'private'/)
-  assert.match(
-    drawer,
-    /assistant\?.status !== 'active' \|\|\s*assistant\?.is_enabled === false/
-  )
+  assert.match(drawer, /@copy-share="\$emit\('copy-share', \$event\)"/)
+  assert.match(detailView, /activeTab === 'access'/)
   assert.match(detailView, /\$emit\('edit', assistant\)/)
 })
 

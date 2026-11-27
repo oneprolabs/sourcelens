@@ -74,14 +74,14 @@
           >{{ t('common.save') }}</BaseButton
         >
         <BaseButton
-          v-else-if="assistant?.status === 'active'"
-          :disabled="readonly || busy"
+          v-else-if="runtimeEditable"
+          :disabled="busy"
           @click="$emit('edit', assistant)"
           >{{ t('common.edit') }}</BaseButton
         >
         <BaseButton
-          v-else
-          :disabled="readonly || busy"
+          v-else-if="assistant?.status === 'archived' && !readonly"
+          :disabled="busy"
           :loading="busy"
           @click="$emit('restore', assistant)"
           >{{ t('lensAdmin.pages.assistants.restore') }}</BaseButton
@@ -95,10 +95,10 @@
           }}</BaseButton
         >
         <BaseButton
-          v-if="runtimeActions"
-          class="assistant-detail-copy"
+          v-if="runtimeEditable"
+          class="assistant-detail-enablement"
           variant="outline"
-          :disabled="runtimeForm?.dirty || busy"
+          :disabled="runtimeForm?.dirty || runtimeForm?.saving || busy"
           @click="
             $emit('enablement', assistant.is_enabled === false, assistant)
           "
@@ -106,9 +106,22 @@
           <Play
             v-if="assistant.is_enabled === false"
             :size="14"
+            :stroke-width="1.8"
             aria-hidden="true"
           />
-          <Pause v-else :size="14" aria-hidden="true" />
+          <svg
+            v-else
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M8 5v14M16 5v14" />
+          </svg>
           {{
             t(
               assistant.is_enabled === false
@@ -117,23 +130,13 @@
             )
           }}
         </BaseButton>
-        <BaseButton
-          v-else
-          class="assistant-detail-copy"
-          variant="ghost"
-          :disabled="
-            assistant?.status !== 'active' || assistant?.is_enabled === false
-          "
-          @click="$emit('copy-share', assistant)"
-          >{{ t('lens.share.copyLink') }}</BaseButton
-        >
       </div>
     </template>
   </BaseDrawer>
 </template>
 
 <script setup>
-import { Pause, Play } from '@lucide/vue'
+import { Play } from '@lucide/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -193,7 +196,9 @@ function focusTab(index) {
   const length = detailView.value.tabs.length
   const next = (index + length) % length
   detailView.value.activeTab = detailView.value.tabs[next].id
-  tabList.value.children[next].focus()
+  const tab = tabList.value.children[next]
+  tab.focus({ preventScroll: true })
+  tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
 function focusRuntimeTab() {

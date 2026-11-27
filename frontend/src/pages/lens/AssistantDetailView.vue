@@ -441,6 +441,18 @@
                 }}
               </p>
             </div>
+            <BaseButton
+              v-if="
+                embedded &&
+                assistant.status === 'active' &&
+                assistant.is_enabled !== false
+              "
+              class="assistant-access-copy"
+              variant="outline"
+              @click="$emit('copy-share', assistant)"
+            >
+              {{ t('lens.share.copyLink') }}
+            </BaseButton>
           </section>
           <div
             v-if="assistant.visibility === 'private' && canViewMemberGrants"
