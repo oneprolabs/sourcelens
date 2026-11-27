@@ -185,6 +185,7 @@
     v-if="['floating', 'menu', 'header'].includes(mode) && isVisible"
     class="relative"
     ref="switcherRef"
+    @keydown.esc="closeFromKeyboard"
   >
     <button
       v-if="mode === 'header'"
@@ -192,6 +193,7 @@
       class="assistant-switcher-header-trigger"
       :class="open ? 'assistant-switcher-header-trigger-open' : ''"
       :aria-label="t('settings.modal.switchAssistantTitle')"
+      :aria-expanded="open"
       @click="toggleOpen"
     >
       <span class="assistant-switcher-header-name">
@@ -384,7 +386,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -414,6 +416,7 @@ const switchingSlug = ref('')
 const switchingStartedAt = ref(0)
 const switchingTimer = ref(null)
 const switcherRef = ref(null)
+let openedFrom = null
 const flyoutGridStyle = computed(() => {
   const count = sortedAssistants.value.length
   if (count <= 4) {
@@ -432,7 +435,7 @@ const isSmartCollaboration = computed(() => route.name === 'LensSmartChat')
 
 const currentAssistantLabel = computed(() => {
   if (isSmartCollaboration.value) return t('lens.chat.smartCollaboration')
-  const match = assistants.value.find(
+  const match = lensStore.assistants.find(
     (item) => item.slug === currentAssistantSlug.value
   )
   return match?.name || match?.slug || t('settings.modal.assistantFallback')
@@ -491,8 +494,30 @@ const filteredAssistants = computed(() => {
 const isVisible = computed(() => assistants.value.length > 0)
 
 const toggleOpen = () => {
+  openedFrom = null
   open.value = !open.value
 }
+
+async function openFrom(trigger) {
+  openedFrom = trigger
+  open.value = true
+  await nextTick()
+  switcherRef.value
+    ?.querySelector('.assistant-switcher-input, .assistant-switcher-item')
+    ?.focus()
+}
+
+function closeFromKeyboard(event) {
+  if (!open.value) return
+  event.stopPropagation()
+  event.preventDefault()
+  open.value = false
+  const trigger = openedFrom || switcherRef.value?.querySelector('button')
+  openedFrom = null
+  trigger?.focus()
+}
+
+defineExpose({ openFrom, isOpen: open })
 
 function clearSwitchingState(delay = 0) {
   if (switchingTimer.value) {
@@ -505,6 +530,7 @@ function clearSwitchingState(delay = 0) {
     switchingSlug.value = ''
     switchingStartedAt.value = 0
     open.value = false
+    openedFrom = null
     switchingTimer.value = null
   }, remain)
 }
@@ -532,6 +558,7 @@ const handleClickOutside = (event) => {
     (switcherRef.value && !switcherRef.value.contains(event.target))
   ) {
     open.value = false
+    openedFrom = null
   }
 }
 

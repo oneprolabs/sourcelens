@@ -583,6 +583,8 @@
       "loadFailed": "Failed to load Lens chat.",
       "loginRequired": "Sign in to start exploring.",
       "assistantUnavailable": "This assistant is unavailable or you do not have access. Please contact your administrator.",
+      "assistantPausedTitle": "Assistant disabled by an admin",
+      "assistantPausedDescription": ". You can read past chats, but you can’t ask new questions.",
       "assistantNotFound": "Sign in to start exploring.",
       "sessionAccessDenied": "You don't have access to this session, or it no longer exists. Select one of your recent sessions or start a new one.",
       "sessionTitle": "{name} query",

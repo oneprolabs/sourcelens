@@ -452,7 +452,11 @@
           <span v-else-if="historyOpen" class="mobile-topbar-title-text">
             {{ t('lens.history.title') }}
           </span>
-          <AssistantSwitcher v-else-if="switchable" mode="header" />
+          <AssistantSwitcher
+            v-else-if="switchable"
+            ref="headerAssistantSwitcher"
+            mode="header"
+          />
           <span v-else class="mobile-topbar-title-text">
             {{ assistantName }}
           </span>
@@ -522,7 +526,11 @@
         </template>
         <template v-else>
           <div class="chat-header-assistant">
-            <AssistantSwitcher v-if="switchable" mode="header" />
+            <AssistantSwitcher
+              v-if="switchable"
+              ref="headerAssistantSwitcher"
+              mode="header"
+            />
             <div v-else class="chat-header-title">{{ assistantName }}</div>
             <p
               v-if="assistantDescription"
@@ -589,6 +597,39 @@
         @back="closePanel"
       />
       <template v-else>
+        <div
+          v-if="booted && selectedAssistant?.is_enabled === false"
+          class="chat-assistant-disabled"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="m5.7 5.7 12.6 12.6" />
+          </svg>
+          <p class="chat-assistant-disabled-copy" role="status">
+            <strong>{{ t('lens.chat.assistantPausedTitle') }}</strong
+            >{{ t('lens.chat.assistantPausedDescription') }}
+          </p>
+          <div v-if="switchable" class="chat-assistant-disabled-action">
+            <button
+              type="button"
+              :aria-expanded="headerAssistantSwitcher?.isOpen || false"
+              @click.stop="
+                headerAssistantSwitcher?.openFrom($event.currentTarget)
+              "
+            >
+              {{ t('settings.modal.switchAssistantTitle') }}
+            </button>
+          </div>
+        </div>
         <div
           v-if="
             booted &&
@@ -1995,14 +2036,6 @@
           </button>
         </div>
 
-        <p
-          v-else-if="selectedAssistant?.is_enabled === false"
-          class="archived-session-notice"
-          role="status"
-        >
-          {{ t('lensAdmin.enablement.pausedHint') }}
-        </p>
-
         <div
           v-else-if="canCompose"
           ref="composerWrapRef"
@@ -2598,6 +2631,7 @@ const newChatButton = ref(null)
 const sidebarElement = ref(null)
 const mobileTopbar = ref(null)
 const desktopHeader = ref(null)
+const headerAssistantSwitcher = ref(null)
 const mobileSidebarToggle = ref(null)
 const mobileSidebarClose = ref(null)
 const desktopSidebarToggle = ref(null)
@@ -6626,21 +6660,27 @@ onBeforeUnmount(() => {
   }
 }
 
-.chat-connection-banner {
+.chat-connection-banner,
+.chat-assistant-disabled {
   @apply mx-5 mt-2.5 flex shrink-0 items-center gap-2.5 border px-3.5 py-2.5;
   border-radius: 14px;
-  background: #fdeceb;
-  color: #a53b2b;
-  border-color: rgb(212 80 63 / 22%);
   font-size: 12.5px;
   line-height: 1.55;
 }
 
-.chat-connection-banner strong {
+.chat-connection-banner {
+  background: #fdeceb;
+  color: #a53b2b;
+  border-color: rgb(212 80 63 / 22%);
+}
+
+.chat-connection-banner strong,
+.chat-assistant-disabled strong {
   font-weight: 600;
 }
 
-.chat-connection-banner svg {
+.chat-connection-banner svg,
+.chat-assistant-disabled svg {
   flex: none;
 }
 
@@ -6648,6 +6688,58 @@ onBeforeUnmount(() => {
   background: rgb(242 128 111 / 14%);
   color: #f2806f;
   border-color: rgb(242 128 111 / 22%);
+}
+
+.chat-assistant-disabled {
+  flex-wrap: wrap;
+  background: #fff4de;
+  color: #80510c;
+  border-color: rgb(194 122 10 / 22%);
+}
+
+.chat-assistant-disabled-copy {
+  flex: 1 1 8.5rem;
+  min-width: 0;
+}
+
+.chat-assistant-disabled-action {
+  @apply ml-auto flex h-[30px] flex-none items-center;
+}
+
+.chat-assistant-disabled-action button {
+  @apply min-h-[30px] min-w-11 whitespace-nowrap rounded-full border px-[13px] font-semibold;
+  background: #fff;
+  border-color: #dcdce1;
+  color: #43454c;
+  font-size: 11.5px;
+  line-height: 1;
+}
+
+.chat-assistant-disabled-action button:hover {
+  background: var(--sl-bg-hover);
+}
+
+.chat-assistant-disabled-action button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+:global(:root[data-theme='dark'] .chat-assistant-disabled) {
+  background: rgb(239 176 76 / 14%);
+  color: #efb04c;
+  border-color: rgb(239 176 76 / 22%);
+}
+
+:global(:root[data-theme='dark'] .chat-assistant-disabled-action button) {
+  color: #c6c8cf;
+  background: #222328;
+  border-color: #3a3c44;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .chat-assistant-disabled-action button {
+    min-height: 44px;
+  }
 }
 
 .thread-scroll {

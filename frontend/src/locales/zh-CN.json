@@ -583,6 +583,8 @@
       "loadFailed": "加载 Lens chat 失败。",
       "loginRequired": "登录后即可开始探索。",
       "assistantUnavailable": "此助手不可用或你没有访问权限，请联系管理员。",
+      "assistantPausedTitle": "该助手已被管理员停用",
+      "assistantPausedDescription": "，历史对话仍可查看，但无法继续提问。",
       "assistantNotFound": "请先登录，即可开始探索。",
       "sessionAccessDenied": "你无权访问该会话，或该会话已不存在。请从自己的最近会话中选择，或新建会话。",
       "sessionTitle": "{name} 查询",

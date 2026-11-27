@@ -583,6 +583,8 @@
       "loadFailed": "Error al cargar chat de Lens.",
       "loginRequired": "Inicia sesión para empezar a explorar.",
       "assistantUnavailable": "Este asistente no está disponible o no tienes acceso. Contacta con tu administrador.",
+      "assistantPausedTitle": "Asistente deshabilitado por un administrador",
+      "assistantPausedDescription": ". Puedes leer el historial, pero no enviar preguntas.",
       "assistantNotFound": "Inicia sesión para empezar a explorar.",
       "sessionAccessDenied": "No tienes acceso a esta sesión, o ya no existe. Seleccione una de sus sesiones recientes o inicie una nueva.",
       "sessionTitle": "{name} consulta",
