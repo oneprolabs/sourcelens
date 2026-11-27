@@ -6,34 +6,37 @@
           <h1>{{ t('management.platformOverviewTitle') }}</h1>
           <p>{{ t('management.platformOverviewSubtitle') }}</p>
         </div>
-        <div class="platform-overview-actions">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :loading="loading"
-            @click="fetchOverview"
-          >
-            {{ t('common.refresh') }}
-          </BaseButton>
-          <p
-            v-if="!loading && !error && overview?.generated_at"
-            class="text-xs text-ink-500"
-          >
-            {{ t('platformOverview.generatedAt') }}
-            {{ formatDate(overview.generated_at) }}
-          </p>
-        </div>
+        <BaseButton
+          class="platform-overview-refresh"
+          variant="outline"
+          size="sm"
+          :loading="loading"
+          @click="fetchOverview"
+        >
+          {{ t('common.refresh') }}
+        </BaseButton>
       </header>
 
       <div class="platform-overview-data-note">
         <Info :size="16" aria-hidden="true" />
-        <p>{{ t('platformOverview.dataNote') }}</p>
+        <div class="platform-overview-note-copy">
+          <p>{{ t('platformOverview.dataNote') }}</p>
+          <p
+            v-if="!loading && !error && overview?.generated_at"
+            class="platform-overview-generated"
+          >
+            {{ t('platformOverview.generatedAt') }}
+            <time :datetime="overview.generated_at">{{
+              formatDate(overview.generated_at)
+            }}</time>
+          </p>
+        </div>
       </div>
 
       <div v-if="loading && !error" role="status" class="overview-loading">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div class="overview-loading-cards" aria-hidden="true">
-          <div v-for="index in 4" :key="index" class="overview-loading-card">
+          <div v-for="index in 5" :key="index" class="overview-loading-card">
             <div class="overview-skeleton overview-skeleton-label" />
             <div class="overview-skeleton overview-skeleton-value" />
             <div class="overview-skeleton overview-skeleton-caption" />
@@ -83,10 +86,10 @@
             <p class="platform-overview-kpi-value">
               {{ card.value }}
             </p>
-            <p v-if="card.hint" class="mt-1 text-xs text-ink-500">
+            <p v-if="card.hint" class="platform-overview-kpi-meta">
               {{ card.hint }}
             </p>
-            <p v-if="card.change != null" class="mt-1 text-xs text-ink-600">
+            <p v-if="card.change != null" class="platform-overview-kpi-meta">
               {{ card.change > 0 ? '↑ +' : card.change < 0 ? '↓ ' : ''
               }}{{ card.change }}%
               {{ t('platformOverview.previousWeek') }}
@@ -302,23 +305,31 @@ onMounted(fetchOverview)
   flex-direction: column;
   gap: 12px;
 }
-.platform-overview-actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 10px;
+.platform-overview-heading {
+  min-height: 30px;
 }
-.platform-overview-kpis {
+.platform-overview-heading > .platform-overview-refresh {
+  flex-shrink: 0;
+  width: auto;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.platform-overview-kpis,
+.overview-loading-cards {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
 .platform-overview-kpi {
+  display: flex;
   min-width: 0;
-  min-height: 110px;
+  flex-direction: column;
+  gap: 8px;
   padding: 18px 20px;
   border: 1px solid var(--sl-border-default);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--sl-bg-surface);
 }
 .platform-overview-kpi-label {
@@ -327,30 +338,50 @@ onMounted(fetchOverview)
   gap: 6px;
   color: var(--sl-text-muted);
   font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.platform-overview-kpi-label svg {
+  flex: none;
 }
 .platform-overview-kpi-value {
-  margin-top: 6px;
   overflow-wrap: anywhere;
   color: var(--sl-text-primary);
   font-size: 26px;
   font-weight: 700;
-  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.platform-overview-kpi-meta {
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .platform-overview-data-note {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 10px 14px;
   border: 1px solid #f0d39a;
-  border-radius: 12px;
+  border-radius: 14px;
   background: #fff8e8;
   color: #9a6410;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.55;
 }
 .platform-overview-data-note svg {
   flex: none;
-  margin-top: 1px;
+  margin-top: 2px;
+}
+.platform-overview-note-copy {
+  min-width: 0;
+}
+.platform-overview-generated {
+  margin-top: 3px;
+  color: var(--sl-text-secondary);
+  font-size: 11.5px;
 }
 :global([data-theme='dark'] .platform-overview-data-note) {
   border-color: #66502b;
@@ -364,11 +395,6 @@ onMounted(fetchOverview)
   display: grid;
   gap: 12px;
   min-width: 0;
-}
-.overview-loading-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
 }
 .overview-loading-card,
 .overview-loading-chart {
@@ -431,30 +457,54 @@ onMounted(fetchOverview)
   min-height: 313px;
   justify-content: center;
 }
-@media (max-width: 1023px) {
-  .platform-overview-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 640px) {
-  .platform-overview-heading,
-  .platform-overview-actions {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-  .platform-overview-kpi {
-    padding: 16px;
-  }
-  .platform-overview-kpi-value {
-    font-size: 22px;
+@media (max-width: 1100px) {
+  .platform-overview-kpis,
+  .overview-loading-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 820px) {
+  .platform-overview-heading > .platform-overview-refresh {
+    height: 44px;
+  }
+  .platform-overview-kpis,
   .overview-loading-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .platform-overview-kpi,
   .overview-loading-card {
     padding: 12px;
+  }
+  .platform-overview-kpi-value {
+    font-size: 21px;
+  }
+}
+@media (max-width: 680px) {
+  .platform-overview-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title refresh'
+      'description description';
+    gap: 0 10px;
+  }
+  .platform-overview-heading .admin-heading-copy {
+    display: contents;
+  }
+  .platform-overview-heading h1 {
+    grid-area: title;
+  }
+  .platform-overview-heading .admin-heading-copy p {
+    grid-area: description;
+    margin-top: 0;
+  }
+  .platform-overview-heading > .platform-overview-refresh {
+    grid-area: refresh;
+  }
+}
+@media (pointer: coarse) {
+  .platform-overview-heading > .platform-overview-refresh {
+    min-height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

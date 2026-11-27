@@ -12,12 +12,14 @@
         </div>
       </div>
       <div v-if="hasQuestions" class="overview-chart">
-        <Bar
-          :data="questionData"
-          :options="barOptions"
-          :aria-label="t('platformOverview.questionsTitle')"
-          role="img"
-        />
+        <div class="overview-chart-plot">
+          <Bar
+            :data="questionData"
+            :options="barOptions"
+            :aria-label="t('platformOverview.questionsTitle')"
+            role="img"
+          />
+        </div>
       </div>
       <table v-if="hasQuestions" class="sr-only">
         <caption>
@@ -71,7 +73,9 @@
           <div
             class="overview-ranking-label flex min-w-0 justify-between gap-2"
           >
-            <span class="truncate text-ink-700">{{ tenant.name }}</span>
+            <span :title="tenant.name" class="truncate text-ink-700">{{
+              tenant.name
+            }}</span>
             <span class="shrink-0 font-mono text-ink-500">{{
               formatNumber(tenant.run_count)
             }}</span>
@@ -384,7 +388,7 @@ function modelLabel(model) {
   display: grid;
   min-width: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 12px 14px;
 }
 .overview-panel {
   min-width: 0;
@@ -394,14 +398,18 @@ function modelLabel(model) {
   border-radius: 16px;
   background: var(--sl-bg-surface);
 }
-.overview-panel:nth-child(-n + 2) {
+.overview-panel:nth-child(2),
+.overview-panel:first-child:not(:has(.overview-chart)) {
   min-height: 264px;
+}
+.overview-panel:has(.overview-chart) {
+  min-height: 0;
 }
 .overview-panel-heading {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 59px;
+  flex-wrap: wrap;
   padding: 12px 16px;
   border-bottom: 1px solid var(--sl-border-default);
 }
@@ -416,22 +424,33 @@ function modelLabel(model) {
 }
 .overview-panel-heading h2 {
   color: var(--sl-text-primary);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
 }
 .overview-panel-heading p {
   margin-top: 0;
   color: var(--sl-text-muted);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.4;
 }
 .overview-chart {
-  height: 192px;
   padding: 16px;
+}
+.overview-chart-plot {
+  position: relative;
+  width: 100%;
+  min-height: 112px;
+  aspect-ratio: 640 / 190;
+}
+.overview-chart-plot :deep(canvas) {
+  position: absolute;
+  inset: 0;
 }
 .overview-ranking {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 11px;
   padding: 6px 16px 16px;
 }
@@ -571,9 +590,17 @@ function modelLabel(model) {
   background: #293a57;
   color: #91b4ff;
 }
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   .overview-activity {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 820px) {
+  .overview-chart {
+    padding: 12px;
+  }
+  .overview-top-link {
+    min-height: 44px;
   }
 }
 @media (pointer: coarse) {

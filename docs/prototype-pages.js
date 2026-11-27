@@ -356,10 +356,11 @@ window.prototypePages = [
     "name": "全局概览",
     "group": "平台控制台",
     "route": "/management/platform/overview",
-    "current": "三语页面入口与基本角色边界已核验",
-    "evidence": "证据 §57、101、122–123、325–327、579",
-    "todo": "复核不同数据量、筛选、代管和完整交互状态。",
-    "priority": false
+    "current": "指标卡断点、真实提问趋势和长租户名排行已复测，刷新及待激活入口可用",
+    "evidence": "证据 §57、101、122–123、325–327、579、715",
+    "todo": "复核非空模型环图、密集待办、真正的空库和真实设备。",
+    "priority": false,
+    "new": true
   },
   {
     "id": "tenants",
