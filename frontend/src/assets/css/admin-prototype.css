@@ -5696,10 +5696,12 @@
   :is(.assistant-quick-lead, .assistant-wizard-heading) {
   background: #151619;
 }
-.assistant-setup-flow .assistant-tool-fields {
-  gap: 12px;
+.assistant-tool-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
 }
-.assistant-setup-flow .assistant-tool-requirement {
+.assistant-tool-requirement {
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--sl-accent) 25%, transparent);
   border-radius: 8px;
@@ -5708,71 +5710,89 @@
   font-size: 12.5px;
   line-height: 1.55;
 }
-.assistant-setup-flow .assistant-tool-card {
+.assistant-tool-card {
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--sl-border-default);
   border-radius: 10px;
 }
-.assistant-setup-flow .assistant-tool-title {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-.assistant-setup-flow .assistant-tool-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-.assistant-setup-flow .assistant-tool-header .assistant-tool-title {
-  margin-bottom: 0;
-}
-:root:has(.layout-admin) .assistant-setup-flow .assistant-tool-header button {
-  min-height: 28px;
-  height: auto;
-}
-.assistant-setup-flow .assistant-tool-summary {
-  padding: 6px 2px;
+.assistant-tool-summary {
+  padding: 6.5px 2px;
   color: var(--sl-text-muted);
   font-size: 12.5px;
   line-height: 1.55;
 }
-.assistant-setup-flow .assistant-visibility-options {
+.assistant-access-fields {
+  padding-top: 5px;
+}
+.assistant-access-fields > .assistant-access-subsection + .assistant-form-row {
+  margin-top: 26px;
+}
+.assistant-access-fields .assistant-visibility-options {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 10px;
 }
-.assistant-setup-flow .assistant-visibility-option {
+.assistant-access-fields .assistant-visibility-option {
+  display: flex;
   min-width: 0;
+  align-items: flex-start;
+  cursor: pointer;
   gap: 11px;
   padding: 11px 13px;
   border: 1px solid var(--sl-border-strong);
   border-radius: 18px;
   background: var(--sl-bg-surface);
 }
-.assistant-setup-flow .assistant-visibility-option:hover {
+.assistant-access-fields .assistant-visibility-option:hover {
   background: var(--sl-bg-hover);
 }
-.assistant-setup-flow .assistant-visibility-option:has(input:checked) {
+.assistant-access-fields .assistant-visibility-option:has(input:checked) {
   border-color: var(--sl-accent);
   background: var(--sl-brand-soft);
 }
-.assistant-setup-flow .assistant-visibility-option input {
+.assistant-access-fields .assistant-visibility-option input {
   width: 15px;
   height: 15px;
   margin-top: 2px;
   accent-color: var(--sl-accent);
 }
-.assistant-setup-flow .assistant-visibility-title {
+.assistant-access-fields .assistant-visibility-title {
+  display: block;
   color: var(--sl-text-primary);
   font-size: 13px;
   line-height: 1.3;
 }
-.assistant-setup-flow .assistant-visibility-description {
+.assistant-access-fields .assistant-visibility-description {
+  display: block;
   margin-top: 0;
   color: var(--sl-text-muted);
+  font-size: 12px;
   line-height: 1.5;
+}
+.assistant-access-fields .assistant-share-option:has(input:disabled) {
+  cursor: default;
+}
+.assistant-access-fields
+  .assistant-share-option:has(input:disabled:not(:checked)) {
+  opacity: 0.65;
+}
+.assistant-access-fields .assistant-visibility-option:focus-within {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+.assistant-access-subsection {
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.456;
+}
+.assistant-access-subsection small {
+  color: var(--sl-text-muted);
+  font-size: inherit;
+  font-weight: 400;
+}
+.assistant-share-section > h4 {
+  margin-bottom: 14px;
 }
 .assistant-setup-flow .assistant-access-warning {
   padding: 10px 14px;
@@ -5780,6 +5800,11 @@
   border-radius: 8px;
   font-size: 12.5px;
   line-height: 1.55;
+}
+@media (max-width: 820px) {
+  .assistant-setup-flow :is(.assistant-tool-fields, .assistant-access-fields) {
+    width: min(100%, calc(100vw - 32px));
+  }
 }
 @media (max-width: 820px), (pointer: coarse) {
   :root:has(.layout-admin)
@@ -5793,11 +5818,7 @@
   }
   :root:has(.layout-admin)
     .assistant-setup-flow
-    :is(
-      .assistant-type-summary,
-      .assistant-form-actions,
-      .assistant-tool-header
-    )
+    :is(.assistant-type-summary, .assistant-form-actions)
     [data-ui-button],
   .assistant-drawer.assistant-form-drawer.assistant-setup-flow
     .assistant-wizard-step {

@@ -425,7 +425,7 @@ test('the full drawer renders the picker, each type-specific step and quick requ
     (picker.match(/lensAdmin.creation.quickCreate/g) || []).length,
     4
   )
-  assert.doesNotMatch(picker, /lensAdmin.wizard.finish/)
+  assert.doesNotMatch(picker, /lensAdmin\.creation\.create\b/)
   for (const type of [
     'knowledge_qa',
     'code_analysis',
@@ -449,7 +449,7 @@ test('the full drawer renders the picker, each type-specific step and quick requ
       )
       if (type === 'smart')
         assert.doesNotMatch(html, /lensAdmin.wizard.skillsSection/)
-      if (step === count) assert.match(html, /lensAdmin.wizard.finish/)
+      if (step === count) assert.match(html, /lensAdmin\.creation\.create\b/)
     }
     run(`selectAssistantType('${type}', true)`)
     await vue.nextTick()
@@ -604,6 +604,43 @@ test('step-by-step final save retains Skill environment and plugin dependency va
   assert.equal(run('canSaveAssistant.value'), false)
   props.skills[0].definition.required_plugins = []
   assert.equal(run('canSaveAssistant.value'), true)
+})
+
+test('tool disclosures keep selected bindings when they are closed independently', async () => {
+  const { props, run, payload } = await drawer({
+    mcps: [{ uuid: 'mcp', enabled: true }]
+  })
+  assert.equal(run("toolCatalogOpen('skills')"), false)
+  run("toggleToolCatalog('skills')")
+  props.form.skill_uuids = ['skill']
+  props.form.mcp_uuids = ['mcp']
+  assert.equal(run("toolCatalogOpen('mcp')"), true)
+
+  run("toggleToolCatalog('skills')")
+  assert.equal(run("toolCatalogOpen('skills')"), false)
+  assert.equal(run("toolCatalogOpen('mcp')"), true)
+  assert.equal(payload().skill_bindings[0].skill_uuid, 'skill')
+  assert.equal(payload().mcp_bindings[0].mcp_uuid, 'mcp')
+})
+
+test('share visibility is locked for a tenant assistant and editable for a public assistant', async () => {
+  const { props, run, render, payload } = await drawer()
+  run("selectAssistantType('knowledge_qa', false); wizardStep.value = 4")
+  props.form.visibility = 'tenant'
+  props.form.public_share_policy = 'public'
+  const tenant = await render()
+  const shareInputs = (html) =>
+    html.match(/<input[^>]+name="assistant-share-policy"[^>]*>/g)
+  assert.equal(shareInputs(tenant).length, 2)
+  assert.ok(shareInputs(tenant).every((input) => input.includes('disabled')))
+  assert.match(shareInputs(tenant)[1], /checked/)
+
+  props.form.visibility = 'public'
+  const shared = await render()
+  assert.equal(shareInputs(shared).length, 3)
+  assert.ok(shareInputs(shared).every((input) => !input.includes('disabled')))
+  assert.match(shareInputs(shared)[0], /checked/)
+  assert.equal(payload().settings.public_share.policy, 'public')
 })
 
 test('authorization offers tenant visibility and preserves it in the saved payload', async () => {

@@ -75,6 +75,10 @@ for (const file of [
   'AssistantFormDrawerDirectEnvironment.vue',
   'DataSourceFormDrawer.vue'
 ]) {
+  const createLabel =
+    file === 'AssistantFormDrawerDirectEnvironment.vue'
+      ? 'lensAdmin.creation.create'
+      : 'lensAdmin.wizard.finish'
   const defaults = {
     embedded: true,
     wizardStep: 1,
@@ -95,10 +99,11 @@ for (const file of [
   test(`${file} offers continuation only on the final step and retains ordinary save`, async () => {
     const first = await renderFooter(file, defaults)
     assert.match(first, /lensAdmin.wizard.next/)
-    assert.doesNotMatch(first, /Save and continue|lensAdmin.wizard.finish/)
+    assert.doesNotMatch(first, /Save and continue/)
+    assert.ok(!first.includes(createLabel))
     const final = await renderFooter(file, { ...defaults, wizardStep: 4 })
     assert.match(final, /Save and continue to next stage/)
-    assert.match(final, /lensAdmin.wizard.finish/)
+    assert.ok(final.includes(createLabel))
     const standalone = await renderFooter(file, {
       ...defaults,
       embedded: false,
@@ -199,13 +204,13 @@ test('assistant footer handles three steps, the picker and quick creation with o
     continueLabel: 'Continue setup'
   }
   const final = await renderFooter(file, values)
-  assert.match(final, /<button disabled[^>]*>lensAdmin.wizard.finish/)
+  assert.match(final, /<button disabled[^>]*>lensAdmin\.creation\.create/)
   assert.match(final, /<button disabled[^>]*>Continue setup/)
   assert.doesNotMatch(final, /lensAdmin.wizard.next/)
   const picker = await renderFooter(file, { ...values, typePickerOpen: true })
   assert.doesNotMatch(
     picker,
-    /lensAdmin.wizard.finish|Continue setup|lensAdmin.wizard.next/
+    /lensAdmin\.creation\.create|Continue setup|lensAdmin.wizard.next/
   )
   const quick = await renderFooter(file, {
     ...values,

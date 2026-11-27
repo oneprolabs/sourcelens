@@ -804,13 +804,9 @@
         <!-- Wizard Step 3 — Workspace, Skills, Environment & MCP -->
         <div
           v-else-if="activeStepKey === 'tools'"
-          class="assistant-tool-fields flex flex-col"
-          :class="{ 'space-y-5': !useSetupLayout }"
+          class="assistant-tool-fields"
         >
-          <p
-            v-if="useSetupLayout && isGeneralChatTask && !isSmartMode"
-            class="assistant-tool-requirement"
-          >
+          <p v-if="isGeneralChatTask" class="assistant-tool-requirement">
             {{ t('lensAdmin.wizard.setupGeneralChatRequirement') }}
           </p>
           <template v-for="section in toolSections" :key="section">
@@ -840,33 +836,17 @@
               v-else-if="section === 'skills'"
               class="assistant-tool-card assistant-tools-skills"
             >
-              <div class="assistant-tool-header">
-                <h4
-                  class="assistant-tool-title mb-2 text-sm font-medium text-ink-700"
-                >
-                  {{ t('lensAdmin.wizard.skillsSection') }}
-                </h4>
-                <BaseButton
-                  v-if="useSetupLayout && selectableSkills.length"
-                  variant="outline"
-                  size="sm"
-                  :aria-expanded="showSkillCatalog"
-                  @click="skillCatalogExpanded = !showSkillCatalog"
-                >
-                  {{
-                    t(showSkillCatalog ? 'common.collapse' : 'common.expand')
-                  }}
-                </BaseButton>
-              </div>
-              <p
-                v-if="isGeneralChatTask && !useSetupLayout"
-                class="mb-2 text-xs text-ink-500"
-              >
-                {{ t('lensAdmin.wizard.generalChatSkillsHint') }}
-              </p>
+              <AssistantToolCardHeader
+                :icon="Sparkles"
+                :title="t('lensAdmin.wizard.skillsSection')"
+                :description="t('lensAdmin.wizard.skillsOverview')"
+                :count="toolCounts.skills"
+                :expanded="toolCatalogOpen('skills')"
+                @toggle="toggleToolCatalog('skills')"
+              />
               <div
                 v-if="selectableSkills.length"
-                v-show="showSkillCatalog"
+                v-show="toolCatalogOpen('skills')"
                 class="space-y-2"
               >
                 <div class="relative">
@@ -1074,22 +1054,24 @@
                   {{ t('lensAdmin.wizard.noMatchingSkills') }}
                 </div>
               </div>
-              <div
-                v-else
-                class="rounded-md border border-line bg-surface-sunken p-3 text-sm text-ink-500"
+              <p
+                v-else-if="toolCatalogOpen('skills')"
+                class="assistant-tool-summary"
+                role="status"
               >
                 {{ t('lensAdmin.wizard.noSkills') }}
-              </div>
+              </p>
               <p
-                v-if="selectableSkills.length && !showSkillCatalog"
+                v-if="!toolCatalogOpen('skills')"
                 class="assistant-tool-summary"
               >
                 {{
-                  form.skill_uuids?.length
-                    ? t('lensAdmin.assistantDetail.skillCount', {
-                        count: form.skill_uuids.length
-                      })
-                    : t('lensAdmin.assistantDetail.noSkills')
+                  t(
+                    toolCounts.skills
+                      ? 'lensAdmin.wizard.toolCatalogSummary'
+                      : 'lensAdmin.wizard.toolCatalogEmpty',
+                    { count: toolCounts.skills }
+                  )
                 }}
               </p>
             </section>
@@ -1097,13 +1079,17 @@
               v-else-if="section === 'mcp'"
               class="assistant-tool-card assistant-tools-mcp"
             >
-              <h4
-                class="assistant-tool-title mb-2 text-sm font-medium text-ink-700"
-              >
-                {{ t('lensAdmin.wizard.mcpSection') }}
-              </h4>
+              <AssistantToolCardHeader
+                :icon="Plug"
+                :title="t('lensAdmin.wizard.mcpSection')"
+                :description="t('lensAdmin.wizard.mcpOverview')"
+                :count="toolCounts.mcp"
+                :expanded="toolCatalogOpen('mcp')"
+                @toggle="toggleToolCatalog('mcp')"
+              />
               <div
                 v-if="mcps.length"
+                v-show="toolCatalogOpen('mcp')"
                 class="space-y-2 rounded-md border border-line bg-surface-sunken p-2"
               >
                 <div
@@ -1283,32 +1269,49 @@
                   </div>
                 </div>
               </div>
-              <div
-                v-else
-                class="rounded-md border border-line bg-surface-sunken p-3 text-sm text-ink-500"
+              <p
+                v-else-if="toolCatalogOpen('mcp')"
+                class="assistant-tool-summary"
+                role="status"
               >
                 {{ t('lensAdmin.wizard.noMcp') }}
-              </div>
+              </p>
+              <p v-if="!toolCatalogOpen('mcp')" class="assistant-tool-summary">
+                {{
+                  t(
+                    toolCounts.mcp
+                      ? 'lensAdmin.wizard.toolCatalogSummary'
+                      : 'lensAdmin.wizard.toolCatalogEmpty',
+                    { count: toolCounts.mcp }
+                  )
+                }}
+              </p>
             </section>
             <section v-else class="assistant-tool-card assistant-tools-plugins">
-              <h4
-                class="assistant-tool-title mb-2 text-sm font-medium text-ink-700"
+              <AssistantToolCardHeader
+                :icon="KeyRound"
+                :title="t('lensAdmin.wizard.pluginSection')"
+                :description="t('lensAdmin.wizard.pluginsOverview')"
+                :count="toolCounts.plugins"
+                :expanded="toolCatalogOpen('plugins')"
+                @toggle="toggleToolCatalog('plugins')"
+              />
+              <p
+                v-if="missingSkillPluginRequirements.length"
+                class="mb-2 text-xs leading-5 text-warning-700"
+                role="status"
               >
-                {{ t('lensAdmin.wizard.pluginSection') }}
-              </h4>
+                {{
+                  t('lensAdmin.wizard.pluginRequirementsMissing', {
+                    requirements: missingSkillPluginRequirements.join('; ')
+                  })
+                }}
+              </p>
               <div
+                v-if="activePluginConnections.length"
+                v-show="toolCatalogOpen('plugins')"
                 class="space-y-3 rounded-md border border-line bg-surface-sunken p-3"
               >
-                <p
-                  v-if="missingSkillPluginRequirements.length"
-                  class="text-xs leading-5 text-warning-700"
-                >
-                  {{
-                    t('lensAdmin.wizard.pluginRequirementsMissing', {
-                      requirements: missingSkillPluginRequirements.join('; ')
-                    })
-                  }}
-                </p>
                 <div
                   v-for="connection in activePluginConnections"
                   :key="connection.uuid"
@@ -1566,13 +1569,27 @@
                     </label>
                   </div>
                 </div>
-                <p
-                  v-if="!activePluginConnections.length"
-                  class="text-xs text-ink-500"
-                >
-                  {{ t('lensAdmin.wizard.pluginConnectionOptional') }}
-                </p>
               </div>
+              <p
+                v-else-if="toolCatalogOpen('plugins')"
+                class="assistant-tool-summary"
+                role="status"
+              >
+                {{ t('lensAdmin.wizard.pluginConnectionOptional') }}
+              </p>
+              <p
+                v-if="!toolCatalogOpen('plugins')"
+                class="assistant-tool-summary"
+              >
+                {{
+                  t(
+                    toolCounts.plugins
+                      ? 'lensAdmin.wizard.toolCatalogSummary'
+                      : 'lensAdmin.wizard.toolCatalogEmpty',
+                    { count: toolCounts.plugins }
+                  )
+                }}
+              </p>
             </section>
           </template>
         </div>
@@ -1582,63 +1599,34 @@
           v-else-if="activeStepKey === 'access'"
           class="assistant-access-fields space-y-5"
         >
+          <h4 class="assistant-access-subsection">
+            {{ t('lensAdmin.wizard.assistantAudience') }}
+            <small>{{ t('lensAdmin.wizard.assistantAudienceHint') }}</small>
+          </h4>
           <FormRow :label="t('lensAdmin.fields.visibility')">
             <div
-              class="assistant-visibility-options grid grid-cols-1 gap-3 md:grid-cols-3"
+              class="assistant-visibility-options grid"
               role="radiogroup"
               :aria-label="t('lensAdmin.fields.visibility')"
             >
               <label
                 v-for="opt in ['public', 'tenant', 'private']"
                 :key="opt"
-                class="assistant-visibility-option flex cursor-pointer items-start gap-3 rounded-lg border-2 p-3 transition-colors"
-                :class="
-                  form.visibility === opt
-                    ? opt === 'public' && !useSetupLayout
-                      ? 'border-warning-500 bg-warning-50'
-                      : 'border-primary-500 bg-primary-50'
-                    : 'border-line bg-surface hover:border-brand-300'
-                "
+                class="assistant-visibility-option"
               >
                 <input
                   type="radio"
                   :value="opt"
                   v-model="form.visibility"
                   name="assistant-visibility"
-                  class="mt-1 h-4 w-4 shrink-0 accent-primary-600"
-                />
-                <component
-                  v-if="!useSetupLayout"
-                  :is="
-                    opt === 'private'
-                      ? LockIcon
-                      : opt === 'tenant'
-                        ? UsersIcon
-                        : GlobeIcon
-                  "
-                  class="mt-0.5 h-5 w-5 flex-shrink-0"
-                  :class="
-                    form.visibility === opt
-                      ? opt === 'public'
-                        ? 'text-warning-700'
-                        : 'text-primary-600'
-                      : 'text-ink-400'
-                  "
                 />
                 <div class="min-w-0">
-                  <div
-                    class="assistant-visibility-title text-sm font-semibold"
-                    :class="
-                      form.visibility === opt ? 'text-ink-900' : 'text-ink-600'
-                    "
-                  >
+                  <strong class="assistant-visibility-title">
                     {{ t(`lensAdmin.visibility.${opt}`) }}
-                  </div>
-                  <div
-                    class="assistant-visibility-description mt-0.5 text-xs leading-5 text-ink-500"
-                  >
+                  </strong>
+                  <span class="assistant-visibility-description">
                     {{ t(`lensAdmin.visibility.${opt}Desc`) }}
-                  </div>
+                  </span>
                 </div>
               </label>
             </div>
@@ -1654,26 +1642,6 @@
           >
             {{ t('lensAdmin.visibility.publicWarning') }}
           </p>
-          <FormRow
-            v-if="form.visibility === 'public'"
-            :label="t('lensAdmin.wizard.publicSharePolicyLabel')"
-          >
-            <BaseSelect v-model="form.public_share_policy">
-              <option value="inherit">
-                {{ t('lensAdmin.wizard.publicSharePolicyInherit') }}
-              </option>
-              <option value="public">
-                {{ t('lensAdmin.wizard.publicSharePolicyPublic') }}
-              </option>
-              <option value="login">
-                {{ t('lensAdmin.wizard.publicSharePolicyLogin') }}
-              </option>
-            </BaseSelect>
-            <p class="mt-1 text-xs text-ink-500">
-              {{ t('lensAdmin.wizard.publicSharePolicyHint') }}
-            </p>
-          </FormRow>
-
           <p
             v-if="form.visibility === 'private' && !canManageAccessGrants"
             class="text-sm text-ink-500"
@@ -1889,6 +1857,57 @@
               </div>
             </div>
           </div>
+          <section class="assistant-share-section">
+            <h4 class="assistant-access-subsection">
+              {{ t('lensAdmin.wizard.shareAudience') }}
+              <small>{{ t('lensAdmin.wizard.shareAudienceHint') }}</small>
+            </h4>
+            <FormRow :label="t('lensAdmin.wizard.publicSharePolicyLabel')">
+              <div
+                class="assistant-visibility-options grid"
+                role="radiogroup"
+                :aria-label="t('lensAdmin.wizard.publicSharePolicyLabel')"
+              >
+                <label
+                  v-for="policy in form.visibility === 'public'
+                    ? ['public', 'login', 'inherit']
+                    : ['public', 'login']"
+                  :key="policy"
+                  class="assistant-visibility-option assistant-share-option"
+                >
+                  <input
+                    type="radio"
+                    :value="policy"
+                    name="assistant-share-policy"
+                    :checked="
+                      (form.visibility === 'public'
+                        ? form.public_share_policy
+                        : 'login') === policy
+                    "
+                    :disabled="form.visibility !== 'public'"
+                    @change="form.public_share_policy = policy"
+                  />
+                  <span class="min-w-0">
+                    <strong class="assistant-visibility-title">{{
+                      t(sharePolicyCopy[policy].title)
+                    }}</strong>
+                    <span class="assistant-visibility-description">
+                      {{
+                        t(
+                          policy === 'public' && form.visibility !== 'public'
+                            ? 'lensAdmin.wizard.sharePublicUnavailable'
+                            : sharePolicyCopy[policy].hint
+                        )
+                      }}
+                    </span>
+                  </span>
+                </label>
+              </div>
+              <p class="mt-2 text-xs text-ink-500">
+                {{ t('lensAdmin.wizard.publicSharePolicyHint') }}
+              </p>
+            </FormRow>
+          </section>
         </div>
 
         <p
@@ -1961,11 +1980,9 @@
               @click="submitAssistant()"
             >
               {{
-                quickCreate
+                mode === 'create'
                   ? t('lensAdmin.creation.create')
-                  : mode === 'create'
-                    ? t('lensAdmin.wizard.finish')
-                    : t('common.save')
+                  : t('common.save')
               }}
             </BaseButton>
             <BaseButton
@@ -1989,9 +2006,11 @@ import {
   MessageSquare,
   Eye as EyeIcon,
   EyeOff as EyeOffIcon,
-  Globe as GlobeIcon,
+  KeyRound,
   Lock as LockIcon,
+  Plug,
   Search,
+  Sparkles,
   User as UserIcon,
   Users as UsersIcon
 } from '@lucide/vue'
@@ -2015,6 +2034,7 @@ import { useUserStore } from '@/store/user'
 import { pluginDisplayName as translatedPluginDisplayName } from '@/utils/pluginI18n'
 import { generateUUID } from '@/utils/uuid'
 
+import AssistantToolCardHeader from './components/AssistantToolCardHeader.vue'
 import EnvironmentSetValues from './components/EnvironmentSetValues.vue'
 
 import { EMPTY_VALUE, formatLLMConfigLabel } from './adminHelpers'
@@ -2162,12 +2182,37 @@ const userFailed = ref(false)
 const userSearch = ref('')
 const skillSearch = ref('')
 const useSetupLayout = computed(() => props.embedded || props.mode === 'create')
-const skillCatalogExpanded = ref(null)
-const showSkillCatalog = computed(
-  () =>
-    !useSetupLayout.value ||
-    (skillCatalogExpanded.value ?? Boolean(props.form.skill_uuids?.length))
-)
+const sharePolicyCopy = {
+  public: {
+    title: 'lensAdmin.wizard.publicSharePolicyPublic',
+    hint: 'lensAdmin.wizard.sharePublicDetail'
+  },
+  login: {
+    title: 'lensAdmin.wizard.publicSharePolicyLogin',
+    hint: 'lensAdmin.wizard.shareLoginDetail'
+  },
+  inherit: {
+    title: 'lensAdmin.wizard.publicSharePolicyInherit',
+    hint: 'lensAdmin.wizard.shareInheritDetail'
+  }
+}
+const toolCatalogStates = ref({})
+const toolCounts = computed(() => ({
+  skills: props.form.skill_uuids?.length || 0,
+  mcp: props.form.mcp_uuids?.length || 0,
+  plugins: selectedPluginBindings.value.filter(
+    (binding) => binding.enabled !== false
+  ).length
+}))
+
+function toolCatalogOpen(kind) {
+  return toolCatalogStates.value[kind] ?? toolCounts.value[kind] > 0
+}
+
+function toggleToolCatalog(kind) {
+  toolCatalogStates.value[kind] = !toolCatalogOpen(kind)
+}
+
 const groupRequest = createLatestRequestRunner()
 const userRequest = createLatestRequestRunner()
 let groupSearchTimer = null
@@ -2190,7 +2235,7 @@ watch(
       quickCreate.value = false
       datasourceSearch.value = ''
       skillSearch.value = ''
-      skillCatalogExpanded.value = null
+      toolCatalogStates.value = {}
       initialSkillSelection.value =
         props.mode === 'edit' ? [...(props.form.skill_uuids || [])] : []
       initialMcpSelection.value =
