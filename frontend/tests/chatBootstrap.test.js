@@ -163,7 +163,7 @@ test('loads sessions after selecting the route assistant', async () => {
   const selectAssistant = source.indexOf(
     'selectedAssistantUuid.value = current.uuid'
   )
-  const loadSessions = source.indexOf('await loadSessions()', selectAssistant)
+  const loadSessions = source.indexOf('await loadSessions(', selectAssistant)
 
   assert.notEqual(selectAssistant, -1)
   assert.notEqual(loadSessions, -1)
