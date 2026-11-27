@@ -2261,7 +2261,10 @@
                       <path d="M12 5v14M5 12h14" stroke-linecap="round" />
                     </svg>
                   </button>
-                  <CitationToggle v-model="citationsEnabled" />
+                  <CitationToggle
+                    v-if="assistantAllowsCitations"
+                    v-model="citationPreference"
+                  />
                   <DeepThinkingToggle v-model="effectiveDeepThinking" />
                 </div>
                 <button
@@ -2806,9 +2809,18 @@ watch(selectedAssistantUuid, () => {
   deepThinking.value = null
 })
 
-const citationsEnabled = computed({
+const assistantAllowsCitations = computed(
+  () => selectedAssistant.value?.show_citations !== false
+)
+const citationPreference = computed({
   get: () => preferencesStore.showCitations,
   set: (value) => preferencesStore.setShowCitations(value)
+})
+const citationsEnabled = computed(
+  () => assistantAllowsCitations.value && citationPreference.value
+)
+watch(citationsEnabled, (enabled) => {
+  if (!enabled && citationDrawerOpen.value) closeCodeCitation()
 })
 
 const selectedSession = computed(
@@ -3786,7 +3798,7 @@ const followUpSuggestions = computed(() => {
   if (!message) return []
   return buildFollowUpSuggestions({
     content: message.content,
-    citations: message.citations,
+    citations: citationsEnabled.value ? message.citations : [],
     task: assistantCapability(selectedAssistant.value || publicAssistant.value),
     askedQuestions: decoratedMessages.value
       .filter((item) => item.role === 'user')
@@ -5812,6 +5824,7 @@ function messageReferences(message) {
 }
 
 function openInlineCitation(message, citationId) {
+  if (isAnonymous.value || !citationsEnabled.value) return
   const citation = (message?.citations || []).find(
     (item) => item.id === citationId
   )

@@ -443,6 +443,10 @@ test('the full drawer renders the picker, each type-specific step and quick requ
         html.includes('lensAdmin.datasourceSelection.knowledgeRequired'),
         ['knowledge_qa', 'code_analysis'].includes(type) && step === 2
       )
+      assert.equal(
+        html.includes('lensAdmin.fields.enableCitations'),
+        ['knowledge_qa', 'code_analysis'].includes(type) && step === 2
+      )
       if (type === 'smart')
         assert.doesNotMatch(html, /lensAdmin.wizard.skillsSection/)
       if (step === count) assert.match(html, /lensAdmin.wizard.finish/)
@@ -554,6 +558,24 @@ test('narrowing a quick knowledge selection binds only the remaining active reso
   )
   run('selectSource(props.datasourceOptions[0], null, false)')
   assert.equal(run('canProceedWizard.value'), false)
+})
+
+test('citation display is enabled on quick create and configurable on knowledge assistants', async () => {
+  const { props, run, payload } = await drawer()
+  run("selectAssistantType('knowledge_qa', true)")
+  assert.equal(payload().settings.features.citations, true)
+
+  props.form.settings = { features: { retained_feature: true } }
+  run('useStepByStep(); wizardStep.value = 2')
+  props.form.enable_citations = false
+  assert.equal(payload().settings.features.citations, false)
+  assert.equal(payload().settings.features.retained_feature, true)
+
+  run("selectAssistantType('knowledge_qa', true)")
+  assert.equal(payload().settings.features.citations, true)
+
+  run("selectAssistantType('general_chat', true)")
+  assert.equal('citations' in payload().settings.features, false)
 })
 
 test('step-by-step final save retains Skill environment and plugin dependency validation', async () => {

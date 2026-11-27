@@ -748,17 +748,37 @@
                 </span>
               </label>
             </section>
-            <label v-if="isCodeAnalysisTask" class="assistant-knowledge-switch">
-              <span>
-                <strong>{{ t('lensAdmin.fields.enableCodegraph') }}</strong>
+            <button
+              v-if="isCodeAnalysisTask"
+              type="button"
+              role="switch"
+              class="assistant-knowledge-switch"
+              :aria-checked="!!form.enable_codegraph"
+              :disabled="saving"
+              @click="form.enable_codegraph = !form.enable_codegraph"
+            >
+              <span class="assistant-switch-copy">
+                <strong>{{ t('lensAdmin.fields.enableCodegraph') }}</strong
+                ><br />
                 <small>{{ t('lensAdmin.fields.enableCodegraphHint') }}</small>
               </span>
-              <input
-                v-model="form.enable_codegraph"
-                type="checkbox"
-                role="switch"
-              />
-            </label>
+              <span class="assistant-switch-track" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              role="switch"
+              class="assistant-knowledge-switch assistant-citation-switch"
+              :aria-checked="form.enable_citations !== false"
+              :disabled="saving"
+              @click="form.enable_citations = form.enable_citations === false"
+            >
+              <span class="assistant-switch-copy">
+                <strong>{{ t('lensAdmin.fields.enableCitations') }}</strong
+                ><br />
+                <small>{{ t('lensAdmin.fields.enableCitationsHint') }}</small>
+              </span>
+              <span class="assistant-switch-track" aria-hidden="true" />
+            </button>
             <section class="assistant-workspace-guide">
               <h4 class="assistant-knowledge-subtitle">
                 {{ t('lensAdmin.datasourceSelection.workspaceGuide') }}
@@ -2530,6 +2550,7 @@ function selectAssistantType(type, quick = false) {
     props.form.execution_max_agent_turns = 0
     props.form.exclude_extensions_text = ''
     props.form.exclude_dirs_text = ''
+    props.form.enable_citations = true
     props.form.mcp_uuids = []
     props.form.plugin_bindings = []
     props.form.skill_uuids =
@@ -3668,8 +3689,7 @@ async function clearDatasourceBindings() {
   cursor: not-allowed;
 }
 
-.assistant-knowledge-option > span,
-.assistant-knowledge-switch > span {
+.assistant-knowledge-option > span {
   display: flex;
   min-width: 0;
   flex: 1;
@@ -3678,15 +3698,13 @@ async function clearDatasourceBindings() {
   overflow-wrap: anywhere;
 }
 
-.assistant-knowledge-option strong,
-.assistant-knowledge-switch strong {
+.assistant-knowledge-option strong {
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.3;
 }
 
-.assistant-knowledge-option small,
-.assistant-knowledge-switch small {
+.assistant-knowledge-option small {
   color: var(--sl-text-muted);
   font-size: 12px;
   line-height: 1.4;
@@ -3707,46 +3725,66 @@ async function clearDatasourceBindings() {
 }
 
 .assistant-knowledge-switch {
+  width: 100%;
+  gap: 10px;
   padding: 8px 0;
   border-bottom: 1px solid var(--sl-border-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: start;
 }
 
-.assistant-knowledge-switch input {
+.assistant-switch-copy {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.assistant-switch-copy strong {
+  font-weight: 600;
+}
+
+.assistant-switch-copy small {
+  color: var(--sl-text-muted);
+  font-size: 13px;
+}
+
+.assistant-switch-track {
   position: relative;
   width: 34px;
   height: 20px;
   flex: none;
-  appearance: none;
   border-radius: 10px;
   background: var(--sl-border-strong);
-  cursor: inherit;
 }
 
-.assistant-knowledge-switch input::after {
+.assistant-switch-track::after {
   position: absolute;
   inset: 2px auto auto 2px;
   width: 16px;
   height: 16px;
   border-radius: 50%;
   background: white;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
   content: '';
 }
 
-.assistant-knowledge-switch input:checked {
+.assistant-knowledge-switch[aria-checked='true'] .assistant-switch-track {
   background: var(--sl-accent);
 }
 
-.assistant-knowledge-switch input:checked::after {
+.assistant-knowledge-switch[aria-checked='true']
+  .assistant-switch-track::after {
   transform: translateX(14px);
 }
 
 @media (forced-colors: active) {
-  .assistant-knowledge-switch input {
-    appearance: auto;
+  .assistant-switch-track {
+    outline: 1px solid ButtonText;
   }
 
-  .assistant-knowledge-switch input::after {
-    content: none;
+  .assistant-switch-track::after {
+    border: 1px solid ButtonText;
   }
 }
 

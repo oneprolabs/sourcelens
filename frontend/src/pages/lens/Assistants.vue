@@ -1674,6 +1674,7 @@ function defaultForm() {
     access_grant_options: [],
     settings: { datasource_routing: 'selected' },
     public_share_policy: 'inherit',
+    enable_citations: true,
     enable_codegraph: true,
     status: 'active',
     mode: 'direct',
@@ -1774,6 +1775,7 @@ function formFromRow(row) {
     access_grant_options: row.access_grants || [],
     settings: { ...(row.settings || {}), datasource_routing: 'selected' },
     public_share_policy: row.settings?.public_share?.policy || 'inherit',
+    enable_citations: row.settings?.features?.citations !== false,
     enable_codegraph: row.settings?.features?.codegraph !== false,
     status: row.status || 'active'
   }
@@ -1921,6 +1923,12 @@ function buildAssistantSettings() {
   }
   const features = { ...(settings.features || {}) }
   features.codegraph = !!form.value.enable_codegraph
+  if (
+    form.value.mode === 'direct' &&
+    ['knowledge_qa', 'code_analysis'].includes(form.value.capability)
+  ) {
+    features.citations = form.value.enable_citations !== false
+  }
   settings.features = features
   if (
     form.value.public_share_policy &&
