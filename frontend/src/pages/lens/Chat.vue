@@ -666,9 +666,10 @@
         <div
           ref="scrollRef"
           class="thread-scroll"
+          tabindex="-1"
           @scroll.passive="handleThreadScroll"
         >
-          <div v-if="!booted" class="thread-loading">
+          <div v-if="!booted && !assistantLoadRetrying" class="thread-loading">
             <BaseLoading />
           </div>
           <div
@@ -696,12 +697,26 @@
               </BaseButton>
             </div>
           </div>
+          <AssistantEmptyState
+            v-else-if="
+              !isAnonymous &&
+              ((!booted && assistantLoadRetrying) ||
+                assistantError === 'lens.chat.loadFailed')
+            "
+            variant="error"
+            :refreshing="assistantLoadRetrying"
+            :error-status="assistantLoadStatus"
+            @refresh="retryAssistantLoad"
+          />
           <div v-else-if="assistantError" class="thread-loading">
             <p class="max-w-md px-6 text-center text-ink-500" role="alert">
               {{ t(assistantError) }}
             </p>
           </div>
-          <div v-else-if="!hasAssistant" class="thread-loading">
+          <div
+            v-else-if="!hasAssistant"
+            class="thread-loading thread-empty-state"
+          >
             <ChatEmptyState :can-create="canCreateAssistant" />
           </div>
           <div v-else class="thread">
@@ -2442,6 +2457,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import AssistantSwitcher from '@/components/lens/AssistantSwitcher.vue'
+import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'
 import UserDock from '@/components/lens/UserDock.vue'
 import MySharesPanel from '@/components/lens/MySharesPanel.vue'
 import SessionHistoryPanel from '@/components/lens/SessionHistoryPanel.vue'
@@ -2740,6 +2756,9 @@ const streamTextBuffer = createStreamTextBuffer({
 
 const publicAssistant = ref(null)
 const assistantError = ref('')
+const assistantLoadRetrying = ref(false)
+const assistantLoadStatus = ref(null)
+let bootstrapGeneration = 0
 const showLoginModal = ref(false)
 const shareOpen = ref(false)
 const shareRunUuid = ref('')
@@ -4233,7 +4252,12 @@ function syncMobileViewport() {
   }
 }
 
-async function bootstrap() {
+async function bootstrap({ retry = false } = {}) {
+  const generation = ++bootstrapGeneration
+  if (!retry) {
+    assistantLoadRetrying.value = false
+    assistantLoadStatus.value = null
+  }
   sessionListGeneration += 1
   sessionLoadGeneration += 1
   // Reset transient chat state up front so the previous assistant's draft,
@@ -4269,8 +4293,11 @@ async function bootstrap() {
   // assistant name, but only authenticated users load private sessions.
   if (isAnonymous.value) {
     try {
-      publicAssistant.value = await getPublicAssistant(route.params.slug)
+      const assistant = await getPublicAssistant(route.params.slug)
+      if (generation !== bootstrapGeneration) return
+      publicAssistant.value = assistant
     } catch (error) {
+      if (generation !== bootstrapGeneration) return
       assistantError.value =
         error?.response?.status === 404
           ? 'lens.chat.assistantNotFound'
@@ -4281,7 +4308,10 @@ async function bootstrap() {
   }
 
   try {
-    assistants.value = await listAssistants({ include_disabled: true })
+    const loadedAssistants = await listAssistants({ include_disabled: true })
+    if (generation !== bootstrapGeneration) return
+    assistants.value = loadedAssistants
+    assistantLoadStatus.value = null
     // Share the loaded list with the store so the header AssistantSwitcher
     // renders immediately (no flash) and skips its own redundant fetch.
     lensStore.assistants = assistants.value
@@ -4289,8 +4319,10 @@ async function bootstrap() {
     if (isSmartCollaborationRoute.value) {
       selectedAssistantUuid.value = ''
       routingScopeDraft.value = []
-      await loadMyShareState()
-      await loadSessions()
+      await loadMyShareState(generation)
+      if (generation !== bootstrapGeneration) return
+      await loadSessions('', { focusComposer: !retry })
+      if (generation !== bootstrapGeneration) return
       booted.value = true
       return
     }
@@ -4311,16 +4343,43 @@ async function bootstrap() {
       (current.mode || current.routing_mode) === 'smart'
         ? (current.collaboration_members || []).map((member) => member.uuid)
         : []
-    await loadMyShareState()
-    await loadSessions()
+    await loadMyShareState(generation)
+    if (generation !== bootstrapGeneration) return
+    await loadSessions('', { focusComposer: !retry })
+    if (generation !== bootstrapGeneration) return
     booted.value = true
     const getScrollContainer = () => scrollRef.value
     await scrollConversationToBottomAfterRender(getScrollContainer, nextTick)
-  } catch {
+  } catch (error) {
+    if (generation !== bootstrapGeneration) return
+    const status = error?.response?.status
+    assistantLoadStatus.value =
+      Number.isInteger(status) && status >= 400 && status <= 599 ? status : null
     assistantError.value = 'lens.chat.loadFailed'
     booted.value = true
   }
 }
+
+function retryAssistantLoad() {
+  if (assistantLoadRetrying.value) return
+  assistantLoadRetrying.value = true
+  void bootstrap({ retry: true })
+}
+
+watch(booted, async (ready) => {
+  if (!ready || !assistantLoadRetrying.value) return
+  const generation = bootstrapGeneration
+  const focusedRetry = document.activeElement?.matches('.error-retry')
+  assistantLoadRetrying.value = false
+  await nextTick()
+  if (
+    generation === bootstrapGeneration &&
+    focusedRetry &&
+    document.activeElement === document.body
+  ) {
+    scrollRef.value?.focus()
+  }
+})
 
 function requireLogin() {
   showLoginModal.value = true
@@ -4368,16 +4427,17 @@ function onLoginSuccess() {
   showLoginModal.value = false
 }
 
-async function loadMyShareState() {
+async function loadMyShareState(generation) {
   try {
     const shares = await listMyShares()
+    if (generation !== bootstrapGeneration) return
     sharesByRun.value = Object.fromEntries(
       shares
         .filter((share) => share.run_uuid)
         .map((share) => [share.run_uuid, share])
     )
   } catch {
-    sharesByRun.value = {}
+    if (generation === bootstrapGeneration) sharesByRun.value = {}
   }
 }
 
@@ -6115,6 +6175,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  bootstrapGeneration += 1
   sessionLoadGeneration += 1
   sessionListGeneration += 1
   window.removeEventListener('storage', handleCompletionStorage)
@@ -6758,6 +6819,15 @@ onBeforeUnmount(() => {
 
 .thread-loading {
   @apply flex h-full items-center justify-center px-6;
+}
+
+.thread-empty-state {
+  @apply h-auto min-h-full py-6;
+  background: #f3f3f5;
+}
+
+:global(:root[data-theme='dark'] .thread-empty-state) {
+  background: #1b1c20;
 }
 
 .thread {

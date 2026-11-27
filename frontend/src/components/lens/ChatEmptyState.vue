@@ -29,11 +29,11 @@
         class="chat-empty-primary"
         to="/management/lens/assistants"
       >
-        <Plus :size="16" :stroke-width="1.8" aria-hidden="true" />
+        <Plus :size="14" :stroke-width="1.8" aria-hidden="true" />
         {{ t('lens.onboarding.createAssistant') }}
       </router-link>
       <router-link class="chat-empty-guide" to="/">
-        {{ t('lens.onboarding.viewGuide') }}
+        {{ t(canCreate ? 'lens.onboarding.viewGuide' : 'lens.qa.returnHome') }}
       </router-link>
     </div>
   </div>
@@ -63,14 +63,14 @@ const { t } = useI18n()
   height: 44px;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 22px;
   color: #4a68d8;
   background: #eff3ff;
 }
 
 .chat-empty-icon svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 
 .chat-empty h1 {
@@ -78,9 +78,11 @@ const { t } = useI18n()
   font-size: 15px;
   font-weight: 700;
   line-height: 21px;
+  letter-spacing: -0.015em;
 }
 
 .chat-empty p {
+  max-width: 46ch;
   color: #6b6e77;
   font-size: 12.5px;
   line-height: 20.625px;
@@ -114,7 +116,7 @@ const { t } = useI18n()
 }
 
 .chat-empty-primary {
-  color: white;
+  color: #0f1530;
   background: linear-gradient(#7c99f8, #6384f4);
 }
 
@@ -148,9 +150,10 @@ const { t } = useI18n()
   background: #222328;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 820px), (pointer: coarse) {
   .chat-empty-actions a {
     min-height: 44px;
+    margin-block: -4px;
   }
 }
 </style>
