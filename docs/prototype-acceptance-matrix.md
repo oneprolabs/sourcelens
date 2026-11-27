@@ -51,7 +51,7 @@
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657 | 局部 |
 | groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628 | 局部 |
 | tenantinfo 租户信息 | `/management/tenant` | §152、257、292、629 | 局部 |
-| apikeys API Key | `/management/api-keys` | §31–32、155–161、236、238、258、332、350、630–632、722–723 | 局部 |
+| apikeys API Key | `/management/api-keys` | §31–32、155–161、236、238、258、332、350、630–632、722–724 | 局部 |
 | llm-stats LLM 使用统计 | `/management/llm/stats` | §87、89、456、467、470、476、493、512、515–516、524、528–529、532、534、543、549 | 局部 |
 | llm-usage LLM 使用明细 | `/management/llm/usage` | §87、89、467、470、473、476、493、501、511、513、524、526、532 | 局部 |
 | llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655 | 局部 |

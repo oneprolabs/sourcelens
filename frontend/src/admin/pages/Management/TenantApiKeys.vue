@@ -470,6 +470,58 @@
         @action="handleRowAction"
       />
 
+      <BaseModal
+        :show="!!revokeReview"
+        :title="
+          revokeReview
+            ? t('management.apiKeyRevokeConfirm', { name: revokeReview.name })
+            : ''
+        "
+        description-id="tenant-key-revoke-description"
+        :icon="Trash2"
+        :close-on-backdrop="!mutating"
+        confirmation
+        @close="closeRevokeReview"
+      >
+        <i18n-t
+          v-if="revokeReview"
+          id="tenant-key-revoke-description"
+          class="confirmation-description"
+          keypath="management.apiKeyRevokeImpact"
+          scope="global"
+          tag="p"
+        >
+          <template #effect>
+            <strong>{{ t('management.apiKeyRevokeEffect') }}</strong>
+          </template>
+          <template #calls>
+            <strong>{{ n(revokeReview.calls) }}</strong>
+          </template>
+        </i18n-t>
+        <p v-if="revokeError" class="tenant-key-revoke-error" role="alert">
+          {{ revokeError }}
+        </p>
+        <template #footer>
+          <BaseButton
+            variant="outline"
+            :disabled="mutating"
+            @click="closeRevokeReview"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
+          <BaseButton
+            ref="revokeConfirmButton"
+            variant="danger"
+            class="tenant-key-revoke-confirm"
+            :disabled="loading"
+            :loading="mutating"
+            @click="confirmRevoke"
+          >
+            {{ t('management.apiKeyRevoke') }}
+          </BaseButton>
+        </template>
+      </BaseModal>
+
       <BaseDrawer
         :show="showCreate"
         :title="
@@ -794,6 +846,7 @@ import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import ApiKeyBulkModal from './ApiKeyBulkModal.vue'
@@ -815,7 +868,7 @@ import {
 import { listAssistants } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 const { showSuccess, showError } = useToast()
 
 const keys = ref([])
@@ -860,6 +913,9 @@ const detailRevision = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
 const mutating = ref(false)
+const revokeReview = ref(null)
+const revokeError = ref('')
+const revokeConfirmButton = ref(null)
 const selectedKeys = ref([])
 const bulkAction = ref('')
 const bulkSelection = ref([])
@@ -1041,7 +1097,8 @@ async function handleRowAction(action, key) {
     return
   }
   if (action === 'revoke') {
-    await revokeKey(key)
+    await nextTick()
+    openRevokeReview(key)
   }
 }
 
@@ -1286,22 +1343,49 @@ async function toggleKey(key) {
   }
 }
 
-async function revokeKey(key) {
-  if (mutating.value || key.status === 'revoked') return
-  const ok = window.confirm(
-    t('management.apiKeyRevokeConfirm', { name: key.name })
+function openRevokeReview(key) {
+  if (
+    mutating.value ||
+    loading.value ||
+    revokeReview.value ||
+    key.status === 'revoked'
   )
-  if (!ok) return
+    return
+  revokeError.value = ''
+  revokeReview.value = {
+    uuid: key.uuid,
+    name: key.name,
+    calls: key.calls_7d ?? 0
+  }
+}
+
+function closeRevokeReview() {
+  if (!mutating.value) revokeReview.value = null
+}
+
+async function confirmRevoke() {
+  if (!revokeReview.value || mutating.value || loading.value) return
+  revokeError.value = ''
   mutating.value = true
   try {
-    await revokeTenantApiKey(key.uuid)
+    await revokeTenantApiKey(revokeReview.value.uuid)
+    revokeReview.value = null
     detailKey.value = null
     showSuccess(t('management.apiKeyRevoked'))
     await fetchKeys()
+    await nextTick()
+    if (document.activeElement === document.body) {
+      const target = searchField.value || pageHeading.value
+      target?.focus()
+    }
   } catch {
-    showError(t('management.apiKeySaveFailed'))
+    revokeError.value = t('management.apiKeyRevokeFailed')
   } finally {
     mutating.value = false
+  }
+  if (revokeError.value) {
+    await nextTick()
+    revokeConfirmButton.value?.$el?.focus()
   }
 }
 
@@ -1326,6 +1410,35 @@ onMounted(() => {
 </script>
 
 <style scoped>
+:global(
+  [aria-describedby='tenant-key-revoke-description'] .modal-confirmation-title
+) {
+  overflow-wrap: anywhere;
+}
+.tenant-key-revoke-error {
+  margin-top: 10px;
+  color: #ac382b;
+  font-size: 13px;
+}
+:global(:root[data-theme='dark'] .tenant-key-revoke-error) {
+  color: #f2806f;
+}
+.tenant-key-revoke-confirm {
+  line-height: 1;
+}
+:global(
+  :root[data-theme='dark'] .tenant-key-revoke-confirm[data-variant='danger']
+) {
+  border-color: transparent;
+  background: #f2806f;
+  color: #17181c;
+}
+:global(
+  :root[data-theme='dark'] .tenant-key-revoke-confirm:hover:not(:disabled)
+) {
+  filter: brightness(1.08);
+}
+
 .tenant-api-keys-page .admin-key-desktop-table {
   min-width: 0;
 }
