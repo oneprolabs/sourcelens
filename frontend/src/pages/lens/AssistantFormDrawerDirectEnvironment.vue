@@ -677,6 +677,7 @@
                   <button
                     type="button"
                     class="ml-auto rounded px-2 py-1 text-xs text-ink-400"
+                    :aria-label="t('lensAdmin.datasourceSelection.placeholder')"
                     :aria-expanded="datasourceMenuOpen"
                     :aria-controls="'assistant-datasource-menu'"
                     @click.stop="datasourceMenuOpen = !datasourceMenuOpen"
@@ -2072,6 +2073,7 @@ import { toggleBinding } from './assistantDatasources'
 const props = defineProps({
   show: Boolean,
   mode: { type: String, default: 'create' },
+  initialStep: { type: String, default: 'basic' },
   // Shared reactive form object owned by the parent; this drawer writes into
   // it directly so the parent's save() can read the result unchanged.
   form: { type: Object, required: true },
@@ -2212,7 +2214,12 @@ watch(
   () => props.show,
   (show) => {
     if (show) {
-      wizardStep.value = 1
+      wizardStep.value = Math.max(
+        1,
+        wizardStepsMeta.value.findIndex(
+          (step) => step.key === props.initialStep
+        ) + 1
+      )
       typePickerOpen.value = props.mode === 'create' && !props.form.capability
       quickCreate.value = false
       datasourceSearch.value = ''

@@ -315,61 +315,12 @@
         </template>
 
         <template v-else-if="activeTab === 'data'">
-          <section class="detail-panel">
-            <div class="detail-panel-heading">
-              <h2>{{ t('lensAdmin.datasourceSelection.title') }}</h2>
-              <span class="detail-chip">{{ dataModeLabel }}</span>
-            </div>
-            <ul
-              v-if="assistant.datasource_bindings?.length"
-              class="detail-record-list"
-            >
-              <li
-                v-for="binding in assistant.datasource_bindings"
-                :key="
-                  binding.uuid ||
-                  binding.datasource_uuid ||
-                  binding.datasource_name
-                "
-              >
-                <PluginIcon
-                  :plugin-key="binding.plugin_key"
-                  :label="
-                    datasourceTypeLabel(
-                      binding.plugin_key || binding.source_type
-                    )
-                  "
-                />
-                <div>
-                  <strong>
-                    {{
-                      binding.datasource_name ||
-                      t('lensAdmin.assistantDetail.unnamedDatasource')
-                    }}
-                  </strong>
-                  <small>
-                    <span v-if="binding.source_type">
-                      {{
-                        datasourceTypeLabel(
-                          binding.plugin_key || binding.source_type
-                        )
-                      }}
-                      <template v-if="binding.item_name"> · </template>
-                    </span>
-                    <template v-if="binding.item_name">{{
-                      binding.item_name
-                    }}</template>
-                    <template v-else-if="binding.item_names?.length">
-                      {{ binding.item_names.join('、') }}
-                    </template>
-                  </small>
-                </div>
-              </li>
-            </ul>
-            <p v-else class="detail-empty">
-              {{ t('lensAdmin.assistantPresentation.noSources') }}
-            </p>
-          </section>
+          <AssistantDataAccessPanel
+            :bindings="assistant.datasource_bindings"
+            :can-associate="canAssociateDatasources"
+            :collaborative="isSmart"
+            @associate="$emit('associate-datasources', assistant)"
+          />
           <section v-if="isSmart" class="detail-panel">
             <div class="detail-panel-heading">
               <h2>{{ t('lensAdmin.assistantDetail.collaborationMembers') }}</h2>
@@ -534,12 +485,12 @@ import {
 } from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
-import PluginIcon from '@/components/ui/PluginIcon.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { EMPTY_VALUE, formatAssistantType } from './adminHelpers'
 import { buildAssistantDetail } from './assistantDetails'
 import { useShortDateTime } from './useShortDateTime'
 import { useUserStore } from '@/store/user'
+import AssistantDataAccessPanel from './AssistantDataAccessPanel.vue'
 import AssistantRuntimePanel from './AssistantRuntimePanel.vue'
 import AssistantUsagePanel from './AssistantUsagePanel.vue'
 
@@ -549,30 +500,23 @@ const props = defineProps({
   assistantType: { type: String, default: '' },
   restoring: { type: Boolean, default: false },
   embedded: { type: Boolean, default: false },
+  dataEditable: { type: Boolean, default: false },
   runtimeEditable: { type: Boolean, default: false },
   runtimeFormId: { type: String, default: '' },
   nodeState: { type: String, default: '' },
   modelNames: { type: Object, default: () => ({}) }
 })
 
-defineEmits(['back', 'copy-share', 'edit', 'restore', 'runtime-updated'])
+defineEmits([
+  'back',
+  'copy-share',
+  'edit',
+  'restore',
+  'runtime-updated',
+  'associate-datasources'
+])
 
 const { t } = useI18n()
-
-function datasourceTypeLabel(sourceType) {
-  const translationKey = {
-    feishu: 'feishu',
-    managed_workspace: 'managedWorkspace'
-  }[sourceType]
-  if (translationKey) {
-    return t(`lensAdmin.datasourceWizard.${translationKey}`)
-  }
-  return (
-    { git: 'Git', github: 'GitHub', gitlab: 'GitLab', jira: 'Jira' }[
-      sourceType
-    ] || sourceType
-  )
-}
 
 const assistantIcon = computed(() => {
   if (isSmart.value) return UsersRound
@@ -627,8 +571,11 @@ const toolCount = computed(
 const visibilityLabel = computed(() =>
   t(`lensAdmin.visibility.${props.assistant.visibility || 'private'}`)
 )
-const dataModeLabel = computed(() =>
-  t('lensAdmin.datasourceSelection.selected')
+const canAssociateDatasources = computed(
+  () =>
+    props.dataEditable &&
+    !isSmart.value &&
+    ['code_analysis', 'knowledge_qa'].includes(props.assistant.capability)
 )
 const capabilityGroups = computed(() =>
   [

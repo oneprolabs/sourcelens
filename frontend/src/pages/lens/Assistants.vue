@@ -609,6 +609,7 @@
       @close="closeDetails"
       @copy-share="copyShareUrl"
       @edit="startEditFromDetail"
+      @associate-datasources="editDatasourcesFromDetail"
       @restore="restore"
       @runtime-updated="runtimeUpdated"
       @enablement="openEnablement"
@@ -651,6 +652,7 @@
       :embedded="embedded"
       :mode="mode"
       :form="form"
+      :initial-step="editorInitialStep"
       :assistants="collaborationAssistants"
       :skills="skills"
       :environment-variable-sets="environmentVariableSets"
@@ -815,6 +817,7 @@ const loading = ref(false)
 const saving = ref(false)
 const showDrawer = ref(false)
 const mode = ref('create')
+const editorInitialStep = ref('basic')
 const form = ref({})
 const formError = ref('')
 const formBaseline = ref('')
@@ -1448,6 +1451,7 @@ function switchArchiveView(archived) {
 async function startCreate() {
   detailAssistant.value = null
   mode.value = 'create'
+  editorInitialStep.value = 'basic'
   formError.value = ''
   form.value = defaultForm()
   formBaseline.value = serializeForm(form.value)
@@ -1459,7 +1463,12 @@ async function startCreate() {
 
 async function startEdit(row) {
   const assistant = await getAssistant(row.uuid)
+  openAssistantEditor(assistant)
+}
+
+function openAssistantEditor(assistant, step = 'basic') {
   mode.value = 'edit'
+  editorInitialStep.value = step
   formError.value = ''
   form.value = formFromRow(assistant)
   formBaseline.value = serializeForm(form.value)
@@ -1519,6 +1528,21 @@ watch(assistantIdentity, closeDetails, { flush: 'sync' })
 function startEditFromDetail(row) {
   closeDetails()
   startEdit(row)
+}
+
+async function editDatasourcesFromDetail(assistant) {
+  const result = await detailRequests.run(() => getAssistant(assistant.uuid))
+  if (!result.current || detailAssistant.value !== assistant || readonly.value)
+    return
+  if (result.error) {
+    showError(
+      extractErrorMessage(result.error, t('lensAdmin.messages.loadFailed'))
+    )
+    return
+  }
+  closeDetails()
+  await nextTick()
+  openAssistantEditor(result.value, 'execution')
 }
 
 function selectedVisionModelIsEligible(modelRef) {

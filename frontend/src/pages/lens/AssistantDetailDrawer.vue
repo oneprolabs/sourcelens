@@ -48,11 +48,13 @@
         :lensnode-name="lensnodeName"
         :model-names="modelNames"
         :assistant-type="assistantType"
+        :data-editable="runtimeEditable && !busy"
         :runtime-editable="runtimeEditable"
         :runtime-form-id="runtimeFormId"
         :node-state="nodeState"
         @copy-share="$emit('copy-share', $event)"
         @edit="$emit('edit', $event)"
+        @associate-datasources="$emit('associate-datasources', $event)"
         @restore="$emit('restore', $event)"
         @runtime-updated="(...args) => $emit('runtime-updated', ...args)"
       />
@@ -152,6 +154,7 @@ const emit = defineEmits([
   'copy-share',
   'edit',
   'restore',
+  'associate-datasources',
   'runtime-updated',
   'enablement'
 ])

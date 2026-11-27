@@ -136,8 +136,8 @@ window.prototypePages = [
     "name": "助手",
     "group": "租户管理",
     "route": "/management/lens/assistants",
-    "current": "助手详情可直接保存模型和运行预算，并查看实际问答用量；归档助手可打开详情",
-    "evidence": "证据 §20、23–26、81、254、601–602、641、727–730",
+    "current": "助手详情可查看知识库同步状态、关联知识库、编辑运行配置并查看实际问答用量",
+    "evidence": "证据 §20、23–26、81、254、601–602、641、727–731",
     "todo": "复核思考模式差异、其余状态、创建步骤、真机与读屏。",
     "priority": false,
     "new": true

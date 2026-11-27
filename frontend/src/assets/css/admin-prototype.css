@@ -5249,7 +5249,7 @@
   }
   :root:has(.layout-admin)
     .assistant-detail-drawer
-    :is([data-drawer-footer], .assistant-usage)
+    :is([data-drawer-footer], .assistant-usage, .assistant-data-empty-action)
     [data-ui-button] {
     min-height: 44px;
   }

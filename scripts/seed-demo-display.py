@@ -145,6 +145,40 @@ def seed():
         if instance.tenant_id != tenant.pk:
             raise ValueError(f"Display fixture identity belongs to a different tenant: {instance!s}")
 
+    def create_data_access_samples(tenant, owner):
+        """Provide populated and empty knowledge access views in the same tenant."""
+        sources = []
+        for key, label, source_type, state in (
+            ("handbook", "客户手册", "git", {"last_synced_at": now - timedelta(days=1)}),
+            ("runbooks", "值班手册", "git", {"last_error": "演示：上次同步失败。"}),
+            ("templates", "交付模板", "git", {}),
+            ("workspace", "协作目录", "managed_workspace", {"availability_status": "unavailable"}),
+        ):
+            source, _ = ensure(
+                DataSource,
+                {"source_type": source_type, "sync_policy": {"mode": "manual"}, **state},
+                tenant=tenant,
+                name=MARK + label,
+            )
+            sources.append((key, source))
+
+        for key, label in (("source-states", "知识库同步状态助手"), ("source-empty", "尚未关联知识库助手")):
+            assistant, added = ensure(
+                Assistant,
+                {
+                    "tenant": tenant,
+                    "owner_user": owner,
+                    "name": MARK + label,
+                    "capability": "knowledge_qa",
+                    "visibility": "tenant",
+                },
+                slug=f"{tenant.slug}-{key}",
+            )
+            ensure_owned(assistant, tenant)
+            if added and key == "source-states":
+                for mount, source in sources:
+                    ensure(AssistantDataSourceBinding, assistant=assistant, datasource=source, mount_name=mount)
+
     def create_history(tenant, user, assistant, days, number):
         session_id = uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/{days}/{number}")
         topic = TOPICS[(days + number) % len(TOPICS)]
@@ -317,6 +351,9 @@ def seed():
                 if added and groups and assistant.visibility == "private":
                     AssistantAccess.objects.create(assistant=assistant, group=groups[number % 3])
                 assistants.append(assistant)
+
+            if key == "harbor":
+                create_data_access_samples(tenant, members[0])
 
             if index < 3:
                 periods = (2, 5, 1, 7, 4, 6, 3, 0, 2, 0, 0, 2)

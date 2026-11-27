@@ -105,7 +105,9 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
 
         assistant = self.get_object()
         if can_read_assistant_configuration(request, assistant):
-            serializer = self.get_serializer(assistant)
+            serializer = self.get_serializer(
+                assistant, context={**self.get_serializer_context(), "include_datasource_display": True},
+            )
         else:
             serializer = AssistantUsageSerializer(assistant, context=self.get_serializer_context())
         return Response(serializer.data)
@@ -130,7 +132,9 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         )
         serializer = AssistantRuntimeUpdateSerializer(assistant, data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        return Response(self.get_serializer(serializer.save()).data)
+        return Response(self.get_serializer(
+            serializer.save(), context={**self.get_serializer_context(), "include_datasource_display": True},
+        ).data)
 
     @action(detail=False, methods=["post"], url_path="bulk-visibility")
     def bulk_visibility(self, request):

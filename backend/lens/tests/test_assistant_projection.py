@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Profile, Tenant, TenantDelegation, TenantMembership
-from lens.models import Assistant, AssistantAccess, AssistantDataSourceBinding, DataSource, LensNode, Session
+from lens.models import Assistant, AssistantAccess, AssistantDataSourceBinding, DataSource, LensNode, ScheduledTask, Session
 
 
 class AssistantProjectionTests(TestCase):
@@ -87,6 +87,47 @@ class AssistantProjectionTests(TestCase):
         response = self.client.get("/api/lens/assistants/")
         self.assertEqual(response.status_code, 200, response.data)
         self.assert_usage(response.data["results"][0])
+        self.assert_usage(self.detail().data)
+
+    def test_managed_detail_shows_recorded_source_state_without_exposing_sync_configuration(self):
+        """Only the detail projection includes safe state for each kind of source."""
+        indicators = [
+            ("git", {"last_synced_at": timezone.now()}, "synced"),
+            ("git", {"last_error": "private synchronization error"}, "sync_failed"),
+            ("git", {}, "not_synced"),
+            ("git", {"status": DataSource.Status.DISABLED}, "disabled"),
+            ("managed_workspace", {"availability_status": DataSource.AvailabilityStatus.UNAVAILABLE}, "unavailable"),
+            ("upload", {"last_synced_at": timezone.now()}, None),
+            ("git", {}, "syncing"),
+            ("git", {}, "sync_failed"),
+        ]
+        expected = {"internal": None}
+        for index, (source_type, attrs, state) in enumerate(indicators):
+            name = f"source-{index}"
+            source = DataSource.objects.create(
+                tenant=self.tenant, name=name, source_type=source_type, config={"private_address": "private-source"},
+                **attrs,
+            )
+            AssistantDataSourceBinding.objects.create(assistant=self.assistant, datasource=source, mount_name=name)
+            if index >= 6:
+                ScheduledTask.objects.create(
+                    name=name, task_type=ScheduledTask.TaskType.SOURCE_SYNC,
+                    target_type="datasource", target_id=source.uuid,
+                    last_status=ScheduledTask.Status.RUNNING if index == 6 else ScheduledTask.Status.FAILED,
+                )
+            expected[name] = state
+
+        self.client.force_authenticate(self.admin)
+        response = self.detail()
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data["datasource_bindings"]
+        self.assertEqual({row["mount_name"]: row["display_status"] for row in rows}, expected)
+        for private in ("private-source", "private synchronization error"):
+            self.assertNotIn(private, str(rows))
+        response = self.client.get("/api/lens/assistants/", {"managed": "true"})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(all("display_status" not in row for row in response.data["results"][0]["datasource_bindings"]))
+        self.client.force_authenticate(self.peer)
         self.assert_usage(self.detail().data)
 
     def test_anonymous_metadata_requires_a_public_assistant_in_an_active_tenant(self):
@@ -228,6 +269,7 @@ class AssistantProjectionTests(TestCase):
         response = self.client.get(url, **headers)
         self.assertEqual(response.status_code, 200, response.data)
         self.assertIn("workspace_guide", response.data)
+        self.assertIsNone(response.data["datasource_bindings"][0]["display_status"])
         self.assertEqual(
             self.client.patch(url, {"description": "unauthorized"}, format="json", **headers).status_code, 403
         )
