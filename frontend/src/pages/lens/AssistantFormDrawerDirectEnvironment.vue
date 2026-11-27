@@ -7,7 +7,8 @@
     :panel-class="
       [
         'assistant-drawer assistant-form-drawer',
-        embedded &&
+        mode === 'create' && !embedded && 'assistant-standalone-create',
+        useSetupLayout &&
           (typePickerOpen
             ? 'assistant-setup-picker'
             : quickCreate
@@ -39,7 +40,7 @@
       data-testid="assistant-type-picker"
     >
       <div class="assistant-type-lead">
-        <h3 ref="flowHeading" :tabindex="embedded ? -1 : undefined">
+        <h3 ref="flowHeading" :tabindex="useSetupLayout ? -1 : undefined">
           {{ t('lensAdmin.creation.chooseTypeTitle') }}
         </h3>
         <p>{{ t('lensAdmin.creation.chooseTypeDescription') }}</p>
@@ -83,15 +84,12 @@
       class="min-w-0 space-y-5"
       data-testid="assistant-quick-create"
     >
-      <div v-if="embedded" class="assistant-quick-lead">
+      <div class="assistant-quick-lead">
         <h3 ref="flowHeading" tabindex="-1">
           {{ t('lensAdmin.creation.quickCreate') }} · {{ selectedTypeLabel }}
         </h3>
         <p>{{ t('lensAdmin.creation.quickHint') }}</p>
       </div>
-      <p v-else class="text-sm text-ink-600">
-        {{ t('lensAdmin.creation.quickHint') }}
-      </p>
       <FormRow :label="t('lensAdmin.fields.name') + ' *'">
         <input
           v-model="form.name"
@@ -249,7 +247,7 @@
       <section class="assistant-wizard-panel">
         <header class="assistant-wizard-heading">
           <div>
-            <h3 ref="flowHeading" :tabindex="embedded ? -1 : undefined">
+            <h3 ref="flowHeading" :tabindex="useSetupLayout ? -1 : undefined">
               {{ wizardStepsMeta[wizardStep - 1]?.title }}
             </h3>
             <p>{{ wizardStepDescription }}</p>
@@ -851,10 +849,10 @@
         <div
           v-else-if="activeStepKey === 'tools'"
           class="assistant-tool-fields flex flex-col"
-          :class="{ 'space-y-5': !embedded }"
+          :class="{ 'space-y-5': !useSetupLayout }"
         >
           <p
-            v-if="embedded && isGeneralChatTask && !isSmartMode"
+            v-if="useSetupLayout && isGeneralChatTask && !isSmartMode"
             class="assistant-tool-requirement"
           >
             {{ t('lensAdmin.wizard.setupGeneralChatRequirement') }}
@@ -893,7 +891,7 @@
                   {{ t('lensAdmin.wizard.skillsSection') }}
                 </h4>
                 <BaseButton
-                  v-if="embedded && selectableSkills.length"
+                  v-if="useSetupLayout && selectableSkills.length"
                   variant="outline"
                   size="sm"
                   :aria-expanded="showSkillCatalog"
@@ -905,7 +903,7 @@
                 </BaseButton>
               </div>
               <p
-                v-if="isGeneralChatTask && !embedded"
+                v-if="isGeneralChatTask && !useSetupLayout"
                 class="mb-2 text-xs text-ink-500"
               >
                 {{ t('lensAdmin.wizard.generalChatSkillsHint') }}
@@ -1640,7 +1638,7 @@
                 class="assistant-visibility-option flex cursor-pointer items-start gap-3 rounded-lg border-2 p-3 transition-colors"
                 :class="
                   form.visibility === opt
-                    ? opt === 'public' && !embedded
+                    ? opt === 'public' && !useSetupLayout
                       ? 'border-warning-500 bg-warning-50'
                       : 'border-primary-500 bg-primary-50'
                     : 'border-line bg-surface hover:border-brand-300'
@@ -1654,7 +1652,7 @@
                   class="mt-1 h-4 w-4 shrink-0 accent-primary-600"
                 />
                 <component
-                  v-if="!embedded"
+                  v-if="!useSetupLayout"
                   :is="
                     opt === 'private'
                       ? LockIcon
@@ -1982,9 +1980,11 @@
             variant="outline"
             :disabled="saving"
             @click="useStepByStep"
-            >{{ t('lensAdmin.creation.stepByStep') }}</BaseButton
+            >{{ t('lensAdmin.creation.switchToSteps') }}</BaseButton
           >
-          <span v-else class="text-xs text-ink-400"
+          <span
+            v-else-if="mode === 'edit' || embedded"
+            class="text-xs text-ink-400"
             >{{ wizardStep }} / {{ wizardStepCount }}</span
           >
           <BaseButton
@@ -2005,9 +2005,11 @@
               @click="submitAssistant()"
             >
               {{
-                mode === 'create'
-                  ? t('lensAdmin.wizard.finish')
-                  : t('common.save')
+                quickCreate
+                  ? t('lensAdmin.creation.create')
+                  : mode === 'create'
+                    ? t('lensAdmin.wizard.finish')
+                    : t('common.save')
               }}
             </BaseButton>
             <BaseButton
@@ -2196,10 +2198,11 @@ const userLoading = ref(false)
 const userFailed = ref(false)
 const userSearch = ref('')
 const skillSearch = ref('')
+const useSetupLayout = computed(() => props.embedded || props.mode === 'create')
 const skillCatalogExpanded = ref(null)
 const showSkillCatalog = computed(
   () =>
-    !props.embedded ||
+    !useSetupLayout.value ||
     (skillCatalogExpanded.value ?? Boolean(props.form.skill_uuids?.length))
 )
 const groupRequest = createLatestRequestRunner()
@@ -2332,10 +2335,20 @@ const drawerTitle = computed(() =>
 
 const drawerSubtitle = computed(() =>
   typePickerOpen.value
-    ? t('lensAdmin.creation.chooseTypeHint')
+    ? t(
+        props.mode === 'create'
+          ? 'lensAdmin.creation.chooseTypeStep'
+          : 'lensAdmin.creation.chooseTypeHint'
+      )
     : quickCreate.value
       ? `${selectedTypeLabel.value} · ${t('lensAdmin.creation.quickCreate')}`
-      : `${selectedTypeLabel.value} · ${wizardStep.value} / ${wizardStepCount.value}`
+      : props.mode === 'create'
+        ? t('lensAdmin.creation.stepSubtitle', {
+            type: selectedTypeLabel.value,
+            step: wizardStep.value,
+            total: wizardStepCount.value
+          })
+        : `${selectedTypeLabel.value} · ${wizardStep.value} / ${wizardStepCount.value}`
 )
 
 const flowHeading = ref(null)
@@ -2343,7 +2356,7 @@ const flowHeading = ref(null)
 watch(
   [typePickerOpen, quickCreate, wizardStep],
   () => {
-    if (props.embedded && props.show) flowHeading.value?.focus()
+    if (useSetupLayout.value && props.show) flowHeading.value?.focus()
   },
   { flush: 'post' }
 )
@@ -2451,13 +2464,13 @@ const activeStepKey = computed(
   () => wizardStepsMeta.value[wizardStep.value - 1]?.key
 )
 const wizardStepDescription = computed(() => {
-  if (props.embedded && activeStepKey.value === 'access')
+  if (useSetupLayout.value && activeStepKey.value === 'access')
     return t('lensAdmin.wizard.setupAccessDescription')
   return wizardStepsMeta.value[wizardStep.value - 1]?.description
 })
 const toolSections = computed(() => {
   if (isSmartMode.value) return ['workspace']
-  return props.embedded
+  return useSetupLayout.value
     ? ['skills', 'mcp', 'plugins', 'workspace']
     : ['workspace', 'plugins', 'skills', 'mcp']
 })

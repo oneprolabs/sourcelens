@@ -679,7 +679,7 @@
       variant="primary"
       :confirm-text="t('lensAdmin.messages.discardChanges')"
       :cancel-text="t('common.cancel')"
-      @confirm="discardDrawer"
+      @confirm="confirmDiscardDrawer"
       @cancel="discardConfirmOpen = false"
     />
 
@@ -1608,6 +1608,12 @@ function closeDrawer() {
     discardConfirmOpen.value = true
     return
   }
+  discardDrawer()
+}
+
+async function confirmDiscardDrawer() {
+  discardConfirmOpen.value = false
+  await nextTick()
   discardDrawer()
 }
 

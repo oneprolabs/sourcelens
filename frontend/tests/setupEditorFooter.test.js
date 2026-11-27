@@ -187,6 +187,7 @@ test('connection footer preserves standalone save and offers setup continuation 
 test('assistant footer handles three steps, the picker and quick creation with one save guard', async () => {
   const file = 'AssistantFormDrawerDirectEnvironment.vue'
   const values = {
+    embedded: true,
     typePickerOpen: false,
     quickCreate: false,
     wizardStep: 3,
@@ -212,7 +213,8 @@ test('assistant footer handles three steps, the picker and quick creation with o
     quickCreate: true,
     canSaveAssistant: true
   })
-  assert.match(quick, /lensAdmin.creation.stepByStep/)
+  assert.match(quick, /lensAdmin.creation.switchToSteps/)
+  assert.match(quick, /<button(?![^>]*disabled)[^>]*>lensAdmin.creation.create/)
   assert.match(quick, /<button(?![^>]*disabled)[^>]*>Continue setup/)
   assert.doesNotMatch(quick, /lensAdmin.wizard.next/)
 })

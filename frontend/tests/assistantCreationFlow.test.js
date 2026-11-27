@@ -35,6 +35,7 @@ async function drawer(
   const props = vue.reactive({
     show: false,
     mode: 'create',
+    embedded: false,
     saving: false,
     formResourcesLoading: false,
     continueLabel: '',
