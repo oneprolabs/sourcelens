@@ -1,77 +1,81 @@
 <template>
-  <div v-if="!canChangePassword" class="space-y-5">
-    <p class="text-sm text-gray-500">
-      {{ t('passwordManagement.security.unavailable') }}
-    </p>
-  </div>
+  <p v-if="!canChangePassword" class="text-[13px] text-theme-muted">
+    {{ t('passwordManagement.security.unavailable') }}
+  </p>
+  <form
+    v-else
+    ref="formRef"
+    class="password-form grid gap-3.5"
+    novalidate
+    @submit.prevent="handleSubmit"
+  >
+    <BaseInput
+      v-model="form.currentPassword"
+      class="password-field"
+      :label="t('passwordManagement.security.currentPassword')"
+      :placeholder="t('passwordManagement.security.currentRequired')"
+      type="password"
+      autocomplete="current-password"
+      :error="errors.currentPassword"
+      :disabled="loading"
+      required
+    />
+    <BaseInput
+      v-model="form.newPassword"
+      class="password-field"
+      :label="t('passwordManagement.security.newPassword')"
+      :help="t('passwordManagement.security.requirementsHint')"
+      type="password"
+      autocomplete="new-password"
+      :error="errors.newPassword"
+      :disabled="loading"
+      required
+    />
+    <BaseInput
+      v-model="form.confirmPassword"
+      class="password-field"
+      :label="t('passwordManagement.security.confirmPassword')"
+      type="password"
+      autocomplete="new-password"
+      :error="errors.confirmPassword"
+      :disabled="loading"
+      required
+    />
 
-  <div v-else class="space-y-5">
-    <p class="text-sm text-gray-500">
-      {{ t('passwordManagement.security.description') }}
-    </p>
+    <div
+      v-if="statusMessage"
+      class="rounded-lg border p-3 text-sm"
+      :class="
+        success
+          ? 'border-green-200 bg-green-50 text-green-700'
+          : 'border-danger-100 bg-danger-50 text-danger-700'
+      "
+      :role="success ? 'status' : 'alert'"
+    >
+      {{ statusMessage }}
+    </div>
 
-    <form class="space-y-4" novalidate @submit.prevent="handleSubmit">
-      <BaseInput
-        v-model="form.currentPassword"
-        :label="t('passwordManagement.security.currentPassword')"
-        type="password"
-        autocomplete="current-password"
-        :error="errors.currentPassword"
+    <div>
+      <BaseButton
+        type="submit"
+        variant="primary"
+        size="sm"
+        class="password-submit"
+        :loading="loading"
         :disabled="loading"
-        required
-      />
-      <BaseInput
-        v-model="form.newPassword"
-        :label="t('passwordManagement.security.newPassword')"
-        type="password"
-        autocomplete="new-password"
-        :error="errors.newPassword"
-        :disabled="loading"
-        required
-      />
-      <BaseInput
-        v-model="form.confirmPassword"
-        :label="t('passwordManagement.security.confirmPassword')"
-        type="password"
-        autocomplete="new-password"
-        :error="errors.confirmPassword"
-        :disabled="loading"
-        required
-      />
-
-      <div
-        v-if="statusMessage"
-        class="rounded-lg border p-3 text-sm"
-        :class="
-          success
-            ? 'border-green-200 bg-green-50 text-green-700'
-            : 'border-danger-100 bg-danger-50 text-danger-700'
-        "
-        :role="success ? 'status' : 'alert'"
       >
-        {{ statusMessage }}
-      </div>
-
-      <div>
-        <BaseButton
-          type="submit"
-          variant="primary"
-          :loading="loading"
-          :disabled="loading"
-        >
-          {{
-            loading
-              ? t('passwordManagement.security.changing')
-              : t('passwordManagement.security.submit')
-          }}
-        </BaseButton>
-      </div>
-    </form>
-  </div>
+        {{
+          loading
+            ? t('passwordManagement.security.changing')
+            : t('passwordManagement.security.submit')
+        }}
+      </BaseButton>
+    </div>
+  </form>
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { authApi } from '@/api/auth'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -89,6 +93,7 @@ const { t } = useI18n({
   messages: passwordManagementMessages
 })
 const userStore = useUserStore()
+const formRef = ref(null)
 const canChangePassword = computed(
   () => userStore.userInfo?.auth_info?.can_change_password === true
 )
@@ -137,8 +142,23 @@ const validateForm = () => {
   return true
 }
 
+const focusInvalidField = async () => {
+  await nextTick()
+  const target = formRef.value
+  if (
+    target &&
+    (target.contains(document.activeElement) ||
+      document.activeElement === document.body)
+  ) {
+    target.querySelector('input[aria-invalid="true"]')?.focus()
+  }
+}
+
 const handleSubmit = async () => {
-  if (!validateForm()) return
+  if (!validateForm()) {
+    await focusInvalidField()
+    return
+  }
 
   loading.value = true
   success.value = false
@@ -169,5 +189,60 @@ const handleSubmit = async () => {
   } finally {
     loading.value = false
   }
+  if (errors.currentPassword) await focusInvalidField()
 }
 </script>
+
+<style scoped>
+.password-field :deep(label) {
+  display: flex;
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.password-field :deep(label + div.relative) {
+  margin-top: 6px;
+}
+
+.password-field :deep(input) {
+  height: 44px;
+  padding: 0 10px;
+  font-size: 16px;
+  box-shadow: none;
+}
+
+.password-field :deep(input:not([aria-invalid='true']):not(:focus)) {
+  border-color: var(--sl-border-strong);
+}
+
+.password-field :deep(input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--settings-accent);
+}
+
+.password-field :deep(div.relative + p) {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.password-submit {
+  min-height: 44px;
+  padding-inline: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (min-width: 821px) {
+  .password-field :deep(input) {
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .password-submit {
+    min-height: 34px;
+  }
+}
+</style>

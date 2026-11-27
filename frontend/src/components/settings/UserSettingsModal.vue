@@ -149,10 +149,19 @@
             </nav>
 
             <!-- Right content -->
-            <div class="settings-content-shell flex min-w-0 flex-1 flex-col">
+            <div
+              class="settings-content-shell flex min-h-0 min-w-0 flex-1 flex-col"
+            >
               <div
                 ref="contentRef"
                 class="settings-content min-h-0 flex-1 overflow-y-auto px-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 min-[821px]:px-6 min-[821px]:py-5"
+                :tabindex="activeSection === 'release-notes' ? 0 : undefined"
+                :role="activeSection === 'release-notes' ? 'region' : undefined"
+                :aria-label="
+                  activeSection === 'release-notes'
+                    ? t('settings.modal.releaseNotes')
+                    : undefined
+                "
               >
                 <!-- Profile section -->
                 <div v-if="activeSection === 'profile'" class="space-y-5">
@@ -574,6 +583,11 @@ onBeforeUnmount(closeDialog)
 </script>
 
 <style scoped>
+.settings-modal {
+  --settings-accent: #6384f4;
+  --settings-accent-soft: #eff3ff;
+}
+
 .appearance-option {
   padding: 11px 13px;
   border-color: #dcdce1;
@@ -626,6 +640,15 @@ onBeforeUnmount(closeDialog)
   display: none;
 }
 
+.settings-content {
+  scroll-padding-block: 12px;
+}
+
+.settings-content:focus-visible {
+  outline: 2px solid var(--settings-accent);
+  outline-offset: -2px;
+}
+
 @media (max-width: 820px) {
   .settings-profile {
     height: min(640px, 90dvh);
@@ -637,6 +660,8 @@ onBeforeUnmount(closeDialog)
 }
 
 :global(:root[data-theme='dark'] .settings-modal) {
+  --settings-accent: #849df7;
+  --settings-accent-soft: rgb(132 157 247 / 15%);
   border-color: rgb(var(--sl-border-default-rgb) / 60%);
 }
 

@@ -19,6 +19,7 @@
         :disabled="disabled"
         :required="required"
         :aria-invalid="error || invalid ? 'true' : undefined"
+        :aria-describedby="error || help ? `${inputId}-description` : undefined"
         :autocomplete="autocomplete"
         :class="inputClasses"
         @input="$emit('update:modelValue', $event.target.value)"
@@ -75,11 +76,19 @@
       </div>
     </div>
 
-    <p v-if="error" class="text-sm text-danger-700">
+    <p
+      v-if="error"
+      :id="`${inputId}-description`"
+      class="text-sm text-danger-700"
+    >
       {{ error }}
     </p>
 
-    <p v-else-if="help" class="text-sm text-theme-muted">
+    <p
+      v-else-if="help"
+      :id="`${inputId}-description`"
+      class="text-sm text-theme-muted"
+    >
       {{ help }}
     </p>
   </div>

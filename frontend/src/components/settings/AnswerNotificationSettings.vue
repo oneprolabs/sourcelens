@@ -1,15 +1,15 @@
 <template>
-  <div class="space-y-4">
-    <p class="text-sm text-gray-500">
+  <div class="space-y-3.5">
+    <p class="text-[13px] text-theme-muted">
       {{ t('settings.modal.notificationsDesc') }}
     </p>
-    <div class="divide-y divide-line rounded-xl border border-line">
-      <div class="flex items-start justify-between gap-4 px-4 py-4">
+    <div class="divide-y divide-line">
+      <div class="flex items-center justify-between gap-3.5 py-[13px]">
         <div class="min-w-0">
-          <div class="text-sm font-medium text-gray-900">
+          <div class="text-[13px] font-semibold leading-[1.4] text-theme">
             {{ t('settings.modal.completionIndicator') }}
           </div>
-          <p class="mt-1 text-xs leading-5 text-gray-500">
+          <p class="text-xs leading-[1.5] text-theme-muted">
             {{ t('settings.modal.completionIndicatorDesc') }}
           </p>
         </div>
@@ -18,30 +18,18 @@
           role="switch"
           :aria-checked="preferencesStore.answerCompletionIndicator"
           :aria-label="t('settings.modal.completionIndicator')"
-          class="notification-switch focus:ring-primary-200"
-          :class="
-            preferencesStore.answerCompletionIndicator
-              ? 'bg-primary-600'
-              : 'bg-gray-200'
-          "
+          class="notification-switch"
           @click="toggleCompletionIndicator"
         >
-          <span
-            class="notification-switch-knob"
-            :class="
-              preferencesStore.answerCompletionIndicator
-                ? 'translate-x-[22px]'
-                : 'translate-x-0.5'
-            "
-          />
+          <span class="notification-switch-track" aria-hidden="true" />
         </button>
       </div>
-      <div class="flex items-start justify-between gap-4 px-4 py-4">
+      <div class="flex items-center justify-between gap-3.5 py-[13px]">
         <div class="min-w-0">
-          <div class="text-sm font-medium text-gray-900">
+          <div class="text-[13px] font-semibold leading-[1.4] text-theme">
             {{ t('settings.modal.nativeBrowserNotifications') }}
           </div>
-          <p class="mt-1 text-xs leading-5 text-gray-500">
+          <p class="text-xs leading-[1.5] text-theme-muted">
             {{ t('settings.modal.nativeBrowserNotificationsDesc') }}
           </p>
         </div>
@@ -51,22 +39,10 @@
           :aria-checked="preferencesStore.nativeBrowserNotifications"
           :aria-label="t('settings.modal.nativeBrowserNotifications')"
           :disabled="requestingPermission"
-          class="notification-switch focus:ring-primary-200 disabled:cursor-wait disabled:opacity-60"
-          :class="
-            preferencesStore.nativeBrowserNotifications
-              ? 'bg-primary-600'
-              : 'bg-gray-200'
-          "
+          class="notification-switch disabled:cursor-wait disabled:opacity-60"
           @click="toggleNativeBrowserNotifications"
         >
-          <span
-            class="notification-switch-knob"
-            :class="
-              preferencesStore.nativeBrowserNotifications
-                ? 'translate-x-[22px]'
-                : 'translate-x-0.5'
-            "
-          />
+          <span class="notification-switch-track" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -110,12 +86,31 @@ async function toggleNativeBrowserNotifications() {
 
 <style scoped>
 .notification-switch {
-  @apply relative mt-0.5 inline-flex h-6 w-11 shrink-0 rounded-full;
-  @apply transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2;
+  @apply inline-flex h-11 w-11 shrink-0 items-center justify-end rounded-lg;
 }
 
-.notification-switch-knob {
-  @apply pointer-events-none inline-block h-5 w-5 translate-y-0.5;
-  @apply rounded-full bg-white shadow-sm transition-transform;
+.notification-switch:focus-visible {
+  outline: 2px solid var(--settings-accent);
+  outline-offset: 2px;
+}
+
+.notification-switch-track {
+  @apply relative h-5 w-[34px] rounded-full transition-colors;
+  background: var(--sl-border-strong);
+  box-shadow: inset 0 0 0 1px var(--sl-text-muted);
+}
+
+.notification-switch-track::after {
+  @apply absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform;
+  content: '';
+}
+
+.notification-switch[aria-checked='true'] .notification-switch-track {
+  background: var(--settings-accent);
+  box-shadow: none;
+}
+
+.notification-switch[aria-checked='true'] .notification-switch-track::after {
+  transform: translateX(14px);
 }
 </style>

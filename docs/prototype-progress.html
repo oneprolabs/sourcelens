@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 14:57 CST</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 15:21 CST</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -113,9 +113,9 @@ window.prototypePages = [
     "name": "设置弹窗",
     "group": "用户端",
     "route": "用户菜单",
-    "current": "设置弹窗对齐 820/821px，复测三语角色、键盘及令牌失败重试",
-    "evidence": "证据 §132、255、423、636",
-    "todo": "补其他设置分区全状态、短屏及长文，复核真机和实际读屏。",
+    "current": "对齐桌面密码字段、通知开关与版本标题；修复短屏正文被截断",
+    "evidence": "证据 §132、255、423、636、704",
+    "todo": "补真实改密、系统通知授权和告警订阅写入的浏览器验证；确认原型通知渠道及版本历史的产品范围。",
     "priority": false,
     "new": true
   },
@@ -1027,27 +1027,27 @@ window.prototypeAcceptanceChecks = [
   ["settings", [
     {
       "done": true,
-      "evidence": "§636（323）821/1024/1440px 比对个人信息和外观，弹窗两边均为 640 × 501px、导航 188px；§132（2）历史账号入口对照。"
+      "evidence": "§636（323）比对个人信息和外观；§704（375）安全、通知和更新日志在 821/1440px 的弹窗均为 640 × 501px、导航 188px，1440px 三个密码字段的标签和输入框同坐标同尺寸。"
     },
     {
       "done": true,
-      "evidence": "§636（323）320–820px 改为贴底面板，390/820px 外观与短视口高度对齐，保留 44px 导航；个人信息字段与原型不同。"
+      "evidence": "§636（323）移动贴底面板保留 44px 导航；§704（375）修复 390×350px 下安全和通知无法滚到末尾，短屏正文限高为 185px，密码按钮和通知开关保留 44px 命中尺寸。"
     },
     {
       "done": true,
-      "evidence": "§636（323）个人信息及外观在 11 组视口各有明暗对照，并实测原生切换；§255（42）有定时方案历史证据。"
+      "evidence": "§636（323）个人信息及外观在 11 组视口各有明暗对照；§704（375）安全、通知和日志在六档视口完成三语明暗 108 组量测。§255（42）有定时方案历史证据。"
     },
     {
       "done": true,
-      "evidence": "§636（323）实际保存西语、刷新保留，并复测令牌用途保存及刷新读回；§423（208）有签发、清空和撤销的历史实测。"
+      "evidence": "§636（323）实际保存西语并刷新保留，令牌用途保存可读回；§423（208）实测签发、清空和撤销；§704（375）三语键盘切换回答完成提醒、刷新读回并恢复原值。"
     },
     {
       "done": true,
-      "evidence": "§636（323）隔离令牌列表 GET 503 键盘重试恢复并保焦点；用途 PATCH 503 显示本地化提示、保留草稿及焦点，重试后刷新读回。"
+      "evidence": "§636（323）隔离令牌列表 GET 503 重试恢复；用途 PATCH 503 保留草稿及焦点。§704（375）三语短屏密码必填校验显示字段错误并聚焦首项，正常告警订阅读取可键盘刷新。"
     },
     {
       "done": true,
-      "evidence": "§636（323）普通成员、租户管理员、平台管理员各三语检验 7 个分区入口、本人令牌隔离及键盘关闭后的焦点恢复。"
+      "evidence": "§636（323）三类角色三语核验七个分区及令牌隔离；§704（375）用实际发布清单复核普通成员只见用户条目，并核对三语短屏退出回焦。"
     }
   ]],
   ["publist", [

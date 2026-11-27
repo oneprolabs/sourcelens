@@ -1,22 +1,29 @@
 <template>
   <div class="space-y-5">
-    <div
-      class="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-line bg-gray-50 px-4 py-3"
-    >
-      <div>
-        <p class="text-xs font-medium uppercase tracking-wide text-gray-500">
-          {{ t('settings.releaseNotes.currentVersion') }}
-        </p>
-        <p class="mt-1 text-lg font-semibold text-gray-900">
+    <div class="flex items-start gap-2.5">
+      <span
+        class="release-marker flex size-[22px] shrink-0 items-center justify-center rounded-full"
+        aria-hidden="true"
+      >
+        <Tag class="size-3" />
+      </span>
+      <div class="min-w-0 break-words">
+        <h3 class="text-[13px] font-semibold leading-[1.4] text-theme">
+          <span class="sr-only"
+            >{{ t('settings.releaseNotes.currentVersion') }}:
+          </span>
           SourceLens {{ manifest.version }}
-        </p>
-      </div>
-      <div class="text-right">
-        <p class="text-xs font-medium uppercase tracking-wide text-gray-500">
-          {{ t('settings.releaseNotes.releaseDate') }}
-        </p>
-        <p class="mt-1 text-sm font-medium text-gray-800">
-          {{ manifest.releaseDate || '—' }}
+        </h3>
+        <p
+          v-if="manifest.releaseDate"
+          class="mt-1 font-mono text-[11px] text-theme-muted"
+        >
+          <span class="sr-only"
+            >{{ t('settings.releaseNotes.releaseDate') }}:
+          </span>
+          <time :datetime="manifest.releaseDate">{{
+            manifest.releaseDate
+          }}</time>
         </p>
       </div>
     </div>
@@ -35,7 +42,7 @@
           >
             {{ t(`settings.releaseNotes.categories.${group.type}`) }}
           </h3>
-          <span class="text-xs text-gray-400">
+          <span class="text-xs text-theme-muted">
             {{
               t('settings.releaseNotes.entryCount', {
                 count: group.entries.length
@@ -47,7 +54,7 @@
           <li
             v-for="(entry, index) in group.entries"
             :key="`${group.type}-${entry.audience}-${index}`"
-            class="border-l-2 bg-white py-2 pl-3 pr-2 text-sm leading-6 text-gray-700"
+            class="break-words border-l-2 bg-surface py-2 pl-3 pr-2 text-sm leading-6 text-theme-secondary"
             :class="categoryStyles[group.type].border"
           >
             <span class="sr-only">
@@ -67,7 +74,7 @@
 
     <p
       v-else
-      class="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-gray-500"
+      class="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-theme-muted"
     >
       {{ t('settings.releaseNotes.empty') }}
     </p>
@@ -77,6 +84,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Tag } from '@lucide/vue'
 
 import manifest from '@/generated/release-notes.json'
 import { useUserStore } from '@/store/user'
@@ -105,3 +113,10 @@ const groups = computed(() =>
   selectLocalizedReleaseNotes(manifest, locale.value, isAdmin.value)
 )
 </script>
+
+<style scoped>
+.release-marker {
+  background: var(--settings-accent-soft);
+  color: var(--settings-accent);
+}
+</style>

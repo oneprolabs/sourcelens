@@ -28,7 +28,7 @@ export const passwordManagementMessages = {
       },
       security: {
         title: 'Security',
-        description: 'Change the password used to sign in to this account.',
+        requirementsHint: 'Use 8–32 characters with both letters and numbers.',
         unavailable:
           'This account does not have a local password. Sign out and use Forgot password to set one.',
         currentPassword: 'Current password',
@@ -77,7 +77,7 @@ export const passwordManagementMessages = {
       },
       security: {
         title: '安全',
-        description: '修改用于登录当前账户的密码。',
+        requirementsHint: '使用 8–32 个字符，同时包含字母和数字。',
         unavailable:
           '此账户没有本地密码。请退出登录，并通过“忘记密码”进行设置。',
         currentPassword: '当前密码',
@@ -129,7 +129,7 @@ export const passwordManagementMessages = {
       },
       security: {
         title: 'Seguridad',
-        description: 'Cambia la contraseña utilizada para iniciar sesión.',
+        requirementsHint: 'Usa entre 8 y 32 caracteres con letras y números.',
         unavailable:
           'Esta cuenta no tiene contraseña local. Cierra sesión y utiliza la opción de contraseña olvidada para configurar una.',
         currentPassword: 'Contraseña actual',
