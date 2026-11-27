@@ -395,6 +395,7 @@
       "viewGuide": "View guide",
       "visitorTitle": "No assistants available",
       "visitorSubtitle": "There are no assistants to chat with yet. Please contact your administrator.",
+      "homeVisitorSubtitle": "Ask your tenant administrator to grant you access to an assistant. Then refresh this page to see your available assistants.",
       "openingWorkspace": "Opening the workbench…",
       "skipToWorkspace": "Skip and choose an assistant",
       "refresh": "Refresh",

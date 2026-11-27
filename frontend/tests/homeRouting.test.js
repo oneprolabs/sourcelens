@@ -81,6 +81,29 @@ test('home exposes a retryable error and clears it after a successful retry', as
   assert.equal(calls, 2)
 })
 
+test('member refresh keeps the empty screen available and does not repeat an in-flight request', async () => {
+  let calls = 0
+  let completeRefresh
+  const { run } = await home({
+    listAssistants: async () => {
+      calls += 1
+      return calls === 1
+        ? []
+        : new Promise((resolve) => (completeRefresh = resolve))
+    }
+  })
+
+  const refresh = run('loadAssistants()')
+  assert.equal(run('state.value'), 'empty')
+  assert.equal(run('refreshing.value'), true)
+  await run('loadAssistants()')
+  assert.equal(calls, 2)
+  completeRefresh([])
+  await refresh
+  assert.equal(run('state.value'), 'empty')
+  assert.equal(run('refreshing.value'), false)
+})
+
 test('home offers the workbench after five seconds and ignores a late assistant result after skipping', async () => {
   const routes = []
   let finishRequest

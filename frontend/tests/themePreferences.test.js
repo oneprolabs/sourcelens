@@ -831,10 +831,6 @@ const chatLogoSource = readFileSync(
   new URL('../src/pages/lens/Chat.vue', import.meta.url),
   'utf8'
 )
-const emptyStateSource = readFileSync(
-  new URL('../src/components/lens/AssistantEmptyState.vue', import.meta.url),
-  'utf8'
-)
 const activityStackSource = readFileSync(
   new URL(
     '../src/components/ui/ActivityNotificationStack.vue',
@@ -913,17 +909,12 @@ test('dark transparent logo pairs preserve the pixel contract', () => {
 })
 
 test('user logo consumers avoid dark assets and blend geometry hacks', () => {
-  for (const source of [
-    chatLogoSource,
-    emptyStateSource,
-    activityStackSource
-  ]) {
+  for (const source of [chatLogoSource, activityStackSource]) {
     assert.doesNotMatch(source, /logo_with_text_dark/)
     assert.doesNotMatch(source, /logo_dark/)
     assert.doesNotMatch(source, /mix-blend/)
   }
   assert.match(chatLogoSource, /BrandLogo[\s\S]*variant="mark"/)
-  assert.match(emptyStateSource, /BrandLogo[\s\S]*variant="mark"/)
   assert.match(activityStackSource, /BrandLogo[\s\S]*variant="mark"/)
 })
 

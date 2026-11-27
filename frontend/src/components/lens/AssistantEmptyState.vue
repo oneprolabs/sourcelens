@@ -1,5 +1,8 @@
 <template>
-  <div class="onboarding">
+  <div
+    class="onboarding"
+    :class="{ 'onboarding-visitor': variant === 'visitor' }"
+  >
     <div
       v-if="variant === 'admin'"
       class="onboarding-card onboarding-card-wide"
@@ -101,20 +104,37 @@
       class="onboarding-card visitor-empty"
     >
       <div class="onboarding-badge badge-visitor">
-        <BrandLogo
-          variant="mark"
-          altText=""
-          wrapperClass="badge-logo gap-0 [&_img]:h-8 [&_img]:w-8"
-        />
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="5" y="8" width="14" height="11" rx="3" />
+          <path d="M12 4v4M9 13h.01M15 13h.01" />
+        </svg>
       </div>
       <h1 class="onboarding-title">{{ t('lens.onboarding.visitorTitle') }}</h1>
       <p class="onboarding-subtitle">
-        {{ t('lens.onboarding.visitorSubtitle') }}
+        {{ t('lens.onboarding.homeVisitorSubtitle') }}
       </p>
       <div v-if="refreshable" class="empty-actions">
-        <BaseButton variant="primary" @click="$emit('refresh')">
+        <button
+          type="button"
+          class="visitor-refresh"
+          :aria-disabled="refreshing"
+          @click="!refreshing && $emit('refresh')"
+        >
           {{ t('lens.onboarding.refresh') }}
-        </BaseButton>
+        </button>
+        <span class="sr-only" role="status">
+          {{ refreshing ? t('common.loading') : '' }}
+        </span>
       </div>
     </div>
 
@@ -141,7 +161,6 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Plus, RefreshCw, TriangleAlert } from '@lucide/vue'
 
-import BrandLogo from '@/components/layout/BrandLogo.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 
 defineProps({
@@ -150,7 +169,8 @@ defineProps({
     default: 'visitor',
     validator: (value) => ['admin', 'visitor', 'error'].includes(value)
   },
-  refreshable: Boolean
+  refreshable: Boolean,
+  refreshing: Boolean
 })
 defineEmits(['refresh'])
 
@@ -367,14 +387,6 @@ function goChat() {
   @apply bg-red-50 text-red-500;
 }
 
-.badge-logo {
-  @apply opacity-80;
-}
-
-.badge-logo :deep(img) {
-  @apply h-8 w-8 object-contain;
-}
-
 .onboarding-title {
   @apply text-2xl font-bold text-ink-900;
 }
@@ -444,18 +456,18 @@ button.step:focus-visible {
   padding: 56px 20px;
 }
 
+.onboarding-visitor {
+  padding-block: 24px;
+}
+
 .visitor-empty .badge-visitor {
   width: 44px;
   height: 44px;
   margin: 0;
   border: 0;
   border-radius: 22px;
+  color: #8d9099;
   background: #ececf0;
-}
-
-.visitor-empty .badge-logo :deep(img) {
-  width: 22px;
-  height: 22px;
 }
 
 .visitor-empty .onboarding-title {
@@ -475,19 +487,54 @@ button.step:focus-visible {
 }
 
 .visitor-empty .empty-actions {
+  height: 36px;
   width: auto;
   margin-top: 4px;
 }
 
-.visitor-empty .empty-actions :deep([data-ui-button]) {
-  width: auto;
+.visitor-refresh {
+  @apply inline-flex min-h-9 min-w-11 items-center justify-center rounded-full border border-transparent;
+  color: #0f1530;
+  background: linear-gradient(#7c99f8, #6384f4);
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
   padding-inline: 18px;
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
+}
+
+.visitor-refresh:not([aria-disabled='true']):hover {
+  filter: brightness(1.06);
+}
+
+.visitor-refresh:focus-visible {
+  outline: 2px solid #4a68d8;
+  outline-offset: 2px;
+}
+
+.visitor-refresh[aria-disabled='true'] {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+@media (max-width: 480px), (pointer: coarse) {
+  .visitor-refresh {
+    min-height: 44px;
+  }
 }
 
 :global(:root[data-theme='dark'] .visitor-empty .badge-visitor) {
+  color: #7c7f89;
   background: #2c2e35;
+}
+
+:global(:root[data-theme='dark'] .visitor-refresh) {
+  background: #849df7;
+  box-shadow: none;
+}
+
+:global(:root[data-theme='dark'] .visitor-refresh:focus-visible) {
+  outline-color: #aebdfb;
 }
 
 :global(:root[data-theme='dark'] .visitor-empty .onboarding-title) {
@@ -586,10 +633,6 @@ button.step:focus-visible {
 
   .empty-actions :deep([data-ui-button]) {
     @apply w-full;
-  }
-
-  .visitor-empty .empty-actions :deep([data-ui-button]) {
-    width: auto;
   }
 }
 

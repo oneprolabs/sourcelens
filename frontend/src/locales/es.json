@@ -395,6 +395,7 @@
       "viewGuide": "Ver guía",
       "visitorTitle": "No hay asistentes disponibles",
       "visitorSubtitle": "Aún no hay asistentes para chatear. Por favor, contacte a su administrador.",
+      "homeVisitorSubtitle": "Pide al administrador de tu organización que te dé acceso a un asistente. Cuando lo haga, actualiza esta página para ver los asistentes disponibles.",
       "openingWorkspace": "Abriendo el espacio de trabajo…",
       "skipToWorkspace": "Omitir y elegir un asistente",
       "refresh": "Actualizar",

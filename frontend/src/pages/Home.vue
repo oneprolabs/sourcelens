@@ -23,6 +23,7 @@
       v-else-if="state === 'empty'"
       :variant="variant"
       :refreshable="true"
+      :refreshing="refreshing"
       @refresh="loadAssistants"
     />
     <AssistantEmptyState v-else variant="error" @refresh="loadAssistants" />
@@ -46,16 +47,22 @@ const { t } = useI18n()
 const state = ref('loading')
 const variant = ref('visitor')
 const showWorkspaceLink = ref(false)
+const refreshing = ref(false)
 let cancelLoad = () => {}
 
 const loadAssistants = async () => {
+  if (refreshing.value) return
   cancelLoad()
-  state.value = 'loading'
+  const stayOnEmpty = state.value === 'empty' && variant.value === 'visitor'
+  refreshing.value = stayOnEmpty
+  if (!stayOnEmpty) state.value = 'loading'
   showWorkspaceLink.value = false
   let canceled = false
-  const timeout = setTimeout(() => {
-    showWorkspaceLink.value = true
-  }, 5000)
+  const timeout = stayOnEmpty
+    ? undefined
+    : setTimeout(() => {
+        showWorkspaceLink.value = true
+      }, 5000)
   cancelLoad = () => {
     canceled = true
     clearTimeout(timeout)
@@ -79,6 +86,7 @@ const loadAssistants = async () => {
     if (!canceled) state.value = 'error'
   } finally {
     clearTimeout(timeout)
+    if (!canceled) refreshing.value = false
   }
 }
 
