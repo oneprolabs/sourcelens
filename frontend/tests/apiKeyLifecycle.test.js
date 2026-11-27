@@ -48,6 +48,8 @@ async function component(name, overrides = {}, props = {}) {
     Ban: {},
     Eye: {},
     FileText: {},
+    Pause: {},
+    Play: {},
     ThumbsDown: {},
     ThumbsUp: {},
     Download: {},

@@ -14,27 +14,22 @@
     v-else
     :show="true"
     :title="
-      platform
-        ? result
-          ? t(`${prefix}.platformResultTitle`)
-          : t(`${prefix}.platform${action}Title`, { count: keys.length })
-        : t(`${prefix}.${action}`)
+      result
+        ? t(`${prefix}.resultTitle`)
+        : t(
+            `${prefix}.${platform && action === 'revoke' ? 'platformRevokeTitle' : `${action}Title`}`,
+            { count: keys.length }
+          )
     "
-    :icon="
-      platform && !result ? (action === 'revoke' ? Trash2 : Pause) : undefined
-    "
-    :confirmation="platform"
-    :description-id="
-      platform && !result ? 'platform-key-bulk-description' : undefined
-    "
+    :icon="result ? undefined : icons[action]"
+    :icon-type="action === 'enable' ? 'success' : 'error'"
+    :description-id="result ? undefined : 'api-key-bulk-description'"
+    confirmation
     :close-on-backdrop="!busy"
     @close="close"
   >
-    <div v-if="!result" :class="{ 'space-y-4': !platform }">
-      <p
-        :id="platform ? 'platform-key-bulk-description' : undefined"
-        :class="platform ? 'confirmation-description' : 'text-sm text-ink-600'"
-      >
+    <template v-if="!result">
+      <p id="api-key-bulk-description" class="confirmation-description">
         {{
           t(
             `${prefix}.${platform ? `platform${action}Hint` : `${action}Hint`}`,
@@ -42,58 +37,26 @@
           )
         }}
       </p>
-      <ul
-        :class="
-          platform
-            ? 'platform-key-bulk-list'
-            : 'max-h-48 space-y-1 overflow-auto text-sm text-ink-700'
-        "
-      >
+      <p v-if="error" class="api-key-bulk-error" role="alert">{{ error }}</p>
+      <ul class="api-key-bulk-list">
         <li v-for="key in keys" :key="key.uuid">
           {{ keyLabel(key) }}
         </li>
       </ul>
-    </div>
-    <div v-else class="space-y-3" role="status">
-      <p
-        :class="platform ? 'confirmation-description' : 'text-sm text-ink-700'"
-      >
+    </template>
+    <div v-else role="status">
+      <p class="confirmation-description">
         {{ t(`${prefix}.result`, result) }}
       </p>
-      <ul
-        v-if="result.skipped_items?.length"
-        :class="
-          platform
-            ? 'platform-key-bulk-list'
-            : 'max-h-64 space-y-2 overflow-auto text-sm'
-        "
-      >
-        <li
-          v-for="item in result.skipped_items"
-          :key="item.uuid"
-          :class="{ 'rounded-md border border-line p-3': !platform }"
-        >
+      <ul v-if="result.skipped_items?.length" class="api-key-bulk-list">
+        <li v-for="item in result.skipped_items" :key="item.uuid">
           <strong>{{ keyName(item.uuid) }}</strong>
-          <p
-            :class="platform ? 'platform-key-bulk-reason' : 'mt-1 text-ink-600'"
-          >
-            {{ t(`${prefix}.${item.reason}`) }}
-          </p>
+          <p class="api-key-bulk-reason">{{ t(`${prefix}.${item.reason}`) }}</p>
         </li>
       </ul>
     </div>
-    <p
-      v-if="error"
-      :class="
-        platform ? 'platform-key-bulk-error' : 'mt-3 text-sm text-danger-700'
-      "
-      role="alert"
-    >
-      {{ error }}
-    </p>
     <template #footer>
       <BaseButton
-        v-if="platform"
         ref="closeButton"
         variant="outline"
         :disabled="busy"
@@ -104,8 +67,8 @@
       <BaseButton
         v-if="!result"
         ref="confirmButton"
-        :variant="platform || action === 'revoke' ? 'danger' : 'primary'"
-        :class="{ 'platform-key-bulk-confirm': platform }"
+        :variant="action === 'enable' ? 'primary' : 'danger'"
+        class="api-key-bulk-confirm"
         :loading="busy"
         :disabled="busy || stale"
         @click="save"
@@ -118,20 +81,12 @@
           )
         }}
       </BaseButton>
-      <BaseButton
-        v-if="!platform"
-        variant="outline"
-        :disabled="busy"
-        @click="close"
-      >
-        {{ t(result || stale ? 'common.close' : 'common.cancel') }}
-      </BaseButton>
     </template>
   </BaseModal>
 </template>
 
 <script setup>
-import { Pause, Trash2 } from '@lucide/vue'
+import { Pause, Play, Trash2 } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bulkUpdateTenantApiKeys } from '@/api/tenant'
@@ -148,6 +103,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'updated'])
 const { t } = useI18n()
 const prefix = 'management.apiKeyBulk'
+const icons = { enable: Play, disable: Pause, revoke: Trash2 }
 const days = ref(90)
 const busy = ref(false)
 const error = ref('')
@@ -200,7 +156,7 @@ async function save() {
   } finally {
     busy.value = false
   }
-  if (props.platform) {
+  if (props.action !== 'extend') {
     await nextTick()
     const target = result.value || stale.value ? closeButton : confirmButton
     target.value?.$el?.focus()
@@ -209,7 +165,7 @@ async function save() {
 </script>
 
 <style scoped>
-.platform-key-bulk-list {
+.api-key-bulk-list {
   max-height: 120px;
   margin-top: 13px;
   padding: 9px 11px;
@@ -221,33 +177,29 @@ async function save() {
   font-size: 12px;
   line-height: 1.8;
 }
-.platform-key-bulk-list li + li {
+.api-key-bulk-list li + li {
   margin-top: 4px;
 }
-.platform-key-bulk-reason {
+.api-key-bulk-reason {
   color: var(--sl-text-muted);
 }
-.platform-key-bulk-error {
+.api-key-bulk-error {
   margin-top: 10px;
   color: #ac382b;
   font-size: 13px;
 }
-.platform-key-bulk-confirm {
+.api-key-bulk-confirm {
   line-height: 1;
 }
-:global(:root[data-theme='dark'] .platform-key-bulk-error) {
+:global(:root[data-theme='dark'] .api-key-bulk-error) {
   color: #f2806f;
 }
-:global(
-  :root[data-theme='dark'] .platform-key-bulk-confirm[data-variant='danger']
-) {
+:global(:root[data-theme='dark'] .api-key-bulk-confirm[data-variant='danger']) {
   border-color: transparent;
   background: #f2806f;
   color: #17181c;
 }
-:global(
-  :root[data-theme='dark'] .platform-key-bulk-confirm:hover:not(:disabled)
-) {
+:global(:root[data-theme='dark'] .api-key-bulk-confirm:hover:not(:disabled)) {
   filter: brightness(1.08);
 }
 </style>

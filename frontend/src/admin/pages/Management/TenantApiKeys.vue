@@ -72,23 +72,13 @@
               >{{ t('management.resetFilters') }}</BaseButton
             >
           </form>
-          <div v-if="selectedKeys.length" class="admin-bulk-toolbar">
-            <span class="mr-2 text-sm text-ink-700">{{
-              t('management.apiKeyBulk.selected', {
-                count: selectedKeys.length
-              })
-            }}</span>
-            <BaseButton
-              v-for="action in ['enable', 'disable', 'extend', 'revoke']"
-              :key="action"
-              size="sm"
-              :variant="action === 'revoke' ? 'danger' : 'outline'"
-              :disabled="loading || mutating || !!bulkAction"
-              @click="openBulk(action)"
-            >
-              {{ t(`management.apiKeyBulk.${action}`) }}
-            </BaseButton>
-          </div>
+          <ApiKeyBulkToolbar
+            v-if="selectedKeys.length"
+            :count="selectedKeys.length"
+            :disabled="loading || mutating || !!bulkAction"
+            @action="openBulk"
+            @clear="clearBulkSelection"
+          />
 
           <BaseLoading v-if="loading && !keys.length" />
 
@@ -807,6 +797,7 @@ import BaseLoading from '@/components/ui/BaseLoading.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import ApiKeyBulkModal from './ApiKeyBulkModal.vue'
+import ApiKeyBulkToolbar from './ApiKeyBulkToolbar.vue'
 import ApiKeyDetailDrawer from './ApiKeyDetailDrawer.vue'
 import ApiKeyRiskSummary from './ApiKeyRiskSummary.vue'
 import {
@@ -914,6 +905,12 @@ function selectPage(checked) {
   selectedKeys.value = checked
     ? keys.value.slice(0, 100).map((key) => key.uuid)
     : []
+}
+
+async function clearBulkSelection() {
+  selectedKeys.value = []
+  await nextTick()
+  searchField.value?.focus()
 }
 
 function openBulk(action) {

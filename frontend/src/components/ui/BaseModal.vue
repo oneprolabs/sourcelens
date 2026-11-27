@@ -88,6 +88,7 @@
                     <span
                       v-if="icon"
                       class="modal-confirmation-icon"
+                      :data-icon-type="iconType"
                       aria-hidden="true"
                     >
                       <component :is="icon" :size="18" />
@@ -348,6 +349,10 @@ onBeforeUnmount(() => {
 :global(:root[data-theme='dark'] .modal-confirmation-icon) {
   background: rgb(242 128 111 / 0.14);
   color: #f2806f;
+}
+.modal-confirmation-icon[data-icon-type='success'] {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
 }
 .modal-confirmation-title {
   margin: 0 0 7px;

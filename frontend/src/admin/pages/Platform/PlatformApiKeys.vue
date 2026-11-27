@@ -128,49 +128,14 @@
           {{ t('management.apiKeyBulk.selectPage') }}
         </label>
 
-        <div v-if="selectedKeys.length" class="platform-api-keys-bulk">
-          <span class="platform-key-selection-count">
-            <button
-              type="button"
-              class="platform-key-clear-selection"
-              :aria-label="t('management.apiKeyBulk.clearSelection')"
-              :disabled="loading || mutating || !!bulkAction"
-              @click="clearBulkSelection"
-            >
-              <X :size="15" aria-hidden="true" />
-            </button>
-            {{
-              t('management.apiKeyBulk.platformSelected', {
-                count: selectedKeys.length
-              })
-            }}
-          </span>
-          <span class="platform-key-selection-divider" aria-hidden="true" />
-          <div class="platform-key-bulk-actions">
-            <button
-              v-for="action in ['disable', 'revoke']"
-              :key="action"
-              type="button"
-              class="platform-key-bulk-action"
-              :class="{ 'is-danger': action === 'revoke' }"
-              :disabled="loading || mutating || !!bulkAction"
-              @click="openBulk(action)"
-            >
-              <component
-                :is="action === 'disable' ? Pause : Trash2"
-                :size="13"
-                aria-hidden="true"
-              />
-              {{
-                t(
-                  action === 'disable'
-                    ? 'management.apiKeyForceDisable'
-                    : 'management.apiKeyForceRevoke'
-                )
-              }}
-            </button>
-          </div>
-        </div>
+        <ApiKeyBulkToolbar
+          v-if="selectedKeys.length"
+          :count="selectedKeys.length"
+          :disabled="loading || mutating || !!bulkAction"
+          platform
+          @action="openBulk"
+          @clear="clearBulkSelection"
+        />
 
         <BaseLoading v-if="loading && !rows.length" />
         <template v-else>
@@ -534,16 +499,7 @@
 </template>
 
 <script setup>
-import {
-  Info,
-  KeyRound,
-  Pause,
-  Plus,
-  Search,
-  Shield,
-  Trash2,
-  X
-} from '@lucide/vue'
+import { Info, KeyRound, Plus, Search, Shield, X } from '@lucide/vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -557,6 +513,7 @@ import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import ListResultState from '@/pages/lens/components/ListResultState.vue'
 import ApiKeyBulkModal from '../Management/ApiKeyBulkModal.vue'
+import ApiKeyBulkToolbar from '../Management/ApiKeyBulkToolbar.vue'
 import ApiKeyDetailDrawer from '../Management/ApiKeyDetailDrawer.vue'
 import ApiKeyRiskSummary from '../Management/ApiKeyRiskSummary.vue'
 import ApiKeyNotices from './ApiKeyNotices.vue'
@@ -1009,83 +966,6 @@ onBeforeUnmount(() => {
 .platform-api-keys-select {
   max-width: 100%;
 }
-.platform-api-keys-bulk {
-  --key-bulk-danger: #d4503f;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--sl-border-default);
-  background: var(--sl-brand-soft);
-}
-:global(:root[data-theme='dark'] .platform-api-keys-bulk) {
-  --key-bulk-danger: #f2806f;
-}
-.platform-key-selection-count,
-.platform-key-bulk-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.platform-key-selection-count {
-  color: var(--sl-brand-strong);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1;
-}
-.platform-key-selection-divider {
-  width: 1px;
-  height: 18px;
-  flex: none;
-  background: var(--sl-accent);
-  opacity: 0.25;
-}
-.platform-key-bulk-actions {
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.platform-key-clear-selection,
-.platform-key-bulk-action {
-  display: inline-flex;
-  height: 28px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-}
-.platform-key-clear-selection {
-  width: 28px;
-  flex: none;
-  border-radius: 5px;
-  color: var(--sl-text-muted);
-}
-.platform-key-bulk-action {
-  gap: 6px;
-  padding: 0 10px;
-  border-color: var(--sl-border-strong);
-  border-radius: 8px;
-  background: var(--sl-bg-surface);
-  color: var(--sl-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-}
-.platform-key-bulk-action.is-danger {
-  border-color: var(--key-bulk-danger);
-  color: var(--key-bulk-danger);
-}
-.platform-key-bulk-action svg {
-  opacity: 0.75;
-}
-.platform-key-clear-selection:hover:not(:disabled),
-.platform-key-bulk-action:hover:not(:disabled) {
-  background: var(--sl-bg-hover);
-}
-.platform-key-clear-selection:disabled,
-.platform-key-bulk-action:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
 .platform-api-keys-select-page {
   display: none;
 }
@@ -1382,9 +1262,6 @@ onBeforeUnmount(() => {
   flex: none;
 }
 @media (max-width: 820px) {
-  .platform-api-keys-bulk {
-    padding: 8px 14px;
-  }
   .platform-api-keys-toolbar {
     padding-block: 7px;
     row-gap: 6px;
@@ -1483,13 +1360,6 @@ onBeforeUnmount(() => {
   .platform-api-keys-table td.platform-api-keys-actions {
     justify-content: flex-end;
     padding-block: 0;
-  }
-}
-@media (max-width: 820px), (pointer: coarse) {
-  .platform-key-clear-selection,
-  .platform-key-bulk-action {
-    min-height: 44px;
-    min-width: 44px;
   }
 }
 </style>
