@@ -78,6 +78,7 @@
         <div class="assistant-view-toolbar">
           <div
             class="assistant-status-tabs"
+            role="group"
             :aria-label="t('lensAdmin.pages.assistants.viewSelector')"
           >
             <button
@@ -119,54 +120,63 @@
               <small>{{ archivedCount }}</small>
             </button>
           </div>
-          <label class="admin-toolbar-search assistant-list-search">
-            <Search :size="14" aria-hidden="true" />
-            <input
-              v-model="searchQuery"
-              type="search"
-              :aria-label="t('lensAdmin.pages.assistants.searchLabel')"
-              :placeholder="t('lensAdmin.pages.assistants.searchPlaceholder')"
-              autocomplete="off"
-              @input="resetPage"
-            />
-          </label>
-          <BaseButton variant="outline" size="sm" @click="showBatchTable">{{
-            t('lensAdmin.assistantList.batchTable')
-          }}</BaseButton>
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            :aria-expanded="showFilters"
-            @click="showFilters = !showFilters"
-            ><SlidersHorizontal :size="14" aria-hidden="true" />{{
-              t('lensAdmin.assistantList.filters')
-            }}</BaseButton
-          >
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            :aria-label="t('common.refresh')"
-            :loading="loading"
-            @click="load"
-            ><RefreshCw :size="14" aria-hidden="true"
-          /></BaseButton>
-          <div class="assistant-view-toggle">
-            <button
-              type="button"
-              :aria-label="t('lensAdmin.assistantList.cardView')"
-              :aria-pressed="listView === 'cards'"
-              @click="listView = 'cards'"
+          <div class="assistant-toolbar-search-tools">
+            <label class="admin-toolbar-search assistant-list-search">
+              <Search :size="14" aria-hidden="true" />
+              <input
+                v-model="searchQuery"
+                type="search"
+                :aria-label="t('lensAdmin.pages.assistants.searchLabel')"
+                :placeholder="t('lensAdmin.pages.assistants.searchPlaceholder')"
+                autocomplete="off"
+                @input="resetPage"
+              />
+            </label>
+            <BaseButton
+              class="assistant-toolbar-icon"
+              variant="ghost"
+              size="sm"
+              :aria-label="t('lensAdmin.assistantList.filters')"
+              :title="t('lensAdmin.assistantList.filters')"
+              :aria-expanded="showFilters"
+              @click="showFilters = !showFilters"
             >
-              <Layers :size="15" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              :aria-label="t('lensAdmin.assistantList.tableView')"
-              :aria-pressed="listView === 'table'"
-              @click="listView = 'table'"
+              <SlidersHorizontal :size="14" aria-hidden="true" />
+            </BaseButton>
+            <BaseButton
+              class="assistant-toolbar-icon"
+              variant="ghost"
+              size="sm"
+              :aria-label="t('common.refresh')"
+              :title="t('common.refresh')"
+              :loading="loading"
+              @click="load"
             >
-              <List :size="15" aria-hidden="true" />
-            </button>
+              <RefreshCw v-if="!loading" :size="14" aria-hidden="true" />
+            </BaseButton>
+          </div>
+          <div class="assistant-toolbar-actions">
+            <BaseButton variant="outline" size="sm" @click="showBatchTable">{{
+              t('lensAdmin.assistantList.batchTable')
+            }}</BaseButton>
+            <div class="assistant-view-toggle">
+              <button
+                type="button"
+                :aria-label="t('lensAdmin.assistantList.cardView')"
+                :aria-pressed="listView === 'cards'"
+                @click="listView = 'cards'"
+              >
+                <Layers :size="15" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                :aria-label="t('lensAdmin.assistantList.tableView')"
+                :aria-pressed="listView === 'table'"
+                @click="listView = 'table'"
+              >
+                <List :size="15" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
         <div
