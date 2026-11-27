@@ -546,6 +546,7 @@
       "oversizedTextUnavailable": "消息超过 {max} 个字符，请选择支持文档附件的助手。",
       "emptyAnswerHint": "回答没能顺利返回，可能是网络波动等临时原因。点「重试」再发送一次即可。",
       "errorRunFailed": "本次回答未能完成。请重试；若持续出现，请联系管理员排查。",
+      "modelFailureTitle": "回答未能完成",
       "errorModelEmptyResponse": "底层模型服务返回了空响应，未能生成回答。请稍后重试；若持续出现，请联系管理员检查模型服务。",
       "errorModelProtocol": "底层模型返回的内容不符合调用协议，未能完成回答。请重试；若持续出现，请联系管理员检查模型配置。",
       "errorModelCompactionFailed": "模型上下文压缩失败，未能继续回答。请重试或缩短输入；若持续出现，请联系管理员检查模型服务。",

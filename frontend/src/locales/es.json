@@ -546,6 +546,7 @@
       "oversizedTextUnavailable": "Este mensaje excede {max} caracteres. Seleccione un asistente que admita archivos adjuntos.",
       "emptyAnswerHint": "La respuesta no llegó — esto suele ser un problema temporal de la red. Toque Reintentar para enviarla de nuevo.",
       "errorRunFailed": "No se pudo completar esta respuesta. Reintente; si persiste, pida a un administrador que lo investigue.",
+      "modelFailureTitle": "No se pudo completar la respuesta",
       "errorModelEmptyResponse": "El servicio del modelo subyacente devolvió una respuesta vacía, por lo que no se generó ninguna respuesta. Reintente más tarde; si persiste, pida a un administrador que revise el servicio del modelo.",
       "errorModelProtocol": "El modelo subyacente devolvió una respuesta que no cumple el protocolo de llamadas, por lo que no se pudo completar la respuesta. Reintente; si persiste, pida a un administrador que revise la configuración del modelo.",
       "errorModelCompactionFailed": "El modelo no pudo compactar el contexto de la conversación, por lo que la respuesta no pudo continuar. Reintente o acorte la entrada; si persiste, pida a un administrador que revise el servicio del modelo.",

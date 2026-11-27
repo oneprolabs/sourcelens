@@ -1457,8 +1457,39 @@
               </div>
             </div>
 
+            <div v-if="modelFailure" class="message-row message-row-assistant">
+              <span class="message-avatar-assistant" aria-hidden="true">
+                <Bot :size="15" />
+              </span>
+              <div class="message-body">
+                <div class="chat-model-failure" role="status">
+                  <div class="chat-model-failure-label">
+                    <TriangleAlert :size="14" aria-hidden="true" />
+                    {{ t('lens.chat.modelFailureTitle') }}
+                    <code>{{ modelFailure.code }}</code>
+                  </div>
+                  <div class="chat-model-failure-body">
+                    <p>{{ modelFailure.message }}</p>
+                    <button
+                      v-if="canCompose && canRetryLastQuestion()"
+                      type="button"
+                      class="chat-model-retry"
+                      :disabled="isOffline"
+                      @click="retryLastQuestion()"
+                    >
+                      <RotateCw :size="14" aria-hidden="true" />
+                      {{ t('lens.chat.retryAction') }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- Empty-answer hint: a finished turn returned no text -->
-            <div v-if="showRetryHint" class="message-row message-row-assistant">
+            <div
+              v-else-if="showRetryHint"
+              class="message-row message-row-assistant"
+            >
               <span class="message-avatar-assistant" aria-hidden="true">
                 <Bot :size="15" />
               </span>
@@ -2354,6 +2385,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  RotateCw,
   Search,
   Share2,
   ThumbsDown,
@@ -3788,6 +3820,13 @@ const retryHintMessage = computed(() =>
     ? mapRunError(failedRunError.value)
     : t('lens.chat.emptyAnswerHint')
 )
+
+const modelFailure = computed(() => {
+  if (isRunActive.value || currentRun.value?.status !== 'failed') return null
+  const code = String(failedRunError.value || '').toUpperCase()
+  const message = modelErrorMessage(code, t)
+  return message ? { code, message } : null
+})
 
 watch(isRunActive, (active) => {
   if (active) {
@@ -6522,6 +6561,69 @@ onBeforeUnmount(() => {
 
 .retry-hint-btn:hover {
   background: #b45309;
+}
+
+.chat-model-failure {
+  --model-failure-bg: #fdeceb;
+  --model-failure-text: #a53b2b;
+  --model-failure-border: #d4503f;
+}
+
+:global(:root[data-theme='dark'] .chat-model-failure) {
+  --model-failure-bg: rgb(242 128 111 / 14%);
+  --model-failure-text: #f2806f;
+  --model-failure-border: #f2806f;
+}
+
+.chat-model-failure-label {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--model-failure-bg);
+  color: var(--model-failure-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.chat-model-failure-label code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 10.5px;
+}
+
+.chat-model-failure-body {
+  border: 1px solid var(--model-failure-border);
+  border-radius: 10px;
+  padding: 2px 4px;
+  color: var(--sl-text-secondary);
+  font-size: 15px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.chat-model-retry {
+  @apply mt-2.5 flex w-fit items-center gap-1.5 rounded-full px-3 text-xs font-medium;
+  min-height: 30px;
+  background: var(--chat-stream-accent, #6384f4);
+  color: var(--chat-stream-on-accent, #fff);
+}
+
+.chat-model-retry:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 820px) {
+  .chat-model-retry {
+    min-height: 44px;
+  }
 }
 
 .chat-connection-banner {

@@ -546,6 +546,7 @@
       "oversizedTextUnavailable": "This message exceeds {max} characters. Select an assistant that supports document attachments.",
       "emptyAnswerHint": "The reply didn't come through — this is usually a temporary network hiccup. Tap Retry to send it again.",
       "errorRunFailed": "This answer could not be completed. Retry; if it persists, ask an administrator to investigate.",
+      "modelFailureTitle": "The answer could not be completed",
       "errorModelEmptyResponse": "The underlying model service returned an empty response, so no answer was generated. Retry later; if it persists, ask an administrator to check the model service.",
       "errorModelProtocol": "The underlying model returned a response that did not follow the tool-call protocol, so the answer could not be completed. Retry; if it persists, ask an administrator to check the model configuration.",
       "errorModelCompactionFailed": "The model failed to compact the conversation context, so the answer could not continue. Retry or shorten the input; if it persists, ask an administrator to check the model service.",
