@@ -322,10 +322,10 @@
                           : [])
                       ]"
                       @select="
-                        (action) =>
+                        (action, trigger) =>
                           action === 'detail'
                             ? openDetail(row)
-                            : forceAction(row, action)
+                            : forceAction(row, action, trigger)
                       "
                     />
                   </td>
@@ -434,12 +434,78 @@
           </div>
         </template>
       </ApiKeyDetailDrawer>
+      <BaseModal
+        :show="!!forceReview"
+        :title="
+          forceReview
+            ? t(
+                forceReview.action === 'disable'
+                  ? 'management.apiKeyForceDisableConfirm'
+                  : 'management.apiKeyForceRevokeConfirm',
+                { name: forceReview.name }
+              )
+            : ''
+        "
+        description-id="platform-key-force-description"
+        :icon="Shield"
+        :close-on-backdrop="!mutating"
+        confirmation
+        @close="cancelForceAction"
+      >
+        <i18n-t
+          v-if="forceReview"
+          id="platform-key-force-description"
+          class="confirmation-description platform-key-force-description"
+          :keypath="
+            forceReview.action === 'disable'
+              ? 'management.apiKeyForceDisableImpact'
+              : 'management.apiKeyForceRevokeImpact'
+          "
+          scope="global"
+          tag="p"
+        >
+          <template #tenant>
+            <strong>{{ forceReview.tenant }}</strong>
+          </template>
+          <template #notice>
+            <strong>{{ t('management.apiKeyForceAuditNotice') }}</strong>
+          </template>
+        </i18n-t>
+        <p v-if="forceError" class="platform-key-force-error" role="alert">
+          {{ forceError }}
+        </p>
+        <template #footer>
+          <BaseButton
+            variant="outline"
+            :disabled="mutating"
+            @click="cancelForceAction"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
+          <BaseButton
+            ref="forceConfirmButton"
+            variant="danger"
+            class="platform-key-force-confirm"
+            :disabled="loading || !!error"
+            :loading="mutating"
+            @click="confirmForceAction"
+          >
+            {{
+              t(
+                forceReview?.action === 'disable'
+                  ? 'management.apiKeyForceDisable'
+                  : 'management.apiKeyForceRevoke'
+              )
+            }}
+          </BaseButton>
+        </template>
+      </BaseModal>
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
-import { Info, KeyRound, Plus, Search, X } from '@lucide/vue'
+import { Info, KeyRound, Plus, Search, Shield, X } from '@lucide/vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -448,6 +514,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import ListResultState from '@/pages/lens/components/ListResultState.vue'
@@ -468,7 +535,7 @@ import {
 import { useToast } from '@/composables/useToast'
 
 const { t, locale } = useI18n()
-const { showSuccess, showError } = useToast()
+const { showSuccess } = useToast()
 const route = useRoute()
 const router = useRouter()
 
@@ -494,6 +561,9 @@ const detail = ref(null)
 const notices = ref([])
 const noticeRevision = ref(0)
 const mutating = ref(false)
+const forceReview = ref(null)
+const forceError = ref('')
+const forceConfirmButton = ref(null)
 const selectedKeys = ref([])
 const bulkAction = ref('')
 const bulkSelection = ref([])
@@ -504,6 +574,7 @@ const allSelected = computed(
 )
 let requestVersion = 0
 let searchTimer
+let forceMenuTrigger
 
 function selectPage(checked) {
   selectedKeys.value = checked
@@ -516,6 +587,7 @@ function openBulk(action) {
     loading.value ||
     error.value ||
     mutating.value ||
+    forceReview.value ||
     bulkAction.value ||
     !['disable', 'revoke'].includes(action)
   )
@@ -723,31 +795,66 @@ function openDetail(row) {
   })
 }
 
-async function forceAction(row, action) {
+function forceAction(row, action, menuTrigger) {
   if (
     mutating.value ||
     loading.value ||
     error.value ||
     bulkAction.value ||
+    forceReview.value ||
     !['disable', 'revoke'].includes(action)
   )
     return
-  const labels = {
-    disable: t('management.apiKeyForceDisableConfirm', { name: row.name }),
-    revoke: t('management.apiKeyForceRevokeConfirm', { name: row.name })
+  forceError.value = ''
+  forceMenuTrigger = menuTrigger
+  forceReview.value = {
+    action,
+    uuid: row.uuid,
+    name: row.name,
+    tenant: row.tenant?.name || '—'
   }
-  if (!window.confirm(labels[action])) return
+}
+
+async function cancelForceAction() {
+  if (mutating.value) return
+  const trigger = forceMenuTrigger
+  forceMenuTrigger = null
+  forceReview.value = null
+  await nextTick()
+  if (trigger?.isConnected) trigger.focus()
+}
+
+async function confirmForceAction() {
+  if (!forceReview.value || mutating.value || loading.value || error.value)
+    return
+  const { uuid, action } = forceReview.value
+  forceError.value = ''
   mutating.value = true
   try {
-    const data = await platformApiKeyAction(row.uuid, action)
+    const data = await platformApiKeyAction(uuid, action)
     if (data?.notification) storeNotices([data.notification])
+    const trigger = forceMenuTrigger
+    forceMenuTrigger = null
+    forceReview.value = null
     detail.value = null
     showSuccess(t('management.apiKeyForceDone'))
     await fetchKeys()
-  } catch (err) {
-    showError(err?.response?.data?.detail || t('management.apiKeyForceFailed'))
+    await nextTick()
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement === document.body
+    ) {
+      if (trigger?.isConnected) trigger.focus()
+      else searchField.value?.focus()
+    }
+  } catch {
+    forceError.value = t('management.apiKeyForceFailed')
   } finally {
     mutating.value = false
+  }
+  if (forceError.value) {
+    await nextTick()
+    forceConfirmButton.value?.$el?.focus()
   }
 }
 
@@ -769,6 +876,39 @@ onBeforeUnmount(() => {
 }
 .platform-api-keys-page .admin-page-heading {
   min-height: 26px;
+}
+:global(
+  [aria-describedby='platform-key-force-description'] .modal-confirmation-title
+),
+.platform-key-force-description {
+  overflow-wrap: anywhere;
+}
+.platform-key-force-description strong {
+  color: var(--sl-text-primary);
+  font-weight: 600;
+}
+.platform-key-force-error {
+  margin-top: 10px;
+  color: #ac382b;
+  font-size: 13px;
+}
+:global(:root[data-theme='dark'] .platform-key-force-error) {
+  color: #f2806f;
+}
+.platform-key-force-confirm {
+  line-height: 1;
+}
+:global(
+  :root[data-theme='dark'] .platform-key-force-confirm[data-variant='danger']
+) {
+  border-color: transparent;
+  background: #f2806f;
+  color: #17181c;
+}
+:global(
+  :root[data-theme='dark'] .platform-key-force-confirm:hover:not(:disabled)
+) {
+  filter: brightness(1.08);
 }
 .platform-api-key-actions {
   display: flex;

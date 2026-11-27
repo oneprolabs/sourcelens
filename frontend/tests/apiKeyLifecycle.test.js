@@ -738,26 +738,48 @@ test('platform key and notice pagination use the selected page size', async () =
   assert.equal(requests[1].page_size, 50)
 })
 
-test('single platform actions prevent duplicate requests and retain notice status', async () => {
+test('single platform actions require confirmation and keep the reviewed key after a failed request', async () => {
   let release
-  let requests = 0
+  let fail
+  const requests = []
   const { run } = await component('Platform/PlatformApiKeys', {
-    platformApiKeyAction: () => {
-      requests++
-      return new Promise((resolve) => {
+    platformApiKeyAction: (...args) => {
+      requests.push(args)
+      return new Promise((resolve, reject) => {
         release = resolve
+        fail = reject
       })
     },
     getPlatformApiKeys: async () => ({ count: 0, results: [] })
   })
-  const pending = run("forceAction({uuid: 'one', name: 'Key'}, 'disable')")
-  await run("forceAction({uuid: 'one', name: 'Key'}, 'revoke')")
-  assert.equal(requests, 1)
-  release({ notification: { uuid: 'notice', status: 'pending' } })
+  run("forceAction({uuid: 'one', name: 'Key'}, 'disable')")
+  assert.deepEqual(requests, [])
+  run('cancelForceAction()')
+  await run('confirmForceAction()')
+  assert.deepEqual(requests, [])
+  run(
+    "forceAction({uuid: 'one', name: 'Key', tenant: {name: 'Tenant'}}, 'disable')"
+  )
+  const pending = run('confirmForceAction()')
+  run('cancelForceAction()')
+  await run('confirmForceAction()')
+  assert.deepEqual(requests, [['one', 'disable']])
+  fail(new Error('Unavailable'))
   await pending
+  assert.equal(run('forceReview.value.tenant'), 'Tenant')
+  assert.equal(run('forceError.value'), 'management.apiKeyForceFailed')
+  run("forceAction({uuid: 'another'}, 'revoke')")
+  const retry = run('confirmForceAction()')
+  assert.equal(run('forceError.value'), '')
+  release({ notification: { uuid: 'notice', status: 'pending' } })
+  await retry
+  assert.equal(run('forceReview.value'), null)
   assert.equal(run('notices.value[0].status'), 'pending')
   await run("forceAction({uuid: 'one'}, 'enable')")
-  assert.equal(requests, 1)
+  assert.deepEqual(requests, [
+    ['one', 'disable'],
+    ['one', 'disable']
+  ])
 })
 
 test('notice retries show pending delivery without repeating credential control', async () => {
