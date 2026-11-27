@@ -12,12 +12,16 @@
         v-if="show"
         ref="dialogRef"
         class="fixed inset-0 z-[70] overflow-y-auto"
-        role="dialog"
+        :class="{ 'modal-confirmation': confirmation }"
+        :role="confirmation ? 'alertdialog' : 'dialog'"
         aria-modal="true"
         :aria-label="title"
+        :aria-describedby="descriptionId"
         @click="handleBackdropClick"
       >
-        <div class="flex min-h-full items-center justify-center p-4">
+        <div
+          class="modal-position flex min-h-full items-center justify-center p-4"
+        >
           <div
             class="fixed inset-0 bg-ink-950/50 transition-opacity"
             aria-hidden="true"
@@ -41,6 +45,7 @@
             >
               <!-- Header -->
               <div
+                v-if="!confirmation"
                 class="flex-shrink-0 flex items-start justify-between gap-3 bg-surface px-4 pt-5 pb-3 sm:px-6 sm:pt-6 sm:pb-4 border-b border-line"
               >
                 <h3
@@ -77,8 +82,19 @@
               <div
                 class="flex-1 overflow-y-auto -webkit-overflow-scrolling-touch min-h-0"
               >
-                <div class="bg-surface px-4 py-4 sm:px-6 sm:py-4">
-                  <div v-if="icon" class="sm:flex sm:items-start">
+                <div class="modal-body bg-surface px-4 py-4 sm:px-6 sm:py-4">
+                  <template v-if="confirmation">
+                    <span
+                      v-if="icon"
+                      class="modal-confirmation-icon"
+                      aria-hidden="true"
+                    >
+                      <component :is="icon" :size="18" />
+                    </span>
+                    <h3 class="modal-confirmation-title">{{ title }}</h3>
+                    <slot />
+                  </template>
+                  <div v-else-if="icon" class="sm:flex sm:items-start">
                     <div
                       class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full sm:mx-0 sm:h-10 sm:w-10"
                       :class="iconClasses"
@@ -99,7 +115,7 @@
               <!-- Footer (fixed at bottom) -->
               <div
                 v-if="$slots.footer"
-                class="bg-surface-sunken px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6 flex-shrink-0 border-t border-line"
+                class="modal-footer bg-surface-sunken px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6 flex-shrink-0 border-t border-line"
               >
                 <slot name="footer" />
               </div>
@@ -133,6 +149,11 @@ const props = defineProps({
   title: {
     type: String,
     default: ''
+  },
+  confirmation: Boolean,
+  descriptionId: {
+    type: String,
+    default: undefined
   },
   icon: {
     type: [String, Object],
@@ -278,6 +299,58 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.modal-confirmation [data-modal-panel] {
+  max-width: 480px;
+  margin: 0;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 14px;
+  background: var(--sl-bg-surface);
+}
+.modal-confirmation .modal-body {
+  padding: 22px 24px 18px;
+  background: transparent;
+}
+.modal-confirmation-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 9px;
+  background: #fdeceb;
+  color: #d4503f;
+}
+:global(:root[data-theme='dark'] .modal-confirmation-icon) {
+  background: rgb(242 128 111 / 0.14);
+  color: #f2806f;
+}
+.modal-confirmation-title {
+  margin: 0 0 7px;
+  color: var(--sl-text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.018em;
+}
+.modal-confirmation .modal-footer {
+  padding: 12px 24px;
+  background: transparent;
+}
+@media (max-width: 820px) {
+  .modal-confirmation .modal-position {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal-confirmation [data-modal-panel] {
+    max-width: none;
+  }
+  .modal-confirmation .modal-body {
+    padding: 18px 16px 14px;
+  }
+  .modal-confirmation .modal-footer {
+    padding: 10px 16px max(16px, env(safe-area-inset-bottom));
+  }
+}
 @media (max-width: 767px), (hover: none), (pointer: coarse) {
   .modal-close-btn {
     width: 44px;

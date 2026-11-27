@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 14:10 CST</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 14:28 CST</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -91,9 +91,9 @@ window.prototypePages = [
     "name": "会话历史",
     "group": "用户端",
     "route": "/lens/assistants/:slug/history",
-    "current": "会话历史错误态与真实状态码已复测",
-    "evidence": "证据 §133、170、183、185–188、562–564",
-    "todo": "核验删除保护入口、其他错误状态及原型差距。",
+    "current": "删除确认框七档宽度对齐，实测受保护会话保留且同批空会话删除",
+    "evidence": "证据 §133、170、183、185–188、562–564、701",
+    "todo": "核验其他错误、真机和实际读屏；原型的 10 秒撤销和删除后分享失效待确认。",
     "priority": false,
     "new": true
   },
@@ -975,23 +975,23 @@ window.prototypeAcceptanceChecks = [
   ["history", [
     {
       "done": true,
-      "evidence": "§133（3）用真实会话在 1440px 对照原型历史布局；§188（23）补桌面时间／状态筛选尺寸。"
+      "evidence": "§133（3）用真实会话在 1440px 对照原型历史布局；§188（23）补桌面时间／状态筛选尺寸。§701（375）桌面删除确认框外宽、圆角和图标与原型一致。"
     },
     {
       "done": true,
-      "evidence": "§133（3）用真实历史对照原型，明确覆盖 390px 和 820px 移动布局；§185、§188（23）只追加 390px 菜单与窄屏检查。"
+      "evidence": "§133（3）对照 390/820px 移动布局；§185、§188（23）追加 390px 菜单与窄屏检查。§701（375）确认框移动全宽贴底，390×350px 可用模拟触控取消，按钮各高 44px。"
     },
     {
       "done": true,
-      "evidence": "§133（3）核验历史页深浅主题；§183 的失败面板主题只有专项测试。"
+      "evidence": "§133（3）核验历史页深浅主题；§183 的失败面板主题有专项测试。§701（375）删除确认完成三语明暗 42 组。"
     },
     {
       "done": true,
-      "evidence": "§133（3）真实搜索、打开旧会话并创建再删除临时空会话；§188（23）以真实数据翻至第 2 页并看到已分享标记。未删除原有会话。"
+      "evidence": "§133（3）真实搜索、打开旧会话并创建再删除临时空会话；§188（23）以真实数据翻至第 2 页并看到已分享标记。§701（375）键盘打开及取消确认，并删除临时空会话。原型的撤销窗口和分享链接失效规则待确认。"
     },
     {
       "done": true,
-      "evidence": "§562（238）至 §564（240）三语明暗实测历史列表 503、持续故障重试和恢复；历史页触发的删除保护及其他失败仍待核验。"
+      "evidence": "§562（238）至 §564（240）三语明暗实测历史列表 503、持续故障重试和恢复。§701（375）单条受保护会话返回 409；与空会话同批删除返回 409 / 204，保留受保护记录并显示原因。其他失败待核。"
     },
     {
       "done": true,

@@ -82,7 +82,7 @@
             v-if="selected.length && !loading && !error"
             type="button"
             class="history-delete"
-            @click="confirmDelete = true"
+            @click="deleteTargets = [...selected]"
           >
             <Trash2 :size="15" aria-hidden="true" />
             {{ t('lens.history.deleteSelected', { count: selected.length }) }}
@@ -236,7 +236,10 @@
                         })
                       "
                       :actions="rowActions(row)"
-                      @select="handleRowAction($event, row)"
+                      @select="
+                        (action, trigger) =>
+                          handleRowAction(action, row, trigger)
+                      "
                     />
                   </td>
                 </tr>
@@ -285,7 +288,9 @@
                   })
                 "
                 :actions="rowActions(row)"
-                @select="handleRowAction($event, row)"
+                @select="
+                  (action, trigger) => handleRowAction(action, row, trigger)
+                "
               />
             </div>
           </div>
@@ -304,19 +309,23 @@
       </div>
     </div>
     <BaseModal
-      :show="confirmDelete"
+      :show="deleteTargets.length > 0"
       :title="t('lens.history.confirmTitle')"
-      @close="confirmDelete = false"
+      :icon="Trash2"
+      :description-id="deleteDescriptionId"
+      :close-on-backdrop="!deleting"
+      confirmation
+      @close="cancelDelete"
     >
-      <p class="text-sm text-ink-700">
-        {{ t('lens.history.confirmDelete', { count: selected.length }) }}
+      <p :id="deleteDescriptionId" class="history-confirm-description">
+        {{ t('lens.history.confirmDelete', { count: deleteTargets.length }) }}
       </p>
       <template #footer
-        ><div class="flex w-full justify-end gap-2">
+        ><div class="history-confirm-actions">
           <BaseButton
             variant="outline"
             :disabled="deleting"
-            @click="confirmDelete = false"
+            @click="cancelDelete"
             >{{ t('common.cancel') }}</BaseButton
           ><BaseButton
             variant="danger"
@@ -331,7 +340,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertTriangle,
@@ -371,7 +380,8 @@ const total = ref(0)
 const loading = ref(false)
 const error = ref(false)
 const errorStatus = ref(null)
-const confirmDelete = ref(false)
+const deleteDescriptionId = useId()
+const deleteTargets = ref([])
 const deleting = ref(false)
 const hasActiveFilters = computed(
   () =>
@@ -469,14 +479,19 @@ function rowActions(row) {
     }
   ]
 }
-function handleRowAction(action, row) {
+function handleRowAction(action, row, trigger) {
   if (action === 'open') emit('open', row)
   else if (action === 'share') emit('share', row)
-  else if (action === 'delete') requestDelete(row)
+  else if (action === 'delete') {
+    trigger?.focus({ preventScroll: true })
+    requestDelete(row)
+  }
 }
 function requestDelete(row) {
-  selected.value = [row.uuid]
-  confirmDelete.value = true
+  deleteTargets.value = [row.uuid]
+}
+function cancelDelete() {
+  if (!deleting.value) deleteTargets.value = []
 }
 function changePage(delta) {
   page.value += delta
@@ -514,15 +529,17 @@ function formatRelativeDate(value) {
   }).format(-count, unit)
 }
 async function deleteSelected() {
+  if (deleting.value || !deleteTargets.value.length) return
+  const targets = deleteTargets.value
   deleting.value = true
   const results = await Promise.allSettled(
-    selected.value.map((uuid) => deleteSession(uuid))
+    targets.map((uuid) => deleteSession(uuid))
   )
-  const deleted = selected.value.filter(
+  const deleted = targets.filter(
     (_, index) => results[index].status === 'fulfilled'
   )
   deleting.value = false
-  confirmDelete.value = false
+  deleteTargets.value = []
   if (deleted.length) emit('deleted', deleted)
   if (results.some((result) => result.status === 'rejected')) {
     const pendingExecution = results.some(
@@ -563,6 +580,34 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.history-confirm-description {
+  color: var(--sl-text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.history-confirm-actions {
+  display: flex;
+  width: 100%;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.history-confirm-actions :deep([data-ui-button]) {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+@media (max-width: 820px) {
+  .history-confirm-actions {
+    flex-direction: column-reverse;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .history-confirm-actions :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+}
 .history-panel {
   flex: 1;
   min-height: 0;

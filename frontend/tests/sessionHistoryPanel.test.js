@@ -36,6 +36,7 @@ async function panel({ list, remove = async () => {} }) {
     MessageSquare: 'message',
     Share2: 'share',
     Trash2: 'trash',
+    useId: () => 'test-id',
     onMounted() {},
     onBeforeUnmount() {},
     setTimeout,
@@ -212,7 +213,7 @@ test('history explains when a reserved execution prevents deletion', async () =>
       throw { response: { data: { code: 'SESSION_PENDING_EXECUTION' } } }
     }
   })
-  page.run("selected.value = ['one']")
+  page.run("requestDelete({uuid: 'one'})")
   await page.run('deleteSelected()')
   assert.equal(page.errors[0], 'lens.history.deletePendingExecution')
   assert.equal(page.events.length, 0)
@@ -383,8 +384,8 @@ test('history row actions open, share, and confirm deletion for the selected ses
     page.events.map(([event]) => event),
     ['open', 'share']
   )
-  assert.equal(page.run('selected.value[0]'), 'one')
-  assert.equal(page.run('confirmDelete.value'), true)
+  assert.equal(page.run('deleteTargets.value[0]'), 'one')
+  assert.equal(page.run('selected.value.length'), 0)
 })
 
 test('partial delete reports failures and emits only successfully removed sessions', async () => {
@@ -395,7 +396,7 @@ test('partial delete reports failures and emits only successfully removed sessio
     }
   })
   page.run(
-    "selected.value = ['deleted', 'failed']; rows.value = [{ uuid: 'deleted' }, { uuid: 'failed' }]"
+    "deleteTargets.value = ['deleted', 'failed']; rows.value = [{ uuid: 'deleted' }, { uuid: 'failed' }]"
   )
   await page.run('deleteSelected()')
   assert.equal(page.events[0][0], 'deleted')

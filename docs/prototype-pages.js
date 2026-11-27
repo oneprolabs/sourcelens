@@ -59,9 +59,9 @@ window.prototypePages = [
     "name": "会话历史",
     "group": "用户端",
     "route": "/lens/assistants/:slug/history",
-    "current": "会话历史错误态与真实状态码已复测",
-    "evidence": "证据 §133、170、183、185–188、562–564",
-    "todo": "核验删除保护入口、其他错误状态及原型差距。",
+    "current": "删除确认框七档宽度对齐，实测受保护会话保留且同批空会话删除",
+    "evidence": "证据 §133、170、183、185–188、562–564、701",
+    "todo": "核验其他错误、真机和实际读屏；原型的 10 秒撤销和删除后分享失效待确认。",
     "priority": false,
     "new": true
   },
