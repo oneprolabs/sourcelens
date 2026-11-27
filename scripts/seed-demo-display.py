@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Populate only the current SourceLens Docker development stack with demo records."""
+
+import json
+import subprocess
+import sys
+from datetime import timedelta
+from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
+
+CONTAINER = "sourcelens-api-dev"
+PREFIX = "display-demo-"
+DOMAIN = "sourcelens-demo.invalid"
+MARK = "【演示】"
+TEAMS = (
+    ("nebula", "星云研发中心", 36, 27, "active"),
+    ("harbor", "海港客户支持", 14, 9, "active"),
+    ("lotus", "青荷交付团队", 8, 5, "active"),
+    ("cedar", "雪松产品工作室", 4, 3, "active"),
+    ("aurora", "极光移动团队", 4, 3, "active"),
+    ("compass", "罗盘运营中心", 4, 3, "active"),
+    ("orchard", "果园设计实验室", 3, 2, "active"),
+    ("beacon", "灯塔运维平台", 3, 2, "active"),
+    ("atlas", "图谱数据团队", 3, 2, "active"),
+    ("banyan", "榕树商务团队", 3, 2, "active"),
+    ("agave", "龙舌兰物流中心", 4, 3, "active"),
+    ("quartz", "石英采购中心", 3, 2, "active"),
+    ("reef", "珊瑚质量保障", 3, 3, "active"),
+    ("fern", "蕨类架构工作室", 3, 2, "active"),
+    ("valley", "峡谷基础设施", 4, 3, "active"),
+    ("brook", "溪流培训中心", 3, 2, "active"),
+    ("dune", "沙丘市场研究", 3, 2, "active"),
+    ("pine", "青松财务共享", 3, 2, "active"),
+    ("willow", "柳岸内容运营", 3, 2, "active"),
+    ("bridge", "云桥出海运营、产品交付与客户知识协作联合工作空间", 3, 2, "active"),
+    ("amber", "琥珀项目组", 3, 2, "suspended"),
+    ("glacier", "冰川仓储试点", 2, 1, "suspended"),
+    ("tide", "潮汐新业务试点", 2, 0, "pending"),
+    ("moss", "苔原文档试点", 1, 0, "pending"),
+    ("horizon", "远山国际客户体验", 3, 2, "active"),
+    ("sprout", "新芽空工作空间", 0, 0, "active"),
+)
+TOPICS = (
+    "研发知识库",
+    "发布排查",
+    "产品文档",
+    "客户问题",
+    "流程指南",
+    "值班交接",
+    "项目复盘",
+    "数据字典",
+    "合规问答",
+    "入职导航",
+    "运营日报",
+    "接口规范",
+)
+PEOPLE = (
+    "陈小满",
+    "林栖",
+    "许知远",
+    "叶四月",
+    "韩之夏",
+    "段明溪",
+    "周行舟",
+    "罗远山",
+    "吴星河",
+    "唐青禾",
+    "何雨澄",
+    "邵云舒",
+)
+SOURCES = (
+    ("产品手册", "active", "synced"),
+    ("交付验收资料", "active", "synced"),
+    ("客户常见问题", "active", "waiting"),
+    ("旧版操作指南", "disabled", "waiting"),
+    ("接口与错误码", "active", "failed"),
+)
+
+
+def run_on_host():
+    """Require the named Compose project and the current worktree mount."""
+
+    info = json.loads(subprocess.check_output(["docker", "inspect", CONTAINER], text=True))[0]
+    labels = info["Config"]["Labels"]
+    backend = Path(__file__).resolve().parents[1] / "backend"
+    source = next((m["Source"] for m in info["Mounts"] if m["Destination"] == "/opt/backend"), None)
+    if (
+        not info["State"]["Running"]
+        or labels.get("com.docker.compose.project") != "sourcelens-dev"
+        or labels.get("com.docker.compose.service") != "backend-api"
+        or not source
+        or Path(source).resolve() != backend
+    ):
+        sys.exit("Run ./devctl up from this worktree before seeding the shared development stack.")
+    subprocess.run(
+        [
+            "docker",
+            "exec",
+            "-i",
+            "-w",
+            "/opt/backend",
+            CONTAINER,
+            "python",
+            "-c",
+            'import os, sys; os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings"); '
+            'exec(compile(sys.stdin.buffer.read(), "seed-demo-display.py", "exec"), {"__name__": "in_dev"})',
+        ],
+        input=Path(__file__).read_bytes(),
+        check=True,
+    )
+
+
+def seed():
+    """Create uniquely named display records atomically without replacing existing data."""
+
+    import django
+
+    django.setup()
+    from django.conf import settings
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.hashers import make_password
+    from django.contrib.auth.models import Group
+    from django.db import transaction
+    from django.utils import timezone
+
+    from accounts.models import Profile, Tenant, TenantGroup, TenantMembership
+    from lens.models import Assistant, AssistantAccess, AssistantDataSourceBinding, DataSource, Message, Run, Session
+
+    db = settings.DATABASES["default"]
+    if db["ENGINE"] != "django.db.backends.postgresql" or db["HOST"] != "postgresql":
+        sys.exit("The development API must point to its Compose PostgreSQL service before seeding.")
+
+    users = get_user_model().objects
+    now = timezone.now()
+    changes = []
+    counts = {}
+
+    def ensure(model, defaults=None, **key):
+        instance, added = model.objects.get_or_create(defaults=defaults, **key)
+        if added:
+            changes.append(model.__name__)
+        return instance, added
+
+    def ensure_owned(instance, tenant):
+        if instance.tenant_id != tenant.pk:
+            raise ValueError(f"Display fixture identity belongs to a different tenant: {instance!s}")
+
+    def create_history(tenant, user, assistant, days, number):
+        session_id = uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/{days}/{number}")
+        topic = TOPICS[(days + number) % len(TOPICS)]
+        timestamp = now - timedelta(days=days, minutes=30 + number * 7)
+        session, added = ensure(
+            Session,
+            {
+                "tenant": tenant,
+                "user": user,
+                "assistant": assistant,
+                "title": f"示例问答：{topic}",
+                "title_manually_edited": True,
+            },
+            uuid=session_id,
+        )
+        ensure_owned(session, tenant)
+        if not added:
+            return
+        question = Message.objects.create(
+            session=session,
+            role="user",
+            sequence=1,
+            content=f"在哪里可以找到最新的{topic}？",
+        )
+        answer = Message.objects.create(
+            session=session,
+            role="assistant",
+            sequence=2,
+            content=f"这是用于界面展示的示例回答。请在团队知识库查看「{topic}」，并核对文档的更新日期和适用范围。",
+        )
+        # Historical display runs must not emit application alerts or start background work.
+        run = Run.objects.bulk_create(
+            [
+                Run(
+                    tenant=tenant,
+                    session=session,
+                    status="done",
+                    outcome="completed",
+                    input_message=question,
+                    output_message=answer,
+                    started_at=timestamp,
+                    finished_at=timestamp + timedelta(seconds=14),
+                )
+            ]
+        )[0]
+        Run.objects.filter(pk=run.pk).update(created_at=timestamp)
+        Message.objects.filter(pk=question.pk).update(created_at=timestamp)
+        Message.objects.filter(pk=answer.pk).update(run=run, created_at=run.finished_at)
+        Session.objects.filter(pk=session.pk).update(created_at=timestamp, updated_at=run.finished_at)
+
+    with transaction.atomic():
+        for index, (key, name, user_count, assistant_count, status) in enumerate(TEAMS):
+            slug = PREFIX + key
+            contact = f"{key}@{DOMAIN}"
+            locale = "en-US" if key in {"horizon", "bridge"} else "zh-CN"
+            zone = "UTC" if locale == "en-US" else "Asia/Shanghai"
+            tenant, added = ensure(
+                Tenant,
+                {
+                    "name": MARK + name,
+                    "contact_email": contact,
+                    "status": status,
+                    "description": "用于多租户界面展示的虚构工作空间。",
+                    "default_language": locale,
+                    "timezone": zone,
+                },
+                slug=slug,
+            )
+            if not tenant.name.startswith(MARK):
+                raise ValueError(f"Display fixture slug is already in use: {slug}")
+            if added:
+                Tenant.objects.filter(pk=tenant.pk).update(created_at=now - timedelta(days=(len(TEAMS) - index) * 3))
+            members = []
+            for number in range(user_count):
+                username = f"{slug}-{number + 1:02}"
+                email = f"{username}@{DOMAIN}"
+                if status == "pending" or (user_count > 3 and number == user_count - 2):
+                    member_status = "invited"
+                elif user_count > 3 and number == user_count - 1:
+                    member_status = "disabled"
+                else:
+                    member_status = "active"
+                joined = now - timedelta(days=(number % 25) + 2)
+                user, added = users.get_or_create(
+                    username=username,
+                    defaults={
+                        "email": email,
+                        "first_name": PEOPLE[(number + index) % len(PEOPLE)],
+                        "password": make_password(None),
+                        "date_joined": joined,
+                        "last_login": joined + timedelta(days=1) if member_status == "active" else None,
+                    },
+                )
+                if user.email != email or user.is_staff or user.is_superuser:
+                    raise ValueError(f"Display fixture user identity is already in use: {username}")
+                if added:
+                    changes.append("User")
+                    Profile.objects.filter(user=user).update(
+                        registration_completed=member_status == "active",
+                        language=locale,
+                        timezone=zone,
+                    )
+                member, _ = ensure(
+                    TenantMembership,
+                    {
+                        "tenant": tenant,
+                        "role": "tenant_admin" if number == 0 else "member",
+                        "status": member_status,
+                        "joined_at": joined if member_status != "invited" else None,
+                        "invited_at": joined if member_status == "invited" else None,
+                    },
+                    user=user,
+                )
+                ensure_owned(member, tenant)
+                members.append(user)
+
+            groups = []
+            sources = []
+            if index < 3:
+                for position, label in enumerate(("维护团队", "知识库读者", "试点小组")):
+                    group, group_added = ensure(Group, name=f"{slug}-group-{position + 1}")
+                    link, _ = ensure(
+                        TenantGroup,
+                        {"tenant": tenant, "name": label, "description": "用于验证分组展示与助手共享范围。"},
+                        auth_group=group,
+                    )
+                    ensure_owned(link, tenant)
+                    if group_added:
+                        group.user_set.add(*members[position::3])
+                    groups.append(group)
+                for source_name, state, health in SOURCES:
+                    source, _ = ensure(
+                        DataSource,
+                        {
+                            "source_type": "upload",
+                            "status": state,
+                            "last_synced_at": now - timedelta(days=1) if health == "synced" else None,
+                            "last_error": "演示：旧版索引需要重新整理。" if health == "failed" else "",
+                            "sync_policy": {},
+                        },
+                        tenant=tenant,
+                        name=MARK + source_name,
+                    )
+                    sources.append(source)
+
+            assistants = []
+            for number in range(assistant_count):
+                topic = TOPICS[(number + index) % len(TOPICS)]
+                assistant, added = ensure(
+                    Assistant,
+                    {
+                        "tenant": tenant,
+                        "owner_user": members[0],
+                        "name": f"{MARK}{topic}助手 {number + 1:02}",
+                        "description": f"用于展示{topic}的虚构助手。",
+                        "capability": ("knowledge_qa", "general_chat", "code_analysis")[number % 3],
+                        "visibility": "private" if number % 5 == 4 else "tenant",
+                        "is_enabled": number % 6 != 5,
+                        "status": "archived" if number % 11 == 10 else "active",
+                    },
+                    slug=f"{slug}-assistant-{number + 1:02}",
+                )
+                ensure_owned(assistant, tenant)
+                if added and sources and number % 3 != 1:
+                    AssistantDataSourceBinding.objects.create(
+                        assistant=assistant,
+                        datasource=sources[number % 2],
+                        mount_name="demo-docs",
+                    )
+                if added and groups and assistant.visibility == "private":
+                    AssistantAccess.objects.create(assistant=assistant, group=groups[number % 3])
+                assistants.append(assistant)
+
+            if index < 3:
+                periods = (2, 5, 1, 7, 4, 6, 3, 0, 2, 0, 0, 2)
+                for days, size in enumerate(periods):
+                    for number in range(max(size - index * 2, 0)):
+                        create_history(tenant, members[number % min(5, len(members))], assistants[0], days, number)
+
+        tenants = Tenant.objects.filter(slug__in=[PREFIX + team[0] for team in TEAMS])
+        for label, model in (
+            ("members", TenantMembership),
+            ("assistants", Assistant),
+            ("groups", TenantGroup),
+            ("data_sources", DataSource),
+            ("past_questions", Run),
+        ):
+            counts[label] = model.objects.filter(tenant__in=tenants).count()
+        counts["tenants"] = tenants.count()
+        counts["records_created"] = len(changes)
+    print(json.dumps(counts, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    run_on_host()
+elif __name__ == "in_dev":
+    seed()
