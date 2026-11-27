@@ -36,6 +36,8 @@ async function component(name, overrides = {}, props = {}) {
       (...args) =>
         events.push(args),
     useI18n: () => ({ t: (key) => key }),
+    useRoute: () => ({ query: {} }),
+    useRouter: () => ({}),
     useToast: () => ({
       showSuccess: (...args) => successes.push(args),
       showError() {}

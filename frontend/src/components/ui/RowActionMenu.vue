@@ -29,6 +29,7 @@
           :class="{
             'row-action-menu-compact': compact,
             'row-action-menu-mobile-sheet': mobileSheet,
+            'row-action-menu-prototype-sheet': mobileSheet && prototypeDesktop,
             'row-action-menu-touch-targets': touchTargets
           }"
           :style="menuStyle"
@@ -245,11 +246,46 @@ onBeforeUnmount(() => closeMenu())
   min-height: 44px;
 }
 
+.row-action-menu-prototype-sheet {
+  padding-inline: 4px;
+  border-color: var(--sl-border-strong);
+  border-radius: 16px;
+  background: var(--sl-bg-raised);
+  box-shadow:
+    0 6px 20px rgb(23 24 28 / 10%),
+    0 18px 48px rgb(23 24 28 / 8%);
+}
+
+:global(:root[data-theme='dark'] .row-action-menu-prototype-sheet) {
+  box-shadow:
+    0 8px 24px rgb(0 0 0 / 50%),
+    0 20px 48px rgb(0 0 0 / 40%);
+}
+
+.row-action-menu-prototype-sheet [role='menuitem'] {
+  gap: 9px;
+  border-radius: 5px;
+}
+
+.row-action-menu-prototype-sheet [role='menuitem'] > span:first-child {
+  flex: none;
+  width: 14px;
+}
+
+.row-action-menu-prototype-sheet [role='menuitem'] svg {
+  width: 14px;
+  height: 14px;
+}
+
 @media (max-width: 820px) {
   .row-action-menu-mobile-sheet {
+    --row-action-sheet-item-height: 46px;
     min-width: 0;
     padding: 6px;
     border-radius: 14px;
+  }
+  .row-action-menu-prototype-sheet {
+    border-radius: 16px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .row-action-menu-mobile-sheet {
@@ -257,7 +293,7 @@ onBeforeUnmount(() => closeMenu())
     }
   }
   .row-action-menu-mobile-sheet [role='menuitem'] {
-    min-height: 46px;
+    min-height: var(--row-action-sheet-item-height);
     gap: 9px;
     padding: 0 9px;
     font-size: 14px;
@@ -281,11 +317,14 @@ onBeforeUnmount(() => closeMenu())
     font-size: 12.5px;
     font-weight: 500;
   }
+  .row-action-menu-prototype-sheet [role='menuitem'] {
+    line-height: 1.2;
+  }
 }
 
 @media (pointer: coarse) {
   .row-action-menu-touch-targets [role='menuitem'] {
-    min-height: 44px;
+    min-height: var(--row-action-sheet-item-height, 44px);
   }
 }
 </style>

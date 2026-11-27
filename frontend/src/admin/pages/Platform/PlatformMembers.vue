@@ -231,24 +231,12 @@
                         ' — ' +
                         (row.name || row.email || row.username)
                       "
-                      :actions="[
-                        {
-                          key: 'ownership',
-                          label: t('management.memberViewOwnership')
-                        },
-                        {
-                          key: 'enter',
-                          label: t('management.enterTenant'),
-                          disabled: loading || !!startingTenantId,
-                          loading: startingTenantId === row.tenant.uuid
-                        }
-                      ]"
-                      @select="
-                        (action) =>
-                          action === 'ownership'
-                            ? openOwnership(row)
-                            : enterCurrentTenant(row.tenant.uuid)
-                      "
+                      :actions="memberActions(row)"
+                      compact
+                      mobile-sheet
+                      prototype-desktop
+                      touch-targets
+                      @select="(action) => handleMemberAction(action, row)"
                     />
                   </td>
                 </tr>
@@ -377,10 +365,20 @@
 </template>
 
 <script setup>
-import { LockKeyhole, Plus, Search, Shield, UsersRound, X } from '@lucide/vue'
+import {
+  Eye,
+  KeyRound,
+  LockKeyhole,
+  Plus,
+  Search,
+  Shield,
+  UsersRound,
+  X
+} from '@lucide/vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -394,6 +392,7 @@ import { getPlatformMembers, getPlatformTenants } from '@/api/platform'
 import { useEnterTenant } from './useEnterTenant'
 
 const { t } = useI18n()
+const router = useRouter()
 const { enterTenant, startingTenantId } = useEnterTenant()
 
 const rows = ref([])
@@ -559,6 +558,42 @@ function openOwnership(row) {
   nextTick(() => {
     ownership.value = row
   })
+}
+
+function memberActions(row) {
+  const actions = [
+    {
+      key: 'enter',
+      label: t('management.enterTenant'),
+      icon: Shield,
+      disabled: loading.value || !!startingTenantId.value,
+      loading: startingTenantId.value === row.tenant.uuid
+    },
+    {
+      key: 'ownership',
+      label: t('management.memberViewOwnership'),
+      icon: Eye
+    }
+  ]
+  if (row.role === 'tenant_admin') {
+    actions.push({
+      key: 'api-keys',
+      label: t('management.memberViewCreatedApiKeys'),
+      icon: KeyRound
+    })
+  }
+  return actions
+}
+
+function handleMemberAction(action, row) {
+  if (action === 'enter') enterCurrentTenant(row.tenant.uuid)
+  if (action === 'ownership') openOwnership(row)
+  if (action === 'api-keys' && row.role === 'tenant_admin') {
+    return router.push({
+      name: 'ManagementPlatformApiKeys',
+      query: { tenant: row.tenant.uuid, created_by: row.username }
+    })
+  }
 }
 
 function enterCurrentTenant(tenantId) {

@@ -378,8 +378,8 @@ window.prototypePages = [
     "name": "API Key 总览",
     "group": "平台控制台",
     "route": "/management/platform/api-keys",
-    "current": "窄桌面列表、三语筛选及权限已复测",
-    "evidence": "证据 §59、105–107、262、321、324、414、634",
+    "current": "成员下钻按租户与创建人筛选，刷新与重试保留范围",
+    "evidence": "证据 §59、105–107、262、321、324、414、634、718",
     "todo": "复测强制停用和吊销；补平台最近调用明细，继续对齐移动详情底栏。",
     "new": true,
     "priority": true
@@ -399,9 +399,9 @@ window.prototypePages = [
     "name": "成员总览",
     "group": "平台控制台",
     "route": "/management/platform/members",
-    "current": "归属抽屉对齐，真实成员分页、组合筛选、重试及代管已复测",
-    "evidence": "证据 §58、102–103、215、263、322、579–580、656–657、717",
-    "todo": "按管理员跳转其创建的 API Key；复核真机和读屏。",
+    "current": "归属抽屉和操作菜单已对照，核验键盘与触控打开管理员创建的 API Key",
+    "evidence": "证据 §58、102–103、215、263、322、579–580、656–657、717–718",
+    "todo": "复核真机和读屏，继续检查桌面菜单所在列表的行位置。",
     "priority": false
   },
   {

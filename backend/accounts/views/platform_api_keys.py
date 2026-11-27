@@ -3,7 +3,8 @@
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
-from rest_framework import status
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -47,17 +48,40 @@ def _key_payload(record):
     }
 
 
+class PlatformApiKeyScopeInput(serializers.Serializer):
+    """Scope platform keys and their counts before applying list filters."""
+
+    tenant = serializers.UUIDField(required=False, allow_null=True)
+    created_by = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=150,
+        help_text="Exact creator username.",
+    )
+
+
 class PlatformApiKeyListView(APIView):
     """List API keys across tenants with forced lifecycle control."""
 
     permission_classes = [CanControlPlatformApiKeys]
 
+    @extend_schema(parameters=[PlatformApiKeyScopeInput])
     def get(self, request):
         """Return a filtered page of tenant API keys."""
+        scope = PlatformApiKeyScopeInput(
+            data={
+                "tenant": (request.query_params.get("tenant") or "").strip() or None,
+                "created_by": request.query_params.get("created_by", ""),
+            }
+        )
+        scope.is_valid(raise_exception=True)
         queryset = TenantApiKey.objects.select_related("tenant", "created_by").order_by("-created_at", "-uuid")
-        tenant_uuid = str(request.query_params.get("tenant") or "").strip()
+        tenant_uuid = scope.validated_data["tenant"]
         if tenant_uuid:
             queryset = queryset.filter(tenant__uuid=tenant_uuid)
+        creator = scope.validated_data["created_by"]
+        if creator:
+            queryset = queryset.filter(created_by__username=creator)
         now = timezone.now()
         summary = risk_summary(queryset, now=now)
         counts = status_counts(queryset, now)

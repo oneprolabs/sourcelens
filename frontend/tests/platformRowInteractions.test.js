@@ -124,7 +124,13 @@ test('member row and name open ownership without the action menu triggering it',
     dateTimeLabel: () => '',
     apiKeyLastUsedLabel: () => '',
     openOwnership: (row) => opened.push(row.id),
-    enterCurrentTenant: (uuid) => entered.push(uuid),
+    memberActions: () => [
+      { key: 'enter' },
+      { key: 'ownership' },
+      { key: 'api-keys' }
+    ],
+    handleMemberAction: (action, row) =>
+      entered.push([action, row.tenant.uuid]),
     loading: false,
     startingTenantId: null
   })
@@ -140,7 +146,7 @@ test('member row and name open ownership without the action menu triggering it',
   click(actionCell, row)
   assert.deepEqual(opened, [1, 1])
   all.find((node) => node.type === menu).props.onSelect('enter')
-  assert.deepEqual(entered, ['t1'])
+  assert.deepEqual(entered, [['enter', 't1']])
 })
 
 test('tenant statistics row opens the summary without menu actions bubbling', async () => {

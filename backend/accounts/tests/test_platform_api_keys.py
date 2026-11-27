@@ -91,6 +91,40 @@ class PlatformApiKeyOverviewTests(TestCase):
         self.assertEqual(by_prefix.data["count"], 1)
         self.assertEqual(by_creator.data["count"], 1)
 
+    def test_drilldown_scopes_keys_and_totals_to_the_exact_creator_and_tenant(self):
+        other = get_user_model().objects.create_user(username="key-admin-helper")
+        for index, (tenant, creator) in enumerate(
+            ((self.tenant_a, other), (self.tenant_b, self.admin))
+        ):
+            TenantApiKey.objects.create(
+                tenant=tenant,
+                name="CI pipeline",
+                key_prefix=f"slk_fixture{index}",
+                key_hash=f"fixture-hash-{index}",
+                created_by=creator,
+            )
+        scope = {"tenant": str(self.tenant_a.uuid), "created_by": self.admin.username}
+        response = self.client.get("/api/v1/platform/api-keys", scope)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["status_counts"]["all"], 1)
+        self.assertEqual(response.data["summary"]["unused"], 1)
+        self.assertEqual([row["uuid"] for row in response.data["results"]], [str(self.key_a.uuid)])
+
+        no_match = self.client.get("/api/v1/platform/api-keys", {**scope, "search": "no match"})
+        self.assertEqual(no_match.data["count"], 0)
+        self.assertEqual(no_match.data["status_counts"]["all"], 1)
+
+        self.assertEqual(self.regular.get("/api/v1/platform/api-keys", scope).status_code, 403)
+
+    def test_invalid_tenant_scope_is_rejected(self):
+        response = self.client.get(
+            "/api/v1/platform/api-keys", {"tenant": "invalid", "created_by": self.admin.username}
+        )
+
+        self.assertEqual(response.status_code, 400)
+
     def test_force_disable_and_revoke_are_audited(self):
         disabled = self.client.post(f"/api/v1/platform/api-keys/{self.key_a.uuid}/disable")
         revoked = self.client.post(f"/api/v1/platform/api-keys/{self.key_b.uuid}/revoke")

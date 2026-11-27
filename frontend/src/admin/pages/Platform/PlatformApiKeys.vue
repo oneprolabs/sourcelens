@@ -49,6 +49,7 @@
           <div class="admin-toolbar-search platform-list-search">
             <Search :size="14" aria-hidden="true" />
             <input
+              ref="searchField"
               v-model="searchInput"
               type="search"
               :aria-label="t('common.search')"
@@ -72,7 +73,6 @@
             :class="{ 'is-set': tenantFilter }"
             :full-width="false"
             :aria-label="t('management.memberTenant')"
-            @update:model-value="applyFilters"
           >
             <template #selected="{ option }">
               <span class="admin-filter-label">
@@ -90,6 +90,22 @@
               {{ tenant.name }}
             </option>
           </BaseSelect>
+          <button
+            v-if="creatorFilter"
+            type="button"
+            class="platform-api-keys-creator-filter"
+            :aria-label="
+              t('management.platformApiKeysClearCreator', {
+                creator: creatorFilter
+              })
+            "
+            @click="clearCreator"
+          >
+            <span>{{
+              t('management.platformApiKeysCreator', { creator: creatorFilter })
+            }}</span>
+            <X :size="14" aria-hidden="true" />
+          </button>
           <BaseButton
             v-if="hasFilters || searchInput"
             type="button"
@@ -508,8 +524,9 @@
 <script setup>
 import { Info, KeyRound, Plus, Search, X } from '@lucide/vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -535,6 +552,8 @@ import { useToast } from '@/composables/useToast'
 
 const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
+const route = useRoute()
+const router = useRouter()
 
 const rows = ref([])
 const tenants = ref([])
@@ -545,9 +564,14 @@ const statusCounts = ref({})
 const summary = ref(null)
 const currentPage = ref(1)
 const pageSize = ref(20)
+const searchField = ref(null)
 const searchInput = ref('')
 const search = ref('')
-const tenantFilter = ref('')
+const creatorFilter = computed(() => queryFilter(route.query.created_by))
+const tenantFilter = computed({
+  get: () => queryFilter(route.query.tenant),
+  set: (tenant) => updateScope(tenant, creatorFilter.value)
+})
 const statusFilter = ref('')
 const detail = ref(null)
 const notices = ref([])
@@ -606,7 +630,13 @@ function handleBulkUpdated(data) {
 }
 
 const hasFilters = computed(
-  () => !!search.value || !!tenantFilter.value || !!statusFilter.value
+  () =>
+    !!(
+      search.value ||
+      tenantFilter.value ||
+      creatorFilter.value ||
+      statusFilter.value
+    )
 )
 
 const segments = computed(() => [
@@ -676,6 +706,7 @@ async function fetchKeys() {
     }
     if (search.value) params.search = search.value
     if (tenantFilter.value) params.tenant = tenantFilter.value
+    if (creatorFilter.value) params.created_by = creatorFilter.value
     if (statusFilter.value) params.status = statusFilter.value
     const data = await getPlatformApiKeys(params)
     if (version !== requestVersion) return
@@ -724,14 +755,32 @@ function clearSearch() {
   applyFilters()
 }
 
+function queryFilter(value) {
+  return (Array.isArray(value) ? value[0] : value) || ''
+}
+
+function updateScope(tenant, creator) {
+  return router.replace({
+    query: {
+      ...route.query,
+      tenant: tenant || undefined,
+      created_by: creator || undefined
+    }
+  })
+}
+
+async function clearCreator() {
+  await updateScope(tenantFilter.value, '')
+  await nextTick()
+  searchField.value?.focus()
+}
+
 function resetFilters() {
-  clearTimeout(searchTimer)
   searchInput.value = ''
-  search.value = ''
-  tenantFilter.value = ''
   statusFilter.value = ''
-  currentPage.value = 1
-  fetchKeys()
+  clearTimeout(searchTimer)
+  if (tenantFilter.value || creatorFilter.value) return updateScope('', '')
+  applyFilters()
 }
 
 function goPrevPage() {
@@ -784,6 +833,8 @@ async function forceAction(row, action) {
     mutating.value = false
   }
 }
+
+watch([tenantFilter, creatorFilter], applyFilters)
 
 onMounted(() => {
   fetchTenants()
@@ -1216,10 +1267,32 @@ onBeforeUnmount(() => {
 .platform-api-keys-empty button {
   margin-top: 16px;
 }
+.platform-api-keys-creator-filter {
+  display: inline-flex;
+  min-height: 34px;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 12px;
+  border: 1px solid var(--sl-accent);
+  border-radius: 8px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.platform-api-keys-creator-filter svg {
+  flex: none;
+}
 @media (max-width: 820px) {
   .platform-api-keys-toolbar {
     padding-block: 7px;
     row-gap: 6px;
+  }
+  .platform-api-keys-creator-filter {
+    min-height: 44px;
   }
   .platform-api-keys-select-page {
     display: flex;

@@ -31,9 +31,18 @@ for (const [file, fetchName] of [
     const requests = []
     let id = 0
     let unmount
+    const route = vue.reactive({ query: {} })
     const context = vm.createContext({
       computed: vue.computed,
       ref: vue.ref,
+      watch: vue.watch,
+      useRoute: () => route,
+      useRouter: () => ({
+        async replace({ query }) {
+          route.query = query
+          await vue.nextTick()
+        }
+      }),
       useI18n: () => ({ t: (key) => key }),
       useToast: () => ({ showSuccess() {}, showError() {} }),
       useEnterTenant: () => ({}),
@@ -64,22 +73,25 @@ for (const [file, fetchName] of [
     assert.equal(requests[0].page, 1)
     assert.equal(requests[0].search, 'two')
 
+    vm.runInContext("tenantFilter.value = 'tenant'", context)
+    await vue.nextTick()
+    requests.length = 0
     vm.runInContext(
-      "tenantFilter.value = 'tenant'; searchInput.value = 'later'; queueSearch(); clearSearch()",
+      "searchInput.value = 'later'; queueSearch(); clearSearch()",
       context
     )
     assert.equal(timers.size, 0)
-    assert.equal(requests[1].search, undefined)
-    assert.equal(requests[1].tenant, 'tenant')
+    assert.equal(requests[0].search, undefined)
+    assert.equal(requests[0].tenant, 'tenant')
 
-    vm.runInContext(
+    await vm.runInContext(
       "searchInput.value = 'later'; queueSearch(); resetFilters()",
       context
     )
     assert.equal(timers.size, 0)
-    assert.equal(requests.length, 3)
-    assert.equal(requests[2].search, undefined)
-    assert.equal(requests[2].tenant, undefined)
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].search, undefined)
+    assert.equal(requests[1].tenant, undefined)
     vm.runInContext("searchInput.value = 'leave'; queueSearch()", context)
     unmount()
     assert.equal(timers.size, 0)
@@ -119,6 +131,7 @@ for (const [file, filters] of [
       t: (key) => key,
       actionFilter: '',
       tenantFilter: '',
+      creatorFilter: '',
       roleFilter: '',
       resultFilter: '',
       statusFilter: '',
@@ -178,6 +191,9 @@ for (const [file, filters] of [
     clear.props.onClick()
     assert.equal(cleared, 1)
     applied.length = 0
+    if (file === 'PlatformApiKeys') {
+      vue.watch(() => state.tenantFilter, state.applyFilters, { flush: 'sync' })
+    }
 
     for (const [label, key] of filters) {
       const control = nodes(tree).find(
