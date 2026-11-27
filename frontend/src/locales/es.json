@@ -522,6 +522,9 @@
         "sources": "¿Qué fuentes respaldan estas conclusiones?"
       },
       "attachFile": "Subir imagen o documento",
+      "attachmentUploading": "Subiendo",
+      "attachmentUploaded": "Subido",
+      "removeNamedAttachment": "Eliminar el adjunto {name}",
       "removeAttachment": "Eliminar archivo adjunto",
       "imageTooLarge": "La imagen es demasiado grande; máximo 10MB cada una.",
       "imageDimensionsTooLarge": "La resolución de la imagen es demasiado alta. Recórtela o cambie su tamaño a aproximadamente una página e intente de nuevo.",

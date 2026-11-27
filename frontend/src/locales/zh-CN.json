@@ -522,6 +522,9 @@
         "sources": "这些结论分别来自哪些来源？"
       },
       "attachFile": "上传图片或文档",
+      "attachmentUploading": "上传中",
+      "attachmentUploaded": "已上传",
+      "removeNamedAttachment": "移除附件 {name}",
       "removeAttachment": "移除附件",
       "imageTooLarge": "图片过大，单张不超过 10MB。",
       "imageDimensionsTooLarge": "图片分辨率过高，请缩小或裁剪为大约一页后重试。",

@@ -632,6 +632,13 @@
                   : 'message-row-assistant'
               "
             >
+              <span
+                v-if="message.role === 'assistant'"
+                class="message-avatar-assistant"
+                aria-hidden="true"
+              >
+                <Bot :size="15" />
+              </span>
               <div class="message-body">
                 <details
                   v-if="
@@ -1384,6 +1391,9 @@
 
             <!-- Empty-answer hint: a finished turn returned no text -->
             <div v-if="showRetryHint" class="message-row message-row-assistant">
+              <span class="message-avatar-assistant" aria-hidden="true">
+                <Bot :size="15" />
+              </span>
               <div class="message-body">
                 <div class="retry-hint">
                   <span class="retry-hint-text">
@@ -1406,6 +1416,9 @@
               v-if="showLiveAnswer"
               class="message-row message-row-assistant live-progress-row"
             >
+              <span class="message-avatar-assistant" aria-hidden="true">
+                <Bot :size="15" />
+              </span>
               <div class="message-body">
                 <details
                   v-if="
@@ -1905,42 +1918,6 @@
                 @save="saveRoutingScope"
                 @toggle-all="toggleAllRoutingAssistants"
               />
-              <div v-if="attachments.length" class="composer-attachments">
-                <div
-                  v-for="item in attachments"
-                  :key="item.key"
-                  class="composer-thumb"
-                  :class="{
-                    'is-uploading': item.status === 'uploading',
-                    'is-document': item.kind === 'document'
-                  }"
-                >
-                  <img
-                    v-if="item.kind === 'image'"
-                    :src="item.localUrl"
-                    :alt="item.name"
-                  />
-                  <span v-else class="composer-document">
-                    <span class="composer-document-icon">
-                      <FileText :size="16" aria-hidden="true" />
-                    </span>
-                    <span class="composer-document-name">{{ item.name }}</span>
-                  </span>
-                  <span
-                    v-if="item.status === 'uploading'"
-                    class="composer-thumb-spinner"
-                  />
-                  <button
-                    type="button"
-                    class="composer-thumb-remove"
-                    :aria-label="t('lens.chat.removeAttachment')"
-                    :title="t('lens.chat.removeAttachment')"
-                    @click="removeAttachment(item)"
-                  >
-                    <span aria-hidden="true">×</span>
-                  </button>
-                </div>
-              </div>
               <div
                 v-if="showMentionPicker"
                 class="absolute bottom-full left-0 z-20 mb-3 w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
@@ -1984,6 +1961,72 @@
                   class="composer-file-input"
                   @change="onFileInputChange"
                 />
+                <div v-if="attachments.length" class="composer-attachments">
+                  <div
+                    v-for="item in attachments"
+                    :key="item.key"
+                    class="composer-thumb"
+                    :class="{ 'is-error': item.status === 'error' }"
+                  >
+                    <span class="composer-attachment-icon" aria-hidden="true">
+                      <TriangleAlert
+                        v-if="item.status === 'error'"
+                        :size="15"
+                      />
+                      <LoaderCircle
+                        v-else-if="item.status === 'uploading'"
+                        class="animate-spin motion-reduce:animate-none"
+                        :size="15"
+                      />
+                      <img
+                        v-else-if="item.kind === 'image' && item.localUrl"
+                        :src="item.localUrl"
+                        alt=""
+                      />
+                      <FileText v-else :size="15" />
+                    </span>
+                    <span
+                      class="composer-attachment-info"
+                      :role="item.error ? 'alert' : undefined"
+                    >
+                      <span class="composer-document-name" :title="item.name">{{
+                        item.name
+                      }}</span>
+                      <small>
+                        <template v-if="item.error">
+                          {{
+                            t(`lens.chat.${item.error}`, {
+                              max: MAX_ATTACHMENTS
+                            })
+                          }}
+                        </template>
+                        <template v-else>
+                          {{ formatBytes(item.byte_size) || '0 B' }} ·
+                          {{
+                            t(
+                              item.status === 'done'
+                                ? 'lens.chat.attachmentUploaded'
+                                : 'lens.chat.attachmentUploading'
+                            )
+                          }}
+                        </template>
+                      </small>
+                    </span>
+                    <button
+                      type="button"
+                      class="composer-thumb-remove"
+                      :aria-label="
+                        t('lens.chat.removeNamedAttachment', {
+                          name: item.name
+                        })
+                      "
+                      :title="t('lens.chat.removeAttachment')"
+                      @click="removeAttachment(item)"
+                    >
+                      <X :size="13" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
                 <div class="composer-content">
                   <button
                     v-for="assistant in mentionedAssistants"
@@ -2020,8 +2063,8 @@
                     class="composer-attach-btn"
                     type="button"
                     :disabled="
-                      !selectedSessionUuid ||
-                      attachments.length >= MAX_ATTACHMENTS
+                      sessionCreationInProgress ||
+                      attachmentCount >= MAX_ATTACHMENTS
                     "
                     :aria-label="t('lens.chat.attachFile')"
                     :title="t('lens.chat.attachFile')"
@@ -2178,6 +2221,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  Bot,
   Check,
   ChevronRight,
   ChevronUp,
@@ -2198,7 +2242,9 @@ import {
   Share2,
   ThumbsDown,
   ThumbsUp,
-  Trash2
+  Trash2,
+  TriangleAlert,
+  X
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -2668,6 +2714,10 @@ const attachmentAccept = computed(() => {
   if (acceptsDocuments.value) values.push(...DOCUMENT_EXTENSIONS)
   return values.join(',')
 })
+
+const attachmentCount = computed(
+  () => attachments.value.filter((item) => item.status !== 'error').length
+)
 
 const hasUploadingAttachment = computed(() =>
   attachments.value.some((item) => item.status === 'uploading')
@@ -3936,6 +3986,7 @@ async function bootstrap() {
   currentRun.value = null
   runStatusResolvingSessionUuid.value = ''
   messages.value = []
+  clearAttachments()
   clarificationAnswers.value = {}
   clarificationSubmitting.value = new Set()
   clarificationErrors.value = {}
@@ -4202,7 +4253,11 @@ function sessionCreateErrorMessage(error) {
   return t('lens.chat.sessionCreateFailed')
 }
 
-async function createNewSession(notify = true, allowedAssistantUuids = []) {
+async function createNewSession(
+  notify = true,
+  allowedAssistantUuids = [],
+  { preserveDraft = false } = {}
+) {
   if (noAvailableAssistant.value) return null
   if (historyOpen.value) {
     router.push({
@@ -4223,6 +4278,8 @@ async function createNewSession(notify = true, allowedAssistantUuids = []) {
     sessions.value = []
   }
 
+  const loadGeneration = sessionLoadGeneration
+  const path = route.path
   let session
   try {
     session = await createSession(
@@ -4236,6 +4293,13 @@ async function createNewSession(notify = true, allowedAssistantUuids = []) {
     )
   } catch (error) {
     showError(sessionCreateErrorMessage(error))
+    return null
+  }
+
+  if (
+    preserveDraft &&
+    (loadGeneration !== sessionLoadGeneration || path !== route.path)
+  ) {
     return null
   }
 
@@ -4255,13 +4319,15 @@ async function createNewSession(notify = true, allowedAssistantUuids = []) {
   if (isSmartCollaborationConversation.value) {
     routingScopeDraft.value = [...(session.allowed_assistant_uuids || [])]
   }
-  question.value = ''
-  mentionedAssistantUuids.value = []
+  if (!preserveDraft) {
+    question.value = ''
+    mentionedAssistantUuids.value = []
+    if (composerRef.value) composerRef.value.style.height = 'auto'
+    clearAttachments()
+  }
   retryDraft.value = null
   clarificationAnswers.value = {}
   clarificationErrors.value = {}
-  if (composerRef.value) composerRef.value.style.height = 'auto'
-  clearAttachments()
   messages.value = []
   currentRun.value = null
   resetStreamState()
@@ -4541,7 +4607,9 @@ function triggerFilePick() {
 async function onFileInputChange(event) {
   const files = Array.from(event.target.files || [])
   event.target.value = ''
+  const loadGeneration = sessionLoadGeneration
   for (const file of files) {
+    if (loadGeneration !== sessionLoadGeneration) return
     await addAttachment(file)
   }
 }
@@ -4556,57 +4624,71 @@ async function onComposerPaste(event) {
   // Only swallow the paste when it actually carries an image, so pasting
   // text into the composer keeps working normally.
   event.preventDefault()
+  const loadGeneration = sessionLoadGeneration
   for (const item of images) {
+    if (loadGeneration !== sessionLoadGeneration) return
     const file = item.getAsFile()
     if (file) await addAttachment(file)
   }
 }
 
 async function addAttachment(file) {
+  if (sessionCreationInProgress.value) return null
   const validation = validateAttachment(file, {
     acceptsImages: acceptsImages.value,
     acceptsDocuments: acceptsDocuments.value,
-    currentCount: attachments.value.length
+    currentCount: attachmentCount.value
   })
-  if (validation.error) {
-    showError(
-      t(`lens.chat.${validation.error}`, {
-        max: MAX_ATTACHMENTS
-      })
-    )
-    return null
-  }
-  if (validation.kind === 'image') {
-    try {
-      const { width, height } = await readImageDimensions(file)
-      const dimensionError = validateImageDimensions(width, height)
-      if (dimensionError) {
-        showError(t(`lens.chat.${dimensionError}`))
-        return null
-      }
-    } catch {
-      showError(t('lens.chat.attachmentUploadFailed'))
-      return null
-    }
-  }
-  const sessionUuid = selectedSessionUuid.value
-  if (!sessionUuid) return null
   const item = {
     key: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     uuid: '',
     kind: validation.kind,
     name: file.name || validation.kind,
-    localUrl: validation.kind === 'image' ? URL.createObjectURL(file) : '',
+    byte_size: file.size,
+    localUrl: '',
     status: 'uploading'
   }
+  if (validation.error) {
+    showAttachmentError(item, validation.error)
+    return null
+  }
+
+  let sessionUuid = selectedSessionUuid.value
+  if (!sessionUuid) {
+    sessionCreationInProgress.value = true
+    try {
+      const session = await createNewSession(
+        false,
+        routingScopeAssistantUuids.value,
+        {
+          preserveDraft: true
+        }
+      )
+      if (!session) return null
+      sessionUuid = session.uuid
+    } finally {
+      sessionCreationInProgress.value = false
+    }
+  }
+
   attachments.value = [...attachments.value, item]
   try {
+    if (item.kind === 'image') {
+      const { width, height } = await readImageDimensions(file)
+      if (!attachments.value.includes(item)) return null
+      const dimensionError = validateImageDimensions(width, height)
+      if (dimensionError) {
+        showAttachmentError(item, dimensionError)
+        return null
+      }
+      item.localUrl = URL.createObjectURL(file)
+    }
     const result = await uploadAttachment(sessionUuid, file)
     item.uuid = result.uuid
     item.kind = result.kind || validation.kind
     item.name = result.original_name || item.name
     item.url = result.url || ''
-    item.byte_size = result.byte_size || 0
+    item.byte_size = result.byte_size ?? file.size
     item.mime_type = result.mime_type || ''
     if (
       selectedSessionUuid.value !== sessionUuid ||
@@ -4619,10 +4701,25 @@ async function addAttachment(file) {
     attachments.value = [...attachments.value]
     return item
   } catch (error) {
-    removeAttachment(item)
-    showError(t(`lens.chat.${attachmentUploadError(error)}`))
+    if (
+      selectedSessionUuid.value === sessionUuid &&
+      attachments.value.includes(item)
+    ) {
+      showAttachmentError(item, attachmentUploadError(error))
+    }
     return null
   }
+}
+
+function showAttachmentError(item, error) {
+  if (item.localUrl) URL.revokeObjectURL(item.localUrl)
+  const entries = attachments.value.filter((entry) => entry !== item)
+  const failed = entries.filter((entry) => entry.status === 'error')
+  const oldestError = failed.length >= MAX_ATTACHMENTS ? failed[0] : null
+  attachments.value = [
+    ...entries.filter((entry) => entry !== oldestError),
+    { ...item, localUrl: '', status: 'error', error }
+  ]
 }
 
 function removeAttachment(item) {
@@ -5061,7 +5158,7 @@ async function submit() {
     )
     return
   }
-  if (oversizedFile && attachments.value.length >= MAX_ATTACHMENTS) {
+  if (oversizedFile && attachmentCount.value >= MAX_ATTACHMENTS) {
     showError(t('lens.chat.attachmentTooMany', { max: MAX_ATTACHMENTS }))
     return
   }
@@ -6165,7 +6262,15 @@ onBeforeUnmount(() => {
 .thread-scroll {
   @apply min-h-0 flex-1 overflow-y-auto;
   overflow-anchor: auto;
-  scrollbar-gutter: stable;
+}
+
+.thread-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.thread-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--sl-border-strong);
 }
 
 .thread-loading {
@@ -6179,12 +6284,29 @@ onBeforeUnmount(() => {
 }
 
 .message-row {
-  @apply mb-8 flex items-start gap-3;
+  @apply flex items-start;
+  gap: 11px;
+  margin-bottom: 18px;
+}
+
+.message-avatar-assistant {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: #6384f4;
+  color: #ffffff;
+}
+
+:global(:root[data-theme='dark'] .message-avatar-assistant) {
+  background: #849df7;
+  color: #0f1530;
 }
 
 .message-row-user {
   @apply flex-row-reverse;
-  margin-bottom: 0.75rem;
 }
 
 .message-body {
@@ -6192,8 +6314,8 @@ onBeforeUnmount(() => {
 }
 
 .message-row-user .message-body {
-  @apply w-fit flex-none text-right;
-  max-width: min(620px, 86%);
+  @apply relative w-fit flex-none text-right;
+  max-width: 80%;
 }
 
 .message-card {
@@ -6224,7 +6346,7 @@ onBeforeUnmount(() => {
 }
 
 .message-time.user {
-  @apply text-right;
+  @apply absolute right-0 top-full m-0 text-right;
 }
 
 .message-markdown {
@@ -6234,6 +6356,7 @@ onBeforeUnmount(() => {
   --answer-citation-text: #686b74;
   --answer-citation-hover: #4a68d8;
   --answer-citation-hover-bg: #eff3ff;
+  padding: 3px 5px;
 }
 
 :global(:root[data-theme='dark'] .message-markdown) {
@@ -7356,53 +7479,88 @@ onBeforeUnmount(() => {
 }
 
 .composer-attachments {
-  @apply mb-2 flex flex-wrap gap-2;
+  display: flex;
+  grid-column: 1 / -1;
+  max-height: min(8rem, 28dvh);
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 0.5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .composer-thumb {
-  @apply relative h-16 w-16 overflow-hidden rounded-[10px] border
-    border-[#ebebee];
+  display: flex;
+  min-width: 0;
+  min-height: 40px;
+  max-width: min(240px, 100%);
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--attachment-border, #e8e8ec);
+  border-radius: 10px;
+  background: var(--attachment-surface, #ececf0);
+  color: var(--attachment-text, #43454c);
 }
 
-.composer-thumb.is-document {
-  @apply w-[13.5rem] bg-[#fcfcfc];
+:global(:root[data-theme='dark'] .composer-thumb) {
+  --attachment-border: #2e3036;
+  --attachment-surface: #2c2e35;
+  --attachment-text: #c6c8cf;
+  --attachment-error: #f2806f;
+  --attachment-error-bg: rgb(242 128 111 / 14%);
 }
 
-.composer-document {
-  @apply flex h-full min-w-0 items-center gap-2 px-2.5 pr-7
-    text-theme-secondary;
+.composer-thumb.is-error {
+  border-color: transparent;
+  background: var(--attachment-error-bg, #fdeceb);
+  color: var(--attachment-error, #b33e2e);
 }
 
-.composer-document-icon {
-  @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
-    bg-[#eef3fd] text-[#2f62d6];
+.composer-attachment-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.composer-attachment-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.composer-attachment-info {
+  min-width: 0;
+  padding: 4px 0;
 }
 
 .composer-document-name {
-  @apply min-w-0 truncate text-[12.5px] font-medium;
+  @apply block truncate text-xs font-medium;
+  line-height: 1.2;
 }
 
-.composer-thumb img {
-  @apply h-full w-full object-cover;
-}
-
-.composer-thumb.is-uploading img {
-  opacity: 0.5;
-}
-
-.composer-thumb-spinner {
-  @apply absolute inset-0 m-auto h-5 w-5 rounded-full border-2
-    border-line-strong border-t-primary-500;
-  animation: spin 0.7s linear infinite;
+.composer-attachment-info small {
+  display: block;
+  color: var(--sl-text-muted);
+  overflow-wrap: anywhere;
+  font:
+    400 10px/1.2 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 
 .composer-thumb-remove {
-  @apply absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center;
+  @apply flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-lg;
 }
 
-.composer-thumb-remove span {
-  @apply flex h-5 w-5 items-center justify-center rounded-full bg-black/55
-    text-sm leading-none text-white;
+.composer-thumb-remove:hover,
+.composer-thumb-remove:focus-visible {
+  background: var(--sl-bg-hover);
 }
 
 @media (max-width: 820px), (hover: none), (pointer: coarse) {
@@ -7412,6 +7570,11 @@ onBeforeUnmount(() => {
   .composer-attach-btn,
   .composer-thumb-remove {
     @apply h-11 w-11;
+  }
+
+  .composer-thumb {
+    min-height: 44px;
+    padding-right: 0;
   }
 
   .composer-inline-toolbar :deep(.deep-thinking-toggle),
@@ -7507,9 +7670,9 @@ onBeforeUnmount(() => {
     padding: 14px 12px max(9.5rem, var(--composer-clearance, 0px));
   }
 
-  .message-row {
-    margin-bottom: 1.5rem;
-    gap: 0;
+  .message-avatar-assistant {
+    width: 24px;
+    height: 24px;
   }
 
   .message-body,

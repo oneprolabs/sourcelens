@@ -522,6 +522,9 @@
         "sources": "Which sources support these conclusions?"
       },
       "attachFile": "Upload image or document",
+      "attachmentUploading": "Uploading",
+      "attachmentUploaded": "Uploaded",
+      "removeNamedAttachment": "Remove attachment {name}",
       "removeAttachment": "Remove attachment",
       "imageTooLarge": "Image is too large; max 10MB each.",
       "imageDimensionsTooLarge": "Image resolution is too high. Crop or resize it to about one page and try again.",

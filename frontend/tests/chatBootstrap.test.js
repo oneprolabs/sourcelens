@@ -354,12 +354,14 @@ test('keeps browser scroll anchoring enabled while activities grow', async () =>
   assert.doesNotMatch(source, /\.thread-scroll[\s\S]*overflow-anchor: none/)
 })
 
-test('keeps every conversation layout free of repeated message avatars', async () => {
+test('shows decorative assistant markers without adding avatars to user messages', async () => {
   const source = await chatSource()
 
-  assert.doesNotMatch(source, /class="message-avatar/)
-  assert.doesNotMatch(source, /\.message-avatar/)
-  assert.doesNotMatch(source, /const avatarBgColor = computed/)
+  assert.match(
+    source,
+    /v-if="message\.role === 'assistant'"\s+class="message-avatar-assistant"\s+aria-hidden="true"/
+  )
+  assert.doesNotMatch(source, /class="message-avatar-user"/)
 })
 
 test('keeps the centered composer ahead of suggestions and docks the active conversation composer', async () => {
