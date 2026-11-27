@@ -300,7 +300,7 @@
         :title="ownership?.name || ''"
         :subtitle="ownership?.email || ownership?.username || ''"
         width="5xl"
-        panel-class="platform-member-drawer"
+        panel-class="platform-summary-drawer platform-member-drawer"
         @close="ownership = null"
       >
         <div v-if="ownership" class="platform-member-ownership">
@@ -313,7 +313,9 @@
             <dl>
               <div>
                 <dt>{{ t('management.memberTenant') }}</dt>
-                <dd>{{ ownership.tenant.name }}</dd>
+                <dd>
+                  <strong>{{ ownership.tenant.name }}</strong>
+                </dd>
               </div>
               <div>
                 <dt>{{ t('management.memberRoleColumn') }}</dt>
@@ -353,7 +355,7 @@
           </section>
         </div>
         <template #footer>
-          <div class="flex justify-start gap-2">
+          <div class="platform-summary-actions">
             <BaseButton
               size="sm"
               variant="primary"
@@ -574,55 +576,21 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-:global(:root:has(.layout-admin) [data-drawer-panel].platform-member-drawer) {
-  width: 100%;
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(.platform-member-drawer [data-drawer-header]) {
-  min-height: 68px;
-  padding: 10px 18px;
-}
-:global(.platform-member-drawer [data-drawer-body]) {
-  padding: 16px 18px;
-}
-:global(.platform-member-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
-  background: var(--sl-bg-surface);
-}
-:global(
-  :root:has(.layout-admin)
-    .platform-member-drawer
-    [data-drawer-footer]
-    [data-ui-button]
-) {
-  border-radius: 8px;
-}
-@media (min-width: 821px) {
-  :global(
-    :root:has(.layout-admin)
-      .platform-member-drawer
-      [data-drawer-footer]
-      [data-ui-button]
-  ) {
-    min-height: 34px;
-  }
-}
 .platform-member-ownership {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 .platform-member-ownership-hint {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid #b8d3ff;
+  padding: 10px 14px;
+  border: 1px solid rgb(59 120 216 / 22%);
   border-radius: 8px;
-  background: #edf5ff;
-  color: #356dcc;
-  font-size: 12px;
-  line-height: 1.6;
+  background: #e8f0fd;
+  color: #3b78d8;
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 .platform-member-ownership-hint svg {
   flex: none;
@@ -635,10 +603,13 @@ onBeforeUnmount(() => {
   height: 10px;
   margin: 0;
   padding: 0;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-subtle);
+  font-family: var(--sl-font-mono, monospace);
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.09em;
   line-height: 10px;
+  text-transform: uppercase;
 }
 .platform-member-ownership section h3::after {
   flex: 1;
@@ -648,6 +619,7 @@ onBeforeUnmount(() => {
 }
 .platform-member-ownership dl {
   display: grid;
+  align-items: baseline;
   grid-template-columns: 110px minmax(0, 1fr);
   column-gap: 12px;
   row-gap: 9px;
@@ -657,16 +629,18 @@ onBeforeUnmount(() => {
   display: contents;
 }
 .platform-member-ownership dt {
+  overflow-wrap: anywhere;
   color: var(--sl-text-muted);
   font-size: 12px;
-  line-height: 18px;
+  font-weight: 500;
+  line-height: 1.5;
 }
 .platform-member-ownership dd {
   min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--sl-text-primary);
   font-size: 12.5px;
-  font-weight: 500;
-  line-height: 18.75px;
+  line-height: 1.5;
 }
 .platform-member-status-dot {
   display: inline-block;
@@ -683,13 +657,13 @@ onBeforeUnmount(() => {
   background: #d4503f;
 }
 :global([data-theme='dark'] .platform-member-ownership-hint) {
-  border-color: #354f79;
-  background: #202d43;
-  color: #91b4ff;
+  border-color: rgb(127 176 245 / 22%);
+  background: rgb(127 176 245 / 14%);
+  color: #7fb0f5;
 }
 @media (max-width: 820px) {
   .platform-member-ownership dl {
-    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-columns: 88px minmax(0, 1fr);
   }
 }
 </style>

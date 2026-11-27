@@ -6,7 +6,7 @@
       tenant ? tenantStatusLabel(tenant.status) + ' · ' + tenant.slug : ''
     "
     width="2xl"
-    panel-class="tenant-summary-drawer"
+    panel-class="platform-summary-drawer tenant-summary-drawer"
     @close="emit('close')"
   >
     <BaseLoading v-if="summaryLoading" />
@@ -99,7 +99,7 @@
       </section>
     </div>
     <template #footer>
-      <div class="tenant-summary-actions">
+      <div class="platform-summary-actions">
         <BaseButton
           size="sm"
           :loading="startingTenantId === tenant?.uuid"
@@ -269,11 +269,6 @@ function formatNumber(value) {
   font-size: 12.5px;
   line-height: 1.5;
 }
-.tenant-summary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 .tenant-shared-nodes {
   margin-top: 16px;
 }
@@ -359,37 +354,8 @@ function formatNumber(value) {
 }
 
 @media (max-width: 820px) {
-  :global(.tenant-summary-drawer [data-drawer-header]) {
-    min-height: 64px;
-    padding: 12px;
-  }
-  :global(.tenant-summary-drawer [data-drawer-header] button),
-  .tenant-summary-actions :deep(button) {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  :global(.tenant-summary-drawer [data-drawer-header] button) {
-    margin-block: -3px;
-  }
-  :global(.tenant-summary-drawer [data-drawer-body]) {
-    padding: 14px 12px;
-  }
-  :global(.tenant-summary-drawer [data-drawer-footer]) {
-    padding: 5px 12px;
-  }
   .tenant-summary dl > div {
     grid-template-columns: 88px minmax(0, 1fr);
-  }
-  .tenant-summary-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .tenant-summary-actions :deep(button) {
-    white-space: normal;
-    line-height: 1.25;
-  }
-  .tenant-summary-actions :deep(svg) {
-    flex: none;
   }
 }
 </style>

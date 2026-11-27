@@ -399,9 +399,9 @@ window.prototypePages = [
     "name": "成员总览",
     "group": "平台控制台",
     "route": "/management/platform/members",
-    "current": "移动成员列表与角色已核验，390px 分页底栏对齐",
-    "evidence": "证据 §58、102–103、215、263、322、579–580、656–657",
-    "todo": "复核跨页筛选、详情、代管、真实设备及读屏。",
+    "current": "归属抽屉对齐，真实成员分页、组合筛选、重试及代管已复测",
+    "evidence": "证据 §58、102–103、215、263、322、579–580、656–657、717",
+    "todo": "按管理员跳转其创建的 API Key；复核真机和读屏。",
     "priority": false
   },
   {
