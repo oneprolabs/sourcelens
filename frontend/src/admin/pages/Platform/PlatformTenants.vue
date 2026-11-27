@@ -247,7 +247,7 @@
                   </td>
                   <td
                     :data-label="t('management.platformLastActive')"
-                    class="tenant-number"
+                    class="tenant-last-active"
                   >
                     {{
                       tenant.last_active_at
@@ -888,7 +888,8 @@ onMounted(fetchTenants)
 }
 
 .tenant-name small,
-.tenant-number {
+.tenant-number,
+.tenant-last-active {
   color: var(--sl-text-muted);
   font:
     12px/1.4 'JetBrains Mono',
@@ -951,8 +952,32 @@ onMounted(fetchTenants)
   .tenant-table td {
     font-size: 14px;
   }
+  .tenant-check input,
+  .tenant-table th input {
+    width: 18px;
+    height: 18px;
+  }
+  .tenant-name {
+    gap: 3px;
+  }
   .tenant-name strong {
+    display: -webkit-box;
     font-size: 14px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .tenant-name small {
+    line-height: 1.2;
+  }
+  .tenant-table td.tenant-last-active {
+    font-family: inherit;
+    font-size: 13px;
+  }
+  .tenant-status::before {
+    flex: none;
   }
   .tenant-number {
     font-size: 13px;
