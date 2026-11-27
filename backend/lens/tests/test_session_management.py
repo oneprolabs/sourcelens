@@ -237,6 +237,8 @@ class SessionManagementTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 204)
+        self.assertNotIn("Content-Type", response)
+        self.assertIn(response.get("Content-Length"), (None, "0"))
         self.assertFalse(Session.objects.filter(pk=self.first.pk).exists())
         self.assertFalse(Run.objects.filter(pk=run.pk).exists())
         self.assertFalse(
