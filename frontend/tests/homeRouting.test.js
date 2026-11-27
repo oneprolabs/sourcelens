@@ -81,6 +81,42 @@ test('home exposes a retryable error and clears it after a successful retry', as
   assert.equal(calls, 2)
 })
 
+test('home keeps a failed list visible while retrying and reports only the latest HTTP status', async () => {
+  let calls = 0
+  let failRetry
+  const { run } = await home({
+    listAssistants: async () => {
+      calls += 1
+      if (calls === 1) {
+        throw Object.assign(new Error('service unavailable'), {
+          response: { status: 503 }
+        })
+      }
+      if (calls === 2) {
+        return new Promise((resolve, reject) => (failRetry = reject))
+      }
+      return []
+    }
+  })
+
+  assert.equal(run('state.value'), 'error')
+  assert.equal(run('errorStatus.value'), 503)
+  const retry = run('loadAssistants()')
+  assert.equal(run('state.value'), 'error')
+  assert.equal(run('refreshing.value'), true)
+  await run('loadAssistants()')
+  assert.equal(calls, 2)
+
+  failRetry(new Error('connection closed'))
+  await retry
+  assert.equal(run('state.value'), 'error')
+  assert.equal(run('errorStatus.value'), null)
+  assert.equal(run('refreshing.value'), false)
+
+  await run('loadAssistants()')
+  assert.equal(run('state.value'), 'empty')
+})
+
 test('member refresh keeps the empty screen available and does not repeat an in-flight request', async () => {
   let calls = 0
   let completeRefresh

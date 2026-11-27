@@ -1,7 +1,10 @@
 <template>
   <div
     class="onboarding"
-    :class="{ 'onboarding-visitor': variant === 'visitor' }"
+    :class="{
+      'onboarding-visitor': variant === 'visitor',
+      'onboarding-error': variant === 'error'
+    }"
   >
     <div
       v-if="variant === 'admin'"
@@ -22,7 +25,9 @@
           <path d="M12 4v4M9 13h.01M15 13h.01" />
         </svg>
       </div>
-      <h1 class="onboarding-title">{{ t('lens.onboarding.title') }}</h1>
+      <h1 ref="guideTitle" class="onboarding-title" tabindex="-1">
+        {{ t('lens.onboarding.title') }}
+      </h1>
       <p class="onboarding-subtitle">{{ t('lens.onboarding.subtitle') }}</p>
 
       <div class="steps">
@@ -125,8 +130,9 @@
       </p>
       <div v-if="refreshable" class="empty-actions">
         <button
+          ref="refreshButton"
           type="button"
-          class="visitor-refresh"
+          class="assistant-refresh visitor-refresh"
           :aria-disabled="refreshing"
           @click="!refreshing && $emit('refresh')"
         >
@@ -140,42 +146,94 @@
 
     <div v-else class="onboarding-card error-empty">
       <div class="onboarding-badge badge-error">
-        <TriangleAlert :size="22" :stroke-width="1.75" aria-hidden="true" />
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />
+        </svg>
       </div>
       <h1 class="onboarding-title">{{ t('lens.onboarding.errorTitle') }}</h1>
-      <p class="onboarding-subtitle">
+      <p class="onboarding-subtitle" role="alert">
         {{ t('lens.onboarding.errorSubtitle') }}
       </p>
+      <p v-if="errorStatus" class="error-code">HTTP {{ errorStatus }}</p>
       <div class="empty-actions">
-        <BaseButton variant="primary" @click="$emit('refresh')">
-          <RefreshCw :size="16" aria-hidden="true" />
+        <button
+          ref="refreshButton"
+          type="button"
+          class="assistant-refresh error-retry"
+          :aria-disabled="refreshing"
+          @click="!refreshing && $emit('refresh')"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"
+            />
+          </svg>
           {{ t('lens.onboarding.retry') }}
-        </BaseButton>
+        </button>
+        <span class="sr-only" role="status">
+          {{ refreshing ? t('common.loading') : '' }}
+        </span>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
+import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Plus, RefreshCw, TriangleAlert } from '@lucide/vue'
+import { Plus } from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 
-defineProps({
+const props = defineProps({
   variant: {
     type: String,
     default: 'visitor',
     validator: (value) => ['admin', 'visitor', 'error'].includes(value)
   },
   refreshable: Boolean,
-  refreshing: Boolean
+  refreshing: Boolean,
+  errorStatus: { type: Number, default: null }
 })
 defineEmits(['refresh'])
 
 const router = useRouter()
 const { t } = useI18n()
+const refreshButton = ref(null)
+const guideTitle = ref(null)
+
+watch(
+  () => props.variant,
+  async () => {
+    if (document.activeElement !== refreshButton.value) return
+    await nextTick()
+    if (document.activeElement === document.body) {
+      const target = refreshButton.value || guideTitle.value
+      target?.focus()
+    }
+  }
+)
 
 function goConsole() {
   router.push('/management/lens/assistants')
@@ -436,18 +494,13 @@ button.step:focus-visible {
   @apply rounded-full;
 }
 
-.onboarding-cta :deep([data-ui-button][data-variant='primary']),
-.empty-actions :deep([data-ui-button][data-variant='primary']) {
+.onboarding-cta :deep([data-ui-button][data-variant='primary']) {
   border: 0;
   background: linear-gradient(#7c99f8, #6384f4);
 }
 
 .empty-actions {
-  @apply mt-6 flex items-center justify-center gap-2;
-}
-
-.empty-actions :deep([data-ui-button]) {
-  @apply min-h-9 rounded-full px-4 text-xs;
+  @apply mt-1 flex h-9 items-center justify-center;
 }
 
 .visitor-empty {
@@ -458,6 +511,10 @@ button.step:focus-visible {
 
 .onboarding-visitor {
   padding-block: 24px;
+}
+
+.onboarding-error {
+  padding-block: min(24px, 4dvh);
 }
 
 .visitor-empty .badge-visitor {
@@ -486,13 +543,7 @@ button.step:focus-visible {
   line-height: 1.65;
 }
 
-.visitor-empty .empty-actions {
-  height: 36px;
-  width: auto;
-  margin-top: 4px;
-}
-
-.visitor-refresh {
+.assistant-refresh {
   @apply inline-flex min-h-9 min-w-11 items-center justify-center rounded-full border border-transparent;
   color: #0f1530;
   background: linear-gradient(#7c99f8, #6384f4);
@@ -503,22 +554,22 @@ button.step:focus-visible {
   line-height: 1;
 }
 
-.visitor-refresh:not([aria-disabled='true']):hover {
+.assistant-refresh:not([aria-disabled='true']):hover {
   filter: brightness(1.06);
 }
 
-.visitor-refresh:focus-visible {
+.assistant-refresh:focus-visible {
   outline: 2px solid #4a68d8;
   outline-offset: 2px;
 }
 
-.visitor-refresh[aria-disabled='true'] {
+.assistant-refresh[aria-disabled='true'] {
   cursor: wait;
   opacity: 0.75;
 }
 
 @media (max-width: 480px), (pointer: coarse) {
-  .visitor-refresh {
+  .assistant-refresh {
     min-height: 44px;
   }
 }
@@ -528,12 +579,12 @@ button.step:focus-visible {
   background: #2c2e35;
 }
 
-:global(:root[data-theme='dark'] .visitor-refresh) {
+:global(:root[data-theme='dark'] .assistant-refresh) {
   background: #849df7;
   box-shadow: none;
 }
 
-:global(:root[data-theme='dark'] .visitor-refresh:focus-visible) {
+:global(:root[data-theme='dark'] .assistant-refresh:focus-visible) {
   outline-color: #aebdfb;
 }
 
@@ -590,17 +641,15 @@ button.step:focus-visible {
   line-height: 1.65;
 }
 
-.error-empty .empty-actions {
-  width: auto;
-  margin-top: 4px;
+.error-code {
+  @apply font-mono;
+  color: #6b6e77;
+  font-size: 11px;
+  line-height: 1;
 }
 
-.error-empty .empty-actions :deep([data-ui-button]) {
+.error-retry {
   gap: 6px;
-  padding-inline: 18px;
-  width: auto;
-  font-size: 12.5px;
-  font-weight: 600;
 }
 
 :global(:root[data-theme='dark'] .error-empty) {
@@ -621,18 +670,13 @@ button.step:focus-visible {
   color: #9c9fa9;
 }
 
-:global(:root[data-theme='dark'] .error-empty .empty-actions [data-ui-button]) {
-  color: #0f1530;
-  background: #849df7;
+:global(:root[data-theme='dark'] .error-code) {
+  color: #9c9fa9;
 }
 
-@media (max-width: 480px) {
-  .empty-actions {
-    @apply w-full flex-col;
-  }
-
-  .empty-actions :deep([data-ui-button]) {
-    @apply w-full;
+@media (max-width: 767px) {
+  .error-retry {
+    min-height: 44px;
   }
 }
 

@@ -20,13 +20,13 @@
       </div>
     </div>
     <AssistantEmptyState
-      v-else-if="state === 'empty'"
-      :variant="variant"
+      v-else
+      :variant="state === 'error' ? 'error' : variant"
       :refreshable="true"
       :refreshing="refreshing"
+      :error-status="errorStatus"
       @refresh="loadAssistants"
     />
-    <AssistantEmptyState v-else variant="error" @refresh="loadAssistants" />
   </div>
 </template>
 
@@ -48,17 +48,20 @@ const state = ref('loading')
 const variant = ref('visitor')
 const showWorkspaceLink = ref(false)
 const refreshing = ref(false)
+const errorStatus = ref(null)
 let cancelLoad = () => {}
 
 const loadAssistants = async () => {
   if (refreshing.value) return
   cancelLoad()
-  const stayOnEmpty = state.value === 'empty' && variant.value === 'visitor'
-  refreshing.value = stayOnEmpty
-  if (!stayOnEmpty) state.value = 'loading'
+  const stayOnCard =
+    state.value === 'error' ||
+    (state.value === 'empty' && variant.value === 'visitor')
+  refreshing.value = stayOnCard
+  if (!stayOnCard) state.value = 'loading'
   showWorkspaceLink.value = false
   let canceled = false
-  const timeout = stayOnEmpty
+  const timeout = stayOnCard
     ? undefined
     : setTimeout(() => {
         showWorkspaceLink.value = true
@@ -70,6 +73,7 @@ const loadAssistants = async () => {
   try {
     const assistants = await listAssistants()
     if (canceled) return
+    errorStatus.value = null
     const target = pickRecentAssistant(
       assistants || [],
       readRecentChat(userStore.user)
@@ -82,8 +86,12 @@ const loadAssistants = async () => {
       ? 'admin'
       : 'visitor'
     state.value = 'empty'
-  } catch {
-    if (!canceled) state.value = 'error'
+  } catch (error) {
+    if (canceled) return
+    const status = error?.response?.status
+    errorStatus.value =
+      Number.isInteger(status) && status >= 400 && status <= 599 ? status : null
+    state.value = 'error'
   } finally {
     clearTimeout(timeout)
     if (!canceled) refreshing.value = false
