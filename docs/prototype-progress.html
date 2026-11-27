@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 12:29 CST</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 14:10 CST</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -80,9 +80,9 @@ window.prototypePages = [
     "name": "助手对话",
     "group": "用户端",
     "route": "/lens/chat、/lens/assistants/:slug/chat",
-    "current": "已对照生成、排队和模型失败状态，实测附件发送、重连及键盘取消",
-    "evidence": "证据 §134–135、293、453、603、605–611、644、692–699",
-    "todo": "验证实际 LensNode 与模型生成，继续对照窄屏长计划、每日提问额度和节点故障转移。",
+    "current": "对照生成、排队和模型失败状态，实测 LensNode 流式生成、重连和文档落盘",
+    "evidence": "证据 §134–135、293、453、603、605–611、644、692–700",
+    "todo": "验证附带文档的工具读取与引用、外部模型、窄屏长计划和节点故障转移。每日提问额度仍待核对。",
     "priority": true,
     "new": true
   },
@@ -961,11 +961,11 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§134（4）通过真实接口搜索并打开已有会话；§135（5）打开分享弹窗；§644（330）从真实历史打开单行和多行来源，在预览与源码间切换并核对高亮。§694（375）键盘展开、收起持久化计划，刷新后复现有记录的耗时。§695（375）实测文档上传及移除，并验证无会话时首次上传保留草稿。§696（375）三语核对真实会话分组、搜索和选中。§697（375）核验 TXT、PNG 随问题发送及键盘停止。真实 SSE 播放受控事件，实际 LensNode 和模型仍待验。§698（375）验证排队、数据源等待及键盘取消，草稿保留。"
+      "evidence": "§134（4）通过真实接口搜索并打开已有会话；§135（5）打开分享弹窗；§644（330）从真实历史打开单行和多行来源，在预览与源码间切换并核对高亮。§694（375）键盘展开、收起持久化计划，刷新后复现有记录的耗时。§695（375）实测文档上传及移除，并验证无会话时首次上传保留草稿。§696（375）三语核对真实会话分组、搜索和选中。§697（375）核验 TXT、PNG 随问题发送及键盘停止。§698（375）验证排队、数据源等待及键盘取消，草稿保留。§700（375）实测真实后台和 LensNode 经本机兼容模型服务流式生成，节点保存的 TXT 与原文逐字节相同，文档工具读取与引用仍待验。"
     },
     {
       "done": true,
-      "evidence": "§603（287）模拟会话列表 503 并恢复已有会话；§605（289）复测移动重试；§644（330）验证他人会话失败和未登录提示。§695（375）三语验证超限与不支持的文件保留行内原因。§697（375）中断真实 SSE 请求后重新连接，草稿保留且末态未重复。过宽图片只保留一个错误提示。§699（375）三语验证模型不可用卡和刷新恢复，键盘重试后显示受控限流提示。删除保护仍待核验。"
+      "evidence": "§603（287）模拟会话列表 503 并恢复已有会话；§605（289）复测移动重试；§644（330）验证他人会话失败和未登录提示。§695（375）三语验证超限与不支持的文件保留行内原因。§697（375）中断真实 SSE 请求后重新连接，草稿保留且末态未重复。过宽图片只保留一个错误提示。§699（375）三语验证模型不可用卡和刷新恢复，键盘重试后显示受控模型限流提示。§700（375）中断实际节点生成中的首条 SSE，重连后草稿保留且两段回答各出现一次。原型的每日提问额度仍待核对。"
     },
     {
       "done": true,
