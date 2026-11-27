@@ -439,6 +439,10 @@ test('the full drawer renders the picker, each type-specific step and quick requ
       run(`wizardStep.value = ${step}`)
       const html = await render()
       assert.doesNotMatch(html, /assistant-type-picker|assistant-quick-create/)
+      assert.equal(
+        html.includes('lensAdmin.datasourceSelection.knowledgeRequired'),
+        ['knowledge_qa', 'code_analysis'].includes(type) && step === 2
+      )
       if (type === 'smart')
         assert.doesNotMatch(html, /lensAdmin.wizard.skillsSection/)
       if (step === count) assert.match(html, /lensAdmin.wizard.finish/)
@@ -513,6 +517,43 @@ test('quick creation submits the advertised defaults through the real payload bu
     if (type === 'smart')
       assert.deepEqual(data.collaboration_member_uuids, ['member'])
   }
+})
+
+test('narrowing a quick knowledge selection binds only the remaining active resources', async () => {
+  const { run, payload } = await drawer({
+    datasourceOptions: [
+      {
+        uuid: 'source',
+        status: 'active',
+        items: [
+          { uuid: 'docs', status: 'active' },
+          { uuid: 'examples', status: 'active' },
+          { uuid: 'archive', status: 'disabled' }
+        ]
+      }
+    ]
+  })
+  run("selectAssistantType('knowledge_qa', true)")
+  run('toggleQuickDatasource(props.datasourceOptions[0], true)')
+  run('useStepByStep(); wizardStep.value = 2')
+  run(
+    'selectSource(props.datasourceOptions[0], props.datasourceOptions[0].items[0], false)'
+  )
+  assert.deepEqual(
+    payload().datasource_bindings.map((row) => row.item_uuid),
+    ['examples']
+  )
+  assert.equal(run('canProceedWizard.value'), true)
+
+  run('selectSource(props.datasourceOptions[0], null, true)')
+  assert.deepEqual(
+    payload()
+      .datasource_bindings.map((row) => row.item_uuid)
+      .sort(),
+    ['docs', 'examples']
+  )
+  run('selectSource(props.datasourceOptions[0], null, false)')
+  assert.equal(run('canProceedWizard.value'), false)
 })
 
 test('step-by-step final save retains Skill environment and plugin dependency validation', async () => {

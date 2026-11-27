@@ -2170,7 +2170,7 @@
       "needsModel": "Añade y activa un modelo de conversación",
       "needsKnowledge": "Añade y activa una base de conocimiento.",
       "knowledgeStep": "Conocimiento y espacio de trabajo",
-      "knowledgeStepHint": "Selecciona las bases de conocimiento y configura la recuperación.",
+      "knowledgeStepHint": "Busca solo en las bases seleccionadas. Define el alcance y añade una guía opcional para el espacio de trabajo.",
       "quickDefaults": "Presupuesto ilimitado; sin directorios ni extensiones excluidos; sin MCP ni complementos; acceso privado para administradores, con permisos editables después.",
       "validationHint": "Revisa los pasos: nombre, identificador, modelo activo, recursos y entornos de Skills."
     },
@@ -4084,6 +4084,10 @@
       "retry": "Reintentar"
     },
     "datasourceSelection": {
+      "knowledgeRequired": "Bases de conocimiento (elige al menos una)",
+      "workspaceGuide": "Guía del espacio de trabajo",
+      "excludeExtensionsHint": "Excluye de la búsqueda los archivos con estas extensiones.",
+      "excludeDirsHint": "Excluye estas carpetas de la búsqueda.",
       "title": "Acceso a datos",
       "selected": "Fuentes seleccionadas",
       "selectedHint": "Solo se usarán las fuentes y recursos seleccionados abajo.",

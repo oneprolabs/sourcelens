@@ -2170,7 +2170,7 @@
       "needsModel": "Add and enable a chat model first",
       "needsKnowledge": "Add and enable a knowledge base first.",
       "knowledgeStep": "Knowledge & workspace",
-      "knowledgeStepHint": "Choose knowledge bases and configure workspace retrieval.",
+      "knowledgeStepHint": "Search only the selected knowledge bases. Choose what to search and optionally add a workspace guide.",
       "quickDefaults": "Unlimited run budget; no excluded knowledge directories or extensions; no MCP or plugin tools; private access for administrators, with grants editable after creation.",
       "validationHint": "Check every step: name, slug, active model, required resources, and skill environments."
     },
@@ -4084,6 +4084,10 @@
       "retry": "Retry"
     },
     "datasourceSelection": {
+      "knowledgeRequired": "Knowledge bases (select at least one)",
+      "workspaceGuide": "Workspace guide",
+      "excludeExtensionsHint": "Files with these extensions are excluded from retrieval.",
+      "excludeDirsHint": "Exclude these directories from retrieval.",
       "title": "Data access",
       "selected": "Selected sources",
       "selectedHint": "Only the data sources and resources selected below will be used.",

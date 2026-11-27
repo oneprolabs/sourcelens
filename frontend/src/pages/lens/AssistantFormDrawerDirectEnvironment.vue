@@ -618,230 +618,166 @@
               {{ t('lensAdmin.wizard.noCollaborationMembers') }}
             </p>
           </div>
-          <template v-if="form.mode === 'direct'">
+          <template v-if="requiresWorkspace">
             <fieldset
-              class="datasource-picker space-y-4 rounded-xl border border-line bg-surface p-4"
+              ref="knowledgePicker"
+              class="datasource-picker assistant-knowledge-field"
             >
-              <div class="flex items-center justify-between gap-3">
-                <legend class="text-sm font-semibold text-ink-900">
-                  {{ t('lensAdmin.datasourceSelection.title') }}
-                </legend>
-                <span class="text-xs text-ink-500"
-                  >{{ selectedDatasourceCount }}
-                  {{ t('lensAdmin.datasourceSelection.selected') }}</span
-                >
-              </div>
+              <legend class="assistant-knowledge-label">
+                {{ t('lensAdmin.datasourceSelection.knowledgeRequired') }}
+                <span class="text-danger-600" aria-hidden="true">*</span>
+              </legend>
               <div
-                v-if="datasourceOptions.length"
-                ref="datasourceSelectRef"
-                class="datasource-select"
-              >
-                <div
-                  class="datasource-select-trigger flex-wrap gap-2"
-                  :aria-expanded="datasourceMenuOpen"
-                  @click.stop="datasourceMenuOpen = !datasourceMenuOpen"
-                >
-                  <span
-                    v-for="binding in selectedDatasourceLabels"
-                    :key="binding.key"
-                    class="datasource-selection-label"
-                  >
-                    <PluginIcon
-                      :plugin-key="binding.source.plugin_key"
-                      :src="pluginIconUrl(binding.source.plugin_key)"
-                      :label="
-                        binding.source.plugin_key || binding.source.source_type
-                      "
-                    />
-                    <span class="min-w-0 truncate" :title="binding.label">
-                      {{ binding.label }}
-                    </span>
-                    <button
-                      type="button"
-                      class="datasource-selection-remove"
-                      :aria-label="`${t('common.delete')} ${binding.label}`"
-                      :disabled="saving"
-                      @click.stop="removeDatasourceBinding(binding)"
-                    >
-                      ×
-                    </button>
-                  </span>
-                  <span
-                    v-if="!selectedDatasourceLabels.length"
-                    class="min-w-0 flex-1 truncate"
-                  >
-                    {{ selectedDatasourceSummary }}
-                  </span>
-                  <button
-                    type="button"
-                    class="ml-auto rounded px-2 py-1 text-xs text-ink-400"
-                    :aria-label="t('lensAdmin.datasourceSelection.placeholder')"
-                    :aria-expanded="datasourceMenuOpen"
-                    :aria-controls="'assistant-datasource-menu'"
-                    @click.stop="datasourceMenuOpen = !datasourceMenuOpen"
-                  >
-                    ⌄
-                  </button>
-                </div>
-                <div
-                  v-if="datasourceMenuOpen"
-                  id="assistant-datasource-menu"
-                  class="datasource-select-menu"
-                >
-                  <div class="mb-2 flex items-center gap-2">
-                    <input
-                      v-model="datasourceSearch"
-                      class="form-input"
-                      type="search"
-                      :placeholder="t('lensAdmin.datasourceSelection.search')"
-                      :aria-label="t('lensAdmin.datasourceSelection.search')"
-                    />
-                    <button
-                      v-if="selectedDatasourceCount"
-                      type="button"
-                      class="shrink-0 rounded-md px-2 py-2 text-xs text-ink-500 hover:bg-surface-sunken hover:text-ink-800"
-                      @click="clearDatasourceBindings"
-                    >
-                      {{ t('lensAdmin.datasourceSelection.clear') }}
-                    </button>
-                  </div>
-                  <div
-                    v-for="source in filteredDatasourceOptions"
-                    :key="source.uuid"
-                  >
-                    <label class="datasource-option">
-                      <input
-                        type="checkbox"
-                        :checked="isSourceFullySelected(source)"
-                        :indeterminate="
-                          hasAnySourceBinding(source) &&
-                          !isSourceFullySelected(source)
-                        "
-                        :disabled="
-                          saving ||
-                          (source.status !== 'active' &&
-                            !hasAnySourceBinding(source))
-                        "
-                        :aria-label="
-                          source.status === 'active'
-                            ? source.name
-                            : `${source.name} · ${t('lensAdmin.datasourceSelection.disabled')}`
-                        "
-                        class="h-4 w-4 rounded border-line text-brand-600"
-                        @change="
-                          selectSource(source, null, $event.target.checked)
-                        "
-                      />
-                      <PluginIcon
-                        :plugin-key="source.plugin_key"
-                        :src="pluginIconUrl(source.plugin_key)"
-                        :label="source.plugin_key || source.source_type"
-                      />
-                      <span class="min-w-0 flex-1 truncate">{{
-                        source.name
-                      }}</span>
-                      <span
-                        v-if="supportsSourceItemSelection(source)"
-                        class="text-xs text-ink-400"
-                      >
-                        {{ source.items?.length || 0 }}
-                      </span>
-                    </label>
-                    <div
-                      v-if="
-                        supportsSourceItemSelection(source) &&
-                        hasAnySourceBinding(source) &&
-                        source.items?.length > 1
-                      "
-                      class="ml-6 border-l border-line pl-2"
-                    >
-                      <label
-                        v-for="item in source.items"
-                        :key="item.uuid"
-                        class="datasource-item-option"
-                      >
-                        <input
-                          type="checkbox"
-                          :checked="hasSource(source, item)"
-                          :disabled="
-                            saving ||
-                            (source.status !== 'active' &&
-                              !hasSource(source, item)) ||
-                            (item.status !== 'active' &&
-                              !hasSource(source, item))
-                          "
-                          class="h-3.5 w-3.5 rounded border-line text-brand-600"
-                          @change="
-                            selectSource(source, item, $event.target.checked)
-                          "
-                        />
-                        <span class="truncate">{{ item.name }}</span>
-                      </label>
-                    </div>
-                  </div>
-                  <p
-                    v-if="!filteredDatasourceOptions.length"
-                    class="p-3 text-center text-xs text-ink-500"
-                  >
-                    {{ t('lensAdmin.datasourceSelection.empty') }}
-                  </p>
-                </div>
-              </div>
-              <p
-                v-else
-                class="rounded-lg bg-surface-sunken p-4 text-center text-sm text-ink-500"
-              >
-                {{ t('lensAdmin.datasourceSelection.empty') }}
-              </p>
-            </fieldset>
-            <div
-              v-if="isGeneralChatTask"
-              class="rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-700"
-            >
-              {{ t('lensAdmin.wizard.generalChatExecutionHint') }}
-            </div>
-            <FormRow
-              v-if="requiresWorkspace"
-              :label="t('lensAdmin.fields.retrievalPolicy')"
-            >
-              <div
-                class="grid gap-3 rounded-md border border-line bg-surface-sunken p-3"
-              >
-                <label class="block text-xs font-medium text-ink-600">
-                  {{ t('lensAdmin.fields.excludeExtensions') }}
-                  <textarea
-                    v-model="form.exclude_extensions_text"
-                    class="form-input mt-1 min-h-28 font-mono"
-                    :placeholder="t('lensAdmin.placeholders.extensions')"
-                  />
-                </label>
-                <label class="block text-xs font-medium text-ink-600">
-                  {{ t('lensAdmin.fields.excludeDirs') }}
-                  <textarea
-                    v-model="form.exclude_dirs_text"
-                    class="form-input mt-1 min-h-28 font-mono"
-                    :placeholder="t('lensAdmin.placeholders.excludeDirs')"
-                  />
-                </label>
-              </div>
-            </FormRow>
-            <FormRow
-              v-if="isCodeAnalysisTask"
-              :label="t('lensAdmin.fields.enableCodegraph')"
-            >
-              <label
-                class="flex cursor-pointer items-center gap-3 rounded-md border border-line bg-surface-sunken p-3"
+                v-if="knowledgeSources.length > 8"
+                class="assistant-knowledge-actions"
               >
                 <input
-                  type="checkbox"
-                  v-model="form.enable_codegraph"
-                  class="h-4 w-4 flex-shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
+                  v-model="datasourceSearch"
+                  type="search"
+                  class="form-input"
+                  :placeholder="t('lensAdmin.datasourceSelection.search')"
+                  :aria-label="t('lensAdmin.datasourceSelection.search')"
                 />
-                <span class="text-sm text-ink-700">{{
-                  t('lensAdmin.fields.enableCodegraphHint')
+              </div>
+              <div
+                v-if="visibleKnowledgeSources.length"
+                class="assistant-knowledge-list"
+              >
+                <div
+                  v-for="source in visibleKnowledgeSources"
+                  :key="source.uuid"
+                >
+                  <label class="assistant-knowledge-option">
+                    <input
+                      type="checkbox"
+                      :checked="isSourceFullySelected(source)"
+                      :indeterminate="
+                        hasAnySourceBinding(source) &&
+                        !isSourceFullySelected(source)
+                      "
+                      :disabled="
+                        !canSelectSource(source) && !hasAnySourceBinding(source)
+                      "
+                      @change="
+                        selectSource(source, null, $event.target.checked)
+                      "
+                    />
+                    <span>
+                      <strong>{{ source.name }}</strong>
+                      <small>{{ knowledgeSourceStatus(source) }}</small>
+                    </span>
+                  </label>
+                  <div
+                    v-if="
+                      supportsSourceItemSelection(source) &&
+                      hasAnySourceBinding(source) &&
+                      source.items?.length > 1
+                    "
+                    class="assistant-knowledge-items"
+                  >
+                    <label v-for="item in source.items" :key="item.uuid">
+                      <input
+                        type="checkbox"
+                        :checked="hasSource(source, item)"
+                        :disabled="
+                          (source.status !== 'active' ||
+                            item.status !== 'active') &&
+                          !hasSource(source, item)
+                        "
+                        @change="
+                          selectSource(source, item, $event.target.checked)
+                        "
+                      />
+                      <span>{{ item.name }}</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <p v-else class="assistant-knowledge-empty">
+                {{
+                  t(
+                    formResourcesLoading
+                      ? 'common.loading'
+                      : 'lensAdmin.datasourceSelection.empty'
+                  )
+                }}
+              </p>
+              <p class="assistant-knowledge-hint">
+                {{ t('lensAdmin.datasourceSelection.selectedHint') }}
+              </p>
+              <BaseButton
+                v-if="selectedDatasourceCount"
+                class="assistant-knowledge-clear"
+                size="sm"
+                variant="outline"
+                @click="clearDatasourceBindings"
+              >
+                {{ t('lensAdmin.datasourceSelection.clear') }}
+              </BaseButton>
+            </fieldset>
+            <section class="assistant-knowledge-policy">
+              <h4 class="assistant-knowledge-subtitle">
+                {{ t('lensAdmin.fields.retrievalPolicy') }}
+              </h4>
+              <label class="assistant-knowledge-field">
+                <span class="assistant-knowledge-label">{{
+                  t('lensAdmin.fields.excludeExtensions')
+                }}</span>
+                <textarea
+                  v-model="form.exclude_extensions_text"
+                  class="form-input form-input-mono"
+                  rows="1"
+                  :placeholder="t('lensAdmin.placeholders.extensions')"
+                />
+                <span class="assistant-knowledge-hint">
+                  {{ t('lensAdmin.datasourceSelection.excludeExtensionsHint') }}
+                </span>
+              </label>
+              <label class="assistant-knowledge-field">
+                <span class="assistant-knowledge-label">{{
+                  t('lensAdmin.fields.excludeDirs')
+                }}</span>
+                <textarea
+                  v-model="form.exclude_dirs_text"
+                  class="form-input form-input-mono"
+                  rows="1"
+                  :placeholder="t('lensAdmin.placeholders.excludeDirs')"
+                />
+                <span class="assistant-knowledge-hint">
+                  {{ t('lensAdmin.datasourceSelection.excludeDirsHint') }}
+                </span>
+              </label>
+            </section>
+            <label v-if="isCodeAnalysisTask" class="assistant-knowledge-switch">
+              <span>
+                <strong>{{ t('lensAdmin.fields.enableCodegraph') }}</strong>
+                <small>{{ t('lensAdmin.fields.enableCodegraphHint') }}</small>
+              </span>
+              <input
+                v-model="form.enable_codegraph"
+                type="checkbox"
+                role="switch"
+              />
+            </label>
+            <section class="assistant-workspace-guide">
+              <h4 class="assistant-knowledge-subtitle">
+                {{ t('lensAdmin.datasourceSelection.workspaceGuide') }}
+              </h4>
+              <label class="assistant-knowledge-field">
+                <span class="assistant-knowledge-label">{{
+                  t('lensAdmin.wizard.contextLabel')
+                }}</span>
+                <textarea
+                  v-model="form.workspace_guide_overview"
+                  class="form-input form-input-mono"
+                  rows="6"
+                  :placeholder="t('lensAdmin.wizard.contextPlaceholder')"
+                />
+                <span class="assistant-knowledge-hint">{{
+                  t('lensAdmin.wizard.contextHint')
                 }}</span>
               </label>
-            </FormRow>
+            </section>
           </template>
         </div>
 
@@ -2039,12 +1975,19 @@ import {
   User as UserIcon,
   Users as UsersIcon
 } from '@lucide/vue'
-import { computed, defineComponent, h, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  computed,
+  defineComponent,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { listAssistantAccessSubjects } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import PluginIcon from '@/components/ui/PluginIcon.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
@@ -2289,24 +2232,6 @@ watch(
 
 onBeforeUnmount(resetPendingAccessRequests)
 
-function closeDatasourceMenuOnOutsideClick(event) {
-  if (!datasourceSelectRef.value?.contains(event.target)) {
-    datasourceMenuOpen.value = false
-  }
-}
-
-document.addEventListener('pointerdown', closeDatasourceMenuOnOutsideClick)
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', closeDatasourceMenuOnOutsideClick)
-})
-
-watch(
-  () => props.show,
-  (visible) => {
-    if (!visible) datasourceMenuOpen.value = false
-  }
-)
-
 const FormRow = defineComponent({
   props: {
     label: {
@@ -2469,10 +2394,11 @@ const wizardStepDescription = computed(() => {
   return wizardStepsMeta.value[wizardStep.value - 1]?.description
 })
 const toolSections = computed(() => {
-  if (isSmartMode.value) return ['workspace']
+  if (isSmartMode.value) return []
+  const workspace = requiresWorkspace.value ? [] : ['workspace']
   return useSetupLayout.value
-    ? ['skills', 'mcp', 'plugins', 'workspace']
-    : ['workspace', 'plugins', 'skills', 'mcp']
+    ? ['skills', 'mcp', 'plugins', ...workspace]
+    : [...workspace, 'plugins', 'skills', 'mcp']
 })
 const basicConfigurationComplete = computed(
   () =>
@@ -2648,76 +2574,45 @@ watch(
   }
 )
 
-const datasourceMenuOpen = ref(false)
-const datasourceSelectRef = ref(null)
 const datasourceSearch = ref('')
+const knowledgePicker = ref(null)
 const selectedDatasourceCount = computed(
-  () =>
-    new Set(
-      (props.form.datasource_bindings || []).map(
-        (binding) => binding.datasource_uuid
-      )
-    ).size
+  () => (props.form.datasource_bindings || []).length
 )
-const selectedDatasourceSummary = computed(() => {
-  const selected = props.datasourceOptions.filter((source) =>
-    hasAnySourceBinding(source)
+const filteredDatasourceOptions = computed(() =>
+  props.datasourceOptions.filter((source) => source.status === 'active')
+)
+const knowledgeSources = computed(() =>
+  props.datasourceOptions.filter(
+    (source) => source.status === 'active' || hasAnySourceBinding(source)
   )
-  if (!selected.length) return t('lensAdmin.datasourceSelection.placeholder')
-  const names = selected
-    .slice(0, 2)
-    .map((source) => source.name)
-    .join(', ')
-  return selected.length > 2 ? `${names} +${selected.length - 2}` : names
+)
+const visibleKnowledgeSources = computed(() => {
+  const query =
+    knowledgeSources.value.length > 8
+      ? datasourceSearch.value.trim().toLowerCase()
+      : ''
+  return knowledgeSources.value.filter(
+    (source) => !query || source.name.toLowerCase().includes(query)
+  )
 })
-const selectedDatasourceLabels = computed(() => {
-  const labels = []
-  const collapsedSources = new Set()
-  for (const binding of props.form.datasource_bindings || []) {
-    const source = props.datasourceOptions.find(
-      (item) => item.uuid === binding.datasource_uuid
+
+function knowledgeSourceStatus(source) {
+  if (source.status !== 'active') return t('common.status.disabled')
+  if (source.source_type === 'upload')
+    return t('lensAdmin.datasourceWizard.fileUploadTitle')
+  if (source.source_type === 'managed_workspace')
+    return t(
+      `lensAdmin.availability.${source.availability_status || 'unknown'}`
     )
-    if (!source) continue
-    if (
-      supportsSourceItemSelection(source) &&
-      source.items?.length > 0 &&
-      source.items.every((item) =>
-        (props.form.datasource_bindings || []).some(
-          (row) =>
-            row.datasource_uuid === source.uuid && row.item_uuid === item.uuid
-        )
-      )
-    ) {
-      if (collapsedSources.has(source.uuid)) continue
-      collapsedSources.add(source.uuid)
-      labels.push({
-        key: `${source.uuid}:source`,
-        label: source.name,
-        source,
-        item: null
-      })
-      continue
-    }
-    const item = !supportsSourceItemSelection(source)
-      ? null
-      : source.items?.find((child) => child.uuid === binding.item_uuid)
-    labels.push({
-      key: `${source.uuid}:${binding.item_uuid || 'source'}`,
-      label: item ? `${source.name} / ${item.name}` : source.name,
-      source,
-      item: item || null
-    })
-  }
-  return labels
-})
-const filteredDatasourceOptions = computed(() => {
-  const query = datasourceSearch.value.trim().toLowerCase()
-  return props.datasourceOptions.filter(
-    (source) =>
-      source.status === 'active' &&
-      (!query || source.name.toLowerCase().includes(query))
-  )
-})
+  if (source.current_sync || source.sync_state?.last_status === 'running')
+    return t('lensAdmin.table.syncRunning')
+  if (source.last_error || source.sync_state?.last_status === 'failed')
+    return t('lensAdmin.datasourceDetail.files.syncFailed')
+  if (source.last_synced_at)
+    return t('lensAdmin.datasourceDetail.files.syncSynced')
+  return t('lensAdmin.table.notSynced')
+}
 
 const isGeneralChatTask = computed(
   () => props.form.capability === 'general_chat'
@@ -3439,9 +3334,9 @@ function hasSource(source, item = null) {
   return (props.form.datasource_bindings || []).some(
     (binding) =>
       binding.datasource_uuid === source.uuid &&
-      (!supportsSourceItemSelection(source)
-        ? !item
-        : (binding.item_uuid || null) === (item?.uuid || null))
+      (!supportsSourceItemSelection(source) ||
+        !binding.item_uuid ||
+        binding.item_uuid === item?.uuid)
   )
 }
 
@@ -3452,41 +3347,80 @@ function hasAnySourceBinding(source) {
 }
 
 function isSourceFullySelected(source) {
-  if (!supportsSourceItemSelection(source) || !source.items?.length) {
-    return hasSource(source)
-  }
-  return source.items.every((item) => hasSource(source, item))
+  if (hasSource(source)) return true
+  if (!canSelectSource(source)) return hasAnySourceBinding(source)
+  if (!supportsSourceItemSelection(source)) return false
+  const activeItems = (source.items || []).filter(
+    (item) => item.status === 'active'
+  )
+  return (
+    activeItems.length > 0 &&
+    activeItems.every((item) => hasSource(source, item))
+  )
+}
+
+function canSelectSource(source) {
+  return (
+    source.status === 'active' &&
+    (!supportsSourceItemSelection(source) ||
+      !source.items?.length ||
+      source.items.some((item) => item.status === 'active'))
+  )
 }
 
 function selectSource(source, item, checked) {
-  if (!item && supportsSourceItemSelection(source) && source.items?.length) {
-    props.form.datasource_bindings = (
-      props.form.datasource_bindings || []
-    ).filter((binding) => binding.datasource_uuid !== source.uuid)
-    if (checked) {
-      props.form.datasource_bindings = source.items.reduce(
-        (bindings, child) => toggleBinding(bindings, source, child, true),
-        props.form.datasource_bindings
-      )
-    }
+  const bindings = props.form.datasource_bindings || []
+  const otherSources = bindings.filter(
+    (binding) => binding.datasource_uuid !== source.uuid
+  )
+  if (
+    checked &&
+    (!canSelectSource(source) || (item && item.status !== 'active'))
+  ) {
     return
   }
+  const activeItems = (source.items || []).filter(
+    (child) => child.status === 'active'
+  )
+  if (!item) {
+    if (
+      !checked ||
+      !supportsSourceItemSelection(source) ||
+      !source.items?.length
+    ) {
+      props.form.datasource_bindings = checked
+        ? toggleBinding(otherSources, source, null, true)
+        : otherSources
+      return
+    }
+    props.form.datasource_bindings = activeItems.reduce(
+      (rows, child) => toggleBinding(rows, source, child, true),
+      bindings
+    )
+    return
+  }
+  const initialBindings = hasSource(source)
+    ? activeItems.reduce(
+        (rows, child) => toggleBinding(rows, source, child, true),
+        otherSources
+      )
+    : bindings
   props.form.datasource_bindings = toggleBinding(
-    props.form.datasource_bindings || [],
+    initialBindings,
     source,
     item,
     checked
   )
 }
 
-function clearDatasourceBindings() {
+async function clearDatasourceBindings() {
   if (props.saving) return
   props.form.datasource_bindings = []
-}
-
-function removeDatasourceBinding(binding) {
-  if (props.saving) return
-  selectSource(binding.source, binding.item, false)
+  await nextTick()
+  const focus = knowledgePicker.value?.querySelector(
+    'input[type="search"], input[type="checkbox"]:not(:disabled)'
+  )
+  ;(focus || flowHeading.value)?.focus()
 }
 </script>
 
@@ -3641,26 +3575,218 @@ function removeDatasourceBinding(binding) {
   @apply py-1.5 text-xs;
 }
 
-.datasource-select {
+.assistant-knowledge-field,
+.assistant-knowledge-policy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.assistant-knowledge-policy {
+  gap: 14px;
+  padding-top: 14px;
+}
+
+.assistant-knowledge-label {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.assistant-knowledge-field > legend {
+  padding: 0 0 6px;
+}
+
+.assistant-knowledge-subtitle {
+  margin: 0 0 10px;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: normal;
+}
+
+.assistant-knowledge-policy > h4 {
+  margin-bottom: 12px;
+}
+
+.assistant-knowledge-field textarea.form-input.form-input-mono {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.assistant-knowledge-policy textarea.form-input.form-input-mono {
+  min-height: 34px;
+  padding: 6px 10px;
+}
+
+.assistant-knowledge-list {
+  overflow: hidden;
+  margin-bottom: 12px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+}
+
+.assistant-knowledge-field:has(input[type='search']) .assistant-knowledge-list {
+  max-height: 19rem;
+  overflow-y: auto;
+}
+
+.assistant-knowledge-list > div + div {
+  border-top: 1px solid var(--sl-border-soft);
+}
+
+.assistant-knowledge-option,
+.assistant-knowledge-items > label,
+.assistant-knowledge-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  cursor: pointer;
+}
+
+.assistant-knowledge-option:has(input:checked, input:indeterminate) {
+  background: var(--sl-brand-soft);
+}
+
+.assistant-knowledge-option:hover,
+.assistant-knowledge-items > label:hover {
+  background: var(--sl-bg-hover);
+}
+
+.assistant-knowledge-option:focus-within,
+.assistant-knowledge-items > label:focus-within,
+.assistant-knowledge-switch:focus-within {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+
+.assistant-knowledge-option:has(input:disabled),
+.assistant-knowledge-items > label:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.assistant-knowledge-option > span,
+.assistant-knowledge-switch > span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-knowledge-option strong,
+.assistant-knowledge-switch strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.assistant-knowledge-option small,
+.assistant-knowledge-switch small {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.assistant-knowledge-option input,
+.assistant-knowledge-items input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--sl-accent);
+}
+
+.assistant-knowledge-items > label {
+  padding-inline-start: 36px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-knowledge-switch {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sl-border-soft);
+}
+
+.assistant-knowledge-switch input {
   position: relative;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  appearance: none;
+  border-radius: 10px;
+  background: var(--sl-border-strong);
+  cursor: inherit;
 }
-.datasource-selection-label {
-  @apply inline-flex max-w-full items-center gap-1 rounded-md border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-800;
+
+.assistant-knowledge-switch input::after {
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  content: '';
 }
-.datasource-selection-remove {
-  @apply inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-sm leading-none text-brand-500 hover:bg-brand-100 hover:text-brand-800 disabled:cursor-not-allowed disabled:opacity-50;
+
+.assistant-knowledge-switch input:checked {
+  background: var(--sl-accent);
 }
-.datasource-select-trigger {
-  @apply flex w-full items-center gap-2 rounded-lg border border-line bg-surface-sunken px-3 py-2.5 text-left text-sm text-ink-700;
+
+.assistant-knowledge-switch input:checked::after {
+  transform: translateX(14px);
 }
-.datasource-select-menu {
-  @apply absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-line bg-surface p-2 shadow-lg;
+
+@media (forced-colors: active) {
+  .assistant-knowledge-switch input {
+    appearance: auto;
+  }
+
+  .assistant-knowledge-switch input::after {
+    content: none;
+  }
 }
-.datasource-option {
-  @apply flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-surface-sunken;
+
+.assistant-knowledge-hint {
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
 }
-.datasource-item-option {
-  @apply flex cursor-pointer items-center gap-2 py-1.5 text-xs text-ink-600;
+
+.assistant-knowledge-empty {
+  padding: 12px 14px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+
+.assistant-knowledge-clear {
+  align-self: flex-start;
+}
+
+@media (min-width: 821px) {
+  .assistant-knowledge-option {
+    padding-bottom: 12.4px;
+  }
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .assistant-knowledge-policy textarea.form-input.form-input-mono {
+    min-height: 44px;
+  }
+
+  .assistant-knowledge-items > label,
+  .assistant-knowledge-switch {
+    min-height: 44px;
+  }
+
+  :global(:root:has(.layout-admin)) .assistant-knowledge-clear[data-ui-button] {
+    min-height: 44px;
+  }
 }
 
 @media (max-width: 767px) {

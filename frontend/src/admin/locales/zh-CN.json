@@ -2170,7 +2170,7 @@
       "needsModel": "请先添加并启用一个对话模型",
       "needsKnowledge": "请先添加并启用一个知识库。",
       "knowledgeStep": "知识库与工作区",
-      "knowledgeStepHint": "选择知识库，并配置工作区与检索策略。",
+      "knowledgeStepHint": "仅在选定的知识库中检索。请选择知识库、设定检索范围，也可以填写工作区指引。",
       "quickDefaults": "运行预算不限；知识库不排除目录或扩展名；不绑定 MCP 和插件工具；私有可见，仅管理员可访问，创建后可调整授权。",
       "validationHint": "请检查各步骤：名称、标识、启用模型、必要资源及技能环境配置。"
     },
@@ -4084,6 +4084,10 @@
       "retry": "重试"
     },
     "datasourceSelection": {
+      "knowledgeRequired": "知识库（至少选 1 个）",
+      "workspaceGuide": "工作区指引",
+      "excludeExtensionsHint": "这些类型的文件不参与检索，减少噪音。",
+      "excludeDirsHint": "检索时跳过这些目录。",
       "title": "数据访问",
       "selected": "指定数据源",
       "selectedHint": "仅使用下方明确选择的数据源和资源。",

@@ -224,17 +224,7 @@ test('assistant node selection defers to datasource bindings', async () => {
   assert.doesNotMatch(drawer, /compatibleLensnodes/)
   assert.match(drawer, /const requiresWorkspace = computed\(/)
   assert.doesNotMatch(drawer, /isOrchestratorTask/)
-  assert.match(drawer, /v-if="form\.mode === 'direct'"/)
-  assert.match(drawer, /v-if="isGeneralChatTask"/)
   assert.doesNotMatch(drawer, /isDirectGeneralChat/)
-  const retrievalStart = drawer.indexOf("t('lensAdmin.fields.retrievalPolicy')")
-  assert.notEqual(retrievalStart, -1)
-  assert.equal(
-    drawer
-      .slice(retrievalStart - 120, retrievalStart)
-      .includes('v-if="requiresWorkspace"'),
-    true
-  )
 })
 
 test('assistant configuration leaves deep thinking to the end user', async () => {
