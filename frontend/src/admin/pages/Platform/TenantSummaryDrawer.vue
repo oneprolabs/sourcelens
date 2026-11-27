@@ -231,9 +231,12 @@ function formatNumber(value) {
   align-items: center;
   gap: 8px;
   color: var(--sl-text-subtle);
+  font-family: var(--sl-font-mono, monospace);
   font-size: 10px;
   font-weight: 600;
+  letter-spacing: 0.09em;
   line-height: 1;
+  text-transform: uppercase;
 }
 .tenant-summary h3::after {
   flex: 1;
@@ -246,7 +249,7 @@ function formatNumber(value) {
 }
 .tenant-summary dl > div {
   display: grid;
-  align-items: center;
+  align-items: baseline;
   grid-template-columns: 110px minmax(0, 1fr);
   gap: 12px;
 }
@@ -254,6 +257,7 @@ function formatNumber(value) {
   margin-top: 9px;
 }
 .tenant-summary dt {
+  overflow-wrap: anywhere;
   color: var(--sl-text-muted);
   font-size: 12px;
   font-weight: 500;
@@ -357,7 +361,7 @@ function formatNumber(value) {
 @media (max-width: 820px) {
   :global(.tenant-summary-drawer [data-drawer-header]) {
     min-height: 64px;
-    padding: 9px 12px;
+    padding: 12px;
   }
   :global(.tenant-summary-drawer [data-drawer-header] button),
   .tenant-summary-actions :deep(button) {
@@ -365,8 +369,7 @@ function formatNumber(value) {
     min-height: 44px;
   }
   :global(.tenant-summary-drawer [data-drawer-header] button) {
-    display: grid;
-    place-items: center;
+    margin-block: -3px;
   }
   :global(.tenant-summary-drawer [data-drawer-body]) {
     padding: 14px 12px;
@@ -374,9 +377,12 @@ function formatNumber(value) {
   :global(.tenant-summary-drawer [data-drawer-footer]) {
     padding: 5px 12px;
   }
+  .tenant-summary dl > div {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
   .tenant-summary-actions {
     display: grid;
-    grid-template-columns: minmax(0, max-content) max-content;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .tenant-summary-actions :deep(button) {
     white-space: normal;

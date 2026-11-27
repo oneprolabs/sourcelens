@@ -66,7 +66,7 @@
 | 原型 ID / 页面 | 本地入口 | 已有局部证据 | 状态 |
 |---|---|---|---|
 | p-overview 全局概览 | `/management/platform/overview` | §57、101、122–123、325–327、579 | 局部 |
-| tenants 租户与代管 | `/management/platform/tenants` | §55、100、251–253、318–319、362–363、422、442–443、447–448、643、656–657 | 局部 |
+| tenants 租户与代管 | `/management/platform/tenants` | §55、100、251–253、318–319、362–363、422、442–443、447–448、643、656–657、710–711 | 局部 |
 | p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634 | 局部 |
 | p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583 | 局部 |
 | p-members 成员总览 | `/management/platform/members` | §58、102–103、215、263、322、579–580、656–657 | 局部 |
