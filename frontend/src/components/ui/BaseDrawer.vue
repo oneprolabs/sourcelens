@@ -24,7 +24,7 @@
           >
             <div class="min-w-0 flex-1">
               <h2 class="truncate text-base font-semibold text-theme">
-                {{ title }}
+                <slot name="title">{{ title }}</slot>
               </h2>
               <p
                 v-if="subtitle"
@@ -197,10 +197,11 @@ function activateDialog() {
   registerDialog(dialogToken)
   window.addEventListener('keydown', handleKeydown)
   nextTick(() => {
-    const initialFocus = getFocusableElements().find((element) =>
-      element.matches('input, select, textarea, [autofocus]')
-    )
-    ;(initialFocus || getFocusableElements()[0] || dialogRef.value)?.focus()
+    const elements = getFocusableElements()
+    const initialFocus =
+      elements.find((element) => element.matches('[autofocus]')) ||
+      elements.find((element) => element.matches('input, select, textarea'))
+    ;(initialFocus || elements[0] || dialogRef.value)?.focus()
   })
 }
 

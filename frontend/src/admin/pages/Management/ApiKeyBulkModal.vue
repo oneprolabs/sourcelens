@@ -1,5 +1,17 @@
 <template>
+  <ApiKeyExtensionDrawer
+    v-if="!platform && action === 'extend'"
+    v-model:days="days"
+    :keys="keys"
+    :busy="busy"
+    :stale="stale"
+    :error="error"
+    :result="result"
+    @close="close"
+    @submit="save"
+  />
   <BaseModal
+    v-else
     :show="true"
     :title="
       platform
@@ -30,16 +42,6 @@
           )
         }}
       </p>
-      <label v-if="action === 'extend'" class="block">
-        <span class="mb-1 block text-sm font-medium text-ink-700">
-          {{ t(`${prefix}.duration`) }}
-        </span>
-        <BaseSelect v-model="days" :disabled="busy || stale" class="form-input">
-          <option :value="30">{{ t('management.apiKeyDays30') }}</option>
-          <option :value="90">{{ t('management.apiKeyDays90') }}</option>
-          <option :value="365">{{ t('management.apiKeyDays365') }}</option>
-        </BaseSelect>
-      </label>
       <ul
         :class="
           platform
@@ -136,7 +138,7 @@ import { bulkUpdateTenantApiKeys } from '@/api/tenant'
 import { platformBulkApiKeyAction } from '@/api/platform'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BaseSelect from '@/components/ui/BaseSelect.vue'
+import ApiKeyExtensionDrawer from './ApiKeyExtensionDrawer.vue'
 
 const props = defineProps({
   action: { type: String, required: true },

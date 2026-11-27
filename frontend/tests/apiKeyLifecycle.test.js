@@ -120,6 +120,30 @@ test('extension sends the reviewed snapshot once and only closes after the resul
   assert.equal(events[1][0], 'close')
 })
 
+test('the extension review counts disabled keys with future expiry and groups ineligible keys', async () => {
+  const now = Date.now()
+  const future = new Date(now + 86_400_000).toISOString()
+  const past = new Date(now - 86_400_000).toISOString()
+  const { run } = await component(
+    'ApiKeyExtensionDrawer',
+    {},
+    {
+      keys: [
+        { status: 'active', expires_at: future },
+        { status: 'disabled', expires_at: future },
+        { status: 'active', expires_at: null },
+        { status: 'active', expires_at: past },
+        { status: 'revoked', expires_at: past }
+      ]
+    }
+  )
+  assert.equal(run('review.value.eligible'), 2)
+  assert.equal(run('review.value.skipped'), 3)
+  for (const field of ['never', 'expired', 'revoked']) {
+    assert.equal(run(`review.value.${field}`), 1)
+  }
+})
+
 test('a stale selection preserves the dialog and requires selecting keys again', async () => {
   let requests = 0
   const { run, events } = await component(
