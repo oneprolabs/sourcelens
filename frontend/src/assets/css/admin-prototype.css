@@ -1,5 +1,9 @@
 /* Values and dimensions follow the fullsite prototype's soft theme. */
 :root:has(.layout-admin) {
+  --admin-font-family:
+    Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'Noto Sans SC', system-ui, sans-serif;
   --sl-bg-canvas: #f3f3f5;
   --sl-bg-canvas-rgb: 243 243 245;
   --sl-bg-surface: #fff;
@@ -169,18 +173,7 @@
   --admin-nav-selected: #fff;
   background: var(--sl-bg-surface);
   color: var(--sl-text-primary);
-  font-family:
-    Inter,
-    'SF Pro Text',
-    -apple-system,
-    BlinkMacSystemFont,
-    'PingFang SC',
-    'HarmonyOS Sans SC',
-    'Microsoft YaHei UI',
-    'Microsoft YaHei',
-    'Noto Sans SC',
-    system-ui,
-    sans-serif;
+  font-family: var(--admin-font-family);
   font-size: 14px;
   line-height: 1.4;
   letter-spacing: 0.005em;

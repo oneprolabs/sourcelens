@@ -671,24 +671,27 @@
                   </span>
                 </label>
               </div>
-              <div
-                v-if="createForm.scope === 'selected'"
-                class="mt-3 max-h-40 space-y-2 overflow-auto rounded-md border border-line bg-surface-sunken p-3"
-              >
-                <label
-                  v-for="assistant in assistants"
-                  :key="assistant.uuid"
-                  class="flex items-center gap-2 text-sm text-ink-700"
+              <div v-if="createForm.scope === 'selected'" class="mt-2">
+                <div
+                  v-if="assistants.length"
+                  class="tenant-api-key-scope-list"
+                  role="group"
+                  :aria-label="t('management.apiKeySelectedAssistantsLabel')"
                 >
-                  <input
-                    v-model="createForm.assistantUuids"
-                    type="checkbox"
-                    :value="assistant.uuid"
-                    class="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
-                    @change="clearCreateFieldError('scope')"
-                  />
-                  {{ assistant.name }}
-                </label>
+                  <label
+                    v-for="assistant in assistants"
+                    :key="assistant.uuid"
+                    class="tenant-api-key-scope-chip"
+                  >
+                    <input
+                      v-model="createForm.assistantUuids"
+                      type="checkbox"
+                      :value="assistant.uuid"
+                      @change="clearCreateFieldError('scope')"
+                    />
+                    <span>{{ assistant.name }}</span>
+                  </label>
+                </div>
                 <BaseLoading v-if="assistantLoading" />
                 <div
                   v-else-if="assistantLoadFailed"
@@ -722,6 +725,25 @@
                   >
                 </div>
               </div>
+              <ul
+                v-else-if="assistants.length"
+                class="tenant-api-key-scope-list tenant-api-key-scope-preview"
+                :aria-label="t('management.apiKeyAllAssistants')"
+              >
+                <li
+                  v-for="assistant in assistants.slice(0, scopePreviewLimit)"
+                  :key="assistant.uuid"
+                  class="tenant-api-key-scope-chip"
+                >
+                  {{ assistant.name }}
+                </li>
+                <li
+                  v-if="assistants.length > scopePreviewLimit"
+                  class="tenant-api-key-scope-chip"
+                >
+                  +{{ assistants.length - scopePreviewLimit }}
+                </li>
+              </ul>
               <p
                 v-if="createErrorField === 'scope'"
                 id="tenant-api-key-scope-error"
@@ -732,7 +754,7 @@
               </p>
             </div>
 
-            <label v-if="!editingKey" class="block">
+            <label v-if="!editingKey" class="tenant-api-key-expiry-field block">
               <span class="mb-1 block text-sm font-medium text-ink-700">
                 {{ t('management.apiKeyExpiry') }}
               </span>
@@ -752,8 +774,10 @@
 
             <p
               v-if="createError && !createErrorField"
+              ref="createAlert"
               class="text-sm text-danger-700"
               role="alert"
+              tabindex="-1"
             >
               {{ createError }}
             </p>
@@ -967,7 +991,9 @@ const createError = ref('')
 const createErrorField = ref('')
 const createNameInput = ref(null)
 const createScopeInput = ref(null)
+const createAlert = ref(null)
 const editingKey = ref(null)
+const scopePreviewLimit = 5
 const createForm = reactive({
   name: '',
   description: '',
@@ -1118,6 +1144,7 @@ async function handleRowAction(action, key) {
     return
   }
   if (action === 'settings') {
+    await nextTick()
     openSettings(key)
     return
   }
@@ -1304,6 +1331,10 @@ async function createKey() {
       expires_in_days: Number(createForm.expiresInDays)
     })
     showCreate.value = false
+    createSaving.value = false
+    // Let the form return focus to its opener before activating the result drawer.
+    await nextTick()
+    await nextTick()
     secretRotated.value = false
     secretName.value = createForm.name.trim()
     createdSecret.value = data.key
@@ -1324,6 +1355,10 @@ async function createKey() {
     }
   } finally {
     createSaving.value = false
+  }
+  if (createError.value && !createErrorField.value) {
+    await nextTick()
+    createAlert.value?.focus()
   }
 }
 
@@ -1852,12 +1887,18 @@ onMounted(() => {
 .tenant-api-key-scope-option {
   gap: 11px;
   padding: 11px 13px;
+  border-color: var(--sl-border-strong);
   border-radius: 18px;
   background: var(--sl-bg-surface);
   text-align: left;
   transition:
     border-color 120ms ease,
     background-color 120ms ease;
+}
+
+.tenant-api-key-scope-option:has(input:checked) {
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft);
 }
 
 .tenant-api-key-scope-option span > span:first-child {
@@ -1867,6 +1908,75 @@ onMounted(() => {
 
 .tenant-api-key-scope-option span > span:nth-child(2) {
   line-height: 1.5;
+}
+
+.tenant-api-key-scope-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+}
+
+.tenant-api-key-scope-preview {
+  margin-top: 18px;
+}
+
+.tenant-api-key-form
+  div:has(> .tenant-api-key-scope-preview)
+  + .tenant-api-key-expiry-field {
+  margin-top: 28px;
+}
+
+.tenant-api-key-scope-list[role='group'] {
+  max-height: 160px;
+  overflow: auto;
+}
+
+.tenant-api-key-scope-chip {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-secondary);
+  font-family: var(--admin-font-family);
+  font-size: 12px;
+  letter-spacing: 0.07px;
+  line-height: 1.375;
+  overflow-wrap: anywhere;
+}
+
+label.tenant-api-key-scope-chip {
+  cursor: pointer;
+  border-radius: 12px;
+}
+
+label.tenant-api-key-scope-chip:focus-within {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: -2px;
+}
+
+label.tenant-api-key-scope-chip:has(input:checked) {
+  background: var(--sl-brand-soft);
+  color: var(--sl-text-primary);
+}
+
+.tenant-api-key-scope-chip input {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-color: var(--sl-border-strong);
+  border-radius: 4px;
+  color: var(--sl-brand-strong);
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  label.tenant-api-key-scope-chip {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .tenant-api-key-section-title {
@@ -2024,6 +2134,10 @@ onMounted(() => {
 }
 
 @media (min-width: 821px) {
+  :global(.tenant-api-key-flow-drawer[data-drawer-panel]) {
+    border-left: 1px solid var(--sl-border-default);
+  }
+
   :global(.tenant-api-key-drawer [data-drawer-footer] [data-ui-button]) {
     height: 34px;
     min-height: 34px;
