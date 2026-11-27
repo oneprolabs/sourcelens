@@ -590,6 +590,39 @@
       />
       <template v-else>
         <div
+          v-if="
+            booted &&
+            hasAssistant &&
+            !isAnonymous &&
+            (isOffline || streamRetryAttempt)
+          "
+          class="chat-connection-banner"
+          role="status"
+        >
+          <WifiOff :size="16" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <strong>{{
+              t(
+                isOffline
+                  ? 'lens.chat.networkOffline'
+                  : 'lens.chat.streamInterrupted'
+              )
+            }}</strong>
+            {{
+              streamRetryAttempt
+                ? t('lens.chat.reconnectingAttempt', {
+                    attempt: streamRetryAttempt
+                  })
+                : t('lens.chat.reconnecting')
+            }}
+          </div>
+          <LoaderCircle
+            class="motion-safe:animate-spin"
+            :size="14"
+            aria-hidden="true"
+          />
+        </div>
+        <div
           ref="scrollRef"
           class="thread-scroll"
           @scroll.passive="handleThreadScroll"
@@ -1987,7 +2020,7 @@
                   {{ t('lens.chat.mentionAssistantEmpty') }}
                 </p>
               </div>
-              <div class="composer">
+              <div class="composer" :class="{ 'composer-offline': isOffline }">
                 <input
                   ref="fileInput"
                   type="file"
@@ -2085,8 +2118,15 @@
                     v-model="question"
                     class="composer-input"
                     rows="1"
+                    :disabled="isOffline"
                     :aria-label="t('lens.chat.questionPlaceholder')"
-                    :placeholder="t('lens.chat.questionPlaceholder')"
+                    :placeholder="
+                      t(
+                        isOffline
+                          ? 'lens.chat.offlinePlaceholder'
+                          : 'lens.chat.questionPlaceholder'
+                      )
+                    "
                     @keydown="handleComposerKeydown"
                     @paste="onComposerPaste"
                     @input="handleComposerInput"
@@ -2098,6 +2138,7 @@
                     class="composer-attach-btn"
                     type="button"
                     :disabled="
+                      isOffline ||
                       sessionCreationInProgress ||
                       attachmentCount >= MAX_ATTACHMENTS
                     "
@@ -2122,9 +2163,11 @@
                   class="composer-action-btn"
                   :class="isRunActive ? 'composer-action-btn-stop' : ''"
                   type="button"
-                  :disabled="!canSubmit && !isRunActive"
+                  :disabled="isOffline || (!canSubmit && !isRunActive)"
                   :aria-label="
-                    isRunActive ? t('common.stop') : t('common.submit')
+                    isRunActive
+                      ? t('lens.chat.stopGeneration')
+                      : t('common.submit')
                   "
                   @click="handlePrimaryAction"
                 >
@@ -2145,10 +2188,18 @@
                   <svg
                     v-else
                     viewBox="0 0 24 24"
-                    fill="currentColor"
+                    fill="none"
                     aria-hidden="true"
                   >
-                    <rect x="5" y="5" width="14" height="14" rx="2.5" />
+                    <rect
+                      x="5"
+                      y="5"
+                      width="14"
+                      height="14"
+                      rx="2"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                    />
                   </svg>
                 </button>
               </div>
@@ -2279,6 +2330,7 @@ import {
   ThumbsUp,
   Trash2,
   TriangleAlert,
+  WifiOff,
   X
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
@@ -2512,6 +2564,8 @@ const COMPOSER_MAX_HEIGHT = 200
 const TITLE_POLL_INTERVAL_MS = 2000
 const TITLE_POLL_MAX_ATTEMPTS = 15
 const streamError = ref('')
+const isOffline = ref(!navigator.onLine)
+const streamRetryAttempt = ref(0)
 const failedRunError = ref(null)
 const queuePosition = ref(null)
 const currentRun = ref(null)
@@ -2783,7 +2837,7 @@ const hasUploadingAttachment = computed(() =>
 )
 
 const canSubmit = computed(() => {
-  if (!canCompose.value) {
+  if (!canCompose.value || isOffline.value) {
     return false
   }
   if (
@@ -3830,6 +3884,7 @@ function resetStreamState() {
   streamTextBuffer.clear()
   partialAnswer.value = ''
   streamError.value = ''
+  streamRetryAttempt.value = 0
   failedRunError.value = null
   queuePosition.value = null
   runtimeState.value = createRuntimeState()
@@ -4732,7 +4787,7 @@ async function onComposerPaste(event) {
 }
 
 async function addAttachment(file) {
-  if (sessionCreationInProgress.value) return null
+  if (isOffline.value || sessionCreationInProgress.value) return null
   const validation = validateAttachment(file, {
     acceptsImages: acceptsImages.value,
     acceptsDocuments: acceptsDocuments.value,
@@ -4812,7 +4867,7 @@ async function addAttachment(file) {
 
 function showAttachmentError(item, error) {
   if (item.localUrl) URL.revokeObjectURL(item.localUrl)
-  const entries = attachments.value.filter((entry) => entry !== item)
+  const entries = attachments.value.filter((entry) => entry.key !== item.key)
   const failed = entries.filter((entry) => entry.status === 'error')
   const oldestError = failed.length >= MAX_ATTACHMENTS ? failed[0] : null
   attachments.value = [
@@ -4823,7 +4878,9 @@ function showAttachmentError(item, error) {
 
 function removeAttachment(item) {
   if (item.localUrl) URL.revokeObjectURL(item.localUrl)
-  attachments.value = attachments.value.filter((entry) => entry !== item)
+  attachments.value = attachments.value.filter(
+    (entry) => entry.key !== item.key
+  )
   if (item.kind === 'document' && item.uuid) {
     deleteAttachment(item.uuid).catch(() => {
       showWarning(t('lens.chat.attachmentDeleteFailed'))
@@ -5029,6 +5086,7 @@ async function maybeResumeActiveRun(sessionUuid, isCurrentLoad) {
 
 async function readSse(runUuid, isCurrentView) {
   streamController.value?.abort()
+  streamRetryAttempt.value = 0
   const controller = new AbortController()
   streamController.value = controller
   const isCurrent = () =>
@@ -5047,6 +5105,9 @@ async function readSse(runUuid, isCurrentView) {
         }),
       getRun,
       onEvent: handleEvent,
+      onConnectionChange: (attempt) => {
+        if (isCurrent()) streamRetryAttempt.value = attempt
+      },
       onRun: (restoredRun) => {
         currentRun.value = restoredRun
       }
@@ -5054,6 +5115,8 @@ async function readSse(runUuid, isCurrentView) {
   } catch (error) {
     if (isRunAccessDenied(error) && isCurrent()) markRunUnavailable()
     throw error
+  } finally {
+    if (isCurrent()) streamRetryAttempt.value = 0
   }
   if (!isCurrent()) {
     throw new DOMException('Stream superseded', 'AbortError')
@@ -5916,14 +5979,21 @@ watch(
   }
 )
 
+function syncOnlineStatus() {
+  isOffline.value = !navigator.onLine
+}
+
 onMounted(async () => {
   window.addEventListener('storage', handleCompletionStorage)
   window.addEventListener('keydown', handleSessionNavigationKey)
   window.addEventListener('focus', handleCompletionVisibility)
+  window.addEventListener('online', syncOnlineStatus)
+  window.addEventListener('offline', syncOnlineStatus)
   window.visualViewport?.addEventListener('resize', syncMobileViewport)
   window.visualViewport?.addEventListener('scroll', syncMobileViewport)
   document.addEventListener('visibilitychange', handleCompletionVisibility)
   syncMobileViewport()
+  syncOnlineStatus()
   refreshUnreadSessions()
   if (isMobile.value) {
     sidebarOpen.value = false
@@ -5941,6 +6011,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('storage', handleCompletionStorage)
   window.removeEventListener('keydown', handleSessionNavigationKey)
   window.removeEventListener('focus', handleCompletionVisibility)
+  window.removeEventListener('online', syncOnlineStatus)
+  window.removeEventListener('offline', syncOnlineStatus)
   window.visualViewport?.removeEventListener('resize', syncMobileViewport)
   window.visualViewport?.removeEventListener('scroll', syncMobileViewport)
   document.removeEventListener('visibilitychange', handleCompletionVisibility)
@@ -6414,6 +6486,30 @@ onBeforeUnmount(() => {
 
 .retry-hint-btn:hover {
   background: #b45309;
+}
+
+.chat-connection-banner {
+  @apply mx-5 mt-2.5 flex shrink-0 items-center gap-2.5 border px-3.5 py-2.5;
+  border-radius: 14px;
+  background: #fdeceb;
+  color: #a53b2b;
+  border-color: rgb(212 80 63 / 22%);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.chat-connection-banner strong {
+  font-weight: 600;
+}
+
+.chat-connection-banner svg {
+  flex: none;
+}
+
+:global(:root[data-theme='dark'] .chat-connection-banner) {
+  background: rgb(242 128 111 / 14%);
+  color: #f2806f;
+  border-color: rgb(242 128 111 / 22%);
 }
 
 .thread-scroll {
@@ -7021,6 +7117,16 @@ onBeforeUnmount(() => {
   color: var(--sl-plan-mono);
 }
 
+@media (min-width: 821px) {
+  .runtime-progress-live.is-flat-plan
+    .runtime-plan-node
+    > .runtime-plan-step.is-pending:not(.is-active) {
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    padding: 0.625rem;
+  }
+}
+
 .is-flat-plan .runtime-plan-index {
   display: inline-flex;
   width: 1.25rem;
@@ -7373,9 +7479,18 @@ onBeforeUnmount(() => {
 
 .live-markdown.is-streaming :deep(.markdown-content > *:last-child)::after {
   content: '';
-  @apply ml-1 inline-block h-4 w-[2px] rounded-full align-text-bottom;
-  background: #2f62d6;
-  animation: cursor-blink 1s steps(2, start) infinite;
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 1px;
+  vertical-align: -2px;
+  background: var(--chat-stream-accent, #6384f4);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-markdown.is-streaming :deep(.markdown-content > *:last-child)::after {
+    animation: cursor-blink 1s steps(2, start) infinite;
+  }
 }
 
 @keyframes live-answer-in {
@@ -7477,9 +7592,10 @@ onBeforeUnmount(() => {
 }
 
 .composer {
-  @apply grid items-center gap-x-3 gap-y-1 rounded-xl border bg-surface px-4 py-2.5;
+  @apply grid items-center gap-x-3 gap-y-1 rounded-xl border px-4 py-2.5;
   grid-template-columns: minmax(0, 1fr) auto;
   --composer-max-height: 200px;
+  background: var(--chat-composer-surface, var(--sl-bg-surface));
   border-color: var(--sl-border-default);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
@@ -7575,12 +7691,23 @@ onBeforeUnmount(() => {
   background: var(--sl-brand-strong);
 }
 
-.composer-action-btn-stop {
-  background: #111111;
+.composer-action-btn-stop:not(:disabled) {
+  background: var(--chat-stream-accent, #6384f4);
+  color: var(--chat-stream-on-accent, #fff);
 }
 
 .composer-action-btn-stop:hover:not(:disabled) {
-  background: #1f2937;
+  background: var(--sl-brand-strong);
+}
+
+:global(:root[data-theme='dark'] .lens-chat-page) {
+  --chat-composer-surface: #222328;
+  --chat-stream-accent: #849df7;
+  --chat-stream-on-accent: #0f1530;
+}
+
+.composer.composer-offline {
+  background: var(--sl-bg-sunken);
 }
 
 .composer-action-btn:disabled {

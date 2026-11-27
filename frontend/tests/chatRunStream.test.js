@@ -8,6 +8,7 @@ const frame = (event) => `data: ${JSON.stringify(event)}\n\n`
 test('reconnects after premature EOF and reconciles a genuine partial outcome', async () => {
   const received = []
   const statuses = []
+  const connectionChanges = []
   let connections = 0
   const result = await recoverRunStream({
     runUuid: 'run-a',
@@ -28,10 +29,12 @@ test('reconnects after premature EOF and reconciles a genuine partial outcome', 
     }),
     onEvent: (event) => received.push(event),
     onRun: (run) => statuses.push(run.status),
+    onConnectionChange: (attempt) => connectionChanges.push(attempt),
     wait: async () => {}
   })
   assert.equal(connections, 2)
   assert.deepEqual(statuses, ['streaming', 'done'])
+  assert.deepEqual(connectionChanges, [1, 0])
   assert.equal(received.at(-1).outcome, 'partial')
   assert.equal(result.status, 'done')
 })
@@ -40,6 +43,7 @@ test('recovers from stream and status request failures without declaring failure
   let connections = 0
   let polls = 0
   const received = []
+  const connectionChanges = []
   const result = await recoverRunStream({
     runUuid: 'run-a',
     signal: new AbortController().signal,
@@ -56,11 +60,13 @@ test('recovers from stream and status request failures without declaring failure
     },
     onEvent: (event) => received.push(event),
     onRun: () => {},
+    onConnectionChange: (attempt) => connectionChanges.push(attempt),
     wait: async () => {}
   })
   assert.equal(result.status, 'failed')
   assert.equal(result.error, 'EXECUTION_FAILED')
   assert.equal(received.length, 1)
+  assert.deepEqual(connectionChanges, [1, 0])
 })
 
 test('drops buffered frames from a superseded subscription, even on A-B-A navigation', async () => {

@@ -295,7 +295,7 @@ test('lets Smart Collaboration select assistants before its first session', asyn
     '<ParticipatingAssistantsPicker',
     composerShell
   )
-  const composer = source.indexOf('<div class="composer">', scopeButton)
+  const composer = source.indexOf('<div class="composer"', scopeButton)
   const scopeCandidates = source.indexOf('const routingScopeAssistantUuids')
   const sessionPayload = source.indexOf(
     'allowed_assistant_uuids: allowedAssistantUuids'

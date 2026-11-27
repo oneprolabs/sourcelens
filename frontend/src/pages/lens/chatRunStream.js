@@ -28,6 +28,7 @@ export async function recoverRunStream({
   getRun,
   onEvent,
   onRun,
+  onConnectionChange,
   isCurrent,
   signal,
   wait = waitForRetry,
@@ -39,6 +40,7 @@ export async function recoverRunStream({
     }
   }
 
+  let retryAttempt = 0
   for (;;) {
     assertCurrent()
     let reader
@@ -73,6 +75,10 @@ export async function recoverRunStream({
           if (data) {
             const event = JSON.parse(data)
             assertCurrent()
+            if (retryAttempt) {
+              retryAttempt = 0
+              onConnectionChange?.(0)
+            }
             onEvent(event)
             terminal =
               event.type === 'done' ||
@@ -95,11 +101,15 @@ export async function recoverRunStream({
       const run = await getRun(runUuid)
       assertCurrent()
       onRun(run)
-      if (TERMINAL_STATUSES.has(run?.status)) return run
+      if (TERMINAL_STATUSES.has(run?.status)) {
+        if (retryAttempt) onConnectionChange?.(0)
+        return run
+      }
     } catch (error) {
       assertCurrent()
       if (isRunAccessDenied(error)) throw error
     }
+    onConnectionChange?.(++retryAttempt)
     await wait(retryMs, signal)
   }
 }

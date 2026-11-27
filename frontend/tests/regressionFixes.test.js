@@ -12,9 +12,9 @@ test('active chat run exposes a localized stop action', async () => {
     source('locales/zh-CN.json').then(JSON.parse)
   ])
 
-  assert.match(chat, /isRunActive \? t\('common\.stop'\)/)
-  assert.equal(english.common.stop, 'Stop')
-  assert.equal(chinese.common.stop, '停止')
+  assert.match(chat, /isRunActive\s*\? t\('lens\.chat\.stopGeneration'\)/)
+  assert.equal(english.lens.chat.stopGeneration, 'Stop generating')
+  assert.equal(chinese.lens.chat.stopGeneration, '停止生成')
 })
 
 test('smart chat supports multiple @ assistant chips at the message start', async () => {
