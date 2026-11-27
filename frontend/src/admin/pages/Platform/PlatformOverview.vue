@@ -83,8 +83,16 @@
               />
               {{ card.label }}
             </p>
-            <p class="platform-overview-kpi-value">
-              {{ card.value }}
+            <p
+              class="platform-overview-kpi-value"
+              :class="{ 'is-multiple': card.amounts?.length > 1 }"
+            >
+              <template v-if="card.amounts?.length">
+                <span v-for="amount in card.amounts" :key="amount">
+                  {{ amount }}
+                </span>
+              </template>
+              <template v-else>{{ card.value }}</template>
             </p>
             <p v-if="card.hint" class="platform-overview-kpi-meta">
               {{ card.hint }}
@@ -231,20 +239,18 @@ const cards = computed(() => {
     {
       key: 'costs',
       label: t('platformOverview.modelCosts'),
-      value:
-        Object.entries(data.costs_7d || {})
-          .map(([currency, amount]) => {
-            try {
-              return new Intl.NumberFormat(locale.value, {
-                style: 'currency',
-                currency,
-                maximumFractionDigits: 4
-              }).format(amount)
-            } catch {
-              return `${currency} ${formatNumber(amount)}`
-            }
-          })
-          .join(' · ') || '—',
+      value: '—',
+      amounts: Object.entries(data.costs_7d || {}).map(([currency, amount]) => {
+        try {
+          return new Intl.NumberFormat(locale.value, {
+            style: 'currency',
+            currency,
+            maximumFractionDigits: 4
+          }).format(amount)
+        } catch {
+          return `${currency} ${formatNumber(amount)}`
+        }
+      }),
       hint: data.unpriced_calls_7d
         ? t('platformOverview.unpricedCalls', { count: data.unpriced_calls_7d })
         : t('platformOverview.costsHint')
@@ -353,6 +359,16 @@ onMounted(fetchOverview)
   letter-spacing: -0.03em;
   line-height: 1;
 }
+.platform-overview-kpi:has(.is-multiple) {
+  container-type: inline-size;
+}
+.platform-overview-kpi-value.is-multiple {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: clamp(12px, 11cqi, 16px);
+  line-height: 1.2;
+}
 .platform-overview-kpi-meta {
   color: var(--sl-text-muted);
   font-size: 11.5px;
@@ -456,6 +472,11 @@ onMounted(fetchOverview)
 .platform-overview-load-error :deep(.catalog-list-state) {
   min-height: 313px;
   justify-content: center;
+}
+@media (min-width: 1101px) and (max-width: 1200px) {
+  .platform-overview-kpi:has(.is-multiple) {
+    padding-inline: 16px;
+  }
 }
 @media (max-width: 1100px) {
   .platform-overview-kpis,

@@ -172,7 +172,7 @@
             <span>{{ t('platformOverview.modelTotal') }}</span>
           </div>
         </div>
-        <ul class="overview-model-legend w-full min-w-0 flex-1">
+        <ul class="overview-model-legend">
           <li
             v-for="(model, index) in models"
             :key="index"
@@ -463,11 +463,15 @@ function modelLabel(model) {
 .overview-models {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 20px;
   padding: 16px;
 }
 .overview-model-legend {
   display: grid;
+  min-width: 0;
+  flex: 1 1 130px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 9px;
 }
 .overview-model-legend li {
@@ -606,12 +610,6 @@ function modelLabel(model) {
 @media (pointer: coarse) {
   .overview-top-link {
     min-height: 44px;
-  }
-}
-@media (max-width: 420px) {
-  .overview-models {
-    flex-wrap: wrap;
-    gap: 16px;
   }
 }
 </style>

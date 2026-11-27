@@ -49,9 +49,7 @@ test('dashboard keeps currency totals separate and omits an undefined week-on-we
     'overview.value = { costs_7d: { USD: 1, CNY: 2 }, run_change_percent: null }'
   )
   const cost = run("cards.value.find(row => row.key === 'costs')")
-  assert.match(cost.value, /1/)
-  assert.match(cost.value, /2/)
-  assert.match(cost.value, / · /)
+  assert.deepEqual(Array.from(cost.amounts), ['$1.00', 'CN¥2.00'])
   assert.equal(run("cards.value.find(row => row.key === 'runs').change"), null)
 })
 
