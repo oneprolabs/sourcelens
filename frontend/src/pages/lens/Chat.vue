@@ -25,6 +25,7 @@
       id="chat-sidebar"
       ref="sidebarElement"
       class="sidebar"
+      :aria-label="t('lens.chat.sessionLists')"
       :inert="isMobile && !sidebarOpen"
       :aria-hidden="isMobile && !sidebarOpen"
       :class="[
@@ -129,10 +130,12 @@
           v-if="!sidebarCollapsedActive || isMobile"
           type="button"
           class="sidebar-search"
+          :aria-keyshortcuts="isMobile ? undefined : '/'"
           @click="openSessionSearch"
         >
           <Search :size="15" :stroke-width="2" aria-hidden="true" />
           <span>{{ t('lens.chat.searchSessions') }}</span>
+          <kbd v-if="!isMobile" aria-hidden="true">/</kbd>
         </button>
         <button
           ref="newChatButton"
@@ -142,7 +145,7 @@
           :disabled="
             selectedAssistant?.is_enabled === false || noAvailableAssistant
           "
-          @click="createNewSession"
+          @click="startSidebarConversation"
         >
           <Plus :size="18" :stroke-width="2.25" aria-hidden="true" />
           <span v-if="!sidebarCollapsedActive || isMobile">
@@ -156,6 +159,14 @@
           v-if="!sidebarCollapsedActive || isMobile"
           class="sessions-section"
         >
+          <div
+            v-if="selectedAssistant && !isSmartCollaborationConversation"
+            class="sidebar-assistant-scope"
+            :title="assistantName"
+          >
+            <Bot :size="12" aria-hidden="true" />
+            <span>{{ assistantName }}</span>
+          </div>
           <div
             v-if="sessionHistoryCollapsed && !isMobile"
             class="sessions-collapsed"
@@ -223,92 +234,116 @@
               <div v-if="sessionsLoading" class="session-list-loading">
                 <BaseLoading />
               </div>
-              <div
-                v-else
-                v-for="session in sessions"
-                :key="session.uuid"
-                class="session-item"
-                :class="{
-                  'session-item-active': selectedSessionUuid === session.uuid
-                }"
-              >
-                <input
-                  v-if="renamingSessionUuid === session.uuid"
-                  v-model="renameDraft"
-                  class="session-rename-input"
-                  :placeholder="t('lens.chat.untitledSession')"
-                  @click.stop
-                  @keydown.enter.stop.prevent="saveRename(session)"
-                  @keydown.esc.stop="cancelRename"
-                  @blur="saveRename(session)"
-                />
-                <template v-else>
-                  <button
-                    type="button"
-                    class="min-w-0 flex-1 text-left"
-                    :title="session.title || t('lens.chat.untitledSession')"
-                    @click="selectSession(session)"
+              <template v-else>
+                <template
+                  v-for="group in sidebarSessionGroups"
+                  :key="group.key"
+                >
+                  <h3 class="sidebar-session-group">
+                    {{
+                      t(
+                        group.key === 'pinned'
+                          ? 'lens.chat.pinned'
+                          : 'lens.history.' + group.key
+                      )
+                    }}
+                  </h3>
+                  <div
+                    v-for="session in group.sessions"
+                    :key="session.uuid"
+                    class="session-item"
+                    :class="{
+                      'session-item-active':
+                        selectedSessionUuid === session.uuid
+                    }"
                   >
-                    <div class="session-title-row">
-                      <Pin
-                        v-if="session.pinned_at"
-                        class="session-pinned-icon"
-                        :size="13"
-                        :stroke-width="2.2"
-                        :aria-label="t('lens.chat.pinned')"
-                      />
-                      <MessageSquare
-                        v-else
-                        class="session-icon"
-                        :size="14"
-                        :stroke-width="1.8"
-                        aria-hidden="true"
-                      />
-                      <div class="session-title">
-                        {{ session.title || t('lens.chat.untitledSession') }}
-                      </div>
-                    </div>
-                  </button>
-
-                  <div class="flex shrink-0 items-center gap-1">
-                    <span
-                      v-if="sessionActivity.hasActivity(session.uuid)"
-                      class="session-activity-indicator"
-                      :title="t('lens.chat.sessionActive')"
-                    >
-                      <LoaderCircle
-                        :size="15"
-                        :stroke-width="2.2"
-                        aria-hidden="true"
-                      />
-                      <span class="sr-only">
-                        {{ t('lens.chat.sessionActive') }}
-                      </span>
-                    </span>
-                    <span
-                      v-else-if="sessionHasUnreadAnswer(session.uuid)"
-                      class="session-unread-indicator"
-                      :title="t('lens.chat.unreadAnswer')"
-                    >
-                      <span class="sr-only">
-                        {{ t('lens.chat.unreadAnswer') }}
-                      </span>
-                    </span>
-                    <RowActionMenu
-                      class="session-overflow"
-                      placement="right"
-                      :actions="sessionActions(session)"
-                      :label="
-                        t('lens.chat.sessionActions', {
-                          title: session.title || t('lens.chat.untitledSession')
-                        })
-                      "
+                    <input
+                      v-if="renamingSessionUuid === session.uuid"
+                      v-model="renameDraft"
+                      class="session-rename-input"
+                      :placeholder="t('lens.chat.untitledSession')"
                       @click.stop
-                      @select="handleSessionAction(session, $event)"
+                      @keydown.enter.stop.prevent="saveRename(session)"
+                      @keydown.esc.stop="cancelRename"
+                      @blur="saveRename(session)"
                     />
+                    <template v-else>
+                      <button
+                        type="button"
+                        class="session-select"
+                        :aria-current="
+                          selectedSessionUuid === session.uuid
+                            ? 'true'
+                            : undefined
+                        "
+                        :title="session.title || t('lens.chat.untitledSession')"
+                        @click="selectSidebarSession(session)"
+                      >
+                        <div class="session-title-row">
+                          <Pin
+                            v-if="session.pinned_at"
+                            class="session-pinned-icon"
+                            :size="13"
+                            :stroke-width="2.2"
+                            :aria-label="t('lens.chat.pinned')"
+                          />
+                          <MessageSquare
+                            v-else
+                            class="session-icon"
+                            :size="14"
+                            :stroke-width="1.8"
+                            aria-hidden="true"
+                          />
+                          <div class="session-title">
+                            {{
+                              session.title || t('lens.chat.untitledSession')
+                            }}
+                          </div>
+                        </div>
+                      </button>
+
+                      <div class="flex shrink-0 items-center gap-1">
+                        <span
+                          v-if="sessionActivity.hasActivity(session.uuid)"
+                          class="session-activity-indicator"
+                          :title="t('lens.chat.sessionActive')"
+                        >
+                          <LoaderCircle
+                            :size="15"
+                            :stroke-width="2.2"
+                            aria-hidden="true"
+                          />
+                          <span class="sr-only">
+                            {{ t('lens.chat.sessionActive') }}
+                          </span>
+                        </span>
+                        <span
+                          v-else-if="sessionHasUnreadAnswer(session.uuid)"
+                          class="session-unread-indicator"
+                          :title="t('lens.chat.unreadAnswer')"
+                        >
+                          <span class="sr-only">
+                            {{ t('lens.chat.unreadAnswer') }}
+                          </span>
+                        </span>
+                        <RowActionMenu
+                          class="session-overflow"
+                          placement="right"
+                          :actions="sessionActions(session)"
+                          :label="
+                            t('lens.chat.sessionActions', {
+                              title:
+                                session.title || t('lens.chat.untitledSession')
+                            })
+                          "
+                          @click.stop
+                          @select="handleSessionAction(session, $event)"
+                        />
+                      </div>
+                    </template>
                   </div>
                 </template>
-              </div>
+              </template>
               <div v-if="sessionsError" class="session-list-error" role="alert">
                 <p>{{ t('lens.chat.sessionHistoryLoadFailed') }}</p>
                 <button
@@ -2282,6 +2317,7 @@ import { stripSourceMarkers } from '@/utils/inlineReferences'
 import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
 import { modelErrorMessage } from '@/utils/modelErrors'
 import { qaShareUrl } from '@/utils/lens'
+import { calendarDateInTimeZone } from '@/utils/timezone'
 import { shareWithNative, supportsNativeShare } from '@/utils/nativeShare'
 import { useToast } from '@/composables/useToast'
 import { useSessionActivity } from '@/composables/useSessionActivity'
@@ -2416,6 +2452,29 @@ const sessionActivity = useSessionActivity()
 
 const assistants = ref([])
 const sessions = ref([])
+const sidebarSessionGroups = computed(() => {
+  if (!sessions.value.length) return []
+  const timeZone = preferencesStore.timezone
+  const today = Date.parse(calendarDateInTimeZone(Date.now(), timeZone))
+  const groups = { pinned: [], today: [], week: [], older: [] }
+  for (const session of sessions.value) {
+    if (session.pinned_at) {
+      groups.pinned.push(session)
+      continue
+    }
+    const timestamp = Date.parse(session.created_at)
+    if (!Number.isFinite(timestamp)) {
+      groups.older.push(session)
+      continue
+    }
+    const date = Date.parse(calendarDateInTimeZone(timestamp, timeZone))
+    const days = (today - date) / 86400000
+    groups[days <= 0 ? 'today' : days < 7 ? 'week' : 'older'].push(session)
+  }
+  return Object.entries(groups)
+    .filter(([, entries]) => entries.length > 0)
+    .map(([key, entries]) => ({ key, sessions: entries }))
+})
 const messages = ref([])
 const sessionsLoading = ref(false)
 const sessionsError = ref(false)
@@ -3719,10 +3778,50 @@ async function openMobileSidebar() {
   mobileSidebarClose.value?.focus()
 }
 
+function handleSessionNavigationKey(event) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (
+    event.key === 'Escape' &&
+    isMobile.value &&
+    sidebarOpen.value &&
+    !sessionSearchOpen.value
+  ) {
+    event.preventDefault()
+    void closeMobileSidebar()
+    return
+  }
+  if (
+    event.key !== '/' ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    isMobile.value ||
+    sidebarCollapsedActive.value ||
+    sessionSearchOpen.value ||
+    !userStore.isAuthenticated ||
+    event.target?.isContentEditable ||
+    event.target?.closest?.('input, textarea, select, [role="dialog"]')
+  )
+    return
+
+  event.preventDefault()
+  void openSessionSearch()
+}
+
 async function closeMobileSidebar() {
   sidebarOpen.value = false
   await nextTick()
   mobileSidebarToggle.value?.focus()
+}
+
+async function selectSidebarSession(session) {
+  if (isMobile.value) await closeMobileSidebar()
+  await selectSession(session)
+}
+
+async function startSidebarConversation() {
+  const session = await createNewSession()
+  if (session && isMobile.value) await closeMobileSidebar()
 }
 
 function resetStreamState() {
@@ -5819,6 +5918,7 @@ watch(
 
 onMounted(async () => {
   window.addEventListener('storage', handleCompletionStorage)
+  window.addEventListener('keydown', handleSessionNavigationKey)
   window.addEventListener('focus', handleCompletionVisibility)
   window.visualViewport?.addEventListener('resize', syncMobileViewport)
   window.visualViewport?.addEventListener('scroll', syncMobileViewport)
@@ -5839,6 +5939,7 @@ onBeforeUnmount(() => {
   sessionLoadGeneration += 1
   sessionListGeneration += 1
   window.removeEventListener('storage', handleCompletionStorage)
+  window.removeEventListener('keydown', handleSessionNavigationKey)
   window.removeEventListener('focus', handleCompletionVisibility)
   window.visualViewport?.removeEventListener('resize', syncMobileViewport)
   window.visualViewport?.removeEventListener('scroll', syncMobileViewport)
@@ -5983,7 +6084,7 @@ onBeforeUnmount(() => {
 }
 
 .new-chat-btn {
-  @apply flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition-colors;
+  @apply flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors;
   background: #e9eefe;
   color: #4a68d8;
 }
@@ -6001,10 +6102,26 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-search {
-  @apply mb-3 flex h-9 w-full items-center gap-2 rounded-full border px-3 text-left text-xs transition-colors;
+  @apply flex h-[38px] w-full items-center gap-2 rounded-full border px-3 text-left text-[13.5px] transition-colors;
+  margin-top: 5px;
+  margin-bottom: 14px;
   background: var(--sl-bg-surface);
   border-color: var(--sl-border-default);
   color: var(--sl-text-muted);
+}
+
+.sidebar-search span {
+  flex: 1;
+}
+
+.sidebar-search kbd {
+  border-radius: 6px;
+  padding: 3px 6px;
+  background: var(--sl-bg-selected);
+  font:
+    500 11px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 
 .sidebar-search:hover,
@@ -6015,6 +6132,42 @@ onBeforeUnmount(() => {
 
 .side-scroll {
   @apply flex-1 overflow-y-auto px-2 pb-4 pt-3;
+}
+
+.side-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.side-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--sl-border-strong);
+}
+
+.sidebar-assistant-scope {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 8px 6px;
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.sidebar-assistant-scope svg {
+  flex: none;
+}
+
+.sidebar-assistant-scope span {
+  @apply truncate;
+}
+
+.sidebar-session-group {
+  padding: 14px 8px 5px;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .sessions-head {
@@ -6061,11 +6214,15 @@ onBeforeUnmount(() => {
 }
 
 .sessions-list {
-  @apply space-y-1;
+  @apply flex flex-col gap-px;
 }
 
 .session-item {
-  @apply flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-1 text-left transition-all duration-150;
+  @apply flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left transition-colors duration-150;
+}
+
+.session-select {
+  @apply min-h-10 min-w-0 flex-1 text-left;
 }
 
 .session-item:hover {
@@ -6078,7 +6235,7 @@ onBeforeUnmount(() => {
 }
 
 .session-title-row {
-  @apply flex min-w-0 items-center gap-1.5;
+  @apply flex min-w-0 items-center gap-2;
 }
 
 .session-title {
@@ -8256,22 +8413,21 @@ onBeforeUnmount(() => {
 
   .sidebar-search {
     @apply h-11;
+    margin-top: 13px;
+    margin-bottom: 8px;
   }
 
   .new-chat-btn span {
     @apply text-[15px];
   }
 
-  .sessions-list {
-    @apply space-y-1;
+  .session-item,
+  .session-select {
+    min-height: 44px;
   }
 
-  .session-item {
-    @apply min-h-11 rounded-lg py-2;
-  }
-
-  .session-title {
-    @apply text-[15px];
+  .sidebar-assistant-scope {
+    padding-top: 4px;
   }
 
   .sidebar-footer {
