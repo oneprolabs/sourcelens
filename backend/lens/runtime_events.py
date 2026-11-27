@@ -653,6 +653,15 @@ def sanitize_runtime_event(item):
             "visibility": "user",
             "payload": _sanitize_payload(event_type, item.get("payload")),
         }
+        observed_at = item.get("_plan_observed_at")
+        if event_type == "plan.updated" and isinstance(observed_at, str) and len(observed_at) <= 40:
+            try:
+                timestamp = datetime.fromisoformat(observed_at)
+            except ValueError:
+                pass
+            else:
+                if timestamp.tzinfo is not None:
+                    output["ts"] = timestamp.isoformat(timespec="milliseconds")
         assistant_name = _text(item.get("assistant_name"), 160).strip()
         if assistant_name:
             output["assistant_name"] = assistant_name

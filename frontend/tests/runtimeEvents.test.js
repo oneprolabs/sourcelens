@@ -12,6 +12,7 @@ import {
   createRuntimeState,
   formatDocumentProgressText,
   formatActivityProgressText,
+  formatPlanDuration,
   getMessageTimestamp,
   isActiveProgressAncestor,
   normalizePlanSteps,
@@ -2084,7 +2085,7 @@ test('records per-step plan durations from live event timestamps', () => {
   })
 })
 
-test('records a zero-length duration when a step completes before it is seen running', () => {
+test('does not invent a start time when a step completes before it is seen running', () => {
   const planAt = (revision, statuses) => ({
     event_type: 'plan.updated',
     visibility: 'user',
@@ -2109,9 +2110,29 @@ test('records a zero-length duration when a step completes before it is seen run
   )
 
   assert.deepEqual(state.planTimings['step-2'], {
-    startedAt: Date.parse('2026-10-22T09:00:04.000Z'),
     endedAt: Date.parse('2026-10-22T09:00:04.000Z')
   })
+})
+
+test('replays persisted plan durations from each event and prefers them over stream arrival', () => {
+  const event = (revision, status, ts) => ({
+    visibility: 'user',
+    event_type: 'plan.updated',
+    ts,
+    payload: { revision, steps: [{ id: 'step-1', title: 'Step 1', status }] }
+  })
+  const steps = [
+    event(1, 'in_progress', '2026-11-27T09:00:00.000Z'),
+    event(2, 'completed', '2026-11-27T09:00:03.200Z')
+  ]
+  const replayed = runtimeStateFor({ status: 'done', steps })
+  const live = steps.reduce(
+    (state, item) => applyRuntimeEvent(state, item, '2026-11-27T09:00:10.000Z'),
+    createRuntimeState()
+  )
+  assert.deepEqual(live.planTimings, replayed.planTimings)
+  const { startedAt, endedAt } = replayed.planTimings['step-1']
+  assert.equal(formatPlanDuration((endedAt - startedAt) / 1000), '3.2s')
 })
 
 test('leaves step durations unknown for replayed history', () => {

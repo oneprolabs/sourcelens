@@ -744,6 +744,15 @@
       "searchSessionsPlaceholder": "搜索会话标题",
       "noSearchResults": "没有找到匹配的会话",
       "progress": {
+        "plan": "执行计划",
+        "planRunning": "正在执行计划",
+        "planPartial": "计划部分完成",
+        "planFinished": "已完成 {done}/{total}",
+        "stepStatus": {
+          "pending": "待执行",
+          "in_progress": "进行中",
+          "completed": "已完成"
+        },
         "completedSteps": "已完成 {count} 个步骤",
         "finishedSteps": "已完成 {done}/{total} 个步骤",
         "runningSteps": "进行中 · {done}/{total}",

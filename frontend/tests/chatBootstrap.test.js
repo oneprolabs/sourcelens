@@ -372,7 +372,7 @@ test('keeps the centered composer ahead of suggestions and docks the active conv
   assert.ok(composer < promptSuggestions)
   assert.match(
     source,
-    /\.main-shell \.composer-wrap \{[^}]*position: absolute;[^}]*bottom: calc\(0\.75rem \+ env\(safe-area-inset-bottom\)\);/
+    /\.main-shell \.composer-wrap \{[^}]*position: absolute;[^}]*bottom: calc\([^;]+\+ env\(safe-area-inset-bottom\)\);/
   )
   assert.match(
     source,
@@ -413,21 +413,15 @@ test('tracks the visual viewport so keyboard panning keeps the thread top reacha
   )
 })
 
-test('keeps the mobile AI disclaimer in the scrolling thread', async () => {
+test('keeps one AI disclaimer below the composer in every conversation layout', async () => {
   const source = await chatSource()
-  const mobileDisclaimer = source.indexOf(
-    'class="disclaimer mobile-disclaimer"'
-  )
-  const composerWrap = source.indexOf('class="composer-wrap"')
+  const composer = source.indexOf('class="composer"')
+  const disclaimers = [...source.matchAll(/<p class="disclaimer">/g)]
 
-  assert.notEqual(mobileDisclaimer, -1)
-  assert.notEqual(composerWrap, -1)
-  assert.ok(mobileDisclaimer < composerWrap)
-  assert.match(source, /v-if="canCompose && isMobile && !isEmptyConversation"/)
-  assert.match(
-    source,
-    /v-if="!isMobile \|\| isEmptyConversation" class="disclaimer"/
-  )
+  assert.notEqual(composer, -1)
+  assert.equal(disclaimers.length, 1)
+  assert.ok(composer < disclaimers[0].index)
+  assert.doesNotMatch(source, /mobile-disclaimer/)
   assert.match(
     source,
     /\.main-shell \.composer-wrap \{[^}]*background: transparent;/
@@ -436,7 +430,6 @@ test('keeps the mobile AI disclaimer in the scrolling thread', async () => {
     source,
     /\.main-shell \.composer-wrap \{[^}]*background: transparent;[\s\S]*?\.composer \{[\s\S]*?box-shadow:[\s\S]*?0 10px 30px/
   )
-  assert.doesNotMatch(source, /\.mobile-disclaimer \{[^}]*position: absolute;/)
 })
 
 test('shows a collapsible live run summary above agent activity', async () => {

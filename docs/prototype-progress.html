@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 05:08 CST</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 12:29 CST</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -80,9 +80,9 @@ window.prototypePages = [
     "name": "助手对话",
     "group": "用户端",
     "route": "/lens/chat、/lens/assistants/:slug/chat",
-    "current": "普通成员新对话已对照原型居中，已有长会话末条仍可读",
-    "evidence": "证据 §134–135、293、453、603、605–611、644、692",
-    "todo": "继续核对计划行密度与耗时、附件和侧栏，并实测生成与断线重连。",
+    "current": "普通成员输入框位置与桌面五步执行计划高度已对齐，刷新后保留有记录的单步耗时",
+    "evidence": "证据 §134–135、293、453、603、605–611、644、692–694",
+    "todo": "继续核对回答列宽、附件和侧栏，并实测生成与断线重连。",
     "priority": true,
     "new": true
   },
@@ -949,19 +949,19 @@ window.prototypeAcceptanceChecks = [
   ["chat", [
     {
       "done": true,
-      "evidence": "§134（4）实测 1440px 侧栏；§609–611（295–297）对照回答与引用；§644（330）对齐引用抽屉宽度；§692（375）普通成员 821/1440px 新对话输入框为 499×149/780×149px，与原型同尺寸。"
+      "evidence": "§134（4）实测 1440px 侧栏；§609–611（295–297）对照回答与引用；§644（330）对齐引用抽屉宽度；§693（375）常规中文视口的新对话输入框与原型相差不超过 0.01px，已有会话输入框坐标和宽高一致。§694（375）三档桌面的五步计划高 207.25px，与原型一致。"
     },
     {
       "done": true,
-      "evidence": "§605–611（289、292–297）对照侧栏、顶栏、输入与回答；§644（330）320–820px 引用抽屉全宽；§692（375）390px 新对话输入框与原型纵向相差 0.38px，350px 短视口仍能编辑长草稿并触达发送按钮。"
+      "evidence": "§605–611（289、292–297）对照侧栏、顶栏、输入与回答；§644（330）320–820px 引用抽屉全宽；§693（375）390px 新旧会话输入框与原型同尺寸同坐标，350px 短视口可编辑多行草稿并触达发送按钮。§694（375）320px 的三语计划标题与进度完整显示，触控行高保留 44px。"
     },
     {
       "done": true,
-      "evidence": "§134–135（4–6）核对布局与深色侧栏；§453（208）核对空聊天配色；§644（330）引用与计划明暗复测；§692（375）普通成员新对话完成三语明暗 36 组，未见整页横向溢出。"
+      "evidence": "§134–135（4–6）核对布局与深色侧栏；§453（208）核对空聊天配色；§644（330）引用与计划明暗复测；§693（375）普通成员的新对话和已有会话输入区完成三语明暗 126 组，未见整页横向溢出。"
     },
     {
       "done": true,
-      "evidence": "§134（4）通过真实接口搜索并打开已有会话；§135（5）打开分享弹窗；§644（330）从真实历史打开单行和多行来源，在预览与源码间切换并核对高亮。仅复播持久化计划，未发送新问题。"
+      "evidence": "§134（4）通过真实接口搜索并打开已有会话；§135（5）打开分享弹窗；§644（330）从真实历史打开单行和多行来源，在预览与源码间切换并核对高亮。§694（375）键盘展开、收起持久化计划，刷新后复现有记录的耗时。实时运行仍待验。"
     },
     {
       "done": true,

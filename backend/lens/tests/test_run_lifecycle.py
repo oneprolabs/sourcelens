@@ -23,6 +23,7 @@ from lens.models import (
     RunTenantReservation,
     Session,
 )
+from lens.runtime_events import public_step_detail
 from lens.services import (
     acknowledge_run_admitted,
     acknowledge_run_checkpoint_ready,
@@ -177,6 +178,28 @@ class RunLifecycleTests(TransactionTestCase):
 
         self.assertIsNotNone(step)
         self.assertEqual(run.steps.count(), 1)
+
+    def test_plan_event_history_exposes_the_server_observation_time(self):
+        run = self._run(
+            Run.Status.STREAMING,
+            timedelta(seconds=10),
+            timedelta(seconds=10),
+        )
+        observed_at = timezone.now().replace(microsecond=123000)
+        detail = {
+            "event_type": "plan.updated",
+            "visibility": "user",
+            "payload": {"revision": 1, "steps": []},
+            "_plan_observed_at": "2000-01-01T00:00:00+00:00",
+        }
+        with patch("lens.services.timezone.now", return_value=observed_at):
+            step = record_lensnode_run_event(run.uuid, "general_chat", "running", detail)
+        step.refresh_from_db()
+
+        events = public_step_detail(step.detail)["events"]
+        self.assertEqual(events[0]["ts"], observed_at.isoformat(timespec="milliseconds"))
+        self.assertNotIn("_plan_observed_at", events[0])
+        self.assertNotIn("ts", public_step_detail({"events": [{**detail, "_plan_observed_at": "invalid"}]})["events"][0])
 
     def test_record_run_activity_refreshes_active_run(self):
         run = self._run(

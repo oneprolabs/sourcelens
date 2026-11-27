@@ -744,6 +744,15 @@
       "searchSessionsPlaceholder": "Buscar títulos de conversaciones",
       "noSearchResults": "No hay conversaciones que coincidan",
       "progress": {
+        "plan": "Plan de ejecución",
+        "planRunning": "Ejecutando el plan",
+        "planPartial": "Plan completado en parte",
+        "planFinished": "{done}/{total} completados",
+        "stepStatus": {
+          "pending": "Pendiente",
+          "in_progress": "En curso",
+          "completed": "Completado"
+        },
         "completedSteps": "{count} pasos completados",
         "finishedSteps": "{done} de {total} pasos completados",
         "runningSteps": "En curso · {done}/{total}",

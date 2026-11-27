@@ -640,6 +640,10 @@
                   "
                   :open="isProgressExpanded(message)"
                   class="runtime-progress-card"
+                  :class="{
+                    'is-flat-plan':
+                      structuredProgress(message._runtimeState).kind === 'plan'
+                  }"
                   @toggle="handleProgressToggle(message, $event)"
                 >
                   <summary class="runtime-progress-summary">
@@ -836,13 +840,40 @@
                         class="runtime-plan-step"
                         :class="{
                           'is-active': item.status === 'in_progress',
-                          'is-failed': item.status === 'failed'
+                          'is-failed': item.status === 'failed',
+                          'is-pending': item.status === 'pending'
                         }"
                       >
                         <span class="runtime-plan-index" aria-hidden="true">
-                          {{ progressStepIndex(index) }}
+                          <template
+                            v-if="
+                              structuredProgress(message._runtimeState).kind ===
+                              'plan'
+                            "
+                          >
+                            <Check v-if="item.status === 'completed'" />
+                            <span
+                              v-else-if="item.status === 'in_progress'"
+                              class="runtime-progress-badge-spinner"
+                            />
+                            <template v-else>{{ index + 1 }}</template>
+                          </template>
+                          <template v-else>{{
+                            progressStepIndex(index)
+                          }}</template>
                         </span>
                         <span class="runtime-step-content">
+                          <span
+                            v-if="
+                              structuredProgress(message._runtimeState).kind ===
+                              'plan'
+                            "
+                            class="sr-only"
+                          >
+                            {{
+                              t('lens.chat.progress.stepStatus.' + item.status)
+                            }}:
+                          </span>
                           <span>{{ item.title }}</span>
                           <span
                             v-if="item.summary"
@@ -1384,6 +1415,9 @@
                   "
                   :open="liveProgressExpanded"
                   class="runtime-progress-card runtime-progress-live"
+                  :class="{
+                    'is-flat-plan': liveStructuredProgress.kind === 'plan'
+                  }"
                   role="status"
                   aria-live="polite"
                   @toggle="liveProgressExpanded = $event.target.open"
@@ -1398,7 +1432,11 @@
                       <span class="runtime-progress-badge-spinner" />
                     </span>
                     <span class="runtime-progress-title">
-                      {{ t('lens.chat.runtime.running') }}
+                      {{
+                        liveStructuredProgress.kind === 'plan'
+                          ? t('lens.chat.progress.planRunning')
+                          : t('lens.chat.runtime.running')
+                      }}
                       <span
                         v-if="
                           isSmartCollaborationConversation &&
@@ -1566,14 +1604,52 @@
                       <div
                         class="runtime-plan-step"
                         :class="{
-                          'is-active': item.status === 'in_progress',
-                          'is-failed': item.status === 'failed'
+                          'is-active':
+                            (liveStructuredProgress.kind === 'plan'
+                              ? livePlanStatus(
+                                  item,
+                                  liveStructuredProgress.items
+                                )
+                              : item.status) === 'in_progress',
+                          'is-failed': item.status === 'failed',
+                          'is-pending': item.status === 'pending'
                         }"
                       >
                         <span class="runtime-plan-index" aria-hidden="true">
-                          {{ progressStepIndex(index) }}
+                          <template
+                            v-if="liveStructuredProgress.kind === 'plan'"
+                          >
+                            <Check v-if="item.status === 'completed'" />
+                            <span
+                              v-else-if="
+                                livePlanStatus(
+                                  item,
+                                  liveStructuredProgress.items
+                                ) === 'in_progress'
+                              "
+                              class="runtime-progress-badge-spinner"
+                            />
+                            <template v-else>{{ index + 1 }}</template>
+                          </template>
+                          <template v-else>{{
+                            progressStepIndex(index)
+                          }}</template>
                         </span>
                         <span class="runtime-step-content">
+                          <span
+                            v-if="liveStructuredProgress.kind === 'plan'"
+                            class="sr-only"
+                          >
+                            {{
+                              t(
+                                'lens.chat.progress.stepStatus.' +
+                                  livePlanStatus(
+                                    item,
+                                    liveStructuredProgress.items
+                                  )
+                              )
+                            }}:
+                          </span>
                           <span>{{ item.title }}</span>
                           <span
                             v-if="item.summary"
@@ -1766,16 +1842,6 @@
                 </div>
               </div>
             </div>
-
-            <p
-              v-if="canCompose && isMobile && !isEmptyConversation"
-              class="disclaimer mobile-disclaimer"
-            >
-              {{
-                t('lens.chat.disclaimer') ||
-                '回答由 AI 生成，请自行核实关键信息。'
-              }}
-            </p>
           </div>
         </div>
 
@@ -1989,11 +2055,11 @@
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2.5"
+                    stroke-width="1.7"
                     aria-hidden="true"
                   >
                     <path
-                      d="M12 19V5M5 12l7-7 7 7"
+                      d="M5 12 20 4l-4 16-4-7z"
                       stroke-linecap="round"
                       stroke-linejoin="round"
                     />
@@ -2010,7 +2076,7 @@
               </div>
             </div>
 
-            <p v-if="!isMobile || isEmptyConversation" class="disclaimer">
+            <p class="disclaimer">
               {{
                 t('lens.chat.disclaimer') ||
                 '回答由 AI 生成，请自行核实关键信息。'
@@ -2112,6 +2178,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  Check,
   ChevronRight,
   ChevronUp,
   MessagesSquare,
@@ -2246,6 +2313,7 @@ import {
   formatActivityProgressText,
   formatDocumentProgressText,
   formatDuration,
+  formatPlanDuration,
   getMessageTimestamp,
   isActiveProgressAncestor,
   planStepDisplayStatus,
@@ -2998,9 +3066,7 @@ function structuredProgressText(
 // user toggle always wins.
 const progressExpandedOverrides = ref({})
 
-// Step durations are observed from the live stream only, so keep the last
-// observed timings per run. A finished run re-renders from its persisted
-// steps (which carry no times) and would otherwise lose its durations.
+// Keep live timings for runs delivered by a server without plan timestamps.
 const runPlanTimings = new Map()
 
 function progressMessageKey(message) {
@@ -3048,7 +3114,7 @@ function progressStepDuration(state, item, status) {
     finishedAt = planClockMs.value
   }
   if (!finishedAt || finishedAt < timing.startedAt) return ''
-  return formatDuration((finishedAt - timing.startedAt) / 1000)
+  return formatPlanDuration((finishedAt - timing.startedAt) / 1000)
 }
 
 function progressBadgeClass(message) {
@@ -3073,6 +3139,16 @@ function progressSummaryTitle(message) {
   }
   const total = items.length
   const done = items.filter((item) => item.status === 'completed').length
+  if (progress.kind === 'plan') {
+    if (!terminal) return t('lens.chat.progress.planRunning')
+    const incomplete =
+      done < total ||
+      message?.thinking?.outcome === 'partial' ||
+      isFailedRunStatus(message?.thinking?.status)
+    return t(
+      incomplete ? 'lens.chat.progress.planPartial' : 'lens.chat.progress.plan'
+    )
+  }
   if (!terminal) {
     return t('lens.chat.progress.runningSteps', { done, total })
   }
@@ -3084,10 +3160,31 @@ function progressSummaryTitle(message) {
 
 function progressSummaryMeta(message) {
   const parts = []
+  const progress = structuredProgress(message?._runtimeState)
+  const isPlan = progress.kind === 'plan'
+  if (isPlan) {
+    const terminal = isTerminalRunStatus(message?.thinking?.status)
+    parts.push(
+      t(
+        terminal
+          ? 'lens.chat.progress.planFinished'
+          : 'lens.chat.progress.runningSteps',
+        {
+          done: progress.items.filter((item) => item.status === 'completed')
+            .length,
+          total: progress.items.length
+        }
+      )
+    )
+  }
   const duration = Number(message?.thinking?.duration_seconds || 0)
   if (duration > 0) {
     parts.push(
-      t('lens.chat.progress.duration', { duration: formatDuration(duration) })
+      t('lens.chat.progress.duration', {
+        duration: isPlan
+          ? formatPlanDuration(duration)
+          : formatDuration(duration)
+      })
     )
   }
   const current = progressItems(message).find(
@@ -4789,7 +4886,7 @@ function handleEvent(event) {
     }
     if (event.status !== 'queued') queuePosition.value = null
     if (event.type === 'sync') {
-      event.steps?.forEach((step) => handleStepEvent(step, event.ts))
+      event.steps?.forEach(handleStepEvent)
     }
     const terminalEvent = terminalSyncEvent(event)
     if (terminalEvent) {
@@ -4802,7 +4899,7 @@ function handleEvent(event) {
       currentRun.value.datasource_waiting = !!event.datasource_waiting
   }
   if (event.type === 'step') {
-    handleStepEvent(event, event.ts)
+    handleStepEvent(event)
   }
   if (event.type === 'token_reset') {
     streamTextBuffer.clear()
@@ -4829,9 +4926,9 @@ function handleStepEvent(event) {
   const seenCount = seenStepEventCounts.get(stepKey) || 0
   const newEvents = events.slice(seenCount)
   seenStepEventCounts.set(stepKey, events.length)
-  // Only live step deltas carry an arrival time; the sync snapshot replays
-  // persisted steps at once and must not fabricate step durations.
-  const observedAt = event.type === 'step' ? event.ts : null
+  // For older servers, use arrival time only for a single live event.
+  const observedAt =
+    event.type === 'step' && newEvents.length === 1 ? event.ts : null
 
   newEvents.forEach((item) => {
     if (!event.assistant_name && !event.delegated_task) {
@@ -6551,6 +6648,144 @@ onBeforeUnmount(() => {
   color: var(--sl-plan-danger);
 }
 
+.runtime-progress-card.is-flat-plan {
+  --sl-plan-border: #e8e8ec;
+  --sl-plan-surface: #ffffff;
+  --sl-plan-divider: #f1f1f4;
+  --sl-plan-text: #43454c;
+  --sl-plan-mono: #8d9099;
+  --sl-plan-step-chip: #ececf0;
+  --sl-plan-step-chip-ink: #6b6e77;
+  --sl-plan-step-ok: #1fa56f;
+  --sl-plan-step-ok-bg: #e6f7ef;
+  --sl-plan-step-accent: #4a68d8;
+  --sl-plan-step-accent-bg: #eff3ff;
+  border: 1px solid var(--sl-plan-border);
+  border-radius: 1.125rem;
+  background: var(--sl-plan-surface);
+}
+
+:global(:root[data-theme='dark'] .runtime-progress-card.is-flat-plan) {
+  --sl-plan-border: #2e3036;
+  --sl-plan-surface: #222328;
+  --sl-plan-divider: #292b31;
+  --sl-plan-text: #c6c8cf;
+  --sl-plan-mono: #7c7f89;
+  --sl-plan-step-chip: #2c2e35;
+  --sl-plan-step-chip-ink: #9c9fa9;
+  --sl-plan-step-ok: #49d39a;
+  --sl-plan-step-ok-bg: rgb(73 211 154 / 14%);
+  --sl-plan-step-accent: #aebdfb;
+  --sl-plan-step-accent-bg: rgb(132 157 247 / 15%);
+}
+
+.is-flat-plan > .runtime-progress-summary {
+  gap: 0.5625rem;
+  padding: 0.5625rem 0.75rem;
+}
+
+.is-flat-plan .runtime-progress-title {
+  color: var(--sl-plan-text);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.is-flat-plan .runtime-progress-meta {
+  text-align: end;
+  font:
+    400 0.6875rem/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.is-flat-plan .runtime-progress-hint {
+  @apply sr-only;
+}
+
+.is-flat-plan .runtime-progress-badge,
+.is-flat-plan .runtime-progress-chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.is-flat-plan .runtime-progress-badge.is-done {
+  background: transparent;
+  color: var(--sl-plan-step-ok);
+}
+
+.is-flat-plan .runtime-progress-badge svg {
+  width: 100%;
+  height: 100%;
+}
+
+.is-flat-plan > :is(.runtime-progress-body, .runtime-progress-content) {
+  gap: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--sl-plan-divider);
+  padding: 0.25rem 0.25rem 0.375rem;
+}
+
+.is-flat-plan .runtime-plan-node > .runtime-plan-step {
+  grid-template-columns: 1.375rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  font-size: 0.78125rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.is-flat-plan .runtime-plan-step.is-pending:not(.is-active) {
+  color: var(--sl-plan-mono);
+}
+
+.is-flat-plan .runtime-plan-index {
+  display: inline-flex;
+  width: 1.25rem;
+  height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--sl-plan-step-chip);
+  color: var(--sl-plan-step-chip-ink);
+  font:
+    600 0.625rem/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.is-flat-plan .runtime-plan-index:has(svg) {
+  background: var(--sl-plan-step-ok-bg);
+  color: var(--sl-plan-step-ok);
+}
+
+.is-flat-plan .runtime-plan-index svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+
+.is-flat-plan .is-active .runtime-plan-index {
+  background: var(--sl-plan-step-accent-bg);
+  color: var(--sl-plan-step-accent);
+}
+
+.is-flat-plan .runtime-plan-index .runtime-progress-badge-spinner {
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-width: 1.5px;
+  border-color: transparent;
+  border-top-color: currentColor;
+}
+
+.is-flat-plan .runtime-plan-duration {
+  font:
+    400 0.65625rem/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
 .runtime-workflow-task + .runtime-workflow-task {
   margin-top: 0.3rem;
 }
@@ -6935,7 +7170,8 @@ onBeforeUnmount(() => {
 }
 
 .composer-wrap {
-  @apply pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-5;
+  @apply pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5;
+  padding-bottom: 18px;
   background: linear-gradient(
     to top,
     rgb(var(--sl-bg-surface-rgb) / 98%) 36%,
@@ -7046,9 +7282,13 @@ onBeforeUnmount(() => {
 }
 
 .composer-action-btn {
-  @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors;
-  background: linear-gradient(#7c99f8, #6384f4);
+  @apply flex h-[38px] w-[38px] shrink-0 items-center justify-center self-end rounded-full transition-colors;
+  background: linear-gradient(#7c99f8 0%, #6384f4 100%);
   color: #fff;
+}
+
+.composer-action-btn:not(.composer-action-btn-stop, :disabled) {
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
 }
 
 .composer-action-btn:hover:not(:disabled) {
@@ -7064,12 +7304,34 @@ onBeforeUnmount(() => {
 }
 
 .composer-action-btn:disabled {
-  background: var(--sl-bg-selected);
+  background: #ebebee;
+  color: #8d9099;
   cursor: not-allowed;
 }
 
 .composer-action-btn svg {
-  @apply h-[17px] w-[17px];
+  @apply h-[15px] w-[15px];
+}
+
+:global(
+  :root[data-theme='dark']
+    .composer-action-btn:not(.composer-action-btn-stop, :disabled)
+) {
+  background: #849df7;
+  color: #0f1530;
+  box-shadow: none;
+}
+
+:global(
+  :root[data-theme='dark']
+    .composer-action-btn:not(.composer-action-btn-stop, :disabled):hover
+) {
+  background: var(--sl-brand-strong);
+}
+
+:global(:root[data-theme='dark'] .composer-action-btn:disabled) {
+  background: #151619;
+  color: #7c7f89;
 }
 
 .composer-file-input {
@@ -7345,6 +7607,23 @@ onBeforeUnmount(() => {
     padding: 0.125rem 0 0.25rem 0.75rem;
   }
 
+  .runtime-progress-card.is-flat-plan > .runtime-progress-summary {
+    margin-bottom: 0;
+    gap: 0.5625rem;
+    padding: 0.5625rem 0.75rem;
+  }
+
+  .is-flat-plan .runtime-progress-summary .runtime-progress-title {
+    color: var(--sl-plan-text);
+    font-size: 0.78125rem;
+    line-height: 1.3;
+  }
+
+  .is-flat-plan .runtime-progress-summary .runtime-progress-meta {
+    font-size: 0.6875rem;
+    line-height: 1;
+  }
+
   .live-status-card {
     padding: 0.25rem 0;
     border: 0;
@@ -7369,7 +7648,7 @@ onBeforeUnmount(() => {
   .main-shell .composer-wrap {
     position: absolute;
     top: auto;
-    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    bottom: calc(10px + env(safe-area-inset-bottom));
     padding-right: 0.625rem;
     padding-bottom: 0;
     padding-left: 0.625rem;
@@ -7420,17 +7699,6 @@ onBeforeUnmount(() => {
     width: 2.75rem;
   }
 
-  .disclaimer {
-    margin-top: 0.375rem;
-    font-size: 0.625rem;
-    line-height: 0.875rem;
-  }
-
-  .mobile-disclaimer {
-    margin: 1.5rem 0 0;
-    padding: 0 0.75rem;
-  }
-
   .archived-session-notice {
     bottom: calc(0.5rem + env(safe-area-inset-bottom));
     align-items: flex-start;
@@ -7470,11 +7738,31 @@ onBeforeUnmount(() => {
   padding-bottom: 0;
 }
 
+@media (max-width: 480px) {
+  .runtime-progress-card.is-flat-plan > .runtime-progress-summary {
+    display: grid;
+    grid-template-columns: 0.875rem minmax(0, 1fr) 0.875rem;
+    row-gap: 0.1875rem;
+    padding-block: 0.375rem;
+  }
+
+  .is-flat-plan .runtime-progress-meta {
+    grid-column: 2;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .is-flat-plan .runtime-progress-chevron {
+    grid-area: 1 / 3 / 3;
+  }
+}
+
 .chat-welcome {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  gap: 12px;
+  gap: 14px;
   padding: 26px 20px 38px;
   text-align: center;
   overflow-wrap: anywhere;
@@ -7497,7 +7785,7 @@ onBeforeUnmount(() => {
 
 .chat-welcome-assistant {
   display: inline-block;
-  max-width: min(100%, 30ch);
+  max-width: min(100%, 22ch);
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;
@@ -7622,6 +7910,7 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .session-activity-indicator svg,
+  .runtime-progress-badge-spinner,
   .runtime-plan-status.is-in_progress,
   .runtime-activity-indicator.is-current {
     animation: none;
@@ -7737,7 +8026,10 @@ onBeforeUnmount(() => {
 }
 
 .disclaimer {
-  @apply mt-3 text-center text-xs;
+  margin-top: 8px;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.5;
   color: var(--sl-text-subtle);
 }
 

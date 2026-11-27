@@ -4455,6 +4455,8 @@ def record_lensnode_run_event(
     )
     step.step_type = step_type
     step.status = status
+    if (detail or {}).get("event_type") == "plan.updated":
+        detail = {**detail, "_plan_observed_at": timezone.now().isoformat()}
     step.detail = {
         **(step.detail or {}),
         "events": [*(step.detail or {}).get("events", []), detail],
