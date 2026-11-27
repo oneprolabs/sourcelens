@@ -1137,6 +1137,8 @@
     },
     "apiKeyBulk": {
       "selected": "{count} keys selected",
+      "platformSelected": "{count} selected",
+      "clearSelection": "Clear selection",
       "selectPage": "Select keys on this page",
       "selectKey": "Select {name}",
       "enable": "Enable",
@@ -1154,8 +1156,11 @@
       "revoked": "Revoked; cannot be restored.",
       "unchanged": "Already in the requested state.",
       "stale": "Selected keys have changed. Close and select them again.",
-      "platformdisableHint": "Disable {count} selected keys? Applications using them will lose access. The action is audited and active administrators in each tenant will be notified.",
-      "platformrevokeHint": "Permanently revoke {count} selected keys? Applications will receive 401 immediately. The action is audited and active administrators in each tenant will be notified."
+      "platformdisableTitle": "Disable {count} key? | Disable {count} keys?",
+      "platformrevokeTitle": "Force revoke {count} key? | Force revoke {count} keys?",
+      "platformResultTitle": "Bulk action result",
+      "platformdisableHint": "Applications using these keys will lose access. Already disabled keys are skipped. This action is audited, and notices are queued for affected tenant administrators.",
+      "platformrevokeHint": "Revocation takes effect immediately and cannot be undone. Applications will receive 401. Already revoked keys are skipped. This action is audited, and notices are queued for affected tenant administrators."
     },
     "apiKeyOldInvalid": "The old key is invalid immediately. Update the applications using it.",
     "apiKeyRotateExpiredConfirm": "Rotate expired key {name} and renew it for 90 days? The old key will become invalid. Update its applications. Disabled keys stay disabled.",

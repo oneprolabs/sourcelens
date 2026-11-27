@@ -1137,6 +1137,8 @@
     },
     "apiKeyBulk": {
       "selected": "已选 {count} 个 Key",
+      "platformSelected": "已选 {count} 项",
+      "clearSelection": "取消选择",
       "selectPage": "选择本页 API Key",
       "selectKey": "选择「{name}」",
       "enable": "启用",
@@ -1154,8 +1156,11 @@
       "revoked": "已吊销，无法恢复。",
       "unchanged": "已经是目标状态。",
       "stale": "所选 Key 已发生变化。请关闭并重新选择后操作。",
-      "platformdisableHint": "停用所选 {count} 个 Key？依赖它们的外部应用将无法调用。操作记入审计，并向各租户的活动管理员发送通知。",
-      "platformrevokeHint": "强制吊销所选 {count} 个 Key？立即失效且无法恢复，使用方将收到 401。操作记入审计，并向各租户的活动管理员发送通知。"
+      "platformdisableTitle": "停用 {count} 项？",
+      "platformrevokeTitle": "强制吊销 {count} 项？",
+      "platformResultTitle": "批量操作结果",
+      "platformdisableHint": "停用后，使用这些 Key 的应用将无法调用。已停用的项会跳过。操作记入审计，并向受影响租户的管理员排队发送通知。",
+      "platformrevokeHint": "吊销后立即失效且无法恢复，使用方将收到 401。已吊销的项会跳过。操作记入审计，并向受影响租户的管理员排队发送通知。"
     },
     "apiKeyOldInvalid": "旧 Key 已立即失效，请更新使用方。",
     "apiKeyRotateExpiredConfirm": "轮换已过期的「{name}」并重新设置为 90 天有效期？旧 Key 将失效，请更新使用方；停用状态会保留。",

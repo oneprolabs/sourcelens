@@ -1137,6 +1137,8 @@
     },
     "apiKeyBulk": {
       "selected": "{count} claves seleccionadas",
+      "platformSelected": "Selección: {count}",
+      "clearSelection": "Cancelar selección",
       "selectPage": "Seleccionar claves de esta página",
       "selectKey": "Seleccionar {name}",
       "enable": "Activar",
@@ -1154,8 +1156,11 @@
       "revoked": "Revocada; no se puede restaurar.",
       "unchanged": "Ya tiene el estado solicitado.",
       "stale": "Las claves seleccionadas han cambiado. Cierre y selecciónelas de nuevo.",
-      "platformdisableHint": "¿Desactivar {count} claves? Las aplicaciones perderán el acceso. La acción quedará auditada y se notificará a los administradores activos de cada inquilino.",
-      "platformrevokeHint": "¿Revocar permanentemente {count} claves? Las aplicaciones recibirán 401. La acción quedará auditada y se notificará a los administradores activos de cada inquilino."
+      "platformdisableTitle": "¿Desactivar {count} clave? | ¿Desactivar {count} claves?",
+      "platformrevokeTitle": "¿Forzar la revocación de {count} clave? | ¿Forzar la revocación de {count} claves?",
+      "platformResultTitle": "Resultado de la acción masiva",
+      "platformdisableHint": "Las aplicaciones que usen estas claves perderán el acceso. Se omitirán las claves ya desactivadas. La acción se audita y se ponen en cola avisos para los administradores de los inquilinos afectados.",
+      "platformrevokeHint": "La revocación tiene efecto inmediato y no se puede deshacer. Las aplicaciones recibirán 401. Se omitirán las claves ya revocadas. La acción se audita y se ponen en cola avisos para los administradores de los inquilinos afectados."
     },
     "apiKeyOldInvalid": "La clave anterior ya no es válida. Actualice las aplicaciones que la usan.",
     "apiKeyRotateExpiredConfirm": "¿Rotar la clave caducada {name} y renovarla por 90 días? La clave anterior dejará de funcionar. Actualice sus aplicaciones. Las claves desactivadas seguirán desactivadas.",

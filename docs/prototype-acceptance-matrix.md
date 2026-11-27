@@ -67,7 +67,7 @@
 |---|---|---|---|
 | p-overview 全局概览 | `/management/platform/overview` | §57、101、122–123、325–327、579、715–716 | 局部 |
 | tenants 租户与代管 | `/management/platform/tenants` | §55、100、251–253、318–319、362–363、422、442–443、447–448、643、656–657、710–714 | 局部 |
-| p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634、718–720 | 局部 |
+| p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634、718–721 | 局部 |
 | p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583 | 局部 |
 | p-members 成员总览 | `/management/platform/members` | §58、102–103、215、263、322、579–580、656–657、717–718 | 局部 |
 | shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579 | 局部 |

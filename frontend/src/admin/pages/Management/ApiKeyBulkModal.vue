@@ -1,7 +1,28 @@
 <template>
-  <BaseModal :show="true" :title="t(`${prefix}.${action}`)" @close="close">
-    <div v-if="!result" class="space-y-4">
-      <p class="text-sm text-ink-600">
+  <BaseModal
+    :show="true"
+    :title="
+      platform
+        ? result
+          ? t(`${prefix}.platformResultTitle`)
+          : t(`${prefix}.platform${action}Title`, { count: keys.length })
+        : t(`${prefix}.${action}`)
+    "
+    :icon="
+      platform && !result ? (action === 'revoke' ? Trash2 : Pause) : undefined
+    "
+    :confirmation="platform"
+    :description-id="
+      platform && !result ? 'platform-key-bulk-description' : undefined
+    "
+    :close-on-backdrop="!busy"
+    @close="close"
+  >
+    <div v-if="!result" :class="{ 'space-y-4': !platform }">
+      <p
+        :id="platform ? 'platform-key-bulk-description' : undefined"
+        :class="platform ? 'confirmation-description' : 'text-sm text-ink-600'"
+      >
         {{
           t(
             `${prefix}.${platform ? `platform${action}Hint` : `${action}Hint`}`,
@@ -19,43 +40,88 @@
           <option :value="365">{{ t('management.apiKeyDays365') }}</option>
         </BaseSelect>
       </label>
-      <ul class="max-h-48 space-y-1 overflow-auto text-sm text-ink-700">
+      <ul
+        :class="
+          platform
+            ? 'platform-key-bulk-list'
+            : 'max-h-48 space-y-1 overflow-auto text-sm text-ink-700'
+        "
+      >
         <li v-for="key in keys" :key="key.uuid">
-          {{ platform && key.tenant?.name ? `${key.tenant.name} · ` : ''
-          }}{{ key.name }}
+          {{ keyLabel(key) }}
         </li>
       </ul>
     </div>
     <div v-else class="space-y-3" role="status">
-      <p class="text-sm text-ink-700">{{ t(`${prefix}.result`, result) }}</p>
+      <p
+        :class="platform ? 'confirmation-description' : 'text-sm text-ink-700'"
+      >
+        {{ t(`${prefix}.result`, result) }}
+      </p>
       <ul
         v-if="result.skipped_items?.length"
-        class="max-h-64 space-y-2 overflow-auto text-sm"
+        :class="
+          platform
+            ? 'platform-key-bulk-list'
+            : 'max-h-64 space-y-2 overflow-auto text-sm'
+        "
       >
         <li
           v-for="item in result.skipped_items"
           :key="item.uuid"
-          class="rounded-md border border-line p-3"
+          :class="{ 'rounded-md border border-line p-3': !platform }"
         >
           <strong>{{ keyName(item.uuid) }}</strong>
-          <p class="mt-1 text-ink-600">{{ t(`${prefix}.${item.reason}`) }}</p>
+          <p
+            :class="platform ? 'platform-key-bulk-reason' : 'mt-1 text-ink-600'"
+          >
+            {{ t(`${prefix}.${item.reason}`) }}
+          </p>
         </li>
       </ul>
     </div>
-    <p v-if="error" class="mt-3 text-sm text-danger-700" role="alert">
+    <p
+      v-if="error"
+      :class="
+        platform ? 'platform-key-bulk-error' : 'mt-3 text-sm text-danger-700'
+      "
+      role="alert"
+    >
       {{ error }}
     </p>
     <template #footer>
       <BaseButton
+        v-if="platform"
+        ref="closeButton"
+        variant="outline"
+        :disabled="busy"
+        @click="close"
+      >
+        {{ t(result || stale ? 'common.close' : 'common.cancel') }}
+      </BaseButton>
+      <BaseButton
         v-if="!result"
-        :variant="action === 'revoke' ? 'danger' : 'primary'"
+        ref="confirmButton"
+        :variant="platform || action === 'revoke' ? 'danger' : 'primary'"
+        :class="{ 'platform-key-bulk-confirm': platform }"
         :loading="busy"
         :disabled="busy || stale"
         @click="save"
       >
-        {{ t(`${prefix}.${action}`) }}
+        {{
+          t(
+            platform && action === 'revoke'
+              ? 'management.apiKeyForceRevoke'
+              : `${prefix}.${action}`
+          )
+        }}
       </BaseButton>
-      <BaseButton variant="outline" :disabled="busy" @click="close">
+      <BaseButton
+        v-if="!platform"
+        variant="outline"
+        :disabled="busy"
+        @click="close"
+      >
         {{ t(result || stale ? 'common.close' : 'common.cancel') }}
       </BaseButton>
     </template>
@@ -63,7 +129,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { Pause, Trash2 } from '@lucide/vue'
+import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bulkUpdateTenantApiKeys } from '@/api/tenant'
 import { platformBulkApiKeyAction } from '@/api/platform'
@@ -84,9 +151,18 @@ const busy = ref(false)
 const error = ref('')
 const stale = ref(false)
 const result = ref(null)
+const confirmButton = ref(null)
+const closeButton = ref(null)
+
+function keyLabel(key) {
+  return props.platform && key.tenant?.name
+    ? `${key.tenant.name} · ${key.name}`
+    : key.name
+}
 
 function keyName(uuid) {
-  return props.keys.find((key) => key.uuid === uuid)?.name || uuid
+  const key = props.keys.find((key) => key.uuid === uuid)
+  return key ? keyLabel(key) : uuid
 }
 
 function close() {
@@ -122,5 +198,54 @@ async function save() {
   } finally {
     busy.value = false
   }
+  if (props.platform) {
+    await nextTick()
+    const target = result.value || stale.value ? closeButton : confirmButton
+    target.value?.$el?.focus()
+  }
 }
 </script>
+
+<style scoped>
+.platform-key-bulk-list {
+  max-height: 120px;
+  margin-top: 13px;
+  padding: 9px 11px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.platform-key-bulk-list li + li {
+  margin-top: 4px;
+}
+.platform-key-bulk-reason {
+  color: var(--sl-text-muted);
+}
+.platform-key-bulk-error {
+  margin-top: 10px;
+  color: #ac382b;
+  font-size: 13px;
+}
+.platform-key-bulk-confirm {
+  line-height: 1;
+}
+:global(:root[data-theme='dark'] .platform-key-bulk-error) {
+  color: #f2806f;
+}
+:global(
+  :root[data-theme='dark'] .platform-key-bulk-confirm[data-variant='danger']
+) {
+  border-color: transparent;
+  background: #f2806f;
+  color: #17181c;
+}
+:global(
+  :root[data-theme='dark'] .platform-key-bulk-confirm:hover:not(:disabled)
+) {
+  filter: brightness(1.08);
+}
+</style>
