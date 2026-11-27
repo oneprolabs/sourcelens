@@ -401,122 +401,39 @@
         @close="closeBulk"
       />
 
-      <BaseDrawer
-        :show="!!detail"
-        :title="detail?.name || ''"
-        :subtitle="detail ? maskedKey(detail) : ''"
-        width="5xl"
-        panel-class="platform-api-key-drawer"
+      <ApiKeyDetailDrawer
+        v-if="detail"
+        :selected="detail"
+        platform
         @close="detail = null"
       >
-        <template #tabs>
-          <div class="platform-api-key-section-heading">
-            <h2>{{ t('management.apiKeyInsights.basic') }}</h2>
-          </div>
-        </template>
-        <dl v-if="detail" class="platform-api-key-detail">
-          <div>
-            <dt>{{ t('management.memberStatus') }}</dt>
-            <dd>
-              <span
-                class="platform-api-key-status-dot"
-                :class="`is-${detail.status}`"
-              />{{ statusLabel(detail.status) }}
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('management.apiKeyIdentifier') }}</dt>
-            <dd>{{ maskedKey(detail) }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('management.memberTenant') }}</dt>
-            <dd>{{ detail.tenant.name }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('management.apiKeyCreator') }}</dt>
-            <dd>{{ detail.created_by || '—' }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('management.apiKeyCreatedAt') }}</dt>
-            <dd>
-              {{
-                detail.created_at
-                  ? new Date(detail.created_at).toLocaleString()
-                  : '—'
-              }}
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('management.apiKeyExpiry') }}</dt>
-            <dd :title="dateTimeLabel(detail.expires_at)">
-              {{ expiryLabel(detail) }}
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('management.apiKeyScope') }}</dt>
-            <dd>
-              {{
-                detail.scope === 'all'
-                  ? t('management.apiKeyAllAssistants')
-                  : t('management.apiKeySelectedAssistants', {
-                      count: detail.assistant_uuids.length
-                    })
-              }}
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('management.apiKeyLastUsed') }}</dt>
-            <dd :title="dateTimeLabel(detail.last_used_at)">
-              {{ lastUsedLabel(detail.last_used_at) }}
-            </dd>
-          </div>
-          <div>
-            <dt>
-              {{ t('management.apiKeyInsights.calls7d') }}
-            </dt>
-            <dd>{{ countLabel(detail.calls_7d) }}</dd>
-          </div>
-        </dl>
-        <section v-if="detail" class="platform-api-key-scope">
-          <h3>{{ t('management.apiKeyScope') }}</h3>
-          <p v-if="detail.scope === 'all'">
-            {{ t('management.apiKeyAllAssistants') }} ·
-            {{ t('management.apiKeyAllAssistantsHint') }}
-          </p>
-          <p v-else>
-            {{
-              t('management.apiKeySelectedAssistants', {
-                count: detail.assistant_uuids.length
-              })
-            }}
-          </p>
-        </section>
-        <template #footer>
-          <div class="flex justify-end gap-2">
+        <template #footer="{ detail: loadedKey }">
+          <div class="platform-api-key-actions">
             <BaseButton variant="outline" size="sm" @click="detail = null">
               {{ t('common.close') }}
             </BaseButton>
             <BaseButton
-              v-if="detail && detail.raw_status === 'active'"
+              v-if="loadedKey?.raw_status === 'active'"
               :disabled="loading || !!error || mutating || !!bulkAction"
               variant="outline"
               size="sm"
-              @click="forceAction(detail, 'disable')"
+              @click="forceAction(loadedKey, 'disable')"
             >
               {{ t('management.apiKeyForceDisable') }}
             </BaseButton>
             <BaseButton
-              v-if="detail && detail.status !== 'revoked'"
+              v-if="loadedKey && loadedKey.status !== 'revoked'"
               :disabled="loading || !!error || mutating || !!bulkAction"
               variant="danger"
               size="sm"
-              @click="forceAction(detail, 'revoke')"
+              class="platform-api-key-revoke"
+              @click="forceAction(loadedKey, 'revoke')"
             >
               {{ t('management.apiKeyForceRevoke') }}
             </BaseButton>
           </div>
         </template>
-      </BaseDrawer>
+      </ApiKeyDetailDrawer>
     </div>
   </AdminLayout>
 </template>
@@ -530,12 +447,12 @@ import { useRoute, useRouter } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import ListResultState from '@/pages/lens/components/ListResultState.vue'
 import ApiKeyBulkModal from '../Management/ApiKeyBulkModal.vue'
+import ApiKeyDetailDrawer from '../Management/ApiKeyDetailDrawer.vue'
 import ApiKeyRiskSummary from '../Management/ApiKeyRiskSummary.vue'
 import ApiKeyNotices from './ApiKeyNotices.vue'
 import {
@@ -853,107 +770,31 @@ onBeforeUnmount(() => {
 .platform-api-keys-page .admin-page-heading {
   min-height: 26px;
 }
-:global(:root:has(.layout-admin) [data-drawer-panel].platform-api-key-drawer) {
-  width: 100%;
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(.platform-api-key-drawer [data-drawer-header]) {
-  min-height: 68px;
-  padding: 10px 18px;
-}
-:global(.platform-api-key-drawer [data-drawer-body]) {
-  padding: 30px 18px 16px;
-}
-:global(.platform-api-key-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
-  background: var(--sl-bg-surface);
-}
-:global(.platform-api-key-drawer [data-drawer-footer] [data-ui-button]) {
-  border-radius: 8px;
-}
-.platform-api-key-section-heading {
-  height: 39px;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--sl-border-default);
-}
-.platform-api-key-section-heading h2 {
-  display: inline-flex;
-  height: 38px;
-  align-items: center;
-  border-bottom: 2px solid var(--sl-accent);
-  color: var(--sl-brand-strong);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.platform-api-key-detail {
-  display: grid;
-  max-width: 824px;
-  margin: 0;
-  grid-template-columns: 110px minmax(0, 1fr);
-  column-gap: 12px;
-  row-gap: 9px;
-}
-.platform-api-key-detail > div {
-  display: contents;
-}
-.platform-api-key-detail dt {
-  color: var(--sl-text-muted);
-  font-size: 12px;
-  line-height: 18px;
-}
-.platform-api-key-detail dd {
-  min-width: 0;
-  color: var(--sl-text-primary);
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 18.75px;
-  overflow-wrap: anywhere;
-}
-.platform-api-key-scope {
-  margin-top: 30px;
-}
-.platform-api-key-scope h3 {
+.platform-api-key-actions {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 10px;
-  color: var(--sl-text-subtle);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
 }
-.platform-api-key-scope h3::after {
-  flex: 1;
-  height: 1px;
-  background: var(--sl-border-default);
-  content: '';
-}
-.platform-api-key-scope p {
-  color: var(--sl-text-secondary);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-.platform-api-key-status-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--sl-text-muted);
-}
-.platform-api-key-status-dot.is-active {
-  background: var(--sl-success);
-}
-.platform-api-key-status-dot.is-expired {
-  background: #c27a0a;
-}
-.platform-api-key-status-dot.is-revoked {
-  background: #d4503f;
+.platform-api-key-revoke {
+  margin-inline-start: auto;
 }
 @media (max-width: 820px) {
-  .platform-api-key-detail {
-    grid-template-columns: 96px minmax(0, 1fr);
+  :global(.platform-api-key-drawer [data-drawer-header] > button) {
+    position: relative;
+    min-width: 30px;
+    min-height: 30px;
+    margin-block: 0;
+  }
+  :global(.platform-api-key-drawer [data-drawer-header] > button::before) {
+    position: absolute;
+    inset: -7px;
+    content: '';
+  }
+  .platform-api-key-actions button {
+    min-height: 44px;
+    flex: 1 1 0;
+    padding-inline: 8px;
+    line-height: 1.2;
   }
 }
 .platform-api-keys-notice {

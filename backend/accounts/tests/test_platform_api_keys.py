@@ -1,5 +1,7 @@
 """Platform API key overview tests."""
 
+from uuid import uuid4
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -9,6 +11,7 @@ from accounts.models import (
     Profile,
     Tenant,
     TenantApiKey,
+    TenantApiKeyCall,
     TenantMembership,
 )
 
@@ -72,6 +75,35 @@ class PlatformApiKeyOverviewTests(TestCase):
         self.assertEqual(rows["CI pipeline"]["created_by"], "key-admin")
         self.assertNotIn("key_hash", rows["CI pipeline"])
         self.assertNotIn("key", rows["CI pipeline"])
+
+    def test_detail_returns_only_safe_recent_calls_for_the_selected_key(self):
+        calls = [
+            TenantApiKeyCall.objects.create(
+                key=self.key_a, tenant=self.tenant_a, key_version=1, status_code=201, duration_ms=index
+            )
+            for index in range(8)
+        ]
+        TenantApiKeyCall.objects.create(
+            key=self.key_b, tenant=self.tenant_b, key_version=1, status_code=403, duration_ms=98
+        )
+        TenantApiKeyCall.objects.create(
+            key=self.key_a, tenant=self.tenant_b, key_version=1, status_code=500, duration_ms=99
+        )
+        url = f"/api/v1/platform/api-keys/{self.key_a.uuid}"
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["tenant"]["uuid"], str(self.tenant_a.uuid))
+        self.assertEqual(response.data["calls_7d"], 8)
+        self.assertEqual([row["id"] for row in response.data["recent_calls"]], [row.pk for row in reversed(calls[-6:])])
+        self.assertNotIn("key", response.data)
+        self.assertNotIn("key_hash", response.data)
+        self.assertNotIn("run_uuid", response.data["recent_calls"][0])
+        self.assertEqual(self.regular.get(url).status_code, 403)
+        self.assertEqual(self.client.get(f"/api/v1/platform/api-keys/{uuid4()}").status_code, 404)
+        self.client.force_authenticate(self.platform, token={"principal_type": "tenant_api_key"})
+        self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_search_by_tenant_prefix_and_creator(self):
         by_tenant = self.client.get(

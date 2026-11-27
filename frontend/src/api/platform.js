@@ -70,6 +70,11 @@ export async function getPlatformApiKeys(params = {}) {
   return unwrapResponse(response)
 }
 
+export async function getPlatformApiKey(uuid) {
+  const response = await api.get(`/v1/platform/api-keys/${uuid}`)
+  return unwrapResponse(response)
+}
+
 export async function platformApiKeyAction(uuid, action) {
   const response = await api.post(`/v1/platform/api-keys/${uuid}/${action}`)
   return unwrapResponse(response)

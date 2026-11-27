@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from accounts.audit import record_audit
 from accounts.models import ApiKeyControlNotice, TenantApiKey
-from accounts.services.api_key_insights import annotate_call_counts, key_risks, risk_summary, status_counts
+from accounts.services.api_key_insights import annotate_call_counts, detail_insights, key_risks, risk_summary, status_counts
 from accounts.services.api_key_lifecycle import (
     CanControlPlatformApiKeys,
     PlatformApiKeyBulkInput,
@@ -132,6 +132,19 @@ class PlatformApiKeyListView(APIView):
                 "results": [_key_payload(record) for record in annotate_call_counts(queryset)[start:end]],
             }
         )
+
+
+class PlatformApiKeyDetailView(APIView):
+    """Read one platform key and its recent content-free invocation records."""
+
+    permission_classes = [CanControlPlatformApiKeys]
+
+    def get(self, request, key_uuid):
+        """Return masked metadata and calls from the key's owning tenant."""
+        record = TenantApiKey.objects.select_related("tenant", "created_by").filter(uuid=key_uuid).first()
+        if record is None:
+            return Response({"detail": "API_KEY_NOT_FOUND"}, status=status.HTTP_404_NOT_FOUND)
+        return Response({**_key_payload(record), **detail_insights(record)})
 
 
 class PlatformApiKeyBulkView(APIView):

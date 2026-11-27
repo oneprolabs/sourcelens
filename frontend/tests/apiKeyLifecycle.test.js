@@ -934,6 +934,54 @@ test('details discard a previous key response after selecting another key', asyn
   assert.equal(run('loading.value'), false)
 })
 
+test('platform detail loads the selected key and leaves tenant history unlinked', async () => {
+  const seen = []
+  const { run } = await component(
+    'ApiKeyDetailDrawer',
+    {
+      getTenantApiKey: async () => assert.fail('Used the tenant endpoint'),
+      getPlatformApiKey: async (uuid) => {
+        seen.push(uuid)
+        return {
+          uuid,
+          tenant: { name: 'Cross-tenant workspace' },
+          recent_calls: [
+            { id: 9, method: 'POST', route: '/calls' },
+            { id: 8, method: 'POST', route: '/calls' }
+          ],
+          scope: 'selected',
+          assistant_uuids: ['assistant-1', 'assistant-2'],
+          assistants: [{ uuid: 'assistant-1' }]
+        }
+      },
+      useI18n: () => ({
+        t: (key, values) =>
+          values?.count === undefined ? key : `${key}:${values.count}`
+      })
+    },
+    { platform: true, selected: { uuid: 'selected-key' } }
+  )
+  await new Promise(setImmediate)
+  assert.deepEqual(seen, ['selected-key'])
+  assert.equal(run('detail.value.recent_calls[0].id'), 9)
+  assert.equal(run('historyRoute.value'), null)
+  assert.equal(run('commonRoute.value'), 'POST /calls')
+  run("detail.value.recent_calls[1].route = '/other'")
+  assert.equal(run('commonRoute.value'), '')
+  assert.equal(
+    run(
+      "metadata.value.find(item => item.label === 'management.memberTenant').value"
+    ),
+    'Cross-tenant workspace'
+  )
+  assert.equal(
+    run(
+      "metadata.value.find(item => item.label === 'management.apiKeyScope').value"
+    ),
+    'management.apiKeySelectedAssistants:2'
+  )
+})
+
 test('details can retry a failed fetch and never call an accepted request completed', async () => {
   let fail = true
   const { run } = await component(

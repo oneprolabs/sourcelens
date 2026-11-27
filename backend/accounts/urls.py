@@ -54,6 +54,7 @@ from accounts.views import (
     PlatformApiKeyListView,
     PlatformApiKeyActionView,
     PlatformApiKeyBulkView,
+    PlatformApiKeyDetailView,
     PlatformApiKeyNoticeView,
     AgentTokenView,
     AgentTokenListView,
@@ -266,6 +267,11 @@ urlpatterns = [
         'api/v1/platform/api-key-notices/<uuid:notice_uuid>/retry',
         PlatformApiKeyNoticeView.as_view(),
         name='platform-api-key-notice-retry',
+    ),
+    path(
+        'api/v1/platform/api-keys/<uuid:key_uuid>',
+        PlatformApiKeyDetailView.as_view(),
+        name='platform_api_key_detail',
     ),
     path(
         'api/v1/platform/api-keys/<uuid:key_uuid>/<str:action>',

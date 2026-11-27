@@ -6,13 +6,18 @@
       (detail || selected).key_display ||
       `${(detail || selected).key_prefix}••••`
     "
-    width="lg"
-    panel-class="tenant-api-key-drawer"
+    :width="platform ? '5xl' : 'lg'"
+    :panel-class="
+      platform
+        ? 'platform-summary-drawer platform-api-key-drawer'
+        : 'tenant-api-key-drawer'
+    "
     @close="emit('close')"
   >
     <template #tabs>
       <div
         class="tenant-api-key-detail-tabs"
+        :class="{ 'platform-key-detail-tabs': platform }"
         role="tablist"
         :aria-label="t(`${prefix}.details`)"
       >
@@ -55,6 +60,11 @@
       role="tabpanel"
       :aria-labelledby="`key-tab-${tab}`"
       class="space-y-5"
+      :class="{
+        'platform-key-detail-panel': platform,
+        'platform-key-basic-panel': platform && tab === 'basic'
+      }"
+      tabindex="0"
     >
       <template v-if="tab === 'basic'">
         <ApiKeyRiskSummary
@@ -129,7 +139,9 @@
                 call.assistant_name || t(`${prefix}.unavailableAssistant`)
               }}</strong>
               <p>
-                {{ call.method }} {{ call.route }} · {{ call.status_code }} ·
+                <span :class="{ 'platform-key-repeated-route': commonRoute }"
+                  >{{ call.method }} {{ call.route }} · </span
+                >{{ call.status_code }} ·
                 <span :title="dateTimeLabel(call.created_at)">{{
                   relativeDateLabel(call.created_at)
                 }}</span>
@@ -142,7 +154,7 @@
                 :class="
                   call.status_code >= 400 || call.run_status === 'failed'
                     ? 'admin-status-locked'
-                    : call.run_status === 'completed'
+                    : call.run_status === 'done'
                       ? 'admin-status-active'
                       : 'admin-status-disabled'
                 "
@@ -168,8 +180,12 @@
           </li>
         </ul>
         <p class="text-xs leading-5 text-ink-500">
+          <code v-if="commonRoute" class="platform-key-common-route">{{
+            commonRoute
+          }}</code>
           {{ t(`${prefix}.callsHint`) }}
           <RouterLink
+            v-if="historyRoute"
             :to="historyRoute"
             class="font-medium text-brand-700 hover:underline"
           >
@@ -179,42 +195,46 @@
       </template>
     </div>
     <template #footer>
-      <div class="tenant-api-key-detail-actions">
-        <BaseButton
-          v-if="detail && !error && detail.status !== 'revoked'"
-          variant="outline"
-          :disabled="busy || loading"
-          @click="emit('action', 'rotate', detail)"
-          >{{ t('management.apiKeyRotate') }}</BaseButton
-        >
-        <BaseButton
-          v-if="
-            detail && !error && !['revoked', 'expired'].includes(detail.status)
-          "
-          variant="outline"
-          :disabled="busy || loading"
-          @click="emit('action', 'toggle', detail)"
-          >{{
-            t(
-              `management.${detail.raw_status === 'disabled' ? 'enable' : 'disable'}`
-            )
-          }}</BaseButton
-        >
-        <BaseButton
-          v-if="detail && !error && detail.status !== 'revoked'"
-          class="tenant-api-key-detail-revoke"
-          variant="danger"
-          :disabled="busy || loading"
-          @click="emit('action', 'revoke', detail)"
-          >{{ t('management.apiKeyRevoke') }}</BaseButton
-        >
-        <BaseButton
-          v-if="!detail || error || detail.status === 'revoked'"
-          variant="outline"
-          @click="emit('close')"
-          >{{ t('common.close') }}</BaseButton
-        >
-      </div>
+      <slot name="footer" :detail="detail">
+        <div class="tenant-api-key-detail-actions">
+          <BaseButton
+            v-if="detail && !error && detail.status !== 'revoked'"
+            variant="outline"
+            :disabled="busy || loading"
+            @click="emit('action', 'rotate', detail)"
+            >{{ t('management.apiKeyRotate') }}</BaseButton
+          >
+          <BaseButton
+            v-if="
+              detail &&
+              !error &&
+              !['revoked', 'expired'].includes(detail.status)
+            "
+            variant="outline"
+            :disabled="busy || loading"
+            @click="emit('action', 'toggle', detail)"
+            >{{
+              t(
+                `management.${detail.raw_status === 'disabled' ? 'enable' : 'disable'}`
+              )
+            }}</BaseButton
+          >
+          <BaseButton
+            v-if="detail && !error && detail.status !== 'revoked'"
+            class="tenant-api-key-detail-revoke"
+            variant="danger"
+            :disabled="busy || loading"
+            @click="emit('action', 'revoke', detail)"
+            >{{ t('management.apiKeyRevoke') }}</BaseButton
+          >
+          <BaseButton
+            v-if="!detail || error || detail.status === 'revoked'"
+            variant="outline"
+            @click="emit('close')"
+            >{{ t('common.close') }}</BaseButton
+          >
+        </div>
+      </slot>
     </template>
   </BaseDrawer>
 </template>
@@ -223,6 +243,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import { getPlatformApiKey } from '@/api/platform'
 import { getTenantApiKey } from '@/api/tenant'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -237,6 +258,7 @@ import ApiKeyRiskSummary from './ApiKeyRiskSummary.vue'
 const props = defineProps({
   selected: { type: Object, required: true },
   busy: { type: Boolean, default: false },
+  platform: { type: Boolean, default: false },
   revision: { type: Number, default: 0 }
 })
 const emit = defineEmits(['close', 'action'])
@@ -247,10 +269,22 @@ const tab = ref('basic')
 const loading = ref(false)
 const error = ref('')
 let version = 0
-const historyRoute = computed(() => ({
-  name: 'LensRunObservation',
-  query: { api_key: props.selected.uuid }
-}))
+const historyRoute = computed(() =>
+  props.platform
+    ? null
+    : {
+        name: 'LensRunObservation',
+        query: { api_key: props.selected.uuid }
+      }
+)
+const commonRoute = computed(() => {
+  const calls = detail.value?.recent_calls
+  if (!props.platform || !calls?.[0]?.route) return ''
+  const { method, route } = calls[0]
+  return calls.every((call) => call.method === method && call.route === route)
+    ? `${method} ${route}`
+    : ''
+})
 
 async function selectTab(value) {
   tab.value = value
@@ -289,6 +323,9 @@ const metadata = computed(() => {
       label: t('management.apiKeyIdentifier'),
       value: key.key_display || (key.key_prefix ? `${key.key_prefix}••••` : '—')
     },
+    ...(props.platform
+      ? [{ label: t('management.memberTenant'), value: key.tenant.name }]
+      : []),
     { label: t('management.apiKeyCreator'), value: key.created_by || '—' },
     {
       label: t(`${prefix}.createdAt`),
@@ -306,7 +343,11 @@ const metadata = computed(() => {
         key.scope === 'all'
           ? t('management.apiKeyAllAssistants')
           : t('management.apiKeySelectedAssistants', {
-              count: key.assistant_count ?? key.assistants?.length ?? 0
+              count:
+                key.assistant_count ??
+                key.assistant_uuids?.length ??
+                key.assistants?.length ??
+                0
             })
     },
     {
@@ -327,7 +368,9 @@ async function load() {
   error.value = ''
   detail.value = null
   try {
-    const data = await getTenantApiKey(uuid)
+    const data = await (props.platform ? getPlatformApiKey : getTenantApiKey)(
+      uuid
+    )
     if (request === version) detail.value = data
   } catch {
     if (request === version) error.value = t('management.apiKeyLoadFailed')
@@ -385,6 +428,35 @@ onBeforeUnmount(() => {
   color: var(--sl-text-muted);
   font-size: 10px;
   font-weight: 500;
+}
+
+.platform-key-detail-tabs button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+
+.platform-key-detail-tabs small {
+  color: var(--sl-text-subtle);
+  font-family: var(--sl-font-mono, monospace);
+  line-height: 1;
+}
+
+.platform-key-basic-panel {
+  padding-top: 14px;
+}
+
+.platform-key-detail-panel .tenant-api-key-metadata dt {
+  font-weight: 500;
+}
+
+.platform-key-detail-panel .tenant-api-key-metadata + div {
+  margin-top: 30px;
+}
+
+.platform-key-detail-panel .tenant-api-key-scope-title {
+  font-family: var(--sl-font-mono, monospace);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
 
 .tenant-api-key-calls {
@@ -445,6 +517,30 @@ onBeforeUnmount(() => {
 
 .tenant-api-key-call-duration span {
   display: block;
+}
+
+.platform-key-detail-panel .tenant-api-key-call:last-child {
+  border-bottom: 0;
+}
+
+.platform-key-detail-panel .tenant-api-key-call-main strong {
+  font-size: 14px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.platform-key-detail-panel .tenant-api-key-call-main p {
+  font-family: var(--sl-font-mono, monospace);
+  font-size: 12px;
+  line-height: 17.5px;
+}
+
+.platform-key-detail-panel .tenant-api-key-calls + p {
+  margin-top: 16px;
+}
+
+.platform-key-common-route {
+  display: none;
 }
 
 .tenant-api-key-metadata {
@@ -528,6 +624,33 @@ onBeforeUnmount(() => {
 
   .tenant-api-key-call-duration {
     margin-left: auto;
+  }
+
+  .platform-key-detail-panel .tenant-api-key-call {
+    flex-wrap: nowrap;
+  }
+
+  .platform-key-detail-panel .tenant-api-key-call-main {
+    flex-basis: 0;
+  }
+
+  .platform-key-detail-panel .tenant-api-key-call-main strong {
+    font-size: 13px;
+  }
+
+  .platform-key-detail-panel .tenant-api-key-call-status {
+    max-width: 30%;
+    white-space: normal;
+  }
+
+  .platform-key-repeated-route {
+    display: none;
+  }
+
+  .platform-key-common-route {
+    display: block;
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
   }
 
   .tenant-api-key-metadata {

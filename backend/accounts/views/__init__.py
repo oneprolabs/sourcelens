@@ -35,7 +35,11 @@ from .platform_audit import (
     PlatformOverviewView,
 )
 from .platform_api_keys import (
-    PlatformApiKeyActionView, PlatformApiKeyListView, PlatformApiKeyBulkView, PlatformApiKeyNoticeView,
+    PlatformApiKeyActionView,
+    PlatformApiKeyBulkView,
+    PlatformApiKeyDetailView,
+    PlatformApiKeyListView,
+    PlatformApiKeyNoticeView,
 )
 from .platform_members import PlatformMemberListView
 from .platform_stats import PlatformTenantStatsView
@@ -92,5 +96,6 @@ __all__ = [
     'PlatformApiKeyListView',
     'PlatformApiKeyActionView',
     'PlatformApiKeyBulkView',
+    'PlatformApiKeyDetailView',
     'PlatformApiKeyNoticeView',
 ]
