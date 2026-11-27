@@ -89,6 +89,28 @@ class AssistantProjectionTests(TestCase):
         self.assert_usage(response.data["results"][0])
         self.assert_usage(self.detail().data)
 
+    def test_management_detail_matches_directory_health_and_scopes_the_owner_name(self):
+        """Details reflect catalog checks and expose only the current tenant owner's label."""
+        self.admin.first_name = "Local owner"
+        self.admin.save(update_fields=["first_name"])
+        Assistant.objects.filter(pk=self.assistant.pk).update(owner_user=self.admin)
+        self.client.force_authenticate(self.admin)
+        directory = self.client.get("/api/lens/assistants/", {"managed": "true"})
+        self.assertEqual(directory.status_code, 200, directory.data)
+        detail = self.detail()
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(detail.data["owner_name"], "Local owner")
+        self.assertEqual(
+            detail.data["management_checks"]["issues"], directory.data["results"][0]["management_checks"]["issues"],
+        )
+        self.assertTrue(any(issue["code"] == "model_missing" for issue in detail.data["management_checks"]["issues"]))
+        self.assertNotIn(self.admin.email, str(detail.data))
+
+        Assistant.objects.filter(pk=self.assistant.pk).update(owner_user=self.other)
+        self.assertIsNone(self.detail().data["owner_name"])
+        self.client.force_authenticate(self.peer)
+        self.assert_usage(self.detail().data)
+
     def test_managed_detail_shows_recorded_source_state_without_exposing_sync_configuration(self):
         """Only the detail projection includes safe state for each kind of source."""
         indicators = [

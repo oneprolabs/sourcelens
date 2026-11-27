@@ -2,7 +2,7 @@
   <BaseDrawer
     :show="show"
     :title="assistant?.name || t('lensAdmin.assistantDetail.title')"
-    :subtitle="`${assistant?.slug || ''} · ${assistant?.status === 'archived' ? t('lensAdmin.pages.assistants.archived') : assistant?.is_enabled === false ? t('lensAdmin.enablement.disabled') : t('lensAdmin.enablement.enabled')}`"
+    :subtitle="assistant && state ? `${assistant.slug} · ${state.label}` : ''"
     width="6xl"
     panel-class="assistant-drawer assistant-detail-drawer"
     @close="close"
@@ -45,16 +45,20 @@
         ref="detailView"
         embedded
         :assistant="assistant"
+        :state="state"
         :lensnode-name="lensnodeName"
         :model-names="modelNames"
         :assistant-type="assistantType"
         :data-editable="runtimeEditable && !busy"
+        :can-repair="runtimeEditable && !busy"
         :runtime-editable="runtimeEditable"
         :runtime-form-id="runtimeFormId"
         :node-state="nodeState"
         @copy-share="$emit('copy-share', $event)"
         @edit="$emit('edit', $event)"
         @associate-datasources="$emit('associate-datasources', $event)"
+        @review-runtime="focusRuntimeTab"
+        @replace-model="$emit('replace-model', $event)"
         @restore="$emit('restore', $event)"
         @runtime-updated="(...args) => $emit('runtime-updated', ...args)"
       />
@@ -145,6 +149,7 @@ const props = defineProps({
   lensnodeName: { type: String, default: '' },
   assistantType: { type: String, default: '' },
   busy: { type: Boolean, default: false },
+  state: { type: Object, default: null },
   nodeState: { type: String, default: '' },
   modelNames: { type: Object, default: () => ({}) }
 })
@@ -155,6 +160,7 @@ const emit = defineEmits([
   'edit',
   'restore',
   'associate-datasources',
+  'replace-model',
   'runtime-updated',
   'enablement'
 ])
@@ -188,6 +194,11 @@ function focusTab(index) {
   const next = (index + length) % length
   detailView.value.activeTab = detailView.value.tabs[next].id
   tabList.value.children[next].focus()
+}
+
+function focusRuntimeTab() {
+  const index = detailView.value?.tabs.findIndex(({ id }) => id === 'runtime')
+  if (index >= 0) focusTab(index)
 }
 
 watch(

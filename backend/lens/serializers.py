@@ -2021,6 +2021,33 @@ class AssistantSerializer(serializers.ModelSerializer):
         return assistant
 
 
+class AssistantManagementDetailSerializer(AssistantSerializer):
+    """Expose tenant-scoped ownership and readiness to assistant managers."""
+
+    owner_name = serializers.SerializerMethodField()
+    management_checks = serializers.SerializerMethodField()
+
+    class Meta(AssistantSerializer.Meta):
+        fields = [*AssistantSerializer.Meta.fields, "owner_name", "management_checks"]
+
+    def get_owner_name(self, assistant) -> str | None:
+        """Show the current owner only when their membership belongs to this tenant."""
+
+        if not assistant.owner_user_id or not assistant.tenant_id:
+            return None
+        owner = User.objects.filter(
+            pk=assistant.owner_user_id, membership__tenant_id=assistant.tenant_id,
+        ).only("first_name", "last_name", "username").first()
+        return (owner.get_full_name().strip() or owner.username) if owner else None
+
+    def get_management_checks(self, assistant):
+        """Return the same bounded checks used by the assistant directory."""
+
+        from .assistant_management import management_checks
+
+        return management_checks([assistant], assistant.tenant)[str(assistant.uuid)]
+
+
 class PluginInvocationSerializer(serializers.ModelSerializer):
     """Read-only, secret-free audit representation for Plugin executions."""
 

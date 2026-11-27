@@ -3494,6 +3494,9 @@
       "loadFailed": "无法加载助手使用情况。"
     },
     "assistantDetail": {
+      "owner": "负责人",
+      "resolveIssue": "去处理",
+      "inspectNode": "查看节点",
       "basicInformation": "基本信息",
       "executionBudget": "运行预算",
       "runtime": "运行配置",

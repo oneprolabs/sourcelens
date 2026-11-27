@@ -114,6 +114,31 @@
           @updated="(...args) => $emit('runtime-updated', ...args)"
         />
         <template v-if="activeTab === 'overview'">
+          <div
+            v-if="overviewIssue"
+            class="assistant-detail-banner"
+            :data-tone="state?.tone"
+          >
+            <TriangleAlert :size="16" aria-hidden="true" />
+            <p>
+              <strong>{{ overviewIssueLabel }}</strong>
+            </p>
+            <BaseButton
+              v-if="canRepair || overviewIssue.field === 'lensnode'"
+              class="assistant-issue-action"
+              variant="outline"
+              size="sm"
+              @click="reviewOverviewIssue"
+            >
+              {{
+                t(
+                  overviewIssue.field === 'lensnode'
+                    ? 'lensAdmin.assistantDetail.inspectNode'
+                    : 'lensAdmin.assistantDetail.resolveIssue'
+                )
+              }}
+            </BaseButton>
+          </div>
           <section class="detail-panel detail-overview-panel">
             <div class="detail-panel-heading">
               <h2>{{ t('lensAdmin.assistantDetail.basicInformation') }}</h2>
@@ -129,47 +154,35 @@
               </div>
               <div>
                 <dt>{{ t('lensAdmin.fields.visibility') }}</dt>
-                <dd>{{ visibilityLabel }}</dd>
+                <dd>
+                  <span
+                    class="assistant-visibility-chip"
+                    :data-visibility="assistant.visibility"
+                  >
+                    {{ visibilityLabel }}
+                  </span>
+                </dd>
               </div>
               <div>
                 <dt>{{ t('lensAdmin.columns.status') }}</dt>
                 <dd>
                   <span
-                    class="assistant-state"
-                    :data-tone="
-                      assistant.status === 'archived' ||
-                      assistant.is_enabled === false
-                        ? 'muted'
-                        : 'success'
-                    "
-                    >{{
-                      assistant.status === 'archived'
-                        ? t('lensAdmin.pages.assistants.archived')
-                        : assistant.is_enabled === false
-                          ? t('lensAdmin.enablement.disabled')
-                          : t('lensAdmin.enablement.enabled')
-                    }}</span
+                    class="assistant-state assistant-overview-state"
+                    :data-tone="state?.tone"
                   >
+                    {{ state?.label || emptyValue }}
+                  </span>
                 </dd>
               </div>
               <div>
-                <dt>{{ t('lensAdmin.fields.type') }}</dt>
-                <dd>{{ assistantType }}</dd>
+                <dt>{{ t('lensAdmin.assistantDetail.owner') }}</dt>
+                <dd>{{ assistant.owner_name || emptyValue }}</dd>
               </div>
               <div>
                 <dt>{{ t('lensAdmin.columns.updatedAt') }}</dt>
                 <dd>
                   {{
                     formatDateTime(assistant.updated_at || assistant.updated)
-                  }}
-                </dd>
-              </div>
-              <div class="detail-definition-wide">
-                <dt>{{ t('lensAdmin.fields.description') }}</dt>
-                <dd class="whitespace-pre-wrap">
-                  {{
-                    assistant.description ||
-                    t('lensAdmin.wizard.noAssistantDescription')
                   }}
                 </dd>
               </div>
@@ -193,11 +206,23 @@
               }}
             </p>
           </section>
+          <section v-if="assistant.description" class="detail-panel">
+            <div class="detail-panel-heading">
+              <h2>{{ t('lensAdmin.fields.description') }}</h2>
+            </div>
+            <p class="assistant-overview-description">
+              {{ assistant.description }}
+            </p>
+          </section>
           <details class="detail-panel detail-summary-card">
             <summary class="assistant-detail-summary-toggle">
               {{ t('lensAdmin.assistantDetail.summary') }}
             </summary>
             <dl>
+              <div>
+                <dt>{{ t('lensAdmin.fields.type') }}</dt>
+                <dd>{{ assistantType }}</dd>
+              </div>
               <div>
                 <dt>{{ t('lensAdmin.fields.routingMode') }}</dt>
                 <dd>
@@ -480,6 +505,7 @@ import {
   Pencil,
   Plug,
   Server,
+  TriangleAlert,
   User,
   UsersRound
 } from '@lucide/vue'
@@ -500,6 +526,8 @@ const props = defineProps({
   assistantType: { type: String, default: '' },
   restoring: { type: Boolean, default: false },
   embedded: { type: Boolean, default: false },
+  state: { type: Object, default: null },
+  canRepair: Boolean,
   dataEditable: { type: Boolean, default: false },
   runtimeEditable: { type: Boolean, default: false },
   runtimeFormId: { type: String, default: '' },
@@ -507,13 +535,15 @@ const props = defineProps({
   modelNames: { type: Object, default: () => ({}) }
 })
 
-defineEmits([
+const emit = defineEmits([
   'back',
   'copy-share',
   'edit',
   'restore',
   'runtime-updated',
-  'associate-datasources'
+  'associate-datasources',
+  'review-runtime',
+  'replace-model'
 ])
 
 const { t } = useI18n()
@@ -571,6 +601,33 @@ const toolCount = computed(
 const visibilityLabel = computed(() =>
   t(`lensAdmin.visibility.${props.assistant.visibility || 'private'}`)
 )
+const overviewIssue = computed(() => {
+  if (
+    props.assistant.status !== 'active' ||
+    props.assistant.is_enabled === false
+  )
+    return null
+  const issues = props.assistant.management_checks?.issues || []
+  return issues.find(({ code }) => code === 'model_unavailable') || issues[0]
+})
+const overviewIssueLabel = computed(() => {
+  const { code, field } = overviewIssue.value || {}
+  return code
+    ? t(`lensAdmin.managementChecks.${code}`, {
+        slot: t(`lensAdmin.managementChecks.${field}`)
+      })
+    : ''
+})
+
+function reviewOverviewIssue() {
+  const { field } = overviewIssue.value || {}
+  if (field === 'lensnode' || field === 'agent_model_ref') {
+    emit('review-runtime')
+  } else if (props.canRepair && field) {
+    emit('replace-model', field)
+  }
+}
+
 const canAssociateDatasources = computed(
   () =>
     props.dataEditable &&

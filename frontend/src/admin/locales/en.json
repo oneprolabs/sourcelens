@@ -3494,6 +3494,9 @@
       "loadFailed": "Could not load assistant usage."
     },
     "assistantDetail": {
+      "owner": "Owner",
+      "resolveIssue": "Resolve",
+      "inspectNode": "View node",
       "basicInformation": "Basic information",
       "executionBudget": "Execution budget",
       "runtime": "Runtime",

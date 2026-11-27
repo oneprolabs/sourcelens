@@ -410,7 +410,7 @@
 :root[data-theme='dark']
   .assistant-drawer.assistant-detail-drawer
   .detail-copy {
-  background: #151619;
+  background: var(--sl-bg-selected);
   color: var(--sl-text-secondary);
 }
 :root[data-theme='dark'] .assistant-detail-tabs small {
@@ -5042,6 +5042,130 @@
   padding: 0;
   background: transparent;
 }
+.assistant-detail-drawer .detail-overview-panel {
+  display: flex;
+  flex-direction: column;
+}
+.assistant-drawer.assistant-detail-drawer .detail-overview-grid {
+  margin-block: 14px;
+}
+.assistant-detail-drawer .assistant-visibility-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  max-width: 100%;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+.assistant-detail-drawer .assistant-visibility-chip[data-visibility='tenant'] {
+  background: #e6f7ef;
+  color: #147b53;
+}
+.assistant-detail-drawer .assistant-visibility-chip[data-visibility='public'] {
+  background: #fff4de;
+  color: #945b08;
+}
+:root[data-theme='dark']
+  .assistant-detail-drawer
+  .assistant-visibility-chip[data-visibility='tenant'] {
+  background: rgb(73 211 154 / 14%);
+  color: #49d39a;
+}
+:root[data-theme='dark']
+  .assistant-detail-drawer
+  .assistant-visibility-chip[data-visibility='public'] {
+  background: rgb(239 176 76 / 14%);
+  color: #efb04c;
+}
+.assistant-detail-drawer .assistant-overview-state {
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 13.5px;
+  line-height: 1;
+}
+.assistant-detail-drawer
+  .assistant-overview-state[data-tone='success']::before {
+  background: #1fa56f;
+}
+.assistant-detail-drawer
+  .assistant-overview-state[data-tone='warning']::before {
+  background: #c27a0a;
+}
+:root[data-theme='dark']
+  .assistant-overview-state[data-tone='success']::before {
+  background: #49d39a;
+}
+:root[data-theme='dark'] .assistant-overview-state[data-tone='danger']::before {
+  background: #f2806f;
+}
+:root[data-theme='dark']
+  .assistant-overview-state[data-tone='warning']::before {
+  background: #efb04c;
+}
+.assistant-detail-banner {
+  --issue-edge: #c27a0a;
+  --issue-text: #945b08;
+  --issue-bg: #fff4de;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--issue-edge) 22%, transparent);
+  border-radius: 8px;
+  background: var(--issue-bg);
+  color: var(--issue-text);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.assistant-detail-banner[data-tone='danger'] {
+  --issue-edge: #d4503f;
+  --issue-text: #ab3325;
+  --issue-bg: #fdeceb;
+}
+:root[data-theme='dark'] .assistant-detail-banner {
+  --issue-edge: #efb04c;
+  --issue-text: #efb04c;
+  --issue-bg: rgb(239 176 76 / 14%);
+}
+:root[data-theme='dark'] .assistant-detail-banner[data-tone='danger'] {
+  --issue-edge: #f2806f;
+  --issue-text: #f2806f;
+  --issue-bg: rgb(242 128 111 / 14%);
+}
+.assistant-detail-banner svg {
+  flex: none;
+  color: var(--issue-edge);
+}
+.assistant-detail-banner p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assistant-detail-banner strong {
+  font-weight: 600;
+}
+:root:has(.layout-admin)
+  .assistant-detail-drawer
+  .assistant-issue-action[data-ui-button] {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  background: var(--sl-bg-surface);
+  font-size: 11.5px;
+}
+.assistant-overview-description {
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .assistant-drawer.assistant-detail-drawer dt {
   color: var(--sl-text-muted);
   font-size: 12px;
@@ -5235,6 +5359,17 @@
   .assistant-drawer.assistant-detail-drawer .detail-definition-grid > div,
   .assistant-drawer.assistant-detail-drawer .detail-summary-card dl > div {
     grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .assistant-detail-drawer .assistant-overview-state {
+    font-size: 12px;
+  }
+  .assistant-detail-drawer .assistant-visibility-chip {
+    height: 20px;
+  }
+  :root:has(.layout-admin)
+    .assistant-detail-drawer
+    .assistant-issue-action[data-ui-button] {
+    min-height: 44px;
   }
   .assistant-basic-fields {
     grid-template-columns: 1fr;

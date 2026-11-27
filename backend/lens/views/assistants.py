@@ -40,7 +40,12 @@ from lens.models import (
     DataSourceItem,
     user_sees_all_assistants,
 )
-from lens.serializers import AssistantListSerializer, AssistantSerializer, AssistantUsageSerializer
+from lens.serializers import (
+    AssistantListSerializer,
+    AssistantManagementDetailSerializer,
+    AssistantSerializer,
+    AssistantUsageSerializer,
+)
 from .base import BaseAuthenticatedViewSet
 
 
@@ -100,14 +105,17 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         ]
         return self.get_paginated_response(data) if page is not None else Response(data)
 
+    def _management_detail(self, assistant):
+        return AssistantManagementDetailSerializer(
+            assistant, context={**self.get_serializer_context(), "include_datasource_display": True},
+        )
+
     def retrieve(self, request, *args, **kwargs):
         """Return configuration only to administrators of the owning tenant."""
 
         assistant = self.get_object()
         if can_read_assistant_configuration(request, assistant):
-            serializer = self.get_serializer(
-                assistant, context={**self.get_serializer_context(), "include_datasource_display": True},
-            )
+            serializer = self._management_detail(assistant)
         else:
             serializer = AssistantUsageSerializer(assistant, context=self.get_serializer_context())
         return Response(serializer.data)
@@ -120,7 +128,7 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         assistant = get_object_or_404(Assistant.objects.only("id"), tenant=tenant, is_system=False, uuid=uuid)
         return Response(AssistantUsageSummarySerializer(assistant_usage_summary(tenant, assistant, request.user)).data)
 
-    @extend_schema(request=AssistantRuntimeUpdateSerializer, responses=AssistantSerializer)
+    @extend_schema(request=AssistantRuntimeUpdateSerializer, responses=AssistantManagementDetailSerializer)
     @action(detail=True, methods=["patch"], url_path="runtime")
     @transaction.atomic
     def runtime(self, request, uuid=None):
@@ -132,9 +140,7 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         )
         serializer = AssistantRuntimeUpdateSerializer(assistant, data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        return Response(self.get_serializer(
-            serializer.save(), context={**self.get_serializer_context(), "include_datasource_display": True},
-        ).data)
+        return Response(self._management_detail(serializer.save()).data)
 
     @action(detail=False, methods=["post"], url_path="bulk-visibility")
     def bulk_visibility(self, request):

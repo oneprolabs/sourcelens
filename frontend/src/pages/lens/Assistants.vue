@@ -596,10 +596,8 @@
       :assistant="detailAssistant"
       :busy="Boolean(actionUuid)"
       :lensnode-name="lensNodeName(detailAssistant)"
-      :model-names="
-        assistants.find((row) => row.uuid === detailAssistant?.uuid)
-          ?.management_checks?.models || {}
-      "
+      :state="detailAssistant ? assistantState(detailAssistant) : null"
+      :model-names="detailAssistant?.management_checks?.models || {}"
       :node-state="detailNodeState"
       :assistant-type="
         (detailAssistant?.mode || detailAssistant?.routing_mode) === 'smart'
@@ -610,6 +608,7 @@
       @copy-share="copyShareUrl"
       @edit="startEditFromDetail"
       @associate-datasources="editDatasourcesFromDetail"
+      @replace-model="replaceDetailModel"
       @restore="restore"
       @runtime-updated="runtimeUpdated"
       @enablement="openEnablement"
@@ -640,10 +639,12 @@
     <!-- Assistant Drawer (create wizard + edit) -->
     <AssistantModelReplacementModal
       v-if="showModelReplacement"
-      :assistants="assistants"
-      :selected-uuids="selectedAssistantUuids"
+      :assistants="replacementAssistants"
+      :selected-uuids="
+        detailReplacementUuid ? [detailReplacementUuid] : selectedAssistantUuids
+      "
       :initial-field="replacementInitialField"
-      @close="showModelReplacement = false"
+      @close="closeModelReplacement"
       @updated="modelReplacementFinished"
       @refresh="load"
     />
@@ -838,7 +839,15 @@ const isEmptyDirectory = computed(
 const selectedAssistantUuids = ref([])
 const deletionBatch = ref([])
 const showModelReplacement = ref(false)
+const detailReplacementUuid = ref('')
 const replacementInitialField = ref('agent_model_ref')
+const replacementAssistants = computed(() =>
+  detailReplacementUuid.value
+    ? assistants.value.filter(
+        ({ uuid }) => uuid === detailReplacementUuid.value
+      )
+    : assistants.value
+)
 const currentPage = ref(1)
 const pageSize = ref(20)
 const searchQuery = ref('')
@@ -1124,8 +1133,14 @@ function togglePageSelection(checked) {
 }
 
 async function modelReplacementFinished() {
-  showModelReplacement.value = false
-  selectedAssistantUuids.value = []
+  const affectedDetailUuid = detailReplacementUuid.value
+  closeModelReplacement()
+  if (affectedDetailUuid) {
+    if (detailAssistant.value?.uuid === affectedDetailUuid)
+      await openDetails(detailAssistant.value)
+  } else {
+    selectedAssistantUuids.value = []
+  }
   await load()
 }
 
@@ -1266,6 +1281,18 @@ function replaceAffectedModels(field) {
 
 function openModelReplacement() {
   replacementInitialField.value = 'agent_model_ref'
+  showModelReplacement.value = true
+}
+
+function closeModelReplacement() {
+  showModelReplacement.value = false
+  detailReplacementUuid.value = ''
+}
+
+function replaceDetailModel(field) {
+  if (readonly.value || !detailAssistant.value) return
+  detailReplacementUuid.value = detailAssistant.value.uuid
+  replacementInitialField.value = field
   showModelReplacement.value = true
 }
 
@@ -1498,9 +1525,7 @@ function closeDetails() {
 
 const detailNodeState = computed(() => {
   if (!detailAssistant.value?.lensnode) return ''
-  const issues = assistants.value.find(
-    (row) => row.uuid === detailAssistant.value.uuid
-  )?.management_checks?.issues
+  const issues = detailAssistant.value.management_checks?.issues
   if (!issues) return ''
   return issues.some((issue) => issue.field === 'lensnode')
     ? 'unavailable'
@@ -1523,7 +1548,14 @@ function assistantIdentity() {
   ])
 }
 
-watch(assistantIdentity, closeDetails, { flush: 'sync' })
+watch(
+  assistantIdentity,
+  () => {
+    if (detailReplacementUuid.value) closeModelReplacement()
+    closeDetails()
+  },
+  { flush: 'sync' }
+)
 
 function startEditFromDetail(row) {
   closeDetails()

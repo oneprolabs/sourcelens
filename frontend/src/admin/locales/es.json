@@ -3494,6 +3494,9 @@
       "loadFailed": "No se pudo cargar el uso del asistente."
     },
     "assistantDetail": {
+      "owner": "Responsable",
+      "resolveIssue": "Resolver",
+      "inspectNode": "Ver nodo",
       "basicInformation": "Información básica",
       "executionBudget": "Presupuesto de ejecución",
       "runtime": "Ejecución",
