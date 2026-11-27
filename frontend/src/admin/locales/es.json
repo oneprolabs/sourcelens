@@ -743,7 +743,10 @@
     "apiKeyCreated": "Clave API creada",
     "apiKeyRotated": "Clave API rotada",
     "apiKeyRotate": "Rotar clave",
-    "apiKeyRotateConfirm": "¿Rotar «{name}»? La clave anterior dejará de funcionar.",
+    "apiKeyRotateConfirm": "¿Rotar «{name}»?",
+    "apiKeyRotateImpact": "La clave anterior dejará de funcionar de inmediato. La nueva solo se muestra una vez. Actualiza las aplicaciones que la usan.",
+    "apiKeyRotateExpiredImpact": "La clave anterior dejará de funcionar de inmediato. La nueva caduca en 90 días y solo se muestra una vez. Las claves desactivadas seguirán desactivadas.",
+    "apiKeyRotateFailed": "No se pudo rotar la clave. Inténtalo de nuevo.",
     "apiKeyRevoke": "Revocar",
     "apiKeyRevokeConfirm": "¿Revocar «{name}»?",
     "apiKeyRevokeImpact": "La revocación {effect}. Las aplicaciones que usan esta clave recibirán un error 401 (llamadas en 7 días: {calls}). Para pausar el acceso, desactiva la clave.",
@@ -1179,7 +1182,6 @@
       "platformrevokeHint": "La revocación tiene efecto inmediato y no se puede deshacer. Las aplicaciones recibirán 401. Se omitirán las claves ya revocadas. La acción se audita y se ponen en cola avisos para los administradores de los inquilinos afectados."
     },
     "apiKeyOldInvalid": "La clave anterior ya no es válida. Actualice las aplicaciones que la usan.",
-    "apiKeyRotateExpiredConfirm": "¿Rotar la clave caducada {name} y renovarla por 90 días? La clave anterior dejará de funcionar. Actualice sus aplicaciones. Las claves desactivadas seguirán desactivadas.",
     "apiKeyInsights": {
       "fullHistory": "Ver historial completo de preguntas",
       "historyFilter": "Origen API Key: {uuid}",

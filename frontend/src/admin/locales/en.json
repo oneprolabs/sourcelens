@@ -743,7 +743,10 @@
     "apiKeyCreated": "API key created",
     "apiKeyRotated": "API key rotated",
     "apiKeyRotate": "Rotate key",
-    "apiKeyRotateConfirm": "Rotate “{name}”? The old key stops working; update the caller promptly.",
+    "apiKeyRotateConfirm": "Rotate “{name}”?",
+    "apiKeyRotateImpact": "The old key will stop working immediately. The new key is displayed only once. Update the applications using it.",
+    "apiKeyRotateExpiredImpact": "The old key will stop working immediately. The new key expires in 90 days and is displayed only once. Disabled keys stay disabled.",
+    "apiKeyRotateFailed": "Could not rotate the key. Try again.",
     "apiKeyRevoke": "Revoke",
     "apiKeyRevokeConfirm": "Revoke “{name}”?",
     "apiKeyRevokeImpact": "Revocation {effect}. External apps using this key will receive 401 (calls in the last 7 days: {calls}). To suspend access temporarily, disable the key instead.",
@@ -1179,7 +1182,6 @@
       "platformrevokeHint": "Revocation takes effect immediately and cannot be undone. Applications will receive 401. Already revoked keys are skipped. This action is audited, and notices are queued for affected tenant administrators."
     },
     "apiKeyOldInvalid": "The old key is invalid immediately. Update the applications using it.",
-    "apiKeyRotateExpiredConfirm": "Rotate expired key {name} and renew it for 90 days? The old key will become invalid. Update its applications. Disabled keys stay disabled.",
     "apiKeyInsights": {
       "fullHistory": "View full Q&A history",
       "historyFilter": "API Key source: {uuid}",

@@ -741,9 +741,12 @@
     "apiKeyCreatedHint": "完整 Key 只显示一次，请立即复制保存；离开后无法再次查看。",
     "apiKeyCopy": "复制 Key",
     "apiKeyCreated": "API Key 已创建",
-    "apiKeyRotated": "API Key 已轮换",
+    "apiKeyRotated": "密钥已轮换",
     "apiKeyRotate": "轮换密钥",
-    "apiKeyRotateConfirm": "轮换「{name}」？旧 Key 将失效，请及时更新使用方。",
+    "apiKeyRotateConfirm": "轮换「{name}」？",
+    "apiKeyRotateImpact": "轮换后旧 Key 将立即失效，新 Key 只显示一次。请及时更新使用它的应用。",
+    "apiKeyRotateExpiredImpact": "轮换后旧 Key 将立即失效，有效期重新设为 90 天，停用状态会保留。新 Key 只显示一次。",
+    "apiKeyRotateFailed": "轮换失败，请重试。",
     "apiKeyRevoke": "吊销",
     "apiKeyRevokeConfirm": "吊销「{name}」？",
     "apiKeyRevokeImpact": "吊销后{effect}：使用它的外部应用（近 7 天共 {calls} 次调用）将收到 401。如只是暂时不用，请选择“停用”。",
@@ -1179,7 +1182,6 @@
       "platformrevokeHint": "吊销后立即失效且无法恢复，使用方将收到 401。已吊销的项会跳过。操作记入审计，并向受影响租户的管理员排队发送通知。"
     },
     "apiKeyOldInvalid": "旧 Key 已立即失效，请更新使用方。",
-    "apiKeyRotateExpiredConfirm": "轮换已过期的「{name}」并重新设置为 90 天有效期？旧 Key 将失效，请更新使用方；停用状态会保留。",
     "apiKeyInsights": {
       "fullHistory": "查看完整问答历史",
       "historyFilter": "API Key 来源：{uuid}",

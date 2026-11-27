@@ -535,9 +535,14 @@ test('expired rotation explicitly renews for the confirmed 90 days', async () =>
       return { key: 'replacement' }
     }
   })
-  await run(
-    "rotateKey({uuid: 'expired-key', name: 'Expired', status: 'expired'})"
-  )
+  const pendingKey = "{uuid: 'expired-key', name: 'Expired', status: 'expired'}"
+  await run(`handleRowAction('rotate', ${pendingKey})`)
+  await run('closeKeyReview()')
+  await run('confirmKeyAction()')
+  assert.equal(calls.length, 0)
+  await run(`handleRowAction('rotate', ${pendingKey})`)
+  await run('confirmKeyAction()')
+  assert.equal(calls.length, 1)
   assert.equal(calls[0][0], 'expired-key')
   assert.equal(calls[0][1].expires_in_days, 90)
   assert.equal(run('createdSecret.value'), 'replacement')

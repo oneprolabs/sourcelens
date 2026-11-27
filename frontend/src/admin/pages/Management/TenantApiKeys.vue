@@ -331,6 +331,10 @@
                     @click.stop
                   >
                     <RowActionMenu
+                      compact
+                      mobile-sheet
+                      prototype-desktop
+                      touch-targets
                       :label="`${t('common.moreActions')} — ${key.name}`"
                       :actions="rowActions(key)"
                       @select="handleRowAction($event, key)"
@@ -432,6 +436,10 @@
                 </dl>
                 <div class="admin-group-card-actions" @click.stop>
                   <RowActionMenu
+                    compact
+                    mobile-sheet
+                    prototype-desktop
+                    touch-targets
                     :label="`${t('common.actions')} · ${key.name}`"
                     :actions="rowActions(key)"
                     @select="handleRowAction($event, key)"
@@ -471,21 +479,39 @@
       />
 
       <BaseModal
-        :show="!!revokeReview"
+        :show="!!keyReview"
         :title="
-          revokeReview
-            ? t('management.apiKeyRevokeConfirm', { name: revokeReview.name })
+          keyReview
+            ? t(
+                rotatingKey
+                  ? 'management.apiKeyRotateConfirm'
+                  : 'management.apiKeyRevokeConfirm',
+                { name: keyReview.name }
+              )
             : ''
         "
-        description-id="tenant-key-revoke-description"
-        :icon="Trash2"
+        description-id="tenant-key-review-description"
+        :icon="rotatingKey ? RefreshCw : Trash2"
         :close-on-backdrop="!mutating"
         confirmation
-        @close="closeRevokeReview"
+        @close="closeKeyReview"
       >
+        <p
+          v-if="rotatingKey"
+          id="tenant-key-review-description"
+          class="confirmation-description"
+        >
+          {{
+            t(
+              keyReview.expired
+                ? 'management.apiKeyRotateExpiredImpact'
+                : 'management.apiKeyRotateImpact'
+            )
+          }}
+        </p>
         <i18n-t
-          v-if="revokeReview"
-          id="tenant-key-revoke-description"
+          v-else-if="keyReview"
+          id="tenant-key-review-description"
           class="confirmation-description"
           keypath="management.apiKeyRevokeImpact"
           scope="global"
@@ -495,29 +521,35 @@
             <strong>{{ t('management.apiKeyRevokeEffect') }}</strong>
           </template>
           <template #calls>
-            <strong>{{ n(revokeReview.calls) }}</strong>
+            <strong>{{ n(keyReview.calls) }}</strong>
           </template>
         </i18n-t>
-        <p v-if="revokeError" class="tenant-key-revoke-error" role="alert">
-          {{ revokeError }}
+        <p v-if="keyReviewError" class="tenant-key-review-error" role="alert">
+          {{ keyReviewError }}
         </p>
         <template #footer>
           <BaseButton
             variant="outline"
             :disabled="mutating"
-            @click="closeRevokeReview"
+            @click="closeKeyReview"
           >
             {{ t('common.cancel') }}
           </BaseButton>
           <BaseButton
-            ref="revokeConfirmButton"
+            ref="keyConfirmButton"
             variant="danger"
-            class="tenant-key-revoke-confirm"
+            class="tenant-key-review-confirm"
             :disabled="loading"
             :loading="mutating"
-            @click="confirmRevoke"
+            @click="confirmKeyAction"
           >
-            {{ t('management.apiKeyRevoke') }}
+            {{
+              t(
+                rotatingKey
+                  ? 'management.apiKeyRotate'
+                  : 'management.apiKeyRevoke'
+              )
+            }}
           </BaseButton>
         </template>
       </BaseModal>
@@ -821,10 +853,11 @@
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import {
   AlertTriangle,
-  Ban,
   Copy,
   Eye,
   KeyRound,
+  Pause,
+  Play,
   Plus,
   RefreshCw,
   Search,
@@ -913,9 +946,10 @@ const detailRevision = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
 const mutating = ref(false)
-const revokeReview = ref(null)
-const revokeError = ref('')
-const revokeConfirmButton = ref(null)
+const keyReview = ref(null)
+const rotatingKey = computed(() => keyReview.value?.action === 'rotate')
+const keyReviewError = ref('')
+const keyConfirmButton = ref(null)
 const selectedKeys = ref([])
 const bulkAction = ref('')
 const bulkSelection = ref([])
@@ -1024,7 +1058,7 @@ function lastUsedLabel(value, now = Date.now()) {
 
 function rowActions(key) {
   const actions = [
-    { key: 'detail', label: t('management.apiKeyDetail'), icon: Eye },
+    { key: 'detail', label: t('common.viewDetails'), icon: Eye },
     {
       key: 'settings',
       label: t('management.apiKeySettings'),
@@ -1052,13 +1086,12 @@ function rowActions(key) {
         key.raw_status === 'disabled'
           ? t('management.enable')
           : t('management.disable'),
-      icon: Ban,
+      icon: key.raw_status === 'disabled' ? Play : Pause,
       disabled:
         ['revoked', 'expired'].includes(key.status) ||
         loading.value ||
         mutating.value ||
-        !!bulkAction.value,
-      divider: true
+        !!bulkAction.value
     },
     {
       key: 'revoke',
@@ -1088,17 +1121,13 @@ async function handleRowAction(action, key) {
     openSettings(key)
     return
   }
-  if (action === 'rotate') {
-    await rotateKey(key)
-    return
-  }
   if (action === 'toggle') {
     await toggleKey(key)
     return
   }
-  if (action === 'revoke') {
+  if (action === 'rotate' || action === 'revoke') {
     await nextTick()
-    openRevokeReview(key)
+    openKeyReview(action, key)
   }
 }
 
@@ -1298,36 +1327,6 @@ async function createKey() {
   }
 }
 
-async function rotateKey(key) {
-  if (mutating.value || key.status === 'revoked') return
-  const ok = window.confirm(
-    t(
-      key.status === 'expired'
-        ? 'management.apiKeyRotateExpiredConfirm'
-        : 'management.apiKeyRotateConfirm',
-      { name: key.name }
-    )
-  )
-  if (!ok) return
-  mutating.value = true
-  try {
-    const data = await rotateTenantApiKey(
-      key.uuid,
-      key.status === 'expired' ? { expires_in_days: 90 } : {}
-    )
-    createdSecret.value = data.key
-    secretRotated.value = true
-    secretName.value = key.name
-    detailKey.value = null
-    showSuccess(t('management.apiKeyRotated'))
-    await fetchKeys()
-  } catch {
-    showError(t('management.apiKeySaveFailed'))
-  } finally {
-    mutating.value = false
-  }
-}
-
 async function toggleKey(key) {
   if (mutating.value || ['revoked', 'expired'].includes(key.status)) return
   const nextStatus = key.raw_status === 'disabled' ? 'active' : 'disabled'
@@ -1343,55 +1342,87 @@ async function toggleKey(key) {
   }
 }
 
-function openRevokeReview(key) {
+function openKeyReview(action, key) {
   if (
     mutating.value ||
     loading.value ||
-    revokeReview.value ||
+    keyReview.value ||
+    bulkAction.value ||
     key.status === 'revoked'
   )
     return
-  revokeError.value = ''
-  revokeReview.value = {
+  keyReviewError.value = ''
+  keyReview.value = {
+    action,
     uuid: key.uuid,
     name: key.name,
+    expired: key.status === 'expired',
     calls: key.calls_7d ?? 0
   }
 }
 
-function closeRevokeReview() {
-  if (!mutating.value) revokeReview.value = null
+function closeKeyReview() {
+  if (!mutating.value) keyReview.value = null
 }
 
-async function confirmRevoke() {
-  if (!revokeReview.value || mutating.value || loading.value) return
-  revokeError.value = ''
+async function confirmKeyAction() {
+  const review = keyReview.value
+  if (!review || mutating.value || loading.value) return
+  const rotating = review.action === 'rotate'
+  keyReviewError.value = ''
   mutating.value = true
   try {
-    await revokeTenantApiKey(revokeReview.value.uuid)
-    revokeReview.value = null
+    const data = rotating
+      ? await rotateTenantApiKey(
+          review.uuid,
+          review.expired ? { expires_in_days: 90 } : {}
+        )
+      : await revokeTenantApiKey(review.uuid)
+    keyReview.value = null
     detailKey.value = null
-    showSuccess(t('management.apiKeyRevoked'))
-    await fetchKeys()
-    await nextTick()
-    if (document.activeElement === document.body) {
-      const target = searchField.value || pageHeading.value
-      target?.focus()
+    if (rotating) {
+      // Restore focus from the closing dialog and detail before recording the result drawer's opener.
+      await nextTick()
+      await nextTick()
+      secretName.value = review.name
+      secretRotated.value = true
+      createdSecret.value = data.key
     }
+    showSuccess(
+      t(rotating ? 'management.apiKeyRotated' : 'management.apiKeyRevoked')
+    )
+    await fetchKeys()
+    if (!rotating) await restoreKeyListFocus()
   } catch {
-    revokeError.value = t('management.apiKeyRevokeFailed')
+    keyReviewError.value = t(
+      rotating
+        ? 'management.apiKeyRotateFailed'
+        : 'management.apiKeyRevokeFailed'
+    )
   } finally {
     mutating.value = false
   }
-  if (revokeError.value) {
+  if (keyReviewError.value) {
     await nextTick()
-    revokeConfirmButton.value?.$el?.focus()
+    keyConfirmButton.value?.$el?.focus()
   }
 }
 
-function closeSecret() {
+async function restoreKeyListFocus(fromSecret = false) {
+  await nextTick()
+  const target = searchField.value || pageHeading.value
+  const page = target?.ownerDocument
+  const leavingSecret =
+    fromSecret && page?.activeElement?.closest('.tenant-api-key-flow-drawer')
+  if (page && (page.activeElement === page.body || leavingSecret))
+    target.focus()
+}
+
+async function closeSecret() {
   createdSecret.value = ''
   secretName.value = ''
+  await nextTick()
+  await restoreKeyListFocus(true)
 }
 
 async function copySecret() {
@@ -1411,30 +1442,30 @@ onMounted(() => {
 
 <style scoped>
 :global(
-  [aria-describedby='tenant-key-revoke-description'] .modal-confirmation-title
+  [aria-describedby='tenant-key-review-description'] .modal-confirmation-title
 ) {
   overflow-wrap: anywhere;
 }
-.tenant-key-revoke-error {
+.tenant-key-review-error {
   margin-top: 10px;
   color: #ac382b;
   font-size: 13px;
 }
-:global(:root[data-theme='dark'] .tenant-key-revoke-error) {
+:global(:root[data-theme='dark'] .tenant-key-review-error) {
   color: #f2806f;
 }
-.tenant-key-revoke-confirm {
+.tenant-key-review-confirm {
   line-height: 1;
 }
 :global(
-  :root[data-theme='dark'] .tenant-key-revoke-confirm[data-variant='danger']
+  :root[data-theme='dark'] .tenant-key-review-confirm[data-variant='danger']
 ) {
   border-color: transparent;
   background: #f2806f;
   color: #17181c;
 }
 :global(
-  :root[data-theme='dark'] .tenant-key-revoke-confirm:hover:not(:disabled)
+  :root[data-theme='dark'] .tenant-key-review-confirm:hover:not(:disabled)
 ) {
   filter: brightness(1.08);
 }
