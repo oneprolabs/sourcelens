@@ -47,9 +47,15 @@ export async function getPublicAssistant(slug) {
   return unwrapResponse(response)
 }
 
-export async function getAssistant(uuid) {
-  const response = await api.get(`/lens/assistants/${uuid}/`)
+export async function getAssistant(uuid, params) {
+  const response = await api.get(`/lens/assistants/${uuid}/`, { params })
   return unwrapResponse(response)
+}
+
+export async function getAssistantUsage(uuid, signal) {
+  return unwrapResponse(
+    await api.get(`/lens/assistants/${uuid}/usage/`, { signal })
+  )
 }
 
 export async function createAssistant(payload) {

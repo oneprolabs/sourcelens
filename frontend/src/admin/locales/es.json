@@ -3464,6 +3464,19 @@
       "createTitle": "Crear Asistente",
       "editTitle": "Editar Asistente"
     },
+    "assistantUsage": {
+      "title": "Uso",
+      "questions": "Preguntas en 30 días",
+      "average": "Duración media",
+      "failure": "Tasa de fallos",
+      "seconds": "s",
+      "points": "{points} p. p.",
+      "comparison": "Respecto a los 30 días anteriores: {change}",
+      "daily": "Preguntas diarias",
+      "dailyValues": "Ver recuentos diarios",
+      "noData": "No hay preguntas en los últimos 14 días",
+      "loadFailed": "No se pudo cargar el uso del asistente."
+    },
     "assistantDetail": {
       "basicInformation": "Información básica",
       "executionBudget": "Presupuesto de ejecución",

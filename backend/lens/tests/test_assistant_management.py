@@ -1,6 +1,7 @@
 """Verify live management checks and atomic tenant-scoped visibility batches."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 from uuid import uuid4
 
 from agentcore_metering.adapters.django.models import LLMConfig
@@ -127,6 +128,97 @@ class AssistantManagementTests(TestCase):
         LLMConfig.objects.filter(pk=self.model.pk).update(model_type="embedding")
         rows = self.client.get("/api/lens/assistants/", {"managed": "true"}).data["results"]
         self.assertEqual(rows[0]["management_checks"]["issues"][0]["code"], "model_unavailable")
+
+    def test_assistant_usage_matches_directory_and_uses_local_calendar_days(self):
+        """Count genuine questions and compute duration and failures from observed outcomes."""
+        now = datetime(2026, 11, 27, 2, tzinfo=UTC)
+        self.admin.profile.timezone = "America/Los_Angeles"
+        self.admin.profile.save(update_fields=["timezone"])
+        assistant = self.rows[0]
+        session = Session.objects.create(tenant=self.tenant, user=self.admin, assistant=assistant)
+        message = Message.objects.create(session=session, role="user", sequence=1, content="private test question")
+
+        def add_run(age, *, status=Run.Status.DONE, seconds=2, **overrides):
+            created = now - age
+            started = created + timedelta(seconds=1)
+            run = Run.objects.create(
+                **{
+                    "tenant": self.tenant,
+                    "session": session,
+                    "input_message": message,
+                    "status": status,
+                    "started_at": started,
+                    "finished_at": started + timedelta(seconds=seconds),
+                    **overrides,
+                }
+            )
+            Run.objects.filter(pk=run.pk).update(created_at=created)
+            return run
+
+        root = add_run(timedelta(hours=1))
+        add_run(timedelta(hours=5), status=Run.Status.FAILED, seconds=6)
+        add_run(timedelta(days=20), status=Run.Status.CANCELLED, seconds=100)
+        add_run(timedelta(days=31))
+        add_run(timedelta(days=80))
+        add_run(timedelta(hours=-1))
+        add_run(timedelta(days=1), retry_of_run=root)
+        add_run(timedelta(days=1), parent_run=root)
+        add_run(timedelta(days=1), source=Run.Source.EVALUATION)
+        add_run(timedelta(days=1), tenant=self.foreign)
+        other_session = Session.objects.create(tenant=self.foreign, user=self.other, assistant=assistant)
+        other_message = Message.objects.create(session=other_session, role="user", sequence=1, content="foreign")
+        add_run(timedelta(days=1), session=other_session, input_message=other_message)
+        other_assistant = Session.objects.create(tenant=self.tenant, user=self.admin, assistant=self.rows[1])
+        other_input = Message.objects.create(session=other_assistant, role="user", sequence=1, content="different")
+        add_run(timedelta(days=1), session=other_assistant, input_message=other_input)
+
+        with patch("django.utils.timezone.now", return_value=now):
+            response = self.client.get(f"/api/lens/assistants/{assistant.uuid}/usage/")
+            directory = self.client.get("/api/lens/assistants/", {"managed": "true"}).data["results"]
+
+        self.assertEqual(response.status_code, 200, response.data)
+        usage = response.data
+        entry = next(row for row in directory if row["uuid"] == str(assistant.uuid))
+        self.assertEqual(usage["questions_30d"], entry["management_checks"]["questions_30d"])
+        self.assertEqual(usage["questions_30d"], 3)
+        self.assertEqual(usage["average_duration_ms"], 4000)
+        self.assertEqual(usage["failure_rate"], 0.5)
+        self.assertEqual(usage["questions_change"], 2)
+        self.assertEqual(usage["failure_rate_change"], 0.5)
+        self.assertEqual(len(usage["daily_questions"]), 14)
+        self.assertEqual(usage["daily_questions"][-1], {"date": "2026-11-26", "count": 2})
+        self.assertEqual(sum(day["count"] for day in usage["daily_questions"]), 2)
+        self.assertNotIn("private test question", str(usage))
+
+    def test_assistant_usage_is_scoped_even_for_public_and_archived_assistants(self):
+        """Allow own tenant history in readonly delegation and reject foreign reads."""
+        assistant = self.rows[0]
+        Assistant.objects.filter(pk=assistant.pk).update(status=Assistant.Status.ARCHIVED, visibility="public")
+        url = f"/api/lens/assistants/{assistant.uuid}/usage/"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["questions_30d"], 0)
+        for field in ("average_duration_ms", "failure_rate", "questions_change", "failure_rate_change"):
+            self.assertIsNone(response.data[field])
+        self.assertEqual(sum(day["count"] for day in response.data["daily_questions"]), 0)
+
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_authenticate(self.peer)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_authenticate(self.admin, token={"principal_type": "tenant_api_key"})
+        self.assertEqual(self.client.get(url).status_code, 403)
+        platform = get_user_model().objects.create_user(username="manage-usage-platform")
+        Profile.objects.filter(user=platform).update(platform_role="super_admin")
+        self.client.force_authenticate(platform)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        delegation = TenantDelegation.objects.create(
+            platform_user=platform,
+            tenant=self.tenant,
+            mode="readonly",
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        self.assertEqual(self.client.get(url, HTTP_X_DELEGATION_ID=str(delegation.uuid)).status_code, 200)
 
     def test_batch_changes_only_visibility_and_preserves_share_policy_and_grants(self):
         """Preserve all unrelated configuration and audit the bounded change."""

@@ -2,9 +2,11 @@
 
 from django.db import transaction
 from django.db.models import Prefetch
+from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -28,6 +30,7 @@ from lens.assistant_management import (
     management_checks,
     management_tenant,
 )
+from lens.assistant_usage import AssistantUsageSummarySerializer, assistant_usage_summary
 from lens.model_replacement import ModelReplacementSerializer, replace_assistant_models
 from lens.models import (
     Assistant,
@@ -105,6 +108,14 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         else:
             serializer = AssistantUsageSerializer(assistant, context=self.get_serializer_context())
         return Response(serializer.data)
+
+    @extend_schema(responses=AssistantUsageSummarySerializer)
+    @action(detail=True, methods=["get"], url_path="usage")
+    def usage(self, request, uuid=None):
+        """Read aggregate usage of an assistant owned by the managed tenant."""
+        tenant = management_tenant(request)
+        assistant = get_object_or_404(Assistant.objects.only("id"), tenant=tenant, is_system=False, uuid=uuid)
+        return Response(AssistantUsageSummarySerializer(assistant_usage_summary(tenant, assistant, request.user)).data)
 
     @action(detail=False, methods=["post"], url_path="bulk-visibility")
     def bulk_visibility(self, request):

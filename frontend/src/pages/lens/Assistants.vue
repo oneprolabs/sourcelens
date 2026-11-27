@@ -1467,7 +1467,8 @@ async function startEdit(row) {
 }
 
 async function openDetails(row) {
-  const result = await detailRequests.run(() => getAssistant(row.uuid))
+  const params = row.status === 'archived' ? { archived: true } : undefined
+  const result = await detailRequests.run(() => getAssistant(row.uuid, params))
   if (!result.current) return
   if (result.error) {
     showError(

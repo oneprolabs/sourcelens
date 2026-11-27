@@ -3464,6 +3464,19 @@
       "createTitle": "创建助手",
       "editTitle": "编辑助手"
     },
+    "assistantUsage": {
+      "title": "使用情况",
+      "questions": "近 30 天提问",
+      "average": "平均耗时",
+      "failure": "失败率",
+      "seconds": "秒",
+      "points": "{points} 个百分点",
+      "comparison": "较前 30 天：{change}",
+      "daily": "每日提问",
+      "dailyValues": "查看每日数值",
+      "noData": "近 14 天暂无提问",
+      "loadFailed": "无法加载助手使用情况。"
+    },
     "assistantDetail": {
       "basicInformation": "基本信息",
       "executionBudget": "运行预算",

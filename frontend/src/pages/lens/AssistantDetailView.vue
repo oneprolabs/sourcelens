@@ -386,6 +386,11 @@
           </section>
         </template>
 
+        <AssistantUsagePanel
+          v-else-if="activeTab === 'usage'"
+          :assistant-uuid="assistant.uuid"
+        />
+
         <template v-else-if="activeTab === 'capabilities'">
           <section class="detail-panel">
             <div class="detail-panel-heading">
@@ -504,7 +509,6 @@ import {
   Code2,
   MessageCircle,
   Bot,
-  Database,
   Globe,
   Lock,
   Pencil,
@@ -521,6 +525,7 @@ import { EMPTY_VALUE, formatAssistantType } from './adminHelpers'
 import { buildAssistantDetail } from './assistantDetails'
 import { useShortDateTime } from './useShortDateTime'
 import { useUserStore } from '@/store/user'
+import AssistantUsagePanel from './AssistantUsagePanel.vue'
 
 const props = defineProps({
   assistant: { type: Object, required: true },
@@ -615,6 +620,9 @@ const tabs = computed(() => [
     count: datasourceCount.value
   },
   { id: 'runtime', label: t('lensAdmin.assistantDetail.runtime') },
+  ...(props.embedded
+    ? [{ id: 'usage', label: t('lensAdmin.assistantUsage.title') }]
+    : []),
   { id: 'capabilities', label: t('lensAdmin.assistantDetail.capabilities') },
   { id: 'access', label: t('lensAdmin.assistantDetail.access') }
 ])

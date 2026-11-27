@@ -738,6 +738,66 @@ test('assistant details ignore superseded, closed and identity-switched requests
   assert.equal(run('detailAssistant.value'), null)
 })
 
+test('an archived assistant can open details with the archived API filter', async () => {
+  const { run } = await setup('Assistants.vue', {
+    getAssistant: async (uuid, params) => {
+      assert.equal(uuid, 'old')
+      assert.equal(params?.archived, true)
+      return { uuid, status: 'archived' }
+    }
+  })
+  await run("openDetails({uuid:'old',status:'archived'})")
+  assert.equal(run('detailAssistant.value.status'), 'archived')
+})
+
+test('assistant usage retries a failed read and ignores data from a previous assistant', async () => {
+  const props = vue.reactive({ assistantUuid: 'first' })
+  const pending = []
+  let unmount
+  const { run, render } = await setup('AssistantUsagePanel.vue', {
+    AbortController,
+    defineProps: () => props,
+    getAssistantUsage: (uuid, signal) =>
+      new Promise((resolve, reject) =>
+        pending.push({ uuid, signal, resolve, reject })
+      ),
+    onBeforeUnmount: (callback) => {
+      unmount = callback
+    }
+  })
+  assert.equal(pending[0].uuid, 'first')
+  pending[0].reject(new Error('offline'))
+  await new Promise(setImmediate)
+  assert.match(await render(), /role="alert"/)
+
+  const retry = run('retry()')
+  props.assistantUuid = 'second'
+  await vue.nextTick()
+  assert.equal(pending[1].signal.aborted, true)
+  assert.equal(pending[2].uuid, 'second')
+  const data = (count) => ({
+    questions_30d: count,
+    average_duration_ms: null,
+    failure_rate: null,
+    questions_change: null,
+    failure_rate_change: null,
+    daily_questions: []
+  })
+  pending[2].resolve(data(6))
+  await vue.nextTick()
+  pending[1].resolve(data(90))
+  await retry
+  const result = await render()
+  assert.match(result, /<strong>\s*6\b/)
+  assert.doesNotMatch(result, /<strong>\s*90\b/)
+  assert.match(result, /assistantUsage\.noData/)
+
+  props.assistantUuid = 'third'
+  await vue.nextTick()
+  unmount()
+  assert.equal(pending[3].signal.aborted, true)
+})
+
 test('detail runtime shows real models and budgets separately from the overview and resets for a new target', async () => {
   const props = vue.reactive({
     embedded: true,

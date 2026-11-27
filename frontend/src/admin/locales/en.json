@@ -3464,6 +3464,19 @@
       "createTitle": "Create Assistant",
       "editTitle": "Edit Assistant"
     },
+    "assistantUsage": {
+      "title": "Usage",
+      "questions": "Questions in 30 days",
+      "average": "Average duration",
+      "failure": "Failure rate",
+      "seconds": "s",
+      "points": "{points} pp",
+      "comparison": "Compared with the previous 30 days: {change}",
+      "daily": "Daily questions",
+      "dailyValues": "View daily counts",
+      "noData": "No questions in the last 14 days",
+      "loadFailed": "Could not load assistant usage."
+    },
     "assistantDetail": {
       "basicInformation": "Basic information",
       "executionBudget": "Execution budget",

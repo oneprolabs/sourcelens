@@ -15,8 +15,9 @@ from accounts.audit import record_audit
 from accounts.delegation import can_manage_membership_tenant, get_active_delegation, is_delegated_request
 from accounts.models import TenantGroup
 from accounts.permissions import HasPlatformSuperAdmin
+from lens.assistant_usage import assistant_question_runs
 from lens.model_scope import model_queryset
-from lens.models import Assistant, AssistantAccess, Run, user_sees_all_assistants
+from lens.models import Assistant, AssistantAccess, user_sees_all_assistants
 
 
 class StaleAssistantBatch(APIException):
@@ -102,14 +103,7 @@ def management_checks(assistants, tenant, *, include_usage=False):
     questions = {
         row["session__assistant_id"]: row["count"]
         for row in (
-            Run.objects.filter(
-                tenant=tenant,
-                session__tenant=tenant,
-                session__source="user",
-                session__assistant_id__in=[assistant.pk for assistant in assistants],
-                source=Run.Source.USER,
-                parent_run__isnull=True,
-                retry_of_run__isnull=True,
+            assistant_question_runs(tenant, [assistant.pk for assistant in assistants]).filter(
                 created_at__gte=now - timedelta(days=30),
                 created_at__lte=now,
             )
