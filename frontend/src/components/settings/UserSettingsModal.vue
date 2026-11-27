@@ -9,12 +9,9 @@
   >
     <div
       v-if="show"
-      class="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6"
+      class="fixed inset-0 z-50 flex items-end justify-center p-0 min-[821px]:items-center min-[821px]:p-4"
     >
-      <div
-        class="absolute inset-0 bg-black/30 backdrop-blur-[2px]"
-        @click="emit('close')"
-      />
+      <div class="absolute inset-0 bg-black/35" @click="emit('close')" />
 
       <Transition
         enter-active-class="transition duration-200 ease-out"
@@ -26,32 +23,60 @@
       >
         <section
           v-if="show"
+          ref="dialogRef"
           role="dialog"
           aria-modal="true"
           aria-labelledby="settings-modal-title"
-          class="settings-modal relative flex h-[100dvh] max-h-none w-full max-w-none flex-col overflow-hidden rounded-none border-0 border-line bg-surface shadow-soft-lg sm:h-[526px] sm:max-h-[82vh] sm:max-w-[700px] sm:rounded-2xl sm:border"
+          class="settings-modal relative flex h-[min(501px,90dvh)] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-soft-lg min-[821px]:h-[501px] min-[821px]:max-h-[calc(100dvh_-_32px)] min-[821px]:max-w-[640px] min-[821px]:rounded-2xl"
+          :class="{ 'settings-profile': activeSection === 'profile' }"
         >
-          <div class="settings-layout flex min-h-0 flex-1 flex-col sm:flex-row">
+          <header
+            class="settings-header flex h-[59px] shrink-0 items-center justify-between border-b border-line px-5"
+          >
+            <h2
+              id="settings-modal-title"
+              class="text-base font-semibold text-theme"
+            >
+              {{ t('common.settings') }}
+            </h2>
+            <button
+              ref="closeButtonRef"
+              type="button"
+              class="flex h-11 w-11 items-center justify-center rounded-lg text-theme-subtle transition-colors hover:bg-surface-hover hover:text-theme-secondary min-[821px]:h-8 min-[821px]:w-8"
+              :aria-label="t('common.close')"
+              @click="emit('close')"
+            >
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.25"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6 18L18 6M6 6l12 12"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </header>
+          <div
+            class="settings-layout flex min-h-0 flex-1 flex-col min-[821px]:flex-row"
+          >
             <!-- Left nav -->
             <nav
-              class="settings-nav flex w-full shrink-0 flex-row border-b border-line bg-surface-sunken px-2 py-2 sm:w-48 sm:flex-col sm:border-b-0 sm:border-r sm:px-0 sm:py-4"
+              class="settings-nav flex w-full shrink-0 flex-row border-b border-line bg-surface-sunken px-2 py-3 min-[821px]:w-[188px] min-[821px]:flex-col min-[821px]:border-b-0 min-[821px]:border-r min-[821px]:p-[10px]"
             >
-              <div class="hidden px-3 pb-3 sm:block sm:px-4">
-                <div
-                  class="settings-nav-title text-sm font-semibold text-theme-subtle"
-                >
-                  {{ t('settings.modal.label') }}
-                </div>
-              </div>
-
               <div
-                class="settings-nav-tabs settings-nav-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto sm:block sm:space-y-0.5 sm:overflow-visible sm:px-2"
+                class="settings-nav-tabs settings-nav-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto min-[821px]:block min-[821px]:space-y-px min-[821px]:overflow-auto"
               >
                 <button
                   v-for="section in sections"
                   :key="section.key"
                   type="button"
-                  class="flex min-h-11 w-auto shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors sm:min-h-0 sm:w-full sm:justify-start"
+                  class="flex min-h-11 w-auto shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors min-[821px]:min-h-[34px] min-[821px]:w-full min-[821px]:justify-start min-[821px]:px-2.5 min-[821px]:py-1"
                   :aria-label="section.label"
                   :aria-current="
                     activeSection === section.key ? 'page' : undefined
@@ -65,7 +90,7 @@
                 >
                   <component :is="section.icon" class="h-4 w-4 shrink-0" />
                   <span
-                    class="whitespace-nowrap text-sm sm:min-w-0 sm:flex-1 sm:truncate"
+                    class="whitespace-nowrap text-sm min-[821px]:min-w-0 min-[821px]:flex-1 min-[821px]:truncate min-[821px]:text-[13px]"
                   >
                     {{ section.label }}
                   </span>
@@ -84,11 +109,11 @@
               </div>
 
               <div
-                class="settings-logout-wrap hidden border-t border-line px-2 pt-2 sm:block"
+                class="settings-logout-wrap hidden border-t border-line px-2 pt-2 min-[821px]:block"
               >
                 <button
                   type="button"
-                  class="settings-logout flex min-h-11 w-full items-center justify-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 sm:min-h-0"
+                  class="settings-logout flex min-h-11 w-full items-center justify-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 min-[821px]:min-h-0"
                   :aria-label="t('common.logout')"
                   @click="handleLogout"
                 >
@@ -125,41 +150,9 @@
 
             <!-- Right content -->
             <div class="settings-content-shell flex min-w-0 flex-1 flex-col">
-              <header
-                class="settings-header flex min-h-14 items-center justify-between border-b border-line px-4 py-2 sm:min-h-0 sm:px-6 sm:pb-2 sm:pt-5"
-              >
-                <h2
-                  id="settings-modal-title"
-                  class="text-base font-semibold text-theme"
-                >
-                  {{ sections.find((s) => s.key === activeSection)?.label }}
-                </h2>
-                <button
-                  ref="closeButtonRef"
-                  type="button"
-                  class="flex h-11 w-11 items-center justify-center rounded-lg text-theme-subtle transition-colors hover:bg-surface-hover hover:text-theme-secondary sm:h-8 sm:w-8"
-                  :aria-label="t('common.close')"
-                  @click="emit('close')"
-                >
-                  <svg
-                    class="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.25"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M6 18L18 6M6 6l12 12"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                </button>
-              </header>
-
               <div
-                class="settings-content min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pb-6 sm:pt-3"
+                ref="contentRef"
+                class="settings-content min-h-0 flex-1 overflow-y-auto px-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 min-[821px]:px-6 min-[821px]:py-5"
               >
                 <!-- Profile section -->
                 <div v-if="activeSection === 'profile'" class="space-y-5">
@@ -186,7 +179,7 @@
                   <div
                     class="divide-y divide-line rounded-xl border border-line"
                   >
-                    <div class="space-y-1 px-3 py-3 sm:px-4">
+                    <div class="space-y-1 px-3 py-3 min-[821px]:px-4">
                       <div class="text-xs font-medium text-theme-muted">
                         {{ t('settings.modal.username') }}
                       </div>
@@ -196,7 +189,7 @@
                         {{ userStore.userInfo?.username || '—' }}
                       </div>
                     </div>
-                    <div class="space-y-1 px-3 py-3 sm:px-4">
+                    <div class="space-y-1 px-3 py-3 min-[821px]:px-4">
                       <div class="text-xs font-medium text-theme-muted">
                         {{ t('settings.modal.email') }}
                       </div>
@@ -210,7 +203,7 @@
 
                   <button
                     type="button"
-                    class="settings-mobile-logout flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:hidden"
+                    class="settings-mobile-logout flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 min-[821px]:hidden"
                     :aria-label="t('common.logout')"
                     @click="handleLogout"
                   >
@@ -266,31 +259,41 @@
 
                 <!-- Appearance section -->
                 <div v-if="activeSection === 'appearance'" class="space-y-3">
-                  <p class="text-sm text-theme-muted">
+                  <p
+                    id="appearance-mode-label"
+                    class="text-[13px] text-theme-muted"
+                  >
                     {{ t('settings.modal.appearanceDesc') }}
                   </p>
-                  <div class="grid gap-2 sm:grid-cols-2" role="radiogroup">
+                  <div
+                    class="grid gap-2.5"
+                    role="radiogroup"
+                    aria-labelledby="appearance-mode-label"
+                  >
                     <label
                       v-for="option in themeOptions"
                       :key="option.value"
-                      class="flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-sm text-theme transition-colors"
+                      class="appearance-option flex min-h-16 cursor-pointer items-center gap-[11px] border text-theme transition-colors"
                       :class="
                         preferencesStore.themeMode === option.value
-                          ? 'border-primary-500 bg-surface-selected'
-                          : 'border-line/80 bg-surface-raised hover:border-line-strong hover:bg-surface-hover'
+                          ? 'appearance-option-selected'
+                          : ''
                       "
                     >
                       <span
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-hover text-theme-secondary"
+                        class="appearance-option-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
                       >
                         <component :is="option.icon" class="h-4 w-4" />
                       </span>
                       <span class="min-w-0 flex-1">
-                        <span class="block font-medium">{{
+                        <span class="block text-[13px] font-semibold">{{
                           option.label
                         }}</span>
                         <span class="mt-0.5 block text-xs text-theme-muted">
                           {{ option.description }}
+                          <template v-if="option.value === 'scheduled'">
+                            · {{ t('settings.modal.themeScheduleDescription') }}
+                          </template>
                         </span>
                       </span>
                       <input
@@ -304,12 +307,9 @@
                     </label>
                   </div>
                   <p
-                    v-if="preferencesStore.themeMode === 'scheduled'"
-                    class="text-sm text-theme-muted"
+                    v-if="preferencesStore.themeOverride === 'light'"
+                    class="text-xs text-theme-subtle"
                   >
-                    {{ t('settings.modal.themeScheduleDescription') }}
-                  </p>
-                  <p class="text-xs text-theme-subtle">
                     {{ t('settings.modal.themeAdminNote') }}
                   </p>
                 </div>
@@ -342,11 +342,30 @@ import AlertSubscriptionSettings from './AlertSubscriptionSettings.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import {
+  Bell,
+  Clock3,
+  FileText,
+  Globe2,
+  LockKeyhole,
+  Monitor,
+  Moon,
+  Sun,
+  Terminal,
+  UserRound
+} from '@lucide/vue'
 import AnswerNotificationSettings from '@/components/settings/AnswerNotificationSettings.vue'
 import AgentIntegrationSettings from '@/components/settings/AgentIntegrationSettings.vue'
 import PasswordChangeSettings from '@/components/settings/PasswordChangeSettings.vue'
 import ReleaseNotesSettings from '@/components/settings/ReleaseNotesSettings.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
+import {
+  acquireBodyScrollLock,
+  isTopDialog,
+  registerDialog,
+  releaseBodyScrollLock,
+  unregisterDialog
+} from '@/components/ui/dialogScrollLock'
 import { getPasswordManagementText } from '@/locales/passwordManagement'
 import { getUiLanguageOptions } from '@/utils/languages'
 import { usePreferencesStore } from '@/store/preferences'
@@ -366,96 +385,70 @@ const uiStore = useUiStore()
 const preferencesStore = usePreferencesStore()
 const languages = computed(() => getUiLanguageOptions())
 const activeSection = ref('profile')
+const dialogRef = ref(null)
+const contentRef = ref(null)
 const closeButtonRef = ref(null)
-
-const UserIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke-linecap="round"/></svg>`
-}
-const GlobeIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" stroke-linecap="round"/></svg>`
-}
-const AppearanceIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" stroke-linecap="round"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" fill-opacity="0.25"/></svg>`
-}
-const BellIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 21h4" stroke-linecap="round"/></svg>`
-}
-const ReleaseNotesIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5" stroke-linecap="round"/></svg>`
-}
-const TerminalIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-}
-const LockIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke-linecap="round"/></svg>`
-}
-const SunIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" stroke-linecap="round"/></svg>`
-}
-const MoonIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-}
-const SystemIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" stroke-linecap="round"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" fill-opacity="0.25"/></svg>`
-}
-const ClockIcon = {
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-}
+const dialogToken = Symbol('user-settings')
+let previousFocus = null
 
 const themeOptions = computed(() => [
   {
     value: 'light',
     label: t('settings.modal.themeLight'),
     description: t('settings.modal.themeLightDesc'),
-    icon: SunIcon
+    icon: Sun
   },
   {
     value: 'dark',
     label: t('settings.modal.themeDark'),
     description: t('settings.modal.themeDarkDesc'),
-    icon: MoonIcon
+    icon: Moon
   },
   {
     value: 'system',
     label: t('settings.modal.themeSystem'),
     description: t('settings.modal.themeSystemDesc'),
-    icon: SystemIcon
+    icon: Monitor
   },
   {
     value: 'scheduled',
     label: t('settings.modal.themeScheduled'),
     description: t('settings.modal.themeScheduledDesc'),
-    icon: ClockIcon
+    icon: Clock3
   }
 ])
 
 const sections = computed(() => [
-  { key: 'profile', label: t('settings.modal.title'), icon: UserIcon },
-  {
-    key: 'release-notes',
-    label: t('settings.modal.releaseNotes'),
-    icon: ReleaseNotesIcon
-  },
-  { key: 'language', label: t('settings.modal.language'), icon: GlobeIcon },
+  { key: 'profile', label: t('settings.modal.title'), icon: UserRound },
   {
     key: 'appearance',
     label: t('settings.modal.appearance'),
-    icon: AppearanceIcon
-  },
-  {
-    key: 'notifications',
-    label: t('settings.modal.notifications'),
-    icon: BellIcon
-  },
-  {
-    key: 'agent-integration',
-    label: t('settings.modal.agentIntegration'),
-    icon: TerminalIcon
+    icon: Sun
   },
   {
     key: 'security',
     label: getPasswordManagementText(locale.value).security.title,
-    icon: LockIcon
+    icon: LockKeyhole
+  },
+  {
+    key: 'notifications',
+    label: t('settings.modal.notifications'),
+    icon: Bell
+  },
+  {
+    key: 'agent-integration',
+    label: t('settings.modal.agentIntegration'),
+    icon: Terminal
+  },
+  {
+    key: 'release-notes',
+    label: t('settings.modal.releaseNotes'),
+    icon: FileText
+  },
+  {
+    key: 'language',
+    label: t('settings.modal.language'),
+    icon: Globe2
   }
 ])
 
@@ -496,21 +489,72 @@ const handleLogout = async () => {
 }
 
 const handleKeydown = (event) => {
-  if (event.key === 'Escape' && props.show && !event.defaultPrevented) {
-    uiStore.closeSettings()
+  if (!props.show || !isTopDialog(dialogToken) || event.defaultPrevented) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    emit('close')
+    return
   }
+  if (event.key !== 'Tab' || !dialogRef.value) return
+
+  const controls = [
+    ...dialogRef.value.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )
+  ].filter(
+    (element) => element.tabIndex >= 0 && element.getClientRects().length
+  )
+  const focusable = controls.filter(
+    (element) =>
+      !element.matches('input[type="radio"][name]:not(:checked)') ||
+      !controls.some(
+        (other) =>
+          other.checked &&
+          other.type === 'radio' &&
+          other.name === element.name &&
+          other.form === element.form
+      )
+  )
+  const current = document.activeElement
+  const first = focusable[0]
+  const last = focusable.at(-1)
+  if (
+    !dialogRef.value.contains(current) ||
+    (event.shiftKey ? current === first : current === last)
+  ) {
+    event.preventDefault()
+    const target = event.shiftKey ? last : first
+    target?.focus()
+  }
+}
+
+function closeDialog() {
+  if (!previousFocus) return
+  const target = previousFocus
+  previousFocus = null
+  unregisterDialog(dialogToken)
+  releaseBodyScrollLock()
+  window.removeEventListener('keydown', handleKeydown)
+  nextTick(() => {
+    if (!props.show && target.isConnected) target.focus()
+  })
 }
 
 watch(
   () => props.show,
   async (show) => {
-    if (show) {
-      activeSection.value = uiStore.settingsTab || 'profile'
-      await nextTick()
-      closeButtonRef.value?.focus()
+    if (typeof window === 'undefined') return
+    if (!show) {
+      closeDialog()
+      return
     }
-    if (typeof document !== 'undefined')
-      document.body.style.overflow = show ? 'hidden' : ''
+    previousFocus = document.activeElement
+    registerDialog(dialogToken)
+    acquireBodyScrollLock()
+    window.addEventListener('keydown', handleKeydown)
+    activeSection.value = uiStore.settingsTab || 'profile'
+    await nextTick()
+    if (props.show) closeButtonRef.value?.focus()
   },
   { immediate: true }
 )
@@ -518,6 +562,7 @@ watch(
 watch(
   [() => props.show, activeSection],
   ([show, section]) => {
+    if (show && contentRef.value) contentRef.value.scrollTop = 0
     if (show && section === 'release-notes') {
       uiStore.markReleaseNotesViewed()
     }
@@ -525,23 +570,70 @@ watch(
   { immediate: true }
 )
 
-if (typeof window !== 'undefined')
-  window.addEventListener('keydown', handleKeydown)
-
-onBeforeUnmount(() => {
-  if (typeof document !== 'undefined') document.body.style.overflow = ''
-  if (typeof window !== 'undefined')
-    window.removeEventListener('keydown', handleKeydown)
-})
+onBeforeUnmount(closeDialog)
 </script>
 
 <style scoped>
+.appearance-option {
+  padding: 11px 13px;
+  border-color: #dcdce1;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.appearance-option-selected {
+  border-color: #6384f4;
+  background: #eff3ff;
+}
+
+.appearance-option-icon {
+  background: #ececf0;
+  color: #8a8d98;
+}
+
+.appearance-option-selected .appearance-option-icon {
+  background: #e6ecff;
+  color: #6384f4;
+}
+
+:global(:root[data-theme='dark'] .appearance-option) {
+  border-color: #3a3c44;
+  background: #222328;
+}
+
+:global(:root[data-theme='dark'] .appearance-option-selected) {
+  border-color: #849df7;
+  background: rgb(132 157 247 / 15%);
+}
+
+:global(:root[data-theme='dark'] .appearance-option-icon) {
+  background: #2c2e35;
+  color: #9c9fa9;
+}
+
+:global(
+  :root[data-theme='dark'] .appearance-option-selected .appearance-option-icon
+) {
+  background: rgb(132 157 247 / 15%);
+  color: #aebdfb;
+}
+
 .settings-nav-scrollbar {
   scrollbar-width: none;
 }
 
 .settings-nav-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+@media (max-width: 820px) {
+  .settings-profile {
+    height: min(640px, 90dvh);
+  }
+
+  .settings-profile .settings-nav {
+    padding-block: 7px;
+  }
 }
 
 :global(:root[data-theme='dark'] .settings-modal) {

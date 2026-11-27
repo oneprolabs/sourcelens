@@ -3,6 +3,14 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
+import { compileScript, parse } from '@vue/compiler-sfc'
+import { createI18n } from 'vue-i18n'
+import { renderToString } from '@vue/server-renderer'
+import {
+  apiKeyExpiryLabel,
+  apiKeyLastUsedLabel,
+  dateTimeLabel
+} from '../src/admin/utils/apiKeyTime.js'
 
 async function component(name, overrides = {}, props = {}) {
   const source = await readFile(
@@ -42,6 +50,9 @@ async function component(name, overrides = {}, props = {}) {
     ThumbsUp: {},
     Download: {},
     RefreshCw: {},
+    apiKeyExpiryLabel,
+    apiKeyLastUsedLabel,
+    dateTimeLabel,
     Settings2: {},
     Trash2: {},
     getTenantApiKeys: async () => ({ results: [] }),
@@ -135,18 +146,221 @@ test('list requests ignore late responses and clear selection on a fresh search'
   run("selectedKeys.value = ['old']")
   const first = run('fetchKeys()')
   const second = run('fetchKeys()')
-  releases[1]({ count: 1, results: [{ uuid: 'new' }] })
+  releases[1]({
+    count: 1,
+    status_counts: { all: 9, active: 7 },
+    results: [{ uuid: 'new' }]
+  })
   await second
-  releases[0]({ count: 1, results: [{ uuid: 'old' }] })
+  releases[0]({
+    count: 1,
+    status_counts: { all: 2, active: 2 },
+    results: [{ uuid: 'old' }]
+  })
   await first
   assert.equal(run('keys.value[0].uuid'), 'new')
+  assert.equal(run('statusCounts.value.all'), 9)
   assert.equal(run('selectedKeys.value.length'), 0)
+})
+
+test('tenant status totals stay independent of the filtered result count', async () => {
+  const { run } = await component('TenantApiKeys', {
+    getTenantApiKeys: async () => ({
+      count: 1,
+      status_counts: { all: 4, active: 2, disabled: 1, expired: 1, revoked: 0 },
+      results: [{ uuid: 'one' }]
+    })
+  })
+  run("statusFilter.value = 'active'; search.value = 'one'")
+  await run('fetchKeys()')
+  assert.equal(run('totalCount.value'), 1)
+  assert.equal(run('statusCounts.value.all'), 4)
+  assert.equal(run('statusCounts.value.revoked'), 0)
+})
+
+test('clearing a tenant key search cancels its pending request and preserves the status filter', async () => {
+  const requests = []
+  const timers = new Map()
+  let nextTimer = 0
+  const { run } = await component('TenantApiKeys', {
+    getTenantApiKeys: async (params) => {
+      requests.push(params)
+      return { count: 1, results: [{ uuid: 'key-1' }] }
+    },
+    setTimeout: (callback) => {
+      timers.set(++nextTimer, callback)
+      return nextTimer
+    },
+    clearTimeout: (id) => timers.delete(id)
+  })
+  run(
+    "statusFilter.value = 'active'; searchInput.value = 'pending'; currentPage.value = 3; queueSearch(); clearSearch()"
+  )
+  await Promise.resolve()
+  assert.equal(timers.size, 0)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].status, 'active')
+  assert.equal(requests[0].page, 1)
+  assert.equal(Object.hasOwn(requests[0], 'search'), false)
+  assert.equal(run('searchInput.value'), '')
+})
+
+test('tenant API key empty states distinguish an empty directory from filtered results and retry errors', async () => {
+  let calls = 0
+  const { run } = await component('TenantApiKeys', {
+    getTenantApiKeys: async () => {
+      calls++
+      if (calls === 1) throw new Error('offline')
+      return { count: 0, results: [] }
+    }
+  })
+
+  await run('fetchKeys()')
+  assert.equal(run('error.value'), 'management.apiKeyLoadFailed')
+  assert.equal(run('hasFilters.value'), false)
+
+  await run('fetchKeys()')
+  assert.equal(run('error.value'), '')
+  assert.equal(run('hasFilters.value'), false)
+
+  run("search.value = 'missing'")
+  assert.equal(run('hasFilters.value'), true)
+  run(
+    "searchInput.value = 'missing'; statusFilter.value = 'active'; resetFilters()"
+  )
+  await Promise.resolve()
+  assert.equal(run('hasFilters.value'), false)
+  assert.equal(run('searchInput.value'), '')
+})
+
+test('tenant API key empty and error states render their corresponding actions', async () => {
+  const source = await readFile(
+    new URL('../src/admin/pages/Management/TenantApiKeys.vue', import.meta.url),
+    'utf8'
+  )
+  const start = source.search(/<div\s+v-else-if="error"/)
+  const end = source.indexOf('<div v-else class="admin-list-table', start)
+  assert.ok(start >= 0 && end > start)
+  const template = `<div>${source
+    .slice(start, end)
+    .replace('v-else-if="error"', 'v-if="error"')}</div>`
+  const render = vue.compile(template)
+  const messages = {
+    'management.apiKeyNoKeys': 'No keys',
+    'management.tenantApiKeyCreate': 'Create key',
+    'management.memberNoResults': 'No results',
+    'management.memberClearFilters': 'Clear filters',
+    'management.memberRetry': 'Retry'
+  }
+  async function renderState(state) {
+    const app = vue.createSSRApp({
+      setup: () => ({
+        keys: [],
+        search: '',
+        hasFilters: false,
+        error: '',
+        mutating: false,
+        createSaving: false,
+        fetchKeys() {},
+        resetFilters() {},
+        openCreate() {},
+        t: (key) => messages[key] || key,
+        ...state
+      }),
+      render
+    })
+    app.component('BaseButton', {
+      render() {
+        return vue.h('button', this.$slots.default?.())
+      }
+    })
+    for (const icon of ['AlertTriangle', 'Search', 'KeyRound', 'Plus']) {
+      app.component(icon, { render: () => vue.h('span') })
+    }
+    return renderToString(app)
+  }
+
+  const empty = await renderState({})
+  assert.match(empty, /No keys/)
+  assert.match(empty, /Create key/)
+  assert.doesNotMatch(empty, /Clear filters/)
+  const filtered = await renderState({ hasFilters: true, search: 'missing' })
+  assert.match(filtered, /No results/)
+  assert.match(filtered, /Clear filters/)
+  assert.doesNotMatch(filtered, /Create key/)
+  const error = await renderState({ error: 'Offline' })
+  assert.match(error, /Offline/)
+  assert.match(error, /Retry/)
+  assert.doesNotMatch(error, /No keys/)
+})
+
+test('tenant key list shows unused and expiring warnings without repeating the last-used value', async () => {
+  const source = await readFile(
+    new URL('../src/admin/pages/Management/TenantApiKeys.vue', import.meta.url),
+    'utf8'
+  )
+  const desktopStart = source.indexOf(
+    '<td class="px-4 py-3 text-sm text-ink-500">'
+  )
+  const desktopEnd = source.indexOf('<td class="px-4 py-3">', desktopStart)
+  const mobileStart = source.indexOf(
+    '<dl>',
+    source.indexOf('class="admin-key-mobile-list"')
+  )
+  const mobileEnd = source.indexOf('</dl>', mobileStart) + '</dl>'.length
+  const render = vue.compile(
+    `<div><table><tbody><tr>${source.slice(desktopStart, desktopEnd)}</tr></tbody></table>${source.slice(mobileStart, mobileEnd)}</div>`
+  )
+  const messages = {
+    'management.apiKeyInsights.neverUsed': 'Never used',
+    'management.apiKeyInsights.longUnused': 'Long unused'
+  }
+  const renderKey = (key) =>
+    renderToString(
+      vue.createSSRApp({
+        setup: () => ({
+          key,
+          t: (name) => messages[name] || name,
+          dateTimeLabel: (value) => value || '',
+          expiryLabel: () => 'Expiry',
+          lastUsedLabel: (value) => (value ? 'Last used date' : 'Never'),
+          statusLabel: () => 'Active'
+        }),
+        render
+      })
+    )
+
+  const never = await renderKey({
+    status: 'active',
+    unused: true,
+    expiring_soon: true
+  })
+  assert.equal((never.match(/Never used/g) || []).length, 2)
+  assert.doesNotMatch(never, />Never</)
+  assert.equal((never.match(/tenant-api-key-warning/g) || []).length, 4)
+  assert.match(never, /admin-status-active/)
+  const stale = await renderKey({
+    status: 'active',
+    unused: true,
+    last_used_at: '2020-01-01'
+  })
+  assert.equal((stale.match(/Last used date/g) || []).length, 2)
+  assert.equal((stale.match(/Long unused/g) || []).length, 2)
+  const recent = await renderKey({
+    status: 'disabled',
+    unused: false,
+    last_used_at: '2026-11-21'
+  })
+  assert.doesNotMatch(recent, /tenant-api-key-warning/)
+  assert.match(recent, /admin-status-disabled/)
 })
 
 test('creation submits once and keeps its drawer open while saving', async () => {
   let release
   let requests = 0
+  let copied
   const { run } = await component('TenantApiKeys', {
+    navigator: { clipboard: { writeText: async (value) => (copied = value) } },
     createTenantApiKey: () => {
       requests++
       return new Promise((resolve) => {
@@ -163,8 +377,12 @@ test('creation submits once and keeps its drawer open while saving', async () =>
   release({ key: 'slk_ephemeral_test_value' })
   await pending
   assert.equal(run('createdSecret.value'), 'slk_ephemeral_test_value')
+  assert.equal(run('secretName.value'), 'CI')
+  await run('copySecret()')
+  assert.equal(copied, 'slk_ephemeral_test_value')
   run('closeSecret()')
   assert.equal(run('createdSecret.value'), '')
+  assert.equal(run('secretName.value'), '')
 })
 
 test('expired and revoked rows cannot invoke misleading enable or rotate actions', async () => {
@@ -207,6 +425,80 @@ test('pagination uses the applied search and returns to a valid page after chang
   assert.equal(run('keys.value[0].uuid'), 'first')
 })
 
+test('tenant key page size selector sends the selected size to the API', async () => {
+  const calls = []
+  const tenant = await component('TenantApiKeys', {
+    getTenantApiKeys: async (params) => {
+      calls.push({ ...params })
+      return { count: 80, results: [] }
+    }
+  })
+  tenant.run('currentPage.value = 3')
+  const tenantSource = await readFile(
+    new URL('../src/admin/pages/Management/TenantApiKeys.vue', import.meta.url),
+    'utf8'
+  )
+  const tag = tenantSource.match(/<PaginationBar\s+prototype[\s\S]*?\/>/)[0]
+  const paginationSource = await readFile(
+    new URL('../src/components/ui/PaginationBar.vue', import.meta.url),
+    'utf8'
+  )
+  const { descriptor } = parse(paginationSource)
+  const script = compileScript(descriptor, {
+    id: 'pagination',
+    inlineTemplate: true
+  })
+    .content.replace(
+      /^import[^]*? from ['"]([^'"]+)['"];?$/gm,
+      (statement, module) => {
+        if (module === 'vue') return statement
+        if (module === 'vue-i18n')
+          return 'const useI18n = () => ({t: (key) => key})'
+        if (module === '@lucide/vue')
+          return 'const ChevronLeft = "i", ChevronRight = "i"'
+        if (module === './BaseSelect.vue')
+          return 'const BaseSelect = globalThis.SelectStub'
+        return 'const BaseButton = "button"'
+      }
+    )
+    .replace(
+      /import \{([^}]+)\} from ['"]vue['"]/g,
+      (_, names) =>
+        'const {' + names.replace(/\s+as\s+/g, ':') + '} = globalThis.vue'
+    )
+    .replace('export default', 'globalThis.component =')
+  let select
+  const context = vm.createContext({
+    vue,
+    SelectStub: {
+      setup: (_, { emit }) => {
+        select = emit
+        return () => null
+      }
+    }
+  })
+  vm.runInContext(script, context)
+  const app = vue.createSSRApp({
+    setup: () => ({
+      loading: false,
+      error: '',
+      totalCount: 80,
+      pageSize: tenant.run('pageSize'),
+      currentPage: tenant.run('currentPage'),
+      changePageSize: tenant.run('changePageSize'),
+      changePage() {}
+    }),
+    render: vue.compile(tag)
+  })
+  app.component('PaginationBar', context.component)
+  await renderToString(app)
+  select('update:modelValue', 50)
+  await Promise.resolve()
+  assert.equal(calls.at(-1).page_size, 50)
+  assert.equal(calls.at(-1).page, 1)
+  assert.equal(tenant.run('pageSize.value'), 50)
+})
+
 test('expired rotation explicitly renews for the confirmed 90 days', async () => {
   const calls = []
   const { run } = await component('TenantApiKeys', {
@@ -221,6 +513,7 @@ test('expired rotation explicitly renews for the confirmed 90 days', async () =>
   assert.equal(calls[0][0], 'expired-key')
   assert.equal(calls[0][1].expires_in_days, 90)
   assert.equal(run('createdSecret.value'), 'replacement')
+  assert.equal(run('secretName.value'), 'Expired')
 })
 
 test('platform bulk modal uses only platform actions and the platform endpoint', async () => {
@@ -272,12 +565,175 @@ test('platform page freezes bulk snapshots and ignores outdated list responses',
   assert.equal(run('bulkSelection.value[0].updated_at'), 'v1')
   const first = run('fetchKeys()')
   const second = run('fetchKeys()')
-  releases[1]({ count: 1, results: [{ uuid: 'new' }] })
+  releases[1]({
+    count: 1,
+    status_counts: { all: 5, active: 2 },
+    results: [{ uuid: 'new' }]
+  })
   await second
-  releases[0]({ count: 1, results: [{ uuid: 'old' }] })
+  releases[0]({
+    count: 1,
+    status_counts: { all: 20, active: 9 },
+    results: [{ uuid: 'old' }]
+  })
   await first
   assert.equal(run('rows.value[0].uuid'), 'new')
+  assert.equal(run('statusCounts.value.all'), 5)
   assert.equal(run('selectedKeys.value.length'), 0)
+})
+
+test('platform status totals stay independent of filtered pagination', async () => {
+  const { run } = await component('Platform/PlatformApiKeys', {
+    getPlatformApiKeys: async () => ({
+      count: 1,
+      status_counts: { all: 5, active: 1, disabled: 1, expired: 2, revoked: 1 },
+      results: [{ uuid: 'one' }]
+    })
+  })
+  run("statusFilter.value = 'active'; search.value = 'one'")
+  await run('fetchKeys()')
+  assert.equal(run('totalCount.value'), 1)
+  assert.equal(run('statusCounts.value.all'), 5)
+  assert.equal(
+    run('segments.value.find((item) => item.value === "expired").count'),
+    2
+  )
+})
+
+test('platform detail keeps unknown key states neutral and opens the selected row', async () => {
+  const { run } = await component('Platform/PlatformApiKeys')
+  assert.equal(run("statusLabel('active')"), 'management.apiKeyActive')
+  assert.equal(run("statusLabel('unknown')"), 'unknown')
+  assert.equal(run("statusLabel('')"), '—')
+  run("openDetail({uuid: 'one', key_display: 'slk_••••1234'})")
+  await vue.nextTick()
+  assert.equal(run('detail.value.uuid'), 'one')
+  assert.equal(run('maskedKey(detail.value)'), 'slk_••••1234')
+})
+
+test('platform key rows use prototype relative expiry and last-used labels', async () => {
+  const { run } = await component('Platform/PlatformApiKeys')
+  const now = Date.parse('2026-11-21T00:00:00Z')
+  assert.equal(
+    run(`expiryLabel({ expires_at: '2026-11-24T00:00:00Z' }, ${now})`),
+    'management.platformApiKeyExpiresIn'
+  )
+  assert.equal(
+    run(`expiryLabel({ expires_at: '2026-11-20T00:00:00Z' }, ${now})`),
+    'management.platformApiKeyExpiredAgo'
+  )
+  assert.equal(
+    run(`expiryLabel({ expires_at: '2026-11-21T12:00:00Z' }, ${now})`),
+    'management.platformApiKeyExpiresSoon'
+  )
+  assert.equal(
+    run(`lastUsedLabel('2026-11-20T23:55:00Z', ${now})`),
+    'time.minutesAgo'
+  )
+  assert.equal(
+    run(`lastUsedLabel('2026-11-13T00:00:00Z', ${now})`),
+    new Date('2026-11-13T00:00:00Z').toLocaleDateString()
+  )
+})
+
+test('tenant and platform expiry labels handle plural forms and exact timestamps', async () => {
+  const now = Date.parse('2026-11-21T00:00:00Z')
+  for (const [language, one, three] of [
+    ['zh-CN', '还有 1 天', '已于 3 天前过期'],
+    ['en', 'Expires in 1 day', 'Expired 3 days ago'],
+    ['es', 'Caduca en 1 día', 'Caducó hace 3 días']
+  ]) {
+    const messages = JSON.parse(
+      await readFile(
+        new URL(`../src/admin/locales/${language}.json`, import.meta.url),
+        'utf8'
+      )
+    )
+    const i18n = createI18n({
+      legacy: false,
+      locale: language,
+      messages: { [language]: messages }
+    })
+    for (const page of ['TenantApiKeys', 'Platform/PlatformApiKeys']) {
+      const { run } = await component(page, { useI18n: () => i18n.global })
+      assert.equal(
+        run(`expiryLabel({ expires_at: '2026-11-22T00:00:00Z' }, ${now})`),
+        one
+      )
+      assert.equal(
+        run(`expiryLabel({ expires_at: '2026-11-18T00:00:00Z' }, ${now})`),
+        three
+      )
+      assert.equal(run("expiryLabel({expires_at: 'invalid'})"), 'invalid')
+      assert.equal(run("dateTimeLabel('invalid')"), 'invalid')
+      assert.equal(
+        run(`lastUsedLabel('2026-11-13T00:00:00Z', ${now})`),
+        new Date('2026-11-13T00:00:00Z').toLocaleDateString()
+      )
+    }
+  }
+})
+
+test('platform filters reset after an empty result and failed requests can retry', async () => {
+  const requests = []
+  let fail = false
+  const { run } = await component('Platform/PlatformApiKeys', {
+    getPlatformApiKeys: async (params) => {
+      requests.push({ ...params })
+      if (fail) throw new Error('offline')
+      return {
+        count: params.search ? 0 : 1,
+        results: params.search ? [] : [{ uuid: 'one' }]
+      }
+    }
+  })
+  run(
+    "searchInput.value = 'missing'; statusFilter.value = 'active'; currentPage.value = 2"
+  )
+  run('applyFilters()')
+  await new Promise(setImmediate)
+  assert.equal(run('hasFilters.value'), true)
+  assert.equal(run('rows.value.length'), 0)
+  assert.equal(requests[0].search, 'missing')
+  assert.equal(requests[0].page, 1)
+
+  run('resetFilters()')
+  await new Promise(setImmediate)
+  assert.equal(run('hasFilters.value'), false)
+  assert.equal(run('rows.value[0].uuid'), 'one')
+  assert.equal(Object.hasOwn(requests[1], 'search'), false)
+  assert.equal(Object.hasOwn(requests[1], 'status'), false)
+
+  fail = true
+  await run('fetchKeys()')
+  assert.equal(run('error.value'), 'management.apiKeyLoadFailed')
+  fail = false
+  await run('fetchKeys()')
+  assert.equal(run('error.value'), '')
+  assert.equal(run('rows.value[0].uuid'), 'one')
+})
+
+test('platform key and notice pagination use the selected page size', async () => {
+  const requests = []
+  const page = await component('Platform/PlatformApiKeys', {
+    getPlatformApiKeys: async (params) => {
+      requests.push({ ...params })
+      return { count: 0, results: [] }
+    }
+  })
+  page.run('currentPage.value = 3; pageSize.value = 10; handlePageSizeChange()')
+  assert.equal(requests[0].page, 1)
+  assert.equal(requests[0].page_size, 10)
+
+  const notices = await component('Platform/ApiKeyNotices', {
+    getPlatformApiKeyNotices: async (params) => {
+      requests.push({ ...params })
+      return { count: 0, results: [] }
+    }
+  })
+  notices.run('currentPage.value = 3; changePageSize(50)')
+  assert.equal(requests[1].page, 1)
+  assert.equal(requests[1].page_size, 50)
 })
 
 test('single platform actions prevent duplicate requests and retain notice status', async () => {
@@ -355,7 +811,7 @@ test('notice pagination can retrieve older failed notices and ignores a stale re
 
 test('revoked keys retain a read-only details entry', async () => {
   const { run } = await component('TenantApiKeys')
-  run(
+  await run(
     "handleRowAction('detail', { uuid: 'revoked', name: 'Old', status: 'revoked' })"
   )
   assert.equal(run('detailKey.value.uuid'), 'revoked')
@@ -388,6 +844,72 @@ test('risk summaries are replaced only by the latest list response', async () =>
   await first
   assert.equal(run('summary.value.expiring_soon'), 3)
   assert.equal(run('summary.value.unused'), 7)
+})
+
+test('tenant key detail displays the masked identifier, actual scope and unknown statuses', async () => {
+  const { run } = await component(
+    'ApiKeyDetailDrawer',
+    {
+      watch() {},
+      useI18n: () => ({
+        t: (key, values) =>
+          values?.count === undefined ? key : `${key}:${values.count}`
+      })
+    },
+    { selected: { uuid: 'one' }, revision: 0 }
+  )
+  run(`detail.value = {
+    status: 'future_status', key_display: 'slk_••••1234', scope: 'selected',
+    assistant_count: 2, assistants: [{ uuid: 'a' }], calls_7d: 0
+  }`)
+  assert.equal(run('metadata.value[0].value'), 'future_status')
+  assert.equal(run('metadata.value[1].value'), 'slk_••••1234')
+  assert.equal(
+    run(
+      "metadata.value.find(item => item.label === 'management.apiKeyScope').value"
+    ),
+    'management.apiKeySelectedAssistants:2'
+  )
+  assert.equal(run('metadata.value.at(-1).value'), 0)
+})
+
+test('tenant key detail uses relative dates and retains exact timestamps', async () => {
+  const { run } = await component(
+    'ApiKeyDetailDrawer',
+    {},
+    {
+      selected: { uuid: 'one' }
+    }
+  )
+  const usedAt = new Date(Date.now() - 120000).toISOString()
+  const expiresAt = new Date(Date.now() + 86400000 * 3).toISOString()
+  run(
+    `detail.value = ${JSON.stringify({
+      status: 'active',
+      scope: 'all',
+      created_at: usedAt,
+      last_used_at: usedAt,
+      expires_at: expiresAt
+    })}`
+  )
+  assert.equal(
+    run(
+      "metadata.value.find(item => item.label === 'management.apiKeyLastUsed').value"
+    ),
+    'time.minutesAgo'
+  )
+  assert.equal(
+    run(
+      "metadata.value.find(item => item.label === 'management.apiKeyExpiry').value"
+    ),
+    'management.platformApiKeyExpiresIn'
+  )
+  assert.equal(
+    run(
+      "metadata.value.find(item => item.label === 'management.apiKeyLastUsed').title"
+    ),
+    dateTimeLabel(usedAt)
+  )
 })
 
 test('details discard a previous key response after selecting another key', async () => {

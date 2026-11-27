@@ -1,42 +1,58 @@
 <template>
   <AdminLayout>
-    <div class="flex max-w-full flex-col gap-4 py-4">
-      <section class="admin-data-panel overflow-hidden">
-        <div
-          class="flex flex-col gap-4 border-b border-line px-5 py-4 lg:flex-row lg:items-start lg:justify-between"
-        >
+    <div class="flex max-w-full flex-col gap-3">
+      <header
+        class="evaluation-report-heading"
+        :class="{ 'evaluation-report-heading-terminal': isTerminal }"
+      >
+        <div class="evaluation-report-identity">
+          <router-link
+            v-if="run?.dataset_uuid"
+            :to="`/management/lens/evaluation/datasets/${run.dataset_uuid}`"
+            class="evaluation-report-back"
+            :aria-label="t('evaluation.report.backToDataset')"
+          >
+            <ArrowLeft :size="16" aria-hidden="true" />
+          </router-link>
           <div class="min-w-0">
-            <router-link
-              v-if="run?.dataset_uuid"
-              :to="`/management/lens/evaluation/datasets/${run.dataset_uuid}`"
-              class="text-xs font-medium text-ink-500 hover:text-primary-600"
-            >
-              ← {{ t('evaluation.report.backToDataset') }}
-            </router-link>
-            <h1 class="admin-page-title mt-1">
-              {{ t('evaluation.report.title') }}
-            </h1>
-            <p class="admin-page-subtitle">
-              <span v-if="run">
-                {{ run.config_snapshot?.dataset?.name || run.dataset_name }} · v{{ run.config_snapshot?.dataset?.version || run.dataset_version }} ·
-                <span v-if="run.config_snapshot?.dataset?.revision">{{ t('evaluation.revisions.title') }} #{{ run.config_snapshot.dataset.revision }} ·</span>
-                <span class="font-mono text-xs">{{ shortUuid(run.uuid) }}</span>
-              </span>
-            </p>
-            <div
-              v-if="run"
-              class="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-500"
-            >
-              <span class="eval-status" :class="runStatusClass(run.status)">
+            <div class="evaluation-report-title">
+              <h1 ref="reportHeading" class="admin-page-title" tabindex="-1">
+                {{ t('evaluation.report.title') }}
+              </h1>
+              <span
+                v-if="run"
+                class="eval-status"
+                :class="runStatusClass(run.status)"
+              >
                 {{ t(`evaluation.runStatus.${run.status}`) }}
               </span>
-              <span v-if="run.started_at">
-                {{ t('evaluation.report.startedAt') }}:
-                {{ formatDate(run.started_at) }}
+            </div>
+            <p v-if="run" class="evaluation-report-subtitle">
+              <span>
+                {{ run.config_snapshot?.dataset?.name || run.dataset_name }} ·
+                v{{
+                  run.config_snapshot?.dataset?.version || run.dataset_version
+                }}
               </span>
-              <span v-if="run.finished_at">
-                {{ t('evaluation.report.finishedAt') }}:
-                {{ formatDate(run.finished_at) }}
+              <span v-if="run.config_snapshot?.dataset?.revision">
+                {{ t('evaluation.revisions.title') }} #{{
+                  run.config_snapshot.dataset.revision
+                }}
+              </span>
+              <span class="font-mono" :title="run.uuid">{{
+                shortUuid(run.uuid)
+              }}</span>
+              <span v-for="time in reportTimes" :key="time.key">
+                {{ t(`evaluation.report.${time.key}`) }}
+                <time :datetime="time.value" :title="time.full">
+                  <span class="evaluation-report-regular" aria-hidden="true">{{
+                    time.regular
+                  }}</span>
+                  <span class="evaluation-report-compact" aria-hidden="true">{{
+                    time.compact
+                  }}</span>
+                  <span class="sr-only">{{ time.full }}</span>
+                </time>
               </span>
               <span v-if="platformVersion">
                 {{ t('evaluation.report.platformVersion') }}:
@@ -46,84 +62,160 @@
                 {{ t('evaluation.report.lensnodeVersion') }}:
                 {{ lensnodeVersion }}
               </span>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :loading="loading"
-              @click="reload"
-            >
-              {{ t('common.refresh') }}
-            </BaseButton>
-            <BaseButton variant="outline" size="sm" @click="comparisonOpen = true">
-              {{ t('evaluation.comparison.action') }}
-            </BaseButton>
-            <BaseButton
-              v-if="canWriteEvaluations && canPause"
-              variant="outline"
-              size="sm"
-              :loading="actionLoading"
-              @click="pauseRun"
-            >
-              {{ t('evaluation.report.pause') }}
-            </BaseButton>
-            <BaseButton
-              v-if="canWriteEvaluations && isPaused"
-              variant="outline"
-              size="sm"
-              :loading="actionLoading"
-              @click="resumeRun"
-            >
-              {{ t('evaluation.report.resume') }}
-            </BaseButton>
-            <BaseButton
-              v-if="canWriteEvaluations && isActive"
-              variant="outline"
-              size="sm"
-              :loading="actionLoading"
-              @click="cancelRun"
-            >
-              {{ t('evaluation.report.cancel') }}
-            </BaseButton>
-            <BaseButton
-              v-if="canWriteEvaluations && isTerminal"
-              size="sm"
-              :loading="actionLoading"
-              @click="retryRun"
-            >
-              {{ t('evaluation.report.retry') }}
-            </BaseButton>
+            </p>
           </div>
         </div>
+        <div class="evaluation-report-actions">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            class="evaluation-report-icon evaluation-report-secondary"
+            :title="t('common.refresh')"
+            :loading="loading"
+            @click="reload"
+          >
+            <RefreshCw v-if="!loading" :size="15" aria-hidden="true" />
+            <span class="sr-only">{{ t('common.refresh') }}</span>
+          </BaseButton>
+          <BaseButton
+            variant="outline"
+            size="sm"
+            class="evaluation-report-icon evaluation-report-secondary"
+            :title="t('evaluation.comparison.action')"
+            aria-haspopup="dialog"
+            @click="comparisonOpen = true"
+          >
+            <GitCompareArrows :size="15" aria-hidden="true" />
+            <span class="sr-only">{{ t('evaluation.comparison.action') }}</span>
+          </BaseButton>
+          <BaseButton
+            v-if="canWriteEvaluations && canPause"
+            variant="outline"
+            size="sm"
+            class="evaluation-report-secondary"
+            :loading="actionLoading"
+            @click="pauseRun"
+          >
+            {{ t('evaluation.report.pause') }}
+          </BaseButton>
+          <BaseButton
+            v-if="canWriteEvaluations && isPaused"
+            variant="outline"
+            size="sm"
+            class="evaluation-report-secondary"
+            :loading="actionLoading"
+            @click="resumeRun"
+          >
+            {{ t('evaluation.report.resume') }}
+          </BaseButton>
+          <RowActionMenu
+            class="evaluation-report-more"
+            :actions="headerActions"
+            touch-targets
+            @select="selectHeaderAction"
+          />
+          <BaseButton
+            v-if="canWriteEvaluations && isActive"
+            variant="outline"
+            size="sm"
+            class="evaluation-report-primary"
+            :title="t('evaluation.report.cancel')"
+            :aria-label="
+              actionLoading
+                ? t('common.loading')
+                : t('evaluation.report.cancel')
+            "
+            :loading="actionLoading"
+            @click="cancelRun"
+          >
+            <span class="evaluation-report-regular">{{
+              t('evaluation.report.cancel')
+            }}</span>
+            <span class="evaluation-report-compact">{{
+              t('evaluation.report.cancelCompact')
+            }}</span>
+          </BaseButton>
+          <BaseButton
+            v-if="canWriteEvaluations && isTerminal"
+            variant="outline"
+            size="sm"
+            class="evaluation-report-primary"
+            :loading="actionLoading"
+            @click="retryRun"
+          >
+            <RotateCcw v-if="!actionLoading" :size="15" aria-hidden="true" />
+            {{ t('evaluation.report.retry') }}
+          </BaseButton>
+        </div>
+      </header>
 
-        <div class="px-5 py-4">
+      <section class="evaluation-report-content">
+        <div>
           <BaseLoading v-if="loading && !report" />
+
+          <div
+            v-else-if="!report && reportLoadError"
+            ref="reportErrorPanel"
+            class="evaluation-report-read-error"
+            role="alert"
+          >
+            <span>{{ t('evaluation.report.loadFailed') }}</span>
+            <BaseButton variant="outline" size="sm" @click="retryReport">
+              {{ t('lensRuns.retry') }}
+            </BaseButton>
+          </div>
 
           <template v-else-if="report">
             <div
               v-if="run?.error"
-              class="mb-4 rounded-lg bg-error-50 px-4 py-3 text-sm text-error-700"
+              class="mb-4 rounded-lg bg-danger-50 px-4 py-3 text-sm text-danger-700"
             >
               {{ run.error }}
             </div>
             <div
               v-else-if="waitingReason"
-              class="mb-4 rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700"
+              class="evaluation-batch-waiting mb-4 rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700"
+              role="status"
             >
               {{ waitingMessage }}
             </div>
+            <div
+              v-else-if="run?.status === 'running' && summary.total_cases > 0"
+              class="evaluation-batch-live"
+            >
+              <div
+                class="evaluation-batch-banner"
+                role="status"
+                aria-atomic="true"
+              >
+                <Activity :size="16" aria-hidden="true" />
+                <p>
+                  <strong>{{ t('evaluation.report.runningTitle') }}</strong>
+                  ·
+                  {{
+                    t('evaluation.report.runningProgress', {
+                      completed: n(summary.completed_cases),
+                      total: n(summary.total_cases),
+                      seconds: pollIntervalSeconds
+                    })
+                  }}
+                </p>
+              </div>
+              <progress
+                class="evaluation-batch-progress"
+                :aria-label="t('evaluation.report.progressLabel')"
+                :value="summary.completed_cases"
+                :max="summary.total_cases"
+              />
+            </div>
 
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div class="evaluation-report-metrics">
               <div class="admin-metric-card">
-                <p
-                  class="text-xs font-medium uppercase tracking-wide text-ink-500"
-                >
+                <p class="evaluation-metric-label">
                   {{ t('evaluation.report.totalCases') }}
                 </p>
-                <p class="admin-metric-value mt-1">{{ summary.total_cases }}</p>
-                <p class="mt-1 text-xs text-ink-500">
+                <p class="admin-metric-value">{{ summary.total_cases }}</p>
+                <p class="evaluation-metric-detail">
                   {{
                     t('evaluation.report.completedCases', {
                       count: summary.completed_cases
@@ -132,76 +224,463 @@
                 </p>
               </div>
               <div class="admin-metric-card">
-                <p
-                  class="text-xs font-medium uppercase tracking-wide text-ink-500"
-                >
+                <p class="evaluation-metric-label">
                   {{ t('evaluation.report.passed') }}
                 </p>
-                <p class="admin-metric-value mt-1 text-success-700">
+                <p class="admin-metric-value">
                   {{ summary.passed_cases }}
                 </p>
-                <p class="mt-1 text-xs text-ink-500">
-                  {{ t('evaluation.report.passedHint') }}
+                <p
+                  v-if="summary.total_cases > 0"
+                  class="evaluation-metric-detail"
+                  :class="{ 'evaluation-pass-share': summary.passed_cases > 0 }"
+                >
+                  {{
+                    formatPercent(summary.passed_cases / summary.total_cases)
+                  }}
                 </p>
-                <p class="mt-1 text-xs text-ink-500">
-                  {{ t('evaluation.report.failed') }}:
-                  {{ summary.failed_cases }} ·
-                  {{ t('evaluation.report.inconclusive') }}:
+              </div>
+              <div class="admin-metric-card">
+                <p class="evaluation-metric-label">
+                  {{ t('evaluation.report.failed') }}
+                </p>
+                <p class="admin-metric-value">
+                  {{ summary.failed_cases }}
+                </p>
+              </div>
+              <div class="admin-metric-card">
+                <p class="evaluation-metric-label">
+                  {{ t('evaluation.report.inconclusive') }}
+                </p>
+                <p class="admin-metric-value">
                   {{ summary.inconclusive_cases }}
                 </p>
               </div>
               <div class="admin-metric-card">
-                <p
-                  class="text-xs font-medium uppercase tracking-wide text-ink-500"
-                >
+                <p class="evaluation-metric-label">
                   {{
                     summary.legacy_overall
                       ? t('evaluation.report.legacyScore')
                       : t('evaluation.report.qualityScore')
                   }}
                 </p>
-                <p class="admin-metric-value mt-1">
+                <p class="admin-metric-value">
                   {{ formatScore(summary.aggregate_score) }}
                 </p>
-                <p class="mt-1 text-xs text-ink-500">
-                  {{ qualityHint }}
-                </p>
               </div>
               <div class="admin-metric-card">
-                <p
-                  class="text-xs font-medium uppercase tracking-wide text-ink-500"
-                >
-                  {{ t('evaluation.report.healthScore') }}
+                <p class="evaluation-metric-label">
+                  {{ t('evaluation.report.metricCoverageTitle') }}
                 </p>
-                <p class="admin-metric-value mt-1">
-                  {{ formatScore(summary.health_score) }}
-                </p>
-                <p class="mt-1 text-xs text-ink-500">
-                  {{ healthHint }}
-                </p>
-              </div>
-              <div class="admin-metric-card">
-                <p
-                  class="text-xs font-medium uppercase tracking-wide text-ink-500"
-                >
-                  {{ t('evaluation.report.coverage') }}
-                </p>
-                <p class="admin-metric-value mt-1">
-                  {{ formatPercent(summary.coverage?.case_ratio) }}
-                </p>
-                <p class="mt-1 text-xs text-ink-500">
-                  {{
-                    t('evaluation.report.coverageHint', {
-                      scored: summary.coverage?.scored_metrics ?? 0,
-                      total: summary.coverage?.expected_metrics ?? 0,
-                      casePercent: formatPercent(summary.coverage?.case_ratio)
-                    })
+                <p class="admin-metric-value">
+                  {{ summary.coverage?.scored_metrics ?? 0 }}/{{
+                    summary.coverage?.expected_metrics ?? 0
                   }}
                 </p>
               </div>
             </div>
 
-            <div class="mt-4 grid gap-3 lg:grid-cols-2">
+            <div class="evaluation-report-notes">
+              <Info :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
+              <div class="min-w-0">
+                <p>{{ qualityHint }}</p>
+                <p>
+                  <strong>{{ t('evaluation.report.healthScore') }}:</strong>
+                  {{ formatScore(summary.health_score) }} · {{ healthHint }}
+                  <span class="mx-1" aria-hidden="true">·</span>
+                  <strong>{{ t('evaluation.report.coverage') }}:</strong>
+                  {{ formatPercent(summary.coverage?.case_ratio) }} ·
+                  {{ t('evaluation.report.passedHint') }}
+                </p>
+              </div>
+            </div>
+
+            <div class="evaluation-report-breakdown">
+              <div class="overflow-hidden rounded-lg border border-line">
+                <div class="border-b border-line px-4 py-3">
+                  <h2
+                    id="evaluation-metrics-heading"
+                    class="text-sm font-semibold text-ink-900"
+                  >
+                    {{ t('evaluation.report.metrics') }}
+                  </h2>
+                </div>
+                <div class="overflow-x-auto">
+                  <table
+                    class="evaluation-breakdown-table w-full table-fixed"
+                    role="table"
+                    aria-labelledby="evaluation-metrics-heading"
+                  >
+                    <colgroup>
+                      <col style="width: 40%" />
+                      <col style="width: 16%" />
+                      <col style="width: 24%" />
+                      <col style="width: 20%" />
+                    </colgroup>
+                    <thead role="rowgroup" class="bg-surface">
+                      <tr role="row">
+                        <th role="columnheader" scope="col" class="table-head">
+                          {{ t('evaluation.report.metric') }}
+                        </th>
+                        <th role="columnheader" scope="col" class="table-head">
+                          {{ t('evaluation.report.weight') }}
+                        </th>
+                        <th role="columnheader" scope="col" class="table-head">
+                          {{ t('evaluation.report.meanScore') }}
+                        </th>
+                        <th role="columnheader" scope="col" class="table-head">
+                          {{ t('evaluation.report.verdicts') }}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody
+                      role="rowgroup"
+                      class="divide-y divide-line bg-surface"
+                    >
+                      <tr
+                        v-for="(metric, name) in report.metrics"
+                        :key="name"
+                        role="row"
+                      >
+                        <th
+                          role="rowheader"
+                          scope="row"
+                          class="table-cell evaluation-metric-name"
+                        >
+                          <p class="font-medium text-ink-900">{{ name }}</p>
+                          <p class="text-xs text-ink-500">
+                            {{ metric.category }}
+                          </p>
+                        </th>
+                        <td role="cell" class="table-cell tabular-nums">
+                          <span
+                            class="evaluation-breakdown-label"
+                            aria-hidden="true"
+                          >
+                            {{ t('evaluation.report.weight') }}
+                          </span>
+                          <span>{{ metric.weight }}</span>
+                        </td>
+                        <td role="cell" class="table-cell tabular-nums">
+                          <span
+                            class="evaluation-breakdown-label"
+                            aria-hidden="true"
+                          >
+                            {{ t('evaluation.report.meanScore') }}
+                          </span>
+                          <div class="evaluation-metric-score">
+                            <div class="evaluation-score-cell">
+                              <span
+                                v-if="
+                                  metric.mean_score != null &&
+                                  metric.mean_score !== ''
+                                "
+                                class="evaluation-score-track"
+                                aria-hidden="true"
+                                ><span
+                                  :style="{
+                                    width: `${Math.max(0, Math.min(1, Number(metric.mean_score) || 0)) * 100}%`
+                                  }"
+                              /></span>
+                              <span>{{ formatScore(metric.mean_score) }}</span>
+                            </div>
+                            <p
+                              v-if="metric.coverage_ratio !== undefined"
+                              class="text-xs text-ink-500"
+                            >
+                              {{
+                                t('evaluation.report.metricCoverage', {
+                                  percent: formatPercent(metric.coverage_ratio)
+                                })
+                              }}
+                            </p>
+                          </div>
+                        </td>
+                        <td role="cell" class="table-cell tabular-nums">
+                          <span
+                            class="evaluation-breakdown-label"
+                            aria-hidden="true"
+                          >
+                            {{ t('evaluation.report.verdicts') }}
+                          </span>
+                          <span>
+                            <span class="text-success-700">{{
+                              metric.passed
+                            }}</span>
+                            /
+                            <span class="text-danger-600">{{
+                              metric.failed
+                            }}</span>
+                            · {{ metric.scored }}/{{ summary.total_cases }}
+                          </span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div
+                class="evaluation-cluster-panel min-w-0 border border-line bg-surface"
+              >
+                <div class="evaluation-cluster-header border-b border-line">
+                  <h2 class="text-ink-900">
+                    {{ t('evaluation.report.failureClusters') }}
+                  </h2>
+                  <p
+                    v-if="report.failure_clusters?.length"
+                    class="text-ink-500"
+                  >
+                    {{
+                      t('evaluation.report.clusterSummary', {
+                        issues: n(failureClusterTotal),
+                        groups: n(report.failure_clusters.length)
+                      })
+                    }}
+                  </p>
+                </div>
+                <div
+                  v-if="!report.failure_clusters?.length"
+                  class="px-4 py-10 text-center text-sm text-ink-500"
+                >
+                  {{ t('evaluation.report.noFailures') }}
+                </div>
+                <ul v-else class="evaluation-clusters">
+                  <li
+                    v-for="cluster in report.failure_clusters"
+                    :key="cluster.code"
+                    class="evaluation-cluster"
+                  >
+                    <details>
+                      <summary class="evaluation-cluster-line">
+                        <span :title="cluster.code">{{
+                          clusterLabel(cluster.code)
+                        }}</span>
+                        <span class="font-mono tabular-nums text-ink-500">{{
+                          n(cluster.count)
+                        }}</span>
+                      </summary>
+                      <ul class="evaluation-cluster-cases">
+                        <li v-for="(item, index) in cluster.cases" :key="index">
+                          {{ item.input }}
+                        </li>
+                      </ul>
+                    </details>
+                    <span
+                      class="evaluation-cluster-track"
+                      :data-tone="clusterTone(cluster.code)"
+                      aria-hidden="true"
+                    >
+                      <span
+                        :style="{
+                          width: `${failureClusterMax ? (Math.max(0, cluster.count) / failureClusterMax) * 100 : 0}%`
+                        }"
+                      />
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div
+              class="evaluation-results-panel mt-3 rounded-lg border border-line"
+            >
+              <div class="evaluation-results-header">
+                <h2
+                  id="evaluation-results-heading"
+                  ref="resultsHeading"
+                  class="text-sm font-semibold text-ink-900"
+                  tabindex="-1"
+                >
+                  {{ t('evaluation.report.results') }}
+                </h2>
+                <div class="evaluation-verdict-filters">
+                  <button
+                    v-for="filter in verdictFilters"
+                    :key="filter.key"
+                    type="button"
+                    :aria-pressed="verdictFilter === filter.key"
+                    @click="setVerdictFilter(filter.key)"
+                  >
+                    {{ filter.label }}
+                  </button>
+                </div>
+              </div>
+
+              <BaseLoading v-if="resultsLoading && !results.length" />
+
+              <div
+                v-else-if="resultsLoadError"
+                ref="resultsErrorPanel"
+                class="evaluation-report-read-error"
+                role="alert"
+              >
+                <span>{{ t('evaluation.report.resultsLoadFailed') }}</span>
+                <BaseButton variant="outline" size="sm" @click="retryResults">
+                  {{ t('lensRuns.retry') }}
+                </BaseButton>
+              </div>
+              <div
+                v-else-if="!results.length"
+                class="px-4 py-12 text-center text-sm text-ink-500"
+              >
+                {{ t('evaluation.report.noResults') }}
+              </div>
+
+              <div v-else class="overflow-x-auto">
+                <table
+                  class="evaluation-results-table w-full table-fixed"
+                  role="table"
+                  aria-labelledby="evaluation-results-heading"
+                >
+                  <colgroup>
+                    <col />
+                    <col class="evaluation-verdict-column" />
+                    <col class="evaluation-result-value-column" />
+                    <col class="evaluation-result-value-column" />
+                    <col class="evaluation-result-value-column" />
+                    <col class="evaluation-result-action-column" />
+                  </colgroup>
+                  <thead role="rowgroup" class="bg-surface">
+                    <tr role="row">
+                      <th role="columnheader" scope="col" class="table-head">
+                        {{ t('evaluation.report.case') }}
+                      </th>
+                      <th role="columnheader" scope="col" class="table-head">
+                        {{ t('evaluation.report.verdict') }}
+                      </th>
+                      <th role="columnheader" scope="col" class="table-head">
+                        {{ t('evaluation.report.caseScore') }}
+                      </th>
+                      <th role="columnheader" scope="col" class="table-head">
+                        {{ t('evaluation.report.tokens') }}
+                      </th>
+                      <th role="columnheader" scope="col" class="table-head">
+                        {{ t('evaluation.report.duration') }}
+                      </th>
+                      <th role="columnheader" scope="col" class="table-head">
+                        {{ t('common.actions') }}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody
+                    role="rowgroup"
+                    class="divide-y divide-line bg-surface"
+                  >
+                    <tr
+                      v-for="row in results"
+                      :key="row.uuid"
+                      role="row"
+                      class="cursor-pointer hover:bg-surface-hover"
+                      @click="openResult(row)"
+                    >
+                      <th
+                        role="rowheader"
+                        scope="row"
+                        class="table-cell evaluation-result-case"
+                      >
+                        <p
+                          :id="'evaluation-case-' + row.uuid"
+                          class="line-clamp-2 font-medium text-ink-900"
+                        >
+                          {{ row.case_input }}
+                        </p>
+                        <p
+                          v-if="row.error"
+                          class="mt-1 text-xs text-danger-600"
+                        >
+                          {{ row.error }}
+                        </p>
+                      </th>
+                      <td role="cell" class="table-cell">
+                        <span
+                          class="evaluation-result-label"
+                          aria-hidden="true"
+                        >
+                          {{ t('evaluation.report.verdict') }}
+                        </span>
+                        <span
+                          class="eval-status evaluation-result-verdict"
+                          :class="verdictClass(row.passed)"
+                        >
+                          {{ verdictLabel(row.passed) }}
+                        </span>
+                      </td>
+                      <td
+                        role="cell"
+                        class="table-cell evaluation-result-score tabular-nums"
+                      >
+                        <span
+                          class="evaluation-result-label"
+                          aria-hidden="true"
+                        >
+                          {{ t('evaluation.report.caseScore') }}
+                        </span>
+                        <span>{{ formatScore(resultScore(row)) }}</span>
+                      </td>
+                      <td
+                        role="cell"
+                        class="table-cell evaluation-result-timing tabular-nums text-xs"
+                      >
+                        {{ row.execution_metrics?.total_tokens ?? '—' }}
+                      </td>
+                      <td
+                        role="cell"
+                        class="table-cell evaluation-result-timing tabular-nums text-xs"
+                      >
+                        {{
+                          formatDuration(
+                            row.execution_metrics?.duration_seconds
+                          )
+                        }}
+                      </td>
+                      <td
+                        role="cell"
+                        class="table-cell evaluation-result-action"
+                      >
+                        <button
+                          type="button"
+                          class="evaluation-result-open text-sm font-medium text-primary-600 hover:text-primary-700"
+                          aria-haspopup="dialog"
+                          :aria-labelledby="
+                            'evaluation-detail-' +
+                            row.uuid +
+                            ' evaluation-case-' +
+                            row.uuid
+                          "
+                          @click.stop="openResult(row)"
+                        >
+                          <span
+                            :id="'evaluation-detail-' + row.uuid"
+                            class="evaluation-result-action-label"
+                          >
+                            {{ t('evaluation.report.detail') }}
+                          </span>
+                          <ChevronRight
+                            :size="16"
+                            class="evaluation-result-chevron"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="px-4">
+                <PaginationBar
+                  :current-page="page"
+                  :page-size="pageSize"
+                  :total="resultsTotal"
+                  @prev="goPrev"
+                  @next="goNext"
+                  @update:page-size="changePageSize"
+                />
+              </div>
+            </div>
+
+            <div class="mt-3 grid gap-3 lg:grid-cols-2">
               <div class="rounded-lg border border-line px-4 py-3">
                 <h2 class="text-sm font-semibold text-ink-900">
                   {{ t('evaluation.report.judgeTitle') }}
@@ -282,249 +761,69 @@
                 </p>
               </div>
             </div>
-
-            <div class="mt-6 grid gap-4 lg:grid-cols-2">
-              <div class="rounded-lg border border-line">
-                <div class="border-b border-line px-4 py-3">
-                  <h2 class="text-sm font-semibold text-ink-900">
-                    {{ t('evaluation.report.metrics') }}
-                  </h2>
-                </div>
-                <div class="overflow-x-auto">
-                  <table class="w-full table-fixed divide-y divide-line">
-                    <colgroup>
-                      <col style="width: 38%" />
-                      <col style="width: 18%" />
-                      <col style="width: 22%" />
-                      <col style="width: 22%" />
-                    </colgroup>
-                    <thead class="bg-surface-sunken">
-                      <tr>
-                        <th class="table-head">
-                          {{ t('evaluation.report.metric') }}
-                        </th>
-                        <th class="table-head">
-                          {{ t('evaluation.report.weight') }}
-                        </th>
-                        <th class="table-head">
-                          {{ t('evaluation.report.meanScore') }}
-                        </th>
-                        <th class="table-head">
-                          {{ t('evaluation.report.verdicts') }}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y divide-line bg-surface">
-                      <tr v-for="(metric, name) in report.metrics" :key="name">
-                        <td class="table-cell">
-                          <p class="font-medium text-ink-900">{{ name }}</p>
-                          <p class="text-xs text-ink-500">
-                            {{ metric.category }}
-                          </p>
-                        </td>
-                        <td class="table-cell tabular-nums">
-                          {{ metric.weight }}
-                        </td>
-                        <td class="table-cell tabular-nums">
-                          {{ formatScore(metric.mean_score) }}
-                          <p
-                            v-if="metric.coverage_ratio !== undefined"
-                            class="text-xs text-ink-500"
-                          >
-                            {{
-                              t('evaluation.report.metricCoverage', {
-                                percent: formatPercent(metric.coverage_ratio)
-                              })
-                            }}
-                          </p>
-                        </td>
-                        <td class="table-cell text-xs tabular-nums">
-                          <span class="text-success-700">{{
-                            metric.passed
-                          }}</span>
-                          /
-                          <span class="text-error-600">{{
-                            metric.failed
-                          }}</span>
-                          · {{ metric.scored }}/{{ summary.total_cases }}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div class="rounded-lg border border-line">
-                <div class="border-b border-line px-4 py-3">
-                  <h2 class="text-sm font-semibold text-ink-900">
-                    {{ t('evaluation.report.failureClusters') }}
-                  </h2>
-                </div>
-                <div
-                  v-if="!report.failure_clusters?.length"
-                  class="px-4 py-10 text-center text-sm text-ink-500"
-                >
-                  {{ t('evaluation.report.noFailures') }}
-                </div>
-                <ul v-else class="divide-y divide-line">
-                  <li
-                    v-for="cluster in report.failure_clusters"
-                    :key="cluster.code"
-                    class="flex items-start justify-between gap-3 px-4 py-3"
-                  >
-                    <div class="min-w-0">
-                      <p class="font-mono text-xs font-medium text-ink-900">
-                        {{ cluster.code }}
-                      </p>
-                      <p class="mt-1 line-clamp-1 text-xs text-ink-500">
-                        {{
-                          cluster.cases.map((item) => item.input).join(' · ')
-                        }}
-                      </p>
-                    </div>
-                    <span
-                      class="rounded-full bg-error-50 px-2 py-0.5 text-xs font-medium text-error-700"
-                    >
-                      {{ cluster.count }}
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div class="mt-6 rounded-lg border border-line">
-              <div
-                class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold text-ink-900">
-                  {{ t('evaluation.report.results') }}
-                </h2>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button
-                    v-for="filter in verdictFilters"
-                    :key="filter.key"
-                    type="button"
-                    class="rounded-full px-3 py-1 text-xs font-medium transition-colors"
-                    :class="
-                      verdictFilter === filter.key
-                        ? 'bg-primary-600 text-white'
-                        : 'bg-surface-sunken text-ink-600 hover:text-ink-900'
-                    "
-                    @click="setVerdictFilter(filter.key)"
-                  >
-                    {{ filter.label }}
-                  </button>
-                </div>
-              </div>
-
-              <BaseLoading v-if="resultsLoading && !results.length" />
-
-              <div
-                v-else-if="!results.length"
-                class="px-4 py-12 text-center text-sm text-ink-500"
-              >
-                {{ t('evaluation.report.noResults') }}
-              </div>
-
-              <div v-else class="overflow-x-auto">
-                <table class="w-full table-fixed divide-y divide-line">
-                  <colgroup>
-                    <col style="width: 34%" />
-                    <col style="width: 9rem" />
-                    <col style="width: 12rem" />
-                    <col style="width: 9rem" />
-                    <col style="width: 8rem" />
-                  </colgroup>
-                  <thead class="bg-surface-sunken">
-                    <tr>
-                      <th class="table-head">
-                        {{ t('evaluation.report.case') }}
-                      </th>
-                      <th class="table-head">
-                        {{ t('evaluation.report.verdict') }}
-                      </th>
-                      <th class="table-head">
-                        {{ t('evaluation.report.caseScore') }}
-                      </th>
-                      <th class="table-head">
-                        {{ t('evaluation.report.tokens') }}
-                      </th>
-                      <th class="table-head">{{ t('common.actions') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-line bg-surface">
-                    <tr
-                      v-for="row in results"
-                      :key="row.uuid"
-                      class="cursor-pointer hover:bg-surface-hover"
-                      @click="openResult(row)"
-                    >
-                      <td class="table-cell">
-                        <p class="line-clamp-2 text-ink-900">
-                          {{ row.case_input }}
-                        </p>
-                        <p v-if="row.error" class="mt-1 text-xs text-error-600">
-                          {{ row.error }}
-                        </p>
-                      </td>
-                      <td class="table-cell">
-                        <span
-                          class="eval-status"
-                          :class="verdictClass(row.passed)"
-                        >
-                          {{ verdictLabel(row.passed) }}
-                        </span>
-                      </td>
-                      <td class="table-cell tabular-nums">
-                        {{ formatScore(resultScore(row)) }}
-                      </td>
-                      <td class="table-cell tabular-nums text-xs">
-                        {{ row.execution_metrics?.total_tokens ?? '—' }}
-                      </td>
-                      <td class="table-cell">
-                        <button
-                          type="button"
-                          class="text-sm font-medium text-primary-600 hover:text-primary-700"
-                          @click.stop="openResult(row)"
-                        >
-                          {{ t('evaluation.report.detail') }}
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <div class="px-4">
-                <PaginationBar
-                  :current-page="page"
-                  :page-size="pageSize"
-                  :total="resultsTotal"
-                  @prev="goPrev"
-                  @next="goNext"
-                  @update:page-size="changePageSize"
-                />
-              </div>
-            </div>
           </template>
         </div>
       </section>
     </div>
 
-    <BaseDrawer :show="comparisonOpen" :title="t('evaluation.comparison.action')" width="2xl" @close="comparisonOpen = false">
+    <BaseDrawer
+      :show="comparisonOpen"
+      :title="t('evaluation.comparison.action')"
+      width="2xl"
+      @close="comparisonOpen = false"
+    >
       <div class="flex flex-col gap-4">
-        <label class="text-sm font-medium">{{ t('evaluation.comparison.other') }}
-          <input v-model="comparisonUuid" class="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2" />
+        <label class="text-sm font-medium"
+          >{{ t('evaluation.comparison.other') }}
+          <input
+            v-model="comparisonUuid"
+            class="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2"
+          />
         </label>
-        <BaseButton :disabled="!comparisonUuid.trim()" :loading="comparisonLoading" @click="loadComparison">{{ t('evaluation.comparison.action') }}</BaseButton>
+        <BaseButton
+          :disabled="!comparisonUuid.trim()"
+          :loading="comparisonLoading"
+          @click="loadComparison"
+          >{{ t('evaluation.comparison.action') }}</BaseButton
+        >
         <template v-if="comparison">
-          <p class="rounded-md bg-warning-50 p-3 text-sm text-warning-700">{{ t('evaluation.comparison.warning') }}</p>
-          <ul class="text-xs text-ink-600"><li v-for="reason in comparison.limitations" :key="reason">{{ t(`evaluation.comparison.limitations.${reason}`) }}</li></ul>
-          <div v-for="item in comparison.cases" :key="item.case_uuid" class="rounded-lg border border-line p-3">
-            <div class="font-mono text-xs text-ink-500">{{ item.case_uuid }}</div>
+          <p class="rounded-md bg-warning-50 p-3 text-sm text-warning-700">
+            {{ t('evaluation.comparison.warning') }}
+          </p>
+          <ul class="text-xs text-ink-600">
+            <li v-for="reason in comparison.limitations" :key="reason">
+              {{ t(`evaluation.comparison.limitations.${reason}`) }}
+            </li>
+          </ul>
+          <div
+            v-for="item in comparison.cases"
+            :key="item.case_uuid"
+            class="rounded-lg border border-line p-3"
+          >
+            <div class="font-mono text-xs text-ink-500">
+              {{ item.case_uuid }}
+            </div>
             <div class="mt-2 grid gap-3 md:grid-cols-2">
-              <div><h3 class="text-sm font-semibold">{{ t('evaluation.comparison.current') }} · {{ item.left ? verdictLabel(item.left.passed) : '—' }}</h3><pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs">{{ item.left?.output || '—' }}</pre></div>
-              <div><h3 class="text-sm font-semibold">{{ t('evaluation.comparison.otherLabel') }} · {{ item.right ? verdictLabel(item.right.passed) : '—' }}</h3><pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs">{{ item.right?.output || '—' }}</pre></div>
+              <div>
+                <h3 class="text-sm font-semibold">
+                  {{ t('evaluation.comparison.current') }} ·
+                  {{ item.left ? verdictLabel(item.left.passed) : '—' }}
+                </h3>
+                <pre
+                  class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs"
+                  >{{ item.left?.output || '—' }}</pre
+                >
+              </div>
+              <div>
+                <h3 class="text-sm font-semibold">
+                  {{ t('evaluation.comparison.otherLabel') }} ·
+                  {{ item.right ? verdictLabel(item.right.passed) : '—' }}
+                </h3>
+                <pre
+                  class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs"
+                  >{{ item.right?.output || '—' }}</pre
+                >
+              </div>
             </div>
           </div>
         </template>
@@ -534,12 +833,34 @@
     <BaseDrawer
       :show="detailOpen"
       :title="t('evaluation.report.resultDetail')"
-      :subtitle="detail?.case_input"
-      width="2xl"
-      @close="detailOpen = false"
+      :subtitle="detail ? shortUuid(detail.uuid) : ''"
+      width="5xl"
+      panel-class="evaluation-result-drawer"
+      @close="closeResult"
     >
       <BaseLoading v-if="detailLoading" />
+      <div
+        v-else-if="detailLoadError"
+        ref="detailErrorPanel"
+        class="evaluation-report-read-error"
+        role="alert"
+      >
+        <span>{{ t('evaluation.report.resultLoadFailed') }}</span>
+        <BaseButton variant="outline" size="sm" @click="retryResult">
+          {{ t('lensRuns.retry') }}
+        </BaseButton>
+      </div>
       <div v-else-if="detail" class="flex flex-col gap-4">
+        <section>
+          <h3
+            ref="detailHeading"
+            tabindex="-1"
+            class="text-xs font-semibold uppercase tracking-wide text-ink-500"
+          >
+            {{ t('evaluation.report.case') }}
+          </h3>
+          <p class="evaluation-result-input">{{ detail.case_input }}</p>
+        </section>
         <div class="flex flex-wrap items-center gap-3">
           <span class="eval-status" :class="verdictClass(detail.passed)">
             {{ verdictLabel(detail.passed) }}
@@ -555,24 +876,34 @@
         </div>
 
         <section v-if="detail.baseline">
-          <h3 class="text-sm font-semibold text-ink-900">{{ t('evaluation.baseline.answer') }}</h3>
-          <p class="mt-1 text-xs text-ink-500">Run: {{ detail.baseline.run_uuid }}</p>
+          <h3 class="text-sm font-semibold text-ink-900">
+            {{ t('evaluation.baseline.answer') }}
+          </h3>
+          <p class="mt-1 text-xs text-ink-500">
+            Run: {{ detail.baseline.run_uuid }}
+          </p>
           <details class="mt-2 text-xs text-ink-600">
             <summary>{{ t('evaluation.revisions.metadata') }}</summary>
-            <pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{{ prettyJson(detail.baseline.metadata || {}) }}</pre>
+            <pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{{
+              prettyJson(detail.baseline.metadata || {})
+            }}</pre>
           </details>
-          <pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-3 text-xs text-ink-700">{{ detail.baseline.answer }}</pre>
-          <p class="mt-1 text-xs text-ink-500">{{ t('evaluation.baseline.manualComparison') }}</p>
+          <pre
+            class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-3 text-xs text-ink-700"
+            >{{ detail.baseline.answer }}</pre
+          >
+          <p class="mt-1 text-xs text-ink-500">
+            {{ t('evaluation.baseline.manualComparison') }}
+          </p>
         </section>
 
         <section>
           <h3 class="text-sm font-semibold text-ink-900">
             {{ t('evaluation.report.output') }}
           </h3>
-          <pre
-            class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-3 text-xs text-ink-700"
-            >{{ detail.output_snapshot || '—' }}</pre
-          >
+          <pre class="evaluation-result-output">{{
+            detail.output_snapshot || '—'
+          }}</pre>
         </section>
 
         <section v-if="detail.judge_evidence">
@@ -618,28 +949,72 @@
         </section>
 
         <section class="rounded-lg border border-line p-3">
-          <h3 class="text-sm font-semibold">{{ t('evaluation.calibration.title') }}</h3>
-          <p class="mt-1 text-xs text-ink-500">{{ t('evaluation.calibration.description') }}</p>
-          <div v-if="canWriteEvaluations" class="mt-3 grid gap-3 md:grid-cols-2">
-            <BaseSelect v-model="calibrationAnswer" :label="t('evaluation.calibration.answer')">
+          <h3 class="text-sm font-semibold">
+            {{ t('evaluation.calibration.title') }}
+          </h3>
+          <p class="mt-1 text-xs text-ink-500">
+            {{ t('evaluation.calibration.description') }}
+          </p>
+          <div
+            v-if="canWriteEvaluations"
+            class="mt-3 grid gap-3 md:grid-cols-2"
+          >
+            <BaseSelect
+              v-model="calibrationAnswer"
+              :label="t('evaluation.calibration.answer')"
+            >
               <option value="">{{ t('evaluation.calibration.select') }}</option>
               <option value="pass">{{ t('evaluation.report.passed') }}</option>
               <option value="fail">{{ t('evaluation.report.failed') }}</option>
-              <option value="inconclusive">{{ t('evaluation.report.inconclusive') }}</option>
+              <option value="inconclusive">
+                {{ t('evaluation.report.inconclusive') }}
+              </option>
             </BaseSelect>
-            <BaseSelect v-model="calibrationEvidence" :label="t('evaluation.calibration.evidence')">
+            <BaseSelect
+              v-model="calibrationEvidence"
+              :label="t('evaluation.calibration.evidence')"
+            >
               <option value="">{{ t('evaluation.calibration.select') }}</option>
               <option value="pass">{{ t('evaluation.report.passed') }}</option>
               <option value="fail">{{ t('evaluation.report.failed') }}</option>
-              <option value="inconclusive">{{ t('evaluation.report.inconclusive') }}</option>
+              <option value="inconclusive">
+                {{ t('evaluation.report.inconclusive') }}
+              </option>
             </BaseSelect>
           </div>
-          <label v-if="canWriteEvaluations" class="mt-3 block text-sm">{{ t('evaluation.calibration.reason') }}
-            <textarea v-model="calibrationReason" maxlength="4000" class="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2" />
+          <label v-if="canWriteEvaluations" class="mt-3 block text-sm"
+            >{{ t('evaluation.calibration.reason') }}
+            <textarea
+              v-model="calibrationReason"
+              maxlength="4000"
+              class="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2"
+            />
           </label>
-          <BaseButton v-if="canWriteEvaluations" class="mt-2" size="sm" :disabled="!calibrationAnswer || !calibrationEvidence || !calibrationReason.trim()" :loading="calibrationSaving" @click="saveCalibration">{{ t('evaluation.calibration.save') }}</BaseButton>
-          <div v-for="row in calibrations" :key="row.id" class="mt-3 border-t border-line pt-2 text-xs">
-            <span v-if="!userStore.delegation">{{ row.reviewer || '—' }} · </span>{{ formatDate(row.created_at) }} · {{ t('evaluation.calibration.answer') }}: {{ t(`evaluation.calibration.verdict.${row.answer_verdict}`) }} · {{ t('evaluation.calibration.evidence') }}: {{ t(`evaluation.calibration.verdict.${row.evidence_verdict}`) }}
+          <BaseButton
+            v-if="canWriteEvaluations"
+            class="mt-2"
+            size="sm"
+            :disabled="
+              !calibrationAnswer ||
+              !calibrationEvidence ||
+              !calibrationReason.trim()
+            "
+            :loading="calibrationSaving"
+            @click="saveCalibration"
+            >{{ t('evaluation.calibration.save') }}</BaseButton
+          >
+          <div
+            v-for="row in calibrations"
+            :key="row.id"
+            class="mt-3 border-t border-line pt-2 text-xs"
+          >
+            <span v-if="!userStore.delegation"
+              >{{ row.reviewer || '—' }} · </span
+            >{{ formatDate(row.created_at) }} ·
+            {{ t('evaluation.calibration.answer') }}:
+            {{ t(`evaluation.calibration.verdict.${row.answer_verdict}`) }} ·
+            {{ t('evaluation.calibration.evidence') }}:
+            {{ t(`evaluation.calibration.verdict.${row.evidence_verdict}`) }}
             <p class="mt-1 whitespace-pre-wrap">{{ row.explanation }}</p>
           </div>
         </section>
@@ -652,7 +1027,7 @@
             <li
               v-for="issue in detail.issues"
               :key="issue.code"
-              class="rounded-lg bg-error-50 px-3 py-2 text-xs text-error-700"
+              class="rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700"
             >
               <span class="font-mono font-medium">{{ issue.code }}</span>
               <span class="ml-2">{{ issue.metric }}</span>
@@ -664,20 +1039,67 @@
           <h3 class="text-sm font-semibold text-ink-900">
             {{ t('evaluation.report.scores') }}
           </h3>
-          <pre
-            class="mt-2 max-h-72 overflow-auto rounded-lg bg-surface-sunken p-3 text-xs text-ink-700"
-            >{{ prettyJson(detail.scores) }}</pre
+          <dl
+            v-if="Object.keys(detail.scores || {}).length"
+            class="mt-2 divide-y divide-line rounded-lg border border-line"
           >
+            <div
+              v-for="(score, name) in detail.scores || {}"
+              :key="name"
+              class="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+            >
+              <dt class="min-w-0 break-all text-ink-700">{{ name }}</dt>
+              <dd class="tabular-nums text-ink-900">
+                {{ formatScore(score?.score) }}
+              </dd>
+            </div>
+          </dl>
+          <details class="mt-2 text-xs text-ink-500">
+            <summary>{{ t('evaluation.report.rawData') }}</summary>
+            <pre
+              class="mt-2 max-h-72 overflow-auto rounded-lg bg-surface-sunken p-3 text-ink-700"
+              >{{ prettyJson(detail.scores) }}</pre
+            >
+          </details>
         </section>
 
         <section>
           <h3 class="text-sm font-semibold text-ink-900">
             {{ t('evaluation.report.executionMetrics') }}
           </h3>
-          <pre
-            class="mt-2 max-h-64 overflow-auto rounded-lg bg-surface-sunken p-3 text-xs text-ink-700"
-            >{{ prettyJson(detail.execution_metrics) }}</pre
+          <dl
+            class="mt-2 divide-y divide-line rounded-lg border border-line text-sm"
           >
+            <div class="flex justify-between gap-3 px-3 py-2">
+              <dt class="text-ink-500">{{ t('evaluation.report.tokens') }}</dt>
+              <dd class="tabular-nums">
+                {{ detail.execution_metrics?.total_tokens ?? '—' }}
+              </dd>
+            </div>
+            <div class="flex justify-between gap-3 px-3 py-2">
+              <dt class="text-ink-500">
+                {{ t('evaluation.report.duration') }}
+              </dt>
+              <dd class="tabular-nums">
+                {{ formatDuration(detail.execution_metrics?.duration_seconds) }}
+              </dd>
+            </div>
+            <div class="flex justify-between gap-3 px-3 py-2">
+              <dt class="text-ink-500">
+                {{ t('evaluation.report.toolCalls') }}
+              </dt>
+              <dd class="tabular-nums">
+                {{ detail.execution_metrics?.tool_calls ?? '—' }}
+              </dd>
+            </div>
+          </dl>
+          <details class="mt-2 text-xs text-ink-500">
+            <summary>{{ t('evaluation.report.rawData') }}</summary>
+            <pre
+              class="mt-2 max-h-64 overflow-auto rounded-lg bg-surface-sunken p-3 text-ink-700"
+              >{{ prettyJson(detail.execution_metrics) }}</pre
+            >
+          </details>
         </section>
 
         <section v-if="detail.citations_snapshot?.length">
@@ -688,7 +1110,7 @@
             <li
               v-for="(citation, index) in detail.citations_snapshot"
               :key="index"
-              class="font-mono"
+              class="break-all font-mono"
             >
               {{ citation.path }}
               <span v-if="citation.start_line" class="text-ink-500">
@@ -698,14 +1120,28 @@
           </ul>
         </section>
       </div>
+      <template #footer>
+        <BaseButton variant="outline" size="sm" @click="closeResult">
+          {{ t('common.close') }}
+        </BaseButton>
+      </template>
     </BaseDrawer>
   </AdminLayout>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import {
+  Activity,
+  ArrowLeft,
+  ChevronRight,
+  GitCompareArrows,
+  Info,
+  RefreshCw,
+  RotateCcw
+} from '@lucide/vue'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -713,6 +1149,7 @@ import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import {
   cancelEvaluationRun,
   compareEvaluationRuns,
@@ -731,24 +1168,36 @@ import { useUserStore } from '@/store/user'
 import { formatDate } from '@/utils/formatting'
 
 const route = useRoute()
-const { t } = useI18n()
+const { t, te, n } = useI18n()
 const { showSuccess, showError } = useToast()
 const userStore = useUserStore()
-const canWriteEvaluations = computed(() => userStore.delegation?.mode !== 'readonly')
+const canWriteEvaluations = computed(
+  () => userStore.delegation?.mode !== 'readonly'
+)
 
 const runUuid = computed(() => route.params.uuid)
 const run = ref(null)
 const report = ref(null)
+const reportHeading = ref(null)
+const reportErrorPanel = ref(null)
+const reportLoadError = ref(false)
 const loading = ref(true)
 const actionLoading = ref(false)
 const results = ref([])
 const resultsTotal = ref(0)
 const resultsLoading = ref(false)
+const resultsHeading = ref(null)
+const resultsErrorPanel = ref(null)
+const resultsLoadError = ref(false)
 const page = ref(1)
 const pageSize = ref(20)
 const verdictFilter = ref('all')
 const detailOpen = ref(false)
 const detail = ref(null)
+const detailResultUuid = ref(null)
+const detailHeading = ref(null)
+const detailErrorPanel = ref(null)
+const detailLoadError = ref(false)
 const detailLoading = ref(false)
 const calibrations = ref([])
 const calibrationAnswer = ref('')
@@ -760,11 +1209,15 @@ async function saveCalibration() {
   if (!canWriteEvaluations.value) return
   calibrationSaving.value = true
   try {
-    calibrations.value = await createEvaluationCalibration(runUuid.value, detail.value.uuid, {
-      answer_verdict: calibrationAnswer.value,
-      evidence_verdict: calibrationEvidence.value,
-      explanation: calibrationReason.value.trim()
-    })
+    calibrations.value = await createEvaluationCalibration(
+      runUuid.value,
+      detail.value.uuid,
+      {
+        answer_verdict: calibrationAnswer.value,
+        evidence_verdict: calibrationEvidence.value,
+        explanation: calibrationReason.value.trim()
+      }
+    )
     calibrationReason.value = ''
     showSuccess(t('evaluation.calibration.saved'))
   } catch (error) {
@@ -783,7 +1236,10 @@ async function loadComparison() {
   comparisonLoading.value = true
   comparison.value = null
   try {
-    comparison.value = await compareEvaluationRuns(runUuid.value, comparisonUuid.value.trim())
+    comparison.value = await compareEvaluationRuns(
+      runUuid.value,
+      comparisonUuid.value.trim()
+    )
   } catch (error) {
     showError(errorMessage(error))
   } finally {
@@ -792,10 +1248,13 @@ async function loadComparison() {
 }
 let pollTimer = null
 let resultsRequestVersion = 0
+let reportRequestVersion = 0
+let detailRequestVersion = 0
 let disposed = false
 
 const ACTIVE_STATUSES = ['queued', 'running', 'paused']
 const TERMINAL_STATUSES = ['completed', 'cancelled', 'failed']
+const pollIntervalSeconds = 4
 
 const isActive = computed(() => ACTIVE_STATUSES.includes(run.value?.status))
 const isTerminal = computed(() => TERMINAL_STATUSES.includes(run.value?.status))
@@ -803,7 +1262,105 @@ const isPaused = computed(() => run.value?.status === 'paused')
 const canPause = computed(() =>
   ['queued', 'running'].includes(run.value?.status)
 )
+const headerActions = computed(() => {
+  const actions = [
+    {
+      key: 'refresh',
+      label: t('common.refresh'),
+      icon: RefreshCw,
+      loading: loading.value
+    },
+    {
+      key: 'compare',
+      label: t('evaluation.comparison.action'),
+      icon: GitCompareArrows
+    }
+  ]
+  if (canWriteEvaluations.value && (canPause.value || isPaused.value)) {
+    const key = isPaused.value ? 'resume' : 'pause'
+    actions.push({
+      key,
+      label: t(`evaluation.report.${key}`),
+      loading: actionLoading.value
+    })
+  }
+  return actions
+})
+
+async function selectHeaderAction(key) {
+  if (key === 'refresh') return reload()
+  if (key === 'pause' && canPause.value) return pauseRun()
+  if (key === 'resume' && isPaused.value) return resumeRun()
+  if (key === 'compare') {
+    await nextTick()
+    comparisonOpen.value = true
+  }
+}
+
 const summary = computed(() => report.value?.summary || {})
+const reportTimes = computed(() => {
+  const { started_at: start, finished_at: end } = run.value || {}
+  const sameDay = Boolean(
+    start &&
+      end &&
+      formatDate(start, 'yyyy-MM-dd') === formatDate(end, 'yyyy-MM-dd')
+  )
+  const nowYear = formatDate(new Date(), 'yyyy')
+  const allCurrentYear = [start, end]
+    .filter(Boolean)
+    .every((value) => formatDate(value, 'yyyy') === nowYear)
+  return [
+    { key: 'startedAt', value: start },
+    { key: 'finishedAt', value: end }
+  ]
+    .filter(({ value }) => value)
+    .map(({ key, value }) => {
+      const repeatedDate = sameDay && key === 'finishedAt'
+      const shortDate = repeatedDate ? 'HH:mm' : 'MM-dd HH:mm'
+      const full = formatDate(value)
+      return {
+        key,
+        value,
+        full,
+        regular: sameDay ? formatDate(value, shortDate) : full,
+        compact:
+          allCurrentYear || repeatedDate ? formatDate(value, shortDate) : full
+      }
+    })
+})
+const failureClusterTotal = computed(() =>
+  (report.value?.failure_clusters || []).reduce(
+    (total, item) => total + item.count,
+    0
+  )
+)
+const failureClusterMax = computed(() =>
+  Math.max(
+    0,
+    ...(report.value?.failure_clusters || []).map(
+      (item) => Number(item.count) || 0
+    )
+  )
+)
+
+function clusterLabel(code) {
+  const key = `evaluation.report.clusterLabels.${code.replace(/_below_threshold$/, '')}`
+  return te(key) ? t(key) : code
+}
+
+function clusterTone(code) {
+  if (['answer_correctness_below_threshold', 'factual_error'].includes(code))
+    return 'danger'
+  if (
+    [
+      'citation_integrity_below_threshold',
+      'evidence_verified_below_threshold',
+      'missing_citation'
+    ].includes(code)
+  )
+    return 'warning'
+  return 'default'
+}
 
 function suppressionText(reason) {
   if (!reason) return ''
@@ -855,8 +1412,8 @@ const interJudgeRate = computed(() => {
   if (!pair?.comparable_cases) return null
   return pair.answer_agree / pair.comparable_cases
 })
-const waitingReason = computed(
-  () => run.value?.config_snapshot?.waiting?.reason || ''
+const waitingReason = computed(() =>
+  isActive.value ? run.value?.config_snapshot?.waiting?.reason : ''
 )
 const waitingMessage = computed(() =>
   waitingReason.value === 'EVALUATION_NODE_BUSY'
@@ -878,7 +1435,7 @@ const lensnodeVersion = computed(
 
 const verdictFilters = computed(() => [
   { key: 'all', label: t('evaluation.report.filterAll') },
-  { key: 'true', label: t('evaluation.report.passed') },
+  { key: 'true', label: t('evaluation.report.verdictPassed') },
   { key: 'false', label: t('evaluation.report.failed') },
   { key: 'null', label: t('evaluation.report.inconclusive') }
 ])
@@ -888,7 +1445,7 @@ const RUN_STATUS_CLASSES = {
   running: 'bg-primary-50 text-primary-700',
   paused: 'bg-warning-50 text-warning-700',
   cancelled: 'bg-surface-sunken text-ink-500',
-  failed: 'bg-error-50 text-error-700',
+  failed: 'bg-danger-50 text-danger-700',
   completed: 'bg-success-50 text-success-700'
 }
 
@@ -898,12 +1455,12 @@ function runStatusClass(status) {
 
 function verdictClass(passed) {
   if (passed === true) return 'bg-success-50 text-success-700'
-  if (passed === false) return 'bg-error-50 text-error-700'
+  if (passed === false) return 'bg-danger-50 text-danger-700'
   return 'bg-warning-50 text-warning-700'
 }
 
 function verdictLabel(passed) {
-  if (passed === true) return t('evaluation.report.passed')
+  if (passed === true) return t('evaluation.report.verdictPassed')
   if (passed === false) return t('evaluation.report.failed')
   return t('evaluation.report.inconclusive')
 }
@@ -981,8 +1538,10 @@ async function loadReport() {
 }
 
 async function loadResults({ quiet = false } = {}) {
+  if (quiet && (resultsLoading.value || resultsLoadError.value)) return
   const version = ++resultsRequestVersion
   resultsLoading.value = true
+  if (!quiet) resultsLoadError.value = false
   try {
     const params = { page: page.value, page_size: pageSize.value }
     if (verdictFilter.value !== 'all') {
@@ -994,26 +1553,65 @@ async function loadResults({ quiet = false } = {}) {
     resultsTotal.value = Array.isArray(data)
       ? data.length
       : Number(data?.count ?? results.value.length)
-  } catch (error) {
+  } catch {
     if (version !== resultsRequestVersion || disposed) return
     if (!quiet) {
       results.value = []
       resultsTotal.value = 0
-      showError(errorMessage(error))
+      resultsLoadError.value = true
     }
   } finally {
-    if (version === resultsRequestVersion && !disposed) resultsLoading.value = false
+    if (version === resultsRequestVersion && !disposed)
+      resultsLoading.value = false
   }
 }
 
 async function reload() {
+  const version = ++reportRequestVersion
   loading.value = true
+  reportLoadError.value = false
   try {
     await Promise.all([loadRun(), loadReport(), loadResults()])
   } catch (error) {
-    showError(errorMessage(error))
+    if (version !== reportRequestVersion || disposed) return
+    if (!report.value) reportLoadError.value = true
+    else showError(errorMessage(error))
   } finally {
-    loading.value = false
+    if (version === reportRequestVersion && !disposed) loading.value = false
+  }
+}
+
+async function retryReport() {
+  const focused = reportErrorPanel.value?.contains(document.activeElement)
+  const version = reportRequestVersion + 1
+  await reload()
+  await nextTick()
+  if (
+    focused &&
+    version === reportRequestVersion &&
+    document.activeElement === document.body
+  ) {
+    const target = reportLoadError.value
+      ? reportErrorPanel.value?.querySelector('button')
+      : reportHeading.value
+    target?.focus()
+  }
+}
+
+async function retryResults() {
+  const focused = resultsErrorPanel.value?.contains(document.activeElement)
+  const version = resultsRequestVersion + 1
+  await loadResults()
+  await nextTick()
+  if (
+    focused &&
+    version === resultsRequestVersion &&
+    document.activeElement === document.body
+  ) {
+    const target = resultsLoadError.value
+      ? resultsErrorPanel.value?.querySelector('button')
+      : resultsHeading.value
+    target?.focus()
   }
 }
 
@@ -1027,7 +1625,7 @@ function schedulePoll() {
       // Keep polling; a transient error should not stop the view.
     }
     schedulePoll()
-  }, 4000)
+  }, pollIntervalSeconds * 1000)
 }
 
 function stopPoll() {
@@ -1061,26 +1659,66 @@ function changePageSize(value) {
   loadResults()
 }
 
-async function openResult(row) {
+function openResult(row) {
+  detailResultUuid.value = row.uuid
   detailOpen.value = true
   detail.value = null
   calibrations.value = []
   calibrationAnswer.value = ''
   calibrationEvidence.value = ''
   calibrationReason.value = ''
+  loadResult()
+}
+
+function closeResult() {
+  detailRequestVersion++
+  detailOpen.value = false
+}
+
+async function loadResult() {
+  const version = ++detailRequestVersion
+  const uuid = detailResultUuid.value
+  const batch = runUuid.value
   detailLoading.value = true
+  detailLoadError.value = false
   try {
-    detail.value = await getEvaluationResult(runUuid.value, row.uuid)
-    calibrations.value = await getEvaluationCalibrations(runUuid.value, row.uuid)
+    const result = await getEvaluationResult(batch, uuid)
+    if (version !== detailRequestVersion || disposed) return
+    detail.value = result
+    const history = await getEvaluationCalibrations(batch, uuid)
+    if (version === detailRequestVersion && !disposed)
+      calibrations.value = history
   } catch (error) {
-    showError(errorMessage(error))
+    if (version !== detailRequestVersion || disposed) return
+    if (!detail.value) detailLoadError.value = true
+    else showError(errorMessage(error))
   } finally {
-    detailLoading.value = false
+    if (version === detailRequestVersion && !disposed)
+      detailLoading.value = false
   }
 }
 
-async function cancelRun() {
+async function retryResult() {
+  const focused = detailErrorPanel.value?.contains(document.activeElement)
+  const version = detailRequestVersion + 1
+  await loadResult()
+  await nextTick()
+  if (
+    focused &&
+    version === detailRequestVersion &&
+    document.activeElement === document.body
+  ) {
+    const target = detailLoadError.value
+      ? detailErrorPanel.value?.querySelector('button')
+      : detailHeading.value
+    target?.focus()
+  }
+}
+
+async function cancelRun(event) {
   if (!canWriteEvaluations.value) return
+  const trigger = event?.currentTarget
+  const restoreFocus = trigger && document.activeElement === trigger
   actionLoading.value = true
   try {
     await cancelEvaluationRun(runUuid.value)
@@ -1090,6 +1728,11 @@ async function cancelRun() {
     showError(errorMessage(error))
   } finally {
     actionLoading.value = false
+    await nextTick()
+    if (restoreFocus && document.activeElement === document.body) {
+      const target = trigger.isConnected ? trigger : reportHeading.value
+      target?.focus()
+    }
   }
 }
 
@@ -1157,12 +1800,670 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.evaluation-report-heading {
+  @apply flex flex-wrap items-center justify-between gap-3;
+}
+
+.evaluation-report-identity {
+  @apply flex min-w-0 items-center gap-3;
+  flex: 1 1 280px;
+}
+
+.evaluation-report-back {
+  @apply inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[10px] border border-line bg-surface text-ink-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+}
+
+.evaluation-report-back:hover {
+  @apply bg-surface-hover text-ink-700;
+}
+
+.evaluation-report-title {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.evaluation-report-title h1 {
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.evaluation-report-subtitle {
+  @apply flex flex-wrap gap-x-1.5 text-[13px] leading-[1.5] text-ink-500;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-report-subtitle time {
+  white-space: nowrap;
+}
+
+.evaluation-report-actions {
+  @apply ml-auto flex max-w-full flex-wrap items-center justify-end gap-2;
+}
+
+.evaluation-report-more,
+.evaluation-report-compact {
+  display: none;
+}
+
+@media (821px <= width < 1024px) {
+  .evaluation-report-heading {
+    column-gap: 8px;
+  }
+
+  .evaluation-report-identity {
+    flex-basis: 0;
+    column-gap: 8px;
+  }
+
+  .evaluation-report-heading-terminal .evaluation-report-identity {
+    flex-basis: 310px;
+  }
+
+  .evaluation-report-actions > :deep(.evaluation-report-secondary),
+  .evaluation-report-regular {
+    display: none;
+  }
+
+  .evaluation-report-compact {
+    display: inline;
+  }
+
+  .evaluation-report-more {
+    display: inline-flex;
+  }
+
+  .evaluation-report-more :deep(.row-action-trigger) {
+    @apply h-9 w-9 rounded-[10px] border-line bg-surface hover:bg-surface-hover;
+  }
+}
+
+.evaluation-report-heading
+  .evaluation-report-actions
+  > :deep([data-ui-button]) {
+  height: 36px;
+}
+
+.evaluation-report-actions > :deep(.evaluation-report-icon) {
+  width: 36px;
+  padding: 0;
+}
+
+.evaluation-report-actions > :deep(.evaluation-report-icon svg) {
+  margin: 0;
+}
+
+.evaluation-report-content {
+  @apply min-w-0;
+}
+
+.evaluation-batch-live {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.evaluation-batch-banner {
+  --evaluation-batch-info: #2b5fa8;
+  --evaluation-batch-bg: #e8f0fd;
+  --evaluation-batch-line: rgb(59 120 216 / 22%);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--evaluation-batch-line);
+  border-radius: 14px;
+  background: var(--evaluation-batch-bg);
+  color: var(--evaluation-batch-info);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+:global(:root[data-theme='dark'] .evaluation-batch-banner) {
+  --evaluation-batch-info: #7fb0f5;
+  --evaluation-batch-bg: rgb(127 176 245 / 14%);
+  --evaluation-batch-line: rgb(127 176 245 / 22%);
+}
+
+.evaluation-batch-banner svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.evaluation-batch-banner strong {
+  font-weight: 600;
+}
+
+.evaluation-batch-progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-accent);
+  accent-color: var(--sl-accent);
+}
+
+.evaluation-batch-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.evaluation-batch-progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: var(--sl-accent);
+}
+
+.evaluation-batch-progress::-moz-progress-bar {
+  border-radius: 3px;
+  background: var(--sl-accent);
+}
+
+.evaluation-report-metrics {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.evaluation-report-metrics .admin-metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-metric-label,
+.evaluation-metric-detail {
+  @apply font-medium text-ink-500;
+  line-height: 1.3;
+}
+
+.evaluation-metric-label {
+  font-size: 12px;
+}
+
+.evaluation-metric-detail {
+  font-size: 11.5px;
+}
+
+.evaluation-pass-share {
+  @apply text-success-700;
+}
+
+.evaluation-report-notes {
+  @apply mt-3 flex items-start gap-2 rounded-[10px] px-3.5 py-3 text-[12.5px] leading-[1.65] text-ink-700;
+  background: rgb(var(--sl-bg-selected-rgb));
+  overflow-wrap: anywhere;
+}
+
+.evaluation-report-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 384px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.evaluation-breakdown-table :is(.table-head, .table-cell) {
+  overflow-wrap: anywhere;
+  padding-inline: 12px;
+}
+
+.evaluation-breakdown-table .table-head {
+  height: 40px;
+  padding-block: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.evaluation-breakdown-table .table-cell {
+  height: 56px;
+  padding-block: 7px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.evaluation-metric-name {
+  @apply text-left font-normal;
+}
+
+.evaluation-breakdown-label {
+  display: none;
+}
+
+.evaluation-results-panel {
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.evaluation-results-header {
+  @apply flex flex-wrap items-center justify-between gap-2.5 border-b border-line px-4 py-3;
+}
+
+.evaluation-results-header h2 {
+  line-height: 1.25;
+}
+
+.evaluation-verdict-filters {
+  @apply ml-auto flex max-w-full flex-wrap gap-0.5 rounded-full p-[3px];
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+
+.evaluation-verdict-filters button {
+  @apply inline-flex min-h-[30px] max-w-full items-center justify-center rounded-full px-3.5 text-xs font-medium text-ink-500 transition-colors hover:text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+}
+
+.evaluation-verdict-filters button[aria-pressed='true'] {
+  background: var(--evaluation-active-filter, var(--sl-brand-strong));
+  color: var(--sl-on-accent);
+  font-weight: 600;
+}
+
+:global(:root[data-theme='dark'] .evaluation-verdict-filters) {
+  --evaluation-active-filter: var(--sl-accent);
+}
+
+.evaluation-report-metrics .admin-metric-value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.evaluation-report-read-error {
+  @apply flex min-w-0 flex-wrap items-center gap-3 px-4 py-6 text-sm text-danger-700;
+}
+
+.evaluation-result-input {
+  @apply mt-2 rounded-lg border border-line bg-surface-sunken px-3 py-2.5 text-[12.5px] text-ink-900;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-result-output {
+  @apply mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken px-3 py-2.5 font-sans text-[13.5px] text-ink-700;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-score-cell {
+  @apply flex items-center gap-2;
+}
+
+.evaluation-score-track,
+.evaluation-cluster-track {
+  @apply block overflow-hidden rounded-full bg-surface-sunken;
+}
+
+.evaluation-score-track {
+  @apply h-1.5 min-w-3 flex-1;
+}
+
+.evaluation-score-track > span,
+.evaluation-cluster-track > span {
+  @apply block h-full rounded-full bg-primary-500;
+}
+
+.evaluation-clusters {
+  display: grid;
+  gap: 11px;
+  padding: 16px;
+}
+
+.evaluation-cluster-panel {
+  --evaluation-cluster-warning: #c27a0a;
+  --evaluation-cluster-danger: #d4503f;
+  border-radius: 18px;
+}
+
+:global(:root[data-theme='dark'] .evaluation-cluster-panel) {
+  --evaluation-cluster-warning: #efb04c;
+  --evaluation-cluster-danger: #f2806f;
+}
+
+.evaluation-cluster-header {
+  padding: 12px 16px;
+}
+
+.evaluation-cluster-header h2 {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+}
+
+.evaluation-cluster-header p {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.evaluation-cluster-line {
+  @apply flex cursor-pointer items-center justify-between gap-2 text-ink-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+  min-height: 16.5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.375;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-cluster-line::-webkit-details-marker {
+  display: none;
+}
+
+.evaluation-cluster-line > span:first-child {
+  min-width: 0;
+}
+
+.evaluation-cluster-line > span:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+details[open] > .evaluation-cluster-line > span:first-child::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.evaluation-cluster-cases {
+  @apply list-disc space-y-1 py-2 pl-5 text-xs text-ink-700;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-cluster-track {
+  @apply h-1.5 w-full;
+  margin-top: 5px;
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+
+.evaluation-cluster-track > span {
+  background: var(--sl-accent);
+}
+
+.evaluation-cluster-track[data-tone='warning'] > span {
+  background: var(--evaluation-cluster-warning);
+}
+
+.evaluation-cluster-track[data-tone='danger'] > span {
+  background: var(--evaluation-cluster-danger);
+}
+
 .table-head {
   @apply border-b border-line px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500;
 }
 
 .table-cell {
   @apply px-4 py-3 align-top text-sm text-ink-700;
+}
+
+.evaluation-verdict-column {
+  width: 90px;
+}
+
+.evaluation-result-value-column {
+  width: 70px;
+}
+
+.evaluation-result-action-column {
+  width: 70px;
+}
+
+.evaluation-results-table :is(.table-head, .table-cell) {
+  @apply px-2 xl:px-3.5;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-results-table .table-head {
+  height: 40px;
+  padding-block: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.evaluation-results-table .table-cell {
+  @apply h-14 py-2 align-middle;
+}
+
+.evaluation-result-case {
+  @apply text-left font-normal;
+}
+
+.evaluation-results-table .evaluation-result-verdict {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 6px;
+  line-height: 1;
+}
+
+.evaluation-result-label,
+.evaluation-result-chevron {
+  display: none;
+}
+
+.evaluation-result-open {
+  @apply min-h-8 rounded-md px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+}
+
+@media (max-width: 1100px) {
+  .evaluation-report-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .evaluation-report-identity {
+    gap: 10px;
+  }
+
+  .evaluation-report-subtitle {
+    column-gap: 4px;
+    font-size: 12px;
+  }
+
+  .evaluation-report-title h1 {
+    font-size: 17px;
+  }
+
+  .evaluation-report-actions {
+    @apply w-full justify-start;
+  }
+
+  .evaluation-report-heading
+    .evaluation-report-actions
+    > :deep([data-ui-button]) {
+    height: 40px;
+  }
+
+  .evaluation-report-actions > :deep(.evaluation-report-primary) {
+    flex: 1 1 auto;
+  }
+
+  .evaluation-cluster-header,
+  .evaluation-clusters {
+    padding: 12px;
+  }
+
+  .evaluation-report-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .evaluation-report-metrics .admin-metric-card {
+    padding: 12px;
+  }
+
+  .evaluation-report-metrics .admin-metric-card {
+    border-radius: 18px;
+  }
+
+  .evaluation-report-metrics .admin-metric-value {
+    font-size: 21px;
+  }
+
+  .evaluation-report-breakdown {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .evaluation-breakdown-table,
+  .evaluation-breakdown-table tbody,
+  .evaluation-breakdown-table tr {
+    display: block;
+  }
+
+  .evaluation-breakdown-table colgroup {
+    display: none;
+  }
+
+  .evaluation-breakdown-table thead {
+    @apply sr-only;
+  }
+
+  .evaluation-breakdown-table tbody tr {
+    padding: 12px 14px;
+  }
+
+  .evaluation-breakdown-table .table-cell {
+    height: auto;
+    padding: 3px 0;
+  }
+
+  .evaluation-breakdown-table td.table-cell {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .evaluation-breakdown-table .evaluation-metric-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    padding-bottom: 6px;
+  }
+
+  .evaluation-breakdown-label {
+    @apply block text-[11px] font-medium leading-normal text-ink-500;
+  }
+
+  .evaluation-metric-score {
+    max-width: 150px;
+  }
+
+  .evaluation-results-table,
+  .evaluation-results-table tbody {
+    display: block;
+  }
+
+  .evaluation-results-table colgroup {
+    display: none;
+  }
+
+  .evaluation-results-table thead {
+    @apply sr-only;
+  }
+
+  .evaluation-results-header {
+    padding-inline: 12px;
+  }
+
+  .evaluation-results-table tbody tr {
+    position: relative;
+    display: block;
+    padding: 12px 14px;
+  }
+
+  .evaluation-results-table tbody tr .table-cell {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: baseline;
+    justify-items: start;
+    gap: 10px;
+    height: auto;
+    padding: 3px 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .evaluation-results-table tbody tr .evaluation-result-case {
+    display: block;
+    padding: 3px 24px 6px 0;
+  }
+
+  .evaluation-results-table tbody tr .evaluation-result-score {
+    font-size: 11.5px;
+  }
+
+  .evaluation-result-label {
+    @apply block text-[11px] font-medium leading-normal text-ink-500;
+  }
+
+  .evaluation-results-table .evaluation-result-verdict {
+    height: 20px;
+    padding-inline: 9px;
+    font-size: 11px;
+  }
+
+  .evaluation-results-table tbody tr .evaluation-result-timing {
+    display: none;
+  }
+
+  .evaluation-results-table tbody tr .evaluation-result-action {
+    display: block;
+    padding: 0;
+  }
+
+  .evaluation-result-open {
+    @apply absolute inset-0 flex items-center justify-end px-3.5;
+    outline-offset: -3px;
+  }
+
+  .evaluation-result-action-label {
+    @apply sr-only;
+  }
+
+  .evaluation-result-chevron {
+    @apply block text-ink-500;
+  }
+
+  .evaluation-result-output {
+    font-size: 14px;
+  }
+}
+
+@media (pointer: coarse) {
+  .evaluation-verdict-filters button,
+  .evaluation-result-open {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .evaluation-report-back {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .evaluation-cluster-line {
+    min-height: 44px;
+  }
+
+  .evaluation-report-heading
+    .evaluation-report-actions
+    > :deep([data-ui-button]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .evaluation-report-more :deep(.row-action-trigger) {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .eval-status {

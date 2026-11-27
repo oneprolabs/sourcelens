@@ -7,11 +7,12 @@
       `${(detail || selected).key_prefix}••••`
     "
     width="lg"
+    panel-class="tenant-api-key-drawer"
     @close="emit('close')"
   >
     <template #tabs>
       <div
-        class="flex gap-1 border-b border-line px-6"
+        class="tenant-api-key-detail-tabs"
         role="tablist"
         :aria-label="t(`${prefix}.details`)"
       >
@@ -24,12 +25,6 @@
           :id="`key-tab-${value}`"
           :aria-controls="`key-panel-${value}`"
           :tabindex="tab === value ? 0 : -1"
-          :class="
-            tab === value
-              ? 'border-brand-600 text-brand-700'
-              : 'border-transparent text-ink-500'
-          "
-          class="border-b-2 px-3 py-3 text-sm font-medium"
           @click="tab = value"
           @keydown.right.prevent="
             selectTab(value === 'basic' ? 'calls' : 'basic')
@@ -39,6 +34,11 @@
           "
         >
           {{ t(`${prefix}.${value}`) }}
+          <small
+            v-if="value === 'calls' && Array.isArray(detail?.recent_calls)"
+          >
+            {{ detail.recent_calls.length }}
+          </small>
         </button>
       </div>
     </template>
@@ -71,20 +71,30 @@
             {{ detail.description }}
           </p>
         </div>
-        <dl class="divide-y divide-line rounded-md border border-line">
-          <div
-            v-for="item in metadata"
-            :key="item.label"
-            class="flex justify-between gap-4 px-4 py-3 text-sm"
-          >
-            <dt class="text-ink-500">{{ item.label }}</dt>
-            <dd class="break-words text-right text-ink-900">
-              {{ item.value }}
+        <dl class="tenant-api-key-metadata">
+          <div v-for="item in metadata" :key="item.label">
+            <dt>{{ item.label }}</dt>
+            <dd :title="item.title">
+              <span
+                v-if="item.status"
+                class="tenant-api-key-status-dot"
+                :class="{
+                  'admin-status-active': item.status === 'active',
+                  'admin-status-disabled': ![
+                    'active',
+                    'expired',
+                    'revoked'
+                  ].includes(item.status),
+                  'admin-status-invited': item.status === 'expired',
+                  'admin-status-locked': item.status === 'revoked'
+                }"
+                aria-hidden="true"
+              />{{ item.value }}
             </dd>
           </div>
         </dl>
         <div>
-          <h3 class="mb-2 text-sm font-medium text-ink-800">
+          <h3 class="tenant-api-key-scope-title">
             {{ t('management.apiKeyScope') }}
           </h3>
           <p v-if="detail.scope === 'all'" class="text-sm text-ink-600">
@@ -94,7 +104,7 @@
             <li
               v-for="assistant in detail.assistants"
               :key="assistant.uuid"
-              class="rounded-md bg-surface-sunken px-2 py-1 text-sm text-ink-700"
+              class="tenant-api-key-assistant-chip"
             >
               {{ assistant.name }}
             </li>
@@ -102,67 +112,74 @@
         </div>
       </template>
       <template v-else>
-        <RouterLink
-          :to="historyRoute"
-          class="text-sm font-medium text-brand-700 hover:underline"
-        >
-          {{ t(`${prefix}.fullHistory`) }}
-        </RouterLink>
-        <p class="text-xs leading-5 text-ink-500">
-          {{ t(`${prefix}.callsHint`) }}
-        </p>
         <p
           v-if="!detail.recent_calls?.length"
           class="py-6 text-sm text-ink-500"
         >
           {{ t(`${prefix}.noCalls`) }}
         </p>
-        <ul v-else class="divide-y divide-line">
+        <ul v-else class="tenant-api-key-calls">
           <li
             v-for="call in detail.recent_calls"
             :key="call.id"
-            class="space-y-1 py-3"
+            class="tenant-api-key-call"
           >
-            <div class="flex flex-wrap justify-between gap-2 text-sm">
-              <strong class="text-ink-800">{{
+            <div class="tenant-api-key-call-main">
+              <strong>{{
                 call.assistant_name || t(`${prefix}.unavailableAssistant`)
               }}</strong>
+              <p>
+                {{ call.method }} {{ call.route }} · {{ call.status_code }} ·
+                <span :title="dateTimeLabel(call.created_at)">{{
+                  relativeDateLabel(call.created_at)
+                }}</span>
+                · {{ t(`${prefix}.version`, { version: call.key_version }) }}
+              </p>
+            </div>
+            <span class="tenant-api-key-call-status">
               <span
+                class="tenant-api-key-call-dot"
                 :class="
                   call.status_code >= 400 || call.run_status === 'failed'
-                    ? 'text-danger-700'
-                    : 'text-ink-700'
+                    ? 'admin-status-locked'
+                    : call.run_status === 'completed'
+                      ? 'admin-status-active'
+                      : 'admin-status-disabled'
                 "
-                >{{ callStatus(call) }}</span
+                aria-hidden="true"
+              />
+              {{ callStatus(call) }}
+            </span>
+            <span class="tenant-api-key-call-duration">
+              {{ t(`${prefix}.latency`, { ms: call.duration_ms }) }}
+              <span
+                v-if="
+                  call.execution_duration_ms !== null &&
+                  call.execution_duration_ms !== undefined
+                "
               >
-            </div>
-            <p class="break-all font-mono text-xs text-ink-500">
-              {{ call.method }} {{ call.route }} · {{ call.status_code }}
-            </p>
-            <p class="text-xs text-ink-500">
-              {{ dateLabel(call.created_at) }} ·
-              {{ t(`${prefix}.latency`, { ms: call.duration_ms }) }} ·
-              {{ t(`${prefix}.version`, { version: call.key_version }) }}
-            </p>
-            <p
-              v-if="
-                call.execution_duration_ms !== null &&
-                call.execution_duration_ms !== undefined
-              "
-              class="text-xs text-ink-500"
-            >
-              {{
-                t(`${prefix}.executionDuration`, {
-                  seconds: (call.execution_duration_ms / 1000).toFixed(1)
-                })
-              }}
-            </p>
+                {{
+                  t(`${prefix}.executionDuration`, {
+                    seconds: (call.execution_duration_ms / 1000).toFixed(1)
+                  })
+                }}
+              </span>
+            </span>
           </li>
         </ul>
+        <p class="text-xs leading-5 text-ink-500">
+          {{ t(`${prefix}.callsHint`) }}
+          <RouterLink
+            :to="historyRoute"
+            class="font-medium text-brand-700 hover:underline"
+          >
+            {{ t(`${prefix}.fullHistory`) }}
+          </RouterLink>
+        </p>
       </template>
     </div>
     <template #footer>
-      <div class="flex flex-wrap justify-end gap-2">
+      <div class="tenant-api-key-detail-actions">
         <BaseButton
           v-if="detail && !error && detail.status !== 'revoked'"
           variant="outline"
@@ -185,14 +202,18 @@
         >
         <BaseButton
           v-if="detail && !error && detail.status !== 'revoked'"
+          class="tenant-api-key-detail-revoke"
           variant="danger"
           :disabled="busy || loading"
           @click="emit('action', 'revoke', detail)"
           >{{ t('management.apiKeyRevoke') }}</BaseButton
         >
-        <BaseButton variant="outline" @click="emit('close')">{{
-          t('common.close')
-        }}</BaseButton>
+        <BaseButton
+          v-if="!detail || error || detail.status === 'revoked'"
+          variant="outline"
+          @click="emit('close')"
+          >{{ t('common.close') }}</BaseButton
+        >
       </div>
     </template>
   </BaseDrawer>
@@ -206,6 +227,11 @@ import { getTenantApiKey } from '@/api/tenant'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import {
+  apiKeyExpiryLabel,
+  apiKeyLastUsedLabel,
+  dateTimeLabel
+} from '@/admin/utils/apiKeyTime.js'
 import ApiKeyRiskSummary from './ApiKeyRiskSummary.vue'
 
 const props = defineProps({
@@ -232,8 +258,8 @@ async function selectTab(value) {
   document.getElementById(`key-tab-${value}`)?.focus()
 }
 
-function dateLabel(value) {
-  return value ? new Date(value).toLocaleString() : '—'
+function relativeDateLabel(value) {
+  return value ? apiKeyLastUsedLabel(value, t) : '—'
 }
 
 function callStatus(call) {
@@ -248,23 +274,47 @@ const metadata = computed(() => {
   return [
     {
       label: t('management.memberStatus'),
-      value: t(
-        `management.${{ active: 'apiKeyActive', disabled: 'apiKeyDisabled', expired: 'apiKeyExpired', revoked: 'apiKeyRevoked' }[key.status]}`
-      )
+      status: key.status,
+      value:
+        {
+          active: t('management.apiKeyActive'),
+          disabled: t('management.apiKeyDisabled'),
+          expired: t('management.apiKeyExpired'),
+          revoked: t('management.apiKeyRevoked')
+        }[key.status] ||
+        key.status ||
+        '—'
+    },
+    {
+      label: t('management.apiKeyIdentifier'),
+      value: key.key_display || (key.key_prefix ? `${key.key_prefix}••••` : '—')
     },
     { label: t('management.apiKeyCreator'), value: key.created_by || '—' },
-    { label: t(`${prefix}.createdAt`), value: dateLabel(key.created_at) },
+    {
+      label: t(`${prefix}.createdAt`),
+      value: relativeDateLabel(key.created_at),
+      title: dateTimeLabel(key.created_at)
+    },
     {
       label: t('management.apiKeyExpiry'),
-      value: key.expires_at
-        ? dateLabel(key.expires_at)
-        : t('management.apiKeyNever')
+      value: apiKeyExpiryLabel(key, t),
+      title: dateTimeLabel(key.expires_at)
+    },
+    {
+      label: t('management.apiKeyScope'),
+      value:
+        key.scope === 'all'
+          ? t('management.apiKeyAllAssistants')
+          : t('management.apiKeySelectedAssistants', {
+              count: key.assistant_count ?? key.assistants?.length ?? 0
+            })
     },
     {
       label: t('management.apiKeyLastUsed'),
       value: key.last_used_at
-        ? dateLabel(key.last_used_at)
-        : t(`${prefix}.neverUsed`)
+        ? relativeDateLabel(key.last_used_at)
+        : t(`${prefix}.neverUsed`),
+      title: dateTimeLabel(key.last_used_at)
     },
     { label: t(`${prefix}.calls7d`), value: key.calls_7d ?? '—' }
   ]
@@ -297,3 +347,199 @@ onBeforeUnmount(() => {
   version++
 })
 </script>
+
+<style scoped>
+.tenant-api-key-detail-tabs {
+  display: flex;
+  gap: 18px;
+  padding: 0 18px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+
+.tenant-api-key-detail-tabs button {
+  display: flex;
+  height: 38px;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tenant-api-key-detail-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--sl-accent);
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+}
+
+.tenant-api-key-detail-tabs small {
+  padding: 2px 5px;
+  border-radius: 8px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.tenant-api-key-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tenant-api-key-call {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sl-border-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.tenant-api-key-call-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.tenant-api-key-call-main strong {
+  display: block;
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tenant-api-key-call-main p {
+  color: var(--sl-text-subtle);
+  font-family: monospace;
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+.tenant-api-key-call-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sl-text-secondary);
+  white-space: nowrap;
+}
+
+.tenant-api-key-call-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.tenant-api-key-call-duration {
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.tenant-api-key-call-duration span {
+  display: block;
+}
+
+.tenant-api-key-metadata {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 9px 12px;
+  align-items: baseline;
+}
+
+.tenant-api-key-metadata > div {
+  display: contents;
+}
+
+.tenant-api-key-metadata dt {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tenant-api-key-metadata dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.tenant-api-key-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.tenant-api-key-scope-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--sl-text-subtle);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tenant-api-key-scope-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+}
+
+.tenant-api-key-assistant-chip {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+}
+
+.tenant-api-key-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tenant-api-key-detail-revoke {
+  margin-left: auto;
+}
+
+@media (max-width: 820px) {
+  .tenant-api-key-call {
+    flex-wrap: wrap;
+  }
+
+  .tenant-api-key-call-main {
+    flex-basis: 100%;
+  }
+
+  .tenant-api-key-call-duration {
+    margin-left: auto;
+  }
+
+  .tenant-api-key-metadata {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
+  .tenant-api-key-detail-actions > button {
+    flex: 1;
+  }
+
+  .tenant-api-key-detail-revoke {
+    margin-left: 0;
+  }
+}
+</style>

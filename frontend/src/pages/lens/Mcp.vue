@@ -1,7 +1,281 @@
 <template>
   <component :is="embedded ? 'div' : AdminLayout" :class="{ hidden: embedded }">
-    <div class="flex max-w-full flex-col gap-4 py-4">
+    <div
+      class="flex max-w-full flex-col gap-4 py-4"
+      :class="{ 'official-catalogs': officialCatalog }"
+    >
+      <template v-if="officialCatalog">
+        <header class="admin-page-heading">
+          <div class="admin-heading-copy">
+            <h1>
+              {{ t('catalog.officialMcp') }}
+              <span
+                v-if="!loading && !catalogLoadError && mcps.length"
+                class="admin-heading-count"
+                >{{ mcps.length }}</span
+              >
+            </h1>
+            <p>{{ t('catalog.officialCatalogDescription') }}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :loading="loading"
+              @click="load"
+              >{{ t('common.refresh') }}</BaseButton
+            >
+            <BaseButton variant="primary" size="sm" @click="startCreate">
+              <Plus :size="14" aria-hidden="true" />
+              {{ t('lensAdmin.pages.mcp.action') }}
+            </BaseButton>
+          </div>
+        </header>
+        <section class="admin-list-panel">
+          <div
+            v-if="!loading && !catalogLoadError && mcps.length"
+            class="admin-list-toolbar official-catalog-toolbar"
+          >
+            <div
+              class="admin-status-tabs"
+              role="group"
+              :aria-label="t('lensAdmin.columns.status')"
+            >
+              <button
+                v-for="tab in officialStatusTabs"
+                :key="tab.value"
+                type="button"
+                :aria-pressed="statusFilter === tab.value"
+                @click="statusFilter = tab.value"
+              >
+                {{ tab.label }}
+                <small v-if="!catalogLoadError">{{ tab.count }}</small>
+              </button>
+            </div>
+            <div class="admin-toolbar-search platform-list-search">
+              <Search :size="14" aria-hidden="true" />
+              <input
+                ref="catalogSearchInput"
+                v-model="searchQuery"
+                type="search"
+                :aria-label="t('common.search')"
+                :placeholder="t('catalog.mcpSearch')"
+              />
+              <button
+                v-if="searchQuery"
+                type="button"
+                class="platform-list-search-clear"
+                :aria-label="t('lensAdmin.datasourceSearch.clear')"
+                @click="clearCatalogSearch"
+              >
+                <X :size="14" aria-hidden="true" />
+              </button>
+            </div>
+            <button
+              v-if="searchQuery || statusFilter !== 'all'"
+              type="button"
+              class="official-catalog-clear"
+              @click="clearCatalogFilters"
+            >
+              {{ t('catalog.clearAll') }}
+            </button>
+          </div>
+          <div
+            v-if="!loading && !catalogLoadError && filteredMcps.length"
+            class="official-catalog-mobile-select"
+          >
+            <BaseCheckbox
+              :model-value="allPageSelected"
+              :indeterminate="somePageSelected && !allPageSelected"
+              :disabled="pageDisabled && !somePageSelected"
+              :aria-label="
+                t(
+                  pageDisabled && somePageSelected && !allPageSelected
+                    ? 'catalog.publication.clearPage'
+                    : 'catalog.publication.selectPage'
+                )
+              "
+              @update:model-value="togglePage"
+            />
+            {{ t('catalog.publication.selectPage') }}
+          </div>
+          <CatalogPublicationBar
+            kind="mcp"
+            :selected="selected"
+            @clear="clearSelection"
+            @completed="publicationCompleted"
+          />
+          <BaseLoading v-if="loading" />
+          <ListResultState v-else-if="catalogLoadError" error @retry="load" />
+          <div v-else-if="!mcps.length" class="official-catalog-empty">
+            <span class="official-catalog-empty-icon"
+              ><Plug :size="20" aria-hidden="true"
+            /></span>
+            <h2>{{ t('catalog.noOfficialMcp') }}</h2>
+            <p>{{ t('catalog.noOfficialResourceHint') }}</p>
+            <BaseButton variant="primary" size="sm" @click="startCreate">
+              <Plus :size="14" aria-hidden="true" />
+              {{ t('lensAdmin.pages.mcp.action') }}
+            </BaseButton>
+          </div>
+          <ListResultState
+            v-else-if="!filteredMcps.length"
+            :query="searchQuery"
+            @clear="clearCatalogFilters"
+          />
+          <template v-else>
+            <div
+              class="official-catalog-table-wrap"
+              role="region"
+              :aria-label="t('catalog.officialMcp')"
+              tabindex="0"
+            >
+              <table class="official-catalog-table">
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      <span class="official-catalog-header-selection"
+                        ><BaseCheckbox
+                          :model-value="allPageSelected"
+                          :indeterminate="somePageSelected && !allPageSelected"
+                          :disabled="pageDisabled && !somePageSelected"
+                          :aria-label="
+                            t(
+                              pageDisabled &&
+                                somePageSelected &&
+                                !allPageSelected
+                                ? 'catalog.publication.clearPage'
+                                : 'catalog.publication.selectPage'
+                            )
+                          "
+                          :title="
+                            pageDisabled && !somePageSelected
+                              ? t('catalog.publication.limit')
+                              : ''
+                          "
+                          @update:model-value="togglePage"
+                        />
+                        MCP Server</span
+                      >
+                    </th>
+                    <th scope="col">{{ t('lensAdmin.skills.version') }}</th>
+                    <th scope="col">{{ t('lensAdmin.columns.status') }}</th>
+                    <th scope="col">
+                      {{ t('catalog.environment') }}
+                    </th>
+                    <th scope="col">{{ t('catalog.tenantCount') }}</th>
+                    <th scope="col">{{ t('catalog.assistantCount') }}</th>
+                    <th scope="col">{{ t('lensAdmin.skills.updatedAt') }}</th>
+                    <th scope="col">
+                      <span class="sr-only">{{ t('common.actions') }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="row in pagedMcps"
+                    :key="row.uuid"
+                    @click="openDetail(row)"
+                  >
+                    <td>
+                      <div class="official-catalog-identity">
+                        <label
+                          class="official-catalog-row-selection"
+                          @click.stop
+                        >
+                          <BaseCheckbox
+                            :model-value="isSelected(row)"
+                            :disabled="
+                              selected.length >= 100 && !isSelected(row)
+                            "
+                            :aria-label="
+                              t('catalog.publication.selectRow', {
+                                name: row.name
+                              })
+                            "
+                            @update:model-value="toggleRow(row, $event)"
+                          />
+                        </label>
+                        <CatalogTile
+                          class="official-catalog-icon"
+                          :name="row.name"
+                        />
+                        <div class="min-w-0">
+                          <button
+                            type="button"
+                            class="official-catalog-name"
+                            @click.stop="openDetail(row)"
+                          >
+                            {{ row.name }}
+                          </button>
+                          <div
+                            class="official-catalog-subtitle"
+                            :title="mcpTarget(row)"
+                          >
+                            {{ row.transport }} · {{ mcpTarget(row) }}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td :data-label="t('lensAdmin.skills.version')">
+                      {{ row.version || emptyValue }}
+                    </td>
+                    <td :data-label="t('lensAdmin.columns.status')">
+                      <span
+                        class="official-catalog-status"
+                        :class="{ 'is-enabled': row.enabled }"
+                        >{{
+                          t(
+                            row.enabled
+                              ? 'catalog.published'
+                              : 'catalog.unpublished'
+                          )
+                        }}</span
+                      >
+                    </td>
+                    <td :data-label="t('catalog.environment')">
+                      <CatalogEnvironment
+                        :declarations="
+                          Array.isArray(row.environment) ? row.environment : []
+                        "
+                      />
+                    </td>
+                    <td :data-label="t('catalog.tenantCount')">
+                      {{ row.enabled_tenant_count ?? '—' }}
+                    </td>
+                    <td :data-label="t('catalog.assistantCount')">
+                      {{ row.bound_count ?? '—' }}
+                    </td>
+                    <td :data-label="t('lensAdmin.skills.updatedAt')">
+                      {{ formatDate(row.updated_at) }}
+                    </td>
+                    <td class="official-catalog-actions" @click.stop>
+                      <RowActions
+                        :row="row"
+                        :label="t('common.moreActions') + ' — ' + row.name"
+                        @edit="startEdit"
+                        @delete="remove"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              v-if="filteredMcps.length"
+              prototype
+              v-model:page-size="pageSize"
+              :current-page="currentPage"
+              :total="filteredMcps.length"
+              @page-size-change="handlePageSizeChange"
+              @prev="goPrevPage"
+              @next="goNextPage"
+            />
+          </template>
+        </section>
+      </template>
       <section
+        v-else
         class="overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
       >
         <div
@@ -117,6 +391,154 @@
         </div>
       </section>
 
+      <BaseDrawer
+        :show="showDetail"
+        :title="detailRow?.name || t('catalog.officialMcp')"
+        :subtitle="detailSubtitle"
+        width="5xl"
+        panel-class="official-mcp-detail-drawer"
+        @close="closeDetail"
+      >
+        <template #tabs>
+          <div
+            class="mcp-detail-tabs"
+            role="tablist"
+            :aria-label="t('catalog.officialMcp')"
+          >
+            <button
+              v-for="tab in detailTabs"
+              :id="`mcp-detail-tab-${tab.key}`"
+              :key="tab.key"
+              type="button"
+              role="tab"
+              :aria-selected="detailTab === tab.key"
+              :aria-controls="`mcp-detail-panel-${tab.key}`"
+              :tabindex="detailTab === tab.key ? 0 : -1"
+              @click="detailTab = tab.key"
+              @keydown="navigateDetailTabs"
+            >
+              {{ tab.label
+              }}<span v-if="tab.count !== null">{{ tab.count }}</span>
+            </button>
+          </div>
+        </template>
+        <template v-if="detailRow">
+          <section
+            v-show="detailTab === 'overview'"
+            id="mcp-detail-panel-overview"
+            role="tabpanel"
+            aria-labelledby="mcp-detail-tab-overview"
+          >
+            <dl class="mcp-detail-summary">
+              <div>
+                <dt>{{ t('catalog.detailType') }}</dt>
+                <dd>MCP Server</dd>
+              </div>
+              <div>
+                <dt>{{ t('catalog.detailIdentifier') }}</dt>
+                <dd class="break-all font-mono">{{ detailRow.name }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.columns.status') }}</dt>
+                <dd>
+                  <span
+                    class="official-catalog-status"
+                    :class="{ 'is-enabled': detailRow.enabled }"
+                    >{{
+                      t(
+                        detailRow.enabled
+                          ? 'catalog.published'
+                          : 'catalog.unpublished'
+                      )
+                    }}</span
+                  >
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.skills.version') }}</dt>
+                <dd class="break-all font-mono">
+                  {{ detailRow.version || emptyValue }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('catalog.detailUsage') }}</dt>
+                <dd>
+                  {{ detailRow.enabled_tenant_count ?? emptyValue }} /
+                  {{ detailRow.bound_count ?? emptyValue }}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <section
+            v-show="detailTab === 'environment'"
+            id="mcp-detail-panel-environment"
+            role="tabpanel"
+            aria-labelledby="mcp-detail-tab-environment"
+          >
+            <CatalogEnvironmentDetails
+              :declarations="detailEnvironment"
+              :help-text="t('lensAdmin.mcp.environmentVariablesHelp')"
+              :empty-text="t('catalog.noEnvironmentVariables')"
+              editable
+              @edit="editEnvironmentFromDetail"
+            />
+          </section>
+          <section
+            v-show="detailTab === 'version'"
+            id="mcp-detail-panel-version"
+            role="tabpanel"
+            aria-labelledby="mcp-detail-tab-version"
+          >
+            <dl class="mcp-detail-summary">
+              <div>
+                <dt>{{ t('lensAdmin.skills.version') }}</dt>
+                <dd class="break-all font-mono">
+                  {{ detailRow.version || emptyValue }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.skills.updatedAt') }}</dt>
+                <dd>{{ formatDate(detailRow.updated_at) }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.skills.uuid') }}</dt>
+                <dd class="break-all font-mono">{{ detailRow.uuid }}</dd>
+              </div>
+            </dl>
+          </section>
+          <section
+            v-show="detailTab === 'enabled'"
+            id="mcp-detail-panel-enabled"
+            role="tabpanel"
+            aria-labelledby="mcp-detail-tab-enabled"
+          >
+            <dl class="mcp-detail-summary">
+              <div>
+                <dt>{{ t('catalog.tenantCount') }}</dt>
+                <dd>{{ detailRow.enabled_tenant_count ?? emptyValue }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('catalog.assistantCount') }}</dt>
+                <dd>{{ detailRow.bound_count ?? emptyValue }}</dd>
+              </div>
+            </dl>
+          </section>
+        </template>
+        <template #footer>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <BaseButton variant="outline" @click="closeDetail">{{
+              t('common.close')
+            }}</BaseButton>
+            <BaseButton
+              v-if="detailRow"
+              variant="outline"
+              @click="editFromDetail"
+              >{{ t('common.edit') }}</BaseButton
+            >
+          </div>
+        </template>
+      </BaseDrawer>
+
       <component
         :is="embedded ? BaseDrawer : BaseModal"
         :show="showModal"
@@ -205,10 +627,13 @@
                   {{ t('lensAdmin.mcp.sensitiveConfigHint') }}
                 </p>
               </FormRow>
-              <SkillEnvironmentEditor
-                v-model="form.environment"
-                :help-text="t('lensAdmin.mcp.environmentVariablesHelp')"
-              />
+              <div ref="environmentEditor">
+                <SkillEnvironmentEditor
+                  v-model="form.environment"
+                  :empty-text="t('catalog.noEnvironmentVariables')"
+                  :help-text="t('lensAdmin.mcp.environmentVariablesHelp')"
+                />
+              </div>
               <p class="text-xs leading-5 text-ink-500">
                 {{
                   t('lensAdmin.mcp.environmentPlaceholderHint', {
@@ -249,7 +674,8 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { Plug, Plus, Search, X } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
@@ -265,6 +691,7 @@ import {
 } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -274,11 +701,17 @@ import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { extractErrorMessage } from '@/utils/api'
 
 import BooleanRow from './components/BooleanRow.vue'
+import CatalogEnvironment from './components/CatalogEnvironment.vue'
+import CatalogEnvironmentDetails from './components/CatalogEnvironmentDetails.vue'
+import CatalogPublicationBar from './components/CatalogPublicationBar.vue'
+import ListResultState from './components/ListResultState.vue'
+import CatalogTile from './components/CatalogTile.vue'
 import FormRow from './components/FormRow.vue'
 import KeyValueEditor from './components/KeyValueEditor.vue'
 import RowActions from './components/RowActions.vue'
 import SkillEnvironmentEditor from './components/SkillEnvironmentEditor.vue'
 import { EMPTY_VALUE as emptyValue, normalizeList } from './adminHelpers'
+import { useCatalogSelection } from './catalogSelection'
 import {
   buildMcpEnvironment,
   mcpConfigToRows,
@@ -302,11 +735,134 @@ const pluginManifests = ref({})
 const currentPage = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
+const catalogLoadError = ref(false)
+const searchQuery = ref('')
+const catalogSearchInput = ref(null)
+const statusFilter = ref('all')
 const saving = ref(false)
 const showModal = ref(false)
+const showDetail = ref(false)
+const detailRow = ref(null)
+const environmentEditor = ref(null)
+const detailTab = ref('overview')
+const detailEnvironment = computed(() =>
+  Array.isArray(detailRow.value?.environment)
+    ? detailRow.value.environment.filter((item) => item?.name)
+    : []
+)
+const detailTabs = computed(() => [
+  { key: 'overview', label: t('catalog.detailOverview'), count: null },
+  {
+    key: 'environment',
+    label: t('catalog.detailEnvironment'),
+    count: detailEnvironment.value.length
+  },
+  { key: 'version', label: t('catalog.detailVersion'), count: null },
+  {
+    key: 'enabled',
+    label: t('catalog.detailEnabled'),
+    count: detailRow.value?.enabled_tenant_count ?? null
+  }
+])
+const detailSubtitle = computed(() =>
+  detailRow.value
+    ? `${t('catalog.officialMcp')} · ${detailRow.value.version || emptyValue} · ${t(detailRow.value.enabled ? 'catalog.published' : 'catalog.unpublished')}`
+    : ''
+)
+
+function navigateDetailTabs(event) {
+  const keys = detailTabs.value.map((tab) => tab.key)
+  const index = keys.indexOf(detailTab.value)
+  let next
+  if (event.key === 'ArrowRight') next = (index + 1) % keys.length
+  else if (event.key === 'ArrowLeft')
+    next = (index + keys.length - 1) % keys.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = keys.length - 1
+  else return
+  event.preventDefault()
+  detailTab.value = keys[next]
+  event.currentTarget.parentElement
+    .querySelectorAll('[role="tab"]')
+    [next]?.focus()
+}
+
+function openDetail(row) {
+  detailRow.value = row
+  detailTab.value = 'overview'
+  showDetail.value = true
+}
+
+function closeDetail() {
+  showDetail.value = false
+  detailRow.value = null
+}
+
+function editFromDetail() {
+  const row = detailRow.value
+  closeDetail()
+  if (row) startEdit(row)
+}
+
+async function editEnvironmentFromDetail() {
+  editFromDetail()
+  await nextTick()
+  await nextTick()
+  environmentEditor.value?.querySelector('button')?.focus()
+}
 const mode = ref('create')
 const form = ref({})
 const formError = ref('')
+const officialStatusTabs = computed(() => [
+  { value: 'all', label: t('common.all'), count: mcps.value.length },
+  {
+    value: 'enabled',
+    label: t('catalog.published'),
+    count: mcps.value.filter((row) => row.enabled).length
+  },
+  {
+    value: 'disabled',
+    label: t('catalog.unpublished'),
+    count: mcps.value.filter((row) => !row.enabled).length
+  }
+])
+
+const filteredMcps = computed(() => {
+  if (!officialCatalog.value) return mcps.value
+  const query = searchQuery.value.trim().toLowerCase()
+  return mcps.value.filter(
+    (row) =>
+      (!query ||
+        String(row.name || '')
+          .toLowerCase()
+          .includes(query)) &&
+      (statusFilter.value === 'all' ||
+        (statusFilter.value === 'enabled' ? row.enabled : !row.enabled))
+  )
+})
+watch([searchQuery, statusFilter], () => {
+  currentPage.value = 1
+})
+
+function clearCatalogFilters() {
+  searchQuery.value = ''
+  statusFilter.value = 'all'
+  currentPage.value = 1
+}
+
+function clearCatalogSearch() {
+  searchQuery.value = ''
+  catalogSearchInput.value?.focus()
+}
+
+function formatDate(value) {
+  if (!value) return emptyValue
+  return new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric'
+  }).format(new Date(value))
+}
 
 const pluginConnections = computed(() =>
   connections.value.filter((connection) => {
@@ -338,12 +894,26 @@ const columns = computed(() => [
 ])
 
 const totalPages = computed(() =>
-  Math.max(1, Math.ceil(mcps.value.length / pageSize.value))
+  Math.max(1, Math.ceil(filteredMcps.value.length / pageSize.value))
 )
 const pagedMcps = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
-  return mcps.value.slice(start, start + pageSize.value)
+  return filteredMcps.value.slice(start, start + pageSize.value)
 })
+const {
+  selected,
+  isSelected,
+  allPageSelected,
+  somePageSelected,
+  pageDisabled,
+  toggleRow,
+  togglePage,
+  clear: clearSelection
+} = useCatalogSelection(pagedMcps)
+function publicationCompleted() {
+  clearSelection()
+  load()
+}
 
 function handlePageSizeChange() {
   currentPage.value = 1
@@ -423,6 +993,7 @@ let loadRequestId = 0
 async function load() {
   const requestId = ++loadRequestId
   loading.value = true
+  catalogLoadError.value = false
   formError.value = ''
   try {
     const [mcpRows, connectionRows, installedPlugins] = await Promise.all([
@@ -444,6 +1015,7 @@ async function load() {
     return true
   } catch (error) {
     if (requestId === loadRequestId) {
+      catalogLoadError.value = true
       showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
     }
     return false
@@ -542,6 +1114,7 @@ watch(
     mcps.value = []
     currentPage.value = 1
     closeModal()
+    closeDetail()
     const loaded = await load()
     if (props.embedded) {
       if (!loaded) return emit('close')
@@ -557,6 +1130,8 @@ watch(
 )
 </script>
 
+<style scoped src="./officialCatalog.css"></style>
+
 <style scoped>
 .form-input {
   @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
@@ -568,5 +1143,90 @@ watch(
 
 .table-cell {
   @apply px-4 py-3 align-top text-sm text-ink-700;
+}
+
+:global(
+  :root:has(.layout-admin) [data-drawer-panel].official-mcp-detail-drawer
+) {
+  max-width: 860px;
+  border-radius: 0;
+}
+:global(.official-mcp-detail-drawer [data-drawer-header]) {
+  min-height: 68px;
+  padding: 14px 18px;
+}
+:global(.official-mcp-detail-drawer [data-drawer-header] h2) {
+  line-height: 20.8px;
+}
+:global(.official-mcp-detail-drawer [data-drawer-header] p) {
+  margin-top: 4px;
+  color: var(--sl-text-subtle);
+  font-size: 11px;
+  line-height: 14.3px;
+}
+:global(.official-mcp-detail-drawer [data-drawer-header] > button) {
+  align-self: flex-start;
+  padding: 5px;
+}
+:global(.official-mcp-detail-drawer [data-drawer-body]) {
+  padding: 30px 18px 16px;
+}
+:global(.official-mcp-detail-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+@media (min-width: 768px) {
+  :global(.official-mcp-detail-drawer [data-drawer-footer] [data-ui-button]) {
+    height: 34px;
+    border-radius: 8px;
+  }
+}
+.mcp-detail-tabs {
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.mcp-detail-tabs button {
+  flex: none;
+  height: 37px;
+  padding: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 12.5px;
+}
+.mcp-detail-tabs button[aria-selected='true'] {
+  border-color: var(--sl-accent);
+  color: var(--sl-accent);
+}
+.mcp-detail-tabs button span {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--sl-bg-selected);
+  color: var(--sl-text-muted);
+  font-size: 11px;
+}
+.mcp-detail-summary {
+  display: grid;
+  gap: 9px;
+  font-size: 12px;
+}
+.mcp-detail-summary > div {
+  display: grid;
+  grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.mcp-detail-summary dt {
+  color: var(--sl-text-muted);
+}
+.mcp-detail-summary dd {
+  min-width: 0;
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  line-height: 18.75px;
 }
 </style>

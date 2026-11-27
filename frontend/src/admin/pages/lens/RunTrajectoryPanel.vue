@@ -2,6 +2,17 @@
   <section data-testid="run-trajectory-workbench" class="run-trajectory">
     <BaseLoading v-if="loading && events.length === 0" />
 
+    <div
+      v-else-if="loadError && events.length === 0"
+      class="p-6 text-center"
+      role="alert"
+    >
+      <p class="text-sm text-danger-700">{{ loadError }}</p>
+      <BaseButton class="mt-4" size="sm" @click="refreshAndFollow()">
+        {{ t('lensRuns.retry') }}
+      </BaseButton>
+    </div>
+
     <template v-else>
       <div
         v-if="
@@ -898,6 +909,7 @@ const { showError, showSuccess } = useToast()
 const events = ref([])
 const summary = ref({})
 const loading = ref(false)
+const loadError = ref('')
 const hasMore = ref(false)
 const nextAfterSequence = ref(0)
 const query = ref('')
@@ -2035,6 +2047,7 @@ async function fetchTrajectory(
     ? trajectoryEventKey(selectedEvent.value)
     : ''
   loading.value = true
+  if (!silent) loadError.value = ''
   try {
     const afterSequence = append ? nextAfterSequence.value : 0
     const data = await getAdminRunTrajectory(props.runUuid, {
@@ -2044,6 +2057,7 @@ async function fetchTrajectory(
       category: category.value === 'all' ? undefined : category.value
     })
     if (currentRequestId !== requestId) return
+    loadError.value = ''
     const nextEvents = normalizeEvents(data.results)
     events.value = append
       ? mergeTrajectoryEvents(events.value, nextEvents)
@@ -2074,9 +2088,13 @@ async function fetchTrajectory(
     if (currentRequestId !== requestId) return
     if (isRunAccessDenied(error)) {
       clearTrajectoryAccess()
+      loadError.value = extractErrorMessage(error, t('common.error'))
       return
     }
-    if (!silent) showError(extractErrorMessage(error, t('common.error')))
+    if (!silent) {
+      loadError.value = extractErrorMessage(error, t('common.error'))
+      if (events.value.length) showError(loadError.value)
+    }
     hasMore.value = false
     return false
   } finally {
@@ -2109,6 +2127,7 @@ function clearTrajectoryAccess() {
   cancelTerminalSync()
   events.value = []
   summary.value = {}
+  loadError.value = ''
   selectedEvent.value = null
   hasMore.value = false
   awaitingStreamDone.value = false
@@ -2252,6 +2271,7 @@ function reset() {
   requestId += 1
   events.value = []
   summary.value = {}
+  loadError.value = ''
   selectedEvent.value = null
   collapsed.value = new Set()
   query.value = ''
@@ -3059,8 +3079,8 @@ onMounted(() => {
   color: #b45309;
   background: rgba(245, 158, 11, 0.12);
 }
-:global(.dark) .span-status-warning,
-:global(.dark) .diagnostic-message {
+:root[data-theme='dark'] .span-status-warning,
+:root[data-theme='dark'] .diagnostic-message {
   color: #fbbf24;
 }
 .span-status-success {

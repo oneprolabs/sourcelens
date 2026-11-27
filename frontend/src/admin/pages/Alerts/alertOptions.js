@@ -1,4 +1,11 @@
 const runningEvents = new Set(['token_exceeded', 'rounds_exceeded', 'run_slow'])
+const runEventOrder = [
+  'run_failed',
+  'run_timeout',
+  'token_exceeded',
+  'rounds_exceeded',
+  'run_slow'
+]
 
 export function alertEventTitle(event, t) {
   const detail = event.detail || {}
@@ -37,8 +44,24 @@ export function alertEventSource(event, t) {
 }
 
 export function eventsForSubject(catalog, subject, mode) {
-  return (catalog[subject] || []).filter(
+  const events = (catalog[subject] || []).filter(
     (event) => mode !== 'running' || runningEvents.has(event)
+  )
+  if (subject !== 'run') return events
+  return events.sort((a, b) => {
+    const position = (event) => {
+      const index = runEventOrder.indexOf(event)
+      return index < 0 ? runEventOrder.length : index
+    }
+    return position(a) - position(b)
+  })
+}
+
+export function defaultEventsForSubject(subject, events) {
+  return events.filter((event) =>
+    subject === 'message'
+      ? event === 'message_published'
+      : /_(failed|partial|timeout)$/.test(event)
   )
 }
 
@@ -56,6 +79,28 @@ export function createAlertDestination(locale = 'en-US') {
     users: [],
     groups: []
   }
+}
+
+export function toggleAlertChannel(rows, channelUuid, locale, cached = []) {
+  if (rows.some((row) => row.channel_uuid === channelUuid)) {
+    return rows.filter((row) => row.channel_uuid !== channelUuid)
+  }
+  if (cached.length) {
+    const restored = [...rows]
+    for (const { index, row } of cached)
+      restored.splice(Math.min(index, restored.length), 0, row)
+    return restored
+  }
+  const blank = rows.findIndex((row) => !row.channel_uuid)
+  if (blank !== -1) {
+    return rows.map((row, index) =>
+      index === blank ? { ...row, channel_uuid: channelUuid } : row
+    )
+  }
+  return [
+    ...rows,
+    { ...createAlertDestination(locale), channel_uuid: channelUuid }
+  ]
 }
 
 export function createAlertRuleForm(value, locale = 'en-US') {
@@ -90,6 +135,16 @@ export function createAlertRuleForm(value, locale = 'en-US') {
 
 export function alertRulePayload(form) {
   const events = [...form.events]
+  const diagnosisAvailable =
+    form.subject !== 'message' && form.evaluation_mode !== 'running'
+  const diagnosisValue = (value, fallback, minimum, maximum) => {
+    const amount = Number(value ?? fallback)
+    return !diagnosisAvailable &&
+      (!Number.isInteger(amount) || amount < minimum || amount > maximum)
+      ? fallback
+      : amount
+  }
+  const cooldown = Number(form.cooldown_seconds || 0)
   return {
     name: (form.name || '').trim(),
     subject: form.subject,
@@ -101,8 +156,18 @@ export function alertRulePayload(form) {
       form.subject === 'message' || form.evaluation_mode === 'running'
         ? 'direct'
         : form.diagnosis_mode || 'direct',
-    diagnosis_timeout_seconds: Number(form.diagnosis_timeout_seconds ?? 60),
-    diagnosis_max_tokens: Number(form.diagnosis_max_tokens ?? 2048),
+    diagnosis_timeout_seconds: diagnosisValue(
+      form.diagnosis_timeout_seconds,
+      60,
+      5,
+      300
+    ),
+    diagnosis_max_tokens: diagnosisValue(
+      form.diagnosis_max_tokens,
+      2048,
+      256,
+      8192
+    ),
     token_threshold: events.includes('token_exceeded')
       ? Number(form.token_threshold)
       : null,
@@ -112,7 +177,11 @@ export function alertRulePayload(form) {
     duration_threshold: events.includes('run_slow')
       ? Number(form.duration_threshold)
       : null,
-    cooldown_seconds: Number(form.cooldown_seconds || 0),
+    cooldown_seconds:
+      !['sync', 'processing'].includes(form.subject) &&
+      (!Number.isInteger(cooldown) || cooldown < 0)
+        ? 0
+        : cooldown,
     assistants: form.subject === 'run' ? form.assistants || [] : [],
     datasources: ['sync', 'processing'].includes(form.subject)
       ? form.datasources || []
@@ -124,25 +193,27 @@ export function alertRulePayload(form) {
     personal_channel_uuid: form.personal_channel_uuid || null,
     channel_uuid: null,
     email_recipients: [],
-    subscriptions: (form.subscriptions || []).map((item) => ({
-      ...(item.uuid ? { uuid: item.uuid } : {}),
-      name: item.name || '',
-      language: item.language || 'en-US',
-      enabled: item.enabled ?? true,
-      channel_uuid: item.channel_uuid || null,
-      email_recipients: [
-        ...new Set(
-          (Array.isArray(item.email_recipients)
-            ? item.email_recipients
-            : (item.email_recipients || '').split(/[\n,]/)
+    subscriptions: (form.subscriptions || [])
+      .filter((item) => item.uuid || item.channel_uuid)
+      .map((item) => ({
+        ...(item.uuid ? { uuid: item.uuid } : {}),
+        name: item.name || '',
+        language: item.language || 'en-US',
+        enabled: item.enabled ?? true,
+        channel_uuid: item.channel_uuid || null,
+        email_recipients: [
+          ...new Set(
+            (Array.isArray(item.email_recipients)
+              ? item.email_recipients
+              : (item.email_recipients || '').split(/[\n,]/)
+            )
+              .map((value) => value.trim())
+              .filter(Boolean)
           )
-            .map((value) => value.trim())
-            .filter(Boolean)
-        )
-      ],
-      users: item.users || [],
-      groups: item.groups || []
-    }))
+        ],
+        users: item.users || [],
+        groups: item.groups || []
+      }))
   }
 }
 

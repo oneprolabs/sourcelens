@@ -176,6 +176,43 @@ export function dataSourcePolicyLabel(row, t) {
   return t('lensAdmin.table.intervalSeconds', { seconds })
 }
 
+export function dataSourceCardPolicyLabel(row, t) {
+  const policy = row?.sync_policy || {}
+  if (
+    ['upload', 'managed_workspace'].includes(row?.source_type) ||
+    row?.plugin_key === 'file_upload'
+  ) {
+    return dataSourcePolicyLabel(row, t)
+  }
+  if (
+    policy.mode === 'crontab' &&
+    policy.cron === '0 2 * * *' &&
+    policy.timezone === 'Asia/Shanghai'
+  ) {
+    return t('lensAdmin.knowledgeBulk.presets.daily')
+  }
+  if (!policy.mode || policy.mode === 'interval') {
+    const seconds = Number(policy.interval_seconds ?? 86400)
+    if (seconds === 3600) return t('lensAdmin.knowledgeBulk.presets.hourly')
+    if (seconds === 21600) return t('lensAdmin.knowledgeBulk.presets.sixHourly')
+    if (seconds === 86400) return t('lensAdmin.knowledgeList.every24Hours')
+  }
+  return dataSourcePolicyLabel(row, t)
+}
+
+export function dataSourceProgressPercent(row) {
+  if (!isDataSourceSyncing(row)) return null
+  const raw = row?.current_sync?.progress_percent
+  if (
+    (typeof raw !== 'number' && typeof raw !== 'string') ||
+    (typeof raw === 'string' && !raw.trim())
+  )
+    return null
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0 || value > 100) return null
+  return Math.round(value)
+}
+
 export function dataSourceStorageLabel(row, t) {
   const usage = row?.storage_usage
   if (

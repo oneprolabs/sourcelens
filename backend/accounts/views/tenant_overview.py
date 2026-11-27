@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.access import get_user_membership
-from accounts.delegation import is_delegated_request
+from accounts.delegation import can_manage_membership_tenant, is_delegated_request
 from accounts.permissions import HasPlatformSuperAdmin
 from accounts.services.tenant_overview import tenant_overview
 
@@ -26,8 +26,7 @@ class TenantOverviewView(APIView):
         if not (
             membership
             and membership.role == "tenant_admin"
-            and membership.status == "active"
-            and membership.tenant.status == "active"
+            and can_manage_membership_tenant(membership)
         ):
             raise PermissionDenied("An active tenant administrator is required.")
         return Response({**tenant_overview(membership.tenant), "delegated": delegated})

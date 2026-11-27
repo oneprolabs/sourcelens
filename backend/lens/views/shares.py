@@ -3,12 +3,13 @@
 import secrets
 from uuid import UUID
 
-from django.db.models import F, Q
+from django.db import transaction
+from django.db.models import Count, F, Q
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from rest_framework import permissions, status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -139,6 +140,14 @@ class SharedQAPolicyView(APIView):
         )
 
 
+class ShareReviewConflict(APIException):
+    """Reject an outdated moderation action."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "The share changed. Refresh and try again."
+    default_code = "share_review_conflict"
+
+
 class AdminSharedQAViewSet(BaseAdminViewSet):
     """Admin moderation/curation of shared Q&As."""
 
@@ -165,6 +174,15 @@ class AdminSharedQAViewSet(BaseAdminViewSet):
 
     def perform_update(self, serializer):
         """Audit moderation without recording the shared question or answer."""
+        expected = serializer.validated_data.pop("expected_updated_at", None)
+        share = serializer.instance
+        if expected is not None and expected != share.updated_at:
+            raise ShareReviewConflict()
+        if "is_listed" in serializer.validated_data and (
+            share.status != SharedQA.Status.PUBLISHED
+            or serializer.validated_data.get("status", share.status) != SharedQA.Status.PUBLISHED
+        ):
+            raise ShareReviewConflict()
         share = serializer.save()
         record_audit(
             action="share.review", request=self.request, actor=self.request.user,
@@ -173,6 +191,11 @@ class AdminSharedQAViewSet(BaseAdminViewSet):
             metadata={"is_listed": share.is_listed, "status": share.status},
         )
 
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        """Serialize review decisions against the current share state."""
+        return super().update(request, *args, **kwargs)
+
     def get_serializer_class(self):
         """Return complete Q&A content only for the detail endpoint."""
 
@@ -180,10 +203,29 @@ class AdminSharedQAViewSet(BaseAdminViewSet):
             return SharedQAAdminDetailSerializer
         return SharedQAAdminSerializer
 
+    def _moderation_queryset(self):
+        """Scope search and assistant filters to shares this tenant can review."""
+        queryset = scope_shares_for_moderation(super().get_queryset(), self.tenant)
+        params = self.request.query_params
+        search = (params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(question__icontains=search)
+                | Q(answer__icontains=search)
+                | Q(published_by__username__icontains=search)
+            )
+        assistant = (params.get("assistant") or "").strip()
+        if assistant:
+            queryset = queryset.filter(assistant_slug=assistant)
+        return queryset
+
     def get_queryset(self):
         """Filter by listed/status for the moderation queue."""
 
-        queryset = scope_shares_for_moderation(super().get_queryset(), self.tenant)
+        queryset = self._moderation_queryset()
+        if self.action in {"update", "partial_update"}:
+            queryset = queryset.select_for_update(of=("self",))
         params = self.request.query_params
         listed = params.get("listed")
         if listed in ("true", "false"):
@@ -192,6 +234,30 @@ class AdminSharedQAViewSet(BaseAdminViewSet):
         if status_param:
             queryset = queryset.filter(status=status_param)
         return queryset
+
+    def list(self, request, *args, **kwargs):
+        """Expose status totals alongside the paginated, tenant-scoped results."""
+
+        response = super().list(request, *args, **kwargs)
+        choices = scope_shares_for_moderation(super().get_queryset(), self.tenant)
+        response.data["status_counts"] = choices.aggregate(
+            all=Count("pk"),
+            pending=Count("pk", filter=Q(status="published", is_listed=False)),
+            listed=Count("pk", filter=Q(status="published", is_listed=True)),
+            hidden=Count("pk", filter=Q(status="hidden")),
+        )
+        assistants = {}
+        for slug, name in (
+            choices.exclude(assistant_slug="")
+            .values_list("assistant_slug", "assistant_name")
+            .distinct()
+            .order_by("assistant_name", "assistant_slug")
+        ):
+            assistants.setdefault(slug, name)
+        response.data["assistants"] = [
+            {"slug": slug, "name": name} for slug, name in assistants.items()
+        ]
+        return response
 
 
 class PublicSharedQAView(APIView):
@@ -403,6 +469,13 @@ class PublicSharedQAListView(APIView):
             is_listed=True,
             status=SharedQA.Status.PUBLISHED,
         ).order_by("-published_at", "-created_at")
+        search = (params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(question__icontains=search)
+                | Q(answer__icontains=search)
+            )
         membership = get_user_membership(request.user) if request.user.is_authenticated else None
         same_tenant = bool(
             membership and membership.status == "active" and membership.tenant.status == "active"

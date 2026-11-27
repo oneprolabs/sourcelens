@@ -28,8 +28,18 @@ export async function uploadTenantLogo(file) {
   return unwrapResponse(response)
 }
 
+export async function getTenantLogo() {
+  const response = await api.get('/v1/tenant/logo', { responseType: 'blob' })
+  return response.data
+}
+
 export async function getTenantMembers(params = {}) {
   const response = await api.get('/v1/tenant/members', { params })
+  return unwrapResponse(response)
+}
+
+export async function getTenantMemberUsage(userId) {
+  const response = await api.get(`/v1/tenant/members/${userId}/usage`)
   return unwrapResponse(response)
 }
 

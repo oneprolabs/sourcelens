@@ -6,11 +6,22 @@ import { adminRoutes } from '../src/admin/routes.js'
 import {
   getConsoleRedirect,
   getManagementEntry,
-  hasFeature
+  hasFeature,
+  hasPermission
 } from '../src/utils/platformAccess.js'
 
 const platform = { platform_role: 'super_admin' }
 const admin = { tenant_role: 'tenant_admin' }
+
+test('evaluation routes admit tenant administrators without legacy staff permissions', () => {
+  assert.equal(hasPermission(admin, 'lens.run_evaluations'), true)
+  assert.equal(hasPermission(platform, 'lens.run_evaluations'), true)
+  assert.equal(
+    hasPermission({ tenant_role: 'member' }, 'lens.run_evaluations'),
+    false
+  )
+  assert.equal(hasPermission(admin, 'lens.other_permission'), false)
+})
 
 test('built-in admin roles can open their console without legacy staff', () => {
   assert.equal(hasFeature(platform, 'admin_console'), true)

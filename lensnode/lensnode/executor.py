@@ -9,6 +9,7 @@ from .agent_runtime import LensDeepAgentRuntime
 from .checkpoint import cleanup_run_checkpoint
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
 from .runtime_resources import cleanup_run_runtime_resources
+from .run_stop import RunStopStore
 from .trajectory import RunTrajectory
 
 LOGGER = logging.getLogger("lensnode")
@@ -169,20 +170,35 @@ async def _cleanup_after_cancelled_worker(
 ):
     """Clean durable Run state after its synchronous worker has stopped."""
 
-    while True:
+    while answer_task is not None:
         try:
             await asyncio.shield(answer_task)
             break
         except asyncio.CancelledError:
-            if answer_task.done():
-                break
-            continue
+            if asyncio.current_task().cancelling():
+                raise
+            break
         except Exception:
             break
-    cleanup_run_checkpoint(run_uuid, workspace_path)
-    cleanup_run_runtime_resources(workspace_path, run_uuid)
-    if runtime_path and runtime_path != workspace_path:
-        cleanup_run_runtime_resources(runtime_path, run_uuid)
+    lock = None
+    if workspace_path:
+        store = RunStopStore(workspace_path)
+        while lock is None:
+            try:
+                lock = store.acquire_run_lock(run_uuid, exclusive=True)
+            except OSError:
+                LOGGER.exception("Unable to lock Run cleanup")
+                return
+            if lock is None:
+                await asyncio.sleep(0.1)
+    try:
+        cleanup_run_checkpoint(run_uuid, workspace_path)
+        cleanup_run_runtime_resources(workspace_path, run_uuid)
+        if runtime_path and runtime_path != workspace_path:
+            cleanup_run_runtime_resources(runtime_path, run_uuid)
+    finally:
+        if lock is not None:
+            lock.release()
 
 
 TASKS = [
@@ -288,7 +304,7 @@ class LensNodeExecutor:
         """Defer acknowledged terminal cleanup for an active worker."""
 
         worker_task = getattr(self, "_pending_workers", {}).get(run_uuid)
-        if worker_task is None or worker_task.done():
+        if not workspace_path and (worker_task is None or worker_task.done()):
             return False
         cleanup_runs = getattr(self, "_pending_cleanup_runs", None)
         if cleanup_runs is None:
@@ -323,6 +339,22 @@ class LensNodeExecutor:
             if not tasks:
                 return
             await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def wait_for_worker(self, run_uuid):
+        """Wait for one Run worker without cancelling it with its wrapper."""
+
+        interrupted = False
+        while True:
+            worker_task = getattr(self, "_pending_workers", {}).get(run_uuid)
+            if worker_task is None or worker_task.done():
+                return interrupted
+            try:
+                await asyncio.shield(worker_task)
+            except asyncio.CancelledError:
+                interrupted = True
+                continue
+            except Exception:
+                return interrupted
 
     async def execute(self, command, emit):
         """Execute one run_start command and emit protocol frames."""
@@ -614,24 +646,12 @@ class LensNodeExecutor:
                 cancel_event.set()
                 self._track_pending_worker(run_uuid, answer_task)
                 if command.get("_explicit_cancel"):
-                    cleanup_deferred = True
-                    workspace_path = getattr(
-                        self.agent.config,
-                        "workspace_path",
-                        None,
-                    )
-                    runtime_path = getattr(
-                        self.agent.config,
-                        "runtime_path",
-                        None,
-                    )
-                    asyncio.create_task(
-                        _cleanup_after_cancelled_worker(
-                            answer_task,
-                            run_uuid,
-                            workspace_path,
-                            runtime_path,
-                        )
+                    workspace_path = getattr(self.agent.config, "workspace_path", None)
+                    runtime_path = getattr(self.agent.config, "runtime_path", None)
+                    cleanup_deferred = self.defer_cleanup_until_worker_stops(
+                        run_uuid,
+                        workspace_path,
+                        runtime_path,
                     )
                 raise
             finally:
@@ -833,11 +853,14 @@ class LensNodeExecutor:
                     "runtime_path",
                     None,
                 )
-                cleanup_run_checkpoint(
+                cleanup_deferred = self.defer_cleanup_until_worker_stops(
                     run_uuid,
                     workspace_path,
+                    runtime_path,
                 )
-                cleanup_run_runtime_resources(runtime_path, run_uuid)
+                if not cleanup_deferred:
+                    cleanup_run_checkpoint(run_uuid, workspace_path)
+                    cleanup_run_runtime_resources(runtime_path, run_uuid)
 
 
 def _trajectory_runtime_event_type(agent_event):

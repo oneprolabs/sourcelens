@@ -37,14 +37,19 @@ export const authApi = {
   },
 
   // Mint a long-lived token for external agent clients (Codex / Claude)
-  generateAgentToken(lifetimeMonths) {
+  generateAgentToken(lifetimeMonths, description = '') {
     return api.post('/v1/auth/agent/token', {
-      lifetime_months: lifetimeMonths
+      lifetime_months: lifetimeMonths,
+      description
     })
   },
 
   listAgentTokens() {
     return api.get('/v1/auth/agent/tokens')
+  },
+
+  updateAgentTokenDescription(id, description) {
+    return api.patch(`/v1/auth/agent/tokens/${id}`, { description })
   },
 
   revokeAgentToken(id) {
@@ -104,6 +109,7 @@ export const {
   refreshToken,
   generateAgentToken,
   listAgentTokens,
+  updateAgentTokenDescription,
   revokeAgentToken,
   resetPassword,
   confirmPasswordReset,

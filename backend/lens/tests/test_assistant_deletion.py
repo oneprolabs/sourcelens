@@ -5,7 +5,9 @@ from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIClient
 
 from accounts.models import AuditLog, Tenant, TenantMembership
-from lens.models import Assistant, AssistantDataSourceBinding, DataSource, Message, Run, Session, SharedQA
+from lens.models import (
+    Assistant, AssistantDataSourceBinding, DataSource, LensNode, Message, Run, RunTenantReservation, Session, SharedQA,
+)
 
 
 class AssistantDeletionTests(TestCase):
@@ -60,6 +62,16 @@ class AssistantDeletionTests(TestCase):
         self.assertTrue(response.data["confirmation_token"])
         self.assertTrue(Assistant.objects.filter(pk=self.assistant.pk).exists())
         self.assertFalse(AuditLog.objects.filter(action="assistant.bulk_delete").exists())
+
+    def test_preview_skips_terminal_run_with_unreleased_node_slot(self):
+        node = LensNode.objects.create(name="Reserved slot")
+        RunTenantReservation.objects.create(run_uuid=self.run.uuid, lensnode=node, tenant=self.tenant)
+        preview = self.post()
+        self.assertEqual(preview.data["assistants"][0]["skip_reason"], "active_work")
+        result = self.post(preview=False, confirmation_token=preview.data["confirmation_token"])
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data["deleted"], 0)
+        self.assertTrue(Run.objects.filter(pk=self.run.pk).exists())
 
     def test_confirmed_delete_removes_history_shares_and_bindings_but_keeps_knowledge(self):
         """Deletion matches the prototype's permanent scope and preserves sources."""

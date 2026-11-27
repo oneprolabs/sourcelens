@@ -1,6 +1,9 @@
 """Usage queries operate on immutable SourceLens ownership, never global series."""
 
+import csv
 from collections import defaultdict
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agentcore_metering.adapters.django.models import LLMUsage
 from agentcore_metering.adapters.django.services.usage_aggregation import (
@@ -11,6 +14,7 @@ from agentcore_metering.adapters.django.services.usage_aggregation import (
 )
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate, TruncHour, TruncMonth
+from django.http import StreamingHttpResponse
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -20,20 +24,71 @@ from lens.model_scope import HasModelAccess, model_tenant
 TOKEN_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens", "reasoning_tokens")
 
 
-def usage_queryset(request):
+def usage_window(params):
+    """Read calendar dates in an optional IANA zone and keep exact instants unchanged."""
+
+    zone_name = params.get("timezone", "").strip()
+    try:
+        zone = ZoneInfo(zone_name) if zone_name else None
+    except (ZoneInfoNotFoundError, ValueError) as error:
+        raise serializers.ValidationError({"timezone": "Invalid time zone."}) from error
+
+    def read(key, parser):
+        raw = params.get(key)
+        if not raw:
+            return None
+        value = parser(raw)
+        if value is None:
+            raise serializers.ValidationError({key: "Use a valid ISO date."})
+        if zone is None:
+            return value
+        return value.replace(tzinfo=zone) if is_calendar_date(raw) else value.astimezone(zone)
+
+    return zone, read("start_date", _parse_date), read("end_date", _parse_end_date)
+
+
+def is_calendar_date(raw):
+    """Identify the date-only values accepted by the existing date parser."""
+
+    raw = raw.strip()
+    return len(raw) <= 10 and "T" not in raw and " " not in raw
+
+
+def scoped_usage(request):
+    """Select only records with explicit ownership in the active billing scope."""
+
+    return LLMUsage.objects.filter(ownership__isnull=False, ownership__tenant=model_tenant(request))
+
+
+def filter_usage_date(query, value, zone, *, is_end):
+    """Use an indexed timestamp bound unless a time change crosses midnight."""
+
+    day = value.date()
+    if is_end and day == date.max:
+        return query.alias(usage_date=TruncDate("created_at", tzinfo=zone)).filter(usage_date__lte=day)
+    boundary_day = day + timedelta(days=1) if is_end else day
+    midnight = datetime.combine(boundary_day, time.min, zone)
+    if midnight.utcoffset() != midnight.replace(fold=1).utcoffset():
+        # A skipped or repeated midnight may not divide the two local dates.
+        lookup = "usage_date__lte" if is_end else "usage_date__gte"
+        return query.alias(usage_date=TruncDate("created_at", tzinfo=zone)).filter(**{lookup: day})
+    lookup = "created_at__lt" if is_end else "created_at__gte"
+    return query.filter(**{lookup: midnight})
+
+
+def usage_queryset(request, zone, start, end):
     """Validate filters before applying them to the authorized collection."""
 
-    query = LLMUsage.objects.filter(ownership__isnull=False, ownership__tenant=model_tenant(request))
+    query = scoped_usage(request)
     params = request.query_params
-    for key, parser, lookup in (
-        ("start_date", _parse_date, "created_at__gte"),
-        ("end_date", _parse_end_date, "created_at__lte"),
-    ):
-        if params.get(key):
-            parsed = parser(params[key])
-            if parsed is None:
-                raise serializers.ValidationError({key: "Use a valid ISO date."})
-            query = query.filter(**{lookup: parsed})
+    for key, value, is_end in (("start_date", start, False), ("end_date", end, True)):
+        if value is None:
+            continue
+        if zone and is_calendar_date(params[key]):
+            query = filter_usage_date(query, value, zone, is_end=is_end)
+        else:
+            lookup = "created_at__lte" if is_end else "created_at__gte"
+            query = query.filter(**{lookup: value})
     if params.get("user_id"):
         try:
             user_id = int(params["user_id"])
@@ -42,6 +97,10 @@ def usage_queryset(request):
         query = query.filter(user_id=user_id)
     if params.get("model"):
         query = query.filter(model__icontains=params["model"])
+    if params.get("model_exact"):
+        query = query.filter(model=params["model_exact"])
+    if params.get("search"):
+        query = query.filter(Q(model__icontains=params["search"]) | Q(user__username__icontains=params["search"]))
     if params.get("success") in {"true", "false"}:
         query = query.filter(success=params["success"] == "true")
     return query
@@ -86,17 +145,25 @@ def normalize(row, costs):
     return row
 
 
-def performance_series(query, trunc, granularity):
+def series_bucket_key(bucket, granularity, zone):
+    """Keep local bucket labels at wall time, which can repeat or skip an hour."""
+
+    if zone is None:
+        return _bucket_key_for_fill(bucket, granularity)
+    return (bucket.replace(tzinfo=None) if isinstance(bucket, datetime) else bucket).isoformat()
+
+
+def performance_series(query, bucket_expression, granularity, zone):
     """Average measured timings per bucket and model using only authorized rows."""
 
     groups = defaultdict(lambda: defaultdict(lambda: [0.0, 0]))
-    rows = query.annotate(bucket=trunc("created_at")).values(
+    rows = query.annotate(bucket=bucket_expression).values(
         "bucket", "model", "created_at", "started_at", "first_chunk_at", "is_streaming", "completion_tokens"
     )
     for row in rows.iterator(chunk_size=2000):
         if not row["started_at"]:
             continue
-        key = (_bucket_key_for_fill(row["bucket"], granularity), row["model"])
+        key = (series_bucket_key(row["bucket"], granularity, zone), row["model"])
         duration = max(0.0, (row["created_at"] - row["started_at"]).total_seconds())
         metrics = {"avg_e2e_latency_sec": duration}
         if row["is_streaming"] and row["first_chunk_at"]:
@@ -120,7 +187,8 @@ class ModelUsageView(APIView):
     def get(self, request):
         """Do not expose raw provider errors, prompts or arbitrary tracker metadata."""
 
-        query = usage_queryset(request).select_related("user").order_by("-created_at", "pk")
+        query = usage_queryset(request, *usage_window(request.query_params)).select_related("user")
+        query = query.order_by("-created_at", "pk")
         try:
             page = max(1, int(request.query_params.get("page", 1)))
             size = min(100, max(1, int(request.query_params.get("page_size", 20))))
@@ -164,6 +232,76 @@ class ModelUsageView(APIView):
         return Response({"results": items, "total": query.count(), "page": page, "page_size": size})
 
 
+class _CsvBuffer:
+    """Provide csv.writer with a streaming response buffer."""
+
+    def write(self, value):
+        """Return each CSV row to the response iterator."""
+
+        return value
+
+
+def _safe_csv_text(value):
+    """Prevent spreadsheet applications from evaluating untrusted text."""
+
+    text = str(value or "")
+    if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r")):
+        return "'" + text
+    return text
+
+
+class ModelUsageExportView(APIView):
+    """Export the filtered usage collection under the same scope as the list."""
+
+    permission_classes = [HasModelAccess]
+
+    def get(self, request):
+        """Stream safe usage fields without provider errors or metadata."""
+
+        zone, start, end = usage_window(request.query_params)
+        query = usage_queryset(request, zone, start, end).select_related("user").order_by("-created_at", "pk")
+        writer = csv.writer(_CsvBuffer())
+
+        def rows():
+            """Generate a UTF-8 CSV without loading the collection into memory."""
+
+            yield "\ufeff" + writer.writerow(
+                [
+                    "time",
+                    "user",
+                    "model",
+                    "input_tokens",
+                    "output_tokens",
+                    "total_tokens",
+                    "latency_seconds",
+                    "cost",
+                    "currency",
+                    "success",
+                ]
+            )
+            for usage in query.iterator(chunk_size=2000):
+                latency = max(0, (usage.created_at - usage.started_at).total_seconds()) if usage.started_at else None
+                created = usage.created_at.astimezone(zone) if zone else usage.created_at
+                yield writer.writerow(
+                    [
+                        created.isoformat(),
+                        _safe_csv_text(usage.user.username if usage.user else ""),
+                        _safe_csv_text(usage.model),
+                        usage.prompt_tokens,
+                        usage.completion_tokens,
+                        usage.total_tokens,
+                        latency,
+                        usage.cost,
+                        _safe_csv_text(usage.cost_currency or "USD"),
+                        str(usage.success).lower(),
+                    ]
+                )
+
+        response = StreamingHttpResponse(rows(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="llm-usage.csv"'
+        return response
+
+
 class ModelStatsView(APIView):
     """Aggregate authorized raw rows; the vendor's global series has no tenant key."""
 
@@ -172,7 +310,8 @@ class ModelStatsView(APIView):
     def get(self, request):
         """Return scope-local summary, per-model totals and chart buckets."""
 
-        query = usage_queryset(request)
+        zone, start, end = usage_window(request.query_params)
+        query = usage_queryset(request, zone, start, end)
         values = aggregate_values()
         summary = normalize(query.aggregate(**values), cost_totals(query))
         models = list(query.values("model").annotate(**values).order_by("-total_tokens"))
@@ -187,18 +326,19 @@ class ModelStatsView(APIView):
             trunc = {"day": TruncHour, "month": TruncDate, "year": TruncMonth}.get(granularity)
             if trunc is None:
                 raise serializers.ValidationError({"granularity": "Use day, month or year."})
-            start = _parse_date(request.query_params.get("start_date"))
-            end = _parse_end_date(request.query_params.get("end_date"))
             if start and end:
-                if end < start or (end - start).days > 366:
+                if end.astimezone(UTC) < start.astimezone(UTC) or (end - start).days > 366:
                     raise serializers.ValidationError("Choose an ordered date range of at most 366 days.")
+                bucket_start, bucket_end = start, end
+                if zone:
+                    bucket_start, bucket_end = (value.replace(tzinfo=None) for value in (start, end))
                 expected = [
-                    _bucket_key_for_fill(bucket, granularity)
-                    for bucket in _build_expected_buckets(granularity, start, end)
+                    series_bucket_key(bucket, granularity, zone)
+                    for bucket in _build_expected_buckets(granularity, bucket_start, bucket_end)
                 ]
-                data["expected_buckets"] = expected
+                bucket_expression = trunc("created_at", tzinfo=zone or UTC)
                 rows = list(
-                    query.annotate(bucket=trunc("created_at"))
+                    query.annotate(bucket=bucket_expression)
                     .values("bucket", "model", "cost_currency")
                     .annotate(**values)
                     .order_by("bucket")
@@ -206,9 +346,12 @@ class ModelStatsView(APIView):
                 buckets = defaultdict(list)
                 by_model = defaultdict(list)
                 for row in rows:
-                    row["bucket"] = _bucket_key_for_fill(row["bucket"], granularity)
+                    row["bucket"] = series_bucket_key(row["bucket"], granularity, zone)
                     buckets[row["bucket"]].append(row)
                     by_model[(row["bucket"], row["model"])].append(row)
+                if zone:
+                    expected = sorted(set(expected).union(buckets))
+                data["expected_buckets"] = expected
 
                 def merge(rows):
                     """Merge currency partitions without losing currency identity."""
@@ -224,12 +367,26 @@ class ModelStatsView(APIView):
                     "granularity": granularity,
                     "items": [{"bucket": bucket, **merge(buckets[bucket])} for bucket in expected],
                 }
-                timings = performance_series(query, trunc, granularity)
+                if zone:
+                    data["series"]["timezone"] = zone.key
+                timings = performance_series(query, bucket_expression, granularity, zone)
                 data["series_by_model"] = [
                     {"bucket": bucket, "model": model, **merge(rows), **timings.get((bucket, model), {})}
                     for (bucket, model), rows in by_model.items()
                 ]
         return Response(data)
+
+
+class UsageModelsView(APIView):
+    """List recorded model names, including models no longer configured."""
+
+    permission_classes = [HasModelAccess]
+
+    def get(self, request):
+        """Keep filter choices independent of pagination and other filters."""
+
+        names = scoped_usage(request).exclude(model="").values_list("model", flat=True).order_by("model").distinct()
+        return Response(list(names))
 
 
 class ModelUsersView(APIView):
@@ -240,5 +397,11 @@ class ModelUsersView(APIView):
     def get(self, request):
         """Keep user-filter discovery from revealing other tenants."""
 
-        rows = usage_queryset(request).exclude(user_id=None).values("user_id", "user__username").distinct()
+        query = usage_queryset(request, *usage_window(request.query_params))
+        rows = (
+            query.exclude(user_id=None)
+            .values("user_id", "user__username")
+            .order_by("user__username", "user_id")
+            .distinct()
+        )
         return Response([{"id": row["user_id"], "username": row["user__username"]} for row in rows])

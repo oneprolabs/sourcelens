@@ -5,7 +5,11 @@
         <div class="admin-heading-copy">
           <h1>
             {{ t('lensAdmin.pages.datasources.title')
-            }}<span class="admin-heading-count">{{ totalDataSources }}</span>
+            }}<span
+              v-if="!loading && !loadError && knowledgeTotal !== null"
+              class="admin-heading-count"
+              >{{ knowledgeTotal }}</span
+            >
           </h1>
           <p>{{ t('lensAdmin.pages.datasources.description') }}</p>
         </div>
@@ -15,7 +19,7 @@
           }}</BaseButton
         >
       </header>
-      <section class="catalog-capability-bar">
+      <section v-if="!loading && !loadError" class="catalog-capability-bar">
         <span class="catalog-capability-icon"
           ><DatabaseIcon :size="16" aria-hidden="true"
         /></span>
@@ -23,11 +27,26 @@
           <h2>{{ t('lensAdmin.knowledgeList.summaryTitle') }}</h2>
           <p>{{ t('lensAdmin.knowledgeList.summaryHint') }}</p>
         </div>
-        <span class="catalog-capability-counts">{{
-          t('lensAdmin.knowledgeList.count', { count: totalDataSources })
-        }}</span>
+        <div
+          v-if="knowledgeTotal !== null"
+          class="catalog-capability-counts knowledge-summary-counts"
+        >
+          <span
+            ><strong>{{ knowledgeTotal }}</strong>
+            {{ t('lensAdmin.pages.datasources.title') }}</span
+          >
+          <span v-if="knowledgeSummary"
+            ><strong
+              :class="{
+                'knowledge-summary-error': knowledgeSummary.failed > 0
+              }"
+              >{{ knowledgeSummary.failed }}</strong
+            >
+            {{ t('lensAdmin.knowledgeList.syncFailures') }}</span
+          >
+        </div>
       </section>
-      <div class="catalog-tab-row">
+      <div v-if="!loading && !loadError" class="catalog-tab-row">
         <div
           class="catalog-type-tabs"
           role="group"
@@ -39,7 +58,9 @@
             @click="knowledgeView = 'mine'"
           >
             {{ t('lensAdmin.knowledgeList.mine')
-            }}<span class="catalog-count">{{ totalDataSources }}</span>
+            }}<span v-if="knowledgeTotal !== null" class="catalog-count">{{
+              knowledgeTotal
+            }}</span>
           </button>
           <button
             type="button"
@@ -47,7 +68,9 @@
             @click="knowledgeView = 'catalog'"
           >
             {{ t('lensAdmin.knowledgeList.sources')
-            }}<span class="catalog-count">{{ datasourcePlugins.length }}</span>
+            }}<span v-if="!loading && !loadError" class="catalog-count">{{
+              datasourcePlugins.length
+            }}</span>
           </button>
         </div>
         <router-link
@@ -56,7 +79,11 @@
           >{{ t('tenantSetup.connections') }} ›</router-link
         >
       </div>
-      <section v-if="knowledgeView === 'catalog'" class="catalog-section">
+      <BaseLoading v-if="loading" />
+      <div v-else-if="loadError" class="knowledge-load-error">
+        <ListResultState error :error-message="loadError" @retry="load" />
+      </div>
+      <section v-else-if="knowledgeView === 'catalog'" class="catalog-section">
         <header class="catalog-section-heading">
           <h2>
             {{ t('lensAdmin.knowledgeList.sources')
@@ -66,10 +93,9 @@
             {{ t('lensAdmin.knowledgeList.sourceHint') }}
           </p>
         </header>
-        <BaseLoading v-if="loading && !datasourcePlugins.length" />
         <ul class="knowledge-grid">
           <li
-            v-for="plugin in datasourcePlugins"
+            v-for="plugin in catalogDatasourcePlugins"
             :key="plugin.key"
             class="knowledge-source-card"
           >
@@ -92,14 +118,23 @@
               </div>
             </div>
             <p class="knowledge-source-description">
-              {{ localizePluginManifest(plugin, t, te).description }}
+              {{ knowledgeSourceDescription(plugin) }}
             </p>
+            <div
+              v-if="knowledgeSourceContent(plugin.key)"
+              class="knowledge-source-content"
+            >
+              <FileTextIcon :size="13" aria-hidden="true" />
+              <span>{{ knowledgeSourceContent(plugin.key) }}</span>
+            </div>
             <div class="knowledge-source-footer">
               <span>{{
                 t(
                   plugin.key === 'file_upload'
                     ? 'lensAdmin.knowledgeList.noConnection'
-                    : 'lensAdmin.knowledgeList.chooseConnection'
+                    : ['github', 'gitlab'].includes(plugin.key)
+                      ? 'lensAdmin.knowledgeList.publicConnection'
+                      : 'lensAdmin.knowledgeList.chooseConnection'
                 )
               }}</span
               ><span class="knowledge-connect-label"
@@ -132,6 +167,22 @@
             >
               <ListFilterIcon :size="14" aria-hidden="true" />{{
                 t('common.filter')
+              }}
+            </button>
+            <button
+              v-if="knowledgeSummary?.failed || failedOnly"
+              type="button"
+              class="connections-filter-toggle knowledge-failure-filter"
+              :aria-pressed="failedOnly"
+              @click="toggleFailedOnly"
+            >
+              <AlertTriangleIcon :size="14" aria-hidden="true" />
+              {{
+                knowledgeSummary
+                  ? t('lensAdmin.knowledgeList.failedOnly', {
+                      count: knowledgeSummary.failed
+                    })
+                  : t('lensAdmin.knowledgeList.failedOnlyUnknown')
               }}
             </button>
             <BaseButton
@@ -175,7 +226,7 @@
               @focusout="handleSearchFocusOut"
             >
               <div
-                class="flex max-h-20 min-w-0 flex-wrap items-center gap-2 overflow-y-auto rounded-md border border-line bg-surface px-3 py-1 shadow-sm transition focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20"
+                class="knowledge-search-input flex max-h-20 min-w-0 flex-wrap items-center gap-2 overflow-y-auto rounded-md border border-line bg-surface px-3 py-1 shadow-sm transition focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20"
               >
                 <SearchIcon class="h-4 w-4 shrink-0 text-ink-400" />
                 <span
@@ -241,7 +292,7 @@
               </div>
               <div
                 v-if="searchPickerOpen"
-                class="absolute left-0 right-0 top-full z-20 mt-2 rounded-lg border border-line bg-surface p-2 shadow-lg"
+                class="knowledge-search-picker absolute left-0 right-0 top-full z-20 mt-2 rounded-lg border border-line bg-surface p-2 shadow-lg"
               >
                 <div class="px-2 pb-2 text-xs font-medium text-ink-500">
                   {{ t('lensAdmin.datasourceSearch.fieldHint') }}
@@ -270,7 +321,7 @@
             <div class="flex shrink-0 items-center gap-3 text-xs text-ink-500">
               <BaseSelect
                 v-model="pluginFilter"
-                class="w-44 text-sm"
+                class="knowledge-plugin-select w-44 text-sm"
                 :aria-label="t('lensAdmin.datasourceSearch.pluginType')"
                 @change="applyPluginFilter"
               >
@@ -295,8 +346,14 @@
             </div>
           </div>
 
-          <BaseLoading v-if="loading && dataSources.length === 0" />
-
+          <ListResultState
+            v-if="
+              dataSources.length === 0 &&
+              (searchFilters.length || pluginFilter !== 'all' || failedOnly)
+            "
+            :query="searchFilters.map((filter) => filter.value).join(', ')"
+            @clear="clearKnowledgeFilters"
+          />
           <div
             v-else-if="dataSources.length === 0"
             class="rounded-lg border border-line bg-surface-sunken py-16 text-center"
@@ -344,49 +401,67 @@
               </button>
             </div>
             <div class="knowledge-table-wrap">
-              <table class="knowledge-table">
-                <thead>
-                  <tr>
-                    <th class="knowledge-select-cell">
-                      <input
-                        type="checkbox"
-                        :checked="allSourcesSelected"
-                        :indeterminate="
-                          selectedSourceIds.length > 0 && !allSourcesSelected
-                        "
-                        :disabled="loading || bulkBusy || readonly"
-                        :aria-label="t('lensAdmin.knowledgeBulk.selectPage')"
-                        @change="selectSourcePage($event.target.checked)"
-                      />
+              <table class="knowledge-table" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th class="knowledge-select-cell" role="columnheader">
+                      <label class="knowledge-select-target">
+                        <input
+                          type="checkbox"
+                          :checked="allSourcesSelected"
+                          :indeterminate="
+                            selectedSourceIds.length > 0 && !allSourcesSelected
+                          "
+                          :disabled="loading || bulkBusy || readonly"
+                          :aria-label="t('lensAdmin.knowledgeBulk.selectPage')"
+                          @change="selectSourcePage($event.target.checked)"
+                        />
+                        <span aria-hidden="true">{{
+                          t('lensAdmin.knowledgeBulk.selectPage')
+                        }}</span>
+                      </label>
                     </th>
-                    <th>{{ t('lensAdmin.pages.datasources.title') }}</th>
-                    <th>{{ t('lensAdmin.knowledgeList.sync') }}</th>
-                    <th>{{ t('lensAdmin.knowledgeList.policy') }}</th>
-                    <th>{{ t('lensAdmin.knowledgeList.filesStorage') }}</th>
-                    <th>{{ t('lensAdmin.table.lastSync') }}</th>
-                    <th>{{ t('common.actions') }}</th>
+                    <th role="columnheader">
+                      {{ t('lensAdmin.pages.datasources.title') }}
+                    </th>
+                    <th role="columnheader">
+                      {{ t('lensAdmin.knowledgeList.sync') }}
+                    </th>
+                    <th role="columnheader">
+                      {{ t('lensAdmin.knowledgeList.policy') }}
+                    </th>
+                    <th role="columnheader">
+                      {{ t('lensAdmin.knowledgeList.filesStorage') }}
+                    </th>
+                    <th role="columnheader">
+                      {{ t('lensAdmin.table.lastSync') }}
+                    </th>
+                    <th role="columnheader">{{ t('common.actions') }}</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   <tr
                     v-for="row in dataSources"
                     :key="row.uuid"
                     :class="{ selected: selectedSourceIds.includes(row.uuid) }"
+                    role="row"
                   >
-                    <td class="knowledge-select-cell">
-                      <input
-                        v-model="selectedSourceIds"
-                        type="checkbox"
-                        :value="row.uuid"
-                        :disabled="loading || bulkBusy || readonly"
-                        :aria-label="
-                          t('lensAdmin.knowledgeBulk.selectRow', {
-                            name: row.name
-                          })
-                        "
-                      />
+                    <td class="knowledge-select-cell" role="cell">
+                      <label class="knowledge-select-target">
+                        <input
+                          v-model="selectedSourceIds"
+                          type="checkbox"
+                          :value="row.uuid"
+                          :disabled="loading || bulkBusy || readonly"
+                          :aria-label="
+                            t('lensAdmin.knowledgeBulk.selectRow', {
+                              name: row.name
+                            })
+                          "
+                        />
+                      </label>
                     </td>
-                    <td>
+                    <td role="cell">
                       <div class="knowledge-table-source">
                         <span class="knowledge-table-icon"
                           ><component
@@ -402,6 +477,7 @@
                           <button
                             type="button"
                             class="knowledge-table-name"
+                            :title="row.name"
                             @click="selectDataSource(row)"
                           >
                             {{ row.name }}</button
@@ -416,7 +492,7 @@
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td role="cell">
                       <span
                         v-for="tag in datasourceSyncTags(row)"
                         :key="tag.key"
@@ -426,10 +502,17 @@
                         >{{ tag.label }}</span
                       >
                     </td>
-                    <td>{{ dataSourcePolicyLabel(row, t) }}</td>
-                    <td>— · {{ dataSourceStorageLabel(row, t) }}</td>
-                    <td>{{ formatDateTime(row.last_synced_at) }}</td>
-                    <td>
+                    <td role="cell">{{ dataSourcePolicyLabel(row, t) }}</td>
+                    <td role="cell">
+                      — · {{ dataSourceStorageLabel(row, t) }}
+                    </td>
+                    <td role="cell">
+                      <span class="knowledge-mobile-field-label">{{
+                        t('lensAdmin.table.lastSync')
+                      }}</span>
+                      {{ formatDateTime(row.last_synced_at) }}
+                    </td>
+                    <td role="cell">
                       <RowActions
                         :row="row"
                         @edit="startEdit"
@@ -467,14 +550,11 @@
                       <h2 class="truncate text-sm font-semibold text-ink-900">
                         {{ row.name }}
                       </h2>
-                      <p class="mt-0.5 truncate text-xs text-ink-500">
-                        {{ formatSourceType(row) }}
-                        <span
-                          v-if="connectionName(row)"
-                          :title="connectionEndpoint(row)"
-                        >
-                          · {{ connectionName(row) }}</span
-                        >
+                      <p
+                        class="mt-0.5 truncate text-xs text-ink-500"
+                        :title="dataSourceCardSource(row)"
+                      >
+                        {{ dataSourceCardSource(row) }}
                       </p>
                     </div>
                   </div>
@@ -490,51 +570,32 @@
                   :data-state="tag.key"
                   >{{ tag.label }}</span
                 >
-              </div>
-              <div
-                v-if="row.source_type !== 'managed_workspace'"
-                class="knowledge-card-resource"
-              >
-                <div
-                  class="datasource-source-summary flex min-w-0 items-center gap-2 py-2"
+                <span
+                  v-if="dataSourceProgressPercent(row) !== null"
+                  class="knowledge-progress-value"
                 >
-                  <span class="w-14 shrink-0 text-xs text-ink-500">
-                    {{
-                      isManualUpload(row)
-                        ? t('lensAdmin.fields.lensnode')
-                        : t('lensAdmin.datasourceCard.resource')
-                    }}
-                  </span>
-                  <p
-                    class="min-w-0 flex-1 truncate font-mono text-xs font-medium text-ink-800"
-                    :title="
-                      isManualUpload(row)
-                        ? datasourceLensNodeName(row)
-                        : dataSourceRepository(row)
-                    "
-                  >
-                    {{
-                      isManualUpload(row)
-                        ? datasourceLensNodeName(row)
-                        : dataSourceRepository(row)
-                    }}
-                  </p>
+                  {{ dataSourceProgressPercent(row) }}%
+                </span>
+                <div
+                  v-if="dataSourceProgressPercent(row) !== null"
+                  class="knowledge-progress-track"
+                  role="progressbar"
+                  :aria-label="t('lensAdmin.table.syncRunning')"
+                  :aria-valuenow="dataSourceProgressPercent(row)"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                >
                   <span
-                    v-if="
-                      row.source_type === 'git' &&
-                      !isOrganizationDataSource(row)
-                    "
-                    class="max-w-24 shrink-0 truncate rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-500"
-                    :title="dataSourceBranch(row)"
-                    >{{ dataSourceBranch(row) }}</span
-                  >
-                  <span
-                    v-else-if="isOrganizationDataSource(row)"
-                    class="shrink-0 text-xs text-ink-500"
-                    >{{ dataSourceRepositories(row).length }}
-                    {{ t('lensAdmin.pluginForm.resources') }}</span
-                  >
+                    :style="{ width: `${dataSourceProgressPercent(row)}%` }"
+                  />
                 </div>
+              </div>
+              <div class="knowledge-card-resource">
+                <FileTextIcon :size="13" aria-hidden="true" />
+                <span
+                  >{{ t('lensAdmin.datasourceDetail.storage.title') }} ·
+                  {{ dataSourceStorageLabel(row, t) }}</span
+                >
               </div>
 
               <div
@@ -552,9 +613,18 @@
                   >
                     {{ completedTaskLabel(row) }}
                   </p>
-                  <p v-else-if="isSyncableSourceType(row.source_type)">
-                    {{ t('lensAdmin.table.lastSync') }}:
-                    {{ formatDateTime(row.last_synced_at) }}
+                  <p
+                    v-else-if="isSyncableSourceType(row.source_type)"
+                    :title="formatDateTime(row.last_synced_at)"
+                  >
+                    {{ t('lensAdmin.table.lastSync') }}
+                    {{
+                      row.last_synced_at
+                        ? formatRelativeTime(row.last_synced_at, locale) ||
+                          formatDateTime(row.last_synced_at)
+                        : formatDateTime(row.last_synced_at)
+                    }}
+                    · {{ dataSourceCardPolicyLabel(row, t) }}
                   </p>
                   <p v-else-if="row.source_type === 'managed_workspace'">
                     {{ t('lensAdmin.availability.title') }}:
@@ -564,6 +634,7 @@
                     {{ t('lensAdmin.columns.targetPath') }}:
                     {{ row.target_path || emptyValue }}
                   </p>
+                  <p v-else>{{ dataSourceCardPolicyLabel(row, t) }}</p>
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
                   <template v-if="isSyncableSourceType(row.source_type)">
@@ -635,6 +706,7 @@
 
       <DataSourceFormDrawer
         :show="showDrawer"
+        :embedded="embedded"
         :mode="mode"
         :form="form"
         :config="datasourceConfig"
@@ -681,6 +753,7 @@
       <ConnectionEditor
         v-if="connectionEditorOpen"
         embedded
+        :setup-layout="embedded"
         :initial-plugin-key="form.plugin_key"
         @saved="connectionSaved"
         @close="connectionEditorOpen = false"
@@ -761,6 +834,7 @@ import {
 } from 'vue'
 import {
   Database as DatabaseIcon,
+  AlertTriangle as AlertTriangleIcon,
   FileText as FileTextIcon,
   GitBranch as GitBranchIcon,
   Upload as UploadIcon,
@@ -776,10 +850,11 @@ import {
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
-import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { createFeishuResourceValidation } from './feishuResourceValidation'
 import { extractErrorMessage } from '@/utils/api'
+import { formatRelativeTime } from '@/utils/timezone'
 import { DATASOURCE_UPLOAD_ACCEPT, isSupportedUploadFile } from '@/utils/lens'
 import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
@@ -792,6 +867,7 @@ import {
   deleteDataSource,
   getConnectionResources,
   getDataSource,
+  getDataSourceSummary,
   getConnectionResourceCandidates,
   getPluginIcon,
   getPluginManifest,
@@ -823,6 +899,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import CatalogTile from './components/CatalogTile.vue'
+import ListResultState from './components/ListResultState.vue'
 import { localizePluginManifest, pluginDisplayName } from '@/utils/pluginI18n'
 
 import DataSourceDetailDrawer from './DataSourceDetailDrawer.vue'
@@ -835,13 +912,12 @@ import DataSourceFormDrawer from './DataSourceFormDrawer.vue'
 import RowActions from './components/RowActions.vue'
 import { EMPTY_VALUE as emptyValue, normalizeList } from './adminHelpers'
 import {
-  dataSourceBranch,
+  dataSourceCardPolicyLabel,
   dataSourcePolicyLabel,
+  dataSourceProgressPercent,
   dataSourceStorageLabel,
-  dataSourceRepositories,
   dataSourceRepository,
   isDataSourceEnabled,
-  isOrganizationDataSource,
   isDataSourceSyncing,
   latestUploadTasksByFilename,
   syncTagClass
@@ -852,6 +928,7 @@ import {
 } from './directoryRefresh'
 import {
   collectCompletedTaskResults,
+  hasDataSourceSyncFailure,
   mergeDataSourceSyncStatuses,
   nextSyncStatusRefreshDelay
 } from './dataSourceSyncRefresh'
@@ -867,9 +944,10 @@ const emit = defineEmits(['saved', 'close', 'skip', 'connection-saved'])
 const ConnectionEditor = defineAsyncComponent(() => import('./Connections.vue'))
 const connectionEditorOpen = ref(false)
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const { showSuccess, showError, showInfo } = useToast()
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const selectedSourceIds = ref([])
@@ -889,6 +967,7 @@ const bulkActions = [
 ]
 
 const loading = ref(false)
+const loadError = ref('')
 const saving = ref(false)
 const mode = ref('create')
 const form = ref({})
@@ -907,6 +986,8 @@ const knowledgeLayout = ref('cards')
 const showKnowledgeFilters = ref(false)
 let knowledgeViewInitialized = false
 const totalDataSources = ref(0)
+const knowledgeSummary = ref(null)
+const failedOnly = ref(false)
 const currentPage = ref(1)
 const pageSize = ref(20)
 const searchKey = ref('')
@@ -964,6 +1045,14 @@ const sessionStartedAt = Date.now()
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(totalDataSources.value / pageSize.value))
 )
+const knowledgeTotal = computed(() => {
+  if (knowledgeSummary.value) return knowledgeSummary.value.total
+  return searchFilters.value.length ||
+    pluginFilter.value !== 'all' ||
+    failedOnly.value
+    ? null
+    : totalDataSources.value
+})
 
 const currentPluginManifest = computed(
   () => pluginManifests.value[form.value.plugin_key] || null
@@ -978,6 +1067,32 @@ const datasourcePlugins = computed(() =>
         plugin.key === 'file_upload')
   )
 )
+
+const catalogDatasourcePlugins = computed(() => {
+  const order = ['github', 'gitlab', 'feishu', 'file_upload']
+  const rank = (key) => {
+    const index = order.indexOf(key)
+    return index < 0 ? order.length : index
+  }
+  return [...datasourcePlugins.value].sort(
+    (left, right) => rank(left.key) - rank(right.key)
+  )
+})
+
+function knowledgeSourceContent(key) {
+  const labels = {
+    github: 'codeAndDocuments',
+    gitlab: 'codeAndDocuments',
+    feishu: 'documentsAndSheets',
+    file_upload: 'uploadedDocuments'
+  }
+  return labels[key] ? t(`lensAdmin.knowledgeList.${labels[key]}`) : ''
+}
+
+function knowledgeSourceDescription(plugin) {
+  const key = `lensAdmin.knowledgeList.sourceDescriptions.${plugin.key}`
+  return te(key) ? t(key) : localizePluginManifest(plugin, t, te).description
+}
 
 const datasourceSearchOptions = computed(() => [
   {
@@ -1067,6 +1182,7 @@ function datasourceListParams() {
   if (pluginFilter.value !== 'all') {
     params.plugin_key = pluginFilter.value
   }
+  if (failedOnly.value) params.sync_failed = 'true'
   return params
 }
 
@@ -1078,6 +1194,21 @@ function applyPluginFilter() {
 function applySearch() {
   currentPage.value = 1
   load()
+}
+
+function clearKnowledgeFilters() {
+  searchFilters.value = []
+  pluginFilter.value = 'all'
+  failedOnly.value = false
+  searchKey.value = ''
+  searchQuery.value = ''
+  searchPickerOpen.value = false
+  applySearch()
+}
+
+function toggleFailedOnly() {
+  failedOnly.value = !failedOnly.value
+  applySearch()
 }
 
 function openSearchPicker() {
@@ -1194,7 +1325,9 @@ function datasourceSyncTags(row) {
       class: syncTagClass('running')
     })
   } else {
-    const status = row.sync_state?.last_status || ''
+    const scheduleStatus = row.sync_state?.last_status || ''
+    const status =
+      row.last_error && scheduleStatus !== 'running' ? 'failed' : scheduleStatus
     tags.push({
       key: 'last-status',
       label: formatDatasourceLastSyncStatus(status),
@@ -1518,23 +1651,29 @@ function connectionName(row) {
   )
 }
 
-function connectionEndpoint(row) {
-  return (
-    row.connection_endpoint ||
-    (typeof row.connection === 'object' ? row.connection?.endpoint : '') ||
-    dataSourceConnection(row)?.endpoint ||
-    ''
-  )
+function dataSourceCardSource(row) {
+  const resource = isManualUpload(row)
+    ? datasourceLensNodeName(row)
+    : dataSourceRepository(row)
+  const detail =
+    typeof resource === 'string' && resource !== emptyValue
+      ? resource
+      : connectionName(row)
+  return [formatSourceType(row), detail].filter(Boolean).join(' · ')
 }
 
+let loadRequestId = 0
 async function load() {
+  const requestId = ++loadRequestId
   selectedSourceIds.value = []
   stopDynamicRefresh()
   loading.value = true
+  loadError.value = ''
   formError.value = ''
   try {
     const [
       dataSourceRows,
+      summary,
       lensnodeRows,
       credentialRows,
       connectionRows,
@@ -1542,44 +1681,60 @@ async function load() {
       llmConfigRows
     ] = await Promise.all([
       listDataSources(datasourceListParams()),
+      getDataSourceSummary().catch(() => null),
       listLensNodes(),
       listCredentials(),
       listConnections({ status: 'active' }),
       listPlugins(),
       llmAdminApi.getLLMConfigAll({ scope: 'global' }).catch(() => [])
     ])
+    const nextPlugins = normalizeList(installedPlugins)
+    const manifests = await Promise.all(
+      nextPlugins.map((plugin) => getPluginManifest(plugin.key))
+    )
+    if (requestId !== loadRequestId || !pageActive) return
+    const icons = await loadPluginIcons(nextPlugins)
+    if (requestId !== loadRequestId || !pageActive) {
+      Object.values(icons).forEach((url) => url && URL.revokeObjectURL(url))
+      return
+    }
     applyDataSourceRows(dataSourceRows, { selectFallback: true })
+    knowledgeSummary.value = summary
     lensnodes.value = normalizeList(lensnodeRows)
     credentials.value = normalizeList(credentialRows)
     connections.value = normalizeList(connectionRows)
-    plugins.value = normalizeList(installedPlugins)
-    const manifests = await Promise.all(
-      plugins.value.map((plugin) => getPluginManifest(plugin.key))
-    )
+    plugins.value = nextPlugins
     pluginManifests.value = Object.fromEntries(
       manifests.map((manifest) => [manifest.key, manifest])
     )
-    await loadPluginIcons(plugins.value)
+    revokePluginIconUrls()
+    pluginIconUrls.value = icons
     llmConfigOptions.value = normalizeList(llmConfigRows)
     if (!knowledgeViewInitialized) {
       knowledgeView.value =
-        totalDataSources.value ||
+        knowledgeTotal.value ||
         searchFilters.value.length ||
-        pluginFilter.value !== 'all'
+        pluginFilter.value !== 'all' ||
+        failedOnly.value
           ? 'mine'
           : 'catalog'
       knowledgeViewInitialized = true
     }
-    updateDynamicRefresh()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+    if (requestId !== loadRequestId || !pageActive) return
+    loadError.value = extractErrorMessage(
+      error,
+      t('lensAdmin.messages.loadFailed')
+    )
   } finally {
-    loading.value = false
+    if (requestId === loadRequestId && pageActive) {
+      loading.value = false
+      updateDynamicRefresh()
+    }
   }
 }
 
 async function loadPluginIcons(installedPlugins) {
-  revokePluginIconUrls()
   const entries = await Promise.all(
     installedPlugins.map(async (plugin) => {
       if (!plugin.icon_url) return [plugin.key, '']
@@ -1591,7 +1746,7 @@ async function loadPluginIcons(installedPlugins) {
       }
     })
   )
-  pluginIconUrls.value = Object.fromEntries(entries)
+  return Object.fromEntries(entries)
 }
 
 function revokePluginIconUrls() {
@@ -1627,11 +1782,13 @@ async function refreshDataSourceRows() {
     }
     return
   }
+  const requestId = loadRequestId
   dynamicRefreshInFlight.value = true
   try {
     const statuses = await listDataSourceSyncStatuses(
       dataSources.value.map((row) => row.uuid)
     )
+    if (requestId !== loadRequestId || !pageActive) return
     const snapshot = JSON.stringify(statuses)
     const changed = snapshot !== dynamicRefreshSnapshot.value
     dynamicRefreshSnapshot.value = snapshot
@@ -1641,11 +1798,38 @@ async function refreshDataSourceRows() {
     )
     dataSources.value = mergeDataSourceSyncStatuses(dataSources.value, statuses)
     applyCompletedTaskResults(statuses)
+    if (
+      failedOnly.value &&
+      dataSources.value.some((row) => !hasDataSourceSyncFailure(row))
+    ) {
+      if (currentPage.value > 1) {
+        const firstPage = await listDataSources({
+          ...datasourceListParams(),
+          page: 1,
+          page_size: 1
+        })
+        if (requestId !== loadRequestId || !pageActive) return
+        if (typeof firstPage.count === 'number') {
+          currentPage.value = Math.min(
+            currentPage.value,
+            Math.max(1, Math.ceil(firstPage.count / pageSize.value))
+          )
+        }
+      }
+      await load()
+      return
+    }
     const selectedUuid = selectedDataSource.value?.uuid
     selectedDataSource.value =
       dataSources.value.find((row) => row.uuid === selectedUuid) ||
       selectedDataSource.value
+    if (changed) {
+      const summary = await getDataSourceSummary().catch(() => null)
+      if (requestId === loadRequestId && pageActive)
+        knowledgeSummary.value = summary
+    }
   } catch {
+    if (requestId !== loadRequestId || !pageActive) return
     dynamicRefreshDelay.value = nextSyncStatusRefreshDelay(
       dynamicRefreshDelay.value,
       false
@@ -1702,7 +1886,13 @@ function isCurrentDataSourcePage() {
 }
 
 function shouldRefreshDataSources() {
-  return isCurrentDataSourcePage() && hasRunningDataSourceSync()
+  return (
+    pageActive &&
+    !loading.value &&
+    !loadError.value &&
+    isCurrentDataSourcePage() &&
+    hasRunningDataSourceSync()
+  )
 }
 
 function updateDynamicRefresh() {
@@ -3302,16 +3492,26 @@ watch([showDrawer, saving], ([visible, busy], [previous, wasBusy]) => {
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   await load()
+  if (route.query.create === '1' && isCurrentDataSourcePage()) {
+    await router.replace({
+      path: route.path,
+      query: { ...route.query, create: undefined },
+      hash: route.hash
+    })
+    if (
+      !readonly.value &&
+      !loadError.value &&
+      pageActive &&
+      isCurrentDataSourcePage()
+    )
+      startCreate()
+  }
   if (props.embedded) startCreate()
-})
-
-onBeforeRouteLeave(() => {
-  pageActive = false
-  stopDynamicRefresh()
 })
 
 onBeforeUnmount(() => {
   pageActive = false
+  loadRequestId++
   feishuValidation.reset()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   stopDynamicRefresh()
@@ -3428,4 +3628,10 @@ watch(bulkIdentity, () => {
 })
 </script>
 
-<style scoped></style>
+<style scoped>
+.knowledge-load-error {
+  border: 1px solid var(--sl-border-default);
+  border-radius: 10px;
+  background: var(--sl-bg-surface);
+}
+</style>

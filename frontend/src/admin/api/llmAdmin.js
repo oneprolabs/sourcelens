@@ -39,6 +39,20 @@ export const llmAdminApi = {
     return apiClient.get('/v1/admin/llm-usage/', { params }).then(extractData)
   },
 
+  getUsageModels() {
+    return apiClient.get('/v1/admin/llm-usage/models/').then(extractData)
+  },
+
+  exportLLMUsage(params = {}) {
+    return apiClient
+      .get('/v1/admin/llm-usage/export/', {
+        params,
+        responseType: 'blob',
+        timeout: LLM_ADMIN_REQUEST_TIMEOUT
+      })
+      .then((response) => response.data)
+  },
+
   /** GET configurations in the current scope (array). */
   getLLMConfig() {
     return apiClient.get('/v1/admin/llm-config/').then(extractData)

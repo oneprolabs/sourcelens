@@ -1,214 +1,371 @@
 <template>
   <AdminLayout>
-    <div class="flex h-full min-h-0 max-w-full flex-col gap-4 py-4">
-      <section
-        class="flex max-h-full min-h-0 w-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
-      >
-        <div class="flex-shrink-0 border-b border-line px-5 py-4">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <h1 class="text-xl font-semibold text-ink-900">
-                {{ t('management.platformMembersTitle') }}
-              </h1>
-              <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-500">
-                {{ t('management.platformMembersSubtitle') }}
-              </p>
-            </div>
-            <span class="inline-flex flex-shrink-0 rounded-md border border-line bg-surface-sunken px-2 py-1 text-xs text-ink-500">
-              {{ t('management.platformMembersCount', { count: totalCount }) }}
-            </span>
-          </div>
+    <div class="admin-list-page platform-members-page">
+      <div class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{ t('management.platformMembersTitle') }}
+            <span
+              v-if="!loading && !error && counts.total"
+              class="admin-heading-count"
+              >{{ counts.total }}</span
+            >
+          </h1>
+          <p>{{ t('management.platformMembersSubtitle') }}</p>
         </div>
+      </div>
 
-        <div class="flex min-h-0 flex-1 flex-col px-5 py-4">
-          <form class="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_200px_160px_auto_auto]" @submit.prevent="applyFilters">
-            <label class="min-w-0">
-              <span class="mb-1 block text-sm font-medium text-ink-700">{{ t('common.search') }}</span>
-              <input
-                v-model="searchInput"
-                type="text"
-                class="form-input"
-                :placeholder="t('management.platformMembersSearch')"
-              />
-            </label>
-            <label>
-              <span class="mb-1 block text-sm font-medium text-ink-700">{{ t('management.memberTenant') }}</span>
-              <BaseSelect v-model="tenantFilter" class="form-input">
-                <option value="">{{ t('management.auditAllTenants') }}</option>
-                <option v-for="tenant in tenants" :key="tenant.uuid" :value="tenant.uuid">
-                  {{ tenant.name }}
-                </option>
-              </BaseSelect>
-            </label>
-            <label>
-              <span class="mb-1 block text-sm font-medium text-ink-700">{{ t('management.memberRoleColumn') }}</span>
-              <BaseSelect v-model="roleFilter" class="form-input">
-                <option value="">{{ t('management.allRoles') }}</option>
-                <option value="tenant_admin">{{ t('management.memberRoleTenantAdmin') }}</option>
-                <option value="member">{{ t('management.memberRole') }}</option>
-              </BaseSelect>
-            </label>
-            <BaseButton type="submit" :loading="loading">{{ t('common.search') }}</BaseButton>
-            <BaseButton type="button" variant="outline" :disabled="!hasFilters" @click="resetFilters">
-              {{ t('management.resetFilters') }}
-            </BaseButton>
-          </form>
-
-          <div class="mb-3 flex flex-wrap gap-1 rounded-lg border border-line bg-surface-sunken p-1">
+      <div v-if="error" class="platform-members-load-error">
+        <ListResultState error :error-message="error" @retry="fetchMembers" />
+      </div>
+      <section v-else class="admin-list-panel">
+        <form
+          v-if="
+            loading || totalCount || rows.length || hasFilters || searchInput
+          "
+          class="admin-list-toolbar platform-members-toolbar"
+          @submit.prevent="applyFilters"
+        >
+          <div
+            class="admin-status-tabs"
+            role="group"
+            :aria-label="t('management.memberStatus')"
+          >
             <button
               v-for="segment in segments"
               :key="segment.value"
               type="button"
-              class="rounded-md px-3 py-1.5 text-sm font-medium"
-              :class="statusFilter === segment.value ? 'bg-surface text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-700'"
+              :aria-pressed="statusFilter === segment.value"
               @click="selectStatus(segment.value)"
             >
-              {{ segment.label }} · {{ segment.count }}
+              {{ segment.label }} <small>{{ segment.count }}</small>
             </button>
           </div>
-
-          <BaseLoading v-if="loading && !rows.length" />
-
-          <div v-else-if="error" class="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-line bg-surface-sunken py-16 text-center">
-            <p class="text-sm font-medium text-danger-700">{{ error }}</p>
+          <div class="admin-toolbar-search platform-list-search">
+            <Search :size="14" aria-hidden="true" />
+            <input
+              v-model="searchInput"
+              type="search"
+              :aria-label="t('common.search')"
+              :placeholder="t('management.platformMembersSearch')"
+              @input="queueSearch"
+              @keydown.enter.prevent="applyFilters"
+            />
+            <button
+              v-if="searchInput"
+              type="button"
+              class="platform-list-search-clear"
+              :aria-label="t('lensAdmin.datasourceSearch.clear')"
+              @click="clearSearch"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
           </div>
+          <BaseSelect
+            v-model="tenantFilter"
+            class="admin-filter-chip platform-members-select"
+            :class="{ 'is-set': tenantFilter }"
+            :full-width="false"
+            :aria-label="t('management.memberTenant')"
+            @update:model-value="applyFilters"
+          >
+            <template #selected="{ option }">
+              <span class="admin-filter-label">
+                <Plus v-if="!tenantFilter" :size="12" aria-hidden="true" />
+                {{ t('management.memberTenant')
+                }}<template v-if="tenantFilter">：{{ option?.label }}</template>
+              </span>
+            </template>
+            <option value="">{{ t('management.auditAllTenants') }}</option>
+            <option
+              v-for="tenant in tenants"
+              :key="tenant.uuid"
+              :value="tenant.uuid"
+            >
+              {{ tenant.name }}
+            </option>
+          </BaseSelect>
+          <BaseSelect
+            v-model="roleFilter"
+            class="admin-filter-chip platform-members-select"
+            :class="{ 'is-set': roleFilter }"
+            :full-width="false"
+            :aria-label="t('management.memberRoleColumn')"
+            @update:model-value="applyFilters"
+          >
+            <template #selected="{ option }">
+              <span class="admin-filter-label">
+                <Plus v-if="!roleFilter" :size="12" aria-hidden="true" />
+                {{ t('management.memberRoleColumn')
+                }}<template v-if="roleFilter">：{{ option?.label }}</template>
+              </span>
+            </template>
+            <option value="">{{ t('management.allRoles') }}</option>
+            <option value="tenant_admin">
+              {{ t('management.memberRoleTenantAdmin') }}
+            </option>
+            <option value="member">{{ t('management.memberRole') }}</option>
+          </BaseSelect>
+          <BaseButton
+            v-if="hasFilters || searchInput"
+            size="sm"
+            type="button"
+            variant="ghost"
+            @click="resetFilters"
+          >
+            {{ t('management.memberClearFilters') }}
+          </BaseButton>
+        </form>
 
-          <div v-else-if="!rows.length" class="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-line bg-surface-sunken py-16 text-center">
-            <p class="text-sm font-medium text-ink-500">{{ t('management.platformMembersEmpty') }}</p>
-          </div>
-
-          <div v-else class="relative min-h-0 flex-1 overflow-auto rounded-lg border border-line bg-surface">
-            <table class="w-full min-w-[900px] divide-y divide-line">
-              <thead class="sticky top-0 z-10 bg-surface-sunken">
+        <BaseLoading v-if="loading && !rows.length" />
+        <template v-else>
+          <div
+            v-if="rows.length"
+            class="platform-members-table-wrap"
+            role="region"
+            :aria-label="t('management.platformMembersTitle')"
+            tabindex="0"
+          >
+            <table class="platform-members-table">
+              <colgroup>
+                <col />
+                <col class="platform-members-tenant-col" />
+                <col class="platform-members-role-col" />
+                <col class="platform-members-status-col" />
+                <col class="platform-members-keys-col" />
+                <col class="platform-members-date-col" />
+                <col class="platform-members-actions-col" />
+              </colgroup>
+              <thead>
                 <tr>
-                  <th class="table-head">{{ t('management.platformMembersMember') }}</th>
-                  <th class="table-head">{{ t('management.memberTenant') }}</th>
-                  <th class="table-head">{{ t('management.memberRoleColumn') }}</th>
-                  <th class="table-head">{{ t('management.memberStatus') }}</th>
-                  <th class="table-head text-right">{{ t('management.memberApiKeys') }}</th>
-                  <th class="table-head">{{ t('management.memberLastLogin') }}</th>
-                  <th class="table-head text-right">{{ t('common.actions') }}</th>
+                  <th scope="col">
+                    {{ t('management.platformMembersMember') }}
+                  </th>
+                  <th scope="col">{{ t('management.memberTenant') }}</th>
+                  <th scope="col">{{ t('management.memberRoleColumn') }}</th>
+                  <th scope="col">{{ t('management.memberStatus') }}</th>
+                  <th scope="col">{{ t('management.memberApiKeys') }}</th>
+                  <th scope="col">{{ t('management.memberLastLogin') }}</th>
+                  <th scope="col">
+                    <span class="sr-only">{{ t('common.actions') }}</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-line bg-surface">
-                <tr v-for="row in rows" :key="`${row.id}-${row.tenant.uuid}`" class="hover:bg-line-soft">
-                  <td class="px-4 py-3">
-                    <div class="flex items-center gap-3">
-                      <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">
-                        {{ initial(row) }}
+              <tbody>
+                <tr
+                  v-for="row in rows"
+                  :key="`${row.id}-${row.tenant.uuid}`"
+                  @click="openOwnership(row)"
+                >
+                  <td>
+                    <button
+                      type="button"
+                      class="platform-members-identity-button"
+                      :aria-label="
+                        t('management.memberViewOwnership') +
+                        ' — ' +
+                        (row.name || row.email || row.username)
+                      "
+                      @click.stop="openOwnership(row)"
+                    >
+                      <span class="platform-members-identity">
+                        <span
+                          class="platform-members-avatar"
+                          aria-hidden="true"
+                          >{{ initial(row) }}</span
+                        >
+                        <span class="platform-members-name">
+                          <strong :title="row.name">{{ row.name }}</strong
+                          ><small :title="row.email || row.username">{{
+                            row.email || row.username
+                          }}</small>
+                        </span>
                       </span>
-                      <div class="min-w-0">
-                        <p class="truncate text-sm font-medium text-ink-900">{{ row.name }}</p>
-                        <p class="truncate text-xs text-ink-500">{{ row.email || row.username }}</p>
-                      </div>
-                    </div>
+                    </button>
                   </td>
-                  <td class="px-4 py-3 text-sm text-ink-700">{{ row.tenant.name }}</td>
-                  <td class="px-4 py-3">
+                  <td :data-label="t('management.memberTenant')">
+                    {{ row.tenant.name }}
+                  </td>
+                  <td :data-label="t('management.memberRoleColumn')">
                     <span
-                      class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
-                      :class="row.role === 'tenant_admin' ? 'bg-brand-50 text-brand-700' : 'bg-surface-sunken text-ink-600'"
+                      class="platform-members-role"
+                      :class="{ 'is-admin': row.role === 'tenant_admin' }"
+                      >{{ roleLabel(row.role) }}</span
                     >
-                      {{ roleLabel(row.role) }}
+                  </td>
+                  <td :data-label="t('management.memberStatus')">
+                    <span
+                      class="platform-members-status"
+                      :class="'is-' + row.status"
+                      >{{ statusLabel(row.status) }}</span
+                    >
+                  </td>
+                  <td
+                    :data-label="t('management.memberApiKeys')"
+                    class="platform-members-number platform-members-mobile-hidden"
+                  >
+                    {{
+                      row.role === 'tenant_admin'
+                        ? t('management.memberApiKeyCount', {
+                            count: row.api_key_count
+                          })
+                        : '—'
+                    }}
+                  </td>
+                  <td
+                    :data-label="t('management.memberLastLogin')"
+                    class="platform-members-number platform-members-mobile-hidden"
+                  >
+                    <span :title="dateTimeLabel(row.last_login)">
+                      {{
+                        row.last_login
+                          ? apiKeyLastUsedLabel(row.last_login, t)
+                          : t('management.memberNeverLogin')
+                      }}
                     </span>
                   </td>
-                  <td class="px-4 py-3">
-                    <span
-                      class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
-                      :class="statusClass(row.status)"
-                    >
-                      {{ statusLabel(row.status) }}
-                    </span>
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ row.role === 'tenant_admin' ? t('management.memberApiKeyCount', { count: row.api_key_count }) : '—' }}
-                  </td>
-                  <td class="px-4 py-3 text-sm text-ink-500">
-                    {{ row.last_login ? formatDate(row.last_login) : t('management.memberNeverLogin') }}
-                  </td>
-                  <td class="px-4 py-3 text-right">
-                    <div class="flex justify-end gap-2">
-                      <BaseButton size="sm" variant="outline" @click="openOwnership(row)">
-                        {{ t('management.memberViewOwnership') }}
-                      </BaseButton>
-                      <BaseButton
-                        size="sm"
-                        variant="outline"
-                        :loading="startingTenantId === row.tenant.uuid"
-                        :disabled="!!startingTenantId"
-                        @click="enterTenant(row.tenant.uuid)"
-                      >
-                        {{ t('management.enterTenant') }}
-                      </BaseButton>
-                    </div>
+                  <td class="platform-members-actions" @click.stop>
+                    <RowActionMenu
+                      :label="
+                        t('common.moreActions') +
+                        ' — ' +
+                        (row.name || row.email || row.username)
+                      "
+                      :actions="[
+                        {
+                          key: 'ownership',
+                          label: t('management.memberViewOwnership')
+                        },
+                        {
+                          key: 'enter',
+                          label: t('management.enterTenant'),
+                          disabled: loading || !!startingTenantId,
+                          loading: startingTenantId === row.tenant.uuid
+                        }
+                      ]"
+                      @select="
+                        (action) =>
+                          action === 'ownership'
+                            ? openOwnership(row)
+                            : enterCurrentTenant(row.tenant.uuid)
+                      "
+                    />
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
-
+          <div
+            v-else-if="hasFilters"
+            class="platform-members-empty"
+            role="status"
+          >
+            <span class="platform-members-empty-icon" aria-hidden="true"
+              ><Search :size="22"
+            /></span>
+            <strong>{{ t('management.memberNoResults') }}</strong>
+            <p>
+              {{
+                search
+                  ? t('management.memberNoResultsSearch', { query: search })
+                  : t('management.memberNoResultsDescription')
+              }}
+            </p>
+            <BaseButton size="sm" variant="outline" @click="resetFilters">
+              {{ t('management.memberClearFilters') }}
+            </BaseButton>
+          </div>
+          <div v-else class="platform-members-empty" role="status">
+            <span class="platform-members-empty-icon" aria-hidden="true"
+              ><UsersRound :size="22"
+            /></span>
+            <strong>{{ t('management.platformMembersEmpty') }}</strong>
+            <p>{{ t('management.platformMembersEmptyDescription') }}</p>
+          </div>
           <PaginationBar
-            v-if="!loading"
-            class="flex-shrink-0"
+            v-if="totalCount"
+            prototype
+            numbered
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalCount"
             @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
+            @update:current-page="goToPage"
           />
-        </div>
+        </template>
       </section>
 
       <BaseDrawer
         :show="!!ownership"
         :title="ownership?.name || ''"
         :subtitle="ownership?.email || ownership?.username || ''"
-        width="md"
+        width="5xl"
+        panel-class="platform-member-drawer"
         @close="ownership = null"
       >
-        <div v-if="ownership" class="space-y-4">
-          <p class="rounded-md border border-line bg-surface-sunken px-4 py-3 text-sm leading-6 text-ink-600">
+        <div v-if="ownership" class="platform-member-ownership">
+          <p class="platform-member-ownership-hint">
+            <LockKeyhole :size="16" aria-hidden="true" />
             {{ t('management.memberOwnershipHint') }}
           </p>
-          <dl class="divide-y divide-line rounded-md border border-line">
-            <div class="flex justify-between gap-3 px-4 py-2.5 text-sm">
-              <dt class="text-ink-500">{{ t('management.memberTenant') }}</dt>
-              <dd class="font-medium text-ink-900">{{ ownership.tenant.name }}</dd>
-            </div>
-            <div class="flex justify-between gap-3 px-4 py-2.5 text-sm">
-              <dt class="text-ink-500">{{ t('management.memberRoleColumn') }}</dt>
-              <dd class="text-ink-900">{{ roleLabel(ownership.role) }}</dd>
-            </div>
-            <div class="flex justify-between gap-3 px-4 py-2.5 text-sm">
-              <dt class="text-ink-500">{{ t('management.memberStatus') }}</dt>
-              <dd class="text-ink-900">{{ statusLabel(ownership.status) }}</dd>
-            </div>
-            <div class="flex justify-between gap-3 px-4 py-2.5 text-sm">
-              <dt class="text-ink-500">{{ t('management.memberLastLogin') }}</dt>
-              <dd class="text-ink-900">
-                {{ ownership.last_login ? formatDate(ownership.last_login) : t('management.memberNeverLogin') }}
-              </dd>
-            </div>
-            <div v-if="ownership.role === 'tenant_admin'" class="flex justify-between gap-3 px-4 py-2.5 text-sm">
-              <dt class="text-ink-500">{{ t('management.memberApiKeys') }}</dt>
-              <dd class="text-ink-900">{{ t('management.memberApiKeyCount', { count: ownership.api_key_count }) }}</dd>
-            </div>
-          </dl>
+          <section>
+            <h3>{{ t('management.memberOwnershipSection') }}</h3>
+            <dl>
+              <div>
+                <dt>{{ t('management.memberTenant') }}</dt>
+                <dd>{{ ownership.tenant.name }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('management.memberRoleColumn') }}</dt>
+                <dd>{{ roleLabel(ownership.role) }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('management.memberStatus') }}</dt>
+                <dd>
+                  <span
+                    class="platform-member-status-dot"
+                    :class="`is-${ownership.status}`"
+                  />
+                  {{ statusLabel(ownership.status) }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('management.memberLastLogin') }}</dt>
+                <dd>
+                  {{
+                    ownership.last_login
+                      ? formatDate(ownership.last_login)
+                      : t('management.memberNeverLogin')
+                  }}
+                </dd>
+              </div>
+              <div v-if="ownership.role === 'tenant_admin'">
+                <dt>{{ t('management.memberApiKeys') }}</dt>
+                <dd>
+                  {{
+                    t('management.memberApiKeyCount', {
+                      count: ownership.api_key_count
+                    })
+                  }}
+                </dd>
+              </div>
+            </dl>
+          </section>
         </div>
         <template #footer>
-          <div class="flex justify-end gap-2">
-            <BaseButton variant="outline" size="sm" @click="ownership = null">
-              {{ t('common.close') }}
-            </BaseButton>
+          <div class="flex justify-start gap-2">
             <BaseButton
               size="sm"
               variant="primary"
               :loading="startingTenantId === ownership.tenant.uuid"
-              :disabled="!!startingTenantId"
-              @click="enterTenant(ownership.tenant.uuid)"
+              :disabled="loading || !!error || !!startingTenantId"
+              @click="enterCurrentTenant(ownership.tenant.uuid)"
             >
+              <Shield :size="14" aria-hidden="true" />
               {{ t('management.enterTenant') }}
+            </BaseButton>
+            <BaseButton variant="outline" size="sm" @click="ownership = null">
+              {{ t('common.close') }}
             </BaseButton>
           </div>
         </template>
@@ -218,8 +375,9 @@
 </template>
 
 <script setup>
+import { LockKeyhole, Plus, Search, Shield, UsersRound, X } from '@lucide/vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -227,10 +385,10 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
-import {
-  getPlatformMembers,
-  getPlatformTenants
-} from '@/api/platform'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import ListResultState from '@/pages/lens/components/ListResultState.vue'
+import { apiKeyLastUsedLabel, dateTimeLabel } from '@/admin/utils/apiKeyTime'
+import { getPlatformMembers, getPlatformTenants } from '@/api/platform'
 import { useEnterTenant } from './useEnterTenant'
 
 const { t } = useI18n()
@@ -251,16 +409,38 @@ const roleFilter = ref('')
 const statusFilter = ref('')
 
 const ownership = ref(null)
+let membersRequest = 0
+let searchTimer
 
 const hasFilters = computed(
-  () => !!search.value || !!tenantFilter.value || !!roleFilter.value || !!statusFilter.value
+  () =>
+    !!search.value ||
+    !!tenantFilter.value ||
+    !!roleFilter.value ||
+    !!statusFilter.value
 )
 
 const segments = computed(() => [
-  { value: '', label: t('management.allStatuses'), count: counts.value.total || 0 },
-  { value: 'active', label: t('management.tenantActive'), count: counts.value.active || 0 },
-  { value: 'invited', label: t('management.memberStatusInvited'), count: counts.value.invited || 0 },
-  { value: 'disabled', label: t('management.tenantSuspended'), count: counts.value.disabled || 0 }
+  {
+    value: '',
+    label: t('management.allStatuses'),
+    count: counts.value.total || 0
+  },
+  {
+    value: 'active',
+    label: t('management.tenantActive'),
+    count: counts.value.active || 0
+  },
+  {
+    value: 'invited',
+    label: t('management.memberStatusInvited'),
+    count: counts.value.invited || 0
+  },
+  {
+    value: 'disabled',
+    label: t('management.tenantSuspended'),
+    count: counts.value.disabled || 0
+  }
 ])
 
 function initial(row) {
@@ -279,20 +459,14 @@ function statusLabel(status) {
   return t('management.tenantActive')
 }
 
-function statusClass(status) {
-  if (status === 'disabled') return 'bg-surface-sunken text-ink-600'
-  if (status === 'invited') return 'bg-warning-50 text-warning-700'
-  return 'bg-success-50 text-success-700'
-}
-
 function formatDate(value) {
   if (!value) return '—'
   return new Date(value).toLocaleString()
 }
 
 async function fetchMembers() {
+  const request = ++membersRequest
   loading.value = true
-  error.value = ''
   try {
     const params = {
       page: currentPage.value,
@@ -303,6 +477,7 @@ async function fetchMembers() {
     if (roleFilter.value) params.role = roleFilter.value
     if (statusFilter.value) params.status = statusFilter.value
     const data = await getPlatformMembers(params)
+    if (request !== membersRequest) return
     rows.value = data?.results || []
     totalCount.value = data?.count || 0
     const segmentCounts = data?.counts || {}
@@ -310,13 +485,18 @@ async function fetchMembers() {
       active: segmentCounts.active || 0,
       invited: segmentCounts.invited || 0,
       disabled: segmentCounts.disabled || 0,
-      total: (segmentCounts.active || 0) + (segmentCounts.invited || 0) + (segmentCounts.disabled || 0)
+      total:
+        (segmentCounts.active || 0) +
+        (segmentCounts.invited || 0) +
+        (segmentCounts.disabled || 0)
     }
+    error.value = ''
   } catch (err) {
+    if (request !== membersRequest) return
     error.value =
       err?.response?.data?.detail || t('management.platformMembersLoadFailed')
   } finally {
-    loading.value = false
+    if (request === membersRequest) loading.value = false
   }
 }
 
@@ -329,7 +509,13 @@ async function fetchTenants() {
   }
 }
 
+function queueSearch() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(applyFilters, 250)
+}
+
 function applyFilters() {
+  clearTimeout(searchTimer)
   search.value = searchInput.value.trim()
   currentPage.value = 1
   fetchMembers()
@@ -337,11 +523,16 @@ function applyFilters() {
 
 function selectStatus(value) {
   statusFilter.value = value
-  currentPage.value = 1
-  fetchMembers()
+  applyFilters()
+}
+
+function clearSearch() {
+  searchInput.value = ''
+  applyFilters()
 }
 
 function resetFilters() {
+  clearTimeout(searchTimer)
   searchInput.value = ''
   search.value = ''
   tenantFilter.value = ''
@@ -351,30 +542,456 @@ function resetFilters() {
   fetchMembers()
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
+function goToPage(page) {
+  if (page === currentPage.value) return
+  currentPage.value = page
   fetchMembers()
 }
 
-function goNextPage() {
-  if (currentPage.value * pageSize.value >= totalCount.value) return
-  currentPage.value += 1
-  fetchMembers()
-}
-
-function handlePageSizeChange(value) {
-  pageSize.value = value
+function handlePageSizeChange() {
   currentPage.value = 1
   fetchMembers()
 }
 
 function openOwnership(row) {
-  ownership.value = row
+  nextTick(() => {
+    ownership.value = row
+  })
+}
+
+function enterCurrentTenant(tenantId) {
+  if (!loading.value && !error.value) enterTenant(tenantId)
 }
 
 onMounted(() => {
   fetchTenants()
   fetchMembers()
 })
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  membersRequest += 1
+})
 </script>
+
+<style scoped>
+:global(:root:has(.layout-admin) [data-drawer-panel].platform-member-drawer) {
+  width: 100%;
+  max-width: 860px;
+  border-radius: 0;
+}
+:global(.platform-member-drawer [data-drawer-header]) {
+  min-height: 68px;
+  padding: 10px 18px;
+}
+:global(.platform-member-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.platform-member-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+:global(
+  :root:has(.layout-admin)
+    .platform-member-drawer
+    [data-drawer-footer]
+    [data-ui-button]
+) {
+  border-radius: 8px;
+}
+@media (min-width: 821px) {
+  :global(
+    :root:has(.layout-admin)
+      .platform-member-drawer
+      [data-drawer-footer]
+      [data-ui-button]
+  ) {
+    min-height: 34px;
+  }
+}
+.platform-member-ownership {
+  display: grid;
+  gap: 14px;
+}
+.platform-member-ownership-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #b8d3ff;
+  border-radius: 8px;
+  background: #edf5ff;
+  color: #356dcc;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.platform-member-ownership-hint svg {
+  flex: none;
+  margin-top: 2px;
+}
+.platform-member-ownership section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 10px;
+  margin: 0;
+  padding: 0;
+  color: var(--sl-text-muted);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 10px;
+}
+.platform-member-ownership section h3::after {
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+  content: '';
+}
+.platform-member-ownership dl {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 9px;
+  margin: 24px 0 14px;
+}
+.platform-member-ownership dl > div {
+  display: contents;
+}
+.platform-member-ownership dt {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.platform-member-ownership dd {
+  min-width: 0;
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18.75px;
+}
+.platform-member-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--sl-success);
+}
+.platform-member-status-dot.is-invited {
+  background: #d48b18;
+}
+.platform-member-status-dot.is-disabled {
+  background: #d4503f;
+}
+:global([data-theme='dark'] .platform-member-ownership-hint) {
+  border-color: #354f79;
+  background: #202d43;
+  color: #91b4ff;
+}
+@media (max-width: 820px) {
+  .platform-member-ownership dl {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+}
+</style>
+
+<style scoped>
+.platform-members-page {
+  min-width: 0;
+}
+.platform-members-select {
+  max-width: 100%;
+}
+.platform-members-table-wrap {
+  overflow-x: auto;
+}
+.platform-members-table {
+  width: 100%;
+  min-width: 950px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.platform-members-table th {
+  height: 40px;
+  padding: 0 16px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+.platform-members-table td {
+  height: 56px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--sl-border-default);
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+}
+.platform-members-table tr:hover td {
+  background: var(--sl-bg-hover);
+}
+.platform-members-table tbody tr {
+  cursor: pointer;
+}
+.platform-members-tenant-col {
+  width: 150px;
+}
+.platform-members-role-col {
+  width: 116px;
+}
+.platform-members-status-col {
+  width: 105px;
+}
+.platform-members-keys-col {
+  width: 126px;
+}
+.platform-members-date-col {
+  width: 155px;
+}
+.platform-members-actions-col {
+  width: 52px;
+}
+.platform-members-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+.platform-members-identity-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.platform-members-identity-button:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
+}
+.platform-members-identity-button:hover .platform-members-name strong {
+  color: var(--sl-brand-strong);
+}
+.platform-members-avatar {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sl-brand-strong);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+}
+.platform-members-name {
+  display: grid;
+  min-width: 0;
+}
+.platform-members-name strong,
+.platform-members-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.platform-members-name strong {
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.platform-members-name small {
+  color: var(--sl-text-muted);
+  font: 11px/1.4 monospace;
+}
+.platform-members-role {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.platform-members-role.is-admin {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.platform-members-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.platform-members-status::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sl-success);
+  content: '';
+}
+.platform-members-status.is-invited::before {
+  background: #c27a0a;
+}
+.platform-members-status.is-disabled::before {
+  background: var(--sl-text-muted);
+}
+.platform-members-number {
+  font-family: monospace;
+}
+.platform-members-actions {
+  text-align: right;
+}
+.platform-members-actions :deep(.row-action-trigger svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+  transform: rotate(90deg);
+}
+@media (hover: hover) and (min-width: 821px) {
+  .platform-members-actions :deep(.row-action-menu) {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .platform-members-table tr:hover :deep(.row-action-menu),
+  .platform-members-table tr:focus-within :deep(.row-action-menu),
+  .platform-members-actions :deep(.row-action-menu-open) {
+    opacity: 1;
+  }
+}
+@media (min-width: 821px) {
+  .platform-members-table td {
+    font-size: 14px;
+  }
+  .platform-members-name strong {
+    font-size: 14px;
+  }
+  .platform-members-name small,
+  .platform-members-role {
+    font-size: 12px;
+  }
+}
+.platform-members-load-error {
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.platform-members-load-error :deep(.catalog-list-state) {
+  min-height: 313px;
+  justify-content: center;
+}
+.platform-members-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 20px;
+  color: var(--sl-text-primary);
+  text-align: center;
+}
+.platform-members-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-subtle);
+}
+.platform-members-empty strong {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.platform-members-empty p {
+  max-width: 360px;
+  margin: 10px 0 0;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.platform-members-empty button {
+  margin-top: 16px;
+}
+@media (max-width: 820px) {
+  .platform-members-toolbar .admin-status-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .platform-members-table {
+    min-width: 0;
+  }
+  .platform-members-table colgroup,
+  .platform-members-table thead {
+    display: none;
+  }
+  .platform-members-table tbody,
+  .platform-members-table tr {
+    display: block;
+  }
+  .platform-members-table tr {
+    padding: 12px 14px;
+    border-top: 1px solid var(--sl-border-default);
+  }
+  .platform-members-table td,
+  .platform-members-table td:first-child,
+  .platform-members-table td:last-child {
+    display: flex;
+    min-height: 0;
+    height: auto;
+    align-items: baseline;
+    gap: 10px;
+    padding: 3px 0;
+    border: 0;
+    font-size: 12.5px;
+    text-align: left;
+  }
+  .platform-members-table td[data-label]::before {
+    color: var(--sl-text-muted);
+    content: attr(data-label);
+    flex: 0 0 76px;
+    font-size: 11px;
+    text-align: left;
+  }
+  .platform-members-table td:first-child {
+    justify-content: flex-start;
+    padding-bottom: 6px;
+    text-align: left;
+  }
+  .platform-members-identity {
+    gap: 10px;
+  }
+  .platform-members-name {
+    row-gap: 2px;
+  }
+  .platform-members-name strong {
+    line-height: 1.3;
+  }
+  .platform-members-name small {
+    font:
+      10.5px/1.2 'JetBrains Mono',
+      ui-monospace,
+      monospace;
+  }
+  .platform-members-role {
+    height: 20px;
+    font-size: 11px;
+  }
+  .platform-members-status {
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  .platform-members-table td.platform-members-mobile-hidden {
+    display: none;
+  }
+  .platform-members-actions {
+    justify-content: flex-end !important;
+    padding: 0 !important;
+  }
+  .platform-members-actions :deep(.row-action-menu) {
+    margin-block: -2px -5px;
+  }
+}
+</style>

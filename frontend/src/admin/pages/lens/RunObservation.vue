@@ -12,7 +12,7 @@
               )
             }}
             <span v-if="hasLoaded" class="admin-heading-count">{{
-              total
+              formatOperationMetric(statusSummary?.total)
             }}</span>
           </h1>
           <p>
@@ -293,11 +293,11 @@
               <table>
                 <colgroup>
                   <col />
-                  <col v-if="!isDelegated" style="width: 110px" />
-                  <col style="width: 170px" />
-                  <col style="width: 110px" />
-                  <col style="width: 145px" />
-                  <col style="width: 44px" />
+                  <col v-if="!isDelegated" class="run-column-caller" />
+                  <col class="run-column-assistant" />
+                  <col class="run-column-result" />
+                  <col class="run-column-time" />
+                  <col class="run-column-actions" />
                 </colgroup>
                 <thead>
                   <tr>
@@ -317,7 +317,9 @@
                       <button
                         type="button"
                         class="run-history-question"
-                        @click="openHistoryAction({ key: 'answer' }, r)"
+                        @click="
+                          openHistoryAction('answer', r, $event.currentTarget)
+                        "
                       >
                         {{ r.question || '—' }}
                       </button>
@@ -340,21 +342,30 @@
                     <td class="run-history-assistant">
                       <span>{{ r.assistant_name || '—' }}</span>
                     </td>
-                    <td class="run-history-result">
+                    <td
+                      class="run-history-result"
+                      :data-label="t('lensRuns.colStatus')"
+                    >
                       <span
                         class="prototype-run-state"
                         :data-tone="resultTone(r)"
                         >{{ resultText(r) }}</span
                       >
                     </td>
-                    <td class="run-history-time">
+                    <td
+                      class="run-history-time"
+                      :data-label="t('lensRuns.colTime')"
+                    >
                       {{ formatDate(r.created_at) }}
                     </td>
                     <td class="run-history-menu">
                       <RowActionMenu
                         :actions="historyActions(r)"
                         :label="`${t('common.moreActions')}: ${r.question || r.uuid}`"
-                        @select="openHistoryAction($event, r)"
+                        @select="
+                          (action, trigger) =>
+                            openHistoryAction(action, r, trigger)
+                        "
                       />
                     </td>
                   </tr>
@@ -661,11 +672,13 @@
         <div
           v-if="detailVisible"
           ref="detailPanelRef"
-          class="fixed inset-y-0 right-0 z-50 flex w-full max-w-6xl flex-col bg-white shadow-xl"
+          class="run-detail-panel fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-white shadow-xl"
           :class="{ 'run-detail-resizing': detailResizing }"
           :style="detailPanelStyle"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="run-detail-heading"
+          @keydown.esc.stop.prevent="closeDetail"
         >
           <div
             class="run-detail-resize-handle"
@@ -679,70 +692,22 @@
             @keydown="resizeDetailWithKeyboard"
           />
           <div
-            class="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-gradient-to-r from-gray-50 to-gray-100 px-6 py-4 flex-shrink-0"
+            class="run-detail-header flex shrink-0 items-center gap-2 border-b border-gray-200 bg-surface"
           >
-            <h2 class="min-w-0 flex-1 text-lg font-semibold text-gray-900">
-              <span>{{ t('lensRuns.detailTitle') }}</span>
-              <span
+            <div class="min-w-0 flex-1">
+              <h2 id="run-detail-heading" class="text-theme">
+                {{ t('lensRuns.detailTitle') }}
+              </h2>
+              <p
                 v-if="selectedUuid"
                 data-testid="run-detail-id"
                 class="run-detail-id"
+                :title="selectedUuid"
               >
                 {{ selectedUuid }}
-              </span>
-            </h2>
-            <div
-              class="flex w-full shrink-0 items-center justify-end gap-2 md:w-auto"
-            >
-              <BaseButton
-                v-if="
-                  canOperateRuns && detail && detail.available_actions?.resume
-                "
-                size="sm"
-                variant="outline"
-                @click="requestRunAction('resume', detail)"
-              >
-                {{ t('lensRuns.resumeAction') }}
-              </BaseButton>
-              <BaseButton
-                v-if="canOperateRuns && detail?.available_actions?.cancel"
-                size="sm"
-                variant="outline"
-                @click="requestRunAction('cancel', detail)"
-              >
-                {{ t('lensRuns.cancelAction') }}
-              </BaseButton>
-              <BaseButton
-                v-if="canOperateRuns && detail?.available_actions?.retry"
-                size="sm"
-                variant="outline"
-                @click="requestRunAction('retry', detail)"
-              >
-                {{ t('lensRuns.retryAction') }}
-              </BaseButton>
-              <BaseButton
-                v-if="
-                  canSetBaseline &&
-                  detail?.status === 'done' &&
-                  detail?.outcome === 'completed'
-                "
-                size="sm"
-                variant="outline"
-                @click="openBaseline"
-              >
-                {{ t('evaluation.baseline.action') }}
-              </BaseButton>
-              <router-link
-                v-if="
-                  detail?.source === 'evaluation' &&
-                  detail?.evaluation_run_uuid &&
-                  canSetBaseline
-                "
-                :to="`/management/lens/evaluation/runs/${detail.evaluation_run_uuid}`"
-                class="text-sm font-medium text-primary-600 hover:text-primary-700"
-              >
-                {{ t('lensRuns.openEvaluation') }}
-              </router-link>
+              </p>
+            </div>
+            <div class="run-detail-controls flex shrink-0 items-center gap-1">
               <RowActionMenu
                 v-if="detail"
                 data-testid="run-detail-more-actions"
@@ -751,9 +716,10 @@
                 @select="handleDetailMoreAction"
               />
               <button
+                ref="detailCloseButton"
                 data-testid="close-run-detail"
                 type="button"
-                class="rounded-md p-2 text-gray-400 hover:bg-gray-200 hover:text-gray-600"
+                class="run-detail-close rounded-md text-theme-muted hover:bg-surface-sunken hover:text-theme"
                 :aria-label="t('lensRuns.closeDetail')"
                 @click="closeDetail"
               >
@@ -776,9 +742,15 @@
 
           <div class="flex-1 overflow-y-auto">
             <BaseLoading v-if="detailLoading" class="m-6" />
+            <div v-else-if="detailError" class="m-6 text-center" role="alert">
+              <p class="text-sm text-danger-700">{{ detailError }}</p>
+              <BaseButton class="mt-4" size="sm" @click="fetchDetail()">
+                {{ t('lensRuns.retry') }}
+              </BaseButton>
+            </div>
             <div v-else-if="detail">
               <div
-                class="sticky top-0 z-10 flex gap-5 overflow-x-auto border-b border-gray-200 bg-white px-6"
+                class="run-detail-tabs sticky top-0 z-10 flex overflow-x-auto border-b border-gray-200 bg-white"
               >
                 <button
                   class="detail-tab"
@@ -1578,8 +1550,7 @@
                     </h3>
                     <pre
                       class="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700 whitespace-pre-wrap"
-                    >
-                    {{ detail.error }}</pre
+                      >{{ detail.error }}</pre
                     >
                   </section>
                 </div>
@@ -1911,6 +1882,61 @@
               </div>
             </div>
           </div>
+          <div
+            v-if="showDetailActions"
+            class="run-detail-footer"
+            data-testid="run-detail-primary-actions"
+          >
+            <BaseButton
+              v-if="
+                canOperateRuns && detail && detail.available_actions?.resume
+              "
+              size="sm"
+              variant="outline"
+              @click="requestRunAction('resume', detail)"
+            >
+              {{ t('lensRuns.resumeAction') }}
+            </BaseButton>
+            <BaseButton
+              v-if="canOperateRuns && detail?.available_actions?.cancel"
+              size="sm"
+              variant="outline"
+              @click="requestRunAction('cancel', detail)"
+            >
+              {{ t('lensRuns.cancelAction') }}
+            </BaseButton>
+            <BaseButton
+              v-if="canOperateRuns && detail?.available_actions?.retry"
+              size="sm"
+              variant="outline"
+              @click="requestRunAction('retry', detail)"
+            >
+              {{ t('lensRuns.retryAction') }}
+            </BaseButton>
+            <BaseButton
+              v-if="
+                canSetBaseline &&
+                detail?.status === 'done' &&
+                detail?.outcome === 'completed'
+              "
+              size="sm"
+              variant="outline"
+              @click="openBaseline"
+            >
+              {{ t('evaluation.baseline.action') }}
+            </BaseButton>
+            <router-link
+              v-if="
+                detail?.source === 'evaluation' &&
+                detail?.evaluation_run_uuid &&
+                canSetBaseline
+              "
+              :to="`/management/lens/evaluation/runs/${detail.evaluation_run_uuid}`"
+              class="text-sm font-medium text-primary-600 hover:text-primary-700"
+            >
+              {{ t('lensRuns.openEvaluation') }}
+            </router-link>
+          </div>
         </div>
       </Transition>
       <FilePreviewModal
@@ -2129,13 +2155,28 @@ let listRequestVersion = 0
 
 const detailVisible = ref(false)
 const detailLoading = ref(false)
+const detailError = ref('')
 const detail = ref(null)
 const selectedUuid = ref(null)
+let detailReturnFocus = null
 const activeDetailTab = ref('overview')
 const activeExecutionView = ref('trace')
 const canInspectConfiguration = computed(
   () => detail.value?.available_actions?.inspect_configuration === true
 )
+const showDetailActions = computed(() => {
+  const run = detail.value
+  return Boolean(
+    run &&
+      ((canOperateRuns.value &&
+        ['resume', 'cancel', 'retry'].some(
+          (action) => run.available_actions?.[action]
+        )) ||
+        (canSetBaseline.value &&
+          ((run.status === 'done' && run.outcome === 'completed') ||
+            (run.source === 'evaluation' && run.evaluation_run_uuid))))
+  )
+})
 const advancedFiltersOpen = ref(false)
 const previewFile = ref(null)
 const pendingAction = ref(null)
@@ -2144,6 +2185,7 @@ const questionTextRef = ref(null)
 const questionCanExpand = ref(false)
 const questionExpanded = ref(false)
 const detailPanelRef = ref(null)
+const detailCloseButton = ref(null)
 const detailWidth = ref(null)
 const detailResizing = ref(false)
 let detailRefreshTimer = null
@@ -2155,7 +2197,10 @@ const DETAIL_WIDTH_STORAGE_KEY = 'lensRunDetailWidth'
 
 const detailPanelStyle = computed(() => {
   if (detailWidth.value === null) return undefined
-  return { width: `${detailWidth.value}px`, maxWidth: '96vw' }
+  return {
+    '--run-detail-width': `${detailWidth.value}px`,
+    '--run-detail-max-width': '96vw'
+  }
 })
 
 function detailMaxWidth() {
@@ -2203,10 +2248,7 @@ function finishDetailResize() {
 function resizeDetailWithKeyboard(event) {
   if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
   event.preventDefault()
-  const current =
-    detailWidth.value ||
-    detailPanelRef.value?.getBoundingClientRect().width ||
-    0
+  const current = detailPanelRef.value?.getBoundingClientRect().width || 0
   const delta = event.key === 'ArrowLeft' ? 32 : -32
   detailWidth.value = clampDetailWidth(current + delta)
   persistDetailWidth()
@@ -2216,7 +2258,7 @@ function restoreDetailWidth() {
   try {
     const stored = Number(window.localStorage.getItem(DETAIL_WIDTH_STORAGE_KEY))
     if (Number.isFinite(stored) && stored > 0) {
-      detailWidth.value = clampDetailWidth(stored)
+      detailWidth.value = Math.max(stored, DETAIL_MIN_WIDTH)
     }
   } catch {
     // Ignore storage failures and fall back to the default width.
@@ -2273,7 +2315,7 @@ const hasActiveFilters = computed(() =>
 const historyResultTabs = computed(() => [
   {
     key: '',
-    label: t('lensRuns.summaryTotal'),
+    label: t('common.all'),
     count: statusSummary.value?.total
   },
   ...['completed', 'failed', 'partial', 'awaiting_user_input'].map((key) => ({
@@ -2290,9 +2332,10 @@ function historyActions(run) {
       : [])
   ]
 }
-function openHistoryAction(action, run) {
+function openHistoryAction(action, run, trigger) {
   openDetail(run.uuid)
-  activeDetailTab.value = action.key === 'trace' ? 'execution' : 'results'
+  detailReturnFocus = trigger
+  activeDetailTab.value = action === 'trace' ? 'execution' : 'results'
 }
 function setHistoryView(view) {
   historyView.value = view
@@ -2679,6 +2722,7 @@ function goNextPage() {
 }
 
 function openDetail(uuid) {
+  detailReturnFocus = null
   selectedUuid.value = uuid
   detailVisible.value = true
   detail.value = null
@@ -2698,6 +2742,13 @@ function closeDetail() {
   previewFile.value = null
   questionCanExpand.value = false
   questionExpanded.value = false
+  const trigger = detailReturnFocus
+  detailReturnFocus = null
+  if (trigger?.isConnected) {
+    nextTick(() => {
+      if (!detailVisible.value && trigger.isConnected) trigger.focus()
+    })
+  }
 }
 
 async function measureQuestionOverflow() {
@@ -2756,6 +2807,7 @@ async function fetchDetail(background = false) {
   if (!uuid) return
   if (!background) {
     detailLoading.value = true
+    detailError.value = ''
     detail.value = null
   }
   try {
@@ -2765,7 +2817,7 @@ async function fetchDetail(background = false) {
     questionExpanded.value = false
   } catch (e) {
     if (!background && selectedUuid.value === uuid) {
-      showError(extractErrorMessage(e, t('common.error')))
+      detailError.value = extractErrorMessage(e, t('common.error'))
       detail.value = null
     }
   } finally {
@@ -2845,10 +2897,51 @@ watch(
   { immediate: true }
 )
 
+watch(
+  detailVisible,
+  (open) => {
+    if (open) detailCloseButton.value?.focus()
+  },
+  { flush: 'post' }
+)
+
 onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 </script>
 
 <style scoped>
+.run-column-caller {
+  width: 110px;
+}
+.run-column-assistant {
+  width: 170px;
+}
+.run-column-result {
+  width: 110px;
+}
+.run-column-time {
+  width: 145px;
+}
+.run-column-actions {
+  width: 44px;
+}
+@media (821px <= width <= 1160px) {
+  .run-history-table table {
+    min-width: 668px;
+  }
+  .run-column-caller {
+    width: 100px;
+  }
+  .run-column-assistant {
+    width: 116px;
+  }
+  .run-column-result {
+    width: 106px;
+  }
+  .run-column-time {
+    width: 128px;
+  }
+}
+
 .run-source-badge {
   @apply inline-flex shrink-0 items-center rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700;
 }
@@ -2866,10 +2959,38 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 .run-document-attachment span {
   @apply truncate;
 }
+.run-detail-header {
+  padding: 14px 18px;
+}
+.run-detail-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
 .run-detail-id {
-  @apply ml-2 break-all font-mono text-xs font-normal text-gray-500;
+  @apply truncate font-mono font-normal text-theme-muted;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.run-detail-close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+}
+.run-detail-tabs {
+  gap: 18px;
+  padding-inline: 18px;
+}
+.run-detail-footer {
+  @apply flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-surface;
+  min-height: 59px;
+  padding: 9px 18px;
 }
 .run-detail-resize-handle {
+  display: none;
   position: absolute;
   top: 0;
   bottom: 0;
@@ -2896,6 +3017,38 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 .run-detail-resizing {
   cursor: col-resize;
   user-select: none;
+}
+@media (min-width: 821px) {
+  .run-detail-panel {
+    width: var(--run-detail-width, 860px);
+    max-width: var(--run-detail-max-width, 100%);
+    border-left: 1px solid var(--sl-border-default);
+  }
+  .run-detail-resize-handle {
+    display: block;
+  }
+}
+@media (max-width: 820px) {
+  .run-detail-header {
+    padding: 9.5px 12px;
+  }
+  .run-detail-close,
+  .run-detail-controls :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
+  .run-detail-tabs {
+    gap: 12px;
+    padding-inline: 12px;
+  }
+  .run-detail-footer {
+    min-height: 55px;
+    padding: 5px 12px;
+  }
+  .run-detail-footer :deep(button),
+  .run-detail-footer > a {
+    min-height: 44px;
+  }
 }
 .overview-section {
   @apply rounded-lg border border-gray-200 bg-gray-50/70 p-3;
@@ -3136,7 +3289,15 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 }
 
 .detail-tab {
-  @apply shrink-0 whitespace-nowrap py-3 text-sm font-medium border-b-2 border-transparent text-gray-500 transition-colors;
+  @apply shrink-0 whitespace-nowrap border-b-2 border-transparent text-gray-500 transition-colors;
+  min-height: 38px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+@media (max-width: 820px) {
+  .detail-tab {
+    min-height: 44px;
+  }
 }
 .detail-tab:hover {
   @apply text-gray-700;

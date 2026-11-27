@@ -87,6 +87,7 @@ from .models import (
     Skill,
     assistant_mode_for,
 )
+from .node_access import nodes_available_to_tenant
 from .plugins.providers import DatasourceProviderError, get_datasource_provider
 from .plugins.decisions import (
     analysis_decision,
@@ -107,7 +108,7 @@ from .plugins.skill_requirements import (
     SkillPluginRequirementError,
     validate_required_plugins,
 )
-from .public_share import PUBLIC_SHARE_POLICIES
+from .public_share import PUBLIC_SHARE_POLICIES, global_policy, resolve_policy
 from .routing_descriptions import (
     build_routing_description,
     refresh_routing_description,
@@ -179,15 +180,21 @@ class LensNodeSerializer(serializers.ModelSerializer):
     failed_run_count = serializers.IntegerField(read_only=True, default=0)
     total_tokens = serializers.IntegerField(read_only=True, default=0)
     last_run_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    owner_tenant_name = serializers.CharField(source="owner_tenant.name", read_only=True, default="")
+    owner_tenant_id = serializers.UUIDField(read_only=True, allow_null=True)
+    tenant_concurrency_limit = serializers.IntegerField(read_only=True, allow_null=True)
 
     class Meta:
         model = LensNode
         fields = [
             "uuid",
             "name",
+            "owner_tenant_id",
+            "owner_tenant_name",
             "status",
             "pool",
             "evaluation_concurrency_limit",
+            "tenant_concurrency_limit",
             "connection_id",
             "workspace_path",
             "available_dirs",
@@ -218,6 +225,21 @@ class LensNodeSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def to_representation(self, instance):
+        """Keep the public approval status independent of storage scope."""
+        data = super().to_representation(instance)
+        if data["enrollment_status"] == LensNode.EnrollmentStatus.PRIVATE_APPROVED:
+            data["enrollment_status"] = LensNode.EnrollmentStatus.APPROVED
+        return data
+
+    def validate_enrollment_status(self, value):
+        """Map the public approval status to the owning node's storage status."""
+        if value == LensNode.EnrollmentStatus.PRIVATE_APPROVED:
+            raise serializers.ValidationError("Use the public approval status.")
+        if value == LensNode.EnrollmentStatus.APPROVED and self.instance and self.instance.owner_tenant_id:
+            return LensNode.EnrollmentStatus.PRIVATE_APPROVED
+        return value
 
     def get_datasources(self, obj):
         """Return the active datasources already assigned to this node."""
@@ -900,15 +922,18 @@ class AssistantListSerializer(serializers.ModelSerializer):
     def get_supports_document_attachments(self, assistant):
         """Return whether an Assistant can execute with Run documents."""
 
+        request = self.context.get("request")
+        tenant = get_user_tenant(getattr(request, "user", None))
+        tenant_id = getattr(tenant, "pk", None)
         if assistant.lensnode_id:
-            return assistant_supports_document_attachments(assistant)
+            return assistant_supports_document_attachments(assistant, tenant_id=tenant_id)
         cache = getattr(self, "_document_capability_cache", None)
         if cache is None:
             cache = {}
             self._document_capability_cache = cache
         if assistant.capability not in cache:
             cache[assistant.capability] = assistant_supports_document_attachments(
-                assistant
+                assistant, tenant_id=tenant_id
             )
         return cache[assistant.capability]
 
@@ -1115,15 +1140,18 @@ class AssistantSerializer(serializers.ModelSerializer):
     def get_supports_document_attachments(self, assistant):
         """Return whether the Assistant can execute with Run documents."""
 
+        request = self.context.get("request")
+        tenant = get_user_tenant(getattr(request, "user", None))
+        tenant_id = getattr(tenant, "pk", None)
         if assistant.lensnode_id:
-            return assistant_supports_document_attachments(assistant)
+            return assistant_supports_document_attachments(assistant, tenant_id=tenant_id)
         cache = getattr(self, "_document_capability_cache", None)
         if cache is None:
             cache = {}
             self._document_capability_cache = cache
         if assistant.capability not in cache:
             cache[assistant.capability] = assistant_supports_document_attachments(
-                assistant
+                assistant, tenant_id=tenant_id
             )
         return cache[assistant.capability]
 
@@ -1202,7 +1230,7 @@ class AssistantSerializer(serializers.ModelSerializer):
         """Validate capability, node, directory, and delegation settings."""
 
         from accounts.access import get_user_tenant
-        from .model_scope import authorized_model_ref
+        from .model_scope import configured_model_ref
 
         request = self.context.get("request")
         tenant = self.instance.tenant if self.instance else get_user_tenant(request.user) if request else None
@@ -1211,7 +1239,7 @@ class AssistantSerializer(serializers.ModelSerializer):
         ):
             if attrs.get(field):
                 try:
-                    authorized_model_ref(attrs[field], tenant, "decision" if field == "decision_model_ref" else "llm")
+                    configured_model_ref(attrs[field], tenant, "decision" if field == "decision_model_ref" else "llm")
                 except ValueError as exc:
                     raise serializers.ValidationError({field: str(exc)}) from exc
         attrs.pop("kind", None)
@@ -1232,7 +1260,10 @@ class AssistantSerializer(serializers.ModelSerializer):
         mode = attrs.pop("mode", None)
         lensnode_uuid = attrs.pop("lensnode_uuid", None)
         if lensnode_uuid is not None:
-            attrs["lensnode"] = LensNode.objects.get(uuid=lensnode_uuid)
+            node = nodes_available_to_tenant(getattr(tenant, "pk", None)).filter(uuid=lensnode_uuid).first()
+            if node is None:
+                raise serializers.ValidationError({"lensnode_uuid": "LensNode does not exist or is unavailable"})
+            attrs["lensnode"] = node
         lensnode = attrs.get(
             "lensnode",
             getattr(self.instance, "lensnode", None),
@@ -2517,12 +2548,14 @@ class DataSourceSerializer(serializers.ModelSerializer):
         )
         lensnode_uuid = attrs.pop("lensnode_uuid", None)
         if lensnode_uuid is not None:
-            try:
-                attrs["lensnode"] = LensNode.objects.get(uuid=lensnode_uuid)
-            except LensNode.DoesNotExist:
-                raise serializers.ValidationError(
-                    {"lensnode_uuid": "LensNode does not exist"}
-                )
+            request = self.context.get("request")
+            tenant = getattr(self.instance, "tenant", None) if self.instance else get_user_tenant(
+                getattr(request, "user", None)
+            )
+            node = nodes_available_to_tenant(getattr(tenant, "pk", None)).filter(uuid=lensnode_uuid).first()
+            if node is None:
+                raise serializers.ValidationError({"lensnode_uuid": "LensNode does not exist or is unavailable"})
+            attrs["lensnode"] = node
         lensnode = attrs.get(
             "lensnode",
             getattr(self.instance, "lensnode", None),
@@ -2566,7 +2599,7 @@ class DataSourceSerializer(serializers.ModelSerializer):
         _validate_datasource_config_secret_fields(config)
         _validate_sync_policy(sync_policy)
         _validate_conversion_model_scope(
-            sync_policy.get("conversion"), getattr(self.instance, "tenant", tenant), "sync_policy"
+            sync_policy.get("conversion"), getattr(self.instance, "tenant", tenant), "sync_policy", configuration_only=True
         )
         if source_type in (
             DataSource.SourceType.MANAGED_WORKSPACE,
@@ -2917,7 +2950,7 @@ class DataSourceSerializer(serializers.ModelSerializer):
                 task_type=ScheduledTask.TaskType.SOURCE_SYNC,
                 target_type="datasource",
                 target_id=datasource.uuid,
-            ).first()
+            ).order_by("-updated_at", "-uuid").first()
         if record is None:
             return {
                 "enabled": datasource.status != DataSource.Status.DISABLED
@@ -3506,13 +3539,13 @@ def _validate_sync_policy(sync_policy):
         )
 
 
-def _validate_conversion_model_scope(conversion, tenant, field_name):
+def _validate_conversion_model_scope(conversion, tenant, field_name, *, configuration_only=False):
     """Reject model overrides outside the datasource's trusted tenant."""
 
     from .datasource.model_access import validate_conversion_models
 
     try:
-        validate_conversion_models(conversion, tenant)
+        validate_conversion_models(conversion, tenant, configuration_only=configuration_only)
     except ValueError as exc:
         raise serializers.ValidationError({field_name: str(exc)}) from exc
 
@@ -3867,6 +3900,9 @@ class EnvironmentVariableSetSerializer(serializers.ModelSerializer):
     """Encrypted environment-variable set serializer."""
 
     values = serializers.JSONField(write_only=True, required=False)
+    value_updates = serializers.JSONField(write_only=True, required=False)
+    removed_keys = serializers.ListField(child=serializers.CharField(), write_only=True, required=False)
+    expected_updated_at = serializers.DateTimeField(write_only=True, required=False)
     keys = serializers.ListField(read_only=True)
     usages = serializers.SerializerMethodField()
 
@@ -3877,6 +3913,9 @@ class EnvironmentVariableSetSerializer(serializers.ModelSerializer):
             "name",
             "description",
             "values",
+            "value_updates",
+            "removed_keys",
+            "expected_updated_at",
             "keys",
             "usages",
             "enabled",
@@ -3928,6 +3967,32 @@ class EnvironmentVariableSetSerializer(serializers.ModelSerializer):
 
         return validate_environment_values(value)
 
+    def validate_value_updates(self, value):
+        """Validate replacements and new variables without exposing stored values."""
+
+        return validate_environment_values(value)
+
+    def validate_removed_keys(self, value):
+        """Validate and normalize the names to remove."""
+
+        return list(validate_environment_values([{"key": key, "value": ""} for key in value]))
+
+    def validate(self, attrs):
+        """Reject ambiguous updates and stale edits."""
+
+        attrs = super().validate(attrs)
+        patch_fields = {"value_updates", "removed_keys", "expected_updated_at"}
+        if self.instance is None and patch_fields.intersection(attrs):
+            raise serializers.ValidationError("Partial value updates require an existing variable set.")
+        if "values" in attrs and patch_fields.intersection(attrs):
+            raise serializers.ValidationError("Full replacement cannot be combined with partial value updates.")
+        if set(attrs.get("value_updates", {})).intersection(attrs.get("removed_keys", [])):
+            raise serializers.ValidationError("A variable cannot be updated and removed in the same request.")
+        expected = attrs.get("expected_updated_at")
+        if expected is not None and self.instance and expected != self.instance.updated_at:
+            raise serializers.ValidationError({"expected_updated_at": "Variable set changed; reload before saving."})
+        return attrs
+
     def create(self, validated_data):
         """Create a set and encrypt its values."""
 
@@ -3945,6 +4010,14 @@ class EnvironmentVariableSetSerializer(serializers.ModelSerializer):
         """Update metadata and optionally replace encrypted values."""
 
         values = validated_data.pop("values", None)
+        updates = validated_data.pop("value_updates", None)
+        removed = validated_data.pop("removed_keys", None)
+        validated_data.pop("expected_updated_at", None)
+        if updates or removed:
+            values = instance.get_values()
+            for key in removed or []:
+                values.pop(key, None)
+            values.update(updates or {})
         for field, value in validated_data.items():
             setattr(instance, field, value)
         if values is not None:
@@ -5164,6 +5237,24 @@ class SessionSerializer(serializers.ModelSerializer):
         return super().update(instance, validated_data)
 
 
+class SessionHistorySerializer(SessionSerializer):
+    """Session projection used by the searchable history page."""
+
+    message_count = serializers.IntegerField(read_only=True)
+    has_failed_runs = serializers.BooleanField(read_only=True)
+    has_shared_qa = serializers.BooleanField(read_only=True)
+    last_activity_at = serializers.DateTimeField(read_only=True)
+
+    class Meta(SessionSerializer.Meta):
+        fields = [
+            *SessionSerializer.Meta.fields,
+            "message_count",
+            "has_failed_runs",
+            "has_shared_qa",
+            "last_activity_at",
+        ]
+
+
 class SessionCreateSerializer(serializers.Serializer):
     """Session creation payload."""
 
@@ -5500,6 +5591,29 @@ class SharedQAMineSerializer(serializers.ModelSerializer):
     """A user's own shared Q&A with publish/list state and content."""
 
     run_uuid = serializers.UUIDField(source="run.uuid", read_only=True)
+    access_policy = serializers.SerializerMethodField()
+    availability_status = serializers.SerializerMethodField()
+
+    def get_availability_status(self, obj):
+        """Expose whether the share still has a live assistant target."""
+
+        if obj.assistant is None:
+            return "assistant_deleted"
+        return obj.status
+
+    def get_access_policy(self, obj):
+        """Return the effective link policy without exposing policy internals."""
+
+        if obj.status != SharedQA.Status.PUBLISHED or obj.assistant is None:
+            return None
+        context = self.context
+        if "_shared_qa_global_policy" not in context:
+            context["_shared_qa_global_policy"] = global_policy()
+        return resolve_policy(
+            obj.assistant,
+            share=obj,
+            global_value=context["_shared_qa_global_policy"],
+        )
 
     class Meta:
         model = SharedQA
@@ -5515,7 +5629,9 @@ class SharedQAMineSerializer(serializers.ModelSerializer):
             "assistant_slug",
             "is_listed",
             "require_login",
+            "access_policy",
             "status",
+            "availability_status",
             "view_count",
             "published_at",
         ]
@@ -5525,6 +5641,7 @@ class SharedQAMineSerializer(serializers.ModelSerializer):
 class SharedQAAdminSerializer(serializers.ModelSerializer):
     """Admin moderation view of a shared Q&A."""
 
+    expected_updated_at = serializers.DateTimeField(write_only=True, required=False)
     assistant_visibility = serializers.CharField(
         source="assistant.visibility",
         read_only=True,
@@ -5550,6 +5667,8 @@ class SharedQAAdminSerializer(serializers.ModelSerializer):
             "view_count",
             "published_at",
             "created_at",
+            "updated_at",
+            "expected_updated_at",
         ]
         read_only_fields = [
             "uuid",
@@ -5564,6 +5683,7 @@ class SharedQAAdminSerializer(serializers.ModelSerializer):
             "view_count",
             "published_at",
             "created_at",
+            "updated_at",
         ]
 
     def get_published_by(self, obj):

@@ -10,6 +10,8 @@ from dj_rest_auth.views import (
     PasswordChangeView,
 )
 
+from accounts.views.member_usage import TenantMemberUsageView
+from accounts.views.platform import PlatformTenantBulkStatusView, PlatformTenantInvitationView
 from accounts.views.member_bulk import TenantMemberBulkView
 from accounts.views.member_deletion import TenantMemberDeletionView
 from accounts.views.tenant_groups import TenantGroupDeletionView
@@ -46,6 +48,7 @@ from accounts.views import (
     PlatformTenantListView,
     PlatformOverviewView,
     PlatformAuditListView,
+    PlatformAuditExportView,
     PlatformTenantStatsView,
     PlatformMemberListView,
     PlatformApiKeyListView,
@@ -118,6 +121,7 @@ class TurnstileStatusView(APIView):
 
 urlpatterns = [
     path("api/v1/tenant/members/delete", TenantMemberDeletionView.as_view(), name="tenant_member_deletion"),
+    path("api/v1/tenant/members/<int:user_id>/usage", TenantMemberUsageView.as_view(), name="tenant_member_usage"),
     path("api/v1/tenant/members/<int:user_id>/unlock", TenantMemberUnlockView.as_view(), name="tenant_member_unlock"),
     path(
         "api/v1/tenant/members/<int:user_id>/password-reset",
@@ -194,9 +198,19 @@ urlpatterns = [
         name='platform_tenants',
     ),
     path(
+        'api/v1/platform/tenants/bulk-status',
+        PlatformTenantBulkStatusView.as_view(),
+        name='platform_tenant_bulk_status',
+    ),
+    path(
         'api/v1/platform/tenants/<uuid:tenant_uuid>/delegate',
         PlatformTenantDelegationView.as_view(),
         name='platform_tenant_delegate',
+    ),
+    path(
+        'api/v1/platform/tenants/<uuid:tenant_uuid>/invitation',
+        PlatformTenantInvitationView.as_view(),
+        name='platform_tenant_invitation',
     ),
     path(
         'api/v1/platform/delegations/<uuid:delegation_uuid>/end',
@@ -207,6 +221,11 @@ urlpatterns = [
         'api/v1/platform/overview',
         PlatformOverviewView.as_view(),
         name='platform_overview',
+    ),
+    path(
+        'api/v1/platform/audit/export',
+        PlatformAuditExportView.as_view(),
+        name='platform_audit_export',
     ),
     path(
         'api/v1/platform/audit',

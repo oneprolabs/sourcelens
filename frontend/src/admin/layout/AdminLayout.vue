@@ -1,15 +1,18 @@
 <template>
   <div
+    ref="layout"
     class="layout-admin fixed inset-0 flex w-full overflow-hidden"
     :class="{
       'platform-console': isPlatformConsole,
       'admin-sidebar-collapsed': desktopSidebarCollapsed
     }"
+    @keydown="handleNavigationKeydown"
   >
     <component
       :is="isPlatformConsole ? PlatformSidebar : AdminSidebar"
       :show-mobile-menu="showMobileMenu"
-      @close="showMobileMenu = false"
+      :logo-version="logoVersion"
+      @close="closeMobileNavigation"
     />
     <div class="admin-main-column flex-1 flex min-w-0 flex-col overflow-hidden">
       <AdminHeader
@@ -45,7 +48,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -57,11 +60,69 @@ import AdminSidebar from './AdminSidebar.vue'
 import PlatformSidebar from './PlatformSidebar.vue'
 
 const showMobileMenu = ref(false)
+const layout = ref(null)
 const desktopSidebarCollapsed = ref(false)
+const logoVersion = ref(0)
+defineExpose({ refreshTenantLogo: () => logoVersion.value++ })
 const { isMobile } = useIsMobile(821)
 function toggleNavigation() {
-  if (isMobile.value) showMobileMenu.value = !showMobileMenu.value
-  else desktopSidebarCollapsed.value = !desktopSidebarCollapsed.value
+  if (!isMobile.value) {
+    desktopSidebarCollapsed.value = !desktopSidebarCollapsed.value
+    return
+  }
+  if (showMobileMenu.value) {
+    closeMobileNavigation()
+    return
+  }
+  showMobileMenu.value = true
+  nextTick(() => {
+    if (isMobile.value && showMobileMenu.value)
+      layout.value
+        ?.querySelector('#admin-sidebar .admin-nav-brand button')
+        ?.focus()
+  })
+}
+function closeMobileNavigation() {
+  const sidebar = layout.value?.querySelector('#admin-sidebar')
+  const restoreFocus =
+    sidebar?.contains(document.activeElement) ||
+    document.activeElement === document.body
+  showMobileMenu.value = false
+  if (restoreFocus)
+    nextTick(() =>
+      layout.value?.querySelector('.admin-navigation-toggle')?.focus()
+    )
+}
+function handleNavigationKeydown(event) {
+  if (
+    event.defaultPrevented ||
+    !isMobile.value ||
+    !showMobileMenu.value ||
+    !event.target.closest('#admin-sidebar, .admin-navigation-toggle')
+  )
+    return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeMobileNavigation()
+  } else if (event.key === 'Tab') {
+    const focusable = [
+      ...layout.value.querySelectorAll(
+        '#admin-sidebar a[href], #admin-sidebar button:not(:disabled), #admin-sidebar input:not(:disabled), #admin-sidebar select:not(:disabled), #admin-sidebar textarea:not(:disabled), #admin-sidebar [tabindex]:not([tabindex="-1"])'
+      )
+    ].filter(
+      (element) =>
+        element.getClientRects().length && !element.closest('[inert]')
+    )
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && event.target === first) {
+      event.preventDefault()
+      last?.focus()
+    } else if (!event.shiftKey && event.target === last) {
+      event.preventDefault()
+      first?.focus()
+    }
+  }
 }
 const route = useRoute()
 const router = useRouter()

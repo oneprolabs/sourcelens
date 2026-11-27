@@ -1,192 +1,438 @@
 <template>
   <AdminLayout>
-    <div class="flex h-full min-h-0 max-w-full flex-col gap-4 py-4">
-      <section
-        class="flex max-h-full min-h-0 w-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
-      >
-        <div class="flex flex-shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
-          <div class="min-w-0">
-            <h1 class="text-xl font-semibold text-ink-900">
+    <div class="tenant-stats-page">
+      <section class="tenant-stats-surface">
+        <div class="admin-page-heading tenant-stats-heading">
+          <div class="admin-heading-copy">
+            <h1>
               {{ t('management.platformStatsTitle') }}
+              <span
+                v-if="!loading && !error && rows.length"
+                class="admin-heading-count"
+                >{{ rows.length }}</span
+              >
             </h1>
-            <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-500">
+            <p>
               {{ t('management.platformStatsSubtitle') }}
             </p>
           </div>
-          <BaseButton variant="outline" size="sm" @click="exportCsv">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :disabled="loading || !!error"
+            @click="exportCsv"
+          >
+            <Download :size="14" aria-hidden="true" />
             {{ t('management.platformStatsExport') }}
           </BaseButton>
         </div>
 
-        <BaseLoading v-if="loading && !rows.length" />
+        <BaseLoading v-if="loading" />
 
-        <div v-else class="min-h-0 flex-1 overflow-auto px-5 py-4">
-          <div v-if="error" class="mb-4 rounded-md border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
-            {{ error }}
-          </div>
+        <div v-else-if="error" class="tenant-stats-load-error">
+          <ListResultState
+            error
+            :error-message="
+              error === t('management.platformStatsLoadFailed')
+                ? t('management.platformStatsRetryHint')
+                : error
+            "
+            @retry="fetchStats"
+          />
+        </div>
 
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div v-else class="tenant-stats-content">
+          <div v-if="rows.length" class="tenant-stats-kpis">
             <article
               v-for="card in cards"
               :key="card.key"
-              class="rounded-lg border border-line bg-surface p-4"
+              class="tenant-stats-kpi"
             >
-              <p class="text-xs font-medium uppercase tracking-wide text-ink-500">
-                {{ card.label }}
+              <p class="tenant-stats-kpi-label">
+                <component :is="card.icon" :size="13" aria-hidden="true" />
+                <span>{{ card.label }}</span>
               </p>
-              <p class="mt-2 text-2xl font-semibold text-ink-900">{{ card.value }}</p>
-              <p v-if="card.hint" class="mt-1 text-xs text-ink-500">{{ card.hint }}</p>
+              <p class="tenant-stats-kpi-value">
+                {{ card.value }}
+              </p>
             </article>
           </div>
 
-          <div
-            v-if="highFailureRows.length"
-            class="mt-4 rounded-md border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700"
-          >
-            {{ t('management.platformStatsHighFailure', {
-              count: highFailureRows.length,
-              tenants: highFailureNames
-            }) }}
+          <div v-if="highFailureRows.length" class="tenant-stats-warning">
+            <AlertTriangle :size="16" aria-hidden="true" />
+            <span>
+              {{
+                t('management.platformStatsHighFailure', {
+                  count: highFailureRows.length,
+                  tenants: highFailureNames
+                })
+              }}
+            </span>
           </div>
 
-          <div class="mt-4 flex flex-wrap items-end gap-3">
-            <label class="min-w-0 flex-1 sm:max-w-xs">
-              <span class="mb-1 block text-sm font-medium text-ink-700">
-                {{ t('common.search') }}
-              </span>
-              <input
-                v-model="search"
-                type="text"
-                class="form-input"
-                :placeholder="t('management.platformStatsSearch')"
-              />
-            </label>
-            <div class="flex flex-wrap gap-1 rounded-lg border border-line bg-surface-sunken p-1">
-              <button
-                v-for="segment in segments"
-                :key="segment.value"
-                type="button"
-                class="rounded-md px-3 py-1.5 text-sm font-medium"
-                :class="statusFilter === segment.value ? 'bg-surface text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-700'"
-                @click="statusFilter = segment.value"
+          <div class="admin-list-panel tenant-stats-list">
+            <div v-if="rows.length" class="admin-list-toolbar">
+              <div
+                class="admin-status-tabs"
+                role="group"
+                :aria-label="t('management.memberStatus')"
               >
-                {{ segment.label }} · {{ segment.count }}
-              </button>
+                <button
+                  v-for="segment in segments"
+                  :key="segment.value"
+                  type="button"
+                  :aria-pressed="statusFilter === segment.value"
+                  @click="setStatusFilter(segment.value)"
+                >
+                  {{ segment.label }} <small>{{ segment.count }}</small>
+                </button>
+              </div>
+              <div class="admin-toolbar-search platform-list-search">
+                <Search :size="14" aria-hidden="true" />
+                <input
+                  v-model="search"
+                  type="search"
+                  :aria-label="t('common.search')"
+                  :placeholder="t('management.platformStatsSearch')"
+                  @input="page = 1"
+                />
+                <button
+                  v-if="search"
+                  type="button"
+                  class="platform-list-search-clear"
+                  :aria-label="t('lensAdmin.datasourceSearch.clear')"
+                  @click="clearSearch"
+                >
+                  <X :size="14" aria-hidden="true" />
+                </button>
+              </div>
+              <BaseButton
+                v-if="search || statusFilter"
+                type="button"
+                size="sm"
+                variant="ghost"
+                @click="clearFilters"
+              >
+                {{ t('management.memberClearFilters') }}
+              </BaseButton>
             </div>
-          </div>
-
-          <div class="relative mt-3 overflow-auto rounded-lg border border-line bg-surface">
-            <table class="w-full min-w-[1100px] divide-y divide-line">
-              <thead class="sticky top-0 z-10 bg-surface-sunken">
-                <tr>
-                  <th class="table-head">{{ t('management.platformTenant') }}</th>
-                  <th class="table-head text-right">{{ t('management.statsActiveMembers') }}</th>
-                  <th class="table-head text-right">{{ t('management.statsAssistantsData') }}</th>
-                  <th
-                    v-for="column in sortableColumns"
-                    :key="column.key"
-                    class="table-head cursor-pointer select-none text-right"
-                    @click="toggleSort(column.key)"
-                  >
-                    <span class="inline-flex items-center gap-1">
-                      {{ t(column.label) }}
-                      <span v-if="sortKey === column.key" class="text-[10px] text-ink-500">
-                        {{ sortDir === 'asc' ? '▲' : '▼' }}
-                      </span>
-                    </span>
-                  </th>
-                  <th class="table-head text-right">{{ t('common.actions') }}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-line bg-surface">
-                <tr v-for="row in visibleRows" :key="row.uuid" class="hover:bg-line-soft">
-                  <td class="px-4 py-3">
-                    <div class="flex items-center gap-3">
-                      <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">
-                        {{ tenantInitial(row) }}
-                      </span>
-                      <div class="min-w-0">
-                        <p class="truncate text-sm font-medium text-ink-900">{{ row.name }}</p>
-                        <span
-                          class="mt-0.5 inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
-                          :class="tenantStatusClass(row.status)"
-                        >
-                          {{ tenantStatusLabel(row.status) }}
-                        </span>
-                      </div>
-                    </div>
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ row.active_member_count }} / {{ row.member_count }}
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ row.assistant_count }} / {{ row.datasource_count }}
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ formatNumber(row.run_count) }}
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ formatNumber(row.tokens) }}
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ formatCosts(row.costs) }}
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm" :class="failureClass(row)">
-                    {{ row.run_count ? `${row.fail_rate}%` : '—' }}
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ formatDuration(row.p95_duration_ms) }}
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ row.like_rate == null ? '—' : `${row.like_rate}%` }}
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-ink-700">
-                    {{ row.running_count }}
-                  </td>
-                  <td class="px-4 py-3 text-right">
-                    <BaseButton
-                      size="sm"
-                      variant="outline"
-                      :loading="startingTenantId === row.uuid"
-                      :disabled="!!startingTenantId"
-                      @click="enterTenant(row.uuid)"
+            <div class="tenant-stats-table-wrap">
+              <table
+                v-if="visibleRows.length"
+                class="w-full divide-y divide-line"
+              >
+                <colgroup>
+                  <col class="tenant-stats-name-col" />
+                  <col span="2" class="tenant-stats-wide-col" />
+                  <col class="tenant-stats-value-col" />
+                  <col span="2" class="tenant-stats-token-col" />
+                  <col span="3" class="tenant-stats-value-col" />
+                  <col class="tenant-stats-running-col" />
+                  <col class="tenant-stats-actions-col" />
+                </colgroup>
+                <thead class="sticky top-0 z-10 bg-surface-sunken">
+                  <tr>
+                    <th class="table-head">
+                      {{ t('management.platformTenant') }}
+                    </th>
+                    <th class="table-head text-right">
+                      {{ t('management.statsActiveMembers') }}
+                    </th>
+                    <th class="table-head text-right">
+                      {{ t('management.statsAssistantsData') }}
+                    </th>
+                    <template
+                      v-for="column in sortableColumns"
+                      :key="column.key"
                     >
-                      {{ t('management.enterTenant') }}
-                    </BaseButton>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <p v-if="!visibleRows.length" class="px-4 py-10 text-center text-sm text-ink-500">
-              {{ t('management.platformStatsEmpty') }}
-            </p>
+                      <th
+                        class="table-head text-right"
+                        :aria-sort="
+                          sortKey === column.key
+                            ? sortDir === 'asc'
+                              ? 'ascending'
+                              : 'descending'
+                            : 'none'
+                        "
+                      >
+                        <button
+                          type="button"
+                          class="tenant-sort"
+                          @click="toggleSort(column.key)"
+                        >
+                          {{ t(column.label) }}
+                          <span
+                            v-if="sortKey === column.key"
+                            aria-hidden="true"
+                            >{{ sortDir === 'asc' ? '▲' : '▼' }}</span
+                          >
+                        </button>
+                      </th>
+                      <th
+                        v-if="column.key === 'tokens'"
+                        class="table-head text-right"
+                      >
+                        {{ t('management.statsCost') }}
+                      </th>
+                    </template>
+                    <th class="table-head text-right">
+                      {{ t('common.actions') }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line bg-surface">
+                  <tr
+                    v-for="row in visibleRows"
+                    :key="row.uuid"
+                    class="hover:bg-line-soft"
+                    @click="handleAction('summary', row)"
+                  >
+                    <td class="px-4 py-3 tenant-stats-identity">
+                      <div class="flex items-center gap-3">
+                        <span class="tenant-stats-avatar">
+                          {{ tenantInitial(row) }}
+                        </span>
+                        <div class="min-w-0">
+                          <button
+                            type="button"
+                            class="tenant-stats-tenant-link truncate text-left text-sm font-medium text-ink-900"
+                            :aria-label="
+                              t('management.tenantViewSummary') +
+                              ' — ' +
+                              row.name
+                            "
+                            @click.stop="handleAction('summary', row)"
+                          >
+                            {{ row.name }}
+                          </button>
+                          <span
+                            class="tenant-stats-status"
+                            :class="'is-' + row.status"
+                          >
+                            {{ tenantStatusLabel(row.status) }}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    <td
+                      :data-label="t('management.statsActiveMembers')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ row.active_member_count }} / {{ row.member_count }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsAssistantsData')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ row.assistant_count }} / {{ row.datasource_count }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsRuns')"
+                      class="px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ formatNumber(row.run_count) }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsTokens')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ formatNumber(row.tokens) }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsCost')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ formatCosts(row.costs) }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsFailRate')"
+                      class="px-4 py-3 text-right font-mono text-sm"
+                      :class="failureClass(row)"
+                    >
+                      {{ row.run_count ? `${row.fail_rate}%` : '—' }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsP95')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ formatDuration(row.p95_duration_ms) }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsLikeRate')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ row.like_rate == null ? '—' : `${row.like_rate}%` }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsRunning')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ row.running_count }}
+                    </td>
+                    <td class="tenant-stats-mobile-details" @click.stop>
+                      <details>
+                        <summary>
+                          {{ t('management.platformStatsMoreMetrics') }}
+                        </summary>
+                        <dl>
+                          <div>
+                            <dt>{{ t('management.statsActiveMembers') }}</dt>
+                            <dd>
+                              {{ row.active_member_count }} /
+                              {{ row.member_count }}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsAssistantsData') }}</dt>
+                            <dd>
+                              {{ row.assistant_count }} /
+                              {{ row.datasource_count }}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsTokens') }}</dt>
+                            <dd>{{ formatNumber(row.tokens) }}</dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsCost') }}</dt>
+                            <dd>{{ formatCosts(row.costs) }}</dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsP95') }}</dt>
+                            <dd>{{ formatDuration(row.p95_duration_ms) }}</dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsLikeRate') }}</dt>
+                            <dd>
+                              {{
+                                row.like_rate == null
+                                  ? '—'
+                                  : `${row.like_rate}%`
+                              }}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsRunning') }}</dt>
+                            <dd>{{ row.running_count }}</dd>
+                          </div>
+                        </dl>
+                      </details>
+                    </td>
+                    <td
+                      class="px-4 py-3 text-right tenant-stats-action"
+                      @click.stop
+                    >
+                      <RowActionMenu
+                        :label="t('common.moreActions') + ' — ' + row.name"
+                        :actions="[
+                          {
+                            key: 'enter',
+                            label: t('management.enterTenant'),
+                            disabled: !!startingTenantId
+                          },
+                          {
+                            key: 'summary',
+                            label: t('management.tenantViewSummary')
+                          }
+                        ]"
+                        @select="(action) => handleAction(action, row)"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div v-else class="tenant-stats-empty">
+                <span class="tenant-stats-empty-icon">
+                  <Search v-if="rows.length" :size="22" aria-hidden="true" />
+                  <ChartColumn v-else :size="22" aria-hidden="true" />
+                </span>
+                <h2>
+                  {{
+                    t(
+                      rows.length
+                        ? 'management.platformStatsEmpty'
+                        : 'management.platformStatsNoData'
+                    )
+                  }}
+                </h2>
+                <p>
+                  {{
+                    t(
+                      rows.length
+                        ? 'management.platformStatsEmptyHint'
+                        : 'management.platformStatsNoDataHint'
+                    )
+                  }}
+                </p>
+                <BaseButton
+                  v-if="rows.length"
+                  class="tenant-stats-clear-filters"
+                  variant="ghost"
+                  size="sm"
+                  @click="clearFilters"
+                  >{{ t('management.platformStatsClearFilters') }}</BaseButton
+                >
+              </div>
+            </div>
+            <PaginationBar
+              v-if="visibleRows.length"
+              prototype
+              :current-page="page"
+              :page-size="pageSize"
+              :total="filteredRows.length"
+              @update:page-size="setPageSize"
+              @prev="page--"
+              @next="page++"
+            />
           </div>
 
-          <section class="mt-6 rounded-lg border border-line bg-surface">
+          <section
+            class="tenant-stats-metrics rounded-lg border border-line bg-surface"
+          >
             <div class="border-b border-line px-5 py-3">
-              <h2 class="text-sm font-semibold text-ink-900">{{ t('management.statsMetricsTitle') }}</h2>
-              <p class="mt-1 text-xs text-ink-500">{{ t('management.statsMetricsHint') }}</p>
+              <h2 class="text-sm font-semibold text-ink-900">
+                {{ t('management.statsMetricsTitle') }}
+              </h2>
+              <p class="mt-1 text-xs text-ink-500">
+                {{ t('management.statsMetricsHint') }}
+              </p>
             </div>
             <table class="w-full divide-y divide-line">
               <thead class="bg-surface-sunken">
                 <tr>
                   <th class="table-head">{{ t('management.statsMetric') }}</th>
-                  <th class="table-head">{{ t('management.statsDefinition') }}</th>
+                  <th class="table-head">
+                    {{ t('management.statsDefinition') }}
+                  </th>
                   <th class="table-head">{{ t('management.statsSource') }}</th>
                   <th class="table-head">{{ t('management.statsStatus') }}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-line">
                 <tr v-for="metric in metrics" :key="metric.key">
-                  <td class="px-4 py-3 text-sm font-medium text-ink-800">{{ t(metric.name) }}</td>
-                  <td class="px-4 py-3 text-sm text-ink-600">{{ t(metric.definition) }}</td>
-                  <td class="px-4 py-3 font-mono text-xs text-ink-500">{{ metric.source }}</td>
+                  <td class="px-4 py-3 text-sm font-medium text-ink-800">
+                    {{ t(metric.name) }}
+                  </td>
+                  <td class="px-4 py-3 text-sm text-ink-600">
+                    {{ t(metric.definition) }}
+                  </td>
+                  <td class="px-4 py-3 font-mono text-xs text-ink-500">
+                    {{ metric.source }}
+                  </td>
                   <td class="px-4 py-3">
                     <span
                       class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
-                      :class="metric.ready ? 'bg-success-50 text-success-700' : 'bg-warning-50 text-warning-700'"
+                      :class="
+                        metric.ready
+                          ? 'bg-success-50 text-success-700'
+                          : 'bg-warning-50 text-warning-700'
+                      "
                     >
-                      {{ metric.ready ? t('management.statsReady') : t('management.statsPending') }}
+                      {{
+                        metric.ready
+                          ? t('management.statsReady')
+                          : t('management.statsPending')
+                      }}
                     </span>
                   </td>
                 </tr>
@@ -195,19 +441,44 @@
           </section>
         </div>
       </section>
+      <TenantSummaryDrawer
+        :tenant="selectedTenant"
+        :starting-tenant-id="startingTenantId"
+        :summary-loading="summaryLoading"
+        :summary-error="summaryError"
+        @close="closeSummary"
+        @enter="enterTenant"
+        @retry="loadSummary"
+      />
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import {
+  AlertTriangle,
+  ChartColumn,
+  Coins,
+  Download,
+  Layers,
+  MessageSquare,
+  Search,
+  X,
+  Zap
+} from '@lucide/vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
-import { getPlatformTenantStats } from '@/api/platform'
+import PaginationBar from '@/components/ui/PaginationBar.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import ListResultState from '@/pages/lens/components/ListResultState.vue'
+import { getPlatformTenantStats, getPlatformTenants } from '@/api/platform'
+import { sumTenantCosts } from './tenantStatsCosts'
 import { useEnterTenant } from './useEnterTenant'
+import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 
 const { t } = useI18n()
 const { enterTenant, startingTenantId } = useEnterTenant()
@@ -219,6 +490,44 @@ const search = ref('')
 const statusFilter = ref('')
 const sortKey = ref('run_count')
 const sortDir = ref('desc')
+const page = ref(1)
+const pageSize = ref(20)
+const selectedTenant = ref(null)
+const summaryLoading = ref(false)
+const summaryError = ref(false)
+let summaryRequest = 0
+
+async function handleAction(action, row) {
+  if (action === 'enter') return enterTenant(row.uuid)
+  if (action === 'summary') {
+    await nextTick()
+    selectedTenant.value = row
+    loadSummary()
+  }
+}
+
+function closeSummary() {
+  summaryRequest++
+  selectedTenant.value = null
+}
+
+async function loadSummary() {
+  const uuid = selectedTenant.value?.uuid
+  if (!uuid) return
+  const request = ++summaryRequest
+  summaryLoading.value = true
+  summaryError.value = false
+  try {
+    const data = await getPlatformTenants()
+    const tenant = data?.results?.find((item) => item.uuid === uuid)
+    if (!tenant) throw new Error('Tenant not found')
+    if (request === summaryRequest) selectedTenant.value = tenant
+  } catch {
+    if (request === summaryRequest) summaryError.value = true
+  } finally {
+    if (request === summaryRequest) summaryLoading.value = false
+  }
+}
 
 const sortableColumns = [
   { key: 'run_count', label: 'management.statsRuns' },
@@ -283,45 +592,48 @@ const metrics = [
     key: 'keyusage',
     name: 'management.metricKeyUsageName',
     definition: 'management.metricKeyUsageDefinition',
-    source: 'TenantApiKey.last_used_at',
-    ready: false
+    source: 'TenantApiKey.last_used_at / TenantApiKeyCall',
+    ready: true
   }
 ]
 
 const cards = computed(() => {
-  const activeTenants = rows.value.filter((row) => row.status === 'active').length
+  const activeTenants = rows.value.filter(
+    (row) => row.status === 'active'
+  ).length
   const runs = rows.value.reduce((total, row) => total + row.run_count, 0)
   const tokens = rows.value.reduce((total, row) => total + row.tokens, 0)
-  const activeMembers = rows.value.reduce((total, row) => total + row.active_member_count, 0)
+  const costs = sumTenantCosts(rows.value)
   return [
     {
       key: 'tenants',
+      icon: Layers,
       label: t('management.platformStatsActiveTenants'),
       value: `${activeTenants} / ${rows.value.length}`
     },
     {
       key: 'runs',
-      label: t('management.statsRuns'),
-      value: formatNumber(runs),
-      hint: t('management.platformStatsWindowHint')
+      icon: MessageSquare,
+      label: t('management.platformRuns7d'),
+      value: formatNumber(runs)
     },
     {
       key: 'tokens',
-      label: t('management.statsTokens'),
-      value: formatNumber(tokens),
-      hint: t('management.platformStatsWindowHint')
+      icon: Zap,
+      label: t('management.platformTokens7d'),
+      value: formatNumber(tokens)
     },
     {
-      key: 'members',
-      label: t('management.platformStatsActiveMembers'),
-      value: formatNumber(activeMembers),
-      hint: t('management.platformStatsWindowHint')
+      key: 'costs',
+      icon: Coins,
+      label: t('platformOverview.modelCosts'),
+      value: formatCosts(costs)
     }
   ]
 })
 
 const highFailureRows = computed(() =>
-  rows.value.filter((row) => row.run_count >= 5 && row.fail_rate >= 5)
+  rows.value.filter((row) => row.run_count > 0 && row.fail_rate >= 5)
 )
 
 const highFailureNames = computed(() =>
@@ -332,7 +644,7 @@ const highFailureNames = computed(() =>
 )
 
 const segments = computed(() => [
-  { value: '', label: t('management.allStatuses'), count: rows.value.length },
+  { value: '', label: t('common.all'), count: rows.value.length },
   {
     value: 'active',
     label: t('management.tenantActive'),
@@ -350,7 +662,7 @@ const segments = computed(() => [
   }
 ])
 
-const visibleRows = computed(() => {
+const filteredRows = computed(() => {
   const keyword = search.value.trim().toLowerCase()
   const filtered = rows.value.filter((row) => {
     if (statusFilter.value && row.status !== statusFilter.value) return false
@@ -368,6 +680,32 @@ const visibleRows = computed(() => {
     return leftValue > rightValue ? multiplier : -multiplier
   })
 })
+const visibleRows = computed(() =>
+  filteredRows.value.slice(
+    (page.value - 1) * pageSize.value,
+    page.value * pageSize.value
+  )
+)
+
+function setStatusFilter(value) {
+  statusFilter.value = value
+  page.value = 1
+}
+
+function clearSearch() {
+  search.value = ''
+  page.value = 1
+}
+
+function clearFilters() {
+  clearSearch()
+  statusFilter.value = ''
+}
+
+function setPageSize(value) {
+  pageSize.value = value
+  page.value = 1
+}
 
 function tenantInitial(row) {
   return (row.name || row.slug || 'T').trim().charAt(0).toUpperCase()
@@ -376,17 +714,13 @@ function tenantInitial(row) {
 function tenantStatusLabel(status) {
   if (status === 'suspended') return t('management.tenantSuspended')
   if (status === 'pending') return t('management.tenantPending')
-  return t('management.tenantActive')
-}
-
-function tenantStatusClass(status) {
-  if (status === 'suspended') return 'bg-surface-sunken text-ink-600'
-  if (status === 'pending') return 'bg-warning-50 text-warning-700'
-  return 'bg-success-50 text-success-700'
+  if (status === 'active') return t('management.tenantActive')
+  return status || '—'
 }
 
 function failureClass(row) {
-  if (row.run_count && row.fail_rate >= 5) return 'font-semibold text-danger-700'
+  if (row.run_count && row.fail_rate >= 5)
+    return 'font-semibold text-danger-700'
   return 'text-ink-700'
 }
 
@@ -397,7 +731,9 @@ function formatNumber(value) {
 function formatCosts(costs) {
   const entries = Object.entries(costs || {})
   if (!entries.length) return '—'
-  return entries.map(([currency, value]) => `${currency} ${value.toFixed(2)}`).join(' / ')
+  return entries
+    .map(([currency, value]) => `${currency} ${value.toFixed(2)}`)
+    .join(' / ')
 }
 
 function formatDuration(value) {
@@ -407,6 +743,7 @@ function formatDuration(value) {
 }
 
 function toggleSort(key) {
+  page.value = 1
   if (sortKey.value === key) {
     sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
     return
@@ -431,7 +768,7 @@ function exportCsv() {
     'like_rate',
     'running'
   ]
-  const lines = visibleRows.value.map((row) => [
+  const lines = filteredRows.value.map((row) => [
     row.name,
     row.status,
     row.active_member_count,
@@ -447,7 +784,15 @@ function exportCsv() {
     row.running_count
   ])
   const csv = [header, ...lines]
-    .map((line) => line.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(','))
+    .map((line) =>
+      line
+        .map((value) => {
+          let text = String(value ?? '')
+          if (/^[\s]*[=+\-@\t\r]/.test(text)) text = `'${text}`
+          return `"${text.replaceAll('"', '""')}"`
+        })
+        .join(',')
+    )
     .join('\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
@@ -459,11 +804,13 @@ function exportCsv() {
 }
 
 async function fetchStats() {
+  if (loading.value) return
   loading.value = true
-  error.value = ''
   try {
     const data = await getPlatformTenantStats({ days: 7 })
     rows.value = data?.results || []
+    page.value = 1
+    error.value = ''
   } catch (err) {
     error.value =
       err?.response?.data?.detail || t('management.platformStatsLoadFailed')
@@ -474,3 +821,334 @@ async function fetchStats() {
 
 onMounted(fetchStats)
 </script>
+
+<style scoped>
+.tenant-stats-page,
+.tenant-stats-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+.tenant-stats-surface {
+  display: contents;
+}
+.tenant-stats-heading > button {
+  border: 1px solid var(--sl-border-strong) !important;
+  background: var(--sl-bg-surface) !important;
+  color: var(--sl-text-secondary) !important;
+  box-shadow: none !important;
+}
+.tenant-stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.tenant-stats-kpi {
+  min-width: 0;
+  min-height: 88px;
+  padding: 18px 20px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.tenant-stats-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.tenant-stats-kpi-label svg {
+  flex: none;
+}
+.tenant-stats-kpi-label span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tenant-stats-kpi-value {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  color: var(--sl-text-primary);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.tenant-stats-warning {
+  padding: 10px 14px;
+  border: 1px solid #f2c5bd;
+  border-radius: 14px;
+  background: #fdeeea;
+  color: #c84b3a;
+  font-size: 12.5px;
+}
+.tenant-stats-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-color: rgba(212, 80, 63, 0.22);
+  border-radius: 18px;
+  background: #fdeceb;
+  color: #d4503f;
+  line-height: 1.55;
+}
+.tenant-stats-warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+.tenant-stats-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 56px 20px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  text-align: center;
+}
+.tenant-stats-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-subtle);
+}
+.tenant-stats-load-error {
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.tenant-stats-load-error :deep(.catalog-list-state) {
+  min-height: 313px;
+  justify-content: center;
+}
+.tenant-stats-empty h2 {
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+.tenant-stats-empty p {
+  max-width: 46ch;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.tenant-stats-empty {
+  border: 0;
+  border-radius: 0;
+}
+.tenant-stats-clear-filters {
+  margin-top: 4px;
+  padding-right: 18px;
+  padding-left: 18px;
+}
+@media (min-width: 768px) {
+  .tenant-stats-clear-filters {
+    height: 36px;
+  }
+}
+:global(:root[data-theme='dark'] .tenant-stats-warning),
+:global(:root[data-theme='dark'] .tenant-stats-error) {
+  border-color: rgba(242, 128, 111, 0.3);
+  background: rgba(242, 128, 111, 0.14);
+  color: #f2806f;
+}
+:global(:root[data-theme='dark'] .tenant-stats-warning) {
+  border-color: rgba(242, 128, 111, 0.22);
+}
+.tenant-stats-table-wrap,
+.tenant-stats-metrics {
+  overflow-x: auto;
+}
+.tenant-stats-list table {
+  min-width: 1080px;
+}
+.tenant-stats-name-col {
+  width: auto;
+}
+.tenant-stats-wide-col {
+  width: 100px;
+}
+.tenant-stats-value-col {
+  width: 88px;
+}
+.tenant-stats-token-col {
+  width: 96px;
+}
+.tenant-stats-running-col {
+  width: 78px;
+}
+.tenant-stats-actions-col {
+  width: 52px;
+}
+.tenant-stats-mobile-details {
+  display: none;
+}
+.tenant-stats-avatar {
+  display: grid;
+  flex: 0 0 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+}
+.tenant-stats-list tbody tr {
+  cursor: pointer;
+}
+.tenant-stats-tenant-link {
+  display: block;
+  max-width: 100%;
+}
+.tenant-stats-tenant-link:hover {
+  color: var(--sl-brand-strong);
+}
+.tenant-stats-tenant-link:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
+}
+.tenant-stats-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+}
+.tenant-stats-status::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #18a76b;
+  content: '';
+}
+.tenant-stats-status.is-pending::before {
+  background: #d28a0b;
+}
+.tenant-stats-status.is-suspended::before {
+  background: #8d9099;
+}
+.tenant-stats-list td:last-child button {
+  white-space: nowrap;
+}
+@media (hover: hover) and (min-width: 821px) {
+  .tenant-stats-action :deep(.row-action-menu) {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .tenant-stats-list tr:hover :deep(.row-action-menu),
+  .tenant-stats-list tr:focus-within :deep(.row-action-menu),
+  .tenant-stats-action :deep(.row-action-menu-open) {
+    opacity: 1;
+  }
+}
+.tenant-stats-list th {
+  line-height: 1.3;
+  white-space: normal;
+}
+.tenant-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  text-align: right;
+}
+.tenant-sort span {
+  font-size: 10px;
+}
+.tenant-stats-metrics table {
+  min-width: 700px;
+}
+@media (min-width: 821px) and (max-width: 1023px) {
+  .tenant-stats-kpi {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 820px) {
+  .tenant-stats-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tenant-stats-kpi {
+    padding: 12px;
+    min-height: 71px;
+  }
+  .tenant-stats-kpi-value {
+    font-size: 21px;
+  }
+  .tenant-stats-list table,
+  .tenant-stats-list tbody,
+  .tenant-stats-list tr,
+  .tenant-stats-list td {
+    display: block;
+    min-width: 0;
+  }
+  .tenant-stats-list colgroup,
+  .tenant-stats-list thead {
+    display: none;
+  }
+  .tenant-stats-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--sl-border-soft);
+  }
+  .tenant-stats-list tbody td,
+  .tenant-stats-list tbody td:first-child,
+  .tenant-stats-list tbody td:last-child {
+    height: auto;
+    padding: 4px 0;
+    border: 0;
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .tenant-stats-list td[data-label]::before {
+    display: inline-block;
+    width: 76px;
+    color: var(--sl-text-subtle);
+    content: attr(data-label);
+    font-family: inherit;
+  }
+  .tenant-stats-list tbody td.tenant-stats-secondary {
+    display: none;
+  }
+  .tenant-stats-list tbody td.tenant-stats-mobile-details {
+    display: block;
+    grid-row: 4;
+  }
+  .tenant-stats-mobile-details summary {
+    min-height: 44px;
+    margin-right: 44px;
+    padding: 10px 0;
+    color: var(--sl-brand-strong);
+    cursor: pointer;
+  }
+  .tenant-stats-mobile-details dl > div {
+    display: flex;
+    gap: 12px;
+    padding: 4px 0;
+  }
+  .tenant-stats-mobile-details dt {
+    flex: 0 0 120px;
+    color: var(--sl-text-subtle);
+  }
+  .tenant-stats-mobile-details dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono, monospace);
+  }
+  .tenant-stats-list tbody td.tenant-stats-action {
+    grid-column: 2;
+    grid-row: 4;
+    align-self: start;
+    padding-top: 4px;
+    text-align: right;
+  }
+}
+</style>

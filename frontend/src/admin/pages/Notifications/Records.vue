@@ -1,508 +1,587 @@
 <template>
   <AdminLayout>
-    <div class="w-full max-w-full p-6">
-      <div class="mb-4">
-        <h1 class="text-lg font-semibold text-gray-900">
-          {{ t('notificationManagement.records.title') }}
-        </h1>
-        <p class="mt-1 text-sm text-gray-500">
-          {{ t('notificationManagement.records.subtitle') }}
-        </p>
-      </div>
-
-      <div
-        class="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden"
-      >
-        <div class="p-6">
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-            <div class="flex flex-wrap items-center gap-3">
-              <input
-                v-model="filters.source_app"
-                type="text"
-                :placeholder="t('notificationManagement.records.sourceApp')"
-                class="rounded-md border border-gray-300 px-2.5 py-1.5 text-sm w-40 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                @input="onFiltersChanged"
-              />
-              <input
-                v-model="filters.source_type"
-                type="text"
-                :placeholder="t('notificationManagement.records.sourceType')"
-                class="rounded-md border border-gray-300 px-2.5 py-1.5 text-sm w-40 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                @input="onFiltersChanged"
-              />
-              <BaseSelect
-                v-model="filters.status"
-                class="w-36"
-                :full-width="false"
-                size="sm"
-                @change="onFiltersChanged"
-              >
-                <option value="">
-                  {{ t('notificationManagement.records.statusAll') }}
-                </option>
-                <option value="success">
-                  {{ t('notificationManagement.records.statusSuccess') }}
-                </option>
-                <option value="failed">
-                  {{ t('notificationManagement.records.statusFailed') }}
-                </option>
-                <option value="merged">
-                  {{ t('notificationManagement.records.statusMerged') }}
-                </option>
-                <option value="silenced">
-                  {{ t('notificationManagement.records.statusSilenced') }}
-                </option>
-                <option value="pending">
-                  {{ t('notificationManagement.records.statusPending') }}
-                </option>
-              </BaseSelect>
-              <BaseDateInput
-                v-model="filters.start_date"
-                compact
-                :max="filters.end_date || undefined"
-                :mobile-touch="false"
-                @change="onDateFilterChanged"
-              />
-              <span class="text-gray-400">–</span>
-              <BaseDateInput
-                v-model="filters.end_date"
-                compact
-                :min="filters.start_date || undefined"
-                :mobile-touch="false"
-                @change="onDateFilterChanged"
-              />
-            </div>
-            <div class="flex items-center gap-2">
-              <BaseButton
-                variant="outline"
-                size="sm"
-                :loading="loading"
-                :title="t('common.refresh')"
-                class="flex items-center gap-1 shadow-sm hover:shadow-md transition-shadow"
-                @click="fetchRecords"
-              >
-                <svg
-                  v-if="!loading"
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                  />
-                </svg>
-                <span class="sr-only">{{ t('common.refresh') }}</span>
-              </BaseButton>
-              <BaseButton
-                variant="outline"
-                size="sm"
-                class="flex items-center gap-1"
-                @click="resetFilters"
-              >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                  />
-                </svg>
-                {{ t('notificationManagement.records.resetFilters') }}
-              </BaseButton>
-            </div>
-          </div>
-
-          <BaseLoading v-if="loading && records.length === 0" />
-
-          <div
-            v-else-if="!loading && records.length === 0"
-            class="py-16 text-center rounded-lg border border-gray-200 bg-gray-50"
-          >
-            <svg
-              class="mx-auto h-12 w-12 text-gray-400 mb-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+    <div class="records-page">
+      <header class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{ t('notificationManagement.records.title') }}
+            <span
+              v-if="!loading && counts?.total"
+              class="admin-heading-count"
+              >{{ counts.total }}</span
             >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-              />
-            </svg>
-            <p class="text-sm font-medium text-gray-600">
-              {{ t('notificationManagement.records.noRecords') }}
-            </p>
-          </div>
-
-          <template v-else>
-            <div class="overflow-x-auto rounded-lg border border-gray-200">
-              <table class="min-w-full divide-y divide-gray-200">
-                <thead class="bg-gray-50">
-                  <tr>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.sourceApp') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.sourceType') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.sourceId') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.provider') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.status') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.createdAt') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.sentAt') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.user') }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody class="bg-white divide-y divide-gray-100">
-                  <tr
-                    v-for="r in records"
-                    :key="r.uuid"
-                    class="hover:bg-gray-50 cursor-pointer transition-colors"
-                    @click="openDetail(r.uuid)"
-                  >
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-900"
-                    >
-                      {{ r.source_app || '-' }}
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-600"
-                    >
-                      {{ r.source_type || '-' }}
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-600 font-mono"
-                    >
-                      {{ r.source_id || '-' }}
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-600"
-                    >
-                      {{ notificationTargetLabel(r.provider_type, t) }}
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap">
-                      <span :class="statusClass(r.status)">{{
-                        r.status || '-'
-                      }}</span>
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-600"
-                    >
-                      {{ formatDate(r.created_at) }}
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-600"
-                    >
-                      {{ formatDate(r.sent_at) }}
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-600"
-                    >
-                      {{ r.user_display ?? r.user_id ?? '-' }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <PaginationBar
-              v-model:page-size="pageSize"
-              :current-page="page"
-              :total="total"
-              @page-size-change="handlePageSizeChange"
-              @prev="goPrevPage"
-              @next="goNextPage"
-            />
-          </template>
+          </h1>
+          <p>{{ t('notificationManagement.records.subtitle') }}</p>
         </div>
-      </div>
-
-      <!-- Record detail right panel -->
-      <Transition
-        enter-active-class="transition-opacity duration-200"
-        enter-from-class="opacity-0"
-        enter-to-class="opacity-100"
-        leave-active-class="transition-opacity duration-150"
-        leave-from-class="opacity-100"
-        leave-to-class="opacity-0"
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          :loading="loading"
+          :aria-label="t('common.refresh')"
+          :title="t('common.refresh')"
+          @click="fetchRecords"
+          ><RefreshCw :size="15" aria-hidden="true"
+        /></BaseButton>
+      </header>
+      <section
+        :class="
+          listError && !hasLoaded ? 'records-load-error' : 'admin-list-panel'
+        "
+        :aria-busy="loading"
       >
-        <div
-          v-if="detailVisible"
-          class="fixed inset-0 bg-gray-900 bg-opacity-50 z-40"
-          aria-hidden="true"
-          @click="closeDetail"
-        />
-      </Transition>
-      <Transition
-        enter-active-class="transition-transform duration-300 ease-out"
-        enter-from-class="translate-x-full"
-        enter-to-class="translate-x-0"
-        leave-active-class="transition-transform duration-250 ease-in"
-        leave-from-class="translate-x-0"
-        leave-to-class="translate-x-full"
-      >
-        <div
-          v-if="detailVisible"
-          class="fixed inset-y-0 right-0 w-full max-w-2xl bg-white shadow-xl z-50 flex flex-col"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="t('notificationManagement.records.detailTitle')"
-        >
+        <div v-if="showFilters" class="admin-list-toolbar">
           <div
-            class="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-gray-50 to-gray-100 flex-shrink-0"
+            class="admin-status-tabs"
+            role="group"
+            :aria-label="t('notificationManagement.records.status')"
           >
-            <h2 class="text-lg font-semibold text-gray-900">
-              {{ t('notificationManagement.records.detailTitle') }}
-            </h2>
             <button
+              v-for="tab in statusTabs"
+              :key="tab.value"
               type="button"
-              class="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-              :aria-label="t('common.close')"
-              @click="closeDetail"
+              :aria-pressed="filters.status === tab.value"
+              @click="setStatus(tab.value)"
             >
-              <svg
-                class="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
+              {{ tab.label }}
+              <small v-if="!loading && counts">{{ counts[tab.count] }}</small>
             </button>
           </div>
-          <div class="flex-1 overflow-y-auto p-6 space-y-6">
-            <BaseLoading v-if="detailLoading" />
-            <template v-else-if="detailRecord">
-              <div>
-                <h3 class="text-sm font-semibold text-gray-900 mb-4">
-                  {{ t('notificationManagement.records.basicInfo') }}
-                </h3>
-                <dl class="grid grid-cols-1 gap-4">
-                  <div>
-                    <dt
-                      class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.sourceApp') }}
-                    </dt>
-                    <dd class="text-sm font-medium text-gray-900">
-                      {{ detailRecord.source_app || '-' }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.sourceType') }}
-                    </dt>
-                    <dd class="text-sm font-medium text-gray-900">
-                      {{ detailRecord.source_type || '-' }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.provider') }}
-                    </dt>
-                    <dd class="text-sm font-medium text-gray-900">
-                      {{
-                        notificationTargetLabel(detailRecord.provider_type, t)
-                      }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.status') }}
-                    </dt>
-                    <dd>
-                      <span
-                        :class="statusClass(detailRecord.status)"
-                        class="text-sm font-medium"
-                        >{{ detailRecord.status || '-' }}</span
-                      >
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.user') }}
-                    </dt>
-                    <dd class="text-sm font-medium text-gray-900">
-                      {{
-                        detailRecord.user_display ?? detailRecord.user_id ?? '-'
-                      }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.createdAt') }}
-                    </dt>
-                    <dd class="text-sm font-medium text-gray-900">
-                      {{ formatDate(detailRecord.created_at) }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                    >
-                      {{ t('notificationManagement.records.sentAt') }}
-                    </dt>
-                    <dd class="text-sm font-medium text-gray-900">
-                      {{ formatDate(detailRecord.sent_at) }}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-              <div
-                v-if="detailRecord.error_message"
-                class="border-t border-gray-200 pt-6"
+          <div class="admin-toolbar-search">
+            <Search :size="14" aria-hidden="true" /><input
+              ref="searchInputRef"
+              v-model="filters.search"
+              type="search"
+              :aria-label="t('common.search')"
+              :placeholder="t('notificationManagement.records.searchTitle')"
+              @input="onFiltersChanged"
+            /><button
+              v-if="filters.search"
+              type="button"
+              class="platform-list-search-clear"
+              :aria-label="t('lensAdmin.datasourceSearch.clear')"
+              @click.prevent="clearSearch"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </div>
+          <BaseSelect
+            v-model="filters.provider_type"
+            class="admin-filter-chip"
+            :class="{ 'is-set': filters.provider_type }"
+            :full-width="false"
+            :aria-label="t('notificationManagement.records.provider')"
+            @change="onFiltersChanged"
+          >
+            <template #selected="{ option }">
+              <Plus
+                v-if="!filters.provider_type"
+                :size="12"
+                aria-hidden="true"
+              />
+              {{
+                filters.provider_type
+                  ? t('alertManagement.events.filterSelection', {
+                      label: t('notificationManagement.records.provider'),
+                      value: option?.label
+                    })
+                  : t('notificationManagement.records.provider')
+              }}
+            </template>
+            <option value="">
+              {{ t('notificationManagement.records.allProviders') }}
+            </option>
+            <option v-for="type in providerOptions" :key="type" :value="type">
+              {{ notificationTargetLabel(type, t) }}
+            </option></BaseSelect
+          >
+          <BaseSelect
+            v-model="filters.source_app"
+            class="admin-filter-chip"
+            :class="{ 'is-set': filters.source_app }"
+            :full-width="false"
+            :aria-label="t('notificationManagement.records.sourceApp')"
+            :title="
+              filters.source_app ||
+              t('notificationManagement.records.sourceApp')
+            "
+            @change="onFiltersChanged"
+          >
+            <template #selected="{ option }">
+              <Plus v-if="!filters.source_app" :size="12" aria-hidden="true" />
+              {{
+                filters.source_app
+                  ? t('alertManagement.events.filterSelection', {
+                      label: t('notificationManagement.records.sourceApp'),
+                      value: option?.label
+                    })
+                  : t('notificationManagement.records.sourceApp')
+              }}
+            </template>
+            <option value="">{{ t('common.all') }}</option>
+            <option
+              v-if="
+                filters.source_app && !sourceApps.includes(filters.source_app)
+              "
+              :value="filters.source_app"
+            >
+              {{ filters.source_app }}
+            </option>
+            <option v-for="app in sourceApps" :key="app" :value="app">
+              {{ app }}
+            </option>
+          </BaseSelect>
+          <button
+            v-if="hasActiveFilters"
+            type="button"
+            class="record-clear-filters"
+            @click="clearAllFilters"
+          >
+            {{ t('notificationManagement.records.clearAll') }}
+          </button>
+          <button
+            type="button"
+            class="record-advanced-toggle"
+            aria-controls="record-advanced-filters"
+            :aria-expanded="showAdvancedFilters"
+            :title="dateFilterTitle"
+            @click="showAdvancedFilters = !showAdvancedFilters"
+          >
+            {{ t('alertManagement.unified.advancedOptions') }}
+            <span
+              >{{ filters.start_date || '–' }} –
+              {{ filters.end_date || '–' }}</span
+            >
+            <span v-if="filters.source_type">· {{ filters.source_type }}</span>
+          </button>
+        </div>
+        <div
+          v-if="showFilters && showAdvancedFilters"
+          id="record-advanced-filters"
+          class="record-advanced-filters"
+        >
+          <input
+            v-model="filters.source_type"
+            class="record-filter"
+            :aria-label="t('notificationManagement.records.sourceType')"
+            :placeholder="t('notificationManagement.records.sourceType')"
+            @input="onFiltersChanged"
+          />
+          <BaseDateInput
+            v-model="filters.start_date"
+            :aria-label="t('notificationManagement.stats.startDate')"
+            compact
+            :max="filters.end_date || undefined"
+            :mobile-touch="false"
+            @change="onDateFilterChanged"
+          />
+          <span aria-hidden="true">–</span>
+          <BaseDateInput
+            v-model="filters.end_date"
+            :aria-label="t('notificationManagement.stats.endDate')"
+            compact
+            :min="filters.start_date || undefined"
+            :mobile-touch="false"
+            @change="onDateFilterChanged"
+          />
+          <BaseButton variant="outline" size="sm" @click="resetFilters">
+            {{ t('notificationManagement.records.resetFilters') }}
+          </BaseButton>
+        </div>
+        <ListResultState
+          v-if="listError"
+          class="records-list-error"
+          error
+          :loading="loading"
+          :error-message="listError"
+          @retry="fetchRecords"
+        />
+        <div
+          v-else-if="loading || !hasLoaded"
+          class="records-loading"
+          role="status"
+        >
+          <span class="sr-only">{{ t('common.loading') }}</span>
+          <div
+            v-for="index in 7"
+            :key="index"
+            class="records-skeleton-row"
+            aria-hidden="true"
+          >
+            <div class="records-skeleton records-skeleton-icon" />
+            <div>
+              <div class="records-skeleton records-skeleton-title" />
+              <div class="records-skeleton records-skeleton-subtitle" />
+            </div>
+            <div class="records-skeleton records-skeleton-meta" />
+            <div class="records-skeleton records-skeleton-meta" />
+          </div>
+        </div>
+        <div
+          v-else-if="records.length"
+          class="records-table-wrap"
+          role="region"
+          :aria-label="t('notificationManagement.records.title')"
+          tabindex="0"
+        >
+          <table class="records-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  {{ t('notificationManagement.records.recordTitle') }}
+                </th>
+                <th scope="col" role="columnheader" class="record-provider">
+                  {{ t('notificationManagement.records.provider') }}
+                </th>
+                <th scope="col" role="columnheader">
+                  {{ t('notificationManagement.records.status') }}
+                </th>
+                <th scope="col" role="columnheader">
+                  {{ t('notificationManagement.records.createdAt') }}
+                </th>
+                <th scope="col" role="columnheader">
+                  <span class="sr-only">{{ t('common.actions') }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="r in records"
+                :key="r.uuid"
+                role="row"
+                @click="openDetailFromRow($event, r.uuid)"
               >
-                <h3 class="text-sm font-semibold text-gray-900 mb-4">
-                  {{ t('notificationManagement.records.errorMessage') }}
-                </h3>
-                <div
-                  class="rounded-lg border border-red-200 bg-red-50 p-4 shadow-sm"
-                >
-                  <pre
-                    class="text-xs font-mono text-red-800 whitespace-pre-wrap break-words"
-                    >{{ detailRecord.error_message }}</pre
+                <td role="cell">
+                  <button
+                    type="button"
+                    class="record-title"
+                    :data-record-uuid="r.uuid"
+                    :title="r.title || r.source_type || r.source_app || '–'"
+                    @click="openDetail(r.uuid)"
                   >
-                </div>
+                    <span>{{
+                      r.title || r.source_type || r.source_app || '–'
+                    }}</span>
+                  </button>
+                  <p
+                    v-if="r.has_delivery_error"
+                    class="record-secondary record-delivery-error"
+                  >
+                    {{ t('notificationManagement.records.deliveryFailed') }}
+                  </p>
+                  <p
+                    v-else
+                    class="record-secondary"
+                    :title="`${r.source_app || '–'} · ${r.source_id || '–'}`"
+                  >
+                    {{ r.source_app || '–' }} · {{ r.source_id || '–' }}
+                  </p>
+                </td>
+                <td role="cell" class="record-provider">
+                  {{ notificationTargetLabel(r.provider_type, t) }}
+                </td>
+                <td role="cell" class="record-mobile-field">
+                  <span class="record-mobile-label" aria-hidden="true">
+                    {{ t('notificationManagement.records.status') }}
+                  </span>
+                  <span class="record-status" :class="'is-' + r.status">{{
+                    statusLabel(r.status)
+                  }}</span>
+                </td>
+                <td role="cell" class="record-mobile-field">
+                  <span class="record-mobile-label" aria-hidden="true">
+                    {{ t('notificationManagement.records.createdAt') }}
+                  </span>
+                  <time
+                    :datetime="r.created_at"
+                    :title="formatDate(r.created_at)"
+                    >{{ formatRelativeTime(r.created_at, locale) }}</time
+                  >
+                </td>
+                <td role="cell" class="record-actions">
+                  <RowActionMenu
+                    :actions="detailActions"
+                    compact
+                    :label="
+                      t('common.moreActions') + ' — ' + (r.title || r.uuid)
+                    "
+                    @select="openDetail(r.uuid)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ListResultState
+          v-if="
+            !listError &&
+            hasLoaded &&
+            !loading &&
+            !records.length &&
+            hasActiveFilters
+          "
+          :query="filters.search"
+          @clear="clearAllFilters"
+        />
+        <div
+          v-if="
+            !listError &&
+            hasLoaded &&
+            !loading &&
+            !records.length &&
+            !hasActiveFilters
+          "
+          class="records-empty"
+          role="status"
+        >
+          <span class="records-empty-icon">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12 20 4l-4 16-4-7z" />
+            </svg>
+          </span>
+          <h2>{{ t('notificationManagement.records.noRecords') }}</h2>
+          <p>{{ t('notificationManagement.records.emptyDescription') }}</p>
+        </div>
+        <PaginationBar
+          v-if="!listError && !loading && total"
+          prototype
+          v-model:page-size="pageSize"
+          :current-page="page"
+          :total="total"
+          @page-size-change="handlePageSizeChange"
+          @prev="goPrevPage"
+          @next="goNextPage"
+        />
+      </section>
+
+      <BaseDrawer
+        :show="detailVisible"
+        :title="t('notificationManagement.records.detailTitle')"
+        :subtitle="selectedRecordUuid || ''"
+        width="5xl"
+        panel-class="notification-record-detail-drawer"
+        @close="closeDetail"
+      >
+        <div class="records-detail-body">
+          <div v-if="detailError" role="alert" class="records-detail-error">
+            <p>{{ detailError }}</p>
+            <BaseButton
+              variant="outline"
+              size="sm"
+              class="mt-3"
+              :loading="detailLoading"
+              @click="fetchDetail"
+            >
+              {{ t('notificationManagement.stats.retry') }}
+            </BaseButton>
+          </div>
+          <BaseLoading v-else-if="detailLoading" />
+          <template v-else-if="detailRecord">
+            <section
+              v-if="
+                detailRecord.title ||
+                typeof detailRecord.payload?.body === 'string'
+              "
+            >
+              <h3 class="records-detail-heading">
+                {{ t('notificationManagement.records.content') }}
+              </h3>
+              <div class="records-detail-content">
+                <h4 v-if="detailRecord.title">{{ detailRecord.title }}</h4>
+                <p v-if="typeof detailRecord.payload?.body === 'string'">
+                  {{ detailRecord.payload.body }}
+                </p>
+              </div>
+            </section>
+            <section>
+              <h3 class="records-detail-heading">
+                {{ t('notificationManagement.records.deliveryResult') }}
+              </h3>
+              <div class="records-delivery-result">
+                <span
+                  class="record-status"
+                  :class="'is-' + detailRecord.status"
+                  >{{ statusLabel(detailRecord.status) }}</span
+                >
+                <strong class="records-detail-value">
+                  {{ notificationTargetLabel(detailRecord.provider_type, t) }}
+                </strong>
+                <span v-if="detailRecord.sent_at">
+                  {{ t('notificationManagement.records.sentAt') }}
+                  <time :datetime="detailRecord.sent_at">
+                    {{ formatDate(detailRecord.sent_at) }}
+                  </time>
+                </span>
               </div>
               <div
                 v-if="
-                  detailRecord.payload &&
-                  Object.keys(detailRecord.payload).length
+                  detailRecord.status === 'failed' && detailRecord.error_message
                 "
-                class="border-t border-gray-200 pt-6"
+                class="records-detail-error record-delivery-error"
               >
-                <h3 class="text-sm font-semibold text-gray-900 mb-4">
-                  {{ t('notificationManagement.records.payload') }}
-                </h3>
-                <div
-                  class="rounded-lg border border-gray-200 bg-gray-50 p-4 shadow-sm"
-                >
-                  <pre
-                    class="text-xs font-mono text-gray-800 whitespace-pre-wrap break-words"
-                    >{{ JSON.stringify(detailRecord.payload, null, 2) }}</pre
-                  >
-                </div>
+                {{ t('notificationManagement.records.deliveryFailed') }}
               </div>
-              <div
-                v-if="detailRecord.response != null"
-                class="border-t border-gray-200 pt-6"
-              >
-                <h3 class="text-sm font-semibold text-gray-900 mb-4">
-                  {{ t('notificationManagement.records.response') }}
-                </h3>
-                <div
-                  class="rounded-lg border border-gray-200 bg-gray-50 p-4 shadow-sm"
-                >
-                  <pre
-                    class="text-xs font-mono text-gray-800 whitespace-pre-wrap break-words"
-                    >{{
-                      typeof detailRecord.response === 'object'
-                        ? JSON.stringify(detailRecord.response, null, 2)
-                        : detailRecord.response
-                    }}</pre
-                  >
+            </section>
+            <div>
+              <h3 class="records-detail-heading">
+                {{ t('notificationManagement.records.basicInfo') }}
+              </h3>
+              <dl class="records-detail-meta">
+                <div>
+                  <dt class="records-detail-label">
+                    {{ t('notificationManagement.records.sourceApp') }}
+                  </dt>
+                  <dd class="records-detail-value">
+                    {{ detailRecord.source_app || '-' }}
+                  </dd>
                 </div>
+                <div>
+                  <dt class="records-detail-label">
+                    {{ t('notificationManagement.records.sourceType') }}
+                  </dt>
+                  <dd class="records-detail-value">
+                    {{ detailRecord.source_type || '-' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="records-detail-label">
+                    {{ t('notificationManagement.records.sourceId') }}
+                  </dt>
+                  <dd class="records-detail-value">
+                    {{ detailRecord.source_id || '-' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="records-detail-label">
+                    {{ t('notificationManagement.records.user') }}
+                  </dt>
+                  <dd class="records-detail-value">
+                    {{
+                      detailRecord.user_display ?? detailRecord.user_id ?? '-'
+                    }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="records-detail-label">
+                    {{ t('notificationManagement.records.createdAt') }}
+                  </dt>
+                  <dd class="records-detail-value">
+                    {{ formatDate(detailRecord.created_at) }}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <div
+              v-if="
+                detailRecord.payload && Object.keys(detailRecord.payload).length
+              "
+              class="records-detail-section"
+            >
+              <h3 class="records-detail-heading">
+                {{ t('notificationManagement.records.payload') }}
+              </h3>
+              <div class="records-detail-code">
+                <pre class="records-detail-code-text">{{
+                  JSON.stringify(detailRecord.payload, null, 2)
+                }}</pre>
               </div>
-            </template>
-            <p v-else class="text-sm text-gray-500">
-              {{ t('notificationManagement.records.detailNotFound') }}
-            </p>
-          </div>
+            </div>
+            <div
+              v-if="detailRecord.response != null"
+              class="records-detail-section"
+            >
+              <h3 class="records-detail-heading">
+                {{ t('notificationManagement.records.response') }}
+              </h3>
+              <div class="records-detail-code">
+                <pre class="records-detail-code-text">{{
+                  typeof detailRecord.response === 'object'
+                    ? JSON.stringify(detailRecord.response, null, 2)
+                    : detailRecord.response
+                }}</pre>
+              </div>
+            </div>
+          </template>
+          <p v-else class="records-detail-not-found">
+            {{ t('notificationManagement.records.detailNotFound') }}
+          </p>
         </div>
-      </Transition>
+        <template #footer>
+          <div class="records-detail-footer">
+            <BaseButton variant="outline" @click="closeDetail">
+              {{ t('common.close') }}
+            </BaseButton>
+          </div>
+        </template>
+      </BaseDrawer>
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
+import { Eye, Plus, Search, RefreshCw, X } from '@lucide/vue'
+import { formatRelativeTime } from '@/utils/timezone'
+import { formatInTimeZone } from 'date-fns-tz'
 import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { format } from 'date-fns'
-import { useDebounceFn } from '@vueuse/core'
-import { useToast } from '@/composables/useToast'
+import { format, parseISO, subDays } from 'date-fns'
+import { useDebounce } from '@/composables/useDebounce'
+import { usePreferencesStore } from '@/store/preferences'
 import { extractErrorMessage } from '@/utils/api'
 import { notificationsAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseDateInput from '@/components/ui/BaseDateInput.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import ListResultState from '@/pages/lens/components/ListResultState.vue'
 
-const { t } = useI18n()
-const { showError } = useToast()
+const { t, locale } = useI18n()
+const preferencesStore = usePreferencesStore()
 
 const loading = ref(false)
+const listError = ref('')
+const hasLoaded = ref(false)
 const records = ref([])
+const sourceApps = ref([])
+const providerTypes = ref([])
 const total = ref(0)
+const counts = ref(null)
+let listRequestId = 0,
+  detailRequestId = 0
+let disposed = false
 const page = ref(1)
 const pageSize = ref(20)
 const detailVisible = ref(false)
 const detailLoading = ref(false)
+const detailError = ref('')
 const detailRecord = ref(null)
 const selectedRecordUuid = ref(null)
+const showAdvancedFilters = ref(false)
+const searchInputRef = ref(null)
+const detailActions = computed(() => [
+  { key: 'details', label: t('common.viewDetails'), icon: Eye }
+])
 
 function getDefaultDetailDateRange() {
   const now = new Date()
-  const endStr = format(now, 'yyyy-MM-dd')
-  const start = new Date(now)
-  start.setDate(start.getDate() - 3)
+  const timezone = preferencesStore.currentTimezone || 'UTC'
+  const endStr = formatInTimeZone(now, timezone, 'yyyy-MM-dd')
+  const start = subDays(parseISO(endStr), 3)
   return { start_date: format(start, 'yyyy-MM-dd'), end_date: endStr }
 }
 
@@ -524,6 +603,8 @@ if (
 const filters = ref({
   source_app: '',
   source_type: '',
+  search: '',
+  provider_type: '',
   status: ['success', 'failed', 'merged', 'silenced', 'pending'].includes(
     initialQuery.status
   )
@@ -534,39 +615,107 @@ const filters = ref({
   end_date:
     initialWindow.value?.end_date.slice(0, 10) || defaultDateRange.end_date
 })
+const dateFilterTitle = computed(
+  () =>
+    `${initialWindow.value?.start_date || filters.value.start_date || '–'} – ${
+      initialWindow.value?.end_date || filters.value.end_date || '–'
+    }`
+)
+const providerOptions = computed(() => [
+  ...new Set(
+    [
+      'email',
+      'webhook',
+      'feishu',
+      'wecom',
+      'dingtalk',
+      ...providerTypes.value,
+      filters.value.provider_type
+    ].filter(Boolean)
+  )
+])
 
 const totalPages = computed(() =>
   total.value > 0 ? Math.ceil(total.value / pageSize.value) : 1
+)
+const hasActiveFilters = computed(() =>
+  Boolean(
+    filters.value.source_app ||
+      filters.value.source_type ||
+      filters.value.search?.trim() ||
+      filters.value.provider_type ||
+      filters.value.status ||
+      initialWindow.value ||
+      filters.value.start_date ||
+      filters.value.end_date
+  )
+)
+const showFilters = computed(
+  () =>
+    hasLoaded.value &&
+    (loading.value ||
+      listError.value ||
+      records.value.length ||
+      hasActiveFilters.value)
 )
 
 function formatDate(val) {
   if (!val) return '-'
   try {
-    return format(new Date(val), 'yyyy-MM-dd HH:mm')
+    return formatInTimeZone(
+      new Date(val),
+      preferencesStore.currentTimezone || 'UTC',
+      'yyyy-MM-dd HH:mm'
+    )
   } catch {
     return String(val)
   }
 }
 
-function statusClass(status) {
-  const s = (status || '').toLowerCase()
-  const base = 'text-xs font-medium px-2 py-0.5 rounded'
-  if (s === 'success') return `${base} bg-green-100 text-green-800`
-  if (s === 'failed') return `${base} bg-red-100 text-red-800`
-  if (s === 'pending') return `${base} bg-blue-100 text-blue-800`
-  if (s === 'merged' || s === 'silenced')
-    return `${base} bg-gray-100 text-gray-700`
-  return `${base} bg-gray-100 text-gray-600`
+const statusTabs = computed(() => [
+  { value: '', count: 'total', label: t('common.all') },
+  ...[
+    ['success', 'total_sent', 'statusSuccess'],
+    ['failed', 'total_failed', 'statusFailed'],
+    ['merged', 'total_merged', 'statusMerged'],
+    ['silenced', 'total_silenced', 'statusSilenced'],
+    ['pending', 'total_pending', 'statusPending']
+  ].map(([value, count, key]) => ({
+    value,
+    count,
+    label: t(`notificationManagement.records.${key}`)
+  }))
+])
+function statusLabel(status) {
+  const key = {
+    success: 'statusSuccess',
+    failed: 'statusFailed',
+    merged: 'statusMerged',
+    silenced: 'statusSilenced',
+    pending: 'statusPending'
+  }[status]
+  return key ? t(`notificationManagement.records.${key}`) : status || '–'
 }
-
-function onFiltersChanged() {
+function setStatus(value) {
+  filters.value.status = value
   page.value = 1
+  fetchRecords()
+}
+function onFiltersChanged() {
+  listRequestId++
+  page.value = 1
+  loading.value = true
   debouncedFetch()
 }
 
-const debouncedFetch = useDebounceFn(() => {
-  fetchRecords()
-}, 300)
+function clearSearch() {
+  filters.value.search = ''
+  onFiltersChanged()
+  nextTick(() => searchInputRef.value?.focus())
+}
+
+const { debouncedFn: debouncedFetch, cancel: cancelDebouncedFetch } =
+  useDebounce(fetchRecords, 300)
 
 function onDateFilterChanged() {
   initialWindow.value = null
@@ -579,6 +728,8 @@ function resetFilters() {
   filters.value = {
     source_app: '',
     source_type: '',
+    search: '',
+    provider_type: '',
     status: '',
     start_date: range.start_date,
     end_date: range.end_date
@@ -587,16 +738,64 @@ function resetFilters() {
   fetchRecords()
 }
 
+function clearAllFilters() {
+  initialWindow.value = null
+  filters.value = {
+    source_app: '',
+    source_type: '',
+    search: '',
+    provider_type: '',
+    status: '',
+    start_date: '',
+    end_date: ''
+  }
+  page.value = 1
+  fetchRecords()
+  nextTick(() => searchInputRef.value?.focus())
+}
+
+function openDetailFromRow(event, uuid) {
+  if (
+    event.button !== 0 ||
+    event.defaultPrevented ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.altKey ||
+    event.target.closest?.(
+      'button, a, input, select, textarea, [role="button"], [role="link"], [contenteditable]:not([contenteditable="false"])'
+    ) ||
+    window.getSelection()?.isCollapsed === false
+  ) {
+    return
+  }
+  openDetail(uuid)
+}
+
 function openDetail(uuid) {
   selectedRecordUuid.value = uuid
   detailVisible.value = true
+  detailLoading.value = false
+  detailError.value = ''
   detailRecord.value = null
+  return fetchDetail()
 }
 
 function closeDetail() {
+  const uuid = selectedRecordUuid.value
   detailVisible.value = false
   selectedRecordUuid.value = null
+  detailError.value = ''
   detailRecord.value = null
+  detailRequestId++
+  nextTick(() =>
+    nextTick(() => {
+      const target = [
+        ...document.querySelectorAll('.record-title[data-record-uuid]')
+      ].find((button) => button.dataset.recordUuid === uuid)
+      target?.focus()
+    })
+  )
 }
 
 function handlePageSizeChange() {
@@ -617,20 +816,28 @@ function goNextPage() {
 }
 
 async function fetchDetail() {
-  if (!selectedRecordUuid.value) return
+  if (!selectedRecordUuid.value || detailLoading.value) return
+  const requestId = ++detailRequestId
   detailLoading.value = true
-  detailRecord.value = null
   try {
     const data = await notificationsAdminApi.getRecord(selectedRecordUuid.value)
+    if (requestId !== detailRequestId) return
     detailRecord.value = data
-  } catch {
-    detailRecord.value = null
+    detailError.value = ''
+  } catch (error) {
+    if (requestId === detailRequestId)
+      detailError.value =
+        error?.response?.status === 404
+          ? t('notificationManagement.records.detailNotFound')
+          : extractErrorMessage(error, t('common.error'))
   } finally {
-    detailLoading.value = false
+    if (requestId === detailRequestId) detailLoading.value = false
   }
 }
 
 async function fetchRecords() {
+  cancelDebouncedFetch()
+  const requestId = ++listRequestId
   loading.value = true
   try {
     const params = { page: page.value, page_size: pageSize.value }
@@ -638,30 +845,566 @@ async function fetchRecords() {
     if (filters.value.source_type)
       params.source_type = filters.value.source_type
     if (filters.value.status) params.status = filters.value.status
+    if (filters.value.search?.trim())
+      params.search = filters.value.search.trim()
+    if (filters.value.provider_type)
+      params.provider_type = filters.value.provider_type
     if (filters.value.start_date)
       params.start_date =
         initialWindow.value?.start_date || filters.value.start_date
     if (filters.value.end_date)
       params.end_date = initialWindow.value?.end_date || filters.value.end_date
+    params.timezone = preferencesStore.currentTimezone || 'UTC'
     const data = await notificationsAdminApi.getRecords(params)
+    if (requestId !== listRequestId) return
+    counts.value = data?.status_counts ?? null
+    sourceApps.value = data?.source_apps ?? []
+    providerTypes.value = data?.provider_types ?? []
     records.value = data?.results ?? []
     total.value = data?.total ?? 0
+    hasLoaded.value = true
+    listError.value = ''
   } catch (e) {
-    showError(extractErrorMessage(e, t('common.error')))
-    records.value = []
-    total.value = 0
+    if (requestId !== listRequestId) return
+    counts.value = null
+    listError.value = extractErrorMessage(e, t('common.error'))
   } finally {
-    loading.value = false
+    if (requestId === listRequestId) loading.value = false
   }
 }
 
 onMounted(() => {
   fetchRecords()
 })
-
-watch(detailVisible, (visible) => {
-  if (visible && selectedRecordUuid.value) {
-    fetchDetail()
-  }
+onBeforeUnmount(() => {
+  disposed = true
+  cancelDebouncedFetch()
+  listRequestId++
+  detailRequestId++
 })
+
+watch(
+  () => preferencesStore.currentTimezone,
+  () => {
+    if (!disposed) fetchRecords()
+  }
+)
 </script>
+
+<style scoped>
+.records-load-error {
+  min-width: 0;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.records-list-error {
+  min-height: 313px;
+  justify-content: center;
+}
+.records-skeleton-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 80px 60px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.records-skeleton {
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--sl-bg-selected-rgb)) 25%,
+    var(--sl-bg-hover) 50%,
+    rgb(var(--sl-bg-selected-rgb)) 75%
+  );
+  background-size: 200% 100%;
+  animation: records-shimmer 1.3s infinite linear;
+}
+.records-skeleton-icon {
+  height: 30px;
+  border-radius: 6px;
+}
+.records-skeleton-title {
+  width: 60%;
+  height: 12px;
+  margin-bottom: 6px;
+}
+.records-skeleton-subtitle {
+  width: 35%;
+  height: 9px;
+}
+.records-skeleton-meta {
+  height: 14px;
+}
+@keyframes records-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .records-skeleton {
+    animation: none;
+  }
+}
+.admin-list-toolbar :deep(.admin-filter-chip) {
+  max-width: min(100%, 280px);
+}
+.admin-toolbar-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.admin-list-toolbar :deep(.admin-filter-chip button[role='combobox']) {
+  gap: 6px;
+  padding: 0 14px;
+  font-size: 12px;
+  line-height: 12px;
+}
+.admin-list-toolbar :deep(.admin-filter-chip button[role='combobox'] > span) {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+}
+.admin-list-toolbar :deep(.admin-filter-chip button[role='combobox'] > svg) {
+  position: static;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  transform: none;
+}
+.admin-list-toolbar
+  :deep(.admin-filter-chip button[aria-expanded='true'] > svg) {
+  transform: rotate(180deg);
+}
+.record-clear-filters {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+}
+.record-clear-filters:hover {
+  color: var(--sl-brand-strong);
+}
+:global(
+  :root:has(.layout-admin) [data-drawer-panel].notification-record-detail-drawer
+) {
+  width: 100%;
+  max-width: 860px;
+  border-radius: 0;
+}
+:global(.notification-record-detail-drawer [data-drawer-header]) {
+  min-height: 68px;
+  padding: 10px 18px;
+}
+:global(.notification-record-detail-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.notification-record-detail-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+.records-detail-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--sl-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.records-detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--sl-text-subtle);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+.records-detail-heading::after {
+  height: 1px;
+  flex: 1;
+  background: var(--sl-border-default);
+  content: '';
+}
+.records-delivery-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.records-delivery-result + .records-detail-error {
+  margin-top: 8px;
+}
+.records-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+.records-detail-label {
+  margin-bottom: 5px;
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.records-detail-value {
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.records-detail-content {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.records-detail-content h4 {
+  color: var(--sl-text-primary);
+  font-size: inherit;
+  font-weight: 600;
+}
+.records-detail-content p {
+  margin: 0;
+  color: var(--sl-text-secondary);
+  font-size: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.records-detail-error,
+.records-detail-code {
+  padding: 12px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-canvas);
+}
+.records-detail-error {
+  border-color: color-mix(in srgb, #d4503f 35%, var(--sl-border-default));
+  background: color-mix(in srgb, #d4503f 8%, var(--sl-bg-surface));
+}
+.records-detail-code-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--sl-text-secondary);
+}
+.records-detail-not-found {
+  color: var(--sl-text-muted);
+}
+.records-detail-footer {
+  display: flex;
+  width: 100%;
+}
+.records-detail-footer :deep(button) {
+  height: 34px;
+  padding: 0 14px;
+}
+.records-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+.records-page .admin-page-heading {
+  position: relative;
+  min-height: 26px;
+  padding-right: 48px;
+}
+.records-page .admin-page-heading > button {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 36px;
+  padding: 0;
+  transform: translateY(-50%);
+}
+.record-filter {
+  width: 120px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  font-size: 12px;
+}
+.record-advanced-toggle {
+  display: inline-flex;
+  min-height: 34px;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px dashed var(--sl-border-default);
+  border-radius: 8px;
+  color: var(--sl-text-muted);
+  background: var(--sl-bg-surface);
+  font-size: 12px;
+}
+.record-advanced-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-advanced-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 12px;
+}
+.records-table-wrap {
+  container: notification-records / inline-size;
+  overflow-x: auto;
+}
+.admin-list-panel .records-table {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+.records-table thead,
+.records-table tbody {
+  display: block;
+}
+.records-table tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 100px 100px 44px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+}
+.records-table thead tr {
+  height: 40px;
+}
+.records-table tbody tr {
+  box-sizing: border-box;
+  min-height: 56px;
+  border-top: 1px solid var(--sl-border-default);
+  cursor: pointer;
+}
+.records-table th {
+  padding: 0;
+  text-align: left;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.records-table td {
+  min-width: 0;
+  height: auto;
+  padding: 8px 0;
+  border: 0;
+  color: var(--sl-text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.records-table tbody tr:hover {
+  background: var(--sl-bg-hover);
+}
+.record-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sl-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.record-title:hover {
+  color: var(--sl-brand-strong);
+  text-decoration: underline;
+}
+.record-title:focus-visible {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.record-secondary {
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sl-text-subtle);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.record-delivery-error {
+  color: #b73c2c;
+}
+:global(
+  :root[data-theme='dark']
+    :is(.records-page, .notification-record-detail-drawer)
+    .record-delivery-error
+) {
+  color: #f2806f;
+}
+.record-mobile-label {
+  display: none;
+}
+.record-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+.record-status::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #999ca5;
+  content: '';
+}
+.record-status.is-success::before {
+  background: #1fa56f;
+}
+.record-status.is-failed::before {
+  background: #d4503f;
+}
+.record-status.is-pending::before {
+  background: #c27a0a;
+}
+.record-actions {
+  text-align: right;
+}
+.records-table time {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.records-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 11px;
+  padding: 56px 20px;
+  color: var(--sl-text-muted);
+  text-align: center;
+}
+.records-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
+}
+.records-empty h2 {
+  margin: 0;
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.records-empty h2 + p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+@media (width > 820px) {
+  @container notification-records (max-width: 540px) {
+    .records-table tr {
+      grid-template-columns: minmax(0, 1fr) 72px 76px 84px 44px;
+      column-gap: 12px;
+    }
+    .records-table th {
+      overflow-wrap: anywhere;
+      line-height: 1.2;
+    }
+    .record-title:not(:focus-visible) > span {
+      display: -webkit-box;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      white-space: normal;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+  }
+}
+@media (max-width: 820px) {
+  .admin-list-panel .records-table {
+    min-width: 0;
+  }
+  .records-table .record-provider {
+    display: none;
+  }
+  .records-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .records-table,
+  .records-table tbody,
+  .records-table tr,
+  .records-table td {
+    display: block;
+  }
+  .records-table tbody tr {
+    padding: 12px 14px 4px;
+    border-top: 1px solid var(--sl-border-default);
+  }
+  .records-table td {
+    height: auto;
+    padding: 3px 0;
+    border: 0;
+  }
+  .records-table td:first-child {
+    padding: 0 0 6px;
+  }
+  .records-table td.record-mobile-field {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 10px;
+  }
+  .record-mobile-label {
+    display: block;
+    color: var(--sl-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .records-table td.record-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding-block: 0;
+  }
+  :global(.notification-record-detail-drawer [data-drawer-header]) {
+    padding: 12px;
+  }
+  :global(.notification-record-detail-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+  :global(.notification-record-detail-drawer [data-drawer-footer]) {
+    padding: 10px 12px;
+  }
+  .records-detail-footer :deep(button) {
+    flex: 1;
+    height: 44px;
+  }
+  .records-detail-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .records-detail-meta > div {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+</style>

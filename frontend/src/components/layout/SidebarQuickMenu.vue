@@ -178,6 +178,7 @@ const openAdminConsole = () => {
 }
 
 const openSettings = () => {
+  menuRef.value?.querySelector('.quick-menu-trigger')?.focus()
   uiStore.openSettings()
   open.value = false
 }

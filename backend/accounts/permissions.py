@@ -64,7 +64,7 @@ class HasTenantAdminAccess(BasePermission):
     allow_legacy = False
 
     def has_permission(self, request, view):
-        from accounts.delegation import get_active_delegation, is_delegated_request
+        from accounts.delegation import can_manage_membership_tenant, get_active_delegation, is_delegated_request
         from accounts.principals import ApiKeyPrincipal
 
         user = request.user
@@ -76,9 +76,7 @@ class HasTenantAdminAccess(BasePermission):
             return self.allow_legacy and not delegated and user.is_staff
         if not delegated and HasPlatformSuperAdmin().has_permission(request, view):
             return False
-        if not (
-            membership.status == "active" and membership.role == "tenant_admin" and membership.tenant.status == "active"
-        ):
+        if not (membership.role == "tenant_admin" and can_manage_membership_tenant(membership)):
             return False
         delegation = get_active_delegation(user) if delegated else None
         return not (delegation and delegation.mode == "readonly" and request.method not in SAFE_METHODS)

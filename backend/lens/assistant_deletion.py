@@ -25,7 +25,7 @@ from lens.models import (
     SharedQA,
     SharedQAFile,
 )
-from lens.session_deletion import delete_sessions
+from lens.session_deletion import delete_sessions, has_reserved_session_runs
 
 CONFIRMATION_SALT = "lens.assistant-deletion.v1"
 CONFIRMATION_MAX_AGE = 600
@@ -69,6 +69,8 @@ def _skip_reason(assistant, tenant):
     if SharedQA.objects.filter(assistant=assistant, run__isnull=False).exclude(run__tenant=tenant).exists():
         return "foreign_history"
     if runs.filter(status__in=["queued", "running", "streaming", "awaiting_user_input"]).exists():
+        return "active_work"
+    if has_reserved_session_runs(sessions.values("pk")):
         return "active_work"
     if RunDiagnostic.objects.filter(run__in=runs, status__in=["queued", "running"]).exists():
         return "active_work"

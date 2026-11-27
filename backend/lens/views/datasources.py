@@ -10,7 +10,7 @@ from datetime import timedelta
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Case, Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.utils import timezone
 
 from accounts.access import get_user_tenant
@@ -26,6 +26,7 @@ from lens.datasource.services import (
     list_datasource_files,
     normalize_workspace_target_path,
     resolve_datasource_lensnode,
+    validate_datasource_lensnode,
 )
 from lens.datasource.stop_confirmation import describe_conversion_stop
 from lens.models import (
@@ -40,6 +41,7 @@ from lens.models import (
     ScheduledTask,
     Session,
 )
+from lens.node_access import nodes_available_to_tenant
 from lens.plugins.datasource_access import (
     datasource_access_failure_detail,
     validate_connection_datasource_access,
@@ -202,6 +204,38 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
     serializer_class = DataSourceSerializer
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
+    @staticmethod
+    def _with_sync_health(queryset):
+        """Annotate the most recently updated schedule for each datasource."""
+
+        schedules = ScheduledTask.objects.filter(
+            task_type=ScheduledTask.TaskType.SOURCE_SYNC,
+            target_type="datasource",
+            target_id=OuterRef("uuid"),
+        ).order_by("-updated_at", "-uuid")
+        return queryset.annotate(latest_sync_status=Subquery(schedules.values("last_status")[:1]))
+
+    @staticmethod
+    def _sync_failure_filter():
+        """Match the tenant overview's enabled, non-running failure state."""
+
+        return (
+            Q(status=DataSource.Status.ACTIVE)
+            & (Q(latest_sync_status__isnull=True) | ~Q(latest_sync_status=ScheduledTask.Status.RUNNING))
+            & (Q(latest_sync_status=ScheduledTask.Status.FAILED) | ~Q(last_error=""))
+        )
+
+    @action(detail=False, methods=["get"], url_path="summary")
+    def summary(self, request):
+        """Return unfiltered counts for the current tenant's knowledge bases."""
+
+        sources = DataSource.objects.filter(tenant=get_user_tenant(request.user))
+        counts = self._with_sync_health(sources).aggregate(
+            total=Count("pk"),
+            failed=Count("pk", filter=self._sync_failure_filter()),
+        )
+        return Response(counts)
+
     @action(detail=True, methods=["get", "post"], url_path="items")
     def items(self, request, uuid=None):
         """List or create independently managed child resources."""
@@ -234,9 +268,12 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
         if not lensnode_uuid:
             raise ValidationError({"lensnode_uuid": "This field is required."})
         try:
-            lensnode = LensNode.objects.get(uuid=lensnode_uuid)
-        except LensNode.DoesNotExist as exc:
-            raise ValidationError({"lensnode_uuid": "LensNode does not exist"}) from exc
+            lensnode_uuid = uuid_mod.UUID(str(lensnode_uuid))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValidationError({"lensnode_uuid": "Invalid LensNode ID"}) from exc
+        lensnode = nodes_available_to_tenant(datasource.tenant_id).filter(uuid=lensnode_uuid).first()
+        if lensnode is None:
+            raise ValidationError({"lensnode_uuid": "LensNode does not exist or is unavailable"})
         try:
             normalized_path = normalize_workspace_target_path(
                 target_path, lensnode.workspace_path
@@ -366,7 +403,7 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
             task_type=ScheduledTask.TaskType.SOURCE_SYNC,
             target_type="datasource",
             target_id__in=datasource_uuids,
-        )
+        ).order_by("updated_at", "uuid")
         for record in schedules:
             sync_state_by_uuid[str(record.target_id)] = record
 
@@ -398,6 +435,14 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
             "lensnode",
             "credential",
         )
+        if getattr(self, "action", "") == "list":
+            queryset = self._with_sync_health(queryset).annotate(
+                sync_failure_order=Case(
+                    When(self._sync_failure_filter(), then=Value(0)),
+                    default=Value(1),
+                    output_field=IntegerField(),
+                )
+            ).order_by("sync_failure_order", "name", "uuid")
         # These actions only load the datasource to scope a task listing, so
         # prefetching its deployment copies would be work nobody reads.
         if getattr(self, "action", "") not in {
@@ -421,6 +466,8 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
         ).strip()
         if plugin_key and plugin_key.lower() != "all":
             queryset = queryset.filter(plugin_key=plugin_key)
+        if getattr(self, "action", "") == "list" and self.request.query_params.get("sync_failed") == "true":
+            queryset = queryset.filter(self._sync_failure_filter())
         for item in filters:
             queryset = queryset.filter(
                 self._datasource_search_query(
@@ -1315,6 +1362,7 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
         try:
+            validate_datasource_lensnode(datasource.lensnode, datasource=datasource)
             result = check_datasource_path(
                 datasource.lensnode,
                 datasource.target_path,

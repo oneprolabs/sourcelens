@@ -1,27 +1,37 @@
 import uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import timedelta
+from threading import Event
+from unittest import skipUnless
 from unittest.mock import AsyncMock, patch
 
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
+from django.db import close_old_connections, connection, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
 
 from lens.consumers import LensNodeConsumer
+from lens.execution import _admit_queued_run
 from lens.models import (
     Assistant,
     LensNode,
     Run,
+    RunDispatchAttempt,
     RunExecution,
     RunStep,
+    RunTenantReservation,
     Session,
 )
 from lens.services import (
     acknowledge_run_admitted,
     acknowledge_run_checkpoint_ready,
     create_execution_run,
+    fail_active_runs_for_lensnode,
     finish_lensnode_run,
     mark_active_runs_awaiting_resume,
+    record_run_dispatch_attempt,
+    release_undispatched_run_reservations,
     reconcile_lensnode_active_runs,
     record_lensnode_run_activity,
     record_lensnode_run_event,
@@ -30,6 +40,7 @@ from lens.services import (
     touch_run_activity,
 )
 from lens.tasks import (
+    _run_is_stale,
     confirm_reconcile_orphan,
     expire_awaiting_run,
     lensnode_cleanup_task,
@@ -90,6 +101,34 @@ class RunLifecycleTests(TransactionTestCase):
         run.execution.status = RunExecution.Status.RUNNING
         run.execution.admitted_at = timezone.now()
         run.execution.save(update_fields=["status", "admitted_at"])
+
+    def _confirm_reconcile_orphan(self, run):
+        """Confirm the currently observed generation of a Run."""
+
+        run.refresh_from_db()
+        return confirm_reconcile_orphan(
+            str(run.uuid),
+            expected_lensnode_uuid=str(run.lensnode.uuid),
+            expected_connection_id=run.lensnode.connection_id,
+            expected_admission_id=str(run.admission_id) if run.admission_id else None,
+            expected_dispatch_id=str(run.execution.dispatch_id) if run.execution.dispatch_id else None,
+            expected_last_activity_at=run.last_activity_at.isoformat() if run.last_activity_at else None,
+        )
+
+    def _reserve_run(self, run, dispatched=False):
+        """Create a held tenant slot, optionally proving node delivery."""
+
+        RunTenantReservation.objects.create(
+            run_uuid=run.uuid,
+            lensnode=self.lensnode,
+            tenant=run.tenant,
+        )
+        if dispatched:
+            RunDispatchAttempt.objects.create(
+                run=run,
+                lensnode=self.lensnode,
+                dispatch_id=uuid.uuid4(),
+            )
 
     def test_touch_run_activity_throttles(self):
         run = self._run(
@@ -559,6 +598,54 @@ class RunLifecycleTests(TransactionTestCase):
         run.refresh_from_db()
         self.assertEqual(run.status, Run.Status.STREAMING)
 
+    def test_idle_reaper_rechecks_status_after_stale_scan(self):
+        run = self._run(
+            Run.Status.STREAMING,
+            timedelta(minutes=10),
+            timedelta(minutes=10),
+        )
+        calls = {"count": 0}
+
+        def recheck(current, *args):
+            calls["count"] += 1
+            result = _run_is_stale(current, *args)
+            if calls["count"] == 1:
+                Run.objects.filter(pk=run.pk).update(status=Run.Status.DONE)
+            return result
+
+        with patch("lens.tasks._run_is_stale", side_effect=recheck), patch(
+            "lens.tasks.cancel_run_on_lensnode"
+        ) as cancel_run:
+            lensnode_cleanup_task()
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.DONE)
+        cancel_run.assert_not_called()
+
+    def test_idle_reaper_rechecks_activity_after_stale_scan(self):
+        run = self._run(
+            Run.Status.STREAMING,
+            timedelta(minutes=10),
+            timedelta(minutes=10),
+        )
+        calls = {"count": 0}
+
+        def recheck(current, *args):
+            calls["count"] += 1
+            result = _run_is_stale(current, *args)
+            if calls["count"] == 1:
+                Run.objects.filter(pk=run.pk).update(last_activity_at=timezone.now())
+            return result
+
+        with patch("lens.tasks._run_is_stale", side_effect=recheck), patch(
+            "lens.tasks.cancel_run_on_lensnode"
+        ) as cancel_run:
+            lensnode_cleanup_task()
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        cancel_run.assert_not_called()
+
     def test_cleanup_ignores_task_overtime_setting_for_run_reaping(self):
         # The admin "task overtime period" defaults to 600s. It governs node
         # tasks, not Runs: a 17-minute run that is still streaming must not be
@@ -658,6 +745,27 @@ class RunLifecycleTests(TransactionTestCase):
         self.assertEqual(count, 0)
         apply_async.assert_not_called()
 
+    def test_reconcile_confirmation_is_enqueued_after_commit(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
+        self._mark_execution_running(run)
+
+        with patch("lens.tasks.confirm_reconcile_orphan.apply_async") as apply_async:
+            with transaction.atomic():
+                self.assertEqual(reconcile_lensnode_active_runs(self.lensnode.uuid, []), 1)
+                apply_async.assert_not_called()
+            apply_async.assert_called_once()
+
+    def test_reconcile_confirmation_is_not_enqueued_after_rollback(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
+        self._mark_execution_running(run)
+
+        with patch("lens.tasks.confirm_reconcile_orphan.apply_async") as apply_async:
+            with self.assertRaisesRegex(RuntimeError, "rollback"):
+                with transaction.atomic():
+                    reconcile_lensnode_active_runs(self.lensnode.uuid, [])
+                    raise RuntimeError("rollback")
+            apply_async.assert_not_called()
+
     def test_reconcile_keeps_claimed_and_defers_fresh_run(self):
         claimed = self._run(
             Run.Status.STREAMING,
@@ -737,7 +845,7 @@ class RunLifecycleTests(TransactionTestCase):
         self.lensnode.save(update_fields=["status"])
         self._mark_execution_running(run)
 
-        confirm_reconcile_orphan(str(run.uuid))
+        self._confirm_reconcile_orphan(run)
 
         run.refresh_from_db()
         self.assertEqual(run.status, Run.Status.RUNNING)
@@ -757,7 +865,7 @@ class RunLifecycleTests(TransactionTestCase):
         )
         self._mark_execution_running(run)
 
-        confirm_reconcile_orphan(str(run.uuid))
+        self._confirm_reconcile_orphan(run)
 
         step.refresh_from_db()
         self.assertEqual(step.status, RunStep.Status.FAILED)
@@ -769,7 +877,130 @@ class RunLifecycleTests(TransactionTestCase):
             timedelta(seconds=1),
         )
 
+        self._confirm_reconcile_orphan(run)
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNone(run.resume_by)
+
+    def test_old_orphan_confirmation_does_not_park_a_new_dispatch(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
+        self._mark_execution_running(run)
+        run.admission_id = uuid.uuid4()
+        run.save(update_fields=["admission_id"])
+        run.execution.dispatch_id = uuid.uuid4()
+        run.execution.save(update_fields=["dispatch_id"])
+
+        with patch("lens.tasks.confirm_reconcile_orphan.apply_async") as scheduled:
+            reconcile_lensnode_active_runs(self.lensnode.uuid, [])
+        args = scheduled.call_args.kwargs["args"]
+        kwargs = scheduled.call_args.kwargs.get("kwargs", {})
+        RunExecution.objects.filter(run=run).update(dispatch_id=uuid.uuid4())
+
+        confirm_reconcile_orphan(*args, **kwargs)
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNone(run.resume_by)
+
+    def test_old_orphan_confirmation_does_not_park_a_new_admission(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
+        self._mark_execution_running(run)
+        run.admission_id = uuid.uuid4()
+        run.save(update_fields=["admission_id"])
+        run.execution.dispatch_id = uuid.uuid4()
+        run.execution.save(update_fields=["dispatch_id"])
+
+        with patch("lens.tasks.confirm_reconcile_orphan.apply_async") as scheduled:
+            reconcile_lensnode_active_runs(self.lensnode.uuid, [])
+        args = scheduled.call_args.kwargs["args"]
+        kwargs = scheduled.call_args.kwargs.get("kwargs", {})
+        Run.objects.filter(pk=run.pk).update(admission_id=uuid.uuid4())
+
+        confirm_reconcile_orphan(*args, **kwargs)
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNone(run.resume_by)
+
+    def test_old_orphan_confirmation_ignores_a_new_connection(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
+        self._mark_execution_running(run)
+        LensNode.objects.filter(pk=self.lensnode.pk).update(connection_id="old-connection")
+        with patch("lens.tasks.confirm_reconcile_orphan.apply_async") as scheduled:
+            reconcile_lensnode_active_runs(self.lensnode.uuid, [], connection_id="old-connection")
+        args = scheduled.call_args.kwargs["args"]
+        kwargs = scheduled.call_args.kwargs["kwargs"]
+        LensNode.objects.filter(pk=self.lensnode.pk).update(connection_id="new-connection")
+
+        confirm_reconcile_orphan(*args, **kwargs)
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNone(run.resume_by)
+
+    def test_old_orphan_confirmation_ignores_later_active_report(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=10), timedelta(minutes=10))
+        self._mark_execution_running(run)
+        LensNode.objects.filter(pk=self.lensnode.pk).update(connection_id="same-connection")
+        with patch("lens.tasks.confirm_reconcile_orphan.apply_async") as scheduled:
+            reconcile_lensnode_active_runs(self.lensnode.uuid, [], connection_id="same-connection")
+        args = scheduled.call_args.kwargs["args"]
+        kwargs = scheduled.call_args.kwargs["kwargs"]
+        reconcile_lensnode_active_runs(self.lensnode.uuid, [str(run.uuid)], connection_id="same-connection")
+        run.refresh_from_db()
+        self.assertGreater(run.last_activity_at, timezone.now() - timedelta(seconds=5))
+
+        later = timezone.now() + timedelta(minutes=2)
+        with patch("lens.tasks.timezone.now", return_value=later):
+            confirm_reconcile_orphan(*args, **kwargs)
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNone(run.resume_by)
+
+    def test_unpinned_legacy_orphan_confirmation_does_not_change_run(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
+        self._mark_execution_running(run)
+
         confirm_reconcile_orphan(str(run.uuid))
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNone(run.resume_by)
+
+    @skipUnless(connection.vendor == "postgresql", "Row-lock concurrency requires PostgreSQL")
+    def test_orphan_confirmation_waits_for_a_new_dispatch(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
+        self._mark_execution_running(run)
+        run.execution.dispatch_id = uuid.uuid4()
+        run.execution.save(update_fields=["dispatch_id"])
+        with patch("lens.tasks.confirm_reconcile_orphan.apply_async") as scheduled:
+            reconcile_lensnode_active_runs(self.lensnode.uuid, [])
+        args = scheduled.call_args.kwargs["args"]
+        kwargs = scheduled.call_args.kwargs["kwargs"]
+        waiting = Event()
+
+        def observe_query(execute, sql, params, many, context):
+            if 'FROM "lens_run"' in sql and "FOR UPDATE" in sql:
+                waiting.set()
+            return execute(sql, params, many, context)
+
+        def confirm():
+            close_old_connections()
+            try:
+                with connection.execute_wrapper(observe_query):
+                    confirm_reconcile_orphan(*args, **kwargs)
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Run.objects.select_for_update().get(pk=run.pk)
+                future = pool.submit(confirm)
+                self.assertTrue(waiting.wait(15), "confirmation did not reach the Run lock")
+                RunExecution.objects.filter(run=run).update(dispatch_id=uuid.uuid4())
+            future.result(timeout=20)
 
         run.refresh_from_db()
         self.assertEqual(run.status, Run.Status.STREAMING)
@@ -809,6 +1040,18 @@ class RunLifecycleTests(TransactionTestCase):
         done.refresh_from_db()
         self.assertEqual(done.status, Run.Status.DONE)
 
+    def test_awaiting_resume_expiration_is_not_scheduled_after_rollback(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+
+        with self.assertRaisesRegex(RuntimeError, "rollback"), transaction.atomic():
+            mark_active_runs_awaiting_resume(self.lensnode.uuid)
+            self.expiration_apply_async.assert_not_called()
+            raise RuntimeError("rollback")
+
+        run.refresh_from_db()
+        self.assertIsNone(run.resume_by)
+        self.expiration_apply_async.assert_not_called()
+
     def test_resume_awaiting_runs_redispatch(self):
         run = self._run(
             Run.Status.RUNNING,
@@ -833,6 +1076,77 @@ class RunLifecycleTests(TransactionTestCase):
         self.assertEqual(str(args[0].uuid), str(run.uuid))
         self.assertEqual(kwargs["resume"], True)
         self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNotNone(run.resume_by)
+
+    def test_superseded_hello_cannot_resume_a_run(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        run.resume_by = timezone.now() + timedelta(hours=1)
+        run.save(update_fields=["resume_by"])
+        self._mark_execution_running(run)
+        self.lensnode.connection_id = "new-connection"
+        self.lensnode.save(update_fields=["connection_id"])
+
+        with patch("lens.services.dispatch_run_to_lensnode") as dispatch:
+            count = resume_awaiting_runs_for_lensnode(
+                self.lensnode.uuid, [], connection_id="old-connection"
+            )
+
+        run.refresh_from_db()
+        self.assertEqual(count, 0)
+        self.assertEqual(run.status, Run.Status.RUNNING)
+        self.assertIsNotNone(run.resume_by)
+        dispatch.assert_not_called()
+
+    def test_current_hello_can_resume_a_run(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        run.resume_by = timezone.now() + timedelta(hours=1)
+        run.save(update_fields=["resume_by"])
+        self._mark_execution_running(run)
+        self.lensnode.connection_id = "current-connection"
+        self.lensnode.save(update_fields=["connection_id"])
+
+        with patch("lens.services.dispatch_run_to_lensnode") as dispatch:
+            count = resume_awaiting_runs_for_lensnode(
+                self.lensnode.uuid, [], connection_id="current-connection"
+            )
+
+        self.assertEqual(count, 1)
+        dispatch.assert_called_once()
+
+    @skipUnless(connection.vendor == "postgresql", "PostgreSQL row locks required")
+    def test_resume_waits_for_connection_handover(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        run.resume_by = timezone.now() + timedelta(hours=1)
+        run.save(update_fields=["resume_by"])
+        self._mark_execution_running(run)
+        self.lensnode.connection_id = "old-connection"
+        self.lensnode.save(update_fields=["connection_id"])
+        started = Event()
+
+        def recover():
+            close_old_connections()
+            try:
+                started.set()
+                return resume_awaiting_runs_for_lensnode(
+                    self.lensnode.uuid, [], connection_id="old-connection"
+                )
+            finally:
+                close_old_connections()
+
+        with patch("lens.services.dispatch_run_to_lensnode") as dispatch, ThreadPoolExecutor() as executor:
+            with transaction.atomic():
+                node = LensNode.objects.select_for_update(no_key=True).get(pk=self.lensnode.pk)
+                future = executor.submit(recover)
+                self.assertTrue(started.wait(5))
+                with self.assertRaises(FutureTimeoutError):
+                    future.result(timeout=0.5)
+                node.connection_id = "new-connection"
+                node.save(update_fields=["connection_id"])
+            self.assertEqual(future.result(timeout=5), 0)
+            dispatch.assert_not_called()
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.RUNNING)
         self.assertIsNotNone(run.resume_by)
 
     def test_manual_resume_redispatches_only_the_selected_run(self):
@@ -915,6 +1229,43 @@ class RunLifecycleTests(TransactionTestCase):
         )
         self.assertIsNone(run.execution.dispatch_id)
         enqueue.assert_called_once_with(run.uuid, 2)
+
+    def test_requeued_recovery_releases_only_undispatched_reservations(self):
+        self.lensnode.tenant_concurrency_limit = 1
+        self.lensnode.save(update_fields=["tenant_concurrency_limit"])
+        for manual in (False, True):
+            for dispatched in (False, True):
+                with self.subTest(manual=manual, dispatched=dispatched):
+                    run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+                    run.resume_by = timezone.now() + timedelta(hours=1)
+                    run.admission_id = uuid.uuid4()
+                    run.save(update_fields=["resume_by", "admission_id"])
+                    reservation = RunTenantReservation.objects.create(
+                        run_uuid=run.uuid, lensnode=self.lensnode, tenant_id=run.tenant_id
+                    )
+                    run.execution.status = RunExecution.Status.DISPATCHED
+                    run.execution.dispatch_id = uuid.uuid4()
+                    run.execution.save(update_fields=["status", "dispatch_id"])
+                    if dispatched:
+                        RunDispatchAttempt.objects.create(
+                            run=run, lensnode=self.lensnode, dispatch_id=run.execution.dispatch_id
+                        )
+                    with patch("lens.tasks.enqueue_answer_run_task"):
+                        result = (
+                            resume_awaiting_run(run.pk)
+                            if manual
+                            else resume_awaiting_runs_for_lensnode(self.lensnode.uuid)
+                        )
+                    self.assertTrue(result)
+                    run.refresh_from_db()
+                    self.assertIsNone(run.admission_id)
+                    reservation.refresh_from_db()
+                    self.assertEqual(reservation.released_at is None, dispatched)
+                    if not dispatched:
+                        _, admitted = _admit_queued_run(run)
+                        self.assertTrue(admitted)
+                    reservation.delete()
+                    run.delete()
 
     def test_admitted_run_without_checkpoint_readiness_keeps_awaiting(self):
         self.lensnode.labels["run_admission_checkpoint_v1"] = True
@@ -1073,12 +1424,27 @@ class RunLifecycleTests(TransactionTestCase):
         with patch(
             "lens.services.dispatch_run_to_lensnode"
         ) as dispatch:
-            confirm_reconcile_orphan(str(run.uuid))
+            self._confirm_reconcile_orphan(run)
 
         run.refresh_from_db()
         self.assertEqual(dispatch.call_count, 1)
         self.assertEqual(run.status, Run.Status.STREAMING)
         self.assertIsNotNone(run.resume_by)
+
+    def test_confirm_orphan_does_not_schedule_or_dispatch_after_rollback(self):
+        run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
+        self._mark_execution_running(run)
+
+        with patch("lens.services.dispatch_run_to_lensnode") as dispatch:
+            with self.assertRaisesRegex(RuntimeError, "rollback"):
+                with transaction.atomic():
+                    self._confirm_reconcile_orphan(run)
+                    raise RuntimeError("rollback")
+            dispatch.assert_not_called()
+        self.expiration_apply_async.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNone(run.resume_by)
 
     def test_resume_awaiting_runs_keeps_run_parked_on_failure(self):
         run = self._run(
@@ -1183,6 +1549,19 @@ class RunLifecycleTests(TransactionTestCase):
             args=[str(run.uuid)],
             countdown=5,
         )
+
+    def test_busy_resume_retry_is_not_sent_if_transaction_rolls_back(self):
+        run = self._run(Run.Status.STREAMING, timedelta(hours=1), timedelta(minutes=5))
+        run.resume_by = timezone.now() + timedelta(hours=1)
+        run.save(update_fields=["resume_by"])
+        with patch("lens.tasks.retry_awaiting_run_resume.apply_async") as retry:
+            with self.assertRaises(RuntimeError):
+                with transaction.atomic():
+                    finish_lensnode_run(run.uuid, Run.Status.FAILED, error="LENSNODE_BUSY")
+                    raise RuntimeError("rollback")
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        retry.assert_not_called()
 
     def test_buffered_terminal_frame_clears_resume_deadline(self):
         run = self._run(
@@ -1303,6 +1682,84 @@ class RunLifecycleTests(TransactionTestCase):
         self.assertEqual(run.error, "LENSNODE_RESUME_EXPIRED")
         self.assertEqual(step.status, RunStep.Status.FAILED)
 
+    @skipUnless(connection.vendor == "postgresql", "Row-lock concurrency requires PostgreSQL")
+    def test_resume_expiration_does_not_fail_steps_when_completion_wins(self):
+        run = self._run(Run.Status.RUNNING, timedelta(hours=1), timedelta(hours=1))
+        run.resume_by = timezone.now() - timedelta(seconds=1)
+        run.save(update_fields=["resume_by"])
+        step = RunStep.objects.create(
+            run=run,
+            step_type=RunStep.StepType.GENERAL_CHAT,
+            sequence=1,
+            status=RunStep.Status.RUNNING,
+        )
+        cleanup_reached_update = Event()
+
+        def observe_query(execute, sql, params, many, context):
+            if 'UPDATE "lens_runstep"' in sql or (
+                'FROM "lens_run"' in sql and "FOR UPDATE" in sql and '"resume_by"' in sql
+            ):
+                cleanup_reached_update.set()
+            return execute(sql, params, many, context)
+
+        def cleanup():
+            close_old_connections()
+            try:
+                with connection.execute_wrapper(observe_query):
+                    lensnode_cleanup_task()
+            finally:
+                close_old_connections()
+
+        with patch("lens.alerts.schedule_run_alert_evaluation") as alert, ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Run.objects.filter(pk=run.pk).update(status=Run.Status.DONE, resume_by=None)
+                future = pool.submit(cleanup)
+                self.assertTrue(cleanup_reached_update.wait(15), "cleanup did not reach the competing update")
+            future.result(timeout=20)
+
+        run.refresh_from_db()
+        step.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.DONE)
+        self.assertEqual(step.status, RunStep.Status.RUNNING)
+        alert.assert_not_called()
+
+    @skipUnless(connection.vendor == "postgresql", "Row-lock concurrency requires PostgreSQL")
+    def test_disconnect_failure_does_not_overwrite_concurrent_completion(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=1), timedelta(minutes=1))
+        step = RunStep.objects.create(
+            run=run,
+            step_type=RunStep.StepType.GENERAL_CHAT,
+            sequence=1,
+            status=RunStep.Status.RUNNING,
+        )
+        failure_reached_update = Event()
+
+        def observe_query(execute, sql, params, many, context):
+            if 'UPDATE "lens_run"' in sql or ('FROM "lens_run"' in sql and "FOR UPDATE" in sql):
+                failure_reached_update.set()
+            return execute(sql, params, many, context)
+
+        def fail_disconnected():
+            close_old_connections()
+            try:
+                with connection.execute_wrapper(observe_query):
+                    return fail_active_runs_for_lensnode(self.lensnode.uuid)
+            finally:
+                close_old_connections()
+
+        with patch("lens.alerts.schedule_run_alert_evaluation") as alert, ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Run.objects.filter(pk=run.pk).update(status=Run.Status.DONE)
+                future = pool.submit(fail_disconnected)
+                self.assertTrue(failure_reached_update.wait(15), "disconnect failure did not reach the update")
+            self.assertEqual(future.result(timeout=20), 0)
+
+        run.refresh_from_db()
+        step.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.DONE)
+        self.assertEqual(step.status, RunStep.Status.RUNNING)
+        alert.assert_not_called()
+
     def test_deadline_task_expires_one_awaiting_resume_run(self):
         run = self._run(
             Run.Status.RUNNING,
@@ -1322,6 +1779,56 @@ class RunLifecycleTests(TransactionTestCase):
         self.assertIsNone(run.resume_by)
         self.assertEqual(run.execution.status, RunExecution.Status.FAILED)
 
+    def test_resume_expiry_requests_stop_only_after_commit(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        run.resume_by = timezone.now() - timedelta(seconds=1)
+        run.save(update_fields=["resume_by"])
+        self._reserve_run(run, dispatched=True)
+
+        with patch("lens.tasks.cancel_run_on_lensnode") as cancel:
+            with transaction.atomic():
+                self.assertEqual(expire_awaiting_run(str(run.uuid)), 1)
+                cancel.assert_not_called()
+            self.assertEqual(cancel.call_args.args[0].uuid, run.uuid)
+
+    def test_resume_expiry_does_not_request_stop_on_rollback(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        run.resume_by = timezone.now() - timedelta(seconds=1)
+        run.save(update_fields=["resume_by"])
+        self._reserve_run(run, dispatched=True)
+
+        with patch("lens.tasks.cancel_run_on_lensnode") as cancel:
+            with self.assertRaisesRegex(RuntimeError, "rollback"):
+                with transaction.atomic():
+                    expire_awaiting_run(str(run.uuid))
+                    raise RuntimeError("rollback")
+            cancel.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.RUNNING)
+
+    def test_cleanup_requests_stop_for_each_expired_resume(self):
+        runs = [self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5)) for _ in range(2)]
+        for run in runs:
+            run.resume_by = timezone.now() - timedelta(seconds=1)
+            run.save(update_fields=["resume_by"])
+            self._reserve_run(run, dispatched=True)
+
+        with patch("lens.tasks.cancel_run_on_lensnode") as cancel:
+            with transaction.atomic():
+                lensnode_cleanup_task()
+                cancel.assert_not_called()
+            self.assertEqual({call.args[0].uuid for call in cancel.call_args_list}, {run.uuid for run in runs})
+
+    def test_reconcile_expiry_requests_stop_after_commit(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        self._reserve_run(run, dispatched=True)
+        with patch("lens.services.get_run_resume_deadline", return_value=timezone.now() - timedelta(seconds=1)):
+            with patch("lens.tasks.cancel_run_on_lensnode") as cancel:
+                with transaction.atomic():
+                    self._confirm_reconcile_orphan(run)
+                    cancel.assert_not_called()
+                self.assertEqual(cancel.call_args.args[0].uuid, run.uuid)
+
     def test_confirm_reconcile_orphan_noops_if_already_terminal(self):
         # The normal completion path (a late but durably-delivered run_done)
         # won the race and finished the run before this fired.
@@ -1331,7 +1838,7 @@ class RunLifecycleTests(TransactionTestCase):
             timedelta(minutes=5),
         )
 
-        confirm_reconcile_orphan(str(run.uuid))
+        self._confirm_reconcile_orphan(run)
 
         run.refresh_from_db()
         self.assertEqual(run.status, Run.Status.DONE)
@@ -1340,3 +1847,232 @@ class RunLifecycleTests(TransactionTestCase):
     def test_confirm_reconcile_orphan_noops_for_unknown_run(self):
         # Must not raise for a run_uuid that no longer exists.
         confirm_reconcile_orphan(str(uuid.uuid4()))
+
+    def test_disconnect_failure_releases_only_undispatched_reservations(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self._run(
+                    Run.Status.RUNNING,
+                    timedelta(minutes=5),
+                    timedelta(minutes=5),
+                )
+                self._reserve_run(run, dispatched=dispatched)
+
+                fail_active_runs_for_lensnode(self.lensnode.uuid)
+
+                reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+                self.assertEqual(reservation.released_at is None, dispatched)
+
+    def test_resume_deadline_expiry_releases_only_undispatched_reservations(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self._run(
+                    Run.Status.RUNNING,
+                    timedelta(minutes=5),
+                    timedelta(minutes=5),
+                )
+                run.resume_by = timezone.now() - timedelta(seconds=1)
+                run.save(update_fields=["resume_by"])
+                self._reserve_run(run, dispatched=dispatched)
+
+                expire_awaiting_run(str(run.uuid))
+
+                reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+                self.assertEqual(reservation.released_at is None, dispatched)
+
+    def test_idle_cleanup_releases_only_undispatched_reservations(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self._run(
+                    Run.Status.STREAMING,
+                    timedelta(minutes=10),
+                    timedelta(minutes=10),
+                )
+                self._reserve_run(run, dispatched=dispatched)
+
+                with patch("lens.tasks.cancel_run_on_lensnode"):
+                    lensnode_cleanup_task()
+
+                reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+                self.assertEqual(reservation.released_at is None, dispatched)
+
+    def test_awaiting_cleanup_releases_only_undispatched_reservations(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+                run.resume_by = timezone.now() - timedelta(seconds=1)
+                run.save(update_fields=["resume_by"])
+                self._reserve_run(run, dispatched=dispatched)
+
+                lensnode_cleanup_task()
+
+                reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+                self.assertEqual(reservation.released_at is None, dispatched)
+
+    def test_disconnect_expired_resume_releases_only_undispatched_reservations(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+                self._reserve_run(run, dispatched=dispatched)
+
+                with patch("lens.services.get_run_resume_deadline", return_value=timezone.now() - timedelta(seconds=1)):
+                    mark_active_runs_awaiting_resume(self.lensnode.uuid)
+
+                reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+                self.assertEqual(reservation.released_at is None, dispatched)
+
+    def test_reconcile_expired_resume_releases_only_undispatched_reservations(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+                self._reserve_run(run, dispatched=dispatched)
+
+                with patch("lens.services.get_run_resume_deadline", return_value=timezone.now() - timedelta(seconds=1)):
+                    self._confirm_reconcile_orphan(run)
+
+                reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+                self.assertEqual(reservation.released_at is None, dispatched)
+
+    @skipUnless(connection.vendor == "postgresql", "Row-lock concurrency requires PostgreSQL")
+    def test_resume_expiry_waits_for_dispatch_before_releasing_reservation(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        run.resume_by = timezone.now() - timedelta(seconds=1)
+        run.save(update_fields=["resume_by"])
+        dispatch_id = uuid.uuid4()
+        RunExecution.objects.filter(run=run).update(dispatch_id=dispatch_id)
+        self._reserve_run(run)
+        waiting = Event()
+
+        def observe_query(execute, sql, params, many, context):
+            if 'FROM "lens_run"' in sql and "FOR UPDATE" in sql:
+                waiting.set()
+            return execute(sql, params, many, context)
+
+        def expire():
+            close_old_connections()
+            try:
+                with connection.execute_wrapper(observe_query):
+                    return expire_awaiting_run(str(run.uuid))
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Run.objects.select_for_update().get(pk=run.pk)
+                future = pool.submit(expire)
+                self.assertTrue(waiting.wait(15), "expiry did not wait for the Run lock")
+                self.assertTrue(record_run_dispatch_attempt(run.uuid, dispatch_id, self.lensnode.uuid))
+            self.assertEqual(future.result(timeout=20), 1)
+
+        reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+        self.assertIsNone(reservation.released_at)
+
+    def test_resume_expiry_rolls_back_if_reservation_release_fails(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        run.resume_by = timezone.now() - timedelta(seconds=1)
+        run.save(update_fields=["resume_by"])
+        self._reserve_run(run)
+
+        with patch("lens.services.release_undispatched_run_reservations", side_effect=RuntimeError("failure")):
+            with self.assertRaisesRegex(RuntimeError, "failure"):
+                expire_awaiting_run(str(run.uuid))
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.RUNNING)
+        self.assertIsNotNone(run.resume_by)
+        self.assertIsNone(RunTenantReservation.objects.get(run_uuid=run.uuid).released_at)
+
+    @skipUnless(connection.vendor == "postgresql", "Row-lock concurrency requires PostgreSQL")
+    def test_dispatch_waits_for_expiry_and_cannot_start_after_slot_release(self):
+        run = self._run(Run.Status.RUNNING, timedelta(minutes=5), timedelta(minutes=5))
+        run.resume_by = timezone.now() - timedelta(seconds=1)
+        run.save(update_fields=["resume_by"])
+        dispatch_id = uuid.uuid4()
+        RunExecution.objects.filter(run=run).update(dispatch_id=dispatch_id)
+        self._reserve_run(run)
+        expiry_locked = Event()
+        allow_expiry = Event()
+        dispatch_waiting = Event()
+
+        def pause_release(locked_run):
+            expiry_locked.set()
+            if not allow_expiry.wait(15):
+                raise RuntimeError("expiry timed out")
+            return release_undispatched_run_reservations(locked_run)
+
+        def expire():
+            close_old_connections()
+            try:
+                return expire_awaiting_run(str(run.uuid))
+            finally:
+                close_old_connections()
+
+        def observe_query(execute, sql, params, many, context):
+            if 'FROM "lens_run"' in sql and "FOR UPDATE" in sql:
+                dispatch_waiting.set()
+            return execute(sql, params, many, context)
+
+        def dispatch():
+            close_old_connections()
+            try:
+                with connection.execute_wrapper(observe_query):
+                    return record_run_dispatch_attempt(run.uuid, dispatch_id, self.lensnode.uuid)
+            finally:
+                close_old_connections()
+
+        with patch("lens.services.release_undispatched_run_reservations", side_effect=pause_release):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                expiry = pool.submit(expire)
+                self.assertTrue(expiry_locked.wait(15), "expiry did not acquire the Run lock")
+                attempt = pool.submit(dispatch)
+                try:
+                    self.assertTrue(dispatch_waiting.wait(15), "dispatch did not wait for the Run lock")
+                finally:
+                    allow_expiry.set()
+                self.assertEqual(expiry.result(timeout=20), 1)
+                self.assertFalse(attempt.result(timeout=20))
+
+        self.assertIsNotNone(RunTenantReservation.objects.get(run_uuid=run.uuid).released_at)
+        self.assertFalse(RunDispatchAttempt.objects.filter(run=run).exists())
+
+    def test_normal_completion_releases_only_undispatched_reservations(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self._run(Run.Status.RUNNING, timedelta(seconds=1), timedelta(seconds=1))
+                self._reserve_run(run, dispatched=dispatched)
+
+                finish_lensnode_run(run.uuid, Run.Status.DONE)
+
+                reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+                self.assertEqual(reservation.released_at is None, dispatched)
+
+    def test_busy_retry_releases_only_undispatched_reservations(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self._run(Run.Status.RUNNING, timedelta(seconds=1), timedelta(seconds=1))
+                Run.objects.filter(pk=run.pk).update(admission_id=uuid.uuid4())
+                self._reserve_run(run, dispatched=dispatched)
+
+                with patch("lens.tasks.enqueue_answer_run_task"):
+                    finish_lensnode_run(run.uuid, Run.Status.FAILED, error="LENSNODE_BUSY")
+
+                run.refresh_from_db()
+                reservation = RunTenantReservation.objects.get(run_uuid=run.uuid)
+                self.assertEqual(run.status, Run.Status.QUEUED)
+                self.assertIsNone(run.admission_id)
+                self.assertEqual(reservation.released_at is None, dispatched)
+
+    def test_busy_retry_is_not_enqueued_after_rollback(self):
+        run = self._run(Run.Status.RUNNING, timedelta(seconds=1), timedelta(seconds=1))
+        self._reserve_run(run)
+
+        with patch("lens.tasks.enqueue_answer_run_task") as enqueue:
+            with self.assertRaisesRegex(RuntimeError, "rollback"), transaction.atomic():
+                finish_lensnode_run(run.uuid, Run.Status.FAILED, error="LENSNODE_BUSY")
+                enqueue.assert_not_called()
+                raise RuntimeError("rollback")
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.RUNNING)
+        self.assertIsNone(RunTenantReservation.objects.get(run_uuid=run.uuid).released_at)
+        enqueue.assert_not_called()

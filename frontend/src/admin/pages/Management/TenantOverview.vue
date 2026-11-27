@@ -92,12 +92,11 @@
               </router-link>
             </div>
             <div v-else class="tenant-overview-empty">
-              <CircleCheck
-                :size="28"
-                aria-hidden="true"
-                class="tenant-empty-success"
-              />
-              <p>{{ t('tenantOverview.noAttention') }}</p>
+              <span class="tenant-empty-icon">
+                <CircleCheck :size="22" aria-hidden="true" />
+              </span>
+              <h3>{{ t('tenantOverview.noAttention') }}</h3>
+              <p>{{ t('tenantOverview.noAttentionHint') }}</p>
             </div>
           </section>
           <section class="tenant-overview-panel">
@@ -135,8 +134,21 @@
               </li>
             </ul>
             <div v-else class="tenant-overview-empty">
-              <Database :size="28" aria-hidden="true" />
+              <span class="tenant-empty-icon">
+                <Database :size="22" aria-hidden="true" />
+              </span>
+              <h3>{{ t('tenantOverview.noSourcesTitle') }}</h3>
               <p>{{ t('tenantOverview.noSources') }}</p>
+              <router-link
+                v-if="userStore.delegation?.mode !== 'readonly'"
+                class="tenant-empty-action"
+                :to="{
+                  path: '/management/lens/datasources',
+                  query: { create: '1' }
+                }"
+              >
+                {{ t('tenantOverview.addSource') }}
+              </router-link>
             </div>
           </section>
           <section class="tenant-overview-panel">
@@ -147,12 +159,14 @@
               </div>
             </header>
             <div v-if="hasQuestions" class="tenant-question-chart">
-              <Bar
-                :data="questionData"
-                :options="chartOptions"
-                role="img"
-                :aria-label="t('tenantOverview.questions')"
-              />
+              <div class="tenant-question-canvas">
+                <Bar
+                  :data="questionData"
+                  :options="chartOptions"
+                  role="img"
+                  :aria-label="t('tenantOverview.questions')"
+                />
+              </div>
             </div>
             <table v-if="hasQuestions" class="sr-only">
               <caption>
@@ -174,7 +188,10 @@
               </tbody>
             </table>
             <div v-else class="tenant-overview-empty">
-              <ChartColumn :size="28" aria-hidden="true" />
+              <span class="tenant-empty-icon">
+                <ChartColumn :size="22" aria-hidden="true" />
+              </span>
+              <h3>{{ t('tenantOverview.noQuestionsTitle') }}</h3>
               <p>{{ t('tenantOverview.noQuestions') }}</p>
             </div>
           </section>
@@ -205,7 +222,10 @@
               </li>
             </ol>
             <div v-else class="tenant-overview-empty">
-              <Activity :size="28" aria-hidden="true" />
+              <span class="tenant-empty-icon">
+                <Activity :size="22" aria-hidden="true" />
+              </span>
+              <h3>{{ t('tenantOverview.noActivityTitle') }}</h3>
               <p>{{ t('tenantOverview.noActivity') }}</p>
             </div>
           </section>
@@ -245,10 +265,12 @@ import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { useUserStore } from '@/store/user'
+import { usePreferencesStore } from '@/store/preferences'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip)
 const { t, locale } = useI18n()
 const userStore = useUserStore()
+const preferencesStore = usePreferencesStore()
 const overview = ref(null)
 const loading = ref(false)
 const error = ref('')
@@ -338,22 +360,35 @@ const questionData = computed(() => ({
   datasets: [
     {
       data: overview.value?.question_series_7d?.map((row) => row.count) || [],
-      backgroundColor: getComputedStyle(document.documentElement)
-        .getPropertyValue('--sl-accent')
-        .trim(),
+      backgroundColor:
+        preferencesStore.resolvedTheme === 'dark' ? '#849df7' : '#6384f4',
       borderRadius: 3
     }
   ]
 }))
-const chartOptions = {
+const chartOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
   plugins: { legend: { display: false } },
   scales: {
-    y: { beginAtZero: true, ticks: { precision: 0 } },
-    x: { grid: { display: false } }
+    y: {
+      beginAtZero: true,
+      grid: {
+        color: preferencesStore.resolvedTheme === 'dark' ? '#2e3036' : '#e8e8ec'
+      },
+      ticks: {
+        precision: 0,
+        color: preferencesStore.resolvedTheme === 'dark' ? '#9c9fa9' : '#6b6e77'
+      }
+    },
+    x: {
+      grid: { display: false },
+      ticks: {
+        color: preferencesStore.resolvedTheme === 'dark' ? '#9c9fa9' : '#6b6e77'
+      }
+    }
   }
-}
+}))
 function formatNumber(value) {
   return new Intl.NumberFormat(locale.value).format(value)
 }

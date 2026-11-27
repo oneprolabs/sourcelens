@@ -55,6 +55,7 @@ from lens.services import (
     cancel_descendant_runs,
     cancel_run_on_lensnode,
     create_execution_run,
+    release_undispatched_run_reservations,
     resume_awaiting_run,
     supports_run_admission_checkpoint,
     supports_run_checkpoint_resume,
@@ -1074,12 +1075,12 @@ def _admin_run_detail(run, request=None):
         }
         direct_attachment_uuids.update(
             str(value)
-            for value in (run.execution.runtime_snapshot or {}).get(
+            for value in (runtime_snapshot or {}).get(
                 "direct_attachment_uuids",
                 [],
             )
         )
-        selected = (run.execution.runtime_snapshot or {}).get(
+        selected = (runtime_snapshot or {}).get(
             "session_attachment_uuids", []
         )
         selected_images = get_session_image_attachments(
@@ -1556,6 +1557,7 @@ class AdminRunCancelView(APIView):
                     "updated_at",
                 ]
             )
+            release_undispatched_run_reservations(run)
             if hasattr(run, "execution"):
                 run.execution.status = RunExecution.Status.CANCELLED
                 run.execution.finished_at = now
@@ -1776,7 +1778,8 @@ def _run_trace_progress(root_run, trace_runs, events):
     ]
     progress[0]["role"] = "parent"
 
-    snapshot = root_run.execution.runtime_snapshot or {}
+    execution = getattr(root_run, "execution", None)
+    snapshot = (execution.runtime_snapshot or {}) if execution else {}
     explicit_assistant_uuids = (
         {
             str(value)

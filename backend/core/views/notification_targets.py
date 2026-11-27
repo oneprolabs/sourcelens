@@ -2,7 +2,7 @@
 
 from copy import copy
 
-from agentcore_notifier.adapters.django.models import NotificationChannel
+from agentcore_notifier.adapters.django.models import NotificationChannel, NotificationRecord
 from agentcore_notifier.adapters.django.services import notification_test
 from agentcore_notifier.adapters.django.views.channels import (
     CREATABLE_CHANNEL_TYPES,
@@ -13,6 +13,7 @@ from agentcore_notifier.adapters.django.views.channels import (
 )
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import OuterRef, Subquery
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -101,10 +102,32 @@ class TargetListView(APIView):
     def get(self, request):
         """List only owned channels, with credentials omitted."""
 
-        channels = channel_queryset(notification_tenant(request)).select_related("user", "ownership")
+        tenant = notification_tenant(request)
+        latest = NotificationRecord.objects.filter(
+            channel_link_id=OuterRef("pk"),
+            ownership__tenant=tenant,
+            ownership__isnull=False,
+            status__in=("success", "failed"),
+        ).order_by("-created_at", "-pk")
+        channels = (
+            channel_queryset(tenant)
+            .select_related("user", "ownership")
+            .annotate(
+                last_delivery_status=Subquery(latest.values("status")[:1]),
+                last_delivery_at=Subquery(latest.values("created_at")[:1]),
+            )
+        )
         if request.query_params.get("channel_type"):
             channels = channels.filter(channel_type=request.query_params["channel_type"])
-        results = [target_dict(channel) for channel in channels.order_by("created_at")]
+        results = []
+        for channel in channels.order_by("created_at"):
+            data = target_dict(channel)
+            data["last_delivery"] = (
+                {"status": channel.last_delivery_status, "attempted_at": channel.last_delivery_at}
+                if channel.last_delivery_status
+                else None
+            )
+            results.append(data)
         return Response({"total": len(results), "results": results})
 
     @transaction.atomic
@@ -189,7 +212,7 @@ class TargetValidateView(APIView):
             if provider in NATIVE_TARGET_TYPES:
                 target = NotificationChannel(channel_type=provider, config=config)
                 if channel:
-                    target.pk, target.uuid, target.name = channel.pk, channel.uuid, channel.name
+                    target.name = channel.name
                 title, body = TEST_MESSAGES[config.get("language", "en")]
                 result = send_target(
                     target, title, body, source_type="channel_validate", user=request.user, warning=False
@@ -223,7 +246,7 @@ class TargetTestView(APIView):
         channel = get_object_or_404(channel_queryset(tenant), uuid=uuid)
         if not channel.is_active:
             return Response({"success": False, "error": "Notification target is disabled."}, status=400)
-        with notification_record_scope(tenant):
+        with notification_record_scope(tenant, channel):
             if channel.channel_type in NATIVE_TARGET_TYPES:
                 title, body = TEST_MESSAGES[channel.config.get("language", "en")]
                 result = send_target(

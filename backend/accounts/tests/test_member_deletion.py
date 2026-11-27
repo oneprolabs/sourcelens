@@ -10,7 +10,7 @@ from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIClient
 
 from accounts.models import AuditLog, Profile, Tenant, TenantApiKey, TenantMembership
-from lens.models import Assistant, Message, Run, Session, SharedQA
+from lens.models import Assistant, LensNode, Message, Run, RunTenantReservation, Session, SharedQA
 
 
 class MemberDeletionTests(TestCase):
@@ -89,6 +89,16 @@ class MemberDeletionTests(TestCase):
             },
             format="json",
         )
+
+    def test_preview_skips_terminal_run_with_unreleased_node_slot(self):
+        node = LensNode.objects.create(name="Reserved slot")
+        RunTenantReservation.objects.create(run_uuid=self.run.uuid, lensnode=node, tenant=self.tenant)
+        preview = self.preview()
+        self.assertEqual(preview["members"][0]["skip_reason"], "active_work")
+        result = self.confirm(preview)
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data["deleted"], 0)
+        self.assertTrue(Run.objects.filter(pk=self.run.pk).exists())
 
     def file_fixtures(self):
         """Keep private, published and cached file bytes in isolated test storage."""

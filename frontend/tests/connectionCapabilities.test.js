@@ -9,10 +9,10 @@ const page = await readFile(
   'utf8'
 )
 const labelFunction = page.slice(
-  page.indexOf('function connectionHasDatasource('),
+  page.indexOf('function pluginMetadata('),
   page.indexOf(
     'async function load()',
-    page.indexOf('function connectionHasDatasource(')
+    page.indexOf('function pluginMetadata(')
   )
 )
 
@@ -32,6 +32,7 @@ for (const [pluginKey, expected] of [
       `${labelFunction}; connectionUsageLabels(row)`,
       {
         pluginManifests: { value: { [pluginKey]: manifest } },
+        plugins: ref([]),
         t: (key) => key,
         row: {
           plugin_key: pluginKey,
@@ -93,6 +94,8 @@ test('usage tabs follow capabilities and combine with keyword, plugin and status
     computed,
     connections,
     pluginManifests: ref(manifests),
+    plugins: ref([]),
+    emptyValue: '—',
     connectionUsageFilter: ref('all'),
     connectionSearch: ref(''),
     connectionPluginFilter: ref('all'),

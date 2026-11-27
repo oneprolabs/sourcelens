@@ -6,9 +6,11 @@
           <div class="admin-heading-copy">
             <h1>
               {{ t('management.userManagement') }}
-              <span class="admin-heading-count">{{
-                statusCounts.all ?? totalCount
-              }}</span>
+              <span
+                v-if="statusCounts.all || totalCount"
+                class="admin-heading-count"
+                >{{ statusCounts.all ?? totalCount }}</span
+              >
             </h1>
             <p>{{ t('management.usersSubtitle') }}</p>
           </div>
@@ -17,7 +19,11 @@
           </BaseButton>
         </div>
         <div class="admin-list-panel">
-          <form class="admin-list-toolbar" @submit.prevent="applyFilters">
+          <form
+            v-if="showToolbar"
+            class="admin-list-toolbar"
+            @submit.prevent="applyFilters"
+          >
             <div
               class="admin-status-tabs"
               :aria-label="t('management.memberStatus')"
@@ -39,7 +45,7 @@
                 >
               </button>
             </div>
-            <label class="admin-toolbar-search">
+            <div class="admin-toolbar-search platform-list-search">
               <Search :size="14" aria-hidden="true" />
               <input
                 v-model="searchInput"
@@ -48,7 +54,16 @@
                 :placeholder="t('management.memberSearchPlaceholder')"
                 @input="queueSearch"
               />
-            </label>
+              <button
+                v-if="searchInput"
+                type="button"
+                class="platform-list-search-clear"
+                :aria-label="t('lensAdmin.datasourceSearch.clear')"
+                @click="clearSearch"
+              >
+                <X :size="14" aria-hidden="true" />
+              </button>
+            </div>
             <BaseSelect
               v-model="roleFilter"
               class="admin-filter-chip"
@@ -129,24 +144,63 @@
 
           <BaseLoading v-if="loading && !members.length" />
 
-          <div
-            v-else-if="error"
-            class="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-line bg-surface-sunken py-16 text-center"
-          >
-            <p class="text-sm font-medium text-danger-700">{{ error }}</p>
+          <div v-else-if="error" class="member-empty" role="alert">
+            <div>
+              <span class="member-error-icon" aria-hidden="true">
+                <AlertTriangle :size="22" />
+              </span>
+              <strong class="member-error-title">
+                {{ t('catalog.sectionUnavailableTitle') }}
+              </strong>
+              <p class="member-error-detail">{{ error }}</p>
+              <BaseButton class="mt-3" @click="fetchMembers">
+                {{ t('management.memberRetry') }}
+              </BaseButton>
+            </div>
           </div>
 
-          <div
-            v-else-if="!members.length"
-            class="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-line bg-surface-sunken py-16 text-center"
-          >
+          <div v-else-if="!members.length" class="member-empty" role="status">
             <div>
-              <p class="text-sm font-medium text-ink-700">
-                {{ t('management.noMembers') }}
+              <span class="member-empty-icon" aria-hidden="true">
+                <Search v-if="hasFilters" :size="22" />
+                <Users v-else :size="22" />
+              </span>
+              <p class="member-empty-title">
+                {{
+                  t(
+                    hasFilters
+                      ? 'management.memberNoResults'
+                      : 'management.noMembers'
+                  )
+                }}
               </p>
-              <p class="mt-1 text-sm text-ink-500">
-                {{ t('management.noMembersHint') }}
+              <p class="member-empty-detail">
+                {{
+                  hasFilters
+                    ? search
+                      ? t('management.memberNoResultsSearch', { query: search })
+                      : t('management.memberNoResultsDescription')
+                    : t('management.noMembersHint')
+                }}
               </p>
+              <BaseButton
+                v-if="hasFilters"
+                variant="ghost"
+                size="sm"
+                @click="resetFilters"
+              >
+                {{ t('management.memberClearFilters') }}
+              </BaseButton>
+              <BaseButton
+                v-else
+                class="mt-3"
+                size="sm"
+                @click="openInvitation()"
+              >
+                <Plus :size="14" aria-hidden="true" />{{
+                  t('invitations.title')
+                }}
+              </BaseButton>
             </div>
           </div>
 
@@ -179,11 +233,13 @@
                 :actions="rowActions(member)"
                 @select="toggleSelection(member)"
                 @detail="openDetail(member)"
-                @action="handleRowAction($event, member)"
+                @action="
+                  (action, trigger) => handleRowAction(action, member, trigger)
+                "
               />
             </div>
             <table
-              class="member-desktop-table hidden w-full min-w-[760px] divide-y divide-line lg:table"
+              class="member-desktop-table hidden w-full divide-y divide-line lg:table"
             >
               <colgroup>
                 <col class="w-11" />
@@ -215,11 +271,38 @@
                   <th class="table-head">{{ t('management.roles') }}</th>
                   <th class="table-head">{{ t('management.memberGroups') }}</th>
                   <th class="table-head">{{ t('management.memberStatus') }}</th>
-                  <th class="table-head text-right">
-                    {{ t('management.memberRuns') }}
+                  <th
+                    class="table-head text-right"
+                    :aria-sort="sortAria('runs_30d')"
+                  >
+                    <button
+                      type="button"
+                      class="member-sort"
+                      @click="toggleSort('runs_30d')"
+                    >
+                      {{ t('management.memberRuns') }}
+                      <component
+                        :is="sortDirection === 'asc' ? ArrowUp : ArrowDown"
+                        v-if="sortKey === 'runs_30d'"
+                        :size="12"
+                        aria-hidden="true"
+                      />
+                    </button>
                   </th>
-                  <th class="table-head">
-                    {{ t('management.memberLastLogin') }}
+                  <th class="table-head" :aria-sort="sortAria('login_age')">
+                    <button
+                      type="button"
+                      class="member-sort"
+                      @click="toggleSort('login_age')"
+                    >
+                      {{ t('management.memberLastLogin') }}
+                      <component
+                        :is="sortDirection === 'asc' ? ArrowUp : ArrowDown"
+                        v-if="sortKey === 'login_age'"
+                        :size="12"
+                        aria-hidden="true"
+                      />
+                    </button>
                   </th>
                   <th class="table-head text-right">
                     <span class="sr-only">{{ t('common.actions') }}</span>
@@ -231,6 +314,11 @@
                   v-for="member in members"
                   :key="member.id"
                   class="cursor-pointer transition-colors hover:bg-line-soft"
+                  :class="{
+                    'is-selected': selectedMembers.some(
+                      (row) => row.id === member.id
+                    )
+                  }"
                   @click="openDetail(member)"
                 >
                   <td class="px-4 py-3" @click.stop>
@@ -249,17 +337,26 @@
                     />
                   </td>
                   <td class="px-4 py-3">
-                    <div class="flex min-w-0 items-center gap-3">
+                    <div
+                      class="member-identity flex min-w-0 items-center gap-3"
+                    >
                       <span
                         class="member-identity-avatar flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
                       >
                         {{ initial(member) }}
                       </span>
                       <div class="min-w-0">
-                        <p class="truncate text-sm font-medium text-ink-900">
+                        <button
+                          type="button"
+                          class="max-w-full truncate text-left text-sm font-medium text-ink-900"
+                          @click.stop="openDetail(member)"
+                        >
                           {{ member.display_name || member.username }}
-                        </p>
-                        <p class="member-email truncate text-xs text-ink-500">
+                        </button>
+                        <p
+                          class="member-email truncate text-xs text-ink-500"
+                          :title="member.email"
+                        >
                           {{ member.email }}
                         </p>
                       </div>
@@ -302,12 +399,21 @@
                     {{ member.runs_30d ?? 0 }}
                   </td>
                   <td class="px-4 py-3 text-sm text-ink-500">
-                    {{ formatLastLogin(member.last_login) }}
+                    <span :title="dateTimeLabel(member.last_login)">
+                      {{ formatLastLogin(member.last_login) }}
+                    </span>
                   </td>
-                  <td class="px-4 py-3 text-right" @click.stop>
+                  <td
+                    class="member-row-actions px-4 py-3 text-right"
+                    @click.stop
+                  >
                     <RowActionMenu
                       :actions="rowActions(member)"
-                      @select="handleRowAction($event, member)"
+                      compact
+                      @select="
+                        (action, trigger) =>
+                          handleRowAction(action, member, trigger)
+                      "
                     />
                   </td>
                 </tr>
@@ -317,14 +423,14 @@
 
           <PaginationBar
             prototype
-            v-if="!loading"
+            numbered
+            v-if="!error"
             class="admin-list-pagination flex-shrink-0"
-            v-model:page-size="pageSize"
+            :page-size="pageSize"
             :current-page="currentPage"
             :total="totalCount"
-            @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
+            @update:page-size="handlePageSizeChange"
+            @update:current-page="goToPage"
           />
         </div>
       </section>
@@ -333,10 +439,73 @@
         :show="!!detailMember"
         :title="detailMember?.display_name || detailMember?.username || ''"
         :subtitle="detailMember?.email || ''"
-        width="md"
+        width="5xl"
+        panel-class="member-detail-drawer"
         @close="detailMember = null"
       >
-        <div v-if="detailMember" class="space-y-6">
+        <template #tabs>
+          <div
+            class="member-detail-tabs"
+            role="tablist"
+            :aria-label="t('management.memberDetailTabs')"
+          >
+            <button
+              v-for="value in detailTabs"
+              :key="value"
+              type="button"
+              role="tab"
+              :id="`member-detail-tab-${value}`"
+              :aria-selected="detailTab === value"
+              :aria-controls="`member-detail-panel-${value}`"
+              :tabindex="detailTab === value ? 0 : -1"
+              :ref="(element) => setDetailTabRef(value, element)"
+              @click="selectDetailTab(value)"
+              @keydown="handleDetailTabKeydown($event, value)"
+            >
+              {{
+                t(
+                  `management.memberTab${value[0].toUpperCase()}${value.slice(1)}`
+                )
+              }}
+            </button>
+          </div>
+        </template>
+        <div
+          v-if="detailMember"
+          v-show="detailTab === 'usage'"
+          class="member-detail-content"
+          role="tabpanel"
+          id="member-detail-panel-usage"
+          aria-labelledby="member-detail-tab-usage"
+          tabindex="0"
+        >
+          <MemberUsagePanel
+            v-if="detailTab === 'usage'"
+            :member-id="detailMember.id"
+          />
+        </div>
+        <div
+          v-if="detailMember"
+          v-show="detailTab === 'login'"
+          class="member-detail-content"
+          role="tabpanel"
+          id="member-detail-panel-login"
+          aria-labelledby="member-detail-tab-login"
+          tabindex="0"
+        >
+          <div class="member-login-unavailable" role="status">
+            <p>{{ t('management.memberLoginHistoryUnavailable') }}</p>
+          </div>
+        </div>
+        <div
+          v-if="detailMember"
+          v-show="detailTab === 'overview'"
+          class="member-detail-content"
+          role="tabpanel"
+          id="member-detail-panel-overview"
+          aria-labelledby="member-detail-tab-overview"
+          tabindex="0"
+        >
           <div
             v-if="detailMember.status === 'locked'"
             class="space-y-3 rounded-md border border-danger-100 bg-danger-50 p-3"
@@ -357,73 +526,99 @@
               {{ t('management.unlockMember') }}
             </BaseButton>
           </div>
-          <section class="space-y-3">
-            <h3 class="text-sm font-semibold text-ink-900">
-              {{ t('management.memberBasicInfo') }}
-            </h3>
-            <dl class="grid gap-3 sm:grid-cols-2">
-              <div>
-                <dt class="text-xs text-ink-500">
-                  {{ t('management.memberStatus') }}
-                </dt>
-                <dd class="mt-1 text-sm text-ink-900">
-                  {{ statusLabel(detailMember.status) }}
-                </dd>
-              </div>
-              <div>
-                <dt class="text-xs text-ink-500">
-                  {{ t('management.memberLastLogin') }}
-                </dt>
-                <dd class="mt-1 text-sm text-ink-900">
-                  {{ formatLastLogin(detailMember.last_login) }}
-                </dd>
-              </div>
-              <div>
-                <dt class="text-xs text-ink-500">
-                  {{ t('management.dateJoined') }}
-                </dt>
-                <dd class="mt-1 text-sm text-ink-900">
-                  {{ formatDate(detailMember.date_joined) }}
-                </dd>
-              </div>
-              <div>
-                <dt class="text-xs text-ink-500">
-                  {{ t('management.memberRuns') }}
-                </dt>
-                <dd class="mt-1 text-sm text-ink-900">
-                  {{ detailMember.runs_30d ?? 0 }}
-                </dd>
-              </div>
+          <section class="member-detail-section">
+            <h3>{{ t('management.memberBasicInfo') }}</h3>
+            <dl class="member-detail-kv">
+              <dt>{{ t('management.memberDetailName') }}</dt>
+              <dd>{{ detailMember.display_name || detailMember.username }}</dd>
+              <dt>{{ t('invitations.email') }}</dt>
+              <dd>{{ detailMember.email || '—' }}</dd>
+              <dt>{{ t('management.memberStatus') }}</dt>
+              <dd>
+                <span class="admin-member-status">
+                  <span
+                    class="h-1.5 w-1.5 rounded-full"
+                    :class="
+                      detailMember.status === 'active'
+                        ? 'admin-status-active'
+                        : detailMember.status === 'locked'
+                          ? 'admin-status-locked'
+                          : detailMember.status === 'disabled'
+                            ? 'admin-status-disabled'
+                            : 'admin-status-invited'
+                    "
+                  />{{ statusLabel(detailMember.status) }}
+                </span>
+              </dd>
+              <dt>{{ t('management.memberLastLogin') }}</dt>
+              <dd>
+                {{
+                  detailMember.last_login
+                    ? dateTimeLabel(detailMember.last_login)
+                    : t('management.memberNever')
+                }}
+              </dd>
+              <dt>{{ t('management.dateJoined') }}</dt>
+              <dd>{{ formatDate(detailMember.date_joined) }}</dd>
+              <dt>{{ t('management.memberRuns') }}</dt>
+              <dd>{{ detailMember.runs_30d ?? 0 }}</dd>
             </dl>
           </section>
 
-          <section class="space-y-3">
-            <h3 class="text-sm font-semibold text-ink-900">
+          <section class="member-detail-section">
+            <h3>
               {{ t('management.memberRoleGroups') }}
             </h3>
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-ink-700">
-                {{ t('management.roles') }}
-              </span>
-              <BaseSelect v-model="detailForm.role" class="form-input">
-                <option value="tenant_admin">
-                  {{ t('management.tenantAdminRole') }}
-                </option>
-                <option value="member">
-                  {{ t('management.memberRole') }}
-                </option>
-              </BaseSelect>
-              <span class="mt-1 block text-xs text-ink-500">
-                {{ t('management.memberRoleHint') }}
-              </span>
-            </label>
+            <div class="member-detail-fields">
+              <label class="block">
+                <span class="mb-1 block text-sm font-medium text-ink-700">
+                  {{ t('management.roles') }}
+                </span>
+                <BaseSelect v-model="detailForm.role">
+                  <option value="tenant_admin">
+                    {{ t('management.tenantAdminRole') }}
+                  </option>
+                  <option value="member">
+                    {{ t('management.memberRole') }}
+                  </option>
+                </BaseSelect>
+                <span class="mt-1 block text-xs text-ink-500">
+                  {{ t('management.memberRoleHint') }}
+                </span>
+              </label>
+              <div>
+                <span class="mb-1 block text-sm font-medium text-ink-700">
+                  {{ t('management.memberGroups') }}
+                </span>
+                <div
+                  v-if="groups.length"
+                  class="max-h-40 space-y-2 overflow-auto rounded-md border border-line bg-surface-sunken p-3"
+                >
+                  <label
+                    v-for="group in groups"
+                    :key="group.id"
+                    class="flex items-center gap-2 text-sm text-ink-700"
+                  >
+                    <input
+                      v-model="detailForm.groupIds"
+                      type="checkbox"
+                      :value="group.id"
+                      class="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
+                    />
+                    {{ group.name }}
+                  </label>
+                </div>
+                <p v-else class="text-sm text-ink-500">
+                  {{ t('management.noGroups') }}
+                </p>
+              </div>
+            </div>
             <label class="block">
               <span class="mb-1 block text-sm font-medium text-ink-700">
                 {{ t('management.memberStatus') }}
               </span>
               <BaseSelect
                 v-model="detailForm.status"
-                class="form-input"
                 :disabled="
                   detailMember.is_self ||
                   detailMember.status === 'invited' ||
@@ -459,32 +654,6 @@
                 {{ t('management.cannotDisableSelf') }}
               </span>
             </label>
-            <div>
-              <span class="mb-1 block text-sm font-medium text-ink-700">
-                {{ t('management.memberGroups') }}
-              </span>
-              <div
-                v-if="groups.length"
-                class="max-h-40 space-y-2 overflow-auto rounded-md border border-line bg-surface-sunken p-3"
-              >
-                <label
-                  v-for="group in groups"
-                  :key="group.id"
-                  class="flex items-center gap-2 text-sm text-ink-700"
-                >
-                  <input
-                    v-model="detailForm.groupIds"
-                    type="checkbox"
-                    :value="group.id"
-                    class="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
-                  />
-                  {{ group.name }}
-                </label>
-              </div>
-              <p v-else class="text-sm text-ink-500">
-                {{ t('management.noGroups') }}
-              </p>
-            </div>
           </section>
 
           <p v-if="detailError" class="text-sm text-danger-700">
@@ -493,15 +662,7 @@
         </div>
 
         <template #footer>
-          <div class="flex items-center justify-end gap-2">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="detailSaving"
-              @click="detailMember = null"
-            >
-              {{ t('common.cancel') }}
-            </BaseButton>
+          <div class="member-detail-footer">
             <BaseButton
               variant="primary"
               size="sm"
@@ -510,6 +671,14 @@
               @click="saveDetail"
             >
               {{ t('common.save') }}
+            </BaseButton>
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :disabled="detailSaving"
+              @click="detailMember = null"
+            >
+              {{ t('common.cancel') }}
             </BaseButton>
           </div>
         </template>
@@ -575,8 +744,28 @@
 
 <script setup>
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { Ban, Eye, KeyRound, Play, Plus, Search, Trash2 } from '@lucide/vue'
-import { onBeforeUnmount, computed, onMounted, reactive, ref } from 'vue'
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Ban,
+  Eye,
+  KeyRound,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+  X
+} from '@lucide/vue'
+import {
+  onBeforeUnmount,
+  computed,
+  nextTick,
+  onMounted,
+  reactive,
+  ref
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -597,6 +786,7 @@ import {
 import TenantInvitationDrawer from './TenantInvitationDrawer.vue'
 import MemberBulkDialog from './MemberBulkDialog.vue'
 import MemberMobileCard from './MemberMobileCard.vue'
+import MemberUsagePanel from './MemberUsagePanel.vue'
 import MemberDeleteDialog from './MemberDeleteDialog.vue'
 import { authApi } from '@/api/auth'
 import { useUserStore } from '@/store/user'
@@ -729,6 +919,8 @@ const search = ref('')
 const roleFilter = ref('')
 const statusFilter = ref('')
 const statusCounts = ref({})
+const sortKey = ref('')
+const sortDirection = ref('asc')
 const statusTabs = [
   { value: '', label: 'management.statusAll' },
   { value: 'active', label: 'management.memberActive' },
@@ -739,6 +931,9 @@ const statusTabs = [
 let searchTimer
 function queueSearch() {
   clearTimeout(searchTimer)
+  memberRequest++
+  selectedMembers.value = []
+  loading.value = true
   searchTimer = setTimeout(applyFilters, 250)
 }
 function selectStatus(value) {
@@ -751,6 +946,9 @@ const disableTarget = ref(null)
 const disableSaving = ref(false)
 const disableError = ref('')
 const detailMember = ref(null)
+const detailTab = ref('overview')
+const detailTabs = ['overview', 'usage', 'login']
+const detailTabRefs = ref({})
 const detailSaving = ref(false)
 const detailError = ref('')
 const detailForm = reactive({
@@ -761,10 +959,22 @@ const detailForm = reactive({
 
 const hasFilters = computed(
   () =>
+    !!searchInput.value ||
     !!search.value ||
     !!roleFilter.value ||
     !!statusFilter.value ||
     !!groupFilter.value
+)
+
+const showToolbar = computed(
+  () =>
+    loading.value ||
+    !!error.value ||
+    hasFilters.value ||
+    !!totalCount.value ||
+    !!statusCounts.value.all ||
+    members.value.length > 0 ||
+    currentPage.value > 1
 )
 
 function initial(member) {
@@ -783,6 +993,23 @@ function statusLabel(status) {
   if (status === 'disabled') return t('management.memberDisabled')
   if (status === 'invited') return t('management.memberInvited')
   return t('management.memberActive')
+}
+
+function sortAria(key) {
+  if (sortKey.value !== key) return 'none'
+  const ascending = sortDirection.value === 'asc'
+  if (key === 'login_age') return ascending ? 'descending' : 'ascending'
+  return ascending ? 'ascending' : 'descending'
+}
+
+function toggleSort(key) {
+  if (sortKey.value === key)
+    sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc'
+  else {
+    sortKey.value = key
+    sortDirection.value = 'asc'
+  }
+  applyFilters()
 }
 
 function formatLockTime(value) {
@@ -857,14 +1084,21 @@ function formatLastLogin(value) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   const diff = Date.now() - date.getTime()
+  if (diff < 0) return date.toLocaleString()
   const minutes = Math.floor(diff / 60000)
   if (minutes < 1) return t('management.memberJustNow')
   if (minutes < 60) return t('time.minutesAgo', { count: minutes })
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return t('time.hoursAgo', { count: hours })
   const days = Math.floor(hours / 24)
-  if (days < 30) return t('time.daysAgo', { count: days })
+  if (days < 7) return t('time.daysAgo', { count: days })
   return date.toLocaleDateString()
+}
+
+function dateTimeLabel(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 function rowActions(member) {
@@ -933,7 +1167,7 @@ function rowActions(member) {
   return actions
 }
 
-async function handleRowAction(action, member) {
+async function handleRowAction(action, member, trigger) {
   if (action === 'delete') {
     if (!member.is_self) openDelete([member])
     return
@@ -965,6 +1199,7 @@ async function handleRowAction(action, member) {
     return
   }
   if (action === 'detail') {
+    trigger?.focus()
     openDetail(member)
     return
   }
@@ -987,6 +1222,8 @@ async function fetchMembers() {
     if (roleFilter.value) params.role = roleFilter.value
     if (statusFilter.value) params.status = statusFilter.value
     if (groupFilter.value) params.group = groupFilter.value
+    if (sortKey.value)
+      params.ordering = `${sortDirection.value === 'desc' ? '-' : ''}${sortKey.value}`
     const data = await getTenantMembers(params)
     if (requestId !== memberRequest) return
     statusCounts.value = data?.status_counts || {}
@@ -1011,6 +1248,7 @@ async function fetchGroups() {
 }
 
 async function invitationSent(options = {}) {
+  clearTimeout(searchTimer)
   if (!options.keepOpen) invitationOpen.value = false
   statusFilter.value = 'invited'
   currentPage.value = 1
@@ -1028,6 +1266,11 @@ function applyFilters() {
   fetchMembers()
 }
 
+function clearSearch() {
+  searchInput.value = ''
+  applyFilters()
+}
+
 function resetFilters() {
   clearTimeout(searchTimer)
   searchInput.value = ''
@@ -1039,15 +1282,9 @@ function resetFilters() {
   fetchMembers()
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-  fetchMembers()
-}
-
-function goNextPage() {
-  if (currentPage.value * pageSize.value >= totalCount.value) return
-  currentPage.value += 1
+function goToPage(page) {
+  if (page === currentPage.value) return
+  currentPage.value = page
   fetchMembers()
 }
 
@@ -1058,11 +1295,36 @@ function handlePageSizeChange(value) {
 }
 
 function openDetail(member) {
+  detailTab.value = 'overview'
   detailMember.value = member
   detailError.value = ''
   detailForm.role = member.role
   detailForm.status = member.membership_status || member.status
   detailForm.groupIds = (member.groups || []).map((group) => group.id)
+}
+
+function setDetailTabRef(value, element) {
+  if (element) detailTabRefs.value[value] = element
+  else delete detailTabRefs.value[value]
+}
+
+function selectDetailTab(value, focus = false) {
+  detailTab.value = value
+  if (focus) nextTick(() => detailTabRefs.value[value]?.focus())
+}
+
+function handleDetailTabKeydown(event, value) {
+  const index = detailTabs.indexOf(value)
+  let nextIndex = index
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown')
+    nextIndex = (index + 1) % detailTabs.length
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
+    nextIndex = (index - 1 + detailTabs.length) % detailTabs.length
+  else if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = detailTabs.length - 1
+  else return
+  event.preventDefault()
+  selectDetailTab(detailTabs[nextIndex], true)
 }
 
 async function saveDetail() {
@@ -1164,10 +1426,287 @@ async function toggleMember(member) {
   }
 }
 
-onBeforeUnmount(() => clearTimeout(searchTimer))
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  memberRequest++
+})
 
 onMounted(() => {
   fetchGroups()
   fetchMembers()
 })
 </script>
+
+<style scoped>
+.member-empty {
+  display: flex;
+  justify-content: center;
+  padding: 56px 20px;
+  text-align: center;
+}
+.member-empty > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  max-width: 46ch;
+}
+.member-empty-icon,
+.member-error-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+  place-items: center;
+  border-radius: 22px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-subtle);
+}
+.member-error-icon {
+  background: #fdeceb;
+  color: #d4503f;
+}
+.member-empty-title,
+.member-error-title {
+  display: block;
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+}
+.member-empty-detail,
+.member-error-detail {
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.member-empty > div > button {
+  margin-top: 4px;
+}
+:global(:root[data-theme='dark'] .member-error-icon) {
+  background: rgb(242 128 111 / 14%);
+  color: #f2806f;
+}
+.member-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.member-sort:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 3px;
+}
+
+.member-desktop-table tbody tr.is-selected td {
+  background: var(--sl-brand-soft);
+}
+.member-desktop-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 2px 0 var(--sl-accent);
+}
+
+@media (821px <= width <= 1247px) {
+  .admin-list-panel .member-desktop-table {
+    min-width: 460px;
+  }
+
+  .member-desktop-table col:first-child {
+    width: 32px;
+  }
+
+  .member-desktop-table col:nth-child(3) {
+    width: 64px;
+  }
+
+  .member-desktop-table col:nth-child(4) {
+    width: clamp(64px, calc(64px + (100vw - 821px) / 5), 114px);
+  }
+
+  .member-desktop-table col:nth-child(5) {
+    width: 56px;
+  }
+
+  .member-desktop-table col:nth-child(6) {
+    width: 48px;
+  }
+
+  .member-desktop-table col:nth-child(7) {
+    width: 62px;
+  }
+
+  .member-desktop-table col:last-child {
+    width: 36px;
+  }
+
+  .admin-list-panel .member-desktop-table th,
+  .admin-list-panel .member-desktop-table td {
+    padding-inline: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-list-panel .member-desktop-table :is(th, td):first-child {
+    padding-inline-start: 8px;
+  }
+
+  .admin-list-panel .member-desktop-table :is(th, td):last-child {
+    padding-inline: 2px;
+  }
+
+  .member-identity {
+    gap: 6px;
+  }
+
+  .member-desktop-table :is(.admin-member-role, .admin-member-status) {
+    white-space: normal;
+  }
+
+  .admin-member-status > span {
+    flex-shrink: 0;
+  }
+}
+
+@media (hover: hover) and (min-width: 821px) {
+  .member-row-actions :deep(.row-action-menu) {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .member-desktop-table tbody tr:hover :deep(.row-action-menu),
+  .member-desktop-table tbody tr:focus-within :deep(.row-action-menu),
+  .member-row-actions :deep(.row-action-menu-open) {
+    opacity: 1;
+  }
+}
+@media (max-width: 820px) {
+  .member-empty button {
+    min-height: 44px;
+  }
+}
+
+:global(:root:has(.layout-admin) [data-drawer-panel].member-detail-drawer) {
+  max-width: 860px;
+  border-radius: 0;
+}
+:global(
+  :root[data-theme='dark'] .member-detail-drawer button[role='combobox']
+) {
+  border-color: var(--sl-border-strong);
+}
+:global(.member-detail-drawer [data-drawer-header]) {
+  min-height: 68px;
+  padding: 14px 18px;
+}
+:global(.member-detail-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.member-detail-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+}
+
+.member-detail-tabs {
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--sl-border-default);
+  padding: 0 18px;
+}
+.member-detail-tabs button {
+  display: flex;
+  height: 38px;
+  flex: none;
+  align-items: center;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.member-detail-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--sl-accent);
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+}
+.member-detail-tabs button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+.member-login-unavailable {
+  display: grid;
+  min-height: 160px;
+  place-items: center;
+  border: 1px dashed var(--sl-border-default);
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.member-detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.member-detail-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.member-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.member-detail-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-text-subtle);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.member-detail-section h3::after {
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+  content: '';
+}
+.member-detail-kv {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px 12px;
+}
+.member-detail-kv dt {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.member-detail-kv dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.member-detail-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 820px) {
+  :global(:root:has(.layout-admin) [data-drawer-panel].member-detail-drawer) {
+    max-width: 100%;
+  }
+  .member-detail-kv {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .member-detail-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .member-detail-footer > * {
+    flex: 1;
+  }
+}
+</style>

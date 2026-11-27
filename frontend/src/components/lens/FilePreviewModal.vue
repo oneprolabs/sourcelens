@@ -4,12 +4,20 @@ import { useI18n } from 'vue-i18n'
 import { Download, Maximize2, Minimize2, X } from '@lucide/vue'
 
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
+import {
+  acquireBodyScrollLock,
+  isTopDialog,
+  registerDialog,
+  releaseBodyScrollLock,
+  unregisterDialog
+} from '@/components/ui/dialogScrollLock'
 import { fetchDeliverableBlob, previewKind } from '@/utils/filePreview'
 import { escapeHtml } from '@/utils/sanitize'
 
 const props = defineProps({
   // The delivered file to preview, or null when the modal is closed.
-  file: { type: Object, default: null }
+  file: { type: Object, default: null },
+  drawer: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['close', 'download'])
@@ -27,6 +35,7 @@ const sheetNames = ref([])
 const selectedSheet = ref('')
 const pptxHost = ref(null)
 const previewPanel = ref(null)
+const closeButton = ref(null)
 const isFullscreen = ref(false)
 const loading = ref(false)
 const failed = ref(false)
@@ -34,6 +43,9 @@ let currentUrl = ''
 let loadSeq = 0
 let pptxPreviewer = null
 let pptxBuffer = null
+let previousFocus = null
+let dialogActive = false
+const dialogToken = Symbol('file-preview')
 
 function getPptxPreviewSize() {
   if (!isFullscreen.value || !previewPanel.value) {
@@ -213,9 +225,9 @@ async function load(file) {
 function buildHtmlPreviewDocument(source) {
   const parser = new DOMParser()
   const document = parser.parseFromString(source, 'text/html')
-  document.querySelectorAll('script, base, meta[http-equiv="refresh"]').forEach(
-    (element) => element.remove()
-  )
+  document
+    .querySelectorAll('script, base, meta[http-equiv="refresh"]')
+    .forEach((element) => element.remove())
   document.querySelectorAll('a[href], area[href]').forEach((element) => {
     element.removeAttribute('href')
   })
@@ -277,6 +289,12 @@ function onDownload() {
   }
 }
 
+function retryPreview() {
+  if (!props.file || loading.value) return
+  closeButton.value?.focus()
+  load(props.file)
+}
+
 function turnPptxPage(direction) {
   if (!pptxPreviewer || kind.value !== 'pptx') {
     return
@@ -289,12 +307,34 @@ function turnPptxPage(direction) {
 }
 
 function onKeydown(event) {
+  if (!isTopDialog(dialogToken)) return
   if (event.key === 'Escape') {
+    event.preventDefault()
     if (isFullscreen.value) {
       exitFullscreen()
       return
     }
     close()
+    return
+  }
+  if (event.key === 'Tab') {
+    const focusable = [
+      ...(previewPanel.value?.querySelectorAll(
+        'button:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])'
+      ) || [])
+    ].filter((element) => element.getClientRects().length > 0)
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (!first) {
+      event.preventDefault()
+      previewPanel.value?.focus()
+    } else if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
     return
   }
   if (
@@ -307,22 +347,31 @@ function onKeydown(event) {
   }
 }
 
-let locked = false
-let prevOverflow = ''
-
-function lockScroll() {
-  if (!locked) {
-    prevOverflow = document.body.style.overflow
-    locked = true
-  }
-  document.body.style.overflow = 'hidden'
+function activateDialog() {
+  if (dialogActive) return
+  dialogActive = true
+  previousFocus = document.activeElement
+  acquireBodyScrollLock()
+  registerDialog(dialogToken)
+  document.addEventListener('keydown', onKeydown)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  nextTick(() => {
+    if (dialogActive) closeButton.value?.focus()
+  })
 }
 
-function unlockScroll() {
-  if (locked) {
-    document.body.style.overflow = prevOverflow
-    locked = false
-  }
+function deactivateDialog() {
+  if (!dialogActive) return
+  dialogActive = false
+  document.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  unregisterDialog(dialogToken)
+  releaseBodyScrollLock()
+  const focusTarget = previousFocus
+  previousFocus = null
+  nextTick(() => {
+    if (!dialogActive && focusTarget?.isConnected) focusTarget.focus()
+  })
 }
 
 watch(
@@ -330,14 +379,10 @@ watch(
   (file) => {
     load(file)
     if (file) {
-      document.addEventListener('keydown', onKeydown)
-      document.addEventListener('fullscreenchange', onFullscreenChange)
-      lockScroll()
+      activateDialog()
     } else {
-      document.removeEventListener('keydown', onKeydown)
-      document.removeEventListener('fullscreenchange', onFullscreenChange)
       exitFullscreen()
-      unlockScroll()
+      deactivateDialog()
     }
   },
   { immediate: true }
@@ -345,20 +390,30 @@ watch(
 
 onUnmounted(() => {
   cleanup()
-  document.removeEventListener('keydown', onKeydown)
-  document.removeEventListener('fullscreenchange', onFullscreenChange)
   exitFullscreen()
-  unlockScroll()
+  deactivateDialog()
 })
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="file" class="preview-backdrop" @click="close">
+    <div
+      v-if="file"
+      class="preview-backdrop"
+      :class="{ 'preview-backdrop--drawer': drawer }"
+      @click="close"
+    >
       <div
         ref="previewPanel"
         class="preview-panel"
-        :class="{ 'preview-panel--fullscreen': isFullscreen }"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="file.filename"
+        tabindex="-1"
+        :class="{
+          'preview-panel--fullscreen': isFullscreen,
+          'preview-panel--drawer': drawer
+        }"
         @click.stop
       >
         <header class="preview-header">
@@ -403,14 +458,17 @@ onUnmounted(() => {
               <Maximize2 v-else :size="18" />
             </button>
             <button
+              v-if="!drawer"
               type="button"
               class="preview-tool"
               :title="t('lens.chat.download')"
+              :aria-label="t('lens.chat.download')"
               @click="onDownload"
             >
               <Download :size="18" />
             </button>
             <button
+              ref="closeButton"
               type="button"
               class="preview-tool"
               :aria-label="t('common.close')"
@@ -422,17 +480,28 @@ onUnmounted(() => {
         </header>
 
         <div class="preview-body">
-          <div v-if="kind === 'html' && !showSource" class="preview-security-note">
+          <div
+            v-if="kind === 'html' && !showSource"
+            class="preview-security-note"
+          >
             {{ t('lens.chat.htmlPreviewRestricted') }}
           </div>
           <div v-if="kind === 'pptx'" ref="pptxHost" class="preview-pptx"></div>
           <div v-if="kind === 'docx'" ref="docxHost" class="preview-docx"></div>
 
-          <div v-if="loading" class="preview-status">
+          <div v-if="loading" class="preview-status" role="status">
             {{ t('lens.chat.previewLoading') }}
           </div>
           <div v-else-if="failed" class="preview-status">
-            {{ t('lens.chat.previewFailed') }}
+            <p role="alert">{{ t('lens.chat.previewFailed') }}</p>
+            <button
+              v-if="drawer"
+              type="button"
+              class="preview-action preview-retry"
+              @click="retryPreview"
+            >
+              {{ t('common.tryAgain') }}
+            </button>
           </div>
 
           <img
@@ -452,7 +521,8 @@ onUnmounted(() => {
           <pre
             v-else-if="kind === 'html' && showSource"
             class="preview-source"
-          >{{ textContent }}</pre>
+            >{{ textContent }}</pre
+          >
 
           <iframe
             v-else-if="kind === 'html'"
@@ -493,6 +563,19 @@ onUnmounted(() => {
             textContent
           }}</pre>
         </div>
+        <footer v-if="drawer" class="preview-footer">
+          <button type="button" class="preview-action" @click="onDownload">
+            <Download :size="15" aria-hidden="true" />
+            {{ t('lens.chat.download') }}
+          </button>
+          <button
+            type="button"
+            class="preview-action preview-action--primary"
+            @click="close"
+          >
+            {{ t('common.close') }}
+          </button>
+        </footer>
       </div>
     </div>
   </Teleport>
@@ -565,6 +648,12 @@ onUnmounted(() => {
   color: var(--sl-accent);
   background: var(--sl-bg-hover);
 }
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
+  .preview-tool {
+    width: 44px;
+    height: 44px;
+  }
+}
 .preview-body {
   flex: 1;
   min-height: 0;
@@ -627,6 +716,154 @@ onUnmounted(() => {
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.preview-backdrop--drawer {
+  --preview-surface: #fff;
+  --preview-ink: #17181c;
+  --preview-muted: #6b6e77;
+  --preview-line: #e8e8ec;
+  --preview-line-strong: #dcdce1;
+  --preview-code: #ebebee;
+  --preview-hover: #f1f1f4;
+  --preview-highlight: linear-gradient(180deg, #7c99f8, #6384f4);
+  --preview-on-highlight: #fff;
+  --preview-shadow:
+    0 6px 20px rgb(23 24 28 / 10%), 0 18px 48px rgb(23 24 28 / 8%);
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  background: rgb(23 24 28 / 38%);
+}
+html[data-theme='dark'] .preview-backdrop--drawer {
+  --preview-surface: #222328;
+  --preview-ink: #ececef;
+  --preview-muted: #9c9fa9;
+  --preview-line: #2e3036;
+  --preview-line-strong: #3a3c44;
+  --preview-code: #151619;
+  --preview-hover: #26272c;
+  --preview-highlight: #849df7;
+  --preview-on-highlight: #0f1530;
+  --preview-shadow: 0 8px 24px rgb(0 0 0 / 50%), 0 20px 48px rgb(0 0 0 / 40%);
+  background: rgb(0 0 0 / 55%);
+}
+.preview-panel--drawer {
+  width: min(860px, 100%);
+  max-width: none;
+  max-height: none;
+  border-left: 1px solid transparent;
+  border-radius: 0;
+  background: var(--preview-surface);
+  box-shadow: var(--preview-shadow);
+}
+.preview-panel--drawer:is(.preview-panel--fullscreen, :fullscreen) {
+  width: 100%;
+  border-left: 0;
+}
+.preview-panel--drawer .preview-header {
+  flex: none;
+  min-height: 68px;
+  gap: 10px;
+  padding: 14px 18px;
+  border-color: var(--preview-line);
+}
+.preview-panel--drawer .preview-title {
+  color: var(--preview-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.preview-panel--drawer .preview-tool {
+  color: var(--preview-muted);
+  transition-property: background-color, color;
+}
+.preview-panel--drawer .preview-tool:hover,
+.preview-action:not(.preview-action--primary):hover {
+  background: var(--preview-hover);
+  color: var(--preview-ink);
+}
+.preview-panel--drawer .preview-body {
+  padding: 16px 18px;
+  background: var(--preview-surface);
+}
+.preview-panel--drawer .preview-body:has(> .preview-frame) {
+  display: flex;
+  flex-direction: column;
+}
+.preview-panel--drawer .preview-frame {
+  flex: 1;
+  min-height: 200px;
+}
+.preview-panel--drawer .preview-security-note {
+  flex: none;
+  margin-bottom: 12px;
+}
+.preview-panel--drawer :is(.preview-text, .preview-source) {
+  min-height: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--preview-line);
+  border-radius: 10px;
+  background: var(--preview-code);
+  color: var(--preview-ink);
+  font-size: 12px;
+  line-height: 1.75;
+}
+.preview-panel--drawer .preview-status {
+  color: var(--preview-muted);
+}
+.preview-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--preview-line);
+}
+.preview-action {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--preview-line-strong);
+  border-radius: 8px;
+  color: var(--preview-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.preview-action--primary {
+  border-color: transparent;
+  background: var(--preview-highlight);
+  color: var(--preview-on-highlight);
+}
+.preview-retry {
+  margin-top: 12px;
+}
+@media (max-width: 820px) {
+  .preview-panel--drawer {
+    width: 100%;
+    border-left: 0;
+  }
+  .preview-panel--drawer .preview-header {
+    min-height: 64px;
+    padding: 9.5px 12px;
+  }
+  .preview-panel--drawer .preview-body {
+    padding: 14px 12px;
+  }
+  .preview-footer {
+    padding: 10px 12px;
+  }
+  .preview-footer .preview-action {
+    flex: 1;
+  }
+}
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
+  .preview-action {
+    min-height: 44px;
+  }
 }
 .preview-docx {
   max-width: 860px;

@@ -21,9 +21,11 @@ from lens.models import (
     Run,
     RunDiagnostic,
     RunDiagnosticEvidence,
+    RunDispatchAttempt,
     RunExecution,
     RunOutputFile,
     RunStep,
+    RunTenantReservation,
     RunTraceEvent,
     Session,
 )
@@ -121,6 +123,18 @@ class RunProjectionTests(TransactionTestCase):
         self.assertEqual(response.data["total"], 0)
         response = self.client.get("/api/lens/admin/runs/")
         self.assertEqual(response.data["results"][0]["answer_preview"], "")
+
+    def test_admin_detail_without_execution_snapshot(self):
+        """Unscheduled and historical runs remain inspectable without an execution row."""
+        self.run.execution.delete()
+        self.client.force_authenticate(self.admin)
+        response = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["question"], "Question")
+        self.assertEqual(response.data["attachments"], [])
+        response = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/trajectory/")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["results"], [])
 
     def test_api_key_does_not_inherit_creator_configuration_access(self):
         """Machine credentials stay on the usage projection even when created by an admin."""
@@ -461,6 +475,24 @@ class RunProjectionTests(TransactionTestCase):
         self.assertFalse(response.data["available_actions"]["inspect_configuration"])
         self.assertNotIn("/private/", str(response.data))
         self.assertNotIn("Private provider", str(response.data))
+
+    def test_admin_cancellation_preserves_only_dispatched_reservations(self):
+        self.client.force_authenticate(self.admin)
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                run = self.make_run(self.member, self.tenant, self.assistant)
+                run.status = Run.Status.RUNNING
+                run.save(update_fields=["status"])
+                reservation = RunTenantReservation.objects.create(
+                    run_uuid=run.uuid, lensnode=self.node, tenant=self.tenant
+                )
+                if dispatched:
+                    RunDispatchAttempt.objects.create(run=run, lensnode=self.node, dispatch_id=uuid.uuid4())
+                with patch("lens.views.admin_runs.cancel_run_on_lensnode"):
+                    response = self.client.post(f"/api/lens/admin/runs/{run.uuid}/cancel/", {}, format="json")
+                self.assertEqual(response.status_code, 200)
+                reservation.refresh_from_db()
+                self.assertEqual(reservation.released_at is None, dispatched)
 
     def assert_evidence_denied(self, run):
         """Both durable and live evidence routes enforce provider configuration ownership."""

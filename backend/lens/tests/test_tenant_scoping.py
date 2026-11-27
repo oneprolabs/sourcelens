@@ -14,6 +14,7 @@ from lens.models import (
     EnvironmentVariableSet,
     LensNode,
     Run,
+    ScheduledTask,
     Session,
     Skill,
 )
@@ -207,6 +208,82 @@ class AssistantDataSourceTenantScopeTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual([row["uuid"] for row in response.data], [str(self.datasource_a.uuid)])
 
+    def test_datasource_summary_and_failure_filter_are_tenant_scoped(self):
+        """Counts and filters agree across pages and never include another tenant."""
+        failed = DataSource.objects.create(
+            tenant=self.tenant_a, name="Failed source", source_type="git", last_error="failed"
+        )
+        disabled = DataSource.objects.create(
+            tenant=self.tenant_a, name="Disabled source", source_type="git", status="disabled", last_error="failed"
+        )
+        running = DataSource.objects.create(
+            tenant=self.tenant_a, name="Running source", source_type="git", last_error="old error"
+        )
+        failed_schedule = DataSource.objects.create(
+            tenant=self.tenant_a, name="Scheduled failure", source_type="git"
+        )
+        ScheduledTask.objects.create(
+            name="running", task_type="source_sync", target_type="datasource", target_id=running.uuid,
+            last_status="running",
+        )
+        ScheduledTask.objects.create(
+            name="foreign failure", task_type="source_sync", target_type="datasource",
+            target_id=self.datasource_b.uuid, last_status="failed",
+        )
+        ScheduledTask.objects.create(
+            name="failure", task_type="source_sync", target_type="datasource",
+            target_id=failed_schedule.uuid, last_status="failed",
+        )
+        ScheduledTask.objects.create(
+            name="obsolete failure", task_type="source_sync", target_type="datasource",
+            target_id=self.datasource_a.uuid, last_status="failed",
+        )
+        ScheduledTask.objects.create(
+            name="recovered", task_type="source_sync", target_type="datasource",
+            target_id=self.datasource_a.uuid, last_status="success",
+        )
+        summary = self.client_admin.get("/api/lens/admin/datasources/summary/")
+        self.assertEqual(summary.status_code, 200, summary.data)
+        self.assertEqual(summary.data, {"total": 5, "failed": 2})
+        filtered = self.client_admin.get(
+            "/api/lens/admin/datasources/", {"sync_failed": "true", "page_size": 1}
+        )
+        self.assertEqual(filtered.data["count"], 2)
+        self.assertEqual(filtered.data["results"][0]["uuid"], str(failed.uuid))
+        self.assertNotEqual(filtered.data["results"][0]["uuid"], str(disabled.uuid))
+        second = self.client_admin.get(
+            "/api/lens/admin/datasources/", {"sync_failed": "true", "page": 2, "page_size": 1}
+        )
+        self.assertEqual(second.data["results"][0]["uuid"], str(failed_schedule.uuid))
+        unfiltered = self.client_admin.get("/api/lens/admin/datasources/", {"page_size": 10})
+        self.assertEqual(
+            [row["uuid"] for row in unfiltered.data["results"][:2]],
+            [str(failed.uuid), str(failed_schedule.uuid)],
+        )
+        first_page = self.client_admin.get("/api/lens/admin/datasources/", {"page_size": 1})
+        second_page = self.client_admin.get("/api/lens/admin/datasources/", {"page": 2, "page_size": 1})
+        self.assertEqual(first_page.data["results"][0]["uuid"], str(failed.uuid))
+        self.assertEqual(second_page.data["results"][0]["uuid"], str(failed_schedule.uuid))
+        recovered = next(row for row in unfiltered.data["results"] if row["uuid"] == str(self.datasource_a.uuid))
+        self.assertEqual(recovered["sync_state"]["last_status"], "success")
+        detail = self.client_admin.get(
+            f"/api/lens/admin/datasources/{self.datasource_a.uuid}/", {"sync_failed": "true"}
+        )
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(self.client_member.get("/api/lens/admin/datasources/summary/").status_code, 403)
+
+        platform = get_user_model().objects.create_user(username="summary-platform")
+        Profile.objects.filter(user=platform).update(platform_role="super_admin")
+        client = APIClient()
+        client.force_authenticate(platform)
+        self.assertEqual(client.get("/api/lens/admin/datasources/summary/").status_code, 403)
+        delegation = TenantDelegation.objects.create(
+            platform_user=platform, tenant=self.tenant_b, mode="readonly",
+            expires_at=timezone.now() + timezone.timedelta(hours=1),
+        )
+        response = client.get("/api/lens/admin/datasources/summary/", HTTP_X_DELEGATION_ID=str(delegation.uuid))
+        self.assertEqual(response.data, {"total": 1, "failed": 1})
+
     def test_readonly_delegation_can_read_metadata_but_cannot_reveal_or_edit(self):
         """A bound delegation grants only the selected tenant and read-only mode."""
         platform = get_user_model().objects.create_user(username="scope-readonly-platform")
@@ -225,6 +302,7 @@ class AssistantDataSourceTenantScopeTests(TestCase):
                 path = f"/api/lens/admin/{resource}/{item.uuid}/"
                 self.assertEqual(client.get(path, **headers).status_code, 200)
                 self.assertEqual(client.post(f"{path}reveal/", **headers).status_code, 403)
+                self.assertEqual(client.patch(path, {"name": "Edited"}, format="json", **headers).status_code, 403)
         self.assertEqual(client.get("/api/v1/tenant", **headers).status_code, 200)
         self.assertEqual(client.patch("/api/v1/tenant", {"name": "Edited"}, format="json", **headers).status_code, 403)
         self.assertEqual(client.get("/api/v1/tenant", HTTP_X_DELEGATION_ID="invalid").status_code, 403)

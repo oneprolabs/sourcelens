@@ -5,7 +5,7 @@
       class="admin-account-trigger"
       :aria-expanded="open"
       @click="open = !open"
-      @keydown.esc="open = false"
+      @keydown.esc="closeOnEscape"
     >
       <span class="admin-avatar">{{ displayName.charAt(0) }}</span>
       <span class="admin-account-identity">
@@ -14,7 +14,7 @@
       </span>
       <MoreHorizontal :size="16" aria-hidden="true" />
     </button>
-    <div v-if="open" class="admin-account-menu" @keydown.esc="open = false">
+    <div v-if="open" class="admin-account-menu" @keydown.esc="closeOnEscape">
       <div class="admin-account-menu-identity">
         <strong>{{ displayName }}</strong>
         <small>{{ userStore.userInfo?.email }}</small>
@@ -46,6 +46,13 @@ const userStore = useUserStore()
 const uiStore = useUiStore()
 const open = ref(false)
 const menuRef = ref(null)
+function closeOnEscape(event) {
+  if (!open.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  open.value = false
+  menuRef.value?.querySelector('.admin-account-trigger')?.focus()
+}
 const displayName = computed(() => {
   const user = userStore.userInfo || {}
   return (
@@ -59,15 +66,18 @@ const identity = computed(() => {
   if (route.meta.console === 'platform') return t('management.platformConsole')
   const user = userStore.userInfo || {}
   const role = t(
-    user.tenant_role === 'tenant_admin'
-      ? 'management.tenantAdminRole'
-      : 'management.memberRole'
+    userStore.delegation
+      ? 'management.delegatedRole'
+      : user.tenant_role === 'tenant_admin'
+        ? 'management.tenantAdminRole'
+        : 'management.memberRole'
   )
   return [role, userStore.delegation?.tenant?.name || user.tenant?.name]
     .filter(Boolean)
     .join(' · ')
 })
 function openSettings() {
+  menuRef.value?.querySelector('.admin-account-trigger')?.focus()
   open.value = false
   uiStore.openSettings()
 }

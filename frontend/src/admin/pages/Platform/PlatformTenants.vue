@@ -1,217 +1,440 @@
 <template>
   <AdminLayout>
-    <div class="flex h-full min-h-0 max-w-full flex-col gap-4 py-4">
-      <section
-        class="tenant-directory flex max-h-full min-h-0 w-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
-      >
-        <div class="flex-shrink-0 border-b border-line px-3 py-4 md:px-5">
-          <h1 class="text-xl font-semibold text-ink-900">
+    <div class="admin-list-page tenant-page">
+      <div class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
             {{ t('management.platformTenantsTitle') }}
+            <span
+              v-if="!loading && !error && tenants.length"
+              class="admin-heading-count"
+              >{{ tenants.length }}</span
+            >
           </h1>
-          <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-500">
-            {{ t('management.platformTenantsSubtitle') }}
-          </p>
+          <p>{{ t('management.platformTenantsSubtitle') }}</p>
+        </div>
+        <BaseButton @click="showCreate = true"
+          ><Plus :size="14" aria-hidden="true" />{{
+            t('management.createTenant.title')
+          }}</BaseButton
+        >
+      </div>
+
+      <section class="admin-list-panel" :class="{ 'tenant-load-error': error }">
+        <div
+          v-if="!error && (loading || tenants.length || hasFilters)"
+          class="admin-list-toolbar tenant-toolbar"
+        >
+          <div
+            class="admin-status-tabs"
+            role="group"
+            :aria-label="t('management.memberStatus')"
+          >
+            <button
+              v-for="tab in statusTabs"
+              :key="tab.value"
+              type="button"
+              :aria-pressed="statusFilter === tab.value"
+              @click="setStatus(tab.value)"
+            >
+              {{ tab.label }} <small>{{ tab.count }}</small>
+            </button>
+          </div>
+          <div class="admin-toolbar-search platform-list-search">
+            <Search :size="14" aria-hidden="true" />
+            <input
+              v-model="searchInput"
+              type="search"
+              :aria-label="t('common.search')"
+              :placeholder="t('management.platformTenantSearch')"
+              @input="onSearchInput"
+            />
+            <button
+              v-if="searchInput"
+              type="button"
+              class="platform-list-search-clear"
+              :aria-label="t('lensAdmin.datasourceSearch.clear')"
+              @click="clearSearch"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </div>
+          <BaseButton
+            v-if="hasFilters || searchInput"
+            type="button"
+            size="sm"
+            variant="ghost"
+            @click="clearFilters"
+          >
+            {{ t('management.memberClearFilters') }}
+          </BaseButton>
         </div>
 
-        <div class="flex min-h-0 flex-1 flex-col px-3 py-4 md:px-5">
-          <form
-            class="tenant-filters mb-4 grid shrink-0 gap-2.5"
-            @submit.prevent="fetchTenants"
+        <div
+          v-if="!loading && !error && selectedIds.length"
+          class="tenant-bulk-bar"
+          role="region"
+          :aria-label="t('common.bulkActions')"
+        >
+          <span class="tenant-bulk-count">
+            <button
+              type="button"
+              :aria-label="t('common.clearSelection')"
+              @click="selectedIds = []"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+            {{
+              t('management.tenantBulk.selected', { count: selectedIds.length })
+            }}
+          </span>
+          <span class="tenant-bulk-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            :disabled="selectedIds.length > 1000"
+            @click="openBulk('activate')"
           >
-            <label class="min-w-0">
-              <span class="filter-label">
-                {{ t('common.search') }}
-              </span>
-              <input
-                v-model="searchInput"
-                type="text"
-                class="form-input bg-surface text-theme"
-                :placeholder="t('management.platformTenantSearch')"
-              />
-            </label>
-            <div class="min-w-0">
-              <label for="platform-tenant-status" class="filter-label">
-                {{ t('management.memberStatus') }}
-              </label>
-              <BaseSelect id="platform-tenant-status" v-model="statusFilter">
-                <option value="">{{ t('management.allStatuses') }}</option>
-                <option value="active">
-                  {{ t('management.tenantActive') }}
-                </option>
-                <option value="suspended">
-                  {{ t('management.tenantSuspended') }}
-                </option>
-                <option value="pending">
-                  {{ t('management.tenantPending') }}
-                </option>
-              </BaseSelect>
-            </div>
-            <div class="tenant-filter-actions">
-              <BaseButton
-                type="submit"
-                :loading="loading"
-                class="tenant-button"
-                @click.prevent="fetchTenants"
-              >
-                <span>{{ t('common.search') }}</span>
-              </BaseButton>
-              <BaseButton
-                variant="outline"
-                class="tenant-button"
-                :disabled="loading || (!searchInput && !statusFilter)"
-                @click="resetFilters"
-              >
-                {{ t('management.resetFilters') }}
-              </BaseButton>
-            </div>
-          </form>
-
-          <BaseLoading v-if="loading && !tenants.length" />
-
-          <div
-            v-else-if="error"
-            class="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-line bg-surface-sunken py-16 text-center"
+            <Play :size="13" aria-hidden="true" />{{ t('catalog.enable') }}
+          </button>
+          <button
+            type="button"
+            class="is-danger"
+            :disabled="selectedIds.length > 1000"
+            @click="openBulk('suspend')"
           >
-            <p class="text-sm font-medium text-danger-700">{{ error }}</p>
-          </div>
+            <Ban :size="13" aria-hidden="true" />{{ t('catalog.disable') }}
+          </button>
+        </div>
+        <p
+          v-if="selectedIds.length > 1000"
+          class="tenant-bulk-limit"
+          role="status"
+        >
+          {{ t('management.tenantBulk.limit') }}
+        </p>
 
+        <BaseLoading v-if="loading" />
+        <ListResultState
+          v-else-if="error"
+          error
+          :error-message="error"
+          @retry="fetchTenants"
+        />
+        <template v-else>
           <div
-            v-else
-            class="relative min-h-0 flex-1 overflow-auto rounded-lg border border-line bg-surface"
+            v-if="filteredTenants.length"
+            class="tenant-table-wrap"
             role="region"
             :aria-label="t('management.platformTenantsTitle')"
-            :aria-busy="loading"
             tabindex="0"
           >
-            <table class="tenant-table w-full divide-y divide-line">
+            <table class="tenant-table">
               <colgroup>
-                <col class="w-full" />
-                <col span="7" />
+                <col class="tenant-check-col" />
+                <col />
+                <col class="tenant-status-col" />
+                <col class="tenant-number-col" />
+                <col class="tenant-resource-col" />
+                <col class="tenant-runs-col" />
+                <col class="tenant-node-col" />
+                <col class="tenant-date-col" />
+                <col class="tenant-action-col" />
               </colgroup>
-              <thead class="sticky top-0 z-10 bg-surface-sunken">
+              <thead>
                 <tr>
                   <th scope="col">
-                    {{ t('management.platformTenant') }}
+                    <input
+                      type="checkbox"
+                      :aria-label="t('management.tenantBulk.selectPage')"
+                      :checked="allSelected"
+                      :indeterminate="someSelected && !allSelected"
+                      @change="selectPage($event.target.checked)"
+                    />
                   </th>
+                  <th scope="col">{{ t('management.platformTenant') }}</th>
                   <th scope="col">{{ t('management.memberStatus') }}</th>
-                  <th scope="col" class="text-right">
-                    {{ t('management.groupMembers') }}
-                  </th>
-                  <th scope="col" class="text-right">
-                    {{ t('management.platformAssistants') }}
-                  </th>
-                  <th scope="col" class="text-right">
+                  <th scope="col">{{ t('management.groupMembers') }}</th>
+                  <th scope="col">
+                    {{ t('management.platformAssistants') }} /
                     {{ t('management.platformDatasources') }}
                   </th>
-                  <th scope="col" class="text-right">
-                    {{ t('management.platformRuns7d') }}
-                  </th>
+                  <th scope="col">{{ t('management.platformRuns7d') }}</th>
+                  <th scope="col">{{ t('management.tenantVisibleNodes') }}</th>
+                  <th scope="col">{{ t('management.platformLastActive') }}</th>
                   <th scope="col">
-                    {{ t('management.tenantCreatedAt') }}
-                  </th>
-                  <th scope="col" class="text-right">
-                    {{ t('common.actions') }}
+                    <span class="sr-only">{{ t('common.actions') }}</span>
                   </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-line bg-surface">
+              <tbody>
                 <tr
-                  v-for="tenant in tenants"
+                  v-for="tenant in visibleTenants"
                   :key="tenant.uuid"
-                  class="hover:bg-line-soft"
+                  :class="{ 'is-selected': selectedIds.includes(tenant.uuid) }"
+                  @click="handleAction('summary', tenant)"
                 >
-                  <td class="tenant-identity">
-                    <div class="flex items-center gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700"
-                      >
-                        {{ tenantInitial(tenant) }}
-                      </span>
-                      <div class="w-0 min-w-0 flex-1 leading-5">
-                        <p
-                          class="truncate font-medium text-ink-900"
-                          :title="tenant.name"
-                        >
-                          {{ tenant.name }}
-                        </p>
-                        <p
-                          class="truncate font-mono text-xs text-ink-500"
-                          :title="tenant.slug"
-                        >
-                          {{ tenant.slug }}
-                        </p>
-                      </div>
-                    </div>
+                  <td class="tenant-check" @click.stop>
+                    <input
+                      v-model="selectedIds"
+                      type="checkbox"
+                      :value="tenant.uuid"
+                      :aria-label="
+                        t('management.tenantBulk.selectTenant', {
+                          name: tenant.name
+                        })
+                      "
+                    />
                   </td>
-                  <td>
-                    <span
-                      class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
-                      :class="tenantStatusClass(tenant.status)"
+                  <td data-label="">
+                    <button
+                      type="button"
+                      class="tenant-identity-button"
+                      :aria-label="
+                        t('management.tenantViewSummary') + ' — ' + tenant.name
+                      "
+                      @click.stop="handleAction('summary', tenant)"
                     >
+                      <span class="tenant-identity">
+                        <span class="tenant-avatar" aria-hidden="true">{{
+                          tenantInitial(tenant)
+                        }}</span>
+                        <span class="tenant-name">
+                          <strong :title="tenant.name">{{
+                            tenant.name
+                          }}</strong>
+                          <small
+                            :title="tenantAdminEmails(tenant) || tenant.slug"
+                            >{{
+                              tenantAdminEmails(tenant) || tenant.slug
+                            }}</small
+                          >
+                        </span>
+                      </span>
+                    </button>
+                  </td>
+                  <td :data-label="t('management.memberStatus')">
+                    <span class="tenant-status" :class="'is-' + tenant.status">
                       {{ tenantStatusLabel(tenant.status) }}
                     </span>
                   </td>
-                  <td class="text-right tabular-nums text-ink-700">
+                  <td
+                    :data-label="t('management.groupMembers')"
+                    class="tenant-number"
+                  >
                     {{ tenant.member_count }}
                   </td>
-                  <td class="text-right tabular-nums text-ink-700">
-                    {{ tenant.assistant_count }}
+                  <td
+                    :data-label="
+                      t('management.platformAssistants') +
+                      ' / ' +
+                      t('management.platformDatasources')
+                    "
+                    class="tenant-number tenant-mobile-hidden"
+                  >
+                    {{ tenant.assistant_count }} / {{ tenant.datasource_count }}
                   </td>
-                  <td class="text-right tabular-nums text-ink-700">
-                    {{ tenant.datasource_count }}
-                  </td>
-                  <td class="text-right tabular-nums text-ink-700">
+                  <td
+                    :data-label="t('management.platformRuns7d')"
+                    class="tenant-number"
+                  >
                     {{ tenant.run_count_7d }}
                   </td>
-                  <td class="tabular-nums text-ink-500">
-                    {{ formatDate(tenant.created_at) }}
+                  <td
+                    :data-label="t('management.tenantVisibleNodes')"
+                    class="tenant-number tenant-mobile-hidden"
+                  >
+                    {{ tenant.shared_node_count ?? '—' }}
                   </td>
-                  <td class="text-right">
-                    <BaseButton
-                      size="sm"
-                      variant="outline"
-                      class="tenant-button"
-                      :loading="startingTenantId === tenant.uuid"
-                      :disabled="!!startingTenantId"
-                      :aria-busy="startingTenantId === tenant.uuid"
-                      @click="enterTenant(tenant.uuid)"
-                    >
-                      <span>{{ t('management.enterTenant') }}</span>
-                    </BaseButton>
+                  <td
+                    :data-label="t('management.platformLastActive')"
+                    class="tenant-number"
+                  >
+                    {{
+                      tenant.last_active_at
+                        ? formatRelativeTime(tenant.last_active_at, locale)
+                        : '—'
+                    }}
+                  </td>
+                  <td class="tenant-actions" @click.stop>
+                    <RowActionMenu
+                      compact
+                      :label="t('common.moreActions') + ' — ' + tenant.name"
+                      :actions="[
+                        {
+                          key: 'enter',
+                          label: t('management.enterTenant'),
+                          icon: Shield,
+                          disabled:
+                            !!startingTenantId ||
+                            !['active', 'pending'].includes(tenant.status),
+                          loading: startingTenantId === tenant.uuid
+                        },
+                        {
+                          key: 'summary',
+                          label: t('management.tenantViewSummary'),
+                          icon: Eye
+                        },
+                        ...(tenant.status === 'pending'
+                          ? [
+                              {
+                                key: 'resend',
+                                label: t('management.createTenant.resend'),
+                                icon: Mail,
+                                disabled: !!resendingTenantId,
+                                loading: resendingTenantId === tenant.uuid
+                              }
+                            ]
+                          : []),
+                        ...(['active', 'suspended'].includes(tenant.status)
+                          ? [
+                              {
+                                key: 'status',
+                                label: t(
+                                  tenant.status === 'active'
+                                    ? 'catalog.disable'
+                                    : 'catalog.enable'
+                                ),
+                                icon: tenant.status === 'active' ? Ban : Play,
+                                divider: true,
+                                variant:
+                                  tenant.status === 'active' ? 'danger' : ''
+                              }
+                            ]
+                          : [])
+                      ]"
+                      @select="(action) => handleAction(action, tenant)"
+                    />
                   </td>
                 </tr>
               </tbody>
             </table>
-            <p
-              v-if="!tenants.length"
-              class="px-3 py-10 text-center text-sm text-ink-500"
-              role="status"
-            >
-              {{ t('common.noData') }}
-            </p>
           </div>
-        </div>
+          <div v-else-if="hasFilters" class="tenant-empty" role="status">
+            <span class="tenant-empty-icon" aria-hidden="true"
+              ><Search :size="22"
+            /></span>
+            <strong>{{ t('management.memberNoResults') }}</strong>
+            <p>
+              {{
+                searchInput.trim()
+                  ? t('management.tenantNoResultsSearch', {
+                      query: searchInput.trim()
+                    })
+                  : t('management.tenantNoResultsDescription')
+              }}
+            </p>
+            <BaseButton size="sm" variant="ghost" @click="clearFilters">{{
+              t('management.memberClearFilters')
+            }}</BaseButton>
+          </div>
+          <div v-else class="tenant-empty" role="status">
+            <span class="tenant-empty-icon" aria-hidden="true"
+              ><Layers :size="22"
+            /></span>
+            <strong>{{ t('management.platformTenantsEmpty') }}</strong>
+            <p>{{ t('management.platformTenantsEmptyDescription') }}</p>
+            <BaseButton @click="showCreate = true">
+              <Plus :size="14" aria-hidden="true" />
+              {{ t('management.createTenant.title') }}
+            </BaseButton>
+          </div>
+          <PaginationBar
+            v-if="filteredTenants.length"
+            prototype
+            numbered
+            :current-page="page"
+            :page-size="pageSize"
+            :total="filteredTenants.length"
+            @update:page-size="setPageSize"
+            @update:current-page="page = $event"
+          />
+        </template>
       </section>
+
+      <TenantSummaryDrawer
+        :tenant="selectedTenant"
+        :starting-tenant-id="startingTenantId"
+        @close="selectedTenant = null"
+        @enter="enterTenant"
+      />
+      <TenantCreateDrawer
+        :show="showCreate"
+        @close="showCreate = false"
+        @created="handleCreated"
+      />
+      <ConfirmDeleteModal
+        :show="!!bulkAction"
+        :title="
+          singleStatusTenant
+            ? t('management.tenantBulk.singleTitle', {
+                action: bulkActionLabel,
+                name: singleStatusTenant.name
+              })
+            : t('management.tenantBulk.confirmTitle', {
+                action: bulkActionLabel,
+                count: bulkSelection.length
+              })
+        "
+        :message="
+          singleStatusTenant
+            ? bulkAction === 'activate'
+              ? t('management.tenantBulk.activateMessage')
+              : ''
+            : t('management.tenantBulk.confirmMessage')
+        "
+        :warning="
+          bulkAction === 'suspend'
+            ? t('management.tenantBulk.suspendWarning')
+            : ''
+        "
+        :confirm-text="bulkActionLabel"
+        :variant="bulkAction === 'suspend' ? 'danger' : 'primary'"
+        icon-type="warning"
+        :loading="bulkLoading"
+        @confirm="submitBulk"
+        @cancel="closeStatusConfirmation"
+      />
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import {
+  Ban,
+  Eye,
+  Layers,
+  Mail,
+  Play,
+  Plus,
+  Search,
+  Shield,
+  X
+} from '@lucide/vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import {
+  getPlatformTenants,
+  resendPlatformTenantInvitation,
+  updatePlatformTenantStatuses
+} from '@/api/platform'
+import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
-import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { getPlatformTenants } from '@/api/platform'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
+import PaginationBar from '@/components/ui/PaginationBar.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import ListResultState from '@/pages/lens/components/ListResultState.vue'
+import { formatRelativeTime } from '@/utils/timezone'
 import { useEnterTenant } from './useEnterTenant'
+import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
+import TenantCreateDrawer from './TenantCreateDrawer.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { showSuccess, showError } = useToast()
 const { enterTenant, startingTenantId } = useEnterTenant()
-
 const tenants = ref([])
 const loading = ref(false)
 const error = ref('')
@@ -222,6 +445,187 @@ const statusFilter = ref(
     ? initialStatus
     : ''
 )
+const page = ref(1)
+const pageSize = ref(20)
+const selectedTenant = ref(null)
+const showCreate = ref(false)
+const resendingTenantId = ref(null)
+const selectedIds = ref([])
+const bulkAction = ref('')
+const bulkSelection = ref([])
+const bulkLoading = ref(false)
+const singleStatusTenant = ref(null)
+const bulkActionLabel = computed(() =>
+  t(bulkAction.value === 'activate' ? 'catalog.enable' : 'catalog.disable')
+)
+const hasFilters = computed(
+  () => !!searchInput.value.trim() || !!statusFilter.value
+)
+async function handleAction(action, tenant) {
+  if (action === 'enter') return enterTenant(tenant.uuid)
+  if (action === 'resend') return resendInvitation(tenant)
+  if (action === 'status') return openSingleStatus(tenant)
+  if (action === 'summary') {
+    await nextTick()
+    selectedTenant.value = tenant
+  }
+}
+
+async function resendInvitation(tenant) {
+  if (resendingTenantId.value) return
+  resendingTenantId.value = tenant.uuid
+  try {
+    const result = await resendPlatformTenantInvitation(tenant.uuid)
+    if (result.invitation_delivered)
+      showSuccess(t('management.createTenant.sent'))
+    else showError(t('management.createTenant.deliveryFailed'))
+  } catch {
+    showError(t('management.createTenant.resendFailed'))
+  } finally {
+    resendingTenantId.value = null
+  }
+}
+
+async function handleCreated(result, setupMode) {
+  showCreate.value = false
+  if (result.invitation_delivered)
+    showSuccess(t('management.createTenant.created'))
+  else showError(t('management.createTenant.deliveryFailed'))
+  await fetchTenants()
+  if (setupMode === 'proxy') await enterTenant(result.tenant?.uuid)
+}
+
+const statusTabs = computed(() => [
+  { value: '', label: t('common.all'), count: tenants.value.length },
+  ...['active', 'pending', 'suspended'].map((value) => ({
+    value,
+    label: tenantStatusLabel(value),
+    count: tenants.value.filter((tenant) => tenant.status === value).length
+  }))
+])
+function tenantAdminEmails(tenant) {
+  return (tenant.admin_emails || []).join(', ')
+}
+
+const filteredTenants = computed(() => {
+  const query = searchInput.value.trim().toLocaleLowerCase()
+  return tenants.value.filter(
+    (tenant) =>
+      (!statusFilter.value || tenant.status === statusFilter.value) &&
+      (!query ||
+        [tenant.name, tenant.slug, ...(tenant.admin_emails || [])].some(
+          (value) => (value || '').toLocaleLowerCase().includes(query)
+        ))
+  )
+})
+const visibleTenants = computed(() =>
+  filteredTenants.value.slice(
+    (page.value - 1) * pageSize.value,
+    page.value * pageSize.value
+  )
+)
+const allSelected = computed(
+  () =>
+    visibleTenants.value.length > 0 &&
+    visibleTenants.value.every((tenant) =>
+      selectedIds.value.includes(tenant.uuid)
+    )
+)
+const someSelected = computed(() =>
+  visibleTenants.value.some((tenant) => selectedIds.value.includes(tenant.uuid))
+)
+
+function selectPage(checked) {
+  const ids = new Set(visibleTenants.value.map((tenant) => tenant.uuid))
+  selectedIds.value = checked
+    ? [...new Set([...selectedIds.value, ...ids])]
+    : selectedIds.value.filter((id) => !ids.has(id))
+}
+
+function openBulk(action) {
+  if (selectedIds.value.length > 1000) return
+  singleStatusTenant.value = null
+  bulkSelection.value = tenants.value
+    .filter((tenant) => selectedIds.value.includes(tenant.uuid))
+    .map(({ uuid, status, updated_at }) => ({ uuid, status, updated_at }))
+  if (bulkSelection.value.length) bulkAction.value = action
+}
+
+function openSingleStatus(tenant) {
+  if (!['active', 'suspended'].includes(tenant.status)) return
+  singleStatusTenant.value = { uuid: tenant.uuid, name: tenant.name }
+  bulkSelection.value = [
+    { uuid: tenant.uuid, status: tenant.status, updated_at: tenant.updated_at }
+  ]
+  bulkAction.value = tenant.status === 'active' ? 'suspend' : 'activate'
+}
+
+function closeStatusConfirmation() {
+  bulkAction.value = ''
+  singleStatusTenant.value = null
+}
+
+function clearSubmittedSelection() {
+  const submitted = new Set(bulkSelection.value.map((tenant) => tenant.uuid))
+  selectedIds.value = singleStatusTenant.value
+    ? selectedIds.value.filter((id) => !submitted.has(id))
+    : []
+}
+
+async function submitBulk() {
+  if (bulkLoading.value || !bulkAction.value) return
+  bulkLoading.value = true
+  try {
+    const result = await updatePlatformTenantStatuses({
+      action: bulkAction.value,
+      tenants: bulkSelection.value
+    })
+    showSuccess(t('management.tenantBulk.result', result))
+    clearSubmittedSelection()
+    closeStatusConfirmation()
+    await fetchTenants()
+  } catch (err) {
+    showError(
+      t(
+        err?.response?.status === 409
+          ? 'management.tenantBulk.changed'
+          : 'management.tenantBulk.failed'
+      )
+    )
+    clearSubmittedSelection()
+    closeStatusConfirmation()
+    await fetchTenants()
+  } finally {
+    bulkLoading.value = false
+  }
+}
+
+function setStatus(value) {
+  statusFilter.value = value
+  page.value = 1
+  selectedIds.value = []
+}
+
+function onSearchInput() {
+  page.value = 1
+  selectedIds.value = []
+}
+
+function clearSearch() {
+  searchInput.value = ''
+  page.value = 1
+  selectedIds.value = []
+}
+
+function clearFilters() {
+  clearSearch()
+  setStatus('')
+}
+
+function setPageSize(value) {
+  pageSize.value = value
+  page.value = 1
+}
 
 function tenantInitial(tenant) {
   return (tenant.name || tenant.slug || 'T').trim().charAt(0).toUpperCase()
@@ -230,30 +634,17 @@ function tenantInitial(tenant) {
 function tenantStatusLabel(status) {
   if (status === 'suspended') return t('management.tenantSuspended')
   if (status === 'pending') return t('management.tenantPending')
-  return t('management.tenantActive')
-}
-
-function tenantStatusClass(status) {
-  if (status === 'suspended') return 'bg-surface-sunken text-ink-600'
-  if (status === 'pending') return 'bg-warning-50 text-warning-700'
-  return 'bg-success-50 text-success-700'
-}
-
-function formatDate(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleDateString()
+  if (status === 'active') return t('management.tenantActive')
+  return status || '—'
 }
 
 async function fetchTenants() {
   if (loading.value) return
   loading.value = true
-  error.value = ''
   try {
-    const data = await getPlatformTenants({
-      search: searchInput.value.trim() || undefined,
-      status: statusFilter.value || undefined
-    })
+    const data = await getPlatformTenants()
     tenants.value = data?.results || []
+    error.value = ''
   } catch (err) {
     error.value =
       err?.response?.data?.detail || t('management.platformTenantsLoadFailed')
@@ -262,125 +653,450 @@ async function fetchTenants() {
   }
 }
 
-function resetFilters() {
-  searchInput.value = ''
-  statusFilter.value = ''
-  fetchTenants()
-}
-
 onMounted(fetchTenants)
 </script>
 
 <style scoped>
-.tenant-directory {
-  container-type: inline-size;
-  --tenant-control-height: 44px;
-  --tenant-field-padding: 12px;
+.tenant-toolbar {
+  gap: 8px;
 }
-
-.tenant-filters {
-  grid-template-columns: minmax(0, 1fr);
-  align-items: end;
+.tenant-toolbar .admin-status-tabs {
+  gap: 2px;
 }
-
-.filter-label {
-  display: block;
-  margin-bottom: 4px;
+.tenant-toolbar .admin-status-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.tenant-toolbar .admin-status-tabs small {
+  margin-left: 0;
+  font:
+    500 10px / 1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  color: var(--sl-text-subtle);
+}
+.tenant-toolbar .admin-status-tabs button[aria-pressed='true'] small {
+  color: var(--sl-brand-strong);
+}
+:global(:root[data-theme='dark'] .tenant-toolbar .admin-status-tabs) {
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+:global(
+  :root[data-theme='dark']
+    .tenant-toolbar
+    .admin-status-tabs
+    button[aria-pressed='true']
+) {
+  background: var(--sl-bg-raised);
+  box-shadow: none;
+}
+.tenant-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--sl-border-default);
+  background: var(--sl-brand-soft);
+}
+.tenant-bulk-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-brand-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tenant-bulk-count button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+}
+.tenant-bulk-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--sl-brand-strong);
+}
+.tenant-bulk-bar > button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
   color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.tenant-bulk-bar > button.is-danger {
+  border-color: #d4503f;
+  color: #d4503f;
+}
+.tenant-bulk-bar button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.tenant-bulk-bar button:focus-visible {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
+}
+
+.tenant-table-wrap {
+  overflow-x: auto;
+}
+
+.tenant-table {
+  width: 100%;
+  min-width: 1000px;
+  table-layout: fixed;
+}
+
+.tenant-table th,
+.tenant-table td {
+  padding: 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.tenant-table th:first-child,
+.tenant-table td:first-child {
+  padding-left: 16px;
+}
+.tenant-check-col {
+  width: 44px;
+}
+.tenant-check input,
+.tenant-table th input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--sl-brand-strong);
+}
+.tenant-bulk-limit {
+  padding: 0 16px 8px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+}
+.tenant-table tbody tr.is-selected {
+  background: var(--sl-brand-soft);
+}
+
+.tenant-table th {
+  height: 40px;
+  border-bottom: 1px solid var(--sl-border-default);
+  color: var(--sl-text-muted);
   font-size: 13px;
   font-weight: 500;
 }
 
-.tenant-filter-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.layout-admin .tenant-filters .form-input,
-.tenant-filters :deep([role='combobox']) {
-  box-sizing: border-box;
-  height: var(--tenant-control-height);
-  padding-block: 0;
-  padding-inline-start: var(--tenant-field-padding);
-  border-color: var(--sl-form-border);
-  box-shadow: none;
-  font-size: 13px;
-}
-
-.layout-admin .tenant-filters .form-input:focus,
-.tenant-filters :deep([role='combobox']:focus-visible) {
-  border-color: var(--sl-accent);
-}
-
-:root:has(.layout-admin) .tenant-button[data-ui-button] {
-  position: relative;
-  height: var(--tenant-control-height);
-  border-radius: 8px;
-  padding-block: 0;
-  white-space: nowrap;
-}
-
-.tenant-button:disabled > svg {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  margin: 0;
-  translate: -50% -50%;
-}
-
-.tenant-button:disabled:has(> svg) > span {
-  visibility: hidden;
-}
-
-.tenant-table :is(th, td) {
-  padding: 8px 12px;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-
-.tenant-table th {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--sl-text-secondary);
-}
-
 .tenant-table td {
+  height: 56px;
+  border-bottom: 1px solid var(--sl-border-soft);
   font-size: 13px;
 }
 
-.tenant-table th:not(.text-right) {
-  text-align: left;
+.tenant-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tenant-table tbody tr:hover {
+  background: var(--sl-bg-hover);
+}
+.tenant-table tbody tr {
+  cursor: pointer;
+}
+
+.tenant-status-col {
+  width: 116px;
+}
+.tenant-number-col {
+  width: 96px;
+}
+.tenant-node-col {
+  width: 116px;
+}
+.tenant-resource-col {
+  width: 126px;
+}
+.tenant-runs-col {
+  width: 126px;
+}
+.tenant-date-col {
+  width: 116px;
+}
+.tenant-action-col {
+  width: 60px;
 }
 
 .tenant-identity {
-  min-width: 13rem;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }
 
-@container (min-width: 29rem) {
-  .tenant-filters {
-    grid-template-columns: minmax(0, 1fr) minmax(10rem, 0.5fr);
-  }
+.tenant-identity-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+.tenant-identity-button:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
+}
+.tenant-identity-button:hover .tenant-name strong {
+  color: var(--sl-brand-strong);
+}
 
-  .tenant-filter-actions {
-    grid-column: 1 / -1;
-    display: flex;
+.tenant-avatar {
+  display: grid;
+  flex: 0 0 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+}
+
+.tenant-name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.tenant-name strong,
+.tenant-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tenant-name strong {
+  color: var(--sl-text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.tenant-name small,
+.tenant-number {
+  color: var(--sl-text-muted);
+  font:
+    12px/1.4 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.tenant-name small {
+  color: var(--sl-text-subtle);
+}
+
+.tenant-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 13.5px;
+}
+
+.tenant-status::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8d9099;
+  content: '';
+}
+
+.tenant-status.is-active::before {
+  background: #18a76b;
+}
+.tenant-status.is-pending::before {
+  background: #d28a0b;
+}
+.tenant-status.is-suspended::before {
+  background: #8d9099;
+}
+.tenant-actions {
+  text-align: right !important;
+}
+@media (hover: hover) and (min-width: 821px) {
+  .tenant-actions :deep(.row-action-menu) {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .tenant-table tr:hover :deep(.row-action-menu),
+  .tenant-table tr:focus-within :deep(.row-action-menu),
+  .tenant-actions :deep(.row-action-menu-open) {
+    opacity: 1;
   }
 }
 
-@container (min-width: 40rem) {
-  .tenant-filters {
-    grid-template-columns: minmax(0, 20rem) 11rem auto;
-    justify-content: start;
-  }
-
-  .tenant-filter-actions {
-    grid-column: auto;
-  }
+.tenant-load-error {
+  border-radius: 16px;
 }
-
+.tenant-load-error :deep(.catalog-list-state) {
+  min-height: 313px;
+  justify-content: center;
+}
 @media (min-width: 821px) {
-  .tenant-directory {
-    --tenant-control-height: 34px;
+  .tenant-table td {
+    font-size: 14px;
+  }
+  .tenant-name strong {
+    font-size: 14px;
+  }
+  .tenant-number {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 821px) and (max-width: 1350px) {
+  .tenant-table {
+    /* The 808px table fits at 1156px with the sidebar open. */
+    --tenant-column-growth: clamp(0px, calc((100vw - 1156px) / 194), 1px);
+
+    min-width: 808px;
+  }
+  .tenant-check-col {
+    width: calc(40px + 4 * var(--tenant-column-growth));
+  }
+  .tenant-status-col,
+  .tenant-node-col,
+  .tenant-date-col {
+    width: calc(92px + 24 * var(--tenant-column-growth));
+  }
+  .tenant-number-col {
+    width: calc(68px + 28 * var(--tenant-column-growth));
+  }
+  .tenant-resource-col {
+    width: calc(104px + 22 * var(--tenant-column-growth));
+  }
+  .tenant-runs-col {
+    width: calc(100px + 26 * var(--tenant-column-growth));
+  }
+  .tenant-action-col {
+    width: calc(48px + 12 * var(--tenant-column-growth));
+  }
+  .tenant-table th,
+  .tenant-table td {
+    overflow-wrap: anywhere;
+  }
+}
+
+.tenant-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 20px;
+  color: var(--sl-text-primary);
+  text-align: center;
+}
+.tenant-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-subtle);
+}
+.tenant-empty strong {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tenant-empty p {
+  max-width: 360px;
+  margin: 10px 0 0;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.tenant-empty button {
+  margin-top: 16px;
+}
+
+@media (max-width: 820px) {
+  .tenant-check {
+    position: absolute;
+    top: 16px;
+    right: 14px;
+    z-index: 1;
+  }
+  .tenant-identity-button {
+    padding-right: 32px;
+  }
+  .tenant-avatar {
+    height: 30px;
+    flex-basis: 30px;
+  }
+  .tenant-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .tenant-table colgroup,
+  .tenant-table thead {
+    display: none;
+  }
+
+  .tenant-table tbody,
+  .tenant-table tr,
+  .tenant-table td {
+    display: block;
+  }
+
+  .tenant-table tr {
+    position: relative;
+    padding: 12px 14px 49px;
+    border-bottom: 1px solid var(--sl-border-soft);
+  }
+
+  .tenant-table td,
+  .tenant-table td:first-child {
+    height: auto;
+    padding: 3px 0;
+    border: 0;
+  }
+
+  .tenant-table td[data-label]:not([data-label=''], .tenant-mobile-hidden) {
+    display: flex;
+    min-height: 22.5px;
+    align-items: center;
+    line-height: 16.5px;
+  }
+
+  .tenant-table td[data-label]:not([data-label=''])::before {
+    min-width: 76px;
+    max-width: 50%;
+    flex-shrink: 0;
+    padding-right: 6px;
+    color: var(--sl-text-subtle);
+    content: attr(data-label);
+    font:
+      500 11px / 1.5 system-ui,
+      sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  .tenant-table .tenant-actions {
+    position: absolute;
+    right: 14px;
+    bottom: 7px;
+    display: flex;
+    padding: 0;
+  }
+  .tenant-table .tenant-mobile-hidden {
+    display: none;
   }
 }
 </style>

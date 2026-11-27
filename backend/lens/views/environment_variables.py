@@ -2,6 +2,7 @@
 
 import logging
 
+from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from rest_framework import status
 from rest_framework.decorators import action
@@ -32,7 +33,16 @@ class EnvironmentVariableSetViewSet(BaseAuthenticatedViewSet):
     def get_queryset(self):
         """Limit variable sets to the caller's tenant."""
 
-        return super().get_queryset().filter(tenant=get_user_tenant(self.request.user))
+        queryset = super().get_queryset().filter(tenant=get_user_tenant(self.request.user))
+        if self.action in {"update", "partial_update"}:
+            queryset = queryset.select_for_update()
+        return queryset
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        """Lock the set while applying updates to encrypted values."""
+
+        return super().update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
         """Reject deleting a set that is still bound to an Assistant."""

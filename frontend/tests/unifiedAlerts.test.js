@@ -5,7 +5,9 @@ import {
   alertApiError,
   alertEventTitle,
   alertEventSource,
-  eventsForSubject
+  eventsForSubject,
+  defaultEventsForSubject,
+  toggleAlertChannel
 } from '../src/admin/pages/Alerts/alertOptions.js'
 
 test('notification titles identify business content and fall back to named resources for older records', () => {
@@ -75,6 +77,42 @@ test('running reminders exclude terminal failures and budget termination', () =>
   ])
 })
 
+test('event choices follow the prototype order without dropping supported events', () => {
+  const catalog = {
+    run: [
+      'rounds_exceeded',
+      'run_partial',
+      'run_timeout',
+      'run_failed',
+      'token_exceeded',
+      'run_slow'
+    ]
+  }
+  assert.deepEqual(eventsForSubject(catalog, 'run', 'terminal'), [
+    'run_failed',
+    'run_timeout',
+    'token_exceeded',
+    'rounds_exceeded',
+    'run_slow',
+    'run_partial'
+  ])
+})
+
+test('switching to a message source selects its supported publication event', () => {
+  assert.deepEqual(defaultEventsForSubject('message', ['message_published']), [
+    'message_published'
+  ])
+  assert.deepEqual(defaultEventsForSubject('message', []), [])
+  assert.deepEqual(
+    defaultEventsForSubject('sync', [
+      'sync_failed',
+      'sync_partial',
+      'sync_timeout'
+    ]),
+    ['sync_failed', 'sync_partial', 'sync_timeout']
+  )
+})
+
 test('changing a subject never submits incompatible scopes or thresholds', () => {
   const body = alertRulePayload({
     subject: 'sync',
@@ -110,6 +148,68 @@ test('destination identities survive edits and recipients are normalized', () =>
     'a@example.com',
     'b@example.com'
   ])
+})
+
+test('channel cards restore destination identities and settings when reselected', () => {
+  const rows = [
+    {
+      uuid: 'first',
+      channel_uuid: 'email',
+      enabled: true,
+      email_recipients: 'a@example.test'
+    },
+    {
+      uuid: 'second',
+      channel_uuid: 'email',
+      enabled: false,
+      email_recipients: 'b@example.test'
+    },
+    { uuid: 'other', channel_uuid: 'webhook', enabled: true }
+  ]
+  const disabled = toggleAlertChannel(rows, 'email', 'zh-CN')
+  assert.deepEqual(
+    disabled.map((row) => row.uuid),
+    ['other']
+  )
+  const restored = toggleAlertChannel(disabled, 'email', 'zh-CN', [
+    { index: 0, row: rows[0] },
+    { index: 1, row: rows[1] }
+  ])
+  assert.deepEqual(restored, rows)
+  assert.equal(rows[0].enabled, true)
+})
+
+test('channel cards reuse a blank destination and add distinct channels without erasing settings', () => {
+  const first = toggleAlertChannel(
+    [{ channel_uuid: '', enabled: true, language: 'es' }],
+    'email',
+    'zh-CN'
+  )
+  assert.equal(first.length, 1)
+  assert.equal(first[0].language, 'es')
+  const second = toggleAlertChannel(first, 'webhook', 'zh-CN')
+  assert.deepEqual(
+    second.map((row) => row.channel_uuid),
+    ['email', 'webhook']
+  )
+  assert.equal(second[1].language, 'zh-CN')
+})
+
+test('an untouched blank destination does not block a personal-only subscription', () => {
+  const body = alertRulePayload({
+    subject: 'run',
+    events: ['run_failed'],
+    personal_subscription_enabled: true,
+    personal_channel_uuid: 'email',
+    subscriptions: [{ channel_uuid: '', enabled: true }]
+  })
+  assert.deepEqual(body.subscriptions, [])
+  const existing = alertRulePayload({
+    subject: 'run',
+    events: ['run_failed'],
+    subscriptions: [{ uuid: 'existing', channel_uuid: '', enabled: false }]
+  })
+  assert.equal(existing.subscriptions[0].uuid, 'existing')
 })
 
 test('message topic subscriptions clear execution scopes and retain personal opt-in', () => {
@@ -182,6 +282,32 @@ test('message and running rules always use direct notification', () => {
       'direct'
     )
   }
+})
+
+test('switching to an ineligible source repairs invalid hidden diagnosis fields', () => {
+  for (const form of [
+    { subject: 'message' },
+    { subject: 'run', evaluation_mode: 'running' }
+  ]) {
+    const payload = alertRulePayload({
+      ...form,
+      events: [],
+      diagnosis_timeout_seconds: '4',
+      diagnosis_max_tokens: '',
+      cooldown_seconds: '-1'
+    })
+    assert.equal(payload.cooldown_seconds, 0)
+    assert.equal(payload.diagnosis_timeout_seconds, 60)
+    assert.equal(payload.diagnosis_max_tokens, 2048)
+  }
+  const valid = alertRulePayload({
+    subject: 'message',
+    events: [],
+    diagnosis_timeout_seconds: '42',
+    diagnosis_max_tokens: '1000'
+  })
+  assert.equal(valid.diagnosis_timeout_seconds, 42)
+  assert.equal(valid.diagnosis_max_tokens, 1000)
 })
 
 test('new exception subscriptions start with failure events and a visible channel selector', async () => {

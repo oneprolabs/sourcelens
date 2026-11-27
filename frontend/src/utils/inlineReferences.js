@@ -249,7 +249,9 @@ function referenceLabel(path, startLine, endLine) {
   const parts = cleanPath(path).split('/').filter(Boolean)
   let label = parts[parts.length - 1] || path
   if (startLine) label += `:${startLine}`
-  if (startLine && endLine) label += `-${endLine}`
+  if (startLine && endLine && Number(startLine) !== Number(endLine)) {
+    label += `-${endLine}`
+  }
   return label
 }
 

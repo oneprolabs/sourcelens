@@ -1,5 +1,5 @@
 <template>
-  <AdminLayout>
+  <AdminLayout ref="adminLayout">
     <div class="admin-list-page admin-tenant-page">
       <section class="admin-list-surface">
         <div class="admin-page-heading">
@@ -15,12 +15,21 @@
 
         <BaseLoading v-if="loading" />
 
+        <div v-else-if="!tenant" class="admin-tenant-load-error" role="alert">
+          <strong>{{ t('catalog.sectionUnavailableTitle') }}</strong>
+          <p>{{ error }}</p>
+          <BaseButton ref="retryButton" @click="retryTenant">
+            {{ t('management.memberRetry') }}
+          </BaseButton>
+        </div>
+
         <div v-else class="min-w-0">
-          <div
-            v-if="error"
-            class="mb-4 rounded-md border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700"
-          >
-            {{ error }}
+          <div v-if="error || nameError" class="tenant-save-error" role="alert">
+            <TriangleAlert :size="16" aria-hidden="true" />
+            <div>
+              <strong>{{ t('management.tenantSaveFailed') }}</strong>
+              <p>{{ error || nameError }}</p>
+            </div>
           </div>
 
           <form class="admin-tenant-form" @submit.prevent="save">
@@ -50,13 +59,22 @@
                   <div>
                     <input
                       id="tenant-name"
+                      ref="nameInput"
                       v-model="form.name"
                       type="text"
                       maxlength="200"
                       class="form-input"
-                      :class="nameError ? 'border-danger-400' : ''"
+                      :aria-invalid="nameError ? 'true' : undefined"
+                      :aria-describedby="
+                        nameError ? 'tenant-name-error' : undefined
+                      "
+                      @input="nameError = ''"
                     />
-                    <p v-if="nameError" class="mt-1 text-xs text-danger-700">
+                    <p
+                      v-if="nameError"
+                      id="tenant-name-error"
+                      class="mt-1 text-xs text-danger-700"
+                    >
                       {{ nameError }}
                     </p>
                   </div>
@@ -95,15 +113,14 @@
                     class="admin-tenant-logo-control flex items-center gap-3"
                   >
                     <span
+                      v-if="logoPreview"
                       class="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface-sunken text-base font-semibold text-ink-500"
                     >
                       <img
-                        v-if="tenant?.logo_url"
-                        :src="tenant.logo_url"
+                        :src="logoPreview"
                         :alt="tenant.name"
                         class="h-full w-full object-cover"
                       />
-                      <span v-else>{{ tenantInitial }}</span>
                     </span>
                     <input
                       ref="logoInput"
@@ -151,7 +168,7 @@
                   <BaseSelect
                     id="tenant-language"
                     v-model="form.default_language"
-                    class="form-input"
+                    class="form-input admin-tenant-language-select"
                   >
                     <option value="zh-CN">简体中文</option>
                     <option value="en-US">English</option>
@@ -173,7 +190,7 @@
                   <BaseSelect
                     id="tenant-timezone"
                     v-model="form.timezone"
-                    class="form-input"
+                    class="form-input admin-tenant-timezone-select"
                   >
                     <option value="Asia/Shanghai">
                       Asia/Shanghai（UTC+8）
@@ -214,50 +231,25 @@
                   {{ t('management.tenantStatusHint') }}
                 </p>
               </div>
-              <div class="px-5 py-4">
-                <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div>
-                    <dt
-                      class="text-xs font-medium uppercase tracking-wide text-ink-500"
+              <div class="tenant-status-body">
+                <dl class="tenant-status-grid">
+                  <dt>{{ t('management.tenantSlug') }}</dt>
+                  <dd class="font-mono">{{ tenant.slug || '—' }}</dd>
+                  <dt>{{ t('management.tenantStatus') }}</dt>
+                  <dd>
+                    <span
+                      class="tenant-status-value"
+                      :data-status="tenant.status"
                     >
-                      {{ t('management.tenantSlug') }}
-                    </dt>
-                    <dd class="mt-1 font-mono text-sm text-ink-900">
-                      {{ tenant?.slug || '—' }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-medium uppercase tracking-wide text-ink-500"
-                    >
-                      {{ t('management.tenantStatus') }}
-                    </dt>
-                    <dd class="mt-1 text-sm text-ink-900">
                       {{ statusLabel }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-medium uppercase tracking-wide text-ink-500"
-                    >
-                      {{ t('management.tenantCreatedAt') }}
-                    </dt>
-                    <dd class="mt-1 text-sm text-ink-900">
-                      {{ createdAtLabel }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt
-                      class="text-xs font-medium uppercase tracking-wide text-ink-500"
-                    >
-                      {{ t('management.tenantMembers') }}
-                    </dt>
-                    <dd class="mt-1 text-sm text-ink-900">
-                      {{ memberSummary }}
-                    </dd>
-                  </div>
+                    </span>
+                  </dd>
+                  <dt>{{ t('management.tenantCreatedAt') }}</dt>
+                  <dd>{{ createdAtLabel }}</dd>
+                  <dt>{{ t('management.tenantMembers') }}</dt>
+                  <dd>{{ memberSummary }}</dd>
                 </dl>
-                <p class="mt-4 text-xs leading-5 text-ink-500">
+                <p class="tenant-status-note">
                   {{ t('management.tenantAdminOnlyHint') }}
                 </p>
               </div>
@@ -283,6 +275,7 @@
                 {{ t('management.resetChanges') }}
               </BaseButton>
               <BaseButton
+                ref="saveButton"
                 type="submit"
                 variant="primary"
                 size="sm"
@@ -301,7 +294,15 @@
 
 <script setup>
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref
+} from 'vue'
+import { TriangleAlert } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -309,6 +310,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import {
   getCurrentTenant,
+  getTenantLogo,
   updateCurrentTenant,
   uploadTenantLogo
 } from '@/api/tenant'
@@ -323,18 +325,20 @@ const saving = ref(false)
 const logoUploading = ref(false)
 const error = ref('')
 const nameError = ref('')
+const nameInput = ref(null)
+const retryButton = ref(null)
+const saveButton = ref(null)
 const logoInput = ref(null)
+const adminLayout = ref(null)
+const logoPreview = ref('')
+let logoRequest = 0
+let disposed = false
 const form = reactive({
   name: '',
   description: '',
   default_language: 'zh-CN',
   timezone: 'Asia/Shanghai',
   contact_email: ''
-})
-
-const tenantInitial = computed(() => {
-  const name = tenant.value?.name || ''
-  return name.trim().charAt(0).toUpperCase() || 'T'
 })
 
 const dirty = computed(() => {
@@ -379,11 +383,33 @@ function applyTenant(data) {
   form.contact_email = data?.contact_email || ''
 }
 
+async function refreshLogo() {
+  if (disposed) return
+  const request = ++logoRequest
+  if (!tenant.value?.logo_url) {
+    if (logoPreview.value) URL.revokeObjectURL(logoPreview.value)
+    logoPreview.value = ''
+    return
+  }
+  try {
+    const image = await getTenantLogo()
+    if (request !== logoRequest) return
+    const next = URL.createObjectURL(image)
+    if (logoPreview.value) URL.revokeObjectURL(logoPreview.value)
+    logoPreview.value = next
+  } catch {
+    if (request !== logoRequest) return
+    if (logoPreview.value) URL.revokeObjectURL(logoPreview.value)
+    logoPreview.value = ''
+  }
+}
+
 async function fetchTenant() {
   loading.value = true
   error.value = ''
   try {
     applyTenant(await getCurrentTenant())
+    await refreshLogo()
   } catch (err) {
     error.value =
       err?.response?.data?.detail || t('management.tenantLoadFailed')
@@ -392,14 +418,26 @@ async function fetchTenant() {
   }
 }
 
+async function retryTenant() {
+  await fetchTenant()
+  await nextTick()
+  if (!disposed)
+    (tenant.value ? nameInput.value : retryButton.value?.$el)?.focus()
+}
+
 async function save() {
+  if (saving.value || !dirty.value) return
   nameError.value = ''
+  error.value = ''
   if (!form.name.trim()) {
     nameError.value = t('management.tenantNameRequired')
+    await nextTick()
+    nameInput.value?.focus()
     return
   }
+  const button = saveButton.value?.$el
+  const restoreSaveFocus = button && document.activeElement === button
   saving.value = true
-  error.value = ''
   try {
     const data = await updateCurrentTenant({
       name: form.name.trim(),
@@ -420,6 +458,11 @@ async function save() {
     showError(t('management.tenantSaveFailed'))
   } finally {
     saving.value = false
+    if (nameError.value || (error.value && restoreSaveFocus)) {
+      await nextTick()
+      if (nameError.value) nameInput.value?.focus()
+      else if (document.activeElement === document.body) button.focus()
+    }
   }
 }
 
@@ -435,7 +478,11 @@ async function onLogoChange(event) {
   if (!file) return
   logoUploading.value = true
   try {
-    applyTenant(await uploadTenantLogo(file))
+    const data = await uploadTenantLogo(file)
+    if (disposed) return
+    tenant.value = { ...tenant.value, logo_url: data.logo_url }
+    await refreshLogo()
+    adminLayout.value?.refreshTenantLogo()
     showSuccess(t('management.logoUploaded'))
   } catch (err) {
     const code = err?.response?.data?.logo
@@ -451,4 +498,191 @@ async function onLogoChange(event) {
 }
 
 onMounted(fetchTenant)
+onBeforeUnmount(() => {
+  disposed = true
+  logoRequest++
+  if (logoPreview.value) URL.revokeObjectURL(logoPreview.value)
+})
 </script>
+
+<style scoped>
+.admin-settings-panel {
+  border-radius: 16px;
+}
+
+.admin-settings-panel-heading {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.admin-settings-panel-heading h2 {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.admin-settings-panel-heading p {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.admin-settings-rows {
+  padding-bottom: 16px;
+}
+
+.admin-setting-row {
+  gap: 14px;
+  padding-block: 13px;
+}
+
+.admin-setting-row > div:first-child {
+  min-width: 0;
+}
+
+.admin-setting-row > div:first-child > :is(label, p:first-child) {
+  display: block;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.admin-setting-row > div:first-child > p:not(:first-child) {
+  margin-top: 2px;
+  line-height: 1.5;
+}
+
+.admin-setting-row .form-input[aria-invalid='true'] {
+  border-color: var(--sl-danger, #cb4c43);
+}
+
+.admin-tenant-logo-control :deep([data-ui-button]) {
+  min-height: 30px;
+  border-radius: 999px;
+}
+
+.tenant-status-body {
+  padding: 30px 32px 32px;
+}
+
+.tenant-status-grid {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px 12px;
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.tenant-status-grid dt {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tenant-status-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.tenant-status-value::before {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--sl-text-muted);
+  content: '';
+}
+
+.tenant-status-value[data-status='active']::before {
+  background: var(--sl-ok, #16966c);
+}
+
+.tenant-status-value[data-status='pending']::before {
+  background: var(--sl-warning, #d68b16);
+}
+
+.tenant-status-value[data-status='suspended']::before {
+  background: var(--sl-danger, #cb4c43);
+}
+
+.tenant-status-note {
+  margin-top: 10px;
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.tenant-save-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--sl-danger, #cb4c43);
+  border-radius: 12px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-danger, #cb4c43);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.tenant-save-error svg {
+  flex: none;
+}
+
+.admin-settings-save {
+  border-radius: 16px;
+}
+
+@media (max-width: 820px) {
+  .admin-settings-panel {
+    border-radius: 18px;
+  }
+
+  .admin-settings-panel-heading {
+    padding-inline: 12px;
+  }
+
+  .admin-setting-row {
+    gap: 10px;
+  }
+
+  .admin-setting-row :is(input.form-input, textarea.form-input),
+  .admin-setting-row :deep(button[role='combobox']) {
+    min-height: 42px;
+    font-size: 15px;
+  }
+
+  .admin-tenant-logo-control :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+
+  .tenant-status-body {
+    padding-inline: 24px;
+    padding-bottom: 24px;
+  }
+
+  .tenant-status-grid {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
+  .admin-settings-save {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding-block: 8px;
+    border-radius: 18px;
+  }
+
+  .admin-settings-save > span {
+    overflow-wrap: anywhere;
+  }
+
+  .admin-settings-save :deep(button) {
+    height: auto;
+    min-width: 44px;
+    white-space: normal;
+  }
+}
+</style>

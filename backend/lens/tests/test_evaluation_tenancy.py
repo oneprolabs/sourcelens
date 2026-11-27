@@ -91,6 +91,23 @@ class EvaluationTenancyTests(TestCase):
         )
         return dataset, case, batch, result
 
+    def test_dataset_case_search_filters_before_pagination_and_respects_tenant(self):
+        """Search only the authorized dataset, including cases on later pages."""
+        EvaluationCase.objects.create(dataset=self.dataset, input="Other question")
+        match = EvaluationCase.objects.create(dataset=self.dataset, input="Find Later Input")
+        url = self.base + f"datasets/{self.dataset.pk}/cases/"
+
+        response = self.client.get(url, {"search": " later ", "page_size": 1})
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()["data"]
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["results"][0]["uuid"], str(match.uuid))
+
+        foreign = self.client.get(
+            self.base + f"datasets/{self.foreign_dataset.pk}/cases/", {"search": "Question"}
+        )
+        self.assertEqual(foreign.status_code, 404)
+
     def content_urls(self, dataset, case, batch, result):
         """Cover every public read route that can return frozen content."""
         return [

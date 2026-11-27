@@ -101,15 +101,16 @@ test('upload skips connection in both directions and requires an online approved
       lensnode_uuid: 'node'
     },
     pluginManifest: { datasource_source_type: 'managed_workspace' },
-    lensnodes: [
-      { uuid: 'node', status: 'offline', enrollment_status: 'approved' }
-    ]
+    lensnodes: [{ uuid: 'node', status: 'offline', token_revoked: false }]
   })
   run('nextWizardStep()')
   assert.equal(run('activeStepKey.value'), 'content')
   assert.equal(run('canProceedWizard.value'), false)
   props.lensnodes[0].status = 'online'
   assert.equal(run('canProceedWizard.value'), true)
+  props.lensnodes[0].token_revoked = true
+  assert.equal(run('canProceedWizard.value'), false)
+  props.lensnodes[0].token_revoked = false
   run('prevWizardStep()')
   assert.equal(run('activeStepKey.value'), 'basic')
   run('nextWizardStep(); nextWizardStep()')

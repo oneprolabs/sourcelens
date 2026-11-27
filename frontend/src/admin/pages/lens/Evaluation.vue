@@ -3,7 +3,7 @@
     <div class="admin-list-page evaluation-list-page">
       <div class="admin-page-heading">
         <div class="admin-heading-copy">
-          <h1>
+          <h1 ref="listHeading" tabindex="-1">
             {{ t('evaluation.datasets.title')
             }}<span v-if="hasLoaded" class="admin-heading-count">{{
               total
@@ -72,9 +72,14 @@
           >
         </form>
         <BaseLoading v-if="loading && !hasLoaded" />
-        <div v-if="loadError" class="evaluation-list-error" role="alert">
+        <div
+          v-if="loadError"
+          ref="listError"
+          class="evaluation-list-error"
+          role="alert"
+        >
           <span>{{ loadError }}</span
-          ><BaseButton variant="outline" size="sm" @click="load">{{
+          ><BaseButton variant="outline" size="sm" @click="retryLoad">{{
             t('lensRuns.retry')
           }}</BaseButton>
         </div>
@@ -104,7 +109,7 @@
               <col style="width: 90px" />
               <col style="width: 70px" />
               <col style="width: 150px" />
-              <col style="width: 145px" />
+              <col style="width: 100px" />
               <col style="width: 44px" />
             </colgroup>
             <thead>
@@ -136,12 +141,28 @@
                   </div>
                 </td>
                 <td class="evaluation-row-status">
+                  <span class="evaluation-field-label">{{
+                    t('evaluation.datasets.status')
+                  }}</span>
                   <span class="eval-status" :class="statusClass(row.status)">{{
                     statusLabel(row.status)
                   }}</span>
                 </td>
-                <td class="evaluation-case-count">{{ row.case_count }}</td>
-                <td class="evaluation-latest-score">
+                <td class="evaluation-case-count">
+                  <span class="evaluation-field-label">{{
+                    t('evaluation.datasets.cases')
+                  }}</span>
+                  <span>{{ row.case_count }}</span>
+                </td>
+                <td
+                  class="evaluation-latest-score"
+                  :class="{
+                    'evaluation-score-unavailable': scoreValue(row) === null
+                  }"
+                >
+                  <span class="evaluation-field-label">{{
+                    t('evaluation.datasets.latestScore')
+                  }}</span>
                   <router-link
                     v-if="scoreValue(row) !== null"
                     :to="`/management/lens/evaluation/runs/${row.latest_run.uuid}`"
@@ -163,7 +184,15 @@
                   ><span v-else class="text-ink-400">—</span>
                 </td>
                 <td class="evaluation-created-at">
-                  {{ formatDate(row.created_at) }}
+                  <span class="evaluation-field-label">{{
+                    t('evaluation.datasets.createdAt')
+                  }}</span>
+                  <time
+                    :datetime="row.created_at"
+                    :title="formatDate(row.created_at)"
+                  >
+                    {{ formatRelativeTime(row.created_at, locale) }}
+                  </time>
                 </td>
                 <td class="evaluation-row-menu">
                   <RowActionMenu
@@ -195,14 +224,24 @@
       :close-on-backdrop="!saving"
       @close="closeCreate"
     >
-      <div class="flex flex-col gap-4">
+      <form
+        id="evaluation-create-form"
+        ref="createForm"
+        class="evaluation-create-form flex flex-col gap-3"
+        novalidate
+        @submit.prevent="submitCreate"
+      >
         <BaseInput
           v-model="form.name"
+          required
+          :error="nameError"
           :label="t('evaluation.datasets.name')"
           :placeholder="t('evaluation.datasets.namePlaceholder')"
         />
         <BaseSelect
           v-model="form.assistant"
+          required
+          :error="assistantError"
           :label="t('evaluation.datasets.assistant')"
         >
           <option value="">
@@ -226,12 +265,21 @@
             {{ t('evaluation.status.archived') }}
           </option>
         </BaseSelect>
-        <p v-if="formError" class="text-sm text-error-600" role="alert">
+        <p v-if="formError" class="text-sm text-danger-600" role="alert">
           {{ formError }}
         </p>
-      </div>
+      </form>
       <template #footer>
-        <div class="flex justify-end gap-2">
+        <div class="evaluation-create-actions flex gap-2">
+          <BaseButton
+            size="sm"
+            type="submit"
+            form="evaluation-create-form"
+            :loading="saving"
+            @click.prevent="submitCreate"
+          >
+            {{ t('common.create') }}
+          </BaseButton>
           <BaseButton
             variant="outline"
             size="sm"
@@ -239,9 +287,6 @@
             @click="closeCreate"
           >
             {{ t('common.cancel') }}
-          </BaseButton>
-          <BaseButton size="sm" :loading="saving" @click="submitCreate">
-            {{ t('common.create') }}
           </BaseButton>
         </div>
       </template>
@@ -261,7 +306,15 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue'
 import { Eye, FlaskConical, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -284,18 +337,25 @@ import { listAssistants } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import { formatDate } from '@/utils/formatting'
+import { formatRelativeTime } from '@/utils/timezone'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
 const userStore = useUserStore()
 const router = useRouter()
 const lifecycleVersion = ref(0)
-const authorityKey = computed(() => JSON.stringify([
-  lifecycleVersion.value,
-  userStore.userInfo?.id, userStore.userInfo?.tenant?.uuid, userStore.userInfo?.tenant?.status,
-  userStore.userInfo?.tenant_role, userStore.userInfo?.platform_role,
-  userStore.delegation?.delegation_id, userStore.delegation?.mode
-]))
+const authorityKey = computed(() =>
+  JSON.stringify([
+    lifecycleVersion.value,
+    userStore.userInfo?.id,
+    userStore.userInfo?.tenant?.uuid,
+    userStore.userInfo?.tenant?.status,
+    userStore.userInfo?.tenant_role,
+    userStore.userInfo?.platform_role,
+    userStore.delegation?.delegation_id,
+    userStore.delegation?.mode
+  ])
+)
 const canWriteEvaluations = computed(
   () => userStore.delegation?.mode !== 'readonly'
 )
@@ -303,6 +363,8 @@ const canWriteEvaluations = computed(
 const rows = ref([])
 const hasLoaded = ref(false)
 const loadError = ref('')
+const listError = ref(null)
+const listHeading = ref(null)
 const filters = reactive({ q: '', status: '', assistant_slug: '' })
 let requestVersion = 0
 let searchTimer
@@ -355,8 +417,10 @@ const page = ref(1)
 const pageSize = ref(20)
 const loading = ref(true)
 const createOpen = ref(false)
+const createForm = ref(null)
 const saving = ref(false)
 const formError = ref('')
+const attemptedCreate = ref(false)
 const assistants = ref([])
 const deleteTarget = ref(null)
 const deleting = ref(false)
@@ -366,6 +430,16 @@ const form = reactive({
   assistant: '',
   status: 'active'
 })
+const nameError = computed(() =>
+  attemptedCreate.value && !form.name.trim()
+    ? t('evaluation.datasets.nameRequired')
+    : ''
+)
+const assistantError = computed(() =>
+  attemptedCreate.value && !form.assistant
+    ? t('evaluation.datasets.assistantRequired')
+    : ''
+)
 
 const STATUS_CLASSES = {
   draft: 'bg-surface-sunken text-ink-600',
@@ -376,6 +450,7 @@ const STATUS_CLASSES = {
 function errorMessage(error) {
   return (
     error?.response?.data?.data?.detail ||
+    error?.response?.data?.detail ||
     error?.response?.data?.message ||
     error?.message ||
     String(error)
@@ -408,12 +483,29 @@ async function load() {
     total.value = Array.isArray(data)
       ? data.length
       : Number(data?.count ?? rows.value.length)
-  } catch (error) {
+  } catch {
     if (version !== requestVersion) return
-    loadError.value = errorMessage(error)
+    loadError.value = t('evaluation.datasets.loadFailed')
   } finally {
     if (version === requestVersion) loading.value = false
   }
+}
+
+async function retryLoad() {
+  const restoreFocus = listError.value?.contains(document.activeElement)
+  const expectedVersion = requestVersion + 1
+  await load()
+  await nextTick()
+  if (
+    !restoreFocus ||
+    expectedVersion !== requestVersion ||
+    document.activeElement !== document.body
+  )
+    return
+  const target = loadError.value
+    ? listError.value?.querySelector('button')
+    : listHeading.value
+  target?.focus()
 }
 
 async function loadAssistants() {
@@ -452,6 +544,7 @@ function openCreate() {
   form.assistant = ''
   form.status = 'active'
   formError.value = ''
+  attemptedCreate.value = false
   createOpen.value = true
 }
 
@@ -464,8 +557,10 @@ async function submitCreate() {
   if (!canWriteEvaluations.value || saving.value) return
   const scope = authorityKey.value
   formError.value = ''
-  if (!form.name.trim() || !form.assistant) {
-    formError.value = t('evaluation.datasets.requiredFields')
+  attemptedCreate.value = true
+  if (nameError.value || assistantError.value) {
+    await nextTick()
+    createForm.value?.querySelector('[aria-invalid="true"]')?.focus()
     return
   }
   saving.value = true
@@ -482,7 +577,10 @@ async function submitCreate() {
     await load()
   } catch (error) {
     if (scope !== authorityKey.value) return
-    formError.value = errorMessage(error)
+    formError.value =
+      error?.response?.status === 400
+        ? errorMessage(error)
+        : t('evaluation.datasets.createFailed')
   } finally {
     saving.value = false
   }
@@ -514,21 +612,18 @@ async function confirmDelete() {
   }
 }
 
-watch(
-  authorityKey,
-  () => {
-    ++requestVersion
-    clearTimeout(searchTimer)
-    rows.value = []
-    total.value = 0
-    hasLoaded.value = false
-    createOpen.value = false
-    deleteTarget.value = null
-    assistants.value = []
-    load()
-    loadAssistants()
-  }
-)
+watch(authorityKey, () => {
+  ++requestVersion
+  clearTimeout(searchTimer)
+  rows.value = []
+  total.value = 0
+  hasLoaded.value = false
+  createOpen.value = false
+  deleteTarget.value = null
+  assistants.value = []
+  load()
+  loadAssistants()
+})
 onBeforeUnmount(() => {
   ++requestVersion
   clearTimeout(searchTimer)

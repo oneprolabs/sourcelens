@@ -18,6 +18,7 @@
         :placeholder="placeholder"
         :disabled="disabled"
         :required="required"
+        :aria-invalid="error || invalid ? 'true' : undefined"
         :autocomplete="autocomplete"
         :class="inputClasses"
         @input="$emit('update:modelValue', $event.target.value)"
@@ -121,6 +122,10 @@ const props = defineProps({
     default: ''
   },
   valid: {
+    type: Boolean,
+    default: false
+  },
+  invalid: {
     type: Boolean,
     default: false
   },

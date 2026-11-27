@@ -1,6 +1,7 @@
 import asyncio
 import json
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from lensnode.main import LensNodeClient
 
@@ -25,6 +26,36 @@ def _make_client():
 
 class FakeSendError(Exception):
     """Stand-in for a websocket send failing as the connection drops."""
+
+
+def test_websocket_handshake_carries_the_executor_identity():
+    client = _make_client()
+    client.config.control_ws_url = "ws://example.test/ws?existing=1"
+    client.config.token = "test-token"
+    params = parse_qs(urlsplit(client._ws_url()).query)
+    assert params["executor_instance_id"] == [client.executor_instance_id]
+    assert params["token"] == ["test-token"]
+    assert params["existing"] == ["1"]
+    client.gateway_http_client.close()
+    client.plugin_http_pool.close()
+
+
+def test_hello_reports_the_same_workspace_identity_as_the_connection(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+        client.config.control_ws_url = "ws://example.test/ws"
+        client.config.token = "test-token"
+        client.websocket = FakeWebSocket()
+        connection_id = parse_qs(urlsplit(client._ws_url()).query)["workspace_id"][0]
+
+        await client._send_hello()
+
+        assert json.loads(client.websocket.sent[0])["workspace_id"] == connection_id
+        client.gateway_http_client.close()
+        client.plugin_http_pool.close()
+
+    asyncio.run(exercise())
 
 
 class FakeWebSocket:
@@ -247,7 +278,68 @@ def test_trace_frames_remain_pending_until_cursor_ack_and_reconnect():
             )
         )
 
-        assert list(client._pending_trace_frames) == [("run-1", 2)]
+        assert list(client._pending_trace_frames) == [("run-1", "", 2)]
+
+    asyncio.run(exercise())
+
+
+def test_trace_ack_and_replay_are_scoped_to_each_dispatch():
+    async def exercise():
+        client = _make_client()
+        for dispatch in ("old", "new"):
+            client._enqueue({
+                "type": "run_trace_events", "run_uuid": "run-1", "dispatch_id": dispatch,
+                "events": [{"sequence": 1}],
+            })
+        client._outbox.clear()
+        client._restore_pending_trace_frames()
+        assert [frame["dispatch_id"] for frame in client._outbox] == ["old", "new"]
+        await client._handle_message(json.dumps({
+            "type": "run_trace_events_ack", "run_uuid": "run-1", "dispatch_id": "old", "last_sequence": 1,
+        }))
+        assert [frame["dispatch_id"] for frame in client._pending_trace_frames.values()] == ["new"]
+
+    asyncio.run(exercise())
+
+
+def test_legacy_trace_ack_does_not_discard_identified_dispatch():
+    async def exercise():
+        client = _make_client()
+        for dispatch in (None, "new"):
+            frame = {"type": "run_trace_events", "run_uuid": "run-1", "events": [{"sequence": 1}]}
+            if dispatch is not None:
+                frame["dispatch_id"] = dispatch
+            client._enqueue(frame)
+        await client._handle_message(json.dumps({
+            "type": "run_trace_events_ack", "run_uuid": "run-1", "last_sequence": 1,
+        }))
+        assert [frame.get("dispatch_id") for frame in client._pending_trace_frames.values()] == ["new"]
+
+    asyncio.run(exercise())
+
+
+def test_new_dispatch_does_not_advance_from_stale_unacknowledged_trace(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+        captured = []
+
+        class FakeExecutor:
+            async def execute(self, command, emit):
+                captured.append(command)
+                emit({"type": "run_trace_events", "run_uuid": command["run_uuid"], "events": [{"sequence": 4}]})
+
+        client.executor = FakeExecutor()
+        client._enqueue({
+            "type": "run_trace_events", "run_uuid": "run-1", "dispatch_id": "old", "events": [{"sequence": 7}],
+        })
+        await client._start_command({
+            "type": "run_start", "run_uuid": "run-1", "dispatch_id": "new", "resume": True, "trace_cursor": 3,
+            "trace_dispatch_fence_v1": True,
+        })
+        await client.running_tasks["run-1"]
+        assert captured[0]["trace_cursor"] == 3
+        assert any(frame.get("dispatch_id") == "new" for frame in client._outbox)
 
     asyncio.run(exercise())
 
@@ -282,9 +374,151 @@ def test_run_done_remains_reported_and_retries_until_acknowledged():
     asyncio.run(exercise())
 
 
-def test_resume_starts_after_unacknowledged_trace_cursor():
+def test_late_done_ack_does_not_discard_newer_terminal_frame(tmp_path):
     async def exercise():
         client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+        client._enqueue(
+            {"type": "run_done", "run_uuid": "run-1", "dispatch_id": "new", "status": "done"}
+        )
+
+        with patch("lensnode.main.cleanup_run_checkpoint") as cleanup:
+            await client._handle_message(
+                json.dumps({"type": "run_done_ack", "run_uuid": "run-1", "dispatch_id": "old"})
+            )
+
+        assert next(iter(client._pending_terminal_frames.values()))["dispatch_id"] == "new"
+        assert any(frame.get("dispatch_id") == "new" for frame in client._outbox)
+        cleanup.assert_not_called()
+
+    asyncio.run(exercise())
+
+
+def test_done_ack_for_old_dispatch_does_not_clean_up_new_active_run(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+        client._enqueue(
+            {"type": "run_done", "run_uuid": "run-1", "dispatch_id": "old", "status": "done"}
+        )
+        client.running_commands["run-1"] = {"dispatch_id": "new"}
+
+        with patch("lensnode.main.cleanup_run_checkpoint") as cleanup:
+            await client._handle_message(
+                json.dumps({"type": "run_done_ack", "run_uuid": "run-1", "dispatch_id": "old"})
+            )
+
+        assert not client._pending_terminal_frames
+        cleanup.assert_not_called()
+
+    asyncio.run(exercise())
+
+
+def test_terminal_frame_carries_its_execution_dispatch_id(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+
+        class FakeExecutor:
+            async def execute(self, command, emit):
+                emit({"type": "run_done", "run_uuid": command["run_uuid"], "status": "done"})
+
+        client.executor = FakeExecutor()
+        await client._start_command(
+            {"type": "run_start", "run_uuid": "run-1", "dispatch_id": "dispatch-1"}
+        )
+        await client.running_tasks["run-1"]
+        terminal = next(frame for frame in client._outbox if frame.get("type") == "run_done")
+        assert terminal["dispatch_id"] == "dispatch-1"
+
+    asyncio.run(exercise())
+
+
+def test_output_coalescing_keeps_dispatch_boundaries():
+    async def exercise():
+        client = _make_client()
+        for dispatch_id, content in (("old", "old"), ("new", "new"), ("new", " answer")):
+            client._enqueue({
+                "type": "run_output", "run_uuid": "run-1", "dispatch_id": dispatch_id, "content_delta": content,
+            })
+        client._flush_buffered_output()
+        assert [(frame["dispatch_id"], frame["content_delta"]) for frame in client._outbox] == [
+            ("old", "old"), ("new", "new answer"),
+        ]
+
+    asyncio.run(exercise())
+
+
+def test_execution_output_and_events_carry_dispatch_identity(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+
+        class FakeExecutor:
+            async def execute(self, command, emit):
+                emit({"type": "run_output", "run_uuid": command["run_uuid"], "content_delta": "answer"})
+                emit({"type": "run_event", "run_uuid": command["run_uuid"], "status": "done"})
+                emit({"type": "run_done", "run_uuid": command["run_uuid"], "status": "done"})
+
+        client.executor = FakeExecutor()
+        await client._start_command({"type": "run_start", "run_uuid": "run-1", "dispatch_id": "dispatch-1"})
+        await client.running_tasks["run-1"]
+        frames = [frame for frame in client._outbox if frame.get("type") in {"run_event", "run_output", "run_done"}]
+        assert {frame["type"] for frame in frames} == {"run_event", "run_output", "run_done"}
+        assert all(frame.get("dispatch_id") == "dispatch-1" for frame in frames)
+
+    asyncio.run(exercise())
+
+
+def test_reconnect_replays_each_dispatch_until_its_own_ack(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+        for dispatch_id in ("old", "new"):
+            client._enqueue(
+                {"type": "run_done", "run_uuid": "run-1", "dispatch_id": dispatch_id, "status": "done"}
+            )
+        client._outbox.clear()
+
+        client._restore_pending_terminal_frames()
+
+        assert [frame["dispatch_id"] for frame in client._outbox] == ["old", "new"]
+        assert client._reported_active_runs() == ["run-1"]
+        with patch("lensnode.main.cleanup_run_checkpoint") as cleanup:
+            await client._handle_message(
+                json.dumps({"type": "run_done_ack", "run_uuid": "run-1", "dispatch_id": "old"})
+            )
+        assert [frame["dispatch_id"] for frame in client._outbox] == ["new"]
+        assert [frame["dispatch_id"] for frame in client._pending_terminal_frames.values()] == ["new"]
+        cleanup.assert_not_called()
+
+    asyncio.run(exercise())
+
+
+def test_discard_only_ack_does_not_clean_checkpoint(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+        client._enqueue(
+            {"type": "run_done", "run_uuid": "run-1", "dispatch_id": "old", "status": "done"}
+        )
+
+        with patch("lensnode.main.cleanup_run_checkpoint") as cleanup:
+            await client._handle_message(
+                json.dumps(
+                    {"type": "run_done_ack", "run_uuid": "run-1", "dispatch_id": "old", "discard_only": True}
+                )
+            )
+        assert not client._pending_terminal_frames
+        cleanup.assert_not_called()
+
+    asyncio.run(exercise())
+
+
+def test_resume_starts_after_unacknowledged_trace_cursor(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
         captured = []
 
         class FakeExecutor:
@@ -498,6 +732,7 @@ def test_reconnect_hello_claims_buffered_terminal_run_before_flush():
 
         frames = [json.loads(item) for item in ws.sent]
         assert frames[0]["type"] == "hello"
+        assert frames[0]["executor_instance_id"] == client.executor_instance_id
         assert frames[0]["active_runs"] == [
             "completed-run",
             "running-run",
@@ -664,9 +899,10 @@ def test_hello_does_not_advertise_unusable_checkpoint_storage():
     asyncio.run(exercise())
 
 
-def test_run_done_ack_cleans_checkpoint_and_runtime_resources():
-    async def exercise():
+def test_run_done_ack_cleans_checkpoint_and_runtime_resources(tmp_path):
+    async def exercise(checkpoint_cleanup, runtime_cleanup):
         client = _make_client()
+        client.config.workspace_path = str(tmp_path)
         await client._handle_message(
             json.dumps(
                 {
@@ -675,26 +911,30 @@ def test_run_done_ack_cleans_checkpoint_and_runtime_resources():
                 }
             )
         )
+        await _wait_until(lambda: checkpoint_cleanup.called and runtime_cleanup.called)
 
     with (
         patch("lensnode.main.cleanup_run_checkpoint") as checkpoint_cleanup,
         patch("lensnode.main.cleanup_run_runtime_resources") as runtime_cleanup,
+        patch("lensnode.executor.cleanup_run_checkpoint", checkpoint_cleanup),
+        patch("lensnode.executor.cleanup_run_runtime_resources", runtime_cleanup),
     ):
-        asyncio.run(exercise())
+        asyncio.run(exercise(checkpoint_cleanup, runtime_cleanup))
 
     checkpoint_cleanup.assert_called_once_with(
         "completed-run",
-        "/missing-test-workspace",
+        str(tmp_path),
     )
     runtime_cleanup.assert_called_once_with(
-        "/missing-test-workspace",
+        str(tmp_path),
         "completed-run",
     )
 
 
-def test_run_done_ack_waits_for_timed_out_worker_before_cleanup():
+def test_run_done_ack_waits_for_timed_out_worker_before_cleanup(tmp_path):
     async def exercise(checkpoint_cleanup, runtime_cleanup):
         client = _make_client()
+        client.config.workspace_path = str(tmp_path)
         worker_release = asyncio.Event()
 
         async def worker():
@@ -733,10 +973,10 @@ def test_run_done_ack_waits_for_timed_out_worker_before_cleanup():
 
     checkpoint_cleanup.assert_called_once_with(
         "timed-out-run",
-        "/missing-test-workspace",
+        str(tmp_path),
     )
     runtime_cleanup.assert_called_once_with(
-        "/missing-test-workspace",
+        str(tmp_path),
         "timed-out-run",
     )
 

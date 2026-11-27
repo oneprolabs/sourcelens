@@ -24,6 +24,18 @@ class DelegatedMembership:
         return f"Delegated {self.tenant}"
 
 
+def can_manage_membership_tenant(membership):
+    """Allow pending tenants only through a validated delegation."""
+    return bool(
+        membership
+        and membership.status == "active"
+        and (
+            membership.tenant.status == "active"
+            or isinstance(membership, DelegatedMembership) and membership.tenant.status == "pending"
+        )
+    )
+
+
 def set_delegation_id(value):
     """Set the delegation id for the current request."""
     _delegation_id.set(value or None)
@@ -65,7 +77,7 @@ def get_active_delegation(user):
             uuid=delegation_id,
             platform_user_id=user.pk,
             status=TenantDelegation.Status.ACTIVE,
-            tenant__status="active",
+            tenant__status__in=["active", "pending"],
         )
         .first()
     )

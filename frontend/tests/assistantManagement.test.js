@@ -343,7 +343,13 @@ test('risk replacement selects only assistants affected in the chosen model slot
 
 test('assistant list renders live reasons and keeps failed loading distinct from an empty list', async () => {
   const { run, render } = await setup('Assistants.vue', {
-    formatAssistantType: (value) => value
+    formatAssistantType: (value) => value,
+    ListResultState: {
+      props: ['errorMessage'],
+      render() {
+        return vue.h('div', this.errorMessage)
+      }
+    }
   })
   run(
     `assistants.value = [{uuid:'a', name:'Needs repair', slug:'repair', capability:'general_chat', status:'active', visibility:'tenant', management_checks:{issues:[{code:'node_unavailable',field:'lensnode'}]}}]`
@@ -359,6 +365,23 @@ test('assistant list renders live reasons and keeps failed loading distinct from
     failed,
     /lensAdmin.pages.assistants.emptyActive|lensAdmin.pages.assistants.noFilterResults/
   )
+})
+
+test('assistant empty directory appears only after a successful empty response', async () => {
+  const { run, render } = await setup('Assistants.vue', {
+    listAssistants: async () => [],
+    formatAssistantType: (value) => value
+  })
+  assert.equal(run('isEmptyDirectory.value'), false)
+  await run('load()')
+  const empty = await render()
+  assert.match(empty, /lensAdmin.pages.assistants.emptyDirectoryHint/)
+  assert.doesNotMatch(empty, /assistant-view-toolbar/)
+  run("assistants.value = [{ uuid: 'archived', status: 'archived' }]")
+  assert.equal(run('isEmptyDirectory.value'), false)
+  assert.match(await render(), /assistant-view-toolbar/)
+  run("assistants.value = []; listError.value = 'Offline'")
+  assert.equal(run('isEmptyDirectory.value'), false)
 })
 
 test('assistant cards are the default, status layers stay distinct and table mode retains filtering and selection', async () => {

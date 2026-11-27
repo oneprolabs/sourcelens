@@ -5,6 +5,24 @@
     </p>
 
     <div class="space-y-3 rounded-xl border border-line px-4 py-4">
+      <div class="space-y-1">
+        <label
+          for="agent-integration-description"
+          class="block text-sm font-medium text-theme"
+        >
+          {{ t('settings.modal.agentIntegrationDescription') }}
+        </label>
+        <input
+          id="agent-integration-description"
+          v-model="description"
+          type="text"
+          maxlength="200"
+          :placeholder="
+            t('settings.modal.agentIntegrationDescriptionPlaceholder')
+          "
+          class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-theme placeholder:text-theme-muted focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+        />
+      </div>
       <div
         class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
       >
@@ -104,6 +122,7 @@ const expiresAt = ref(null)
 const generating = ref(false)
 const copied = ref(false)
 const lifetimeMonths = ref(1)
+const description = ref('')
 const tokenList = ref(null)
 const currentTokenId = ref(null)
 
@@ -133,7 +152,7 @@ async function generatePrompt() {
   generating.value = true
   try {
     const payload = extractResponseData(
-      await generateAgentToken(lifetimeMonths.value)
+      await generateAgentToken(lifetimeMonths.value, description.value.trim())
     )
     expiresAt.value = payload.expires_at
     currentTokenId.value = payload.id

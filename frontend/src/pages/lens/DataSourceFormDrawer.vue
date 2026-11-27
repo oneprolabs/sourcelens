@@ -4,7 +4,11 @@
     :title="drawerTitle"
     :subtitle="drawerSubtitle"
     width="5xl"
-    panel-class="knowledge-drawer knowledge-form-drawer"
+    :panel-class="
+      embedded
+        ? 'knowledge-drawer knowledge-form-drawer knowledge-setup-drawer'
+        : 'knowledge-drawer knowledge-form-drawer'
+    "
     @close="$emit('close')"
   >
     <div class="datasource-wizard-layout">
@@ -13,22 +17,27 @@
           class="datasource-wizard-steps"
           :aria-label="t('lensAdmin.wizard.stepNavigation')"
         >
-          <template v-for="(step, i) in wizardStepsMeta" :key="step.key">
+          <template v-for="(step, i) in visibleWizardSteps" :key="step.key">
             <button
               type="button"
               class="datasource-wizard-step"
               :class="{
-                'datasource-wizard-step-active': i + 1 === wizardStep,
+                'datasource-wizard-step-active': step.index === wizardStep,
                 'datasource-wizard-step-complete':
-                  i + 1 < wizardStep || step.skipped
+                  step.index < wizardStep || step.skipped
               }"
-              :aria-current="i + 1 === wizardStep ? 'step' : undefined"
-              :disabled="saving || (mode !== 'edit' && i + 1 > wizardStep)"
-              @click="goToWizardStep(i + 1)"
+              :aria-label="step.title"
+              :aria-current="step.index === wizardStep ? 'step' : undefined"
+              :disabled="
+                saving ||
+                step.skipped ||
+                (mode !== 'edit' && step.index > wizardStep)
+              "
+              @click="goToWizardStep(step.index)"
             >
-              <span class="datasource-wizard-number">
+              <span class="datasource-wizard-number" aria-hidden="true">
                 <CheckIcon
-                  v-if="i + 1 < wizardStep || step.skipped"
+                  v-if="step.index < wizardStep || step.skipped"
                   class="h-4 w-4"
                 />
                 <span v-else>{{ i + 1 }}</span>
@@ -37,13 +46,22 @@
                 <strong>{{ step.title }}</strong>
               </span>
             </button>
+            <span
+              v-if="embedded && i < visibleWizardSteps.length - 1"
+              class="datasource-wizard-connector"
+              aria-hidden="true"
+            />
           </template>
         </nav>
       </aside>
 
       <section class="datasource-wizard-panel">
+        <div v-if="embedded" class="datasource-wizard-lead">
+          <h3 ref="stepHeading" tabindex="-1">{{ activeWizardStep.title }}</h3>
+          <p>{{ stepHint }}</p>
+        </div>
         <div v-if="activeStepKey === 'basic'" class="space-y-5">
-          <div class="datasource-source-lead">
+          <div v-if="!embedded" class="datasource-source-lead">
             <span>{{ t('lensAdmin.datasourceWizard.sourceLead') }}</span
             ><strong>{{
               t('lensAdmin.datasourceWizard.sourceConnectionLead')
@@ -464,7 +482,7 @@
                   {{ node.name }} · {{ node.workspace_path || '/workspace' }}
                 </option>
               </BaseSelect>
-              <p class="mt-1 text-xs text-ink-500">
+              <p v-if="!embedded" class="mt-1 text-xs text-ink-500">
                 {{ t('lensAdmin.datasourceWizard.onlineNodeHint') }}
               </p>
             </FormRow>
@@ -806,6 +824,7 @@
             v-if="
               connectionResult &&
               connectionResult.status !== 'success' &&
+              connectionResultMessage &&
               !testingConnection &&
               form.plugin_key !== 'feishu'
             "
@@ -1591,7 +1610,10 @@
     </div>
 
     <template #footer>
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div
+        class="flex flex-wrap items-center justify-between gap-3"
+        :class="{ 'datasource-setup-footer': embedded }"
+      >
         <div class="flex items-center gap-2">
           <BaseButton
             variant="outline"
@@ -1612,7 +1634,7 @@
           </BaseButton>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <span class="text-xs text-ink-400">
+          <span v-if="!embedded" class="text-xs text-ink-400">
             {{ wizardStep }} / {{ wizardStepCount }}
           </span>
           <BaseButton
@@ -1706,6 +1728,7 @@ import { formatLLMConfigLabel } from './adminHelpers'
 
 const props = defineProps({
   show: Boolean,
+  embedded: Boolean,
   mode: { type: String, default: 'create' },
   form: { type: Object, required: true },
   config: { type: Object, required: true },
@@ -1760,6 +1783,7 @@ const emit = defineEmits([
 
 const { t, te } = useI18n()
 const wizardStep = ref(1)
+const stepHeading = ref(null)
 const creatingDirectoryParent = ref(null)
 const expandedDirectories = ref(new Set())
 const newDirectoryName = ref('')
@@ -1913,9 +1937,12 @@ const drawerTitle = computed(() =>
 
 const drawerSubtitle = computed(() =>
   t('lensAdmin.datasourceWizard.stepProgress', {
-    step: wizardStep.value,
-    total: wizardStepCount.value,
-    title: wizardStepsMeta.value[wizardStep.value - 1]?.title || ''
+    step:
+      visibleWizardSteps.value.findIndex(
+        (step) => step.index === wizardStep.value
+      ) + 1,
+    total: visibleWizardSteps.value.length,
+    title: activeWizardStep.value.title
   })
 )
 
@@ -2056,9 +2083,33 @@ const wizardStepsMeta = computed(() => {
 })
 
 const wizardStepCount = computed(() => wizardStepsMeta.value.length)
-const activeStepKey = computed(
-  () => wizardStepsMeta.value[wizardStep.value - 1]?.key || 'basic'
+const visibleWizardSteps = computed(() =>
+  wizardStepsMeta.value
+    .map((step, i) => ({ ...step, index: i + 1 }))
+    .filter((step) => !props.embedded || !step.skipped)
 )
+const activeWizardStep = computed(
+  () => wizardStepsMeta.value[wizardStep.value - 1]
+)
+const activeStepKey = computed(() => activeWizardStep.value.key)
+const stepHint = computed(() => {
+  const step = activeWizardStep.value
+  if (step.key === 'basic') {
+    return ['sourceConnectionLead', 'sourcePublicLead']
+      .map((key) => t(`lensAdmin.datasourceWizard.${key}`))
+      .join(' ')
+  }
+  if (step.key === 'content') {
+    return t(
+      isManagedWorkspace.value
+        ? 'lensAdmin.datasourceWizard.onlineNodeHint'
+        : 'lensAdmin.datasourceWizard.step2Desc'
+    )
+  }
+  return step.key === 'sync' && isManagedWorkspace.value
+    ? t('lensAdmin.datasourceWizard.processingHint')
+    : step.description || t('lensAdmin.datasourceWizard.step2Desc')
+})
 
 function goToWizardStep(step) {
   if (step < 1 || step > wizardStepCount.value) return
@@ -2069,10 +2120,7 @@ function goToWizardStep(step) {
 
 const onlineLensNodes = computed(() =>
   props.lensnodes.filter(
-    (node) =>
-      node.status === 'online' &&
-      node.enrollment_status === 'approved' &&
-      !node.token_revoked
+    (node) => node.status === 'online' && !node.token_revoked
   )
 )
 
@@ -2849,6 +2897,10 @@ watch(
 watch(
   () => wizardStep.value,
   () => {
+    if (props.show && props.embedded && stepHeading.value) {
+      stepHeading.value.closest('[data-drawer-body]').scrollTop = 0
+      stepHeading.value.focus({ preventScroll: true })
+    }
     testConnectionIfVisible()
   },
   { flush: 'post' }
@@ -2932,6 +2984,84 @@ function datasourceConnectionConfigSignature() {
 .datasource-wizard-step:focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: 3px;
+}
+.knowledge-setup-drawer .datasource-wizard-step {
+  line-height: 1;
+}
+.knowledge-setup-drawer .datasource-wizard-step::after {
+  content: none;
+}
+.knowledge-setup-drawer .datasource-wizard-step-active strong {
+  font-weight: 600;
+}
+.datasource-wizard-connector {
+  width: 24px;
+  height: 1.5px;
+  flex: none;
+  background: var(--sl-border-strong);
+}
+.datasource-wizard-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--sl-accent);
+  border-radius: 8px;
+  background: #ebebee;
+  color: var(--sl-text-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.datasource-wizard-lead h3 {
+  color: var(--sl-text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+:global(:root[data-theme='dark'] .datasource-wizard-lead) {
+  background: #151619;
+}
+.datasource-setup-footer,
+.datasource-setup-footer > div {
+  gap: 8px;
+}
+@media (min-width: 821px) {
+  :global(.knowledge-setup-drawer[data-drawer-panel]) {
+    border-inline-start: 1px solid var(--sl-border-default);
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  :global(
+    :root:has(.layout-admin)
+      .knowledge-setup-drawer
+      [data-drawer-footer]
+      button[data-ui-button]
+  ) {
+    height: auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 8px;
+    line-height: 16px;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 820px) {
+  :global(.knowledge-setup-drawer [data-drawer-footer]) {
+    padding-block: 5px;
+  }
+  .datasource-setup-footer > div {
+    display: contents;
+  }
+  .datasource-setup-footer :deep(button) {
+    flex: 1 1 44px;
+    max-width: 100%;
+  }
+  .datasource-setup-footer > :first-child :deep(button + button) {
+    flex-grow: 3;
+  }
+  .datasource-setup-footer :deep(button[data-variant='primary']) {
+    flex-grow: 4;
+  }
 }
 .datasource-source-lead {
   display: flex;

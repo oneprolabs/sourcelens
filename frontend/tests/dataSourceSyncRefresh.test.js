@@ -4,9 +4,43 @@ import test from 'node:test'
 
 import {
   collectCompletedTaskResults,
+  hasDataSourceSyncFailure,
   mergeDataSourceSyncStatuses,
   nextSyncStatusRefreshDelay
 } from '../src/pages/lens/dataSourceSyncRefresh.js'
+
+test('sync failure filter excludes disabled and running sources', () => {
+  assert.equal(
+    hasDataSourceSyncFailure({ status: 'active', last_error: 'failed' }),
+    true
+  )
+  assert.equal(
+    hasDataSourceSyncFailure({
+      status: 'active',
+      sync_state: { last_status: 'failed' }
+    }),
+    true
+  )
+  assert.equal(
+    hasDataSourceSyncFailure({ status: 'disabled', last_error: 'failed' }),
+    false
+  )
+  assert.equal(
+    hasDataSourceSyncFailure({
+      status: 'active',
+      last_error: 'old',
+      sync_state: { last_status: 'running' }
+    }),
+    false
+  )
+  assert.equal(
+    hasDataSourceSyncFailure({
+      status: 'active',
+      sync_state: { last_status: 'success' }
+    }),
+    false
+  )
+})
 
 const source = (path) =>
   readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
@@ -156,8 +190,9 @@ test('datasource page polls the lightweight endpoint instead of the full list', 
   assert.match(page, /listDataSourceSyncStatuses/)
   assert.match(page, /SYNC_STATUS_REFRESH_MAX_DURATION_MS/)
   assert.match(page, /document\.visibilityState/)
-  assert.doesNotMatch(
-    page,
-    /async function refreshDataSourceRows[\s\S]*listDataSources/
+  const refresh = page.slice(
+    page.indexOf('async function refreshDataSourceRows()'),
+    page.indexOf('\nfunction startDynamicRefresh()')
   )
+  assert.match(refresh, /failedOnly\.value[\s\S]*listDataSources/)
 })

@@ -1,5 +1,7 @@
 import asyncio
 import contextlib
+import contextvars
+import functools
 import json
 import logging
 from pathlib import Path
@@ -441,7 +443,9 @@ class LensDeepAgentRuntime:
     ):
         """Execute a run_start command with create_deep_agent."""
 
-        return await asyncio.to_thread(
+        loop = asyncio.get_running_loop()
+        context = contextvars.copy_context()
+        call = functools.partial(
             self._answer_sync,
             command,
             emit_progress,
@@ -451,6 +455,25 @@ class LensDeepAgentRuntime:
             wrapup_event,
             on_checkpoint_ready,
         )
+        worker = loop.run_in_executor(None, context.run, call)
+        interrupted = False
+        while True:
+            try:
+                result = await asyncio.shield(worker)
+                break
+            except asyncio.CancelledError:
+                if worker.done():
+                    raise
+                interrupted = True
+                if cancel_event is not None:
+                    cancel_event.set()
+            except Exception:
+                if interrupted:
+                    raise asyncio.CancelledError from None
+                raise
+        if interrupted:
+            raise asyncio.CancelledError
+        return result
 
     def _answer_sync(
         self,
@@ -729,7 +752,8 @@ class LensDeepAgentRuntime:
                     "parent_call_map": resume_state.parent_call_map,
                     "call_categories": resume_state.call_categories,
                     "call_names": resume_state.call_names,
-                }
+                },
+                include_sequence=not bool(command.get("trace_dispatch_fence_v1")),
             )
             trajectory.record(
                 "checkpoint.restored",

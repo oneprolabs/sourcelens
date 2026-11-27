@@ -16,6 +16,7 @@ from .models import (
     DataSource,
     LensNode,
 )
+from .node_access import nodes_available_to_tenant
 from .notification_scope import channel_queryset, notification_tenant
 
 
@@ -131,6 +132,10 @@ class AlertRuleSerializer(serializers.ModelSerializer):
 
         tenant = notification_tenant(self.context["request"])
         tenant_id = tenant.pk if tenant else None
+        if "lensnodes" in attrs:
+            node_ids = {node.pk for node in attrs["lensnodes"]}
+            if nodes_available_to_tenant(tenant_id).filter(pk__in=node_ids).count() != len(node_ids):
+                raise serializers.ValidationError({"lensnodes": "Select available nodes in the current tenant."})
         for relation in ("assistants", "datasources"):
             targets = attrs.get(relation)
             if targets is None and self.instance:
@@ -294,6 +299,7 @@ class AlertEventSerializer(serializers.ModelSerializer):
     rule_name = serializers.SerializerMethodField()
     run_uuid = serializers.UUIDField(source="run.uuid", read_only=True, allow_null=True)
     deliveries = AlertDeliverySerializer(many=True, read_only=True)
+    has_diagnosing = serializers.BooleanField(read_only=True, default=False)
 
     class Meta:
         model = AlertEvent
@@ -307,6 +313,7 @@ class AlertEventSerializer(serializers.ModelSerializer):
             "event_type",
             "detail",
             "status",
+            "has_diagnosing",
             "error_message",
             "created_at",
             "deliveries",

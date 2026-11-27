@@ -44,8 +44,13 @@ class PlatformGovernanceTests(TestCase):
         self.client.force_authenticate(self.admin)
         response = self.client.get("/api/lens/admin/lensnodes/available/")
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(str(response.data[0]["uuid"]), str(self.node.uuid))
-        self.assertEqual(set(response.data[0]), {"uuid", "name", "status", "workspace_path", "pool"})
+        option = response.data[0]
+        self.assertEqual(str(option["uuid"]), str(self.node.uuid))
+        self.assertEqual(
+            set(option), {"uuid", "name", "status", "workspace_path", "pool", "token_revoked", "is_private"}
+        )
+        self.assertFalse(option["token_revoked"])
+        self.assertFalse(option["is_private"])
 
     def test_tenant_can_read_only_the_public_url(self):
         self.client.force_authenticate(self.admin)

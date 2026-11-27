@@ -44,7 +44,7 @@
         variant="outline"
         size="sm"
         @click="loadDetail"
-        >{{ t('common.retry') }}</BaseButton
+        >{{ t('common.tryAgain') }}</BaseButton
       >
     </div>
     <div

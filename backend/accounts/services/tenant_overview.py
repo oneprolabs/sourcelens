@@ -78,6 +78,38 @@ def tenant_overview(tenant):
         | Q(lensnode__token_revoked=True)
     ).count()
     assistant_configured = model_bound_assistants.exists() and not missing_knowledge and not assistant_attention
+    summary_assistants = assistants.exclude(status=Assistant.Status.ARCHIVED).order_by("name", "uuid")
+    assistant_ids = list(summary_assistants.values_list("pk", flat=True)[:5])
+    assistant_rows = list(
+        summary_assistants.filter(pk__in=assistant_ids)
+        .annotate(
+            datasource_count=Count(
+                "datasource_bindings__datasource",
+                filter=Q(datasource_bindings__datasource__tenant=tenant),
+                distinct=True,
+            ),
+            skill_count=Count(
+                "skill_bindings",
+                filter=Q(skill_bindings__enabled=True)
+                & (Q(skill_bindings__skill__tenant=tenant) | Q(skill_bindings__skill__tenant__isnull=True)),
+                distinct=True,
+            ),
+            mcp_count=Count(
+                "mcp_bindings",
+                filter=Q(mcp_bindings__enabled=True)
+                & (Q(mcp_bindings__mcp__tenant=tenant) | Q(mcp_bindings__mcp__tenant__isnull=True)),
+                distinct=True,
+            ),
+        )
+        .values("uuid", "name", "is_enabled", "agent_model_ref", "datasource_count", "skill_count", "mcp_count")
+    )
+    model_names = dict(
+        model_queryset(tenant)
+        .filter(uuid__in=[row["agent_model_ref"] for row in assistant_rows if row["agent_model_ref"]])
+        .values_list("uuid", "config__model")
+    )
+    for row in assistant_rows:
+        row["model_name"] = model_names.get(row.pop("agent_model_ref")) or ""
     events = []
     for queryset, kind in ((assistants, "assistant_created"), (sources, "datasource_created")):
         events.extend(
@@ -97,7 +129,7 @@ def tenant_overview(tenant):
         .values_list("joined_at", flat=True)[:8]
     )
     return {
-        "tenant": {"uuid": str(tenant.uuid), "name": tenant.name},
+        "tenant": {"uuid": str(tenant.uuid), "name": tenant.name, "status": tenant.status},
         "generated_at": now.isoformat(),
         "timezone": "UTC",
         "member_count": members.count(),
@@ -134,13 +166,11 @@ def tenant_overview(tenant):
             "models": list(
                 models.order_by("created_at", "uuid").values("uuid", "provider", name=F("config__model"))[:5]
             ),
-            "datasources": list(sources.order_by("name", "uuid").values("uuid", "name")[:5]),
+            "datasources": list(source_states.order_by("name", "uuid").values("uuid", "name", "health_state")[:5]),
             "connection_count": connections.count(),
             "connections": list(
                 connections.order_by("name", "uuid").values("uuid", "name", "plugin_key", "status")[:5]
             ),
-            "assistants": list(
-                assistants.exclude(status=Assistant.Status.ARCHIVED).order_by("name", "uuid").values("uuid", "name")[:5]
-            ),
+            "assistants": assistant_rows,
         },
     }

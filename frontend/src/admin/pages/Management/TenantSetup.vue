@@ -1,7 +1,7 @@
 <template>
   <AdminLayout>
     <div class="tenant-setup-page">
-      <header class="admin-page-heading tenant-summary-heading">
+      <header class="admin-page-heading tenant-setup-heading">
         <div class="admin-heading-copy">
           <h1>
             {{ t('tenantSetup.title') }}
@@ -10,22 +10,23 @@
             {{ t('tenantSetup.subtitle') }}
           </p>
         </div>
-        <div class="tenant-summary-refresh">
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            :loading="loading"
-            :disabled="finishing"
-            @click="load"
-            ><RefreshCw :size="14" aria-hidden="true" />{{
-              t('common.refresh')
-            }}</BaseButton
-          >
-          <p v-if="overview" class="mt-2 text-xs text-ink-500">
-            {{ t('platformOverview.generatedAt') }}
-            {{ formatTime(overview.generated_at) }}
-          </p>
-        </div>
+        <BaseButton
+          class="tenant-setup-refresh"
+          variant="ghost"
+          size="sm"
+          :aria-label="t('common.refresh')"
+          :title="t('common.refresh')"
+          :aria-disabled="loading || finishing"
+          :aria-busy="loading"
+          @click="refreshAll"
+        >
+          <RefreshCw
+            :size="14"
+            :class="{ 'motion-safe:animate-spin': loading }"
+            aria-hidden="true"
+          />
+          <span>{{ t('common.refresh') }}</span>
+        </BaseButton>
       </header>
       <div
         v-if="error"
@@ -34,9 +35,10 @@
       >
         {{ error }}
         <button
+          ref="summaryRetry"
           class="ml-3 underline"
-          :disabled="loading || finishing"
-          @click="load"
+          :aria-disabled="loading || finishing"
+          @click="retrySummary"
         >
           {{ t('common.tryAgain') }}
         </button>
@@ -45,30 +47,42 @@
       <template v-if="overview">
         <section class="tenant-setup-summary">
           <div class="tenant-setup-summary-top">
-            <div>
-              <h2 class="font-semibold text-ink-900">
-                {{
-                  t(
-                    overview.setup.complete
-                      ? 'tenantSetup.configured'
-                      : 'tenantSetup.getStarted'
-                  )
-                }}
+            <div class="tenant-setup-summary-copy">
+              <h2
+                ref="summaryHeading"
+                tabindex="-1"
+                class="font-semibold text-ink-900"
+              >
+                {{ t(setupHeading) }}
               </h2>
-              <p class="mt-1 text-sm text-ink-500">
-                {{
+              <p class="tenant-setup-progress-caption">
+                <span>{{
                   t('tenantSetup.progress', {
                     done: completedRequired,
                     total: requiredCount
                   })
-                }}
+                }}</span>
+                <span v-if="overview.generated_at" class="tenant-setup-stamp">
+                  {{ t('platformOverview.generatedAt') }}
+                  <time :datetime="overview.generated_at">{{
+                    formatTime(overview.generated_at)
+                  }}</time>
+                </span>
               </p>
             </div>
+            <BaseButton
+              v-if="attentionStages.length"
+              size="sm"
+              @click="focusFirstIssue"
+              >{{ t('tenantSetup.attention.review') }}</BaseButton
+            >
             <router-link
-              v-if="overview.setup.complete && !userStore.delegation"
+              v-else-if="overview.setup.complete && !userStore.delegation"
               to="/"
-              class="text-sm font-medium text-brand-700 hover:underline"
-              >{{ t('tenantSetup.tryChat') }} →</router-link
+              data-ui-button
+              data-variant="primary"
+              class="inline-flex items-center justify-center border px-3 py-1.5 transition-colors"
+              >{{ t('tenantSetup.tryChat') }}</router-link
             >
             <BaseButton
               v-else-if="!overview.setup.complete && !readonly"
@@ -93,13 +107,25 @@
             />
           </div>
         </section>
-        <p class="tenant-setup-intro">{{ t('tenantSetup.intro') }}</p>
+        <p class="tenant-setup-intro">
+          <strong>{{ t('tenantSetup.introTitle') }}</strong>
+          {{ t('tenantSetup.intro') }}
+        </p>
         <p
           v-if="readonly"
           role="status"
           class="rounded-lg bg-warning-50 p-4 text-sm text-warning-700"
         >
           {{ t('tenantSetup.readonly') }}
+        </p>
+        <p v-if="attentionStages.length" class="tenant-setup-issue-banner">
+          <TriangleAlert :size="16" aria-hidden="true" />
+          <span>
+            <strong>{{
+              t('tenantSetup.attention.affectedStages', attentionStages.length)
+            }}</strong>
+            {{ t('tenantSetup.attention.hint') }}
+          </span>
         </p>
         <ol class="tenant-setup-stages">
           <li
@@ -111,101 +137,224 @@
             "
             class="tenant-setup-stage"
             :data-state="stage.state"
+            :data-attention="stage.attentionCount > 0 || undefined"
           >
             <div class="tenant-setup-rail">
-              <span class="tenant-setup-dot"
-                ><Check
-                  v-if="stage.state === 'done'"
-                  :size="16"
-                  aria-hidden="true"
-                /><template v-else>{{ index + 1 }}</template></span
-              >
+              <span class="tenant-setup-dot" aria-hidden="true">
+                <template v-if="stage.attentionCount > 0">!</template>
+                <Check v-else-if="stage.state === 'done'" :size="16" />
+                <template v-else>{{ index + 1 }}</template>
+              </span>
             </div>
             <section class="tenant-setup-stage-body">
-              <div class="tenant-setup-stage-top">
-                <div class="min-w-0 flex-1">
-                  <div class="tenant-setup-stage-title">
-                    <component
-                      :is="
-                        stage.key === 'model'
-                          ? KeyRound
-                          : stage.key === 'datasource'
-                            ? Database
-                            : stage.key === 'assistant'
-                              ? Bot
-                              : Users
-                      "
-                      :size="16"
-                      aria-hidden="true"
-                    />
-                    <h2 tabindex="-1" class="font-semibold text-ink-900">
-                      {{ t(stage.title) }}
-                    </h2>
-                    <span
-                      class="tenant-setup-requirement"
-                      :data-optional="stage.key === 'members'"
-                      >{{ t(stage.requirement) }}</span
-                    >
-                    <span class="tenant-setup-state">{{
-                      t(`tenantSetup.states.${stage.state}`)
-                    }}</span>
-                    <div class="tenant-setup-stage-actions">
-                      <BaseButton
-                        v-if="stage.key !== 'members' || !userStore.delegation"
-                        size="sm"
-                        :variant="
-                          stage.state === 'done' || stage.state === 'optional'
-                            ? 'outline'
-                            : 'primary'
-                        "
-                        :disabled="readonly || finishing"
-                        @click="openEditor(stage.key)"
-                        >{{ t(stage.action) }}</BaseButton
-                      >
-                      <BaseButton
-                        v-if="stage.key === 'datasource' && canSkipDatasource"
-                        size="sm"
-                        variant="outline"
-                        :disabled="readonly || finishing"
-                        @click="skipDatasource"
-                        >{{ t('tenantSetup.skipDatasource') }}</BaseButton
-                      >
-                      <router-link
-                        v-if="stage.key !== 'members' || !userStore.delegation"
-                        :to="stage.to"
-                        class="text-sm text-brand-700 hover:underline"
-                        >{{
-                          t(
+              <div class="tenant-setup-stage-title">
+                <component
+                  :is="
+                    stage.key === 'model'
+                      ? KeyRound
+                      : stage.key === 'datasource'
+                        ? Database
+                        : stage.key === 'assistant'
+                          ? Bot
+                          : Users
+                  "
+                  :size="16"
+                  aria-hidden="true"
+                />
+                <h2 tabindex="-1" class="font-semibold text-ink-900">
+                  {{ t(stage.title) }}
+                </h2>
+                <span
+                  class="tenant-setup-requirement"
+                  :data-optional="stage.key === 'members'"
+                  >{{ t(stage.requirement) }}</span
+                >
+                <span
+                  class="tenant-setup-state"
+                  :data-display-state="stageDisplayState(stage)"
+                  >{{
+                    t(`tenantSetup.states.${stageDisplayState(stage)}`)
+                  }}</span
+                >
+                <div class="tenant-setup-stage-actions">
+                  <BaseButton
+                    v-if="stage.key === 'datasource' && canSkipDatasource"
+                    size="sm"
+                    variant="outline"
+                    :disabled="readonly || finishing"
+                    @click="skipDatasource"
+                    >{{ t('tenantSetup.skipDatasource') }}</BaseButton
+                  >
+                  <BaseButton
+                    v-if="
+                      (stage.key !== 'members' || !userStore.delegation) &&
+                      !(readonly && stage.attentionCount > 0)
+                    "
+                    size="sm"
+                    :variant="
+                      stage.attentionCount > 0 ||
+                      stage.state === 'done' ||
+                      stage.state === 'optional'
+                        ? 'outline'
+                        : stage.key === nextStage
+                          ? 'primary'
+                          : 'ghost'
+                    "
+                    :disabled="readonly || finishing"
+                    @click="openEditor(stage.key)"
+                    >{{ t(stage.action) }}</BaseButton
+                  >
+                  <router-link
+                    v-if="stage.key !== 'members' || !userStore.delegation"
+                    :to="stage.to"
+                    class="text-sm text-brand-700 hover:underline"
+                    :class="{
+                      'tenant-setup-issue-action': stage.attentionCount > 0
+                    }"
+                    >{{
+                      stage.attentionCount > 0
+                        ? t(
+                            `tenantSetup.attention.${stage.key}.${readonly ? 'view' : 'manage'}`
+                          )
+                        : t(
                             stage.key === 'members'
                               ? 'tenantSetup.manageMembers'
                               : 'tenantSetup.advanced'
                           )
-                        }}</router-link
-                      >
-                    </div>
-                  </div>
-                  <p class="tenant-setup-stage-description">
-                    {{ t(stage.description) }}
-                  </p>
-                  <p class="tenant-setup-resource-count">
-                    {{ t('tenantSetup.resourceCount', { count: stage.count }) }}
-                  </p>
-                  <ul v-if="stage.items?.length" class="tenant-setup-chips">
-                    <li
-                      v-for="item in stage.items"
-                      :key="item.uuid"
-                      class="tenant-setup-chip"
-                    >
-                      {{ item.name || item.provider }}
-                    </li>
-                  </ul>
+                    }}</router-link
+                  >
                 </div>
               </div>
+              <p class="tenant-setup-stage-description">
+                {{ t(stage.description) }}
+              </p>
+              <p
+                v-if="stage.attentionCount > 0"
+                class="tenant-setup-issue-message"
+              >
+                <TriangleAlert :size="14" aria-hidden="true" />
+                <span>{{
+                  t(
+                    `tenantSetup.attention.${stage.key}.message`,
+                    stage.attentionCount
+                  )
+                }}</span>
+              </p>
+              <p class="tenant-setup-resource-count">
+                {{
+                  stage.count
+                    ? t('tenantSetup.resourceCount', { count: stage.count })
+                    : t('tenantSetup.empty')
+                }}
+              </p>
+              <ul
+                v-if="stage.key === 'assistant' && stage.items?.length"
+                class="tenant-setup-assistants"
+              >
+                <li v-for="item in stage.items" :key="item.uuid">
+                  <div class="tenant-setup-assistant-identity">
+                    <span class="tenant-setup-assistant-icon">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect x="5" y="8" width="14" height="11" rx="3" />
+                        <path d="M12 4v4M9 13h.01M15 13h.01" />
+                      </svg>
+                    </span>
+                    <span class="tenant-setup-assistant-name">{{
+                      item.name
+                    }}</span>
+                  </div>
+                  <span>{{
+                    t('tenantSetup.assistantSources', {
+                      count: item.datasource_count
+                    })
+                  }}</span>
+                  <span>{{
+                    t('tenantSetup.assistantTools', {
+                      count: item.skill_count + item.mcp_count
+                    })
+                  }}</span>
+                  <span
+                    v-if="item.model_name"
+                    class="tenant-setup-assistant-model"
+                    >{{ item.model_name }}</span
+                  >
+                  <span
+                    class="tenant-setup-assistant-state"
+                    :data-enabled="item.is_enabled"
+                  >
+                    {{
+                      t(
+                        item.is_enabled
+                          ? 'common.status.active'
+                          : 'common.status.disabled'
+                      )
+                    }}
+                  </span>
+                </li>
+              </ul>
+              <ul v-else-if="stage.items?.length" class="tenant-setup-chips">
+                <li
+                  v-for="item in stage.items"
+                  :key="item.uuid"
+                  class="tenant-setup-chip"
+                  :data-health="
+                    stage.key === 'datasource' ? item.health_state : undefined
+                  "
+                >
+                  {{ item.name || item.provider }}
+                  <template
+                    v-if="stage.key === 'datasource' && sourceStatusLabel(item)"
+                  >
+                    · {{ sourceStatusLabel(item) }}
+                  </template>
+                </li>
+              </ul>
               <div
                 v-if="stage.key === 'datasource'"
                 class="tenant-setup-connections"
               >
-                <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="tenant-setup-node-row">
+                  <h3>{{ t('tenantSetup.syncNodes') }}</h3>
+                  <p v-if="nodesLoading">{{ t('common.loading') }}</p>
+                  <p v-else-if="nodesError" role="alert">
+                    {{ t('tenantSetup.nodesLoadError') }}
+                    <button
+                      type="button"
+                      class="tenant-setup-retry"
+                      @click="loadNodes"
+                    >
+                      {{ t('common.tryAgain') }}
+                    </button>
+                  </p>
+                  <p v-else-if="!nodes.length">
+                    {{ t('tenantSetup.noNodes') }}
+                  </p>
+                  <ul v-else class="tenant-setup-node-list">
+                    <li v-for="node in nodes" :key="node.uuid">
+                      {{ node.name }} · {{ nodeStatusLabel(node)
+                      }}<template v-if="node.is_private">
+                        · {{ t('tenantSetup.nodeSelection.private') }}</template
+                      >
+                    </li>
+                  </ul>
+                  <BaseButton
+                    size="sm"
+                    variant="outline"
+                    :disabled="readonly || finishing"
+                    @click="nodeSelectionOpen = true"
+                  >
+                    {{ t('tenantSetup.nodeSelection.title') }}
+                  </BaseButton>
+                </div>
+                <div class="tenant-setup-connection-row">
                   <h3 class="text-sm font-medium text-ink-700">
                     {{
                       t('tenantSetup.connectionCount', {
@@ -216,7 +365,31 @@
                       t('tenantSetup.optional')
                     }}</span>
                   </h3>
-                  <div class="flex flex-wrap items-center gap-3">
+                  <ul
+                    v-if="overview.setup.connections?.length"
+                    class="tenant-setup-connection-list"
+                  >
+                    <li
+                      v-for="connection in overview.setup.connections"
+                      :key="connection.uuid"
+                    >
+                      <button
+                        type="button"
+                        :disabled="readonly || finishing"
+                        @click="openConnection(connection.uuid)"
+                      >
+                        {{ connection.name }} · {{ connection.plugin_key }} ·
+                        {{ t(`common.status.${connection.status}`) }}
+                      </button>
+                    </li>
+                  </ul>
+                  <p
+                    v-else-if="overview.setup.connection_count === 0"
+                    class="tenant-setup-connection-empty"
+                  >
+                    {{ t('tenantSetup.noConnections') }}
+                  </p>
+                  <div class="tenant-setup-connection-actions">
                     <BaseButton
                       size="sm"
                       variant="outline"
@@ -226,33 +399,13 @@
                       {{ t('tenantSetup.addConnection') }}
                     </BaseButton>
                     <router-link
-                      to="/management/lens/connections"
+                      to="/management/lens/resources/connections"
                       class="text-sm text-brand-700 hover:underline"
                     >
                       {{ t('tenantSetup.advanced') }}
                     </router-link>
                   </div>
                 </div>
-                <ul
-                  v-if="overview.setup.connections?.length"
-                  class="mt-3 flex flex-wrap gap-2"
-                >
-                  <li
-                    v-for="connection in overview.setup.connections"
-                    :key="connection.uuid"
-                    class="min-w-0 max-w-full"
-                  >
-                    <button
-                      type="button"
-                      class="max-w-full break-words rounded-md bg-surface-sunken px-2 py-1 text-left text-xs text-ink-700 hover:text-brand-700 disabled:cursor-default"
-                      :disabled="readonly || finishing"
-                      @click="openConnection(connection.uuid)"
-                    >
-                      {{ connection.name }} · {{ connection.plugin_key }} ·
-                      {{ t(`common.status.${connection.status}`) }}
-                    </button>
-                  </li>
-                </ul>
               </div>
             </section>
           </li>
@@ -275,7 +428,10 @@
               onConnectionSaved: load
             }
           : editor === 'connection'
-            ? { initialConnectionUuid: selectedConnectionUuid }
+            ? {
+                initialConnectionUuid: selectedConnectionUuid,
+                setupLayout: true
+              }
             : {}
       "
       @saved="saved"
@@ -283,22 +439,46 @@
     />
     <TenantInvitationDrawer
       :show="editor === 'members'"
+      setup-invite
       @close="closeEditor"
       @saved="saved"
+    />
+    <TenantNodeSelectionDrawer
+      v-if="nodeSelectionOpen"
+      @close="nodeSelectionOpen = false"
+      @saved="loadNodes"
     />
   </AdminLayout>
 </template>
 
 <script setup>
-import { Bot, Check, Database, KeyRound, RefreshCw, Users } from '@lucide/vue'
-import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
+import {
+  Bot,
+  Check,
+  Database,
+  KeyRound,
+  RefreshCw,
+  TriangleAlert,
+  Users
+} from '@lucide/vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
+import { listLensNodes } from '@/api/lens'
 import { getTenantOverview } from '@/api/tenant'
 import { useUserStore } from '@/store/user'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import TenantInvitationDrawer from './TenantInvitationDrawer.vue'
+import TenantNodeSelectionDrawer from './TenantNodeSelectionDrawer.vue'
 
 const { t, locale } = useI18n()
 const userStore = useUserStore()
@@ -307,8 +487,15 @@ const loading = ref(false)
 const error = ref('')
 const editor = ref('')
 const finishing = ref(false)
+const summaryRetry = ref(null)
+const summaryHeading = ref(null)
 const activeStage = ref('')
 const selectedConnectionUuid = ref('')
+const nodes = ref([])
+const nodesLoading = ref(false)
+const nodesError = ref(false)
+const nodeSelectionOpen = ref(false)
+let nodeRequest = 0
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const canSkipDatasource = computed(
   () => overview.value?.setup?.knowledge_required === false
@@ -336,6 +523,13 @@ const continueLabel = computed(() => {
 const requiredCount = computed(() =>
   overview.value?.setup?.knowledge_required ? 3 : 2
 )
+const setupHeading = computed(() => {
+  if (attentionStages.value.length) return 'tenantSetup.attention.title'
+  if (!overview.value?.setup?.complete) return 'tenantSetup.getStarted'
+  return overview.value.tenant?.status === 'pending'
+    ? 'tenantSetup.configuredPending'
+    : 'tenantSetup.configured'
+})
 const completedRequired = computed(() => {
   const setup = overview.value?.setup || {}
   return (
@@ -347,6 +541,7 @@ const completedRequired = computed(() => {
 const stages = computed(() => {
   const data = overview.value || {}
   const setup = data.setup || {}
+  const attention = data.attention || {}
   return [
     {
       key: 'model',
@@ -365,6 +560,7 @@ const stages = computed(() => {
       description: 'tenantSetup.datasourceHint',
       requirement: 'tenantSetup.knowledgeRequirement',
       count: data.datasource_count || 0,
+      attentionCount: attention.failed_datasource_count || 0,
       items: setup.datasources,
       state: setup.datasource_configured
         ? 'done'
@@ -380,6 +576,7 @@ const stages = computed(() => {
       description: 'tenantSetup.assistantHint',
       requirement: 'tenantSetup.required',
       count: data.assistant_count || 0,
+      attentionCount: attention.assistant_attention_count || 0,
       items: setup.assistants,
       state: setup.assistant_configured ? 'done' : 'pending',
       action: 'tenantSetup.addAssistant',
@@ -397,11 +594,66 @@ const stages = computed(() => {
     }
   ]
 })
+const attentionStages = computed(() =>
+  stages.value.filter((stage) => stage.attentionCount > 0)
+)
 const nextStage = computed(
   () => stages.value.find((stage) => stage.state === 'pending')?.key || ''
 )
+function stageDisplayState(stage) {
+  if (stage.attentionCount > 0) return 'attention'
+  if (stage.state === 'pending')
+    return stage.key === nextStage.value ? 'next' : 'pending'
+  if (stage.state === 'skipped' && !overview.value?.setup?.assistant_configured)
+    return 'pending'
+  return stage.state
+}
+function focusFirstIssue() {
+  const stage = attentionStages.value[0]
+  if (!stage) return
+  document
+    .getElementById(`setup-stage-${stage.key}`)
+    ?.querySelector('.tenant-setup-issue-action')
+    ?.focus()
+}
 function formatTime(value) {
   return value ? new Date(value).toLocaleString(locale.value) : '—'
+}
+function nodeStatusLabel(node) {
+  if (node.token_revoked) return t('tenantSetup.nodeRevoked')
+  const status = node.status
+  const known = ['online', 'offline', 'unresponsive', 'draining'].includes(
+    status
+  )
+  return t(`management.createTenant.nodeStatus.${known ? status : 'unknown'}`)
+}
+function sourceStatusLabel(source) {
+  const known = ['synced', 'running', 'failed', 'waiting', 'disabled']
+  return known.includes(source.health_state)
+    ? t(`tenantOverview.sourceStates.${source.health_state}`)
+    : ''
+}
+async function loadNodes() {
+  const request = ++nodeRequest
+  nodesLoading.value = true
+  nodesError.value = false
+  try {
+    const result = await listLensNodes()
+    if (!Array.isArray(result)) throw new Error('Invalid node list')
+    if (request === nodeRequest) nodes.value = result
+  } catch {
+    if (request === nodeRequest) {
+      nodes.value = []
+      nodesError.value = true
+    }
+  } finally {
+    if (request === nodeRequest) nodesLoading.value = false
+  }
+}
+function refreshAll() {
+  if (loading.value || finishing.value) return
+  load()
+  loadNodes()
 }
 async function load() {
   loading.value = true
@@ -417,6 +669,15 @@ async function load() {
     loading.value = false
   }
 }
+async function retrySummary() {
+  if (loading.value || finishing.value) return
+  const retryWasFocused =
+    summaryRetry.value && document.activeElement === summaryRetry.value
+  const refreshed = await load()
+  if (!refreshed || !retryWasFocused) return
+  await nextTick()
+  if (document.activeElement === document.body) summaryHeading.value?.focus()
+}
 function openEditor(key) {
   if (key === 'members' && userStore.delegation) return
   if (!readonly.value && !finishing.value) {
@@ -428,6 +689,7 @@ function closeEditor() {
   if (!finishing.value) {
     if (editor.value === 'connection') load()
     editor.value = ''
+    activeStage.value = ''
   }
 }
 function openConnection(uuid = '') {
@@ -438,29 +700,49 @@ function openConnection(uuid = '') {
 function skipDatasource() {
   if (canSkipDatasource.value) openEditor('assistant')
 }
-async function saved({ advance = false } = {}) {
+async function saved({ advance = false, keepOpen = false } = {}) {
   if (finishing.value) return
   const previous = editor.value
+  if (previous === 'members' && keepOpen) {
+    await load()
+    return
+  }
   finishing.value = true
   const refreshed = await load()
   editor.value = ''
+  activeStage.value = ''
   await nextTick()
   finishing.value = false
-  if (!advance || !refreshed || readonly.value) return
-  const next = {
-    model: 'datasource',
-    connection: 'datasource',
-    datasource: 'assistant',
-    assistant: 'members'
-  }[previous]
-  if (!next || (next === 'members' && userStore.delegation)) return
-  activeStage.value = next
+  if (!refreshed) {
+    await nextTick()
+    summaryRetry.value?.focus()
+    return
+  }
+  const next =
+    advance &&
+    !readonly.value &&
+    {
+      model: 'datasource',
+      connection: 'datasource',
+      datasource: 'assistant',
+      assistant: userStore.delegation ? '' : 'members'
+    }[previous]
+  if (next) activeStage.value = next
   await nextTick()
-  const stage = document.getElementById(`setup-stage-${next}`)
+  const stageKey = next || (previous === 'connection' ? 'datasource' : previous)
+  const stage = document.getElementById(`setup-stage-${stageKey}`)
   stage?.scrollIntoView({ block: 'nearest' })
-  if (next === 'members')
-    stage?.querySelector('h2')?.focus({ preventScroll: true })
-  else openEditor(next)
+  stage?.querySelector('h2')?.focus({ preventScroll: true })
+  if (next) openEditor(next)
 }
-onMounted(load)
+watch(
+  () => userStore.delegation?.delegation_id,
+  () => {
+    nodeSelectionOpen.value = false
+    nodes.value = []
+    loadNodes()
+  }
+)
+onMounted(refreshAll)
+onBeforeUnmount(() => nodeRequest++)
 </script>

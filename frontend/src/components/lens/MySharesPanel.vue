@@ -1,64 +1,479 @@
 <template>
-  <div class="min-h-0 flex-1 overflow-y-auto">
-    <div class="mx-auto w-full max-w-5xl px-6 py-6">
-      <BaseLoading v-if="loading && !shares.length" />
-
-      <div
-        v-else-if="!shares.length"
-        class="rounded-xl border border-line bg-surface-sunken py-16 text-center"
-      >
-        <p class="text-sm font-medium text-ink-500">
-          {{ t('lens.qa.mineEmpty') }}
+  <div class="min-h-0 flex-1 overflow-y-auto bg-surface-sunken">
+    <div
+      class="mx-auto w-full max-w-[1560px] px-3 pb-7 pt-[14px] min-[821px]:px-8 min-[821px]:pb-8 min-[821px]:pt-4"
+    >
+      <div class="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 class="text-[17px] font-semibold text-ink-900 min-[821px]:text-xl">
+          {{ t('lens.qa.mineTitle') }}
+          <span
+            v-if="shares.length"
+            class="ml-1 rounded bg-surface-selected px-1.5 py-0.5 text-xs font-medium text-ink-500"
+            >{{ shares.length }}</span
+          >
+        </h1>
+        <p class="text-[13px] text-ink-500">
+          {{ t('lens.qa.mineSubtitle') }}
         </p>
       </div>
 
-      <div v-else class="space-y-1">
-        <button
-          v-for="row in shares"
-          :key="row.uuid"
-          type="button"
-          class="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-line-soft"
-          @click="openDetail(row)"
+      <BaseLoading v-if="loading && !shares.length" />
+
+      <div
+        v-else-if="loadError"
+        class="my-shares-load-error rounded-lg border border-line bg-surface px-5 py-14 text-center"
+        role="alert"
+      >
+        <span class="my-shares-load-error-icon" aria-hidden="true">
+          <AlertTriangle :size="22" />
+        </span>
+        <h2>{{ t('common.loadFailed') }}</h2>
+        <p>{{ t('lens.qa.mineLoadFailed') }}</p>
+        <span v-if="errorStatus" class="my-shares-error-code"
+          >HTTP {{ errorStatus }}</span
         >
-          <div class="min-w-0 flex-1">
-            <div class="truncate text-sm font-medium text-ink-900">
-              {{ row.title }}
-            </div>
-            <p
-              v-if="row.answer"
-              class="mt-0.5 line-clamp-2 text-xs text-ink-500"
-            >
-              {{ preview(row.answer) }}
-            </p>
-            <div
-              class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-400"
-            >
-              <span
-                class="inline-flex rounded-full px-1.5 py-0.5 font-medium"
-                :class="badgeClass(row)"
-                :title="statusHint(row)"
-              >
-                {{ statusLabel(row) }}
-              </span>
-              <span>{{ row.assistant_name }}</span>
-              <span aria-hidden="true">·</span>
-              <span>{{
-                formatDate(row.published_at, 'yyyy-MM-dd HH:mm')
-              }}</span>
-              <span aria-hidden="true">·</span>
-              <span>{{
-                t('lens.qa.viewCount', { count: row.view_count })
-              }}</span>
-            </div>
-          </div>
-          <ChevronRight
-            :size="18"
-            :stroke-width="2"
-            class="shrink-0 text-ink-300 transition-colors group-hover:text-ink-500"
-            aria-hidden="true"
-          />
-        </button>
+        <div class="my-shares-error-actions">
+          <BaseButton
+            class="my-shares-empty-action mt-1"
+            variant="primary"
+            size="md"
+            @click="load"
+          >
+            <RefreshCw :size="14" aria-hidden="true" />
+            {{ t('common.tryAgain') }}
+          </BaseButton>
+          <button type="button" class="my-shares-error-back" @click="goToChat">
+            {{ t('common.back') }}
+          </button>
+        </div>
       </div>
+
+      <div
+        v-else-if="!shares.length"
+        class="flex flex-col items-center gap-[11px] rounded-lg border border-line bg-surface px-5 py-14 text-center"
+      >
+        <span
+          class="mx-auto grid h-11 w-11 place-items-center rounded-[22px] bg-surface-selected text-ink-400"
+        >
+          <Share2 :size="22" aria-hidden="true" />
+        </span>
+        <p class="text-[15px] font-bold leading-[1.4] text-ink-900">
+          {{ t('lens.qa.mineEmptyTitle') }}
+        </p>
+        <p
+          class="mx-auto max-w-[46ch] text-[12.5px] leading-[1.65] text-ink-500"
+        >
+          {{ t('lens.qa.mineEmptyDescription') }}
+        </p>
+        <BaseButton
+          class="my-shares-empty-action mt-1"
+          variant="primary"
+          size="md"
+          @click="goToChat"
+        >
+          {{ t('lens.qa.goToChat') }}
+        </BaseButton>
+      </div>
+
+      <template v-else>
+        <div class="rounded-lg border border-line bg-surface">
+          <div
+            class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-3"
+          >
+            <div
+              class="order-2 flex min-w-0 flex-wrap rounded-md bg-surface-selected p-0.5 min-[821px]:order-1"
+              role="group"
+              :aria-label="t('lens.qa.status')"
+            >
+              <button
+                v-for="tab in filterTabs"
+                :key="tab.key"
+                type="button"
+                :aria-pressed="filterTab === tab.key"
+                class="rounded px-2.5 py-1.5 text-xs font-medium transition-colors"
+                :class="
+                  filterTab === tab.key
+                    ? 'bg-surface text-ink-900 shadow-sm'
+                    : 'text-ink-500 hover:text-ink-900'
+                "
+                @click="filterTab = tab.key"
+              >
+                {{ t(tab.label) }} <span class="ml-0.5">{{ tab.count }}</span>
+              </button>
+            </div>
+            <label
+              class="relative order-1 basis-full min-w-0 flex-1 min-[821px]:order-2 min-[821px]:basis-auto min-[821px]:min-w-[220px] min-[821px]:max-w-[280px]"
+            >
+              <Search
+                :size="14"
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400"
+                aria-hidden="true"
+              />
+              <input
+                v-model="searchQuery"
+                type="search"
+                :placeholder="t('lens.qa.searchShares')"
+                :aria-label="t('lens.qa.searchShares')"
+                class="h-9 w-full rounded-md border border-line bg-surface-sunken pl-8 pr-3 text-xs text-ink-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"
+              />
+            </label>
+            <BaseSelect
+              v-model="accessFilter"
+              :aria-label="t('lens.qa.accessMode')"
+              :full-width="false"
+              class="my-shares-filter order-3 shrink-0"
+              :class="{ 'my-shares-filter-active': accessFilter }"
+            >
+              <template #selected="{ option }">
+                <span class="my-shares-filter-label">
+                  <Plus v-if="!accessFilter" :size="12" aria-hidden="true" />
+                  {{ t('lens.qa.accessMode')
+                  }}<template v-if="accessFilter"
+                    >：{{ option?.label }}</template
+                  >
+                </span>
+              </template>
+              <option value="">{{ t('lens.qa.allAccessModes') }}</option>
+              <option value="public">
+                {{ t('lens.qa.accessPublic') }}
+              </option>
+              <option value="login">{{ t('lens.qa.accessLogin') }}</option>
+            </BaseSelect>
+            <BaseSelect
+              v-model="listedFilter"
+              :aria-label="t('lens.qa.listedState')"
+              :full-width="false"
+              class="my-shares-filter order-4 shrink-0"
+              :class="{ 'my-shares-filter-active': listedFilter }"
+            >
+              <template #selected="{ option }">
+                <span class="my-shares-filter-label">
+                  <Plus v-if="!listedFilter" :size="12" aria-hidden="true" />
+                  {{ t('lens.qa.listedState')
+                  }}<template v-if="listedFilter"
+                    >：{{ option?.label }}</template
+                  >
+                </span>
+              </template>
+              <option value="">{{ t('lens.qa.allListed') }}</option>
+              <option value="listed">{{ t('lens.qa.statusListed') }}</option>
+              <option value="unlisted">
+                {{ t('lens.qa.statusLinkOnly') }}
+              </option>
+            </BaseSelect>
+            <button
+              v-if="
+                searchQuery.trim() ||
+                filterTab !== 'all' ||
+                accessFilter ||
+                listedFilter
+              "
+              type="button"
+              class="my-shares-clear-all order-5"
+              @click="clearFilters"
+            >
+              {{ t('lens.history.clearFilters') }}
+            </button>
+          </div>
+
+          <div v-if="selected.length" class="my-shares-bulk" role="region">
+            <span>{{
+              t('lens.qa.selectedShares', { count: selected.length })
+            }}</span>
+            <button
+              type="button"
+              :disabled="bulkLoading"
+              @click="selected = []"
+            >
+              {{ t('lens.qa.clearSelection') }}
+            </button>
+            <button
+              type="button"
+              :disabled="bulkLoading"
+              @click="bulkConfirm = true"
+            >
+              <Ban :size="14" aria-hidden="true" /> {{ t('lens.qa.unshare') }}
+            </button>
+          </div>
+
+          <div
+            v-if="filteredShares.length"
+            class="hidden overflow-x-auto min-[821px]:block"
+          >
+            <table
+              class="my-shares-table w-full min-w-[600px] table-fixed text-left text-sm"
+            >
+              <thead class="border-b border-line text-[13px] text-ink-500">
+                <tr>
+                  <th class="w-12 px-4 py-3">
+                    <input
+                      type="checkbox"
+                      :aria-label="t('lens.qa.selectPage')"
+                      :checked="allPageSelected"
+                      :indeterminate="somePageSelected && !allPageSelected"
+                      :disabled="!selectableShares.length || bulkLoading"
+                      class="h-4 w-4 rounded border-line text-primary-600"
+                      @change="togglePage"
+                    />
+                  </th>
+                  <th class="w-[28%] px-4 py-3 font-medium">
+                    {{ t('lens.qa.shareTitleLabel') }}
+                  </th>
+                  <th class="w-[15%] px-3 py-3 font-medium">
+                    {{ t('lens.qa.accessMode') }}
+                  </th>
+                  <th class="w-[13%] px-3 py-3 font-medium">
+                    {{ t('lens.qa.listedState') }}
+                  </th>
+                  <th class="w-[13%] px-3 py-3 font-medium">
+                    {{ t('lens.qa.status') }}
+                  </th>
+                  <th class="w-[10%] px-3 py-3 font-medium">
+                    {{ t('lens.qa.views') }}
+                  </th>
+                  <th class="w-[16%] px-4 py-3 font-medium">
+                    {{ t('lens.qa.createdAt') }}
+                  </th>
+                  <th class="w-12 px-2 py-3 text-right font-medium">
+                    <span class="sr-only">{{ t('common.actions') }}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line">
+                <tr
+                  v-for="row in visibleShares"
+                  :key="row.uuid"
+                  class="h-[52px] cursor-pointer transition-colors hover:bg-surface-sunken"
+                  :class="{
+                    'my-shares-row-selected': selected.includes(row.uuid)
+                  }"
+                  @click="openDetail(row)"
+                >
+                  <td class="w-12 px-4 py-3">
+                    <input
+                      v-model="selected"
+                      type="checkbox"
+                      :value="row.uuid"
+                      :aria-label="
+                        t('lens.qa.selectShare', { name: row.title })
+                      "
+                      :disabled="row.status !== 'published' || bulkLoading"
+                      class="h-4 w-4 rounded border-line text-primary-600"
+                      @click.stop
+                    />
+                  </td>
+                  <td class="max-w-[300px] px-4 py-3">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span
+                        class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-surface-selected text-ink-500"
+                        ><Share2 :size="15" aria-hidden="true"
+                      /></span>
+                      <span class="min-w-0">
+                        <button
+                          type="button"
+                          class="block max-w-full truncate text-left text-[13px] font-semibold text-ink-900 hover:text-primary-600"
+                          @click.stop="openDetail(row)"
+                        >
+                          {{ row.title }}
+                        </button>
+                        <span
+                          class="mt-0.5 block truncate font-mono text-[10.5px] text-ink-500"
+                          >{{ row.assistant_name }}</span
+                        >
+                      </span>
+                    </div>
+                  </td>
+                  <td class="px-3 py-3 text-ink-500">
+                    <span
+                      v-if="accessMode(row)"
+                      class="inline-flex max-w-full rounded px-1.5 py-1 text-[11px] font-medium"
+                      :class="
+                        accessMode(row) === 'public'
+                          ? 'bg-success/10 text-success'
+                          : 'bg-surface-selected text-ink-500'
+                      "
+                    >
+                      {{ accessModeLabel(row) }}
+                    </span>
+                    <span v-else>—</span>
+                  </td>
+                  <td class="px-3 py-3">
+                    <span
+                      class="inline-flex min-h-5 max-w-full items-center rounded px-[7px] py-0.5 text-[11px] font-medium"
+                      :class="
+                        row.is_listed
+                          ? 'bg-success/10 text-success'
+                          : 'bg-surface-selected text-ink-500'
+                      "
+                      >{{
+                        row.is_listed
+                          ? t('lens.qa.statusListed')
+                          : t('lens.qa.statusLinkOnly')
+                      }}</span
+                    >
+                  </td>
+                  <td class="px-3 py-3">
+                    <span
+                      class="inline-flex max-w-full items-center gap-1.5 text-ink-700"
+                      ><span
+                        class="h-1.5 w-1.5 shrink-0 rounded-full"
+                        :class="
+                          !isShareAvailable(row) ? 'bg-ink-400' : 'bg-success'
+                        "
+                      />{{ listStatusLabel(row) }}</span
+                    >
+                  </td>
+                  <td class="px-3 py-3 text-ink-500">{{ row.view_count }}</td>
+                  <td class="px-4 py-3 text-ink-500">
+                    <time
+                      v-if="row.published_at"
+                      :datetime="row.published_at"
+                      :title="formatDate(row.published_at, 'yyyy-MM-dd HH:mm')"
+                      >{{ formatShareDate(row.published_at) }}</time
+                    >
+                    <span v-else>—</span>
+                  </td>
+                  <td class="px-2 py-3 text-right" @click.stop>
+                    <RowActionMenu
+                      :label="`${t('common.actions')} · ${row.title}`"
+                      :actions="rowActions(row)"
+                      @select="handleRowAction($event, row)"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div
+            v-if="filteredShares.length"
+            class="divide-y divide-line min-[821px]:hidden"
+          >
+            <article
+              v-for="row in visibleShares"
+              :key="row.uuid"
+              class="relative block w-full px-3.5 py-3 text-left hover:bg-surface-sunken"
+              :class="{ 'my-shares-row-selected': selected.includes(row.uuid) }"
+            >
+              <input
+                v-model="selected"
+                type="checkbox"
+                :value="row.uuid"
+                :aria-label="t('lens.qa.selectShare', { name: row.title })"
+                :disabled="row.status !== 'published' || bulkLoading"
+                class="!absolute right-3.5 top-3.5 h-4 w-4 rounded border-line text-primary-600"
+              />
+              <button
+                type="button"
+                class="flex w-full min-w-0 items-center gap-2.5 pb-1.5 pr-8 pt-[3px] text-left"
+                @click="openDetail(row)"
+              >
+                <span
+                  class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-surface-selected text-ink-500"
+                  ><Share2 :size="15" aria-hidden="true"
+                /></span>
+                <span class="min-w-0 flex-1">
+                  <span
+                    class="block truncate text-[13px] font-semibold leading-[1.3] text-ink-900"
+                    >{{ row.title }}</span
+                  >
+                  <span
+                    class="mt-0.5 block truncate font-mono text-[10.5px] leading-[1.2] text-ink-500"
+                    >{{ row.assistant_name }}</span
+                  >
+                </span>
+              </button>
+              <span
+                class="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-y-1.5 text-xs"
+              >
+                <span class="text-[11px] text-ink-500">{{
+                  t('lens.qa.listedState')
+                }}</span>
+                <span
+                  class="inline-flex h-5 items-center justify-self-start rounded px-[7px] text-[11px] font-medium"
+                  :class="
+                    row.is_listed
+                      ? 'bg-success/10 text-success'
+                      : 'bg-surface-selected text-ink-500'
+                  "
+                  >{{
+                    row.is_listed
+                      ? t('lens.qa.statusListed')
+                      : t('lens.qa.statusLinkOnly')
+                  }}</span
+                >
+                <span class="text-[11px] text-ink-500">{{
+                  t('lens.qa.status')
+                }}</span>
+                <span class="inline-flex items-center gap-1.5 text-ink-700">
+                  <span
+                    class="h-1.5 w-1.5 rounded-full"
+                    :class="
+                      !isShareAvailable(row) ? 'bg-ink-400' : 'bg-success'
+                    "
+                  />
+                  {{ listStatusLabel(row) }}
+                </span>
+                <span class="text-[11px] text-ink-500">{{
+                  t('lens.qa.createdAt')
+                }}</span>
+                <time
+                  v-if="row.published_at"
+                  class="text-ink-500"
+                  :datetime="row.published_at"
+                  :title="formatDate(row.published_at, 'yyyy-MM-dd HH:mm')"
+                  >{{ formatShareDate(row.published_at) }}</time
+                >
+                <span v-else class="text-ink-500">—</span>
+              </span>
+              <div class="flex justify-end pt-1.5">
+                <RowActionMenu
+                  class="my-shares-mobile-actions"
+                  :label="`${t('common.actions')} · ${row.title}`"
+                  :actions="rowActions(row)"
+                  @select="handleRowAction($event, row)"
+                />
+              </div>
+            </article>
+          </div>
+
+          <div
+            v-if="!filteredShares.length"
+            class="flex flex-col items-center gap-[11px] px-5 py-14 text-center"
+          >
+            <span
+              class="grid h-11 w-11 place-items-center rounded-[22px] bg-surface-selected text-ink-400"
+            >
+              <Search :size="22" aria-hidden="true" />
+            </span>
+            <p class="text-[15px] font-bold leading-[1.4] text-ink-900">
+              {{ t('lens.qa.filterEmpty') }}
+            </p>
+            <p class="max-w-[46ch] text-[12.5px] leading-[1.65] text-ink-500">
+              {{ t('lens.history.emptyFilterHint') }}
+            </p>
+            <BaseButton
+              class="my-shares-clear-filters mt-1"
+              variant="outline"
+              size="md"
+              @click="clearFilters"
+            >
+              {{ t('lens.history.clearFilters') }}
+            </BaseButton>
+          </div>
+          <PaginationBar
+            v-if="filteredShares.length"
+            prototype
+            :current-page="page"
+            :page-size="pageSize"
+            :total="filteredShares.length"
+            :page-size-options="[10, 20, 50, 100]"
+            @update:page-size="setPageSize"
+            @prev="page--"
+            @next="page++"
+          />
+        </div>
+      </template>
     </div>
 
     <BaseDrawer
@@ -79,6 +494,7 @@
             <input
               v-model="editTitle"
               type="text"
+              :aria-label="t('lens.qa.shareTitleLabel')"
               class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-800 focus:border-primary-500 focus:outline-none"
             />
             <BaseButton
@@ -120,6 +536,7 @@
           </label>
           <div class="flex items-center gap-2">
             <a
+              v-if="isShareAvailable(current) && current.token"
               :href="qaShareUrl(current.token)"
               target="_blank"
               rel="noopener"
@@ -128,11 +545,20 @@
             >
               {{ qaShareUrl(current.token) }}
             </a>
+            <span
+              v-else
+              class="min-w-0 flex-1 truncate font-mono text-xs text-ink-500"
+              :title="qaShareUrl(current.token)"
+            >
+              {{ qaShareUrl(current.token) }}
+            </span>
             <button
               type="button"
-              class="shrink-0 rounded-md p-1.5 text-ink-400 transition-colors hover:bg-surface-sunken hover:text-primary-600"
+              class="shrink-0 rounded-md p-1.5 text-ink-400 transition-colors enabled:hover:bg-surface-sunken enabled:hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
+              :aria-label="t('lens.share.copyLink')"
               :title="t('lens.share.copyLink')"
-              @click="copyLink"
+              :disabled="!isShareAvailable(current) || !current.token"
+              @click="copyLink(current)"
             >
               <Copy :size="15" :stroke-width="2" aria-hidden="true" />
             </button>
@@ -173,17 +599,59 @@
       @confirm="confirmRemove"
       @cancel="deleteTarget = null"
     />
+    <BaseModal
+      :show="bulkConfirm"
+      :title="t('lens.qa.unshare')"
+      max-width="md"
+      :close-on-backdrop="!bulkLoading"
+      @close="closeBulkConfirm"
+    >
+      <p class="text-sm text-ink-700">
+        {{ t('lens.qa.bulkUnshareConfirm', { count: selected.length }) }}
+      </p>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <BaseButton
+            variant="outline"
+            :disabled="bulkLoading"
+            @click="closeBulkConfirm"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
+          <BaseButton
+            variant="danger"
+            :loading="bulkLoading"
+            @click="runBulkAction"
+          >
+            {{ t('lens.qa.unshare') }}
+          </BaseButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronRight, Copy } from '@lucide/vue'
+import {
+  AlertTriangle,
+  Ban,
+  Copy,
+  ExternalLink,
+  Plus,
+  RefreshCw,
+  Search,
+  Share2
+} from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
+import PaginationBar from '@/components/ui/PaginationBar.vue'
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import { listMyShares, updateMyShare, deleteShare } from '@/api/lens'
@@ -191,9 +659,13 @@ import { copyToClipboard } from '@/utils/clipboard'
 import { formatDate } from '@/utils/formatting'
 import { qaShareUrl } from '@/utils/lens'
 import { useToast } from '@/composables/useToast'
+import { useUserStore } from '@/store/user'
+import { applyShareReviewBatch } from '@/admin/pages/lens/shareReviewBatch'
 
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
+const userStore = useUserStore()
+const emit = defineEmits(['go-to-chat', 'share-updated', 'share-removed'])
 
 const shares = ref([])
 const loading = ref(true)
@@ -203,6 +675,105 @@ const editTitle = ref('')
 const deleteTarget = ref(null)
 const deleting = ref(false)
 const savingTitle = ref(false)
+const loadError = ref(false)
+const errorStatus = ref(null)
+const filterTab = ref('all')
+const searchQuery = ref('')
+const accessFilter = ref('')
+const listedFilter = ref('')
+const page = ref(1)
+const pageSize = ref(20)
+const selected = ref([])
+const bulkLoading = ref(false)
+const bulkConfirm = ref(false)
+let pageActive = true
+let bulkGeneration = 0
+let loadGeneration = 0
+
+const filterTabs = computed(() => [
+  { key: 'all', label: 'lens.qa.tabAll', count: shares.value.length },
+  {
+    key: 'published',
+    label: 'lens.qa.minePublished',
+    count: shares.value.filter((row) => isShareAvailable(row)).length
+  },
+  {
+    key: 'hidden',
+    label: 'lens.qa.statusHidden',
+    count: shares.value.filter((row) => row.status === 'hidden').length
+  },
+  {
+    key: 'assistant_deleted',
+    label: 'lens.qa.statusAssistantDeleted',
+    count: shares.value.filter((row) => isAssistantDeleted(row)).length
+  }
+])
+const filteredShares = computed(() => {
+  const term = searchQuery.value.trim().toLocaleLowerCase()
+  return shares.value.filter((row) => {
+    if (
+      filterTab.value !== 'all' &&
+      (filterTab.value === 'assistant_deleted'
+        ? !isAssistantDeleted(row)
+        : filterTab.value === 'published'
+          ? !isShareAvailable(row)
+          : row.status !== filterTab.value)
+    )
+      return false
+    if (accessFilter.value && accessMode(row) !== accessFilter.value)
+      return false
+    if (listedFilter.value === 'listed' && !row.is_listed) return false
+    if (listedFilter.value === 'unlisted' && row.is_listed) return false
+    return (
+      !term ||
+      [row.title, row.assistant_name].some((value) =>
+        (value || '').toLocaleLowerCase().includes(term)
+      )
+    )
+  })
+})
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredShares.value.length / pageSize.value))
+)
+const visibleShares = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return filteredShares.value.slice(start, start + pageSize.value)
+})
+const selectedRows = computed(() =>
+  shares.value.filter((row) => selected.value.includes(row.uuid))
+)
+const selectableShares = computed(() =>
+  visibleShares.value.filter((row) => row.status === 'published')
+)
+const allPageSelected = computed(
+  () =>
+    selectableShares.value.length > 0 &&
+    selectableShares.value.every((row) => selected.value.includes(row.uuid))
+)
+const somePageSelected = computed(() =>
+  selectableShares.value.some((row) => selected.value.includes(row.uuid))
+)
+
+watch(
+  [filterTab, searchQuery, accessFilter, listedFilter],
+  () => {
+    page.value = 1
+    selected.value = []
+    bulkGeneration++
+  },
+  { flush: 'sync' }
+)
+watch(
+  [page, pageSize],
+  () => {
+    selected.value = []
+    bulkGeneration++
+  },
+  { flush: 'sync' }
+)
+watch(totalPages, (value) => {
+  if (page.value > value) page.value = value
+})
 
 const titleDirty = computed(
   () =>
@@ -219,24 +790,196 @@ function closeDrawer() {
   drawerOpen.value = false
 }
 
-function preview(text) {
-  return (text || '').replace(/\s+/g, ' ').trim()
+function goToChat() {
+  emit('go-to-chat')
+}
+
+function clearFilters() {
+  filterTab.value = 'all'
+  searchQuery.value = ''
+  accessFilter.value = ''
+  listedFilter.value = ''
+}
+
+function accessMode(row) {
+  return ['public', 'login'].includes(row.access_policy)
+    ? row.access_policy
+    : ''
+}
+
+function isAssistantDeleted(row) {
+  return (
+    row?.status === 'published' &&
+    row.availability_status === 'assistant_deleted'
+  )
+}
+
+function isShareAvailable(row) {
+  return row?.status === 'published' && !isAssistantDeleted(row)
+}
+
+function listStatusLabel(row) {
+  if (row.status === 'hidden') return t('lens.qa.statusHidden')
+  if (isAssistantDeleted(row)) return t('lens.qa.statusAssistantDeleted')
+  return t('lens.qa.minePublished')
+}
+
+function accessModeLabel(row) {
+  if (!accessMode(row)) return ''
+  return t(
+    accessMode(row) === 'public'
+      ? 'lens.qa.accessPublic'
+      : 'lens.qa.accessLogin'
+  )
+}
+
+function setPageSize(value) {
+  pageSize.value = value
+  page.value = 1
+}
+
+function togglePage() {
+  selected.value = allPageSelected.value
+    ? []
+    : selectableShares.value.map((row) => row.uuid)
+}
+
+function closeBulkConfirm() {
+  if (!bulkLoading.value) bulkConfirm.value = false
+}
+
+function bulkIdentity() {
+  return JSON.stringify([
+    userStore.userInfo?.id,
+    userStore.userInfo?.tenant?.uuid,
+    userStore.delegation || null
+  ])
+}
+
+async function runBulkAction() {
+  if (bulkLoading.value || !selectedRows.value.length) {
+    return
+  }
+  const targets = selectedRows.value.filter((row) => row.status === 'published')
+  if (!targets.length) return
+  const generation = ++bulkGeneration
+  const identity = bulkIdentity()
+  bulkLoading.value = true
+  const result = await applyShareReviewBatch(
+    targets,
+    undefined,
+    deleteShare,
+    () =>
+      pageActive && generation === bulkGeneration && identity === bulkIdentity()
+  )
+  const succeeded = targets.filter((row) => result.succeeded.includes(row.uuid))
+  const failed = result.failed.map(({ row }) => row)
+  if (!pageActive || identity !== bulkIdentity()) {
+    bulkLoading.value = false
+    return
+  }
+  shares.value = shares.value.filter(
+    (row) => !succeeded.some((item) => item.uuid === row.uuid)
+  )
+  page.value = Math.min(page.value, totalPages.value)
+  selected.value = result.interrupted ? [] : failed.map((row) => row.uuid)
+  bulkLoading.value = false
+  bulkConfirm.value = false
+  for (const row of succeeded) emit('share-removed', row)
+  if (result.interrupted) {
+    showError(t('lens.qa.batchInterrupted', { count: succeeded.length }))
+  } else if (failed.length) {
+    showError(
+      t('lens.qa.batchPartialFailure', {
+        succeeded: succeeded.length,
+        failed: failed.map((row) => row.title).join(', ')
+      })
+    )
+  } else if (succeeded.length) {
+    showSuccess(t('lens.qa.batchDone', { count: succeeded.length }))
+  }
+}
+
+function formatShareDate(value) {
+  if (!value) return '—'
+  const elapsed = Date.now() - new Date(value).getTime()
+  if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= 7 * 86400000) {
+    return formatDate(value, 'yyyy-MM-dd')
+  }
+  if (elapsed < 60000) return t('time.justNow')
+  if (elapsed < 3600000) {
+    return t('time.minutesAgo', { count: Math.floor(elapsed / 60000) })
+  }
+  if (elapsed < 86400000) {
+    return t('time.hoursAgo', { count: Math.floor(elapsed / 3600000) })
+  }
+  return t('time.daysAgo', { count: Math.floor(elapsed / 86400000) })
+}
+
+function rowActions(row) {
+  const unavailable = !isShareAvailable(row) || !row.token
+  return [
+    {
+      key: 'copy',
+      label: t('lens.share.copyLink'),
+      icon: Copy,
+      disabled: unavailable
+    },
+    {
+      key: 'preview',
+      label: t('lens.qa.previewLabel'),
+      icon: ExternalLink,
+      disabled: unavailable
+    },
+    {
+      key: 'unshare',
+      label: t('lens.qa.unshare'),
+      icon: Ban,
+      variant: 'danger',
+      divider: true,
+      disabled: row.status !== 'published'
+    }
+  ]
+}
+
+function handleRowAction(action, row) {
+  if (row.status !== 'published') return
+  if (action !== 'unshare' && !isShareAvailable(row)) return
+  if (action === 'copy') copyLink(row)
+  if (action === 'preview' && row.token) {
+    window.open(qaShareUrl(row.token), '_blank', 'noopener,noreferrer')
+  }
+  if (action === 'unshare') requestRemove(row)
 }
 
 async function load() {
+  const request = ++loadGeneration
   loading.value = true
+  loadError.value = false
+  errorStatus.value = null
   try {
-    shares.value = await listMyShares()
-  } catch {
-    shares.value = []
+    const result = await listMyShares()
+    if (request === loadGeneration) shares.value = result
+  } catch (cause) {
+    if (request === loadGeneration) {
+      loadError.value = true
+      const status = cause?.response?.status
+      errorStatus.value =
+        Number.isInteger(status) && status >= 100 && status <= 599
+          ? status
+          : null
+    }
   } finally {
-    loading.value = false
+    if (request === loadGeneration) loading.value = false
   }
 }
 
 function statusLabel(row) {
   if (row.status === 'hidden') {
     return t('lens.qa.statusHidden')
+  }
+  if (isAssistantDeleted(row)) {
+    return t('lens.qa.statusAssistantDeleted')
   }
   return row.is_listed ? t('lens.qa.statusListed') : t('lens.qa.statusLinkOnly')
 }
@@ -245,13 +988,16 @@ function statusHint(row) {
   if (row.status === 'hidden') {
     return t('lens.qa.statusHiddenHint')
   }
+  if (isAssistantDeleted(row)) {
+    return t('lens.qa.statusAssistantDeletedHint')
+  }
   return row.is_listed
     ? t('lens.qa.statusListedHint')
     : t('lens.qa.statusLinkOnlyHint')
 }
 
 function badgeClass(row) {
-  if (row.status === 'hidden') {
+  if (row.status === 'hidden' || isAssistantDeleted(row)) {
     return 'bg-ink-100 text-ink-500'
   }
   return row.is_listed
@@ -270,6 +1016,7 @@ async function saveTitle() {
     })
     current.value.title = updated.title
     editTitle.value = updated.title || ''
+    emit('share-updated', { ...current.value, ...updated })
     showSuccess(t('lens.qa.actionDone'))
   } catch {
     showError(t('lens.qa.shareFailed'))
@@ -278,11 +1025,12 @@ async function saveTitle() {
   }
 }
 
-async function copyLink() {
-  if (!current.value) {
+async function copyLink(row) {
+  const share = row || current.value
+  if (!isShareAvailable(share) || !share.token) {
     return
   }
-  if (await copyToClipboard(qaShareUrl(current.value.token))) {
+  if (await copyToClipboard(qaShareUrl(share.token))) {
     showSuccess(t('lens.qa.copied'))
   } else {
     showError(t('lens.qa.copyFailed'))
@@ -301,6 +1049,7 @@ async function confirmRemove() {
   try {
     await deleteShare(row.uuid)
     shares.value = shares.value.filter((item) => item.uuid !== row.uuid)
+    emit('share-removed', row)
     showSuccess(t('lens.qa.unshared'))
     deleteTarget.value = null
     closeDrawer()
@@ -312,4 +1061,205 @@ async function confirmRemove() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  pageActive = false
+  bulkGeneration++
+  loadGeneration++
+})
 </script>
+
+<style scoped>
+.my-shares-table th {
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  color: var(--sl-text-subtle);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.my-shares-table td {
+  height: 56px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.my-shares-table :deep(.row-action-trigger) {
+  width: 28px;
+  height: 28px;
+}
+@media (hover: hover) and (min-width: 821px) {
+  .my-shares-table :deep(.row-action-menu) {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .my-shares-table tr:hover :deep(.row-action-menu),
+  .my-shares-table tr:focus-within :deep(.row-action-menu),
+  .my-shares-table :deep(.row-action-menu-open) {
+    opacity: 1;
+  }
+}
+.my-shares-row-selected {
+  background: var(--sl-brand-soft);
+  box-shadow: inset 2px 0 var(--sl-accent);
+}
+.my-shares-bulk {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--sl-border-default);
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+.my-shares-bulk button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+}
+.my-shares-filter {
+  max-width: 100%;
+}
+.my-shares-filter :deep(button[role='combobox']) {
+  width: max-content;
+  max-width: 100%;
+  height: 34px;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px dashed var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-bg-surface) !important;
+  color: var(--sl-text-secondary) !important;
+  font-size: 12px;
+  font-weight: 500;
+}
+.my-shares-filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.my-shares-filter-label svg,
+.my-shares-filter :deep(button[role='combobox'] > svg) {
+  opacity: 0.65;
+}
+.my-shares-filter :deep(button[role='combobox'] > svg) {
+  position: static;
+  width: 12px;
+  height: 12px;
+  transform: none;
+}
+.my-shares-filter :deep(button[aria-expanded='true'] > svg) {
+  transform: rotate(180deg);
+}
+.my-shares-filter-active :deep(button[role='combobox']) {
+  border-style: solid;
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft) !important;
+  color: var(--sl-brand-strong) !important;
+  font-weight: 600;
+}
+.my-shares-clear-all {
+  min-height: 28px;
+  padding: 0 9px;
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.my-shares-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+}
+.my-shares-load-error-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 22px;
+  background: #fdeceb;
+  color: #d4503f;
+}
+.my-shares-load-error h2 {
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.my-shares-load-error p {
+  max-width: 46ch;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.my-shares-error-code {
+  color: var(--sl-text-subtle);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1;
+}
+.my-shares-error-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.my-shares-error-back {
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 0 18px;
+  border: 1px solid var(--sl-form-border);
+  border-radius: 999px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.my-shares-clear-filters {
+  padding-right: 18px;
+  padding-left: 18px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.my-shares-empty-action {
+  padding-right: 18px;
+  padding-left: 18px;
+  border-color: transparent;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+@media (max-width: 820px) {
+  .my-shares-mobile-actions :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
+  .my-shares-filter :deep(button[role='combobox']) {
+    height: 40px;
+  }
+  .my-shares-clear-all {
+    min-height: 40px;
+  }
+  .my-shares-empty-action,
+  .my-shares-error-back {
+    height: 44px;
+  }
+}
+:global(:root[data-theme='dark'] .my-shares-empty-action) {
+  background: #849df7;
+  color: #0f1530;
+}
+:global(:root[data-theme='dark'] .my-shares-load-error-icon) {
+  background: rgb(242 128 111 / 0.14);
+  color: #f2806f;
+}
+</style>

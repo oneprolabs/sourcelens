@@ -46,6 +46,7 @@ class AgentToken(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="agent_tokens")
     token_hash = models.CharField(max_length=64, unique=True, editable=False)
     token_hint = models.CharField(max_length=32, editable=False)
+    description = models.CharField(max_length=200, blank=True, default="", db_default="")
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
@@ -61,7 +62,7 @@ class AgentToken(models.Model):
         return hashlib.sha256(value).hexdigest()
 
     @classmethod
-    def issue(cls, user, expires_at):
+    def issue(cls, user, expires_at, description=""):
         """Persist authorization and return its plaintext credential once."""
 
         raw_token = cls.PREFIX + secrets.token_urlsafe(32)
@@ -70,6 +71,7 @@ class AgentToken(models.Model):
             token_hash=cls.digest(raw_token),
             token_hint=f"{raw_token[:12]}...{raw_token[-4:]}",
             expires_at=expires_at,
+            description=description,
         )
         return token, raw_token
 

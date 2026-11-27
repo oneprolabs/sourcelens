@@ -10,6 +10,7 @@ import {
   THEME_MODES,
   getNextThemeBoundary,
   isManagementPath,
+  requiresLightManagementTheme,
   normalizeThemeMode,
   resolveTheme
 } from '../src/utils/theme.js'
@@ -189,6 +190,88 @@ const installBrowserGlobals = (browser) => {
 
 test('exports all supported theme modes', () => {
   assert.deepEqual(THEME_MODES, ['light', 'dark', 'system', 'scheduled'])
+})
+
+test('adapted management routes follow the theme while remaining tenant pages stay light', () => {
+  assert.equal(
+    requiresLightManagementTheme('/management/platform/tenants'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/platform?tab=tenants'),
+    false
+  )
+  assert.equal(requiresLightManagementTheme('/management/overview'), false)
+  assert.equal(requiresLightManagementTheme('/management/tenant'), false)
+  assert.equal(requiresLightManagementTheme('/management/api-keys'), false)
+  assert.equal(requiresLightManagementTheme('/management/users'), false)
+  assert.equal(requiresLightManagementTheme('/management/groups'), false)
+  assert.equal(requiresLightManagementTheme('/management/lens/shares'), false)
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/environment-variables'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/setup?step=model'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/assistants'),
+    false
+  )
+  assert.equal(requiresLightManagementTheme('/management/lens/runs'), false)
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/evaluation'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/evaluation/datasets/1'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/evaluation/runs/1'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/evaluation/other/1'),
+    true
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/datasources'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/datasources?view=table'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/resources/connections'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/lens/resources/marketplace'),
+    false
+  )
+  assert.equal(requiresLightManagementTheme('/management/llm/stats'), false)
+  assert.equal(requiresLightManagementTheme('/management/llm/usage'), false)
+  assert.equal(requiresLightManagementTheme('/management/llm/config'), false)
+  assert.equal(requiresLightManagementTheme('/management/alerts/rules'), false)
+  assert.equal(requiresLightManagementTheme('/management/alerts/events'), false)
+  assert.equal(
+    requiresLightManagementTheme('/management/alerts/messages'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/notifier/channels'),
+    false
+  )
+  assert.equal(
+    requiresLightManagementTheme('/management/notifier/events'),
+    true
+  )
+  assert.equal(requiresLightManagementTheme('/management'), true)
+  assert.equal(requiresLightManagementTheme('/lens/chat'), false)
+  assert.equal(requiresLightManagementTheme(null), false)
 })
 
 test('normalizes invalid and null modes to system', () => {
@@ -701,7 +784,7 @@ test('settings modal preserves light colors and softens dark dividers', () => {
   assert.match(settingsSource, /bg-surface-sunken/)
   assert.match(
     settingsSource,
-    /settings-nav[\s\S]*?border-b border-line[\s\S]*?sm:border-b-0[\s\S]*?sm:border-r/
+    /settings-nav[\s\S]*?border-b border-line[\s\S]*?min-\[821px\]:border-b-0[\s\S]*?min-\[821px\]:border-r/
   )
   assert.match(settingsSource, /border-b border-line/)
   assert.match(settingsSource, /border-t border-line/)
@@ -715,11 +798,16 @@ test('settings modal preserves light colors and softens dark dividers', () => {
   assert.match(settingsSource, /background: var\(--sl-bg-hover\)/)
 })
 
-test('appearance choices use responsive cards and semantic hover colors', () => {
-  assert.match(settingsSource, /sm:grid-cols-2/)
-  assert.match(settingsSource, /bg-surface-selected/)
-  assert.match(settingsSource, /hover:border-line-strong/)
-  assert.match(settingsSource, /hover:bg-surface-hover/)
+test('appearance explains the scheduled hours and the current page override', () => {
+  assert.match(settingsSource, /aria-labelledby="appearance-mode-label"/)
+  assert.match(
+    settingsSource,
+    /option\.value === 'scheduled'[\s\S]*?themeScheduleDescription/
+  )
+  assert.match(
+    settingsSource,
+    /preferencesStore\.themeOverride === 'light'[\s\S]*?themeAdminNote/
+  )
 })
 
 test('appearance labels exist in both locales', () => {
@@ -864,11 +952,16 @@ test('user menus preserve light interactions and override only dark colors', () 
 })
 
 test('scoped dark selectors keep their component targets', () => {
+  const trajectorySource = readFileSync(
+    new URL('../src/admin/pages/lens/RunTrajectoryPanel.vue', import.meta.url),
+    'utf8'
+  )
   const sources = [
     settingsSource,
     appSidebarSource,
     appHeaderSource,
     chatLogoSource,
+    trajectorySource,
     ...userMenuSources
   ]
   const truncatedSelector = /:global\(:root\[data-theme='dark'\]\)\s+\./
@@ -876,6 +969,10 @@ test('scoped dark selectors keep their component targets', () => {
   for (const source of sources) {
     assert.doesNotMatch(source, truncatedSelector)
   }
+  assert.match(
+    trajectorySource,
+    /:root\[data-theme='dark'\] \.span-status-warning/
+  )
 })
 
 test('user shells keep light dividers and remove them only in dark mode', () => {

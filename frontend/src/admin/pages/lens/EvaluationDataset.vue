@@ -1,94 +1,150 @@
 <template>
   <AdminLayout>
-    <div class="flex max-w-full flex-col gap-4 py-4">
-      <section class="admin-data-panel overflow-hidden">
-        <div
-          class="flex flex-col gap-4 border-b border-line px-5 py-4 lg:flex-row lg:items-start lg:justify-between"
-        >
+    <div class="evaluation-detail-page">
+      <header class="evaluation-detail-heading">
+        <div class="evaluation-detail-identity">
+          <router-link
+            to="/management/lens/evaluation"
+            class="evaluation-detail-back"
+            :aria-label="t('evaluation.datasets.backToList')"
+          >
+            <ArrowLeft :size="16" aria-hidden="true" />
+          </router-link>
           <div class="min-w-0">
-            <router-link
-              to="/management/lens/evaluation"
-              class="text-xs font-medium text-ink-500 hover:text-primary-600"
-            >
-              ← {{ t('evaluation.datasets.backToList') }}
-            </router-link>
-            <h1 class="admin-page-title mt-1">
-              {{ dataset?.name || t('evaluation.datasets.detailTitle') }}
-            </h1>
-            <p class="admin-page-subtitle">
-              <span v-if="dataset">
-                {{ dataset.assistant_name }} · v{{ dataset.version }} ·
+            <div class="evaluation-detail-title">
+              <h1 ref="detailHeading" tabindex="-1">
+                {{ dataset?.name || t('evaluation.datasets.detailTitle') }}
+              </h1>
+              <span v-if="dataset" class="evaluation-detail-version"
+                >v{{ dataset.version }}</span
+              >
+              <span
+                v-if="dataset"
+                class="eval-status"
+                :class="`evaluation-detail-status-${dataset.status}`"
+              >
                 {{ t(`evaluation.status.${dataset.status}`) }}
               </span>
+            </div>
+            <p v-if="dataset" class="admin-page-subtitle">
+              {{ dataset.assistant_name }} · {{ caseTotal }}
+              {{ t('evaluation.cases.tab') }}
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :loading="loading"
-              @click="reload"
-            >
-              {{ t('common.refresh') }}
-            </BaseButton>
-            <BaseButton variant="outline" size="sm" @click="openRevisions">
-              {{ t('evaluation.revisions.title') }}
-            </BaseButton>
-            <BaseButton
-              v-if="canWriteEvaluations"
-              size="sm"
-              :loading="launching"
-              :disabled="!caseTotal"
-              @click="launchRun"
-            >
-              {{ t('evaluation.runs.launch') }}
-            </BaseButton>
-          </div>
         </div>
-
-        <div
-          class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5"
-        >
-          <div class="flex min-w-0 items-center gap-6 overflow-x-auto">
-            <button
-              v-for="tab in tabs"
-              :key="tab.key"
-              type="button"
-              class="qa-tab"
-              :class="activeTab === tab.key ? 'qa-tab-active' : ''"
-              @click="setTab(tab.key)"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
+        <div class="evaluation-detail-actions">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :loading="loading"
+            @click="reload"
+          >
+            {{ t('common.refresh') }}
+          </BaseButton>
+          <BaseButton variant="outline" size="sm" @click="openRevisions">
+            {{ t('evaluation.revisions.title') }}
+          </BaseButton>
           <div
             v-if="canWriteEvaluations && activeTab === 'cases'"
-            class="flex items-center gap-2 py-2"
+            class="contents"
           >
             <BaseButton variant="outline" size="sm" @click="openImport">
+              <Upload :size="14" aria-hidden="true" />
               {{ t('evaluation.cases.import') }}
             </BaseButton>
-            <BaseButton size="sm" @click="openCaseForm()">
+            <BaseButton variant="outline" size="sm" @click="openCaseForm()">
+              <Plus :size="14" aria-hidden="true" />
               {{ t('evaluation.cases.add') }}
             </BaseButton>
           </div>
+          <BaseButton
+            v-if="canWriteEvaluations"
+            size="sm"
+            :loading="launching"
+            :disabled="!caseTotal"
+            @click="launchRun"
+          >
+            <Play :size="14" aria-hidden="true" />
+            {{ t('evaluation.runs.launch') }}
+          </BaseButton>
         </div>
+      </header>
 
-        <div class="px-5 py-4">
+      <div
+        class="evaluation-detail-tabs"
+        role="tablist"
+        :aria-label="t('evaluation.datasets.detailTitle')"
+      >
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          :id="`evaluation-tab-${tab.key}`"
+          aria-controls="evaluation-detail-panel"
+          :aria-selected="activeTab === tab.key"
+          :tabindex="activeTab === tab.key ? 0 : -1"
+          class="qa-tab"
+          :class="activeTab === tab.key ? 'qa-tab-active' : ''"
+          @click="setTab(tab.key)"
+          @keydown="handleTabKeydown($event, tab.key)"
+        >
+          {{ tab.label }}
+          <span v-if="tab.key === 'cases'" class="evaluation-detail-count">{{
+            caseTotal
+          }}</span>
+        </button>
+      </div>
+
+      <section
+        id="evaluation-detail-panel"
+        class="admin-data-panel overflow-hidden"
+        role="tabpanel"
+        :aria-labelledby="`evaluation-tab-${activeTab}`"
+      >
+        <div class="evaluation-detail-content">
+          <div v-if="activeTab === 'cases'" class="evaluation-case-toolbar">
+            <label class="evaluation-case-search">
+              <Search :size="14" aria-hidden="true" />
+              <input
+                v-model="caseSearch"
+                type="search"
+                :aria-label="t('evaluation.cases.search')"
+                :placeholder="t('evaluation.cases.search')"
+                @input="queueCaseSearch"
+              />
+            </label>
+          </div>
           <BaseLoading v-if="loading && !rows.length" />
 
           <div
+            v-else-if="rowLoadError"
+            ref="rowErrorPanel"
+            class="evaluation-detail-error"
+            role="alert"
+          >
+            <span>{{ t('evaluation.datasets.detailLoadFailed') }}</span>
+            <BaseButton variant="outline" size="sm" @click="retryRows">
+              {{ t('lensRuns.retry') }}
+            </BaseButton>
+          </div>
+          <div
             v-else-if="!rows.length"
-            class="rounded-lg border border-line bg-surface-sunken py-16 text-center"
+            class="bg-surface-sunken px-4 py-16 text-center"
           >
             <p class="text-sm font-medium text-ink-600">
               {{
-                activeTab === 'cases'
-                  ? t('evaluation.cases.empty')
-                  : t('evaluation.runs.empty')
+                activeTab === 'cases' && caseSearch.trim()
+                  ? t('evaluation.cases.noResults')
+                  : activeTab === 'cases'
+                    ? t('evaluation.cases.empty')
+                    : t('evaluation.runs.empty')
               }}
             </p>
-            <p class="mt-1 text-xs text-ink-500">
+            <p
+              v-if="activeTab !== 'cases' || !caseSearch.trim()"
+              class="mt-1 text-xs text-ink-500"
+            >
               {{
                 activeTab === 'cases'
                   ? t('evaluation.cases.emptyHint')
@@ -99,23 +155,27 @@
 
           <div
             v-else-if="activeTab === 'cases'"
-            class="overflow-x-auto rounded-lg border border-line"
+            class="evaluation-case-scroll overflow-x-auto"
           >
-            <table class="w-full table-fixed divide-y divide-line">
+            <table
+              class="evaluation-case-table w-full table-fixed divide-y divide-line"
+            >
               <colgroup>
-                <col style="width: 40%" />
-                <col style="width: 22%" />
-                <col style="width: 14%" />
-                <col style="width: 12rem" />
+                <col />
+                <col style="width: 20%" />
+                <col style="width: 25%" />
+                <col v-if="canWriteEvaluations" style="width: 4rem" />
               </colgroup>
               <thead class="bg-surface-sunken">
                 <tr>
                   <th class="table-head">{{ t('evaluation.cases.input') }}</th>
+                  <th class="table-head">{{ t('evaluation.cases.tags') }}</th>
                   <th class="table-head">
                     {{ t('evaluation.cases.expectedSources') }}
                   </th>
-                  <th class="table-head">{{ t('evaluation.cases.tags') }}</th>
-                  <th class="table-head">{{ t('common.actions') }}</th>
+                  <th v-if="canWriteEvaluations" class="table-head">
+                    <span class="sr-only">{{ t('common.actions') }}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-line bg-surface">
@@ -124,7 +184,7 @@
                   :key="row.uuid"
                   class="hover:bg-surface-hover"
                 >
-                  <td class="table-cell">
+                  <td class="table-cell evaluation-case-input">
                     <p class="line-clamp-2 text-ink-900">{{ row.input }}</p>
                     <p
                       v-if="row.expected_answer"
@@ -134,125 +194,94 @@
                       {{ row.expected_answer }}
                     </p>
                   </td>
-                  <td class="table-cell text-xs">
-                    <span v-if="row.expected_sources?.length">
-                      {{ row.expected_sources.join(', ') }}
-                    </span>
+                  <td
+                    class="table-cell text-xs"
+                    :data-label="t('evaluation.cases.tags')"
+                  >
+                    <div v-if="row.tags?.length" class="evaluation-case-tags">
+                      <span v-for="(tag, index) in row.tags" :key="index">{{
+                        tag
+                      }}</span>
+                    </div>
                     <span v-else class="text-ink-400">—</span>
                   </td>
-                  <td class="table-cell text-xs">
-                    <span v-if="row.tags?.length">{{
-                      row.tags.join(', ')
+                  <td
+                    class="table-cell break-all text-xs"
+                    :data-label="t('evaluation.cases.expectedSources')"
+                  >
+                    <span v-if="row.expected_sources?.length">{{
+                      row.expected_sources.join(', ')
                     }}</span>
                     <span v-else class="text-ink-400">—</span>
                   </td>
-                  <td class="table-cell">
-                    <div v-if="canWriteEvaluations" class="flex items-center gap-3">
-                      <button
-                        type="button"
-                        class="text-sm font-medium text-primary-600 hover:text-primary-700"
-                        @click="openCaseForm(row)"
-                      >
-                        {{ t('common.edit') }}
-                      </button>
-                      <button
-                        type="button"
-                        class="text-sm font-medium text-ink-500 hover:text-error-600"
-                        @click="deleteCaseTarget = row"
-                      >
-                        {{ t('common.delete') }}
-                      </button>
-                    </div>
+                  <td
+                    v-if="canWriteEvaluations"
+                    class="table-cell evaluation-case-action"
+                  >
+                    <RowActionMenu
+                      :actions="caseActions()"
+                      :label="`${t('common.moreActions')}: ${row.input}`"
+                      @select="handleCaseAction($event, row)"
+                    />
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <div v-else class="overflow-x-auto rounded-lg border border-line">
-            <table class="w-full table-fixed divide-y divide-line">
-              <colgroup>
-                <col style="width: 11rem" />
-                <col style="width: 10rem" />
-                <col style="width: 14rem" />
-                <col style="width: 8rem" />
-                <col style="width: 11rem" />
-                <col style="width: 9rem" />
-              </colgroup>
-              <thead class="bg-surface-sunken">
-                <tr>
-                  <th class="table-head">{{ t('evaluation.runs.status') }}</th>
-                  <th class="table-head">
-                    {{ t('evaluation.runs.progress') }}
-                  </th>
-                  <th class="table-head">
-                    {{ t('evaluation.runs.verdicts') }}
-                  </th>
-                  <th class="table-head">{{ t('evaluation.runs.score') }}</th>
-                  <th class="table-head">
-                    {{ t('evaluation.runs.createdAt') }}
-                  </th>
-                  <th class="table-head">{{ t('common.actions') }}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-line bg-surface">
-                <tr
-                  v-for="row in rows"
-                  :key="row.uuid"
-                  class="hover:bg-surface-hover"
+          <div v-else class="evaluation-run-list bg-surface">
+            <router-link
+              v-for="row in rows"
+              :key="row.uuid"
+              :to="`/management/lens/evaluation/runs/${row.uuid}`"
+              class="evaluation-run-row"
+              :data-status="row.status"
+            >
+              <div class="evaluation-run-name">
+                <span class="font-medium text-ink-900">
+                  {{
+                    t('evaluation.runs.batchLabel', { id: shortUuid(row.uuid) })
+                  }}
+                </span>
+                <span class="text-xs text-ink-500">{{
+                  formatDate(row.created_at)
+                }}</span>
+                <span class="text-xs text-ink-500">
+                  {{
+                    row.legacy_overall
+                      ? t('evaluation.report.legacyScore')
+                      : t('evaluation.runs.score')
+                  }}:
+                  {{ formatScore(row.aggregate_score) }}
+                </span>
+              </div>
+              <div
+                class="evaluation-run-progress"
+                :aria-label="`${t('evaluation.runs.progress')}: ${row.progress}%`"
+              >
+                <div class="evaluation-run-track">
+                  <span :style="{ width: `${row.progress}%` }" />
+                </div>
+                <span class="tabular-nums text-xs text-ink-500"
+                  >{{ row.progress }}%</span
                 >
-                  <td class="table-cell">
-                    <span
-                      class="eval-status"
-                      :class="runStatusClass(row.status)"
-                    >
-                      {{ t(`evaluation.runStatus.${row.status}`) }}
-                    </span>
-                  </td>
-                  <td class="table-cell">
-                    <div class="flex items-center gap-2">
-                      <div
-                        class="h-1.5 w-16 overflow-hidden rounded-full bg-surface-sunken"
-                      >
-                        <div
-                          class="h-full rounded-full bg-primary-500"
-                          :style="{ width: `${row.progress}%` }"
-                        />
-                      </div>
-                      <span class="text-xs tabular-nums text-ink-500"
-                        >{{ row.progress }}%</span
-                      >
-                    </div>
-                  </td>
-                  <td class="table-cell text-xs tabular-nums">
-                    <span class="text-success-700">{{ row.passed_cases }}</span>
-                    /
-                    <span class="text-error-600">{{ row.failed_cases }}</span>
-                    / {{ row.total_cases }}
-                  </td>
-                  <td class="table-cell tabular-nums">
-                    {{ formatScore(row.aggregate_score) }}
-                    <span
-                      v-if="row.legacy_overall"
-                      class="ml-1 text-xs text-ink-500"
-                    >
-                      {{ t('evaluation.runs.legacyTag') }}
-                    </span>
-                  </td>
-                  <td class="table-cell whitespace-nowrap">
-                    {{ formatDate(row.created_at) }}
-                  </td>
-                  <td class="table-cell">
-                    <router-link
-                      :to="`/management/lens/evaluation/runs/${row.uuid}`"
-                      class="text-sm font-medium text-primary-600 hover:text-primary-700"
-                    >
-                      {{ t('evaluation.runs.open') }}
-                    </router-link>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+              </div>
+              <span
+                class="evaluation-run-verdicts text-xs tabular-nums text-ink-600"
+                :aria-label="`${t('evaluation.runs.verdicts')}: ${row.passed_cases} / ${row.failed_cases} / ${row.total_cases}`"
+              >
+                <span class="text-success-700">{{ row.passed_cases }}</span>
+                / <span class="text-danger-600">{{ row.failed_cases }}</span> /
+                {{ row.total_cases }}
+              </span>
+              <span
+                class="evaluation-run-status"
+                :class="runStatusClass(row.status)"
+              >
+                <span class="evaluation-run-status-dot" aria-hidden="true" />
+                {{ t(`evaluation.runStatus.${row.status}`) }}
+              </span>
+            </router-link>
           </div>
 
           <PaginationBar
@@ -267,22 +296,56 @@
       </section>
     </div>
 
-    <BaseModal :show="revisionsOpen" :title="t('evaluation.revisions.title')" max-width="xl" @close="revisionsOpen = false">
+    <BaseModal
+      :show="revisionsOpen"
+      :title="t('evaluation.revisions.title')"
+      max-width="xl"
+      @close="revisionsOpen = false"
+    >
       <BaseLoading v-if="revisionsLoading" />
       <div v-else class="space-y-3">
-        <p v-if="!revisions.length" class="text-sm text-ink-500">{{ t('evaluation.revisions.empty') }}</p>
-        <div v-for="item in revisions" :key="item.revision" class="flex items-center justify-between gap-4 border-b border-line py-2">
-          <span class="text-sm">#{{ item.revision }} · {{ formatDate(item.created_at) }} · {{ item.case_count }} {{ t('evaluation.cases.tab') }}</span>
-          <BaseButton size="sm" variant="outline" @click="loadRevision(item.revision)">{{ t('common.viewDetails') }}</BaseButton>
+        <p v-if="!revisions.length" class="text-sm text-ink-500">
+          {{ t('evaluation.revisions.empty') }}
+        </p>
+        <div
+          v-for="item in revisions"
+          :key="item.revision"
+          class="flex items-center justify-between gap-4 border-b border-line py-2"
+        >
+          <span class="text-sm"
+            >#{{ item.revision }} · {{ formatDate(item.created_at) }} ·
+            {{ item.case_count }} {{ t('evaluation.cases.tab') }}</span
+          >
+          <BaseButton
+            size="sm"
+            variant="outline"
+            @click="loadRevision(item.revision)"
+            >{{ t('common.viewDetails') }}</BaseButton
+          >
         </div>
         <div v-if="selectedRevision" class="space-y-2">
-          <h3 class="font-semibold">{{ t('evaluation.revisions.snapshot') }} #{{ selectedRevision.revision }}</h3>
-          <div v-for="item in selectedRevision.cases" :key="item.uuid" class="rounded-lg bg-surface-sunken p-3 text-sm">
+          <h3 class="font-semibold">
+            {{ t('evaluation.revisions.snapshot') }} #{{
+              selectedRevision.revision
+            }}
+          </h3>
+          <div
+            v-for="item in selectedRevision.cases"
+            :key="item.uuid"
+            class="rounded-lg bg-surface-sunken p-3 text-sm"
+          >
             <div class="font-medium whitespace-pre-wrap">{{ item.input }}</div>
-            <div class="mt-1 whitespace-pre-wrap text-ink-600">{{ item.expected_answer || item.config?.baseline?.answer || '—' }}</div>
-            <details v-if="item.config?.baseline?.metadata" class="mt-2 text-xs text-ink-600">
+            <div class="mt-1 whitespace-pre-wrap text-ink-600">
+              {{ item.expected_answer || item.config?.baseline?.answer || '—' }}
+            </div>
+            <details
+              v-if="item.config?.baseline?.metadata"
+              class="mt-2 text-xs text-ink-600"
+            >
               <summary>{{ t('evaluation.revisions.metadata') }}</summary>
-              <pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{{ JSON.stringify(item.config.baseline.metadata, null, 2) }}</pre>
+              <pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{{
+                JSON.stringify(item.config.baseline.metadata, null, 2)
+              }}</pre>
             </details>
           </div>
         </div>
@@ -337,7 +400,7 @@
             :help="t('evaluation.cases.configHint')"
           />
         </div>
-        <p v-if="formError" class="text-sm text-error-600" role="alert">
+        <p v-if="formError" class="text-sm text-danger-600" role="alert">
           {{ formError }}
         </p>
       </div>
@@ -358,42 +421,54 @@
       </template>
     </BaseModal>
 
-    <BaseModal
+    <BaseDrawer
       :show="canWriteEvaluations && importOpen"
       :title="t('evaluation.cases.import')"
-      max-width="xl"
+      width="3xl"
+      panel-class="evaluation-import-drawer"
       :close-on-backdrop="!importing"
       @close="closeImport"
     >
-      <div class="flex flex-col gap-4">
-        <p class="text-sm text-ink-600">
-          {{ t('evaluation.cases.importHint') }}
-        </p>
-        <input
-          type="file"
-          accept=".jsonl,.csv,text/plain"
-          class="block w-full text-sm text-ink-600"
-          @change="onImportFile"
-        />
-        <BaseSelect v-model="importFormat" aria-label="Import format">
+      <div class="evaluation-import-form">
+        <label class="evaluation-import-upload">
+          <Upload :size="20" aria-hidden="true" />
+          <span>{{
+            importFile?.name || t('evaluation.cases.importChooseFile')
+          }}</span>
+          <input
+            type="file"
+            accept=".jsonl,.csv,text/plain"
+            :aria-label="t('evaluation.cases.importChooseFile')"
+            @change="onImportFile"
+          />
+        </label>
+        <BaseSelect
+          v-model="importFormat"
+          :aria-label="t('evaluation.cases.importFormat')"
+        >
           <option value="jsonl">JSONL</option>
           <option value="csv">CSV</option>
         </BaseSelect>
         <textarea
           v-model="importText"
-          rows="10"
-          class="block w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-theme shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+          rows="5"
+          class="evaluation-import-text"
+          :aria-label="t('evaluation.cases.importText')"
+          aria-describedby="evaluation-import-hint"
           :placeholder="t('evaluation.cases.importPlaceholder')"
         />
+        <p id="evaluation-import-hint" class="text-xs text-ink-600">
+          {{ t('evaluation.cases.importHint') }}
+        </p>
         <div
           v-if="importErrors.length"
-          class="rounded-lg bg-error-50 p-3"
+          class="rounded-lg bg-danger-50 p-3"
           role="alert"
         >
-          <p class="text-sm font-medium text-error-700">
+          <p class="text-sm font-medium text-danger-700">
             {{ t('evaluation.cases.importFailed') }}
           </p>
-          <ul class="mt-2 space-y-1 text-xs text-error-700">
+          <ul class="mt-2 space-y-1 text-xs text-danger-700">
             <li
               v-for="item in importErrors.slice(0, 20)"
               :key="`${item.line}-${item.error}`"
@@ -405,7 +480,7 @@
         </div>
       </div>
       <template #footer>
-        <div class="flex justify-end gap-2">
+        <div class="evaluation-import-actions">
           <BaseButton
             variant="outline"
             size="sm"
@@ -419,7 +494,7 @@
           </BaseButton>
         </div>
       </template>
-    </BaseModal>
+    </BaseDrawer>
 
     <ConfirmDeleteModal
       :show="canWriteEvaluations && Boolean(deleteCaseTarget)"
@@ -435,18 +510,37 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import {
+  ArrowLeft,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+  Upload
+} from '@lucide/vue'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import {
   createEvaluationCase,
   deleteEvaluationCase,
@@ -467,10 +561,15 @@ const router = useRouter()
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
 const userStore = useUserStore()
-const canWriteEvaluations = computed(() => userStore.delegation?.mode !== 'readonly')
+const canWriteEvaluations = computed(
+  () => userStore.delegation?.mode !== 'readonly'
+)
 
 const datasetUuid = computed(() => route.params.uuid)
 const dataset = ref(null)
+const detailHeading = ref(null)
+const rowErrorPanel = ref(null)
+const rowLoadError = ref(false)
 const revisionsOpen = ref(false)
 const revisionsLoading = ref(false)
 const revisions = ref([])
@@ -491,19 +590,25 @@ async function openRevisions() {
 
 async function loadRevision(revision) {
   try {
-    selectedRevision.value = await getEvaluationRevisions(datasetUuid.value, revision)
+    selectedRevision.value = await getEvaluationRevisions(
+      datasetUuid.value,
+      revision
+    )
   } catch (error) {
     showError(errorMessage(error))
   }
 }
 const activeTab = ref('cases')
 const rows = ref([])
+const caseSearch = ref('')
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const loading = ref(true)
 const launching = ref(false)
 const caseTotal = ref(0)
+let rowRequest = 0
+let searchTimer
 
 const caseFormOpen = ref(false)
 const editingCase = ref(null)
@@ -533,12 +638,30 @@ const tabs = computed(() => [
   { key: 'runs', label: t('evaluation.runs.tab') }
 ])
 
+function caseActions() {
+  return [
+    { key: 'edit', label: t('common.edit'), icon: Pencil },
+    {
+      key: 'delete',
+      label: t('common.delete'),
+      icon: Trash2,
+      variant: 'danger'
+    }
+  ]
+}
+
+function handleCaseAction(action, row) {
+  if (!canWriteEvaluations.value) return
+  if (action === 'edit') openCaseForm(row)
+  if (action === 'delete') deleteCaseTarget.value = row
+}
+
 const RUN_STATUS_CLASSES = {
   queued: 'bg-surface-sunken text-ink-600',
   running: 'bg-primary-50 text-primary-700',
   paused: 'bg-warning-50 text-warning-700',
   cancelled: 'bg-surface-sunken text-ink-500',
-  failed: 'bg-error-50 text-error-700',
+  failed: 'bg-danger-50 text-danger-700',
   completed: 'bg-success-50 text-success-700'
 }
 
@@ -558,6 +681,10 @@ function errorMessage(error) {
 function formatScore(value) {
   if (value === null || value === undefined || value === '') return '—'
   return Number(value).toFixed(3)
+}
+
+function shortUuid(value) {
+  return String(value || '').slice(0, 8)
 }
 
 function parseList(value) {
@@ -581,30 +708,63 @@ async function loadDataset() {
 }
 
 async function loadRows() {
+  const request = ++rowRequest
   loading.value = true
+  rowLoadError.value = false
   try {
     const fetcher =
       activeTab.value === 'cases'
         ? listEvaluationCases(datasetUuid.value, {
             page: page.value,
-            page_size: pageSize.value
+            page_size: pageSize.value,
+            search: caseSearch.value.trim()
           })
         : listDatasetRuns(datasetUuid.value, {
             page: page.value,
             page_size: pageSize.value
           })
     const data = await fetcher
+    if (request !== rowRequest) return
     rows.value = Array.isArray(data) ? data : data?.results || []
     total.value = Array.isArray(data)
       ? data.length
       : Number(data?.count ?? rows.value.length)
-  } catch (error) {
+  } catch {
+    if (request !== rowRequest) return
     rows.value = []
     total.value = 0
-    showError(errorMessage(error))
+    rowLoadError.value = true
   } finally {
-    loading.value = false
+    if (request === rowRequest) loading.value = false
   }
+}
+
+async function retryRows() {
+  const restoreFocus = rowErrorPanel.value?.contains(document.activeElement)
+  const request = rowRequest + 1
+  await loadRows()
+  await nextTick()
+  if (
+    !restoreFocus ||
+    request !== rowRequest ||
+    document.activeElement !== document.body
+  )
+    return
+  const target = rowLoadError.value
+    ? rowErrorPanel.value?.querySelector('button')
+    : detailHeading.value
+  target?.focus()
+}
+
+function queueCaseSearch() {
+  rowRequest++
+  clearTimeout(searchTimer)
+  rows.value = []
+  loading.value = true
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadRows()
+  }, 250)
 }
 
 async function reload() {
@@ -612,10 +772,28 @@ async function reload() {
 }
 
 function setTab(key) {
+  if (activeTab.value === key) return
+  clearTimeout(searchTimer)
   activeTab.value = key
   page.value = 1
   rows.value = []
   loadRows()
+}
+
+function handleTabKeydown(event, key) {
+  const keys = tabs.value.map((tab) => tab.key)
+  let index = keys.indexOf(key)
+  if (event.key === 'ArrowRight') index = (index + 1) % keys.length
+  else if (event.key === 'ArrowLeft')
+    index = (index - 1 + keys.length) % keys.length
+  else if (event.key === 'Home') index = 0
+  else if (event.key === 'End') index = keys.length - 1
+  else return
+  event.preventDefault()
+  setTab(keys[index])
+  event.currentTarget.parentElement
+    .querySelectorAll('[role="tab"]')
+    [index]?.focus()
 }
 
 function goPrev() {
@@ -787,25 +965,272 @@ async function launchRun() {
 }
 
 watch(datasetUuid, () => {
+  clearTimeout(searchTimer)
   page.value = 1
   activeTab.value = 'cases'
+  caseSearch.value = ''
   reload()
 })
 
 onMounted(reload)
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  rowRequest++
+})
 </script>
 
 <style scoped>
+.evaluation-detail-page {
+  @apply flex max-w-full flex-col py-4;
+}
+
+.evaluation-detail-heading {
+  @apply flex flex-wrap items-start justify-between gap-x-3 gap-y-2 pb-3;
+}
+
+.evaluation-detail-actions {
+  @apply flex min-w-0 flex-wrap items-center gap-2;
+}
+
+.evaluation-detail-identity {
+  @apply flex min-w-0 items-start gap-3;
+}
+
+.evaluation-detail-back {
+  @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-ink-500;
+}
+
+.evaluation-detail-back:hover {
+  @apply bg-surface-hover text-ink-700;
+}
+
+.evaluation-detail-title {
+  @apply flex flex-wrap items-center gap-1.5;
+}
+
+.evaluation-detail-title h1 {
+  @apply min-w-0 break-words text-xl font-semibold text-ink-900;
+}
+
+.evaluation-detail-version,
+.evaluation-detail-count {
+  @apply rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-500;
+}
+
+.evaluation-detail-status-active {
+  @apply bg-success-50 text-success-700;
+}
+
+.evaluation-detail-status-draft,
+.evaluation-detail-status-archived {
+  @apply bg-surface-sunken text-ink-500;
+}
+
+.evaluation-detail-tabs {
+  @apply flex min-w-0 items-center gap-6 overflow-x-auto border-b border-line;
+}
+
+.evaluation-detail-content {
+  @apply min-w-0;
+}
+
+.evaluation-case-toolbar {
+  @apply border-b border-line px-3 py-2;
+}
+
+.evaluation-case-search {
+  @apply flex max-w-[280px] items-center gap-2 rounded-[10px] border border-line bg-surface-sunken px-3 text-ink-500 focus-within:border-primary-500;
+}
+
+.evaluation-case-search input {
+  @apply h-8 min-w-0 flex-1 border-0 bg-transparent text-[13px] text-ink-900 outline-none;
+}
+
+.evaluation-detail-error {
+  @apply flex min-w-0 flex-wrap items-center gap-3 px-4 py-6 text-sm text-danger-700;
+}
+
+.evaluation-import-form {
+  @apply flex min-w-0 flex-col gap-3;
+}
+
+.evaluation-import-upload {
+  @apply relative flex min-h-[86px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line bg-surface-sunken px-4 py-3 text-center text-[13px] font-semibold text-ink-600 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/30;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-import-upload input {
+  @apply absolute inset-0 h-full w-full cursor-pointer opacity-0;
+}
+
+.evaluation-import-text {
+  @apply block min-h-[120px] w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-theme focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20;
+}
+
+.evaluation-import-actions {
+  @apply flex justify-end gap-2;
+}
+
+.evaluation-detail-tabs + .admin-data-panel {
+  @apply mt-3;
+}
+
 .table-head {
-  @apply border-b border-line px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500;
+  @apply border-b border-line px-3.5 py-2.5 text-left text-xs font-semibold text-ink-500;
 }
 
 .table-cell {
-  @apply px-4 py-3 align-top text-sm text-ink-700;
+  @apply h-14 px-3.5 py-2 align-middle text-[13px] text-ink-700;
+}
+
+.evaluation-case-input p {
+  overflow-wrap: anywhere;
+}
+
+.evaluation-case-tags {
+  @apply flex flex-wrap gap-1;
+}
+
+.evaluation-case-tags span {
+  @apply rounded bg-surface-sunken px-2 py-0.5 text-xs text-ink-600;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-case-action {
+  @apply text-right;
+}
+
+.evaluation-run-row {
+  @apply grid min-h-14 items-center gap-3 border-b border-line px-3.5 py-2 text-[13px] transition-colors last:border-b-0 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+  grid-template-columns:
+    minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(68px, 0.65fr)
+    minmax(65px, max-content);
+}
+
+.evaluation-run-name {
+  @apply flex min-w-0 flex-col;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-run-progress {
+  @apply flex min-w-0 items-center gap-2;
+}
+
+.evaluation-run-track {
+  @apply h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-sunken;
+}
+
+.evaluation-run-track > span {
+  @apply block h-full rounded-full bg-primary-500;
+}
+
+.evaluation-run-row[data-status='completed'] .evaluation-run-track > span {
+  background: #4fa774;
+}
+
+.evaluation-run-row[data-status='failed'] .evaluation-run-track > span {
+  background: #dc554b;
+}
+
+.evaluation-run-status {
+  @apply inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium;
+}
+
+.evaluation-run-status-dot {
+  @apply h-1.5 w-1.5 shrink-0 rounded-full bg-current;
+}
+
+@media (max-width: 820px) {
+  .evaluation-detail-actions :deep(button),
+  .evaluation-detail-back {
+    min-height: 44px;
+  }
+
+  .evaluation-detail-back {
+    min-width: 44px;
+  }
+
+  .evaluation-case-search {
+    max-width: none;
+  }
+
+  .evaluation-case-search input {
+    height: 42px;
+  }
+
+  .evaluation-run-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+
+  .evaluation-run-progress {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .evaluation-run-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .evaluation-run-verdicts {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .evaluation-case-table,
+  .evaluation-case-table tbody,
+  .evaluation-case-table tr {
+    display: block;
+  }
+
+  .evaluation-case-table colgroup,
+  .evaluation-case-table thead {
+    display: none;
+  }
+
+  .evaluation-case-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 10px 14px;
+  }
+
+  .evaluation-case-table td {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    gap: 12px;
+    height: auto;
+    padding: 0;
+  }
+
+  .evaluation-case-table td[data-label]::before {
+    content: attr(data-label);
+    @apply shrink-0 text-xs text-ink-500;
+  }
+
+  .evaluation-case-table .evaluation-case-input {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .evaluation-case-table .evaluation-case-action {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: flex-end;
+  }
+
+  .evaluation-case-action :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .qa-tab {
-  @apply shrink-0 whitespace-nowrap border-b-2 border-transparent py-3 text-sm font-medium text-ink-500 transition-colors;
+  @apply h-10 shrink-0 whitespace-nowrap border-b-2 border-transparent text-[13px] font-medium text-ink-500 transition-colors;
 }
 
 .qa-tab:hover {
@@ -814,6 +1239,20 @@ onMounted(reload)
 
 .qa-tab-active {
   @apply border-primary-500 text-primary-600;
+}
+
+:global(:root[data-theme='dark'] .evaluation-detail-tabs .qa-tab-active) {
+  border-color: #849df7;
+  color: #aebdfb;
+}
+
+:global(:root[data-theme='dark'] .evaluation-detail-status-active) {
+  background: rgba(73, 211, 154, 0.14);
+  color: #49d39a;
+}
+
+:global(:root[data-theme='dark'] .evaluation-case-tags span) {
+  background: var(--sl-bg-raised);
 }
 
 .eval-status {

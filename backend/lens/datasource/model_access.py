@@ -4,7 +4,7 @@ import time
 
 from django.core import signing
 
-from lens.model_scope import authorized_model_ref
+from lens.model_scope import authorized_model_ref, configured_model_ref
 from lens.vision_capabilities import validate_vision_model_ref
 
 MODEL_FIELDS = ("vision_model_ref", "document_model_ref")
@@ -12,14 +12,15 @@ GRANT_SALT = "lens.datasource.model-grant.v1"
 TASK_MODULES = ("lens_datasource", "lens_datasource_conversion", "lens_datasource_upload")
 
 
-def validate_conversion_models(conversion, tenant):
+def validate_conversion_models(conversion, tenant, *, configuration_only=False):
     """Allow explicit datasource overrides to spend only tenant-owned models."""
 
     for field in MODEL_FIELDS:
         ref = (conversion or {}).get(field)
         if not ref:
             continue
-        authorized_model_ref(ref, tenant)
+        validate_ref = configured_model_ref if configuration_only else authorized_model_ref
+        validate_ref(ref, tenant)
         if field == "vision_model_ref":
             reason = validate_vision_model_ref(ref)
             if reason:

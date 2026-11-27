@@ -1,186 +1,135 @@
 <template>
   <AdminLayout>
-    <div class="w-full max-w-full p-6">
-      <div class="mb-4">
-        <h1 class="text-lg font-semibold text-gray-900">
-          {{ t('llm.dataSettings.title') }}
-        </h1>
-        <p class="mt-1 text-sm text-gray-500">
-          {{ t('llm.dataSettings.subtitle') }}
-        </p>
-      </div>
-
-      <div class="bg-white rounded-lg border border-gray-200 shadow-sm">
-        <div class="p-6">
-          <BaseLoading v-if="loading" />
-          <p v-else-if="loadError" role="alert" class="text-sm text-danger-700">
-            {{ loadError }}
-            <button type="button" class="underline" @click="loadConfig">
-              {{ t('common.refresh') }}
-            </button>
-          </p>
-          <template v-else>
-            <h2 class="text-base font-semibold text-gray-900 mb-6">
-              {{ t('llm.dataSettings.sectionTitle') }}
-            </h2>
-
-            <section
-              class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start pb-6"
-            >
-              <div class="md:col-span-2">
-                <h3 class="text-sm font-semibold text-gray-900 mb-1">
-                  {{ t('llm.dataSettings.retentionTitle') }}
-                </h3>
-                <p class="text-sm text-gray-600">
-                  {{ t('llm.dataSettings.retentionDesc') }}
-                </p>
-              </div>
-              <div class="md:col-span-1 flex justify-end">
-                <div class="w-full md:w-64 flex items-center justify-end gap-2">
-                  <input
-                    v-model.number="form.retention_days"
-                    :aria-label="t('llm.dataSettings.retentionTitle')"
-                    type="number"
-                    min="1"
-                    max="3650"
-                    :placeholder="
-                      t('llm.dataSettings.retentionDaysPlaceholder')
-                    "
-                    class="rounded-md border border-gray-300 px-3 py-2 text-sm w-24 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                  <span class="text-sm text-gray-500 w-14">{{
-                    t('llm.dataSettings.daysUnit')
-                  }}</span>
-                </div>
-              </div>
-            </section>
-
-            <section class="pt-6 pb-6 border-t border-gray-200">
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-                <div class="md:col-span-2">
-                  <h3 class="text-sm font-semibold text-gray-900 mb-1">
-                    {{ t('llm.dataSettings.cleanupTitle') }}
-                  </h3>
-                  <p class="text-sm text-gray-600">
-                    {{ t('llm.dataSettings.cleanupDesc') }}
-                  </p>
-                </div>
-                <div class="md:col-span-1 flex justify-end">
-                  <div class="w-full md:w-64 flex justify-end">
-                    <label
-                      class="relative inline-flex items-center cursor-pointer"
-                    >
-                      <input
-                        v-model="form.cleanup_enabled"
-                        :disabled="!cleanupAvailable"
-                        :aria-label="t('llm.dataSettings.cleanupTitle')"
-                        type="checkbox"
-                        class="sr-only peer"
-                      />
-                      <div
-                        class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-              <div
-                class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center mt-4"
-              >
-                <div class="md:col-span-2">
-                  <label class="text-sm font-medium text-gray-700">{{
-                    t('llm.dataSettings.cleanupCrontab')
-                  }}</label>
-                  <p class="text-xs text-gray-500 mt-0.5">
-                    {{ t('llm.dataSettings.crontabHelp') }}
-                  </p>
-                </div>
-                <div class="md:col-span-1 flex justify-end">
-                  <div class="w-full md:w-64">
-                    <input
-                      v-model="form.cleanup_crontab"
-                      :aria-label="t('llm.dataSettings.cleanupCrontab')"
-                      type="text"
-                      :placeholder="
-                        t('llm.dataSettings.cleanupCrontabPlaceholder')
-                      "
-                      :disabled="!form.cleanup_enabled"
-                      class="rounded-md border border-gray-300 px-3 py-2 text-sm w-full font-mono focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section class="pt-6 pb-6 border-t border-gray-200">
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-                <div class="md:col-span-2">
-                  <h3 class="text-sm font-semibold text-gray-900 mb-1">
-                    {{ t('llm.dataSettings.aggregationCrontab') }}
-                  </h3>
-                  <p class="text-sm text-gray-600">
-                    {{ t('llm.dataSettings.aggregationCrontabDesc') }}
-                  </p>
-                  <p class="text-xs text-gray-500 mt-0.5">
-                    {{ t('llm.dataSettings.crontabHelp') }}
-                  </p>
-                </div>
-                <div class="md:col-span-1 flex justify-end">
-                  <div class="w-full md:w-64">
-                    <input
-                      v-model="form.aggregation_crontab"
-                      :aria-label="t('llm.dataSettings.aggregationCrontab')"
-                      type="text"
-                      :placeholder="
-                        t('llm.dataSettings.aggregationCrontabPlaceholder')
-                      "
-                      class="rounded-md border border-gray-300 px-3 py-2 text-sm w-full font-mono focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <div
-              class="flex items-center justify-end gap-3 border-t border-gray-200 pt-6"
-            >
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :disabled="saving || !dirty"
-                @click="resetForm"
-              >
-                {{ t('llm.dataSettings.reset') }}
-              </BaseButton>
-              <BaseButton
-                variant="primary"
-                size="sm"
-                :loading="saving"
-                :disabled="!dirty"
-                @click="saveConfig"
-              >
-                {{ t('llm.dataSettings.saveChanges') }}
-              </BaseButton>
-            </div>
-            <p
-              v-if="saveError"
-              role="alert"
-              class="mt-2 text-sm text-danger-700"
-            >
-              {{ saveError }}
-            </p>
-            <p v-if="saveSuccess" class="mt-2 text-sm text-green-700">
-              {{ t('llm.dataSettings.saveSuccess') }}
-            </p>
-          </template>
+    <div class="llm-data-settings-page">
+      <header class="admin-page-heading mb-4">
+        <div class="admin-heading-copy">
+          <h1>{{ t('llm.dataSettings.title') }}</h1>
+          <p>{{ t('llm.dataSettings.subtitle') }}</p>
         </div>
+      </header>
+      <BaseLoading v-if="loading" />
+      <div v-else-if="loadError" role="alert" class="llm-data-settings-error">
+        <p>{{ loadError }}</p>
+        <BaseButton class="mt-3" size="sm" @click="loadConfig">{{
+          t('common.tryAgain')
+        }}</BaseButton>
       </div>
+      <form v-else class="llm-data-settings-panel" @submit.prevent="saveConfig">
+        <div class="llm-data-settings-header">
+          <div>
+            <h2>{{ t('llm.dataSettings.sectionTitle') }}</h2>
+            <p>{{ t('llm.dataSettings.configNote') }}</p>
+          </div>
+          <div class="llm-data-settings-actions">
+            <span v-if="dirty">{{ t('management.unsavedChanges') }}</span
+            ><BaseButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              :disabled="saving || !dirty"
+              @click="resetForm"
+              >{{ t('llm.dataSettings.reset') }}</BaseButton
+            ><BaseButton
+              type="submit"
+              size="sm"
+              :loading="saving"
+              :disabled="!dirty"
+              @click="submitOnKeyboard"
+              >{{ t('llm.dataSettings.saveChanges') }}</BaseButton
+            >
+          </div>
+        </div>
+        <fieldset :disabled="saving" class="llm-data-settings-fields">
+          <div class="llm-data-settings-row">
+            <div>
+              <label for="llm-retention"
+                >{{ t('llm.dataSettings.retentionTitle') }}
+                <span>(retention_days)</span></label
+              >
+              <p>{{ t('llm.dataSettings.retentionDesc') }}</p>
+            </div>
+            <input
+              id="llm-retention"
+              v-model.number="form.retention_days"
+              class="llm-data-settings-input"
+              type="number"
+              min="1"
+              max="3650"
+              required
+            />
+          </div>
+          <div class="llm-data-settings-row">
+            <div>
+              <label for="llm-cleanup"
+                >{{ t('llm.dataSettings.cleanupTitle') }}
+                <span>(cleanup_enabled)</span></label
+              >
+              <p>{{ t('llm.dataSettings.cleanupDesc') }}</p>
+            </div>
+            <label class="llm-data-settings-switch"
+              ><input
+                id="llm-cleanup"
+                v-model="form.cleanup_enabled"
+                type="checkbox"
+                role="switch"
+                :aria-label="t('llm.dataSettings.cleanupTitle')"
+                :disabled="!cleanupAvailable" /><span aria-hidden="true"
+            /></label>
+          </div>
+          <div class="llm-data-settings-row">
+            <div>
+              <label for="llm-cleanup-cron"
+                >{{ t('llm.dataSettings.cleanupCrontab') }}
+                <span>(cleanup_crontab)</span></label
+              >
+              <p>{{ t('llm.dataSettings.crontabHelp') }}</p>
+            </div>
+            <input
+              id="llm-cleanup-cron"
+              v-model="form.cleanup_crontab"
+              class="llm-data-settings-input is-cron"
+              type="text"
+              :disabled="!form.cleanup_enabled"
+              required
+            />
+          </div>
+          <div class="llm-data-settings-row">
+            <div>
+              <label for="llm-aggregate-cron"
+                >{{ t('llm.dataSettings.aggregationCrontab') }}
+                <span>(aggregation_crontab)</span></label
+              >
+              <p>{{ t('llm.dataSettings.aggregationCrontabDesc') }}</p>
+            </div>
+            <input
+              id="llm-aggregate-cron"
+              v-model="form.aggregation_crontab"
+              class="llm-data-settings-input is-cron"
+              type="text"
+              required
+            />
+          </div>
+        </fieldset>
+        <p v-if="saveError" role="alert" class="llm-data-settings-error">
+          {{ saveError }}
+        </p>
+        <p v-if="saveSuccess" role="status" class="llm-data-settings-success">
+          {{ t('llm.dataSettings.saveSuccess') }}
+        </p>
+      </form>
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import {
+  ref,
+  reactive,
+  computed,
+  nextTick,
+  onMounted,
+  onBeforeUnmount
+} from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
@@ -244,7 +193,17 @@ async function loadConfig() {
   }
 }
 
-async function saveConfig() {
+function submitOnKeyboard(event) {
+  if (event.type === 'keydown') {
+    event.currentTarget.form?.requestSubmit(event.currentTarget)
+  }
+}
+
+async function saveConfig(event) {
+  const saveButton = event?.submitter
+  const ownerDocument = saveButton?.ownerDocument
+  const hadSaveFocus =
+    !!saveButton && ownerDocument?.activeElement === saveButton
   saveError.value = ''
   saveSuccess.value = false
   const payload = Object.fromEntries(
@@ -266,6 +225,15 @@ async function saveConfig() {
     showError(saveError.value)
   } finally {
     saving.value = false
+  }
+  if (!saveError.value || !hadSaveFocus) return
+  await nextTick()
+  if (
+    saveButton.isConnected &&
+    !saveButton.disabled &&
+    ownerDocument.activeElement === ownerDocument.body
+  ) {
+    saveButton.focus()
   }
 }
 

@@ -113,3 +113,23 @@ class PlatformMemberDirectoryTests(TestCase):
         self.assertEqual(by_role.data["count"], 1)
         self.assertEqual(by_status.data["count"], 1)
         self.assertEqual(by_status.data["results"][0]["username"], "beta-member")
+
+    def test_counts_remain_global_when_filters_and_pagination_are_applied(self):
+        response = self.client.get(
+            "/api/v1/platform/members",
+            {
+                "tenant": str(self.tenant_b.uuid),
+                "role": "member",
+                "status": "disabled",
+                "search": "beta",
+                "page_size": 1,
+            },
+        )
+
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["counts"], {"active": 1, "invited": 0, "disabled": 1})
+        self.assertEqual(response.data["results"][0]["username"], "beta-member")
+
+        no_match = self.client.get("/api/v1/platform/members", {"search": "missing"})
+        self.assertEqual(no_match.data["count"], 0)
+        self.assertEqual(no_match.data["counts"], {"active": 1, "invited": 0, "disabled": 1})

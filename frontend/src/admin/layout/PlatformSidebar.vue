@@ -33,29 +33,29 @@
       v-model:searching="searching"
       :items="searchItems"
       :active="!isMobile || showMobileMenu"
-      @navigate="$emit('close')"
+      @navigate="handleSearchNavigate"
     />
     <nav
       v-show="!searching"
       :aria-label="t('management.platformConsole')"
-      class="flex-1 space-y-5 overflow-y-auto px-3 py-4"
+      class="platform-sidebar-nav flex-1 overflow-y-auto"
     >
       <section
         v-for="(group, index) in groups"
         :key="group.label"
-        class="space-y-1"
+        class="platform-sidebar-group"
       >
         <button
           v-if="group.label"
           type="button"
           :aria-expanded="!collapsedGroups.has(group.label)"
           :aria-controls="`platform-menu-${index}`"
-          class="flex min-h-9 w-full items-center justify-between px-3 py-1 text-left text-xs font-medium text-ink-400 hover:text-white"
+          class="platform-sidebar-group-label flex w-full items-center justify-between text-left text-ink-400 hover:text-white"
           @click="toggleGroup(group.label)"
         >
           {{ t(group.label) }}
           <ChevronDown
-            class="h-4 w-4 transition-transform"
+            class="h-3 w-3 transition-transform"
             :class="collapsedGroups.has(group.label) ? '-rotate-90' : ''"
             aria-hidden="true"
           />
@@ -75,7 +75,7 @@
                 ? 'bg-brand-500/90 text-white'
                 : 'text-ink-300 hover:bg-white/10 hover:text-white'
             ]"
-            @click="$emit('close')"
+            @click="(selectGroup(group.label, $event), $emit('close'))"
           >
             <component
               :is="item.icon"
@@ -93,17 +93,17 @@
 
 <script setup>
 import {
-  Activity,
   Bell,
-  Building2,
-  Blocks,
   Sparkles,
   ChartColumn,
   ChevronDown,
+  Layers,
   ListChecks,
   KeyRound,
+  Plug,
   ScrollText,
-  Server,
+  Shield,
+  SlidersHorizontal,
   Settings,
   Users,
   X
@@ -118,7 +118,7 @@ import { useIsMobile } from '@/composables/useIsMobile'
 import { useUiStore } from '@/store/ui'
 
 defineProps({ showMobileMenu: { type: Boolean, default: false } })
-defineEmits(['close'])
+const emit = defineEmits(['close'])
 const { t } = useI18n()
 const route = useRoute()
 const searching = ref(false)
@@ -137,6 +137,31 @@ function toggleGroup(label) {
   if (collapsedGroups.value.has(label)) collapsedGroups.value.delete(label)
   else collapsedGroups.value.add(label)
 }
+function selectGroup(label, event = {}) {
+  if (
+    !label ||
+    (event.button !== undefined && event.button !== 0) ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return
+
+  collapsedGroups.value.clear()
+  groups.forEach((group) => {
+    if (group.label && group.label !== label)
+      collapsedGroups.value.add(group.label)
+  })
+}
+
+function handleSearchNavigate(item) {
+  const group = groups.find((candidate) =>
+    candidate.items.some((entry) => entry.path === item.path)
+  )
+  if (group) selectGroup(group.label)
+  if (isMobile.value) emit('close')
+}
 const { isMobile } = useIsMobile(821)
 const groups = [
   {
@@ -145,7 +170,7 @@ const groups = [
       {
         path: '/management/platform/overview',
         label: 'management.platformOverviewTitle',
-        icon: Activity
+        icon: Sparkles
       }
     ]
   },
@@ -155,7 +180,7 @@ const groups = [
       {
         path: '/management/platform/tenants',
         label: 'management.platformTenantsTitle',
-        icon: Building2
+        icon: Layers
       },
       {
         path: '/management/platform/tenant-stats',
@@ -180,12 +205,12 @@ const groups = [
       {
         path: '/management/platform/nodes',
         label: 'lensAdmin.pages.lensnodes.title',
-        icon: Server
+        icon: Shield
       },
       {
         path: '/management/platform/node-settings',
         label: 'management.platformNodeSettings',
-        icon: Settings
+        icon: SlidersHorizontal
       }
     ]
   },
@@ -194,18 +219,43 @@ const groups = [
     items: [
       {
         path: '/management/platform/catalog/skills',
-        label: 'lensAdmin.tabs.skills',
+        label: 'catalog.skills',
         icon: Sparkles
       },
       {
         path: '/management/platform/catalog/mcp',
-        label: 'lensAdmin.pages.mcp.title',
-        icon: Blocks
+        label: 'lensAdmin.tabs.mcp',
+        icon: Plug
       },
       {
         path: '/management/platform/catalog/connectors',
         label: 'catalog.connectors',
-        icon: Blocks
+        icon: KeyRound
+      }
+    ]
+  },
+  {
+    label: 'llm.menuTitle',
+    items: [
+      {
+        path: '/management/platform/llm/stats',
+        label: 'llm.stats.title',
+        icon: ChartColumn
+      },
+      {
+        path: '/management/platform/llm/config',
+        label: 'llm.config.title',
+        icon: KeyRound
+      },
+      {
+        path: '/management/platform/llm/usage',
+        label: 'llm.usage.title',
+        icon: ListChecks
+      },
+      {
+        path: '/management/platform/llm/data-settings',
+        label: 'llm.dataSettings.title',
+        icon: Settings
       }
     ]
   },
@@ -245,31 +295,6 @@ const groups = [
       {
         path: '/management/platform/notifications/settings',
         label: 'notificationManagement.settings.title',
-        icon: Settings
-      }
-    ]
-  },
-  {
-    label: 'llm.menuTitle',
-    items: [
-      {
-        path: '/management/platform/llm/config',
-        label: 'llm.config.title',
-        icon: Settings
-      },
-      {
-        path: '/management/platform/llm/stats',
-        label: 'llm.stats.title',
-        icon: ChartColumn
-      },
-      {
-        path: '/management/platform/llm/usage',
-        label: 'llm.usage.title',
-        icon: ListChecks
-      },
-      {
-        path: '/management/platform/llm/data-settings',
-        label: 'llm.dataSettings.title',
         icon: Settings
       }
     ]

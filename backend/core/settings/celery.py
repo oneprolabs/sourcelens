@@ -52,6 +52,8 @@ CELERY_TASK_QUEUE_NAMES = [
 ]
 if CELERY_TASK_DEFAULT_QUEUE not in CELERY_TASK_QUEUE_NAMES:
     CELERY_TASK_QUEUE_NAMES.insert(0, CELERY_TASK_DEFAULT_QUEUE)
+if "lens-v2" not in CELERY_TASK_QUEUE_NAMES:
+    CELERY_TASK_QUEUE_NAMES.append("lens-v2")
 CELERY_REQUIRED_QUEUES = {
     name.strip()
     for name in os.getenv("CELERY_REQUIRED_QUEUES", "backend,lens").split(",")

@@ -1,12 +1,16 @@
 <template>
   <AdminLayout>
-    <div class="admin-list-page">
+    <div class="admin-list-page tenant-groups-page">
       <section class="admin-list-surface">
         <div class="admin-page-heading">
           <div class="admin-heading-copy">
             <h1>
               {{ t('management.tenantGroupTitle') }}
-              <span class="admin-heading-count">{{ groups.length }}</span>
+              <span
+                v-if="!error && !appliedSearch && groups.length"
+                class="admin-heading-count"
+                >{{ groups.length }}</span
+              >
             </h1>
             <p>{{ t('management.tenantGroupSubtitle') }}</p>
           </div>
@@ -17,8 +21,12 @@
           >
         </div>
         <div class="admin-list-panel">
-          <form class="admin-list-toolbar" @submit.prevent="fetchGroups">
-            <label class="admin-toolbar-search">
+          <form
+            v-if="groups.length || searchInput || loading"
+            class="admin-list-toolbar"
+            @submit.prevent="fetchGroups"
+          >
+            <div class="admin-toolbar-search platform-list-search">
               <Search :size="14" aria-hidden="true" />
               <input
                 v-model="searchInput"
@@ -27,7 +35,16 @@
                 :placeholder="t('management.groupSearchPlaceholder')"
                 @input="queueSearch"
               />
-            </label>
+              <button
+                v-if="searchInput"
+                type="button"
+                class="platform-list-search-clear"
+                :aria-label="t('lensAdmin.datasourceSearch.clear')"
+                @click="resetSearch"
+              >
+                <X :size="14" aria-hidden="true" />
+              </button>
+            </div>
             <BaseButton
               v-if="searchInput"
               variant="ghost"
@@ -56,24 +73,73 @@
           </div>
           <BaseLoading v-if="loading && !groups.length" />
 
-          <div
-            v-else-if="error"
-            class="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-line bg-surface-sunken py-16 text-center"
-          >
-            <p class="text-sm font-medium text-danger-700">{{ error }}</p>
+          <div v-else-if="error" class="tenant-groups-empty" role="alert">
+            <div>
+              <span class="tenant-groups-error-icon" aria-hidden="true">
+                <AlertTriangle :size="22" />
+              </span>
+              <strong class="tenant-groups-error-title">
+                {{ t('catalog.sectionUnavailableTitle') }}
+              </strong>
+              <p class="tenant-groups-error-detail">{{ error }}</p>
+              <BaseButton class="mt-3" @click="fetchGroups">
+                {{ t('management.memberRetry') }}
+              </BaseButton>
+            </div>
           </div>
 
           <div
-            v-else-if="!groups.length"
-            class="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-line bg-surface-sunken py-16 text-center"
+            v-else-if="!groups.length && !appliedSearch"
+            class="tenant-groups-empty"
+            role="status"
           >
             <div>
-              <p class="text-sm font-medium text-ink-700">
+              <span class="tenant-groups-empty-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" />
+                </svg>
+              </span>
+              <p class="tenant-groups-empty-title">
                 {{ t('management.groupNoGroups') }}
               </p>
-              <p class="mt-1 text-sm text-ink-500">
+              <p class="tenant-groups-empty-detail">
                 {{ t('management.groupNoGroupsHint') }}
               </p>
+              <BaseButton class="mt-3" size="md" @click="openCreate">
+                <Plus :size="14" aria-hidden="true" />
+                {{ t('management.newTenantGroup') }}
+              </BaseButton>
+            </div>
+          </div>
+          <div
+            v-else-if="!groups.length"
+            class="tenant-groups-empty"
+            role="status"
+          >
+            <div>
+              <span class="tenant-groups-empty-icon" aria-hidden="true">
+                <Search :size="22" />
+              </span>
+              <p class="tenant-groups-empty-title">
+                {{ t('management.memberNoResults') }}
+              </p>
+              <p class="tenant-groups-empty-detail">
+                {{
+                  t('management.groupNoResultsSearch', { query: appliedSearch })
+                }}
+              </p>
+              <BaseButton variant="outline" size="md" @click="resetSearch">
+                {{ t('management.memberClearFilters') }}
+              </BaseButton>
             </div>
           </div>
 
@@ -101,8 +167,26 @@
                     />
                   </th>
                   <th class="table-head">{{ t('management.groupName') }}</th>
-                  <th class="table-head">
-                    {{ t('management.groupMembers') }}
+                  <th
+                    class="table-head"
+                    :aria-sort="
+                      sortDirection === 'asc'
+                        ? 'ascending'
+                        : sortDirection === 'desc'
+                          ? 'descending'
+                          : 'none'
+                    "
+                  >
+                    <button
+                      type="button"
+                      class="tenant-group-sort"
+                      @click="toggleMemberSort"
+                    >
+                      {{ t('management.groupMembers') }}
+                      <span v-if="sortDirection" aria-hidden="true">{{
+                        sortDirection === 'asc' ? '▲' : '▼'
+                      }}</span>
+                    </button>
                   </th>
                   <th class="table-head">
                     {{ t('management.groupAssistants') }}
@@ -119,8 +203,20 @@
                 <tr
                   v-for="group in pagedGroups"
                   :key="group.uuid"
+                  :data-group-uuid="group.uuid"
                   class="cursor-pointer transition-colors hover:bg-line-soft"
-                  @click="openDetail(group)"
+                  :class="{
+                    'is-selected': selectedGroups.some(
+                      (row) => row.uuid === group.uuid
+                    )
+                  }"
+                  @click="
+                    openDetail(
+                      group,
+                      'members',
+                      $event.currentTarget.querySelector('.tenant-group-name')
+                    )
+                  "
                 >
                   <td class="px-4 py-3" @click.stop>
                     <input
@@ -145,9 +241,16 @@
                         ><Layers :size="16" aria-hidden="true"
                       /></span>
                       <div class="min-w-0">
-                        <p class="truncate text-sm font-medium text-ink-900">
+                        <button
+                          type="button"
+                          class="tenant-group-name max-w-full truncate text-left text-sm font-medium text-ink-900"
+                          :aria-label="`${t('management.groupMembersTitle')} — ${group.name}`"
+                          @click.stop="
+                            openDetail(group, 'members', $event.currentTarget)
+                          "
+                        >
                           {{ group.name }}
-                        </p>
+                        </button>
                         <p
                           v-if="group.description"
                           class="truncate text-xs text-ink-500"
@@ -172,12 +275,21 @@
                     }}
                   </td>
                   <td class="px-4 py-3 text-sm text-ink-500">
-                    {{ formatDate(group.created_at) }}
+                    <span :title="dateTimeLabel(group.created_at)">
+                      {{ formatGroupDate(group.created_at) }}
+                    </span>
                   </td>
-                  <td class="px-4 py-3 text-right" @click.stop>
+                  <td
+                    class="tenant-group-actions px-4 py-3 text-right"
+                    @click.stop
+                  >
                     <RowActionMenu
+                      :label="`${t('common.moreActions')} — ${group.name}`"
                       :actions="groupActions"
-                      @select="handleGroupAction($event, group)"
+                      @select="
+                        (action, trigger) =>
+                          handleGroupAction(action, group, trigger)
+                      "
                     />
                   </td>
                 </tr>
@@ -187,7 +299,20 @@
               <article
                 v-for="group in pagedGroups"
                 :key="group.uuid"
+                :data-group-uuid="group.uuid"
                 class="admin-group-card"
+                :class="{
+                  'is-selected': selectedGroups.some(
+                    (row) => row.uuid === group.uuid
+                  )
+                }"
+                @click="
+                  openDetail(
+                    group,
+                    'members',
+                    $event.currentTarget.querySelector('.tenant-group-name')
+                  )
+                "
               >
                 <input
                   type="checkbox"
@@ -201,12 +326,15 @@
                       !selectedGroups.some((row) => row.uuid === group.uuid))
                   "
                   :aria-label="t('common.selectRow', { name: group.name })"
+                  @click.stop
                   @change="toggleGroup(group)"
                 />
                 <button
                   type="button"
-                  class="admin-group-card-heading"
-                  @click="openDetail(group)"
+                  class="admin-group-card-heading tenant-group-name"
+                  @click.stop="
+                    openDetail(group, 'members', $event.currentTarget)
+                  "
                 >
                   <span class="admin-group-thumb"
                     ><Layers :size="16" aria-hidden="true" /></span
@@ -227,14 +355,19 @@
                   </div>
                   <div class="admin-group-card-meta">
                     <dt>{{ t('management.groupCreatedAt') }}</dt>
-                    <dd>{{ formatDate(group.created_at) }}</dd>
+                    <dd :title="dateTimeLabel(group.created_at)">
+                      {{ formatGroupDate(group.created_at) }}
+                    </dd>
                   </div>
                 </dl>
-                <div class="admin-group-card-actions">
+                <div class="admin-group-card-actions" @click.stop>
                   <RowActionMenu
                     :label="`${t('common.actions')} · ${group.name}`"
                     :actions="groupActions"
-                    @select="handleGroupAction($event, group)"
+                    @select="
+                      (action, trigger) =>
+                        handleGroupAction(action, group, trigger)
+                    "
                   />
                 </div>
               </article>
@@ -242,6 +375,7 @@
           </div>
           <PaginationBar
             prototype
+            v-if="!loading && !error && groups.length"
             :current-page="currentPage"
             :page-size="pageSize"
             :total="groups.length"
@@ -313,14 +447,41 @@
         :title="
           detailMode === 'settings'
             ? t('management.groupRename')
-            : t('management.groupManageMembers')
+            : t('management.groupMembersTitle')
         "
         :subtitle="detailGroup?.name || ''"
         width="md"
+        :panel-class="
+          detailMode === 'members' ? 'tenant-group-members-drawer' : ''
+        "
         @close="closeDetail"
       >
         <BaseLoading v-if="detailLoading" />
-        <div v-else-if="detailGroup" class="space-y-6">
+        <div
+          v-else-if="!detailLoaded"
+          role="alert"
+          class="text-sm text-danger-700"
+        >
+          <p>{{ detailError }}</p>
+          <BaseButton
+            class="mt-3"
+            variant="outline"
+            size="sm"
+            @click="loadDetail(detailGroup.uuid)"
+          >
+            {{ t('common.tryAgain') }}
+          </BaseButton>
+        </div>
+        <div
+          v-else-if="detailGroup"
+          class="space-y-4"
+          :class="{
+            'group-members-content-fill':
+              detailMode === 'members' &&
+              pagedDetailMembers.length === 8 &&
+              !memberSearch.trim()
+          }"
+        >
           <p v-if="detailError" role="alert" class="text-sm text-danger-700">
             {{ detailError }}
           </p>
@@ -352,39 +513,135 @@
             </label>
           </section>
 
-          <section v-if="detailMode === 'members'" class="space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="text-sm font-semibold text-ink-900">
-                {{ t('management.groupMembers') }}
-              </h3>
-              <span class="text-xs text-ink-500">
-                {{
-                  t('management.groupMemberCount', {
-                    count: detailMembers.length
-                  })
-                }}
-              </span>
+          <section
+            v-if="detailMode === 'members'"
+            class="space-y-4"
+            :class="{
+              'group-members-fill':
+                pagedDetailMembers.length === 8 && !memberSearch.trim()
+            }"
+          >
+            <div class="group-member-search-wrap relative">
+              <Search
+                class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+              />
+              <input
+                v-model="memberSearch"
+                type="search"
+                class="form-input group-member-search"
+                :aria-label="t('management.groupSearchAndAdd')"
+                :placeholder="t('management.groupSearchAndAdd')"
+                @input="queueMemberSearch"
+              />
             </div>
-            <div class="space-y-2">
+            <div
+              v-if="memberSearch.trim()"
+              class="rounded-md border border-line"
+            >
+              <p
+                v-if="tenantMembersLoading"
+                class="px-3 py-2 text-sm text-ink-500"
+              >
+                {{ t('common.loading') }}
+              </p>
               <div
-                v-for="member in detailMembers"
+                v-else-if="tenantMembersError"
+                class="flex items-center gap-2 px-3 py-2 text-sm text-danger-700"
+                role="alert"
+              >
+                <span>{{ tenantMembersError }}</span>
+                <BaseButton
+                  variant="outline"
+                  size="sm"
+                  @click="fetchTenantMembers"
+                  >{{ t('common.tryAgain') }}</BaseButton
+                >
+              </div>
+              <template v-else>
+                <div
+                  v-for="member in availableMembers"
+                  :key="member.id"
+                  class="flex items-center gap-3 border-b border-line px-3 py-2 last:border-b-0"
+                >
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate text-sm font-medium text-ink-900">
+                      {{ member.display_name || member.username }}
+                    </p>
+                    <p class="truncate text-xs text-ink-500">
+                      {{ member.email }}
+                    </p>
+                  </div>
+                  <BaseButton
+                    variant="outline"
+                    size="sm"
+                    :disabled="detailSaving"
+                    @click="selectMember(member)"
+                    >{{ t('common.add') }}</BaseButton
+                  >
+                </div>
+                <p
+                  v-if="!availableMembers.length"
+                  class="px-3 py-2 text-sm text-ink-500"
+                >
+                  {{
+                    t(
+                      tenantMembersCount
+                        ? 'management.groupNoAvailableMembersOnPage'
+                        : 'management.groupNoAvailableMembers'
+                    )
+                  }}
+                </p>
+                <div
+                  v-if="tenantMembersCount > memberPageSize"
+                  class="flex items-center justify-between gap-2 border-t border-line px-3 py-2"
+                >
+                  <BaseButton
+                    variant="outline"
+                    size="sm"
+                    :disabled="memberPage === 1"
+                    @click="changeMemberPage(memberPage - 1)"
+                    >{{ t('common.previous') }}</BaseButton
+                  >
+                  <span class="text-xs text-ink-500">{{
+                    t('management.groupSearchPage', {
+                      page: memberPage,
+                      pages: Math.ceil(tenantMembersCount / memberPageSize)
+                    })
+                  }}</span>
+                  <BaseButton
+                    variant="outline"
+                    size="sm"
+                    :disabled="
+                      memberPage * memberPageSize >= tenantMembersCount
+                    "
+                    @click="changeMemberPage(memberPage + 1)"
+                    >{{ t('common.next') }}</BaseButton
+                  >
+                </div>
+              </template>
+            </div>
+            <div>
+              <div
+                v-for="member in pagedDetailMembers"
                 :key="member.id"
-                class="flex items-center gap-3 rounded-md border border-line px-3 py-2"
+                class="group-member-row flex items-center gap-2.5 border-b border-line py-2"
               >
                 <span
-                  class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700"
+                  class="group-member-avatar flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold text-white"
+                  :class="memberAvatarClass(member)"
                 >
                   {{ memberInitial(member) }}
                 </span>
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-sm font-medium text-ink-900">
+                  <p class="truncate text-[13px] font-semibold text-ink-900">
                     {{ member.display_name || member.username }}
                   </p>
-                  <p class="truncate text-xs text-ink-500">
+                  <p class="truncate font-mono text-[10.5px] text-ink-500">
                     {{ member.email }}
                   </p>
                 </div>
                 <BaseButton
+                  class="group-member-remove"
                   variant="outline"
                   size="sm"
                   :disabled="detailSaving"
@@ -396,47 +653,48 @@
               <p v-if="!detailMembers.length" class="text-sm text-ink-500">
                 {{ t('management.groupNoMembers') }}
               </p>
-            </div>
-
-            <div class="rounded-md border border-line bg-surface-sunken p-3">
-              <p class="mb-2 text-xs font-medium text-ink-600">
-                {{ t('management.groupAddMember') }}
+              <p class="mt-2 text-[11.5px] text-ink-500">
+                {{
+                  t('management.groupMemberCount', {
+                    count: detailMembers.length
+                  })
+                }}
               </p>
-              <div class="flex gap-2">
-                <BaseSelect v-model="memberToAdd" class="form-input">
-                  <option value="">
-                    {{ t('management.groupSelectMember') }}
-                  </option>
-                  <option
-                    v-for="member in availableMembers"
-                    :key="member.id"
-                    :value="String(member.id)"
-                  >
-                    {{ member.display_name || member.username }} ·
-                    {{ member.email }}
-                  </option>
-                </BaseSelect>
-                <BaseButton
-                  variant="primary"
-                  size="sm"
-                  :disabled="!memberToAdd || detailSaving"
-                  @click="addMember"
-                >
-                  {{ t('common.add') }}
-                </BaseButton>
-              </div>
-              <p
-                v-if="!availableMembers.length"
-                class="mt-2 text-xs text-ink-500"
+              <div
+                v-if="detailMemberPages > 1"
+                class="mt-3 flex items-center justify-between gap-2"
+                role="navigation"
+                :aria-label="t('management.groupMembersTitle')"
               >
-                {{ t('management.groupNoAvailableMembers') }}
-              </p>
+                <BaseButton
+                  variant="outline"
+                  size="sm"
+                  :disabled="detailMemberPage <= 1 || detailSaving"
+                  @click="detailMemberPage--"
+                  >{{ t('common.previous') }}</BaseButton
+                >
+                <span class="text-xs text-ink-500" aria-live="polite">{{
+                  t('management.groupSearchPage', {
+                    page: detailMemberPage,
+                    pages: detailMemberPages
+                  })
+                }}</span>
+                <BaseButton
+                  variant="outline"
+                  size="sm"
+                  :disabled="
+                    detailMemberPage >= detailMemberPages || detailSaving
+                  "
+                  @click="detailMemberPage++"
+                  >{{ t('common.next') }}</BaseButton
+                >
+              </div>
             </div>
           </section>
 
           <section
             v-if="detailMode === 'settings'"
-            class="rounded-md border border-danger-200 bg-danger-50 px-3 py-3"
+            class="tenant-group-danger rounded-md border border-danger-200 bg-danger-50 px-3 py-3"
           >
             <p class="text-sm font-medium text-danger-800">
               {{ t('management.groupDelete') }}
@@ -462,10 +720,21 @@
         </div>
 
         <template #footer>
-          <div class="flex justify-end gap-2">
-            <BaseButton variant="outline" size="sm" @click="closeDetail">
+          <div
+            class="flex gap-2"
+            :class="detailMode === 'members' ? 'justify-start' : 'justify-end'"
+          >
+            <BaseButton
+              :variant="detailMode === 'members' ? 'primary' : 'outline'"
+              size="sm"
+              @click="closeDetail"
+            >
               {{
-                t(detailMode === 'members' ? 'common.close' : 'common.cancel')
+                t(
+                  detailMode === 'members'
+                    ? 'management.groupDone'
+                    : 'common.cancel'
+                )
               }}
             </BaseButton>
             <BaseButton
@@ -473,7 +742,7 @@
               variant="primary"
               size="sm"
               :loading="detailSaving"
-              :disabled="detailSaving || detailLoading"
+              :disabled="detailSaving || detailLoading || !detailLoaded"
               @click="saveDetail"
             >
               {{ t('common.save') }}
@@ -486,11 +755,18 @@
 </template>
 
 <script setup>
-import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { Layers, Plus, Search } from '@lucide/vue'
+import { AlertTriangle, Layers, Plus, Search, X } from '@lucide/vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import GroupDeleteDialog from './GroupDeleteDialog.vue'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -508,6 +784,8 @@ import {
   updateTenantGroup
 } from '@/api/tenant'
 import { useToast } from '@/composables/useToast'
+import { dateTimeLabel } from '@/admin/utils/apiKeyTime'
+import { formatRelativeDate } from '@/utils/timezone'
 
 const { t } = useI18n()
 const { showSuccess } = useToast()
@@ -515,8 +793,18 @@ const { showSuccess } = useToast()
 const groups = ref([])
 const currentPage = ref(1)
 const pageSize = ref(20)
+const sortDirection = ref('')
+const sortedGroups = computed(() => {
+  if (!sortDirection.value) return groups.value
+  const multiplier = sortDirection.value === 'asc' ? 1 : -1
+  return [...groups.value].sort((a, b) => {
+    if (a.member_count == null) return b.member_count == null ? 0 : 1
+    if (b.member_count == null) return -1
+    return (a.member_count - b.member_count) * multiplier
+  })
+})
 const pagedGroups = computed(() =>
-  groups.value.slice(
+  sortedGroups.value.slice(
     (currentPage.value - 1) * pageSize.value,
     currentPage.value * pageSize.value
   )
@@ -524,11 +812,13 @@ const pagedGroups = computed(() =>
 const loading = ref(false)
 const error = ref('')
 const searchInput = ref('')
+const appliedSearch = ref('')
 const selectedGroups = ref([])
 const deleteTargets = ref([])
 let listRequest = 0
 let detailRequest = 0
 let searchTimer
+let detailReturnTarget = null
 const allGroupsSelected = computed(
   () =>
     pagedGroups.value.length > 0 &&
@@ -551,8 +841,16 @@ function changeGroupPageSize(value) {
   currentPage.value = 1
 }
 
+function toggleMemberSort() {
+  sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc'
+  currentPage.value = 1
+  selectedGroups.value = []
+}
+
 function queueSearch() {
   clearTimeout(searchTimer)
+  listRequest++
+  loading.value = true
   searchTimer = setTimeout(fetchGroups, 250)
 }
 function toggleGroup(group) {
@@ -570,9 +868,9 @@ function toggleAll() {
       ? []
       : pagedGroups.value.map((group) => ({ ...group }))
 }
-function handleGroupAction(action, group) {
+function handleGroupAction(action, group, trigger) {
   if (action === 'delete') openDelete([group])
-  else openDetail(group, action === 'rename' ? 'settings' : 'members')
+  else openDetail(group, action === 'rename' ? 'settings' : 'members', trigger)
 }
 function openDelete(targets) {
   if (!loading.value && !detailSaving.value && !detailLoading.value)
@@ -595,12 +893,31 @@ const createForm = reactive({ name: '', description: '' })
 const detailGroup = ref(null)
 const detailMode = ref('members')
 const detailLoading = ref(false)
+const detailLoaded = ref(false)
 const detailMembers = ref([])
+const detailMemberPage = ref(1)
+const detailMemberPageSize = 8
+const detailMemberPages = computed(() =>
+  Math.max(1, Math.ceil(detailMembers.value.length / detailMemberPageSize))
+)
+const pagedDetailMembers = computed(() =>
+  detailMembers.value.slice(
+    (detailMemberPage.value - 1) * detailMemberPageSize,
+    detailMemberPage.value * detailMemberPageSize
+  )
+)
 const detailSaving = ref(false)
 const detailError = ref('')
 const detailForm = reactive({ name: '', description: '' })
 const tenantMembers = ref([])
 let tenantMemberRequest = 0
+let memberSearchTimer
+const tenantMembersLoading = ref(false)
+const tenantMembersError = ref('')
+const tenantMembersCount = ref(0)
+const memberSearch = ref('')
+const memberPage = ref(1)
+const memberPageSize = 20
 const memberToAdd = ref('')
 
 function memberInitial(member) {
@@ -608,24 +925,39 @@ function memberInitial(member) {
   return value.trim().charAt(0).toUpperCase() || 'U'
 }
 
-function formatDate(value) {
+function memberAvatarClass(member) {
+  const name = member.display_name || member.username || '?'
+  let hash = 2166136261
+  for (let index = 0; index < name.length; index++) {
+    hash ^= name.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  const colors = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']
+  return colors[(hash >>> 0) % colors.length]
+}
+
+function formatGroupDate(value) {
   if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString()
+  const timestamp = new Date(value).getTime()
+  if (Number.isNaN(timestamp)) return String(value)
+  if (timestamp > Date.now()) return dateTimeLabel(value)
+  return formatRelativeDate(value, t)
 }
 
 async function fetchGroups() {
   clearTimeout(searchTimer)
   const request = ++listRequest
+  const query = searchInput.value.trim()
   selectedGroups.value = []
   loading.value = true
   error.value = ''
   try {
     const data = await getTenantGroups({
-      search: searchInput.value.trim() || undefined
+      search: query || undefined
     })
     if (request !== listRequest) return
     groups.value = data?.results || []
+    appliedSearch.value = query
     currentPage.value = 1
   } catch (err) {
     if (request !== listRequest) return
@@ -681,38 +1013,88 @@ async function createGroup() {
 }
 
 async function fetchTenantMembers() {
+  clearTimeout(memberSearchTimer)
   const request = ++tenantMemberRequest
+  const query = memberSearch.value.trim()
+  if (!detailGroup.value || detailMode.value !== 'members' || !query) {
+    tenantMembers.value = []
+    tenantMembersCount.value = 0
+    tenantMembersLoading.value = false
+    return
+  }
+  tenantMembersLoading.value = true
+  tenantMembersError.value = ''
   try {
-    const data = await getTenantMembers({ page_size: 100 })
-    if (request === tenantMemberRequest)
-      tenantMembers.value = data?.results || []
+    const data = await getTenantMembers({
+      search: query,
+      status: 'active',
+      page: memberPage.value,
+      page_size: memberPageSize
+    })
+    if (request !== tenantMemberRequest) return
+    tenantMembers.value = data?.results || []
+    tenantMembersCount.value = data?.count || 0
   } catch {
-    if (request === tenantMemberRequest) tenantMembers.value = []
+    if (request !== tenantMemberRequest) return
+    tenantMembers.value = []
+    tenantMembersCount.value = 0
+    tenantMembersError.value = t('management.memberLoadFailed')
+  } finally {
+    if (request === tenantMemberRequest) tenantMembersLoading.value = false
   }
 }
 
-async function openDetail(group, mode = 'members') {
+function queueMemberSearch() {
+  clearTimeout(memberSearchTimer)
+  tenantMemberRequest++
+  tenantMembers.value = []
+  tenantMembersCount.value = 0
+  tenantMembersError.value = ''
+  memberPage.value = 1
+  tenantMembersLoading.value = !!memberSearch.value.trim()
+  if (tenantMembersLoading.value)
+    memberSearchTimer = setTimeout(fetchTenantMembers, 250)
+}
+
+function changeMemberPage(page) {
+  memberPage.value = page
+  fetchTenantMembers()
+}
+
+async function openDetail(group, mode = 'members', target = null) {
   if (detailSaving.value) return
+  detailReturnTarget = target
   detailMode.value = mode
   detailRequest++
   detailMembers.value = []
+  detailMemberPage.value = 1
+  detailLoaded.value = false
   detailError.value = ''
   detailGroup.value = group
   detailForm.name = group.name
   detailForm.description = group.description || ''
   memberToAdd.value = ''
-  await Promise.all([loadDetail(group.uuid), fetchTenantMembers()])
+  memberSearch.value = ''
+  queueMemberSearch()
+  await loadDetail(group.uuid)
 }
 
 async function loadDetail(groupUuid) {
   const request = detailRequest
   detailLoading.value = true
+  detailLoaded.value = false
+  detailError.value = ''
   try {
     const data = await getTenantGroup(groupUuid)
     if (request !== detailRequest || detailGroup.value?.uuid !== groupUuid)
       return
     detailGroup.value = data
     detailMembers.value = data?.members || []
+    detailMemberPage.value = Math.min(
+      detailMemberPage.value,
+      detailMemberPages.value
+    )
+    detailLoaded.value = true
   } catch (err) {
     if (request !== detailRequest || detailGroup.value?.uuid !== groupUuid)
       return
@@ -725,14 +1107,48 @@ async function loadDetail(groupUuid) {
 
 function closeDetail() {
   if (detailSaving.value) return
+  const target = detailReturnTarget
+  const uuid = detailGroup.value?.uuid
+  detailReturnTarget = null
   detailRequest++
+  tenantMemberRequest++
+  clearTimeout(memberSearchTimer)
   detailGroup.value = null
   detailMembers.value = []
   detailLoading.value = false
+  if (target)
+    nextTick(() =>
+      nextTick(() => {
+        if (detailGroup.value) return
+        if (target.isConnected && target.getClientRects().length) {
+          target.focus()
+          return
+        }
+        const row = [
+          ...document.querySelectorAll('.tenant-groups-page [data-group-uuid]')
+        ].find(
+          (item) =>
+            item.dataset.groupUuid === uuid && item.getClientRects().length
+        )
+        const selector = target.matches('.row-action-trigger')
+          ? '.row-action-trigger'
+          : '.tenant-group-name'
+        const fallback = document.querySelector(
+          '.tenant-groups-page .admin-page-heading button'
+        )
+        ;(row?.querySelector(selector) || fallback)?.focus()
+      })
+    )
 }
 
 async function saveDetail() {
-  if (!detailGroup.value || detailSaving.value || detailLoading.value) return
+  if (
+    !detailGroup.value ||
+    detailSaving.value ||
+    detailLoading.value ||
+    !detailLoaded.value
+  )
+    return
   if (!detailForm.name.trim()) {
     detailError.value = t('management.groupNameRequired')
     return
@@ -763,7 +1179,8 @@ async function addMember() {
     !detailGroup.value ||
     !memberToAdd.value ||
     detailSaving.value ||
-    detailLoading.value
+    detailLoading.value ||
+    !detailLoaded.value
   )
     return
   const uuid = detailGroup.value.uuid
@@ -782,8 +1199,19 @@ async function addMember() {
   }
 }
 
+function selectMember(member) {
+  memberToAdd.value = String(member.id)
+  return addMember()
+}
+
 async function removeMember(member) {
-  if (!detailGroup.value || detailSaving.value || detailLoading.value) return
+  if (
+    !detailGroup.value ||
+    detailSaving.value ||
+    detailLoading.value ||
+    !detailLoaded.value
+  )
+    return
   const uuid = detailGroup.value.uuid
   detailSaving.value = true
   detailError.value = ''
@@ -802,14 +1230,13 @@ const availableMembers = ref([])
 
 onBeforeUnmount(() => {
   clearTimeout(searchTimer)
+  clearTimeout(memberSearchTimer)
   listRequest++
   detailRequest++
+  tenantMemberRequest++
 })
 
-onMounted(async () => {
-  await fetchGroups()
-  await fetchTenantMembers()
-})
+onMounted(fetchGroups)
 
 watch(
   [tenantMembers, detailMembers],
@@ -822,3 +1249,335 @@ watch(
   { immediate: true }
 )
 </script>
+
+<style scoped>
+.tenant-groups-empty {
+  display: flex;
+  justify-content: center;
+  padding: 56px 20px;
+  text-align: center;
+}
+
+.group-member-avatar {
+  background: var(--sl-accent);
+}
+
+.group-member-avatar.c2 {
+  background: #12a594;
+}
+
+.group-member-avatar.c3 {
+  background: #e08a1e;
+}
+
+.group-member-avatar.c4 {
+  background: #d6409f;
+}
+
+.group-member-avatar.c5 {
+  background: #2b8fd6;
+}
+
+.group-member-avatar.c6 {
+  background: #7a8494;
+}
+
+.tenant-groups-empty > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  max-width: 46ch;
+}
+
+.tenant-groups-empty-icon,
+.tenant-groups-error-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+  place-items: center;
+  border-radius: 22px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
+}
+
+.tenant-group-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+}
+
+.tenant-group-sort:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 3px;
+}
+
+.tenant-groups-error-icon {
+  background: #fdeceb;
+  color: #d4503f;
+}
+
+.tenant-groups-empty-title,
+.tenant-groups-error-title {
+  display: block;
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+}
+
+.tenant-groups-empty-detail,
+.tenant-groups-error-detail {
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.tenant-groups-empty > div > button {
+  gap: 6px;
+  margin-top: 4px;
+  padding-right: 18px;
+  padding-left: 18px;
+  letter-spacing: normal;
+}
+
+.tenant-groups-empty > div > button[data-variant='outline'] {
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+}
+
+:global(:root[data-theme='dark'] .tenant-groups-error-icon) {
+  background: rgb(242 128 111 / 14%);
+  color: #f2806f;
+}
+
+:global(:root[data-theme='dark'] .tenant-groups-page .admin-group-thumb) {
+  background: #2c2e35;
+}
+
+:global(:root[data-theme='dark'] .tenant-group-danger) {
+  border-color: rgb(242 128 111 / 30%);
+}
+
+.admin-group-desktop-table tbody tr.is-selected td {
+  background: var(--sl-brand-soft);
+}
+
+.admin-group-desktop-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 2px 0 var(--sl-accent);
+}
+
+.tenant-groups-page .admin-group-desktop-table {
+  min-width: 0;
+}
+
+.tenant-groups-page .tenant-group-name:focus-visible {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@media (min-width: 821px) and (max-width: 1100px) {
+  .admin-group-desktop-table col:nth-child(1) {
+    width: 38px;
+  }
+
+  .admin-group-desktop-table col:nth-child(3) {
+    width: 14%;
+  }
+
+  .admin-group-desktop-table col:nth-child(4) {
+    width: 18%;
+  }
+
+  .admin-group-desktop-table col:nth-child(5) {
+    width: 16%;
+  }
+
+  .admin-group-desktop-table col:nth-child(6) {
+    width: 48px;
+  }
+
+  .admin-group-desktop-table :is(th, td) {
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-group-desktop-table td:nth-child(2) > div {
+    gap: 8px;
+  }
+}
+
+@media (hover: hover) and (min-width: 821px) {
+  .tenant-group-actions :deep(.row-action-menu) {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .admin-group-desktop-table tbody tr:hover :deep(.row-action-menu),
+  .admin-group-desktop-table tbody tr:focus-within :deep(.row-action-menu),
+  .tenant-group-actions :deep(.row-action-menu-open) {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 820px) {
+  .admin-group-card {
+    padding-block: 10px;
+  }
+
+  .admin-group-card-heading {
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .admin-group-card-heading > span:last-child {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .admin-group-card .admin-group-thumb {
+    width: 30px;
+    height: 30px;
+  }
+
+  .admin-group-card.is-selected {
+    background: var(--sl-brand-soft);
+    box-shadow: inset 2px 0 var(--sl-accent);
+  }
+
+  .tenant-groups-empty button {
+    min-height: 44px;
+  }
+}
+
+:global(
+  :root:has(.layout-admin) [data-drawer-panel].tenant-group-members-drawer
+) {
+  max-width: 860px;
+  border-radius: 0;
+}
+
+:global(.tenant-group-members-drawer [data-drawer-header]) {
+  min-height: 68px;
+  padding: 10px 18px;
+}
+
+:global(.tenant-group-members-drawer [data-drawer-body]) {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+}
+
+:global(.tenant-group-members-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+
+:global(
+  :root:has(.layout-admin) .tenant-group-members-drawer [data-ui-button]
+) {
+  border-radius: 8px;
+}
+
+:global(
+  :root:has(.layout-admin)
+    .tenant-group-members-drawer
+    .form-input.group-member-search
+) {
+  --sl-form-bg: var(--sl-bg-canvas);
+  height: 30px;
+  padding-left: 32px;
+  font-size: 12.5px;
+}
+
+.group-member-row + .group-member-row {
+  margin-top: 16px;
+}
+
+.group-members-content-fill {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.group-members-fill {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.group-members-fill .group-member-search-wrap {
+  flex: 1 1 200px;
+  min-height: 30px;
+}
+
+.group-members-fill > div:last-child {
+  flex: none;
+}
+
+:global(
+  :root:has(.layout-admin)
+    .tenant-group-members-drawer
+    .group-members-fill
+    .form-input.group-member-search
+) {
+  height: 100%;
+}
+
+@media (min-width: 821px) {
+  :global(.tenant-group-members-drawer .group-member-remove) {
+    height: 28px;
+    padding-inline: 10px;
+    font-size: 11.5px;
+  }
+
+  :global(.tenant-group-members-drawer [data-drawer-footer] [data-ui-button]) {
+    height: 34px;
+    padding-inline: 14px;
+  }
+}
+
+@media (max-width: 820px) {
+  :global(.tenant-group-members-drawer .group-member-remove) {
+    height: 44px;
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+
+  .group-member-row {
+    min-height: 45px;
+    padding-block: 0;
+  }
+
+  :global(.tenant-group-members-drawer [data-drawer-header]) {
+    min-height: 64px;
+    padding: 8px 12px;
+  }
+
+  :global(.tenant-group-members-drawer [data-drawer-header] > button) {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+  }
+
+  :global(.tenant-group-members-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+
+  :global(.tenant-group-members-drawer [data-drawer-footer]) {
+    padding: 5px 12px;
+  }
+
+  :global(.tenant-group-members-drawer [data-drawer-footer] > div > button) {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+</style>

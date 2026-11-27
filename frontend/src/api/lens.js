@@ -118,9 +118,27 @@ export async function restoreAssistant(uuid) {
   return unwrapResponse(response)
 }
 
-export async function listLensNodes() {
-  const response = await api.get('/lens/admin/lensnodes/available/')
+export async function listLensNodes(params = {}) {
+  const response = await api.get('/lens/admin/lensnodes/available/', { params })
   return unwrapResponse(response)
+}
+
+export async function getTenantNodeSelection() {
+  return unwrapResponse(await api.get('/lens/admin/lensnodes/selection/'))
+}
+
+export async function saveTenantNodeSelection(data) {
+  return unwrapResponse(await api.put('/lens/admin/lensnodes/selection/', data))
+}
+
+export async function listPrivateLensNodes() {
+  return unwrapResponse(await api.get('/lens/admin/lensnodes/private/'))
+}
+
+export async function createPrivateLensNode(name) {
+  return unwrapResponse(
+    await api.post('/lens/admin/lensnodes/private/', { name })
+  )
 }
 
 export async function listPublicConfig() {
@@ -131,6 +149,36 @@ export async function listPublicConfig() {
 export async function listLensNodePage(params = {}) {
   const response = await api.get('/lens/admin/lensnodes/', { params })
   return unwrapResponse(response)
+}
+
+export async function getLensNodeVisibility(uuid, page = 1, pageSize = 20) {
+  const response = await api.get(`/lens/admin/lensnodes/${uuid}/visibility/`, {
+    params: { page, page_size: pageSize }
+  })
+  return unwrapResponse(response)
+}
+
+export async function getLensNodePolicy(uuid) {
+  return unwrapResponse(await api.get(`/lens/admin/lensnodes/${uuid}/policy/`))
+}
+
+export async function saveLensNodePolicy(uuid, payload) {
+  return unwrapResponse(
+    await api.put(`/lens/admin/lensnodes/${uuid}/policy/`, payload)
+  )
+}
+
+export async function getLensNodeUsage(uuid, page = 1) {
+  const response = await api.get(`/lens/admin/lensnodes/${uuid}/usage/`, {
+    params: { page, page_size: 20 }
+  })
+  return unwrapResponse(response)
+}
+
+export async function getLensNodeLoadHistory(uuid) {
+  return unwrapResponse(
+    await api.get(`/lens/admin/lensnodes/${uuid}/load-history/`)
+  )
 }
 
 export async function getAdminRuns(params = {}) {
@@ -285,6 +333,11 @@ export async function createLensNode(payload) {
   return unwrapResponse(response)
 }
 
+export async function getLensNode(uuid) {
+  const response = await api.get(`/lens/admin/lensnodes/${uuid}/`)
+  return unwrapResponse(response)
+}
+
 export async function updateLensNode(uuid, payload) {
   const response = await api.patch(`/lens/admin/lensnodes/${uuid}/`, payload)
   return unwrapResponse(response)
@@ -347,6 +400,20 @@ export async function listSessions(assistantSlug = '', options = {}) {
   }
   const response = await api.get('/lens/sessions/', { params })
   return unwrapList(unwrapResponse(response))
+}
+
+export async function listSessionHistory(assistantSlug = '', options = {}) {
+  const params = {
+    ...(assistantSlug ? { assistant_slug: assistantSlug } : {}),
+    ...(options.search ? { search: options.search } : {}),
+    ...(options.failed !== undefined ? { failed: options.failed } : {}),
+    ...(options.updatedAfter ? { updated_after: options.updatedAfter } : {}),
+    ...(options.updatedBefore ? { updated_before: options.updatedBefore } : {}),
+    page: options.page || 1,
+    page_size: options.pageSize || 20
+  }
+  const response = await api.get('/lens/sessions/history/', { params })
+  return unwrapResponse(response)
 }
 
 export async function getSession(uuid) {
@@ -456,6 +523,11 @@ export async function listDataSources(params = {}) {
   return Object.keys(params || {}).length ? payload : unwrapList(payload)
 }
 
+export async function getDataSourceSummary() {
+  const response = await api.get('/lens/admin/datasources/summary/')
+  return unwrapResponse(response)
+}
+
 export async function listDataSourceItems(uuid) {
   const response = await api.get(`/lens/admin/datasources/${uuid}/items/`)
   return unwrapList(unwrapResponse(response))
@@ -561,6 +633,11 @@ export function listPlugins() {
   // the slowest sibling request before issuing it.
   void loadPluginManifests().catch(() => {})
   return pluginListPromise
+}
+
+export async function getConnectorUsage() {
+  const response = await api.get('/lens/admin/plugins/usage/')
+  return unwrapResponse(response)
 }
 
 function loadPluginManifests() {
@@ -978,6 +1055,15 @@ export async function setCatalogEnablement(kind, uuid, enabled) {
   return unwrapResponse(response)
 }
 
+export async function bulkCatalogPublication(kind, items, enabled) {
+  const resource = kind === 'skill' ? 'skills' : 'mcp-servers'
+  const response = await api.post(`/lens/admin/${resource}/bulk-publication/`, {
+    items,
+    enabled
+  })
+  return unwrapResponse(response)
+}
+
 export async function createSkill(payload) {
   const response = await api.post('/lens/admin/skills/', payload)
   return unwrapResponse(response)
@@ -1139,8 +1225,12 @@ export async function shareRun(runUuid, payload = {}) {
 }
 
 export async function listMyShares() {
-  const response = await api.get('/lens/shares/')
-  return unwrapList(unwrapResponse(response))
+  return collectPaginatedResults(async (page) => {
+    const response = await api.get('/lens/shares/', {
+      params: { page, page_size: 100 }
+    })
+    return unwrapResponse(response)
+  })
 }
 
 export async function updateMyShare(uuid, payload) {

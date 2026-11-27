@@ -1,125 +1,106 @@
 <template>
   <div :aria-busy="loading">
     <BaseLoading v-if="loading" />
-    <div
-      v-else-if="loadError"
-      role="alert"
-      class="space-y-3 text-sm text-danger-700"
-    >
+    <div v-else-if="loadError" role="alert" class="task-config-error">
       <p>{{ loadError }}</p>
-      <BaseButton variant="secondary" @click="loadConfig">{{
-        t('common.retry')
-      }}</BaseButton>
+      <BaseButton variant="secondary" @click="loadConfig">
+        {{ t('common.tryAgain') }}
+      </BaseButton>
     </div>
-    <form v-else @submit.prevent="saveConfig">
-      <h2 class="mb-6 text-base font-semibold text-ink-900">
-        {{ t('taskManagement.settings.taskManagementSection') }}
-      </h2>
-      <fieldset :disabled="saving" class="space-y-6 disabled:opacity-60">
-        <section
-          v-for="field in numericFields"
+    <form v-else class="task-config-panel" @submit.prevent="saveConfig">
+      <div class="task-config-header">
+        <div>
+          <h2>{{ t('taskManagement.settings.settingsItems') }}</h2>
+          <p>{{ t('taskManagement.settings.configNote') }}</p>
+        </div>
+        <div class="task-config-actions">
+          <span v-if="dirty">{{ t('management.unsavedChanges') }}</span>
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :disabled="saving || !dirty"
+            @click="resetForm"
+          >
+            {{ t('taskManagement.settings.reset') }}
+          </BaseButton>
+          <BaseButton
+            type="submit"
+            size="sm"
+            :loading="saving"
+            :disabled="!dirty"
+            @click="submitOnKeyboard"
+          >
+            {{ t('taskManagement.settings.save') }}
+          </BaseButton>
+        </div>
+      </div>
+      <fieldset :disabled="saving" class="task-config-fields">
+        <div
+          v-for="field in fields"
           :key="field.key"
-          class="grid gap-4 md:grid-cols-3"
+          class="task-config-row"
+          :class="{ 'is-switch': field.type === 'switch' }"
         >
-          <div class="md:col-span-2">
-            <label :for="field.key" class="text-sm font-semibold text-ink-900">
-              {{ t(`taskManagement.settings.${field.title}Title`) }}
+          <div class="task-config-copy">
+            <label :for="field.key">
+              {{ t(`taskManagement.settings.${field.title}`) }}
+              <span>（{{ field.key }}）</span>
             </label>
-            <p class="mt-1 text-sm text-ink-500">
-              {{ t(`taskManagement.settings.${field.title}Desc`) }}
+            <p v-if="field.description">
+              {{ t(`taskManagement.settings.${field.description}`) }}
+            </p>
+            <p v-if="field.availability && !availability[field.availability]">
+              {{ t('taskManagement.settings.runtimeDisabled') }}
             </p>
           </div>
-          <div class="flex items-center gap-2 md:justify-end">
+          <label v-if="field.type === 'switch'" class="task-config-switch">
             <input
               :id="field.key"
-              v-model.number="form[field.key]"
-              type="number"
-              required
-              min="1"
-              :max="field.max"
-              step="1"
-              class="w-24 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
-            />
-            <span class="text-sm text-ink-500">{{
-              t(`taskManagement.settings.${field.unit}Unit`)
-            }}</span>
-          </div>
-        </section>
-        <section
-          v-for="item in schedules"
-          :key="item.key"
-          class="border-t border-line pt-6"
-        >
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <h3 class="text-sm font-semibold text-ink-900">
-                {{ t(`taskManagement.settings.${item.title}Title`) }}
-              </h3>
-              <p class="mt-1 text-sm text-ink-500">
-                {{ t(`taskManagement.settings.${item.title}Desc`) }}
-              </p>
-            </div>
-            <input
-              v-model="form[`${item.key}_enabled`]"
+              v-model="form[field.key]"
               type="checkbox"
-              :aria-label="t(`taskManagement.settings.${item.title}Title`)"
-              :disabled="!availability[item.key]"
-              class="mt-1 h-5 w-5 accent-brand-500"
+              role="switch"
+              :aria-label="t(`taskManagement.settings.${field.title}`)"
+              :disabled="!availability[field.availability]"
             />
-          </div>
-          <p v-if="!availability[item.key]" class="mt-2 text-sm text-ink-500">
-            {{ t('taskManagement.settings.runtimeDisabled') }}
-          </p>
-          <label
-            :for="`${item.key}_crontab`"
-            class="mt-4 block text-sm font-medium text-ink-700"
-          >
-            {{ t(`taskManagement.settings.${item.title}Crontab`) }}
+            <span aria-hidden="true" />
           </label>
           <input
-            :id="`${item.key}_crontab`"
-            v-model.trim="form[`${item.key}_crontab`]"
+            v-else-if="field.type === 'number'"
+            :id="field.key"
+            v-model.number="form[field.key]"
+            type="number"
+            min="1"
+            :max="field.max"
+            step="1"
+            required
+            class="task-config-input"
+          />
+          <input
+            v-else
+            :id="field.key"
+            v-model.trim="form[field.key]"
             type="text"
             required
-            class="mt-2 w-full rounded-md border border-line bg-surface px-3 py-2 font-mono text-sm text-ink-900 focus:ring-2 focus:ring-brand-500 md:max-w-sm"
+            class="task-config-input is-cron"
           />
-          <p class="mt-1 text-xs text-ink-500">
-            {{ t('taskManagement.settings.crontabHelp') }}
-          </p>
-        </section>
+        </div>
       </fieldset>
-      <p v-if="saveError" role="alert" class="mt-4 text-sm text-danger-700">
+      <p v-if="saveError" role="alert" class="task-config-save-error">
         {{ saveError }}
       </p>
-      <div
-        class="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-line pt-6"
-      >
-        <span v-if="dirty" class="mr-auto text-sm text-ink-500">{{
-          t('management.unsavedChanges')
-        }}</span>
-        <BaseButton
-          variant="secondary"
-          size="sm"
-          :disabled="saving || !dirty"
-          @click="resetForm"
-        >
-          {{ t('taskManagement.settings.reset') }}
-        </BaseButton>
-        <BaseButton
-          type="submit"
-          size="sm"
-          :loading="saving"
-          :disabled="!dirty"
-        >
-          {{ t('taskManagement.settings.saveChanges') }}
-        </BaseButton>
-      </div>
     </form>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref
+} from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { taskManagementApi } from '@/admin/api'
@@ -140,14 +121,47 @@ const availability = reactive({ cleanup: true, mark_timeout: true })
 const dirty = computed(
   () => JSON.stringify(form) !== JSON.stringify(initialValues.value)
 )
-const numericFields = [
-  { key: 'timeout_minutes', title: 'timeout', max: 1440, unit: 'minutes' },
-  { key: 'retention_days', title: 'retention', max: 3650, unit: 'days' }
+const fields = [
+  {
+    key: 'retention_days',
+    title: 'retentionTitle',
+    description: 'retentionDesc',
+    type: 'number',
+    max: 3650
+  },
+  {
+    key: 'cleanup_enabled',
+    title: 'cleanupTitle',
+    type: 'switch',
+    availability: 'cleanup'
+  },
+  {
+    key: 'cleanup_crontab',
+    title: 'cleanupCrontab',
+    description: 'crontabHelp',
+    type: 'text'
+  },
+  {
+    key: 'mark_timeout_enabled',
+    title: 'markTimeoutTitle',
+    type: 'switch',
+    availability: 'mark_timeout'
+  },
+  {
+    key: 'timeout_minutes',
+    title: 'timeoutTitle',
+    description: 'timeoutDesc',
+    type: 'number',
+    max: 1440
+  },
+  {
+    key: 'mark_timeout_crontab',
+    title: 'markTimeoutCrontab',
+    description: 'crontabHelp',
+    type: 'text'
+  }
 ]
-const schedules = [
-  { key: 'cleanup', title: 'cleanup' },
-  { key: 'mark_timeout', title: 'markTimeout' }
-]
+const schedules = [{ key: 'cleanup' }, { key: 'mark_timeout' }]
 const keys = [
   'timeout_minutes',
   'retention_days',
@@ -177,8 +191,17 @@ async function loadConfig() {
     loading.value = false
   }
 }
-async function saveConfig() {
+function submitOnKeyboard(event) {
+  if (event.type === 'keydown') {
+    event.currentTarget.form?.requestSubmit(event.currentTarget)
+  }
+}
+async function saveConfig(event) {
   if (saving.value || !dirty.value) return
+  const saveButton = event?.submitter
+  const ownerDocument = saveButton?.ownerDocument
+  const hadSaveFocus =
+    !!saveButton && ownerDocument?.activeElement === saveButton
   saving.value = true
   saveError.value = ''
   try {
@@ -199,6 +222,15 @@ async function saveConfig() {
   } finally {
     saving.value = false
   }
+  if (!saveError.value || !hadSaveFocus) return
+  await nextTick()
+  if (
+    saveButton.isConnected &&
+    !saveButton.disabled &&
+    ownerDocument.activeElement === ownerDocument.body
+  ) {
+    saveButton.focus()
+  }
 }
 function beforeUnload(event) {
   if (!dirty.value) return
@@ -215,3 +247,168 @@ onMounted(() => {
 })
 onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 </script>
+
+<style scoped>
+.task-config-panel {
+  --sl-form-bg: var(--sl-bg-surface);
+
+  overflow: hidden;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.task-config-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.task-config-header h2 {
+  color: var(--sl-text-primary);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.task-config-copy label {
+  display: block;
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.task-config-header p {
+  color: var(--sl-text-subtle);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.task-config-actions span {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+}
+.task-config-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.task-config-fields {
+  padding: 6px 16px 16px;
+}
+.task-config-fields:disabled {
+  opacity: 0.6;
+}
+.task-config-row {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--sl-border-soft);
+}
+.task-config-row:last-child {
+  border-bottom: 0;
+}
+.task-config-row.is-switch {
+  min-height: 47px;
+}
+.task-config-copy {
+  min-width: 0;
+}
+.task-config-copy p {
+  margin: 0;
+  color: var(--sl-text-secondary);
+  font-size: 11.6667px;
+  line-height: 19.6px;
+}
+.task-config-input {
+  width: 170px;
+  height: 34px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 12px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+}
+.task-config-input:focus-visible,
+.task-config-switch input:focus-visible + span {
+  outline: 2px solid #6686fa;
+  outline-offset: 2px;
+}
+.task-config-switch {
+  position: relative;
+  flex-shrink: 0;
+}
+.task-config-switch input {
+  position: absolute;
+  opacity: 0;
+}
+.task-config-switch span {
+  display: block;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--sl-border-default);
+  cursor: pointer;
+}
+.task-config-switch span::after {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  transform: translate(2px, 2px);
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+.task-config-switch input:checked + span {
+  background: #6483fb;
+}
+.task-config-switch input:checked + span::after {
+  transform: translate(16px, 2px);
+}
+.task-config-switch input:disabled + span {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.task-config-save-error,
+.task-config-error {
+  padding: 16px;
+  color: #c23932;
+  font-size: 13px;
+}
+.task-config-error button {
+  margin-top: 12px;
+}
+@media (max-width: 820px) {
+  .task-config-header {
+    padding-inline: 12px;
+  }
+  .task-config-fields {
+    padding-inline: 12px;
+  }
+  .task-config-row {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .task-config-copy {
+    width: 100%;
+  }
+  .task-config-input {
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .task-config-switch {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    margin: -12px 0;
+  }
+}
+</style>

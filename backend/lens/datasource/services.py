@@ -11,6 +11,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from ..models import DataSource, DataSourceCredential, GlobalSetting, LensNode
+from ..node_access import nodes_available_to_tenant
 from ..plugins.snapshots import create_datasource_sync_snapshot
 from ..services import lensnode_group_name
 
@@ -127,14 +128,16 @@ def datasource_storage_target_path(datasource, lensnode=None):
     )
 
 
-def validate_datasource_lensnode(lensnode):
+def validate_datasource_lensnode(lensnode, *, datasource=None):
     """Validate that a LensNode can execute datasource work."""
 
     if lensnode is None:
         raise DataSourceDispatchError("LENSNODE_REQUIRED")
+    if datasource is not None and not nodes_available_to_tenant(datasource.tenant_id).filter(pk=lensnode.pk).exists():
+        raise DataSourceDispatchError("LENSNODE_UNAVAILABLE")
     if lensnode.status != LensNode.Status.ONLINE:
         raise DataSourceDispatchError("LENSNODE_OFFLINE")
-    if lensnode.enrollment_status != LensNode.EnrollmentStatus.APPROVED:
+    if not lensnode.is_approved:
         raise DataSourceDispatchError("LENSNODE_NOT_APPROVED")
     if lensnode.token_revoked:
         raise DataSourceDispatchError("LENSNODE_TOKEN_REVOKED")
@@ -144,14 +147,17 @@ def resolve_datasource_lensnode(datasource):
     """Resolve an approved online node for datasource execution."""
 
     if datasource.lensnode_id:
-        validate_datasource_lensnode(datasource.lensnode)
+        validate_datasource_lensnode(datasource.lensnode, datasource=datasource)
         return datasource.lensnode
-    node = LensNode.objects.filter(
-        status=LensNode.Status.ONLINE,
-        enrollment_status=LensNode.EnrollmentStatus.APPROVED,
-        token_revoked=False,
+    node = nodes_available_to_tenant(
+        datasource.tenant_id,
+        LensNode.objects.filter(
+            status=LensNode.Status.ONLINE,
+            enrollment_status__in=LensNode.approved_statuses(),
+            token_revoked=False,
+        ),
     ).order_by("updated_at").first()
-    validate_datasource_lensnode(node)
+    validate_datasource_lensnode(node, datasource=datasource)
     return node
 
 
@@ -323,6 +329,7 @@ def list_datasource_files(datasource, page=1, page_size=20, **filters):
         pk=datasource.pk
     )
     lensnode = datasource.lensnode or resolve_datasource_lensnode(datasource)
+    validate_datasource_lensnode(lensnode, datasource=datasource)
     target_path = datasource_storage_target_path(datasource, lensnode)
     request_id = uuid.uuid4().hex
     _send_lensnode_command(
@@ -351,6 +358,7 @@ def delete_datasource_upload(datasource, filename, version=1):
     """Delete one uploaded file or extracted archive on LensNode."""
 
     lensnode = datasource.lensnode or resolve_datasource_lensnode(datasource)
+    validate_datasource_lensnode(lensnode, datasource=datasource)
     raw_name = PurePosixPath(str(filename or "")).name
     if not raw_name or raw_name in {".", ".."}:
         raise DataSourceDispatchError("DATASOURCE_UPLOAD_FILE_INVALID")
@@ -436,7 +444,7 @@ def dispatch_datasource_sync_async(
     ):
         raise DataSourceDispatchError("DATASOURCE_SYNC_NOT_SUPPORTED")
     lensnode = lensnode or resolve_datasource_lensnode(datasource)
-    validate_datasource_lensnode(lensnode)
+    validate_datasource_lensnode(lensnode, datasource=datasource)
     sync_policy = datasource.sync_policy or {}
     conversion = datasource_conversion_policy(sync_policy)
     conversion_token = _conversion_model_grant(datasource, lensnode, task_id, conversion, sync_policy.get("conversion"))
@@ -513,8 +521,7 @@ def dispatch_datasource_conversion_async(
     datasource = DataSource.objects.select_related("lensnode").get(
         pk=datasource.pk
     )
-    lensnode = datasource.lensnode or resolve_datasource_lensnode(datasource)
-    validate_datasource_lensnode(lensnode)
+    lensnode = resolve_datasource_lensnode(datasource)
     overrides = {**((datasource.sync_policy or {}).get("conversion") or {}), **dict(conversion or {})}
     conversion = datasource_conversion_policy({"conversion": overrides})
     conversion_token = _conversion_model_grant(datasource, lensnode, task_id, conversion, overrides)

@@ -17,11 +17,13 @@
       <div
         v-if="sidebarOpen && isMobile"
         class="fixed inset-0 z-20 bg-[#2a2722]/35"
-        @click="sidebarOpen = false"
+        @click="closeMobileSidebar"
       />
     </Transition>
 
     <aside
+      id="chat-sidebar"
+      ref="sidebarElement"
       class="sidebar"
       :inert="isMobile && !sidebarOpen"
       :aria-hidden="isMobile && !sidebarOpen"
@@ -51,11 +53,26 @@
                 sidebarCollapsedActive ? 'sidebar-logo-stage-collapsed' : ''
               "
             >
+              <div
+                v-if="tenantLogo"
+                class="sidebar-logo-layer sidebar-wordmark-layer"
+              >
+                <img :src="tenantLogo" alt="" class="tenant-sidebar-logo" />
+                <BrandLogo variant="wordmark" />
+              </div>
               <BrandLogo
+                v-else
                 variant="wordmark"
                 wrapperClass="sidebar-logo-layer sidebar-wordmark-layer"
               />
+              <div
+                v-if="tenantLogo"
+                class="sidebar-logo-layer sidebar-mark-layer"
+              >
+                <img :src="tenantLogo" alt="" class="tenant-sidebar-logo" />
+              </div>
               <BrandLogo
+                v-else
                 variant="mark"
                 wrapperClass="sidebar-logo-layer sidebar-mark-layer"
               />
@@ -63,6 +80,7 @@
           </button>
           <button
             v-if="!isMobile"
+            ref="desktopSidebarToggle"
             class="sidebar-collapse-btn"
             type="button"
             :aria-label="
@@ -85,10 +103,11 @@
           </button>
           <button
             v-else
+            ref="mobileSidebarClose"
             class="sidebar-collapse-btn"
             type="button"
             :aria-label="t('common.close')"
-            @click="sidebarOpen = false"
+            @click="closeMobileSidebar"
           >
             <svg
               viewBox="0 0 24 24"
@@ -107,10 +126,22 @@
         </div>
 
         <button
+          v-if="!sidebarCollapsedActive || isMobile"
+          type="button"
+          class="sidebar-search"
+          @click="openSessionSearch"
+        >
+          <Search :size="15" :stroke-width="2" aria-hidden="true" />
+          <span>{{ t('lens.chat.searchSessions') }}</span>
+        </button>
+        <button
+          ref="newChatButton"
           class="new-chat-btn"
           :class="sidebarCollapsedActive ? 'new-chat-btn-collapsed' : ''"
           type="button"
-          :disabled="selectedAssistant?.is_enabled === false"
+          :disabled="
+            selectedAssistant?.is_enabled === false || noAvailableAssistant
+          "
           @click="createNewSession"
         >
           <Plus :size="18" :stroke-width="2.25" aria-hidden="true" />
@@ -144,7 +175,9 @@
               class="sessions-collapsed-action"
               :aria-label="t('lens.chat.newSession')"
               :title="t('lens.chat.newSession')"
-              :disabled="selectedAssistant?.is_enabled === false"
+              :disabled="
+                selectedAssistant?.is_enabled === false || noAvailableAssistant
+              "
               @click="createNewSession"
             >
               <Pencil :size="16" :stroke-width="2" aria-hidden="true" />
@@ -175,15 +208,6 @@
                   {{ t('lens.chat.archivedSessions') }}
                 </button>
                 <button
-                  type="button"
-                  class="sessions-search-toggle"
-                  :aria-label="t('lens.chat.searchSessions')"
-                  :title="t('lens.chat.searchSessions')"
-                  @click="openSessionSearch"
-                >
-                  <Search :size="15" :stroke-width="2" aria-hidden="true" />
-                </button>
-                <button
                   v-if="!isMobile"
                   type="button"
                   class="sessions-collapse-toggle"
@@ -195,7 +219,7 @@
                 </button>
               </div>
             </div>
-            <div class="sessions-list">
+            <div ref="sessionListRef" class="sessions-list">
               <div v-if="sessionsLoading" class="session-list-loading">
                 <BaseLoading />
               </div>
@@ -219,8 +243,9 @@
                   @blur="saveRename(session)"
                 />
                 <template v-else>
-                  <div
-                    class="min-w-0 flex-1 cursor-pointer"
+                  <button
+                    type="button"
+                    class="min-w-0 flex-1 text-left"
                     :title="session.title || t('lens.chat.untitledSession')"
                     @click="selectSession(session)"
                   >
@@ -232,11 +257,18 @@
                         :stroke-width="2.2"
                         :aria-label="t('lens.chat.pinned')"
                       />
+                      <MessageSquare
+                        v-else
+                        class="session-icon"
+                        :size="14"
+                        :stroke-width="1.8"
+                        aria-hidden="true"
+                      />
                       <div class="session-title">
                         {{ session.title || t('lens.chat.untitledSession') }}
                       </div>
                     </div>
-                  </div>
+                  </button>
 
                   <div class="flex shrink-0 items-center gap-1">
                     <span
@@ -277,9 +309,13 @@
                   </div>
                 </template>
               </div>
-              <div v-if="sessionsError" class="session-list-error">
+              <div v-if="sessionsError" class="session-list-error" role="alert">
                 <p>{{ t('lens.chat.sessionHistoryLoadFailed') }}</p>
-                <button type="button" @click="retrySessions">
+                <button
+                  ref="sessionRetryButton"
+                  type="button"
+                  @click="retrySessions"
+                >
                   {{ t('lens.chat.retryAction') }}
                 </button>
               </div>
@@ -346,23 +382,31 @@
       </div>
     </BaseModal>
 
-    <main class="main-shell">
-      <div v-if="isMobile" class="mobile-topbar">
+    <main
+      class="main-shell"
+      :class="{
+        'main-shell-empty': isEmptyConversation && !mySharesOpen && !historyOpen
+      }"
+    >
+      <div v-if="isMobile" ref="mobileTopbar" class="mobile-topbar">
         <button
-          v-if="mySharesOpen"
+          v-if="mySharesOpen || historyOpen"
           type="button"
           class="sidebar-collapse-btn"
           :aria-label="t('common.back')"
-          @click="mySharesOpen = false"
+          @click="closePanel"
         >
           <ArrowLeft :size="20" :stroke-width="2.1" aria-hidden="true" />
         </button>
         <button
           v-else
+          ref="mobileSidebarToggle"
           type="button"
           class="sidebar-collapse-btn"
           :aria-label="t('lens.chat.sessions')"
-          @click="sidebarOpen = true"
+          :aria-expanded="sidebarOpen"
+          aria-controls="chat-sidebar"
+          @click="openMobileSidebar"
         >
           <PanelLeftOpen :size="20" :stroke-width="2.1" aria-hidden="true" />
         </button>
@@ -370,11 +414,38 @@
           <span v-if="mySharesOpen" class="mobile-topbar-title-text">
             {{ t('lens.qa.mineTitle') }}
           </span>
+          <span v-else-if="historyOpen" class="mobile-topbar-title-text">
+            {{ t('lens.history.title') }}
+          </span>
           <AssistantSwitcher v-else-if="switchable" mode="header" />
           <span v-else class="mobile-topbar-title-text">
             {{ assistantName }}
           </span>
         </div>
+        <button
+          v-if="
+            !isAnonymous && !historyOpen && !mySharesOpen && selectedSession
+          "
+          type="button"
+          class="sidebar-collapse-btn"
+          :disabled="isSessionShareDisabled(selectedSession)"
+          :aria-label="t('common.share')"
+          :title="t('common.share')"
+          @click="openSessionShare(selectedSession)"
+        >
+          <Share2 :size="19" :stroke-width="2" aria-hidden="true" />
+        </button>
+        <router-link
+          v-if="assistantSlug && !isAnonymous && !historyOpen && !mySharesOpen"
+          :to="{
+            name: 'LensAssistantHistory',
+            params: { slug: assistantSlug }
+          }"
+          class="sidebar-collapse-btn"
+          :aria-label="t('lens.history.title')"
+        >
+          <History :size="20" :stroke-width="2.1" aria-hidden="true" />
+        </router-link>
         <button
           type="button"
           class="sidebar-collapse-btn"
@@ -386,7 +457,8 @@
         </button>
       </div>
       <header
-        v-if="!isMobile && (mySharesOpen || assistantName)"
+        v-if="!isMobile && (mySharesOpen || historyOpen || assistantName)"
+        ref="desktopHeader"
         class="chat-header"
       >
         <template v-if="mySharesOpen">
@@ -399,6 +471,19 @@
             <ArrowLeft :size="18" :stroke-width="2.1" aria-hidden="true" />
           </button>
           <span class="chat-header-title">{{ t('lens.qa.mineTitle') }}</span>
+        </template>
+        <template v-else-if="historyOpen">
+          <button
+            type="button"
+            class="chat-header-back"
+            :aria-label="t('common.back')"
+            @click="closePanel"
+          >
+            <ArrowLeft :size="18" :stroke-width="2.1" aria-hidden="true" />
+          </button>
+          <span class="chat-header-title"
+            >{{ assistantName }} / {{ t('lens.history.title') }}</span
+          >
         </template>
         <template v-else>
           <div class="chat-header-assistant">
@@ -413,17 +498,61 @@
               {{ assistantDescription }}
             </p>
           </div>
+          <button
+            v-if="!isAnonymous && selectedSession"
+            type="button"
+            class="chat-header-link"
+            :disabled="isSessionShareDisabled(selectedSession)"
+            :aria-label="t('common.share')"
+            :title="t('common.share')"
+            @click="openSessionShare(selectedSession)"
+          >
+            <Share2 :size="15" :stroke-width="2" aria-hidden="true" />
+            <span>{{ t('common.share') }}</span>
+          </button>
+          <router-link
+            v-if="assistantSlug && !isAnonymous"
+            :to="{
+              name: 'LensAssistantHistory',
+              params: { slug: assistantSlug }
+            }"
+            class="chat-header-link"
+            :aria-label="t('lens.history.title')"
+            :title="t('lens.history.title')"
+          >
+            <History :size="15" :stroke-width="2" aria-hidden="true" />
+            <span>{{ t('lens.history.title') }}</span>
+          </router-link>
           <router-link
             v-if="assistantSlug"
             :to="`/lens/assistants/${assistantSlug}/qa`"
             class="chat-header-link ml-auto"
+            :aria-label="t('lens.qa.publicListLink')"
+            :title="t('lens.qa.publicListLink')"
           >
             <MessagesSquare :size="15" :stroke-width="2" aria-hidden="true" />
-            {{ t('lens.qa.publicListLink') }}
+            <span>{{ t('lens.qa.publicListLink') }}</span>
           </router-link>
         </template>
       </header>
-      <MySharesPanel v-if="mySharesOpen" />
+      <MySharesPanel
+        v-if="mySharesOpen"
+        @go-to-chat="mySharesOpen = false"
+        @share-updated="handleShareUpdated"
+        @share-removed="handleShareRemoved"
+      />
+      <SessionHistoryPanel
+        v-else-if="historyOpen && assistantSlug"
+        :assistant-slug="assistantSlug"
+        :assistant-name="assistantName"
+        :disabled="selectedAssistant?.is_enabled === false"
+        :share-revision="shareRevision"
+        @open="openHistorySession"
+        @share="openSessionShare"
+        @new-chat="createNewSession"
+        @deleted="historyDeleted"
+        @back="closePanel"
+      />
       <template v-else>
         <div
           ref="scrollRef"
@@ -464,7 +593,7 @@
             </p>
           </div>
           <div v-else-if="!hasAssistant" class="thread-loading">
-            <AssistantEmptyState :variant="emptyVariant" />
+            <ChatEmptyState :can-create="canCreateAssistant" />
           </div>
           <div v-else class="thread">
             <div v-if="messageLoading" class="thread-loading">
@@ -476,19 +605,22 @@
                 {{ t('lens.chat.retryAction') }}
               </button>
             </div>
-            <div
-              v-else-if="
-                isMobile && !decoratedMessages.length && !showLiveAnswer
-              "
-              class="chat-welcome"
-            >
-              <p class="chat-welcome-assistant">{{ assistantName }}</p>
+            <div v-else-if="isEmptyConversation" class="chat-welcome">
               <h1 class="chat-welcome-title">
                 {{ t('lens.chat.startTitle') }}
               </h1>
-              <p v-if="assistantDescription" class="chat-welcome-description">
-                {{ assistantDescription }}
-              </p>
+              <i18n-t
+                keypath="lens.chat.startDescription"
+                scope="global"
+                tag="p"
+                class="chat-welcome-description"
+              >
+                <template #assistant>
+                  <span class="chat-welcome-assistant" :title="assistantName">
+                    {{ assistantName }}
+                  </span>
+                </template>
+              </i18n-t>
             </div>
             <div
               v-for="message in decoratedMessages"
@@ -1636,7 +1768,7 @@
             </div>
 
             <p
-              v-if="canCompose && isMobile"
+              v-if="canCompose && isMobile && !isEmptyConversation"
               class="disclaimer mobile-disclaimer"
             >
               {{
@@ -1669,6 +1801,7 @@
 
         <div
           v-else-if="canCompose"
+          ref="composerWrapRef"
           class="composer-wrap"
           :class="{ 'composer-wrap-empty': isEmptyConversation }"
         >
@@ -1743,21 +1876,6 @@
                 </div>
               </div>
               <div
-                v-if="isEmptyConversation"
-                class="prompt-suggestions"
-                :aria-label="t('lens.chat.suggestions.label')"
-              >
-                <button
-                  v-for="suggestion in promptSuggestions"
-                  :key="suggestion"
-                  type="button"
-                  class="prompt-suggestion"
-                  @click="applyPromptSuggestion(suggestion)"
-                >
-                  {{ suggestion }}
-                </button>
-              </div>
-              <div
                 v-if="showMentionPicker"
                 class="absolute bottom-full left-0 z-20 mb-3 w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
               >
@@ -1823,6 +1941,7 @@
                     v-model="question"
                     class="composer-input"
                     rows="1"
+                    :aria-label="t('lens.chat.questionPlaceholder')"
                     :placeholder="t('lens.chat.questionPlaceholder')"
                     @keydown="handleComposerKeydown"
                     @paste="onComposerPaste"
@@ -1852,8 +1971,8 @@
                       <path d="M12 5v14M5 12h14" stroke-linecap="round" />
                     </svg>
                   </button>
-                  <DeepThinkingToggle v-model="effectiveDeepThinking" />
                   <CitationToggle v-model="citationsEnabled" />
+                  <DeepThinkingToggle v-model="effectiveDeepThinking" />
                 </div>
                 <button
                   class="composer-action-btn"
@@ -1891,12 +2010,27 @@
               </div>
             </div>
 
-            <p v-if="!isMobile" class="disclaimer">
+            <p v-if="!isMobile || isEmptyConversation" class="disclaimer">
               {{
                 t('lens.chat.disclaimer') ||
                 '回答由 AI 生成，请自行核实关键信息。'
               }}
             </p>
+            <div
+              v-if="isEmptyConversation && promptSuggestions.length"
+              class="prompt-suggestions"
+              :aria-label="t('lens.chat.suggestions.label')"
+            >
+              <button
+                v-for="suggestion in promptSuggestions"
+                :key="suggestion"
+                type="button"
+                class="prompt-suggestion"
+                @click="applyPromptSuggestion(suggestion)"
+              >
+                {{ suggestion }}
+              </button>
+            </div>
           </div>
         </div>
       </template>
@@ -1987,7 +2121,9 @@ import {
   Download,
   Eye,
   FileText,
+  History,
   LoaderCircle,
+  MessageSquare,
   Pencil,
   Pin,
   PinOff,
@@ -2013,7 +2149,8 @@ import BrandLogo from '@/components/layout/BrandLogo.vue'
 import AssistantSwitcher from '@/components/lens/AssistantSwitcher.vue'
 import UserDock from '@/components/lens/UserDock.vue'
 import MySharesPanel from '@/components/lens/MySharesPanel.vue'
-import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'
+import SessionHistoryPanel from '@/components/lens/SessionHistoryPanel.vue'
+import ChatEmptyState from '@/components/lens/ChatEmptyState.vue'
 import LoginModal from '@/components/auth/LoginModal.vue'
 import QaShareModal from '@/components/lens/QaShareModal.vue'
 import FilePreviewModal from '@/components/lens/FilePreviewModal.vue'
@@ -2036,6 +2173,7 @@ import { shareWithNative, supportsNativeShare } from '@/utils/nativeShare'
 import { useToast } from '@/composables/useToast'
 import { useSessionActivity } from '@/composables/useSessionActivity'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useTenantLogo } from '@/composables/useTenantLogo'
 import apiConfig from '@/config/api'
 import { useLensStore } from '@/store/lens'
 import { usePreferencesStore } from '@/store/preferences'
@@ -2133,6 +2271,7 @@ import {
   getRun,
   getRunCitationSource,
   getRunPdf,
+  getSession,
   listMyShares,
   listAssistants,
   listMessages,
@@ -2156,6 +2295,7 @@ const router = useRouter()
 const { t } = useI18n()
 const { showError, showSuccess, showWarning } = useToast()
 const userStore = useUserStore()
+const tenantLogo = useTenantLogo()
 const lensStore = useLensStore()
 const preferencesStore = usePreferencesStore()
 const sessionActivity = useSessionActivity()
@@ -2165,6 +2305,15 @@ const sessions = ref([])
 const messages = ref([])
 const sessionsLoading = ref(false)
 const sessionsError = ref(false)
+const sessionRetryButton = ref(null)
+const sessionListRef = ref(null)
+const newChatButton = ref(null)
+const sidebarElement = ref(null)
+const mobileTopbar = ref(null)
+const desktopHeader = ref(null)
+const mobileSidebarToggle = ref(null)
+const mobileSidebarClose = ref(null)
+const desktopSidebarToggle = ref(null)
 const messageLoading = ref(false)
 const messageError = ref(false)
 const feedbackUpdatingRuns = ref(new Set())
@@ -2228,6 +2377,7 @@ const renamingSessionUuid = ref('')
 const renameDraft = ref('')
 const composerRef = ref(null)
 const scrollRef = ref(null)
+const composerWrapRef = ref(null)
 const mobileViewportStyle = ref({})
 const visualViewportConstrained = ref(false)
 const seenStepEventCounts = new Map()
@@ -2274,7 +2424,9 @@ const shareAnswer = ref('')
 const shareQuestion = ref('')
 const shareExisting = ref(null)
 const sharesByRun = ref({})
+const shareRevision = ref(0)
 const mySharesOpen = ref(false)
+const historyOpen = computed(() => route.name === 'LensAssistantHistory')
 // False until the current bootstrap settles, so the view can distinguish
 // "still loading" from "loaded, but no assistant to show".
 const booted = ref(false)
@@ -2480,10 +2632,23 @@ function setSessionSubmitting(sessionUuid, submitting) {
   )
 }
 
+const noAvailableAssistant = computed(
+  () =>
+    isSmartCollaborationRoute.value &&
+    !assistants.value.some(
+      (assistant) =>
+        assistant.status === 'active' && assistant.is_enabled !== false
+    ) &&
+    !sessions.value.length &&
+    !sessionsError.value &&
+    !selectedSessionUuid.value
+)
+
 const hasAssistant = computed(() =>
   isAnonymous.value
     ? !!publicAssistant.value
-    : isSmartCollaborationConversation.value || !!selectedAssistant.value
+    : (isSmartCollaborationConversation.value && !noAvailableAssistant.value) ||
+      !!selectedAssistant.value
 )
 
 const canCompose = computed(
@@ -2501,8 +2666,8 @@ const canCompose = computed(
       (!selectedSessionUuid.value && !showArchivedSessions.value))
 )
 
-const emptyVariant = computed(() =>
-  userStore.userHasFeature('admin_console') ? 'admin' : 'visitor'
+const canCreateAssistant = computed(() =>
+  userStore.userHasFeature('admin_console')
 )
 
 const shareAssistantUuid = computed(() => selectedAssistant.value?.uuid || '')
@@ -2510,16 +2675,20 @@ const shareAssistantSlug = computed(
   () => selectedAssistant.value?.slug || publicAssistant.value?.slug || ''
 )
 const assistantName = computed(() =>
-  isSmartCollaborationRoute.value
-    ? t('lens.chat.smartCollaboration')
-    : selectedAssistant.value?.name || publicAssistant.value?.name || ''
+  noAvailableAssistant.value
+    ? 'SourceLens'
+    : isSmartCollaborationRoute.value
+      ? t('lens.chat.smartCollaboration')
+      : selectedAssistant.value?.name || publicAssistant.value?.name || ''
 )
 
 const assistantDescription = computed(
   () =>
-    (isSmartCollaborationRoute.value
-      ? t('lens.chat.smartCollaborationDescription')
-      : '') ||
+    (noAvailableAssistant.value
+      ? ''
+      : isSmartCollaborationRoute.value
+        ? t('lens.chat.smartCollaborationDescription')
+        : '') ||
     selectedAssistant.value?.description?.trim() ||
     publicAssistant.value?.description?.trim() ||
     ''
@@ -3248,7 +3417,7 @@ const followUpSuggestions = computed(() => {
 
 const isEmptyConversation = computed(
   () =>
-    isMobile.value && !decoratedMessages.value.length && !showLiveAnswer.value
+    canCompose.value && !decoratedMessages.value.length && !showLiveAnswer.value
 )
 
 function applyPromptSuggestion(suggestion) {
@@ -3340,7 +3509,74 @@ watch(isRunActive, (active) => {
   }
 })
 
-const { isMobile } = useIsMobile()
+const { isMobile } = useIsMobile(821)
+
+function updateComposerClearance(scroll, composer) {
+  if (!scroll) return
+  if (!composer) {
+    scroll.style.removeProperty('--composer-clearance')
+    return
+  }
+  const clearance = Math.max(
+    0,
+    scroll.getBoundingClientRect().bottom - composer.getBoundingClientRect().top
+  )
+  scroll.style.setProperty(
+    '--composer-clearance',
+    `${Math.ceil(clearance + 24)}px`
+  )
+}
+
+watch(
+  [scrollRef, composerWrapRef],
+  ([scroll, composer], _old, onCleanup) => {
+    updateComposerClearance(scroll, composer)
+    if (!scroll || !composer || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() =>
+      updateComposerClearance(scroll, composer)
+    )
+    observer.observe(scroll)
+    observer.observe(composer)
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post', immediate: true }
+)
+
+async function handleChatViewportChange(mobile) {
+  const previousFocus = document.activeElement
+  const needsFocus =
+    sidebarElement.value?.contains(previousFocus) ||
+    (mobile
+      ? desktopHeader.value?.contains(previousFocus)
+      : mobileTopbar.value?.contains(previousFocus))
+  sidebarOpen.value = false
+  if (!needsFocus) return
+  await nextTick()
+  if (
+    ![document.body, document.documentElement, previousFocus].includes(
+      document.activeElement
+    )
+  )
+    return
+  const target = mobile
+    ? mobileSidebarToggle.value || mobileTopbar.value?.querySelector('button')
+    : desktopSidebarToggle.value
+  target?.focus()
+}
+
+watch(isMobile, handleChatViewportChange)
+
+async function openMobileSidebar() {
+  sidebarOpen.value = true
+  await nextTick()
+  mobileSidebarClose.value?.focus()
+}
+
+async function closeMobileSidebar() {
+  sidebarOpen.value = false
+  await nextTick()
+  mobileSidebarToggle.value?.focus()
+}
 
 function resetStreamState() {
   streamController.value?.abort()
@@ -3607,7 +3843,8 @@ async function bootstrap() {
   clarificationSubmitting.value = new Set()
   clarificationErrors.value = {}
   mySharesOpen.value = false
-  showArchivedSessions.value = false
+  showArchivedSessions.value =
+    route.query.archived === 'true' && !historyOpen.value
   resetStreamState()
   booted.value = false
   assistantError.value = ''
@@ -3686,6 +3923,37 @@ function openMyShares() {
   }
 }
 
+function closePanel() {
+  mySharesOpen.value = false
+  if (historyOpen.value) {
+    router.push({
+      name: 'LensAssistantChat',
+      params: { slug: assistantSlug.value },
+      query: selectedSessionUuid.value
+        ? { session: selectedSessionUuid.value }
+        : {}
+    })
+  }
+}
+
+function openHistorySession(session) {
+  router.push({
+    name: 'LensAssistantChat',
+    params: { slug: assistantSlug.value },
+    query: {
+      session: session.uuid,
+      ...(showArchivedSessions.value ? { archived: 'true' } : {})
+    }
+  })
+}
+
+function historyDeleted(uuids) {
+  sessions.value = sessions.value.filter(
+    (session) => !uuids.includes(session.uuid)
+  )
+  if (uuids.includes(selectedSessionUuid.value)) selectedSessionUuid.value = ''
+}
+
 function onLoginSuccess() {
   showLoginModal.value = false
 }
@@ -3703,7 +3971,10 @@ async function loadMyShareState() {
   }
 }
 
-async function loadSessions(selectUuid = '', { useRouteSession = true } = {}) {
+async function loadSessions(
+  selectUuid = '',
+  { useRouteSession = true, focusComposer = true } = {}
+) {
   if (!selectedAssistant.value && !isSmartCollaborationConversation.value) {
     return
   }
@@ -3734,6 +4005,11 @@ async function loadSessions(selectUuid = '', { useRouteSession = true } = {}) {
   if (archived !== showArchivedSessions.value) return
   sessions.value = loadedSessions
   if (selectionGeneration !== sessionLoadGeneration) return
+  if (historyOpen.value) return
+  if (route.query.new === '1') {
+    await createNewSession(false)
+    return
+  }
 
   const requestedUuid =
     selectUuid || (useRouteSession ? route.query.session || '' : '')
@@ -3750,15 +4026,40 @@ async function loadSessions(selectUuid = '', { useRouteSession = true } = {}) {
     requestedUuid &&
     !sessions.value.some((session) => session.uuid === requestedUuid)
   ) {
-    const replacement = await createNewSession(false)
-    targetUuid = replacement?.uuid || ''
+    try {
+      const requested = await getSession(requestedUuid)
+      if (
+        loadGeneration !== sessionListGeneration ||
+        selectionGeneration !== sessionLoadGeneration
+      )
+        return
+      if (
+        requested.status === (archived ? 'archived' : 'active') &&
+        (isSmartCollaborationRoute.value
+          ? requested.routing_mode === 'smart'
+          : requested.assistant_slug === selectedAssistant.value?.slug)
+      ) {
+        sessions.value = [requested, ...sessions.value]
+      } else {
+        sessionsError.value = true
+        return
+      }
+    } catch {
+      if (
+        loadGeneration !== sessionListGeneration ||
+        selectionGeneration !== sessionLoadGeneration
+      )
+        return
+      sessionsError.value = true
+      return
+    }
   }
   if (targetUuid) {
     await selectSession({ uuid: targetUuid })
   } else {
     clearSessionSelection()
   }
-  await nextTick(() => composerRef.value?.focus())
+  if (focusComposer) await nextTick(() => composerRef.value?.focus())
 }
 
 async function openSessionSearch() {
@@ -3805,6 +4106,15 @@ function sessionCreateErrorMessage(error) {
 }
 
 async function createNewSession(notify = true, allowedAssistantUuids = []) {
+  if (noAvailableAssistant.value) return null
+  if (historyOpen.value) {
+    router.push({
+      name: 'LensAssistantChat',
+      params: { slug: assistantSlug.value },
+      query: { new: '1' }
+    })
+    return null
+  }
   if (selectedAssistant.value?.is_enabled === false) return null
   if (!selectedAssistant.value && !isSmartCollaborationConversation.value) {
     return null
@@ -3924,9 +4234,17 @@ function hasShareableSessionAnswer(session) {
   )
 }
 
+function isSessionShareDisabled(session) {
+  return (
+    (session.uuid === selectedSessionUuid.value &&
+      (messageLoading.value || messageError.value)) ||
+    !hasShareableSessionAnswer(session)
+  )
+}
+
 function sessionActions(session) {
   const archived = session.status === 'archived'
-  const shareDisabled = !hasShareableSessionAnswer(session)
+  const shareDisabled = isSessionShareDisabled(session)
   const actions = [
     {
       key: 'share',
@@ -4266,6 +4584,10 @@ async function handlePrimaryAction() {
 }
 
 async function selectSession(session, updateRoute = true) {
+  if (historyOpen.value) {
+    openHistorySession(session)
+    return
+  }
   const loadGeneration = ++sessionLoadGeneration
   const isCurrentLoad = () =>
     loadGeneration === sessionLoadGeneration &&
@@ -4321,7 +4643,10 @@ async function selectSession(session, updateRoute = true) {
   if (updateRoute) {
     router.replace({
       path: route.path,
-      query: { session: session.uuid }
+      query: {
+        session: session.uuid,
+        ...(showArchivedSessions.value ? { archived: 'true' } : {})
+      }
     })
   }
   await nextTick(scrollToBottom)
@@ -4331,8 +4656,26 @@ async function selectSession(session, updateRoute = true) {
   await maybeResumeActiveRun(session.uuid, isCurrentLoad)
 }
 
-function retrySessions() {
-  return loadSessions('', { useRouteSession: true })
+async function retrySessions(event) {
+  const restoreFocus = document.activeElement === event?.currentTarget
+  const archived = showArchivedSessions.value
+  const generation = sessionListGeneration + 1
+  await loadSessions('', { useRouteSession: true, focusComposer: false })
+  await nextTick()
+  if (
+    !restoreFocus ||
+    generation !== sessionListGeneration ||
+    archived !== showArchivedSessions.value ||
+    (isMobile.value && !sidebarOpen.value) ||
+    ![document.body, document.documentElement].includes(document.activeElement)
+  )
+    return
+  const target = sessionsError.value
+    ? sessionRetryButton.value
+    : sessionListRef.value?.querySelector('.session-item-active > button') ||
+      sessionListRef.value?.querySelector('.session-item > button') ||
+      newChatButton.value
+  target?.focus()
 }
 
 function retrySelectedSession() {
@@ -4912,9 +5255,7 @@ function hasHtmlDeliverable(message) {
     const extension = extensionOf(file.filename)
     const contentType = (file.content_type || '').toLowerCase()
     return (
-      extension === 'html' ||
-      extension === 'htm' ||
-      contentType === 'text/html'
+      extension === 'html' || extension === 'htm' || contentType === 'text/html'
     )
   })
 }
@@ -5076,7 +5417,7 @@ async function openShare(message, sourceMessages = messages.value) {
 }
 
 async function openSessionShare(session) {
-  if (!hasShareableSessionAnswer(session)) return
+  if (isSessionShareDisabled(session)) return
   try {
     const sourceMessages =
       session.uuid === selectedSessionUuid.value
@@ -5155,6 +5496,7 @@ function handleShareUpdated(share) {
     [share.run_uuid]: share
   }
   shareExisting.value = share
+  shareRevision.value += 1
 }
 
 function handleShareRemoved(share) {
@@ -5165,6 +5507,7 @@ function handleShareRemoved(share) {
   delete next[share.run_uuid]
   sharesByRun.value = next
   shareExisting.value = null
+  shareRevision.value += 1
 }
 
 function userMessageForMessage(message) {
@@ -5223,8 +5566,17 @@ async function doDeleteSession() {
         clearSessionSelection()
       }
     }
-  } catch {
-    showError(t('lens.chat.deleteFailed'))
+  } catch (error) {
+    const pendingExecution =
+      error?.response?.data?.code === 'SESSION_PENDING_EXECUTION' ||
+      error?.response?.data?.detail?.code === 'SESSION_PENDING_EXECUTION'
+    showError(
+      t(
+        pendingExecution
+          ? 'lens.chat.deletePendingExecution'
+          : 'lens.chat.deleteFailed'
+      )
+    )
   } finally {
     deletingSession.value = false
   }
@@ -5279,7 +5631,7 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', handleCompletionVisibility)
   syncMobileViewport()
   refreshUnreadSessions()
-  if (window.innerWidth < 1024) {
+  if (isMobile.value) {
     sidebarOpen.value = false
   }
   // Hydration changes isAuthenticated, which triggers the authentication
@@ -5331,7 +5683,8 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-expanded {
-  @apply w-[264px];
+  @apply w-[282px];
+  background: var(--sl-bg-canvas);
 }
 
 .sidebar-collapsed {
@@ -5384,6 +5737,21 @@ onBeforeUnmount(() => {
     opacity 200ms ease-in-out,
     transform 300ms ease-in-out;
 }
+.tenant-sidebar-logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  margin-right: 8px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.sidebar-mark-layer .tenant-sidebar-logo {
+  margin-right: 0;
+}
+.sidebar-wordmark-layer:has(.tenant-sidebar-logo)
+  :deep(img:not(.tenant-sidebar-logo)) {
+  width: 130px;
+}
 
 .sidebar-wordmark-layer {
   @apply origin-left opacity-100;
@@ -5421,12 +5789,13 @@ onBeforeUnmount(() => {
 }
 
 .new-chat-btn {
-  @apply flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors;
-  color: var(--sl-text-secondary);
+  @apply flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium transition-colors;
+  background: #e9eefe;
+  color: #4a68d8;
 }
 
 .new-chat-btn:hover {
-  background: var(--sl-bg-hover);
+  filter: brightness(0.97);
 }
 
 .new-chat-btn svg {
@@ -5437,8 +5806,21 @@ onBeforeUnmount(() => {
   @apply justify-center px-0;
 }
 
+.sidebar-search {
+  @apply mb-3 flex h-9 w-full items-center gap-2 rounded-full border px-3 text-left text-xs transition-colors;
+  background: var(--sl-bg-surface);
+  border-color: var(--sl-border-default);
+  color: var(--sl-text-muted);
+}
+
+.sidebar-search:hover,
+.sidebar-search:focus-visible {
+  border-color: var(--sl-border-strong);
+  color: var(--sl-text-primary);
+}
+
 .side-scroll {
-  @apply flex-1 overflow-y-auto px-3 pb-4 pt-3;
+  @apply flex-1 overflow-y-auto px-2 pb-4 pt-3;
 }
 
 .sessions-head {
@@ -5456,17 +5838,6 @@ onBeforeUnmount(() => {
 .session-filters button:hover,
 .session-filter-active {
   @apply bg-surface-hover text-theme;
-}
-
-.sessions-search-toggle {
-  @apply ml-auto flex h-7 w-7 items-center justify-center rounded-md
-    text-theme-muted transition-colors;
-}
-
-.sessions-search-toggle:hover,
-.sessions-search-toggle:focus-visible {
-  @apply bg-surface-hover text-theme;
-  outline: none;
 }
 
 .session-search-result {
@@ -5500,7 +5871,7 @@ onBeforeUnmount(() => {
 }
 
 .session-item {
-  @apply flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition-all duration-150;
+  @apply flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-1 text-left transition-all duration-150;
 }
 
 .session-item:hover {
@@ -5508,7 +5879,8 @@ onBeforeUnmount(() => {
 }
 
 .session-item-active {
-  background: var(--sl-bg-selected);
+  background: #e9eefe;
+  color: #4a68d8;
 }
 
 .session-title-row {
@@ -5517,7 +5889,11 @@ onBeforeUnmount(() => {
 
 .session-title {
   @apply min-w-0 flex-1 truncate text-sm font-medium;
-  color: var(--sl-text-primary);
+  color: inherit;
+}
+
+.session-icon {
+  @apply shrink-0;
 }
 
 .session-activity-indicator {
@@ -5534,6 +5910,29 @@ onBeforeUnmount(() => {
 
 .session-list-empty {
   @apply px-3 py-4 text-center text-xs text-theme-subtle;
+}
+
+.session-list-error {
+  @apply flex flex-col items-start gap-1 px-3 py-2 text-sm text-theme-muted;
+}
+
+.session-list-error button {
+  @apply inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 font-medium;
+  color: #4a68d8;
+}
+
+.session-list-error button:hover,
+.session-list-error button:focus-visible {
+  background: var(--sl-bg-hover);
+}
+
+.session-list-error button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+:global(:root[data-theme='dark'] .session-list-error button) {
+  color: #a5b8ff;
 }
 
 .session-unread-indicator {
@@ -5634,10 +6033,16 @@ onBeforeUnmount(() => {
   color: var(--sl-text-secondary);
 }
 
-.chat-header-link:hover {
+.chat-header-link:hover:not(:disabled) {
   background: var(--sl-bg-canvas);
   border-color: var(--sl-border-strong);
   color: var(--sl-text-primary);
+}
+
+.chat-header-link:disabled,
+.sidebar-collapse-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .retry-hint {
@@ -5672,7 +6077,8 @@ onBeforeUnmount(() => {
 
 .thread {
   @apply mx-auto w-full max-w-[860px] px-5 py-7;
-  padding-bottom: 220px;
+  padding-top: 22px;
+  padding-bottom: max(220px, var(--composer-clearance, 0px));
 }
 
 .message-row {
@@ -5681,6 +6087,7 @@ onBeforeUnmount(() => {
 
 .message-row-user {
   @apply flex-row-reverse;
+  margin-bottom: 0.75rem;
 }
 
 .message-body {
@@ -5698,8 +6105,20 @@ onBeforeUnmount(() => {
 
 .message-card.user {
   @apply rounded-xl px-3.5 py-2.5 text-left;
-  background: var(--sl-bg-hover);
+  border: 1px solid transparent;
+  border-radius: 20px 20px 6px 20px;
+  background: #eff3ff;
   overflow-wrap: anywhere;
+}
+
+:global(:root[data-theme='dark'] .message-card.user) {
+  background: rgba(132, 157, 247, 0.15);
+}
+
+.message-card.user .message-text {
+  font-size: 13.5px;
+  line-height: 1.8;
+  letter-spacing: 0.005em;
 }
 
 .message-time {
@@ -5711,9 +6130,27 @@ onBeforeUnmount(() => {
   @apply text-right;
 }
 
+.message-markdown {
+  --answer-text: #43454c;
+  --answer-strong: #17181c;
+  --answer-code-bg: #ececf0;
+  --answer-citation-text: #686b74;
+  --answer-citation-hover: #4a68d8;
+  --answer-citation-hover-bg: #eff3ff;
+}
+
+:global(:root[data-theme='dark'] .message-markdown) {
+  --answer-text: #c6c8cf;
+  --answer-strong: #ececef;
+  --answer-code-bg: #2c2e35;
+  --answer-citation-text: #9c9fa9;
+  --answer-citation-hover: #aebdfb;
+  --answer-citation-hover-bg: rgb(132 157 247 / 15%);
+}
+
 .message-markdown :deep(.markdown-content) {
   @apply max-w-none break-words;
-  color: var(--sl-text-primary);
+  color: var(--answer-text);
 }
 
 .message-markdown :deep(.markdown-content h1),
@@ -5724,23 +6161,74 @@ onBeforeUnmount(() => {
 }
 
 .message-markdown :deep(.markdown-content p) {
-  @apply mb-2.5 text-[15px] leading-6;
-  color: var(--sl-text-primary);
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--answer-text);
+}
+
+.message-markdown :deep(.markdown-content p:last-child) {
+  margin-bottom: 0;
 }
 
 .message-markdown :deep(.markdown-content ul),
 .message-markdown :deep(.markdown-content ol) {
-  @apply mb-3 pl-5;
+  margin: 4px 0 8px;
+  padding-left: 20px;
 }
 
 .message-markdown :deep(.markdown-content li) {
-  @apply mb-1.5 text-[15px] leading-6;
-  color: var(--sl-text-primary);
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--answer-text);
+}
+
+.message-markdown :deep(.markdown-content li + li) {
+  margin-top: 0;
+}
+
+.message-markdown :deep(.markdown-content strong) {
+  color: var(--answer-strong);
 }
 
 .message-markdown :deep(.markdown-content :not(pre) > code) {
-  background: #eef4fe;
-  color: #0e278c;
+  border-radius: 3px;
+  padding: 1px 5px;
+  background: var(--answer-code-bg);
+  color: var(--answer-text);
+  font:
+    12px 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.message-markdown :deep(.markdown-content .inline-citation) {
+  max-width: min(220px, 100%);
+  min-height: 20px;
+  margin: 0 2px;
+  padding: 2px 7px;
+  gap: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--answer-code-bg);
+  color: var(--answer-citation-text);
+  font:
+    500 10.5px / 1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  vertical-align: 1px;
+}
+
+.message-markdown :deep(.markdown-content .inline-citation:hover) {
+  background: var(--answer-citation-hover-bg);
+  color: var(--answer-citation-hover);
+}
+
+.message-markdown :deep(.markdown-content .inline-citation-icon) {
+  width: 14px;
+  height: 14px;
+  color: currentColor;
 }
 
 .message-text {
@@ -5912,6 +6400,11 @@ onBeforeUnmount(() => {
   background: var(--sl-plan-surface-hover);
 }
 
+.runtime-progress-summary:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+
 .runtime-progress-summary::-webkit-details-marker {
   display: none;
 }
@@ -5998,12 +6491,12 @@ onBeforeUnmount(() => {
   height: 0.75rem;
   flex: 0 0 auto;
   color: var(--sl-plan-mono);
-  transition: transform 0.15s ease;
 }
 
 .runtime-progress-chevron svg {
   width: 0.75rem;
   height: 0.75rem;
+  transition: transform 0.15s ease;
 }
 
 .runtime-progress-body,
@@ -6015,7 +6508,7 @@ onBeforeUnmount(() => {
   padding: 0.375rem 0.875rem 0.75rem;
 }
 
-.runtime-progress-card[open] .runtime-progress-chevron {
+.runtime-progress-card[open] .runtime-progress-chevron svg {
   transform: rotate(180deg);
 }
 
@@ -6442,7 +6935,7 @@ onBeforeUnmount(() => {
 }
 
 .composer-wrap {
-  @apply pointer-events-none absolute inset-x-0 bottom-0 z-20 px-6 pb-5;
+  @apply pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-5;
   background: linear-gradient(
     to top,
     rgb(var(--sl-bg-surface-rgb) / 98%) 36%,
@@ -6460,7 +6953,7 @@ onBeforeUnmount(() => {
 }
 
 .composer-inner {
-  @apply mx-auto w-full max-w-[860px];
+  @apply mx-auto w-full max-w-[820px];
 }
 
 .composer-shell {
@@ -6473,6 +6966,21 @@ onBeforeUnmount(() => {
   --composer-max-height: 200px;
   border-color: var(--sl-border-default);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+@media (min-width: 821px) {
+  .composer {
+    min-height: 129px;
+    padding: 20px 22px 16px;
+    border-radius: 28px;
+  }
+
+  .composer-input {
+    min-height: 44px;
+    padding: 2px;
+    font-size: 15px;
+    line-height: 1.7;
+  }
 }
 
 .composer-rounds-label {
@@ -6488,6 +6996,9 @@ onBeforeUnmount(() => {
   min-height: 2rem;
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
+}
+.composer-inline-toolbar :deep(.citation-toggle) {
+  margin-inline-start: auto;
 }
 
 .composer:focus-within {
@@ -6536,16 +7047,20 @@ onBeforeUnmount(() => {
 
 .composer-action-btn {
   @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors;
-  background: #111111;
+  background: linear-gradient(#7c99f8, #6384f4);
   color: #fff;
 }
 
 .composer-action-btn:hover:not(:disabled) {
-  background: #1f2937;
+  background: var(--sl-brand-strong);
 }
 
 .composer-action-btn-stop {
   background: #111111;
+}
+
+.composer-action-btn-stop:hover:not(:disabled) {
+  background: #1f2937;
 }
 
 .composer-action-btn:disabled {
@@ -6628,7 +7143,7 @@ onBeforeUnmount(() => {
     text-sm leading-none text-white;
 }
 
-@media (max-width: 1023px), (hover: none), (pointer: coarse) {
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
   .sidebar-collapse-btn,
   .composer-action-btn,
   .icon-btn,
@@ -6670,7 +7185,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 820px) {
   .lens-chat-page {
     position: fixed;
     top: var(--chat-viewport-offset-top, 0px);
@@ -6684,7 +7199,7 @@ onBeforeUnmount(() => {
   }
 
   .mobile-topbar {
-    min-height: 52px;
+    min-height: 56px;
     padding: 0.25rem 0.5rem;
     background: rgb(var(--sl-bg-surface-rgb) / 96%);
     border-color: var(--sl-border-soft);
@@ -6700,13 +7215,18 @@ onBeforeUnmount(() => {
     align-items: center;
   }
 
+  .mobile-topbar-title :deep(.relative) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .mobile-topbar-title-text {
     font-size: 0.9375rem;
     line-height: 1.25rem;
   }
 
   .mobile-topbar-title :deep(.assistant-switcher-header-trigger) {
-    max-width: min(62vw, 15rem);
+    max-width: 100%;
     padding: 0.5rem 0.625rem;
     border-radius: 9999px;
   }
@@ -6721,46 +7241,8 @@ onBeforeUnmount(() => {
   }
 
   .thread-scroll .thread {
-    max-width: 47.5rem;
-    padding: 1.125rem 1rem 9.5rem;
-  }
-
-  .chat-welcome {
-    display: flex;
-    min-height: calc(100dvh - 13rem);
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    padding: 0 1.5rem 13.5rem;
-    text-align: center;
-  }
-
-  .chat-welcome-assistant {
-    margin-bottom: 0.5rem;
-    color: var(--sl-text-muted);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    line-height: 1.25rem;
-  }
-
-  .chat-welcome-title {
-    color: var(--sl-text-primary);
-    font-size: 1.375rem;
-    font-weight: 600;
-    line-height: 1.75rem;
-    letter-spacing: -0.015em;
-  }
-
-  .chat-welcome-description {
-    width: 100%;
-    max-width: 19rem;
-    margin-top: 0.5rem;
-    overflow: hidden;
-    color: var(--sl-text-muted);
-    font-size: 0.875rem;
-    line-height: 1.375rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 844px;
+    padding: 14px 12px max(9.5rem, var(--composer-clearance, 0px));
   }
 
   .message-row {
@@ -6775,30 +7257,22 @@ onBeforeUnmount(() => {
 
   .message-row-user .message-body {
     width: fit-content;
-    max-width: 86%;
+    max-width: 92%;
   }
 
   .message-card.user {
-    padding: 0.625rem 0.875rem;
-    border-radius: 1.25rem;
-    background: var(--sl-bg-hover);
+    padding: 9px 12px;
+  }
+
+  .message-card.user .message-text {
+    font-size: 14px;
+    line-height: 1.8;
   }
 
   .message-text,
-  .live-text,
-  .message-markdown :deep(.markdown-content p),
-  .message-markdown :deep(.markdown-content li) {
+  .live-text {
     font-size: 1rem;
     line-height: 1.625rem;
-  }
-
-  .message-markdown :deep(.markdown-content p) {
-    margin-bottom: 0.75rem;
-  }
-
-  .message-markdown :deep(.markdown-content ul),
-  .message-markdown :deep(.markdown-content ol) {
-    margin-bottom: 0.875rem;
   }
 
   .message-time {
@@ -6855,7 +7329,6 @@ onBeforeUnmount(() => {
     height: 2.75rem;
     align-items: center;
     justify-content: center;
-    margin-right: -0.75rem;
   }
 
   .runtime-progress-card[open] .runtime-progress-summary {
@@ -6893,25 +7366,25 @@ onBeforeUnmount(() => {
     max-width: 100%;
   }
 
-  .main-shell .composer-wrap,
-  .main-shell .composer-wrap-empty {
+  .main-shell .composer-wrap {
     position: absolute;
     top: auto;
     bottom: calc(0.75rem + env(safe-area-inset-bottom));
-    padding-right: 0.5rem;
+    padding-right: 0.625rem;
     padding-bottom: 0;
-    padding-left: 0.5rem;
+    padding-left: 0.625rem;
     background: transparent;
     transform: none;
   }
 
   .composer-inner {
-    max-width: 47.5rem;
+    max-width: 51.25rem;
   }
 
   .composer {
     gap: 0.375rem;
-    padding: 0.4375rem;
+    min-height: 129px;
+    padding: 16px 22px 12px;
     border-color: var(--sl-border-strong);
     border-radius: 1.75rem;
     box-shadow:
@@ -6947,38 +7420,6 @@ onBeforeUnmount(() => {
     width: 2.75rem;
   }
 
-  .prompt-suggestions {
-    display: flex;
-    max-width: 36rem;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.5rem;
-    margin: 0 auto 0.75rem;
-  }
-
-  .prompt-suggestion {
-    min-height: 2.75rem;
-    border: 1px solid var(--sl-border-default);
-    border-radius: 9999px;
-    padding: 0.5rem 0.875rem;
-    background: var(--sl-bg-surface);
-    color: var(--sl-text-secondary);
-    font-size: 0.8125rem;
-    line-height: 1.125rem;
-    transition:
-      border-color 150ms ease,
-      background-color 150ms ease,
-      color 150ms ease;
-  }
-
-  .prompt-suggestion:hover,
-  .prompt-suggestion:focus-visible {
-    @apply border-primary-300;
-    background: var(--sl-bg-hover);
-    color: var(--sl-text-primary);
-    outline: none;
-  }
-
   .disclaimer {
     margin-top: 0.375rem;
     font-size: 0.625rem;
@@ -6999,7 +7440,7 @@ onBeforeUnmount(() => {
   }
 
   .lens-chat-page .sidebar {
-    width: min(calc(100vw - 2.5rem), 20rem);
+    width: min(86vw, 18rem);
     border-radius: 0;
   }
 
@@ -7013,7 +7454,161 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 1023px) and (max-height: 600px) {
+.main-shell-empty::after {
+  flex: 0 0 min(6dvh, 54px);
+  content: '';
+}
+
+.main-shell-empty .thread-scroll {
+  flex: 0 1 auto;
+  margin-block-start: auto;
+  scrollbar-gutter: auto;
+}
+
+.main-shell-empty .thread-scroll .thread {
+  max-width: none;
+  padding-bottom: 0;
+}
+
+.chat-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 12px;
+  padding: 26px 20px 38px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.chat-welcome-title {
+  color: var(--sl-text-primary);
+  font-size: var(--empty-chat-title-size, 34px);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.chat-welcome-description {
+  display: var(--empty-chat-description-display, block);
+  max-width: min(100%, 52ch);
+  color: var(--sl-text-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.chat-welcome-assistant {
+  display: inline-block;
+  max-width: min(100%, 30ch);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.main-shell-empty .composer-wrap.composer-wrap-empty {
+  position: relative;
+  inset: auto;
+  flex: none;
+  margin-block-end: auto;
+  padding: 0 20px max(18px, env(safe-area-inset-bottom));
+  background: transparent;
+}
+
+.composer-wrap-empty .composer-inner {
+  max-width: 780px;
+}
+
+.composer-wrap-empty .composer {
+  min-height: 149px;
+  padding: 20px 22px 16px;
+}
+
+.composer-wrap-empty .composer-input {
+  min-height: 64px;
+  max-height: clamp(
+    64px,
+    calc(var(--chat-viewport-height, 100dvh) - 246px),
+    var(--composer-max-height)
+  );
+  padding: 2px;
+  font-size: 15px;
+}
+
+.composer-wrap-empty .disclaimer {
+  margin-top: 14px;
+}
+
+.prompt-suggestions {
+  position: absolute;
+  inset: 100% 10px auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.prompt-suggestion {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 14px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 9999px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.prompt-suggestion:hover,
+.prompt-suggestion:focus-visible {
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-primary);
+}
+
+@media (max-width: 820px) {
+  .main-shell-empty .composer-wrap.composer-wrap-empty {
+    padding: 0 10px max(10px, env(safe-area-inset-bottom));
+  }
+
+  .composer-wrap-empty .composer-inner {
+    max-width: 800px;
+  }
+
+  .composer-wrap-empty .composer {
+    row-gap: 3px;
+  }
+
+  .prompt-suggestion {
+    min-height: 44px;
+  }
+}
+
+.visual-viewport-constrained .main-shell-empty::after,
+.visual-viewport-constrained .prompt-suggestions {
+  display: none;
+}
+
+.visual-viewport-constrained .chat-welcome {
+  --empty-chat-title-size: 24px;
+  --empty-chat-description-display: none;
+  padding-block: 8px 16px;
+}
+
+@media (max-height: 420px) {
+  .main-shell-empty::after {
+    display: none;
+  }
+
+  .chat-welcome {
+    --empty-chat-title-size: 24px;
+    --empty-chat-description-display: none;
+    padding-block: 8px 16px;
+  }
+}
+
+@media (max-height: 600px), (max-width: 420px) and (max-height: 720px) {
   .prompt-suggestions {
     display: none;
   }
@@ -7174,16 +7769,16 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 820px) {
   .sidebar {
     @apply fixed inset-y-0 left-0 z-30 -translate-x-full transition-transform duration-300;
-    width: min(calc(100vw - 2.5rem), 20rem);
+    width: min(86vw, 18rem);
     border-right: none;
     border-radius: 0 1rem 1rem 0;
-    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.18);
   }
 
   .sidebar.sidebar-open {
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.18);
     transform: translateX(0);
   }
 
@@ -7201,7 +7796,11 @@ onBeforeUnmount(() => {
   }
 
   .new-chat-btn {
-    @apply py-3;
+    @apply h-11 py-3;
+  }
+
+  .sidebar-search {
+    @apply h-11;
   }
 
   .new-chat-btn span {
@@ -7232,11 +7831,6 @@ onBeforeUnmount(() => {
     @apply min-h-11 flex-1 px-3 py-2 text-xs;
   }
 
-  .thread {
-    @apply px-4 py-5;
-    padding-bottom: 220px;
-  }
-
   .main-shell {
     padding-top: env(safe-area-inset-top);
   }
@@ -7250,9 +7844,78 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 821px) {
   .main-shell {
     box-shadow: inset 1px 0 0 #e5e7eb;
+  }
+
+  .chat-header {
+    min-height: 56px;
+    padding: 0 16px;
+  }
+
+  .chat-header-title,
+  .chat-header-assistant :deep(.assistant-switcher-header-name) {
+    font-size: 14px;
+    line-height: 1.3;
+  }
+
+  .chat-header-assistant :deep(.assistant-switcher-header-trigger) {
+    position: relative;
+    min-height: 22px;
+    padding: 0 8px;
+  }
+
+  .chat-header-assistant :deep(.assistant-switcher-panel-down) {
+    position: absolute;
+    top: calc(100% + 16px);
+    right: auto;
+    left: 0;
+    width: min(340px, calc(100vw - 32px));
+    max-height: calc(100dvh - 72px);
+    overflow-y: auto;
+  }
+
+  .chat-header-description {
+    margin-top: 1px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+}
+
+@media (min-width: 821px) and (hover: none),
+  (min-width: 821px) and (pointer: coarse) {
+  .chat-header-assistant :deep(.assistant-switcher-header-trigger)::after {
+    position: absolute;
+    inset: -11px 0;
+    content: '';
+  }
+}
+
+@media (min-width: 821px) and (max-width: 1199px) {
+  .chat-header-link {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .chat-header-link span {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .composer-inline-toolbar :deep(.deep-thinking-toggle),
+  .composer-inline-toolbar :deep(.citation-toggle) {
+    width: 44px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .composer-inline-toolbar :deep(.deep-thinking-toggle span),
+  .composer-inline-toolbar :deep(.citation-toggle span) {
+    display: none;
   }
 }
 
@@ -7261,13 +7924,19 @@ onBeforeUnmount(() => {
   border-right: 0;
 }
 
+:global(:root[data-theme='dark'] .new-chat-btn),
+:global(:root[data-theme='dark'] .session-item-active) {
+  background: rgba(120, 147, 255, 0.17);
+  color: #a5b8ff;
+}
+
 :global(:root[data-theme='dark'] .mobile-topbar),
 :global(:root[data-theme='dark'] .chat-header),
 :global(:root[data-theme='dark'] .sidebar-footer) {
   border-color: transparent;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 821px) {
   :global(:root[data-theme='dark'] .main-shell) {
     box-shadow: none;
   }

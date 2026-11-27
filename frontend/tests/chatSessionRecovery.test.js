@@ -38,6 +38,8 @@ function chatContext(overrides = {}) {
     messageError: ref(false),
     booted: ref(true),
     mySharesOpen: ref(false),
+    historyOpen: ref(false),
+    showArchivedSessions: ref(false),
     question: ref(''),
     mentionedAssistantUuids: ref([]),
     retryDraft: ref(null),
@@ -120,6 +122,65 @@ test('switching sessions immediately detaches the old run while history is loadi
   assert.equal(oldController.signal.aborted, true)
   history.resolve([])
   await loading
+})
+
+test('session sharing waits for the selected history and uses its latest answer', async () => {
+  const shared = []
+  const context = chatContext({
+    openShare: (answer, messages) => shared.push({ answer, messages }),
+    showWarning: () =>
+      assert.fail('loading history must not be treated as empty')
+  })
+  for (const name of [
+    'hasShareableSessionAnswer',
+    'isSessionShareDisabled',
+    'openSessionShare'
+  ]) {
+    const start = source.indexOf(`function ${name}(`)
+    assert.notEqual(start, -1)
+    const end = source.indexOf('\n}', start) + 2
+    const body = source.slice(start, end)
+    vm.runInContext(
+      source.slice(start - 6, start) === 'async ' ? `async ${body}` : body,
+      context
+    )
+  }
+  const session = { uuid: 'a', has_shareable_answer: true }
+  context.messageLoading.value = true
+  await context.openSessionShare(session)
+  assert.equal(session.has_shareable_answer, true)
+  assert.equal(shared.length, 0)
+
+  context.messageLoading.value = false
+  context.messageError.value = true
+  await context.openSessionShare(session)
+  assert.equal(shared.length, 0)
+
+  context.messageError.value = false
+  context.messages.value = [
+    { role: 'assistant', run: 'old', content: 'Old answer' },
+    { role: 'user', content: 'Current question' },
+    { role: 'assistant', run: 'current', content: 'Current answer' }
+  ]
+  await context.openSessionShare(session)
+  assert.equal(shared.length, 1)
+  assert.equal(shared[0].answer.run, 'current')
+  assert.equal(shared[0].messages, context.messages.value)
+})
+
+test('opening an archived session keeps its archived context in the URL', async () => {
+  let navigation
+  const context = chatContext({
+    showArchivedSessions: ref(true),
+    router: {
+      replace: (target) => {
+        navigation = target
+      }
+    }
+  })
+  await context.selectSession({ uuid: 'archived' })
+  assert.equal(navigation.query.session, 'archived')
+  assert.equal(navigation.query.archived, 'true')
 })
 
 test('a delayed final history response cannot overwrite a newer visit to the same session', async () => {

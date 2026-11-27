@@ -1,7 +1,295 @@
 <template>
   <component :is="embedded ? 'div' : AdminLayout" :class="{ hidden: embedded }">
-    <div class="flex max-w-full flex-col gap-4 py-4">
+    <div
+      class="flex max-w-full flex-col gap-4 py-4"
+      :class="{ 'official-catalogs': officialCatalog }"
+    >
+      <template v-if="officialCatalog">
+        <header class="admin-page-heading">
+          <div class="admin-heading-copy">
+            <h1>
+              {{ t('catalog.officialSkills') }}
+              <span
+                v-if="!loading && !catalogLoadError && skills.length"
+                class="admin-heading-count"
+                >{{ skills.length }}</span
+              >
+            </h1>
+            <p>{{ t('catalog.officialCatalogDescription') }}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :loading="loading"
+              @click="load"
+              >{{ t('common.refresh') }}</BaseButton
+            >
+            <BaseButton variant="primary" size="sm" @click="startCreate">
+              <Plus :size="14" aria-hidden="true" />
+              {{ t('lensAdmin.pages.skills.action') }}
+            </BaseButton>
+          </div>
+        </header>
+        <section class="admin-list-panel">
+          <div
+            v-if="!loading && !catalogLoadError && skills.length"
+            class="admin-list-toolbar official-catalog-toolbar"
+          >
+            <div
+              class="admin-status-tabs"
+              role="group"
+              :aria-label="t('lensAdmin.columns.status')"
+            >
+              <button
+                v-for="tab in officialStatusTabs"
+                :key="tab.value"
+                type="button"
+                :aria-pressed="statusFilter === tab.value"
+                @click="statusFilter = tab.value"
+              >
+                {{ tab.label }}
+                <small v-if="!catalogLoadError">{{ tab.count }}</small>
+              </button>
+            </div>
+            <div class="admin-toolbar-search platform-list-search">
+              <Search :size="14" aria-hidden="true" />
+              <input
+                ref="catalogSearchInput"
+                v-model="searchQuery"
+                type="search"
+                :aria-label="t('common.search')"
+                :placeholder="t('lensAdmin.skills.searchPlaceholder')"
+              />
+              <button
+                v-if="searchQuery"
+                type="button"
+                class="platform-list-search-clear"
+                :aria-label="t('lensAdmin.datasourceSearch.clear')"
+                @click="clearCatalogSearch"
+              >
+                <XIcon :size="14" aria-hidden="true" />
+              </button>
+            </div>
+            <BaseSelect
+              v-model="sourceFilter"
+              class="official-catalog-source"
+              :aria-label="t('lensAdmin.skills.allSources')"
+            >
+              <option value="all">
+                {{ t('lensAdmin.skills.allSources') }}
+              </option>
+              <option value="github">GitHub</option>
+              <option value="upload">{{ t('lensAdmin.skills.upload') }}</option>
+              <option value="manual">
+                {{ t('lensAdmin.skills.manualCreate') }}
+              </option>
+              <option value="workspace">
+                {{ t('lensAdmin.columns.workspaceGuideTag') }}
+              </option>
+            </BaseSelect>
+            <button
+              v-if="
+                searchQuery || sourceFilter !== 'all' || statusFilter !== 'all'
+              "
+              type="button"
+              class="official-catalog-clear"
+              @click="clearCatalogFilters"
+            >
+              {{ t('catalog.clearAll') }}
+            </button>
+          </div>
+          <div
+            v-if="!loading && !catalogLoadError && filteredSkills.length"
+            class="official-catalog-mobile-select"
+          >
+            <BaseCheckbox
+              :model-value="allPageSelected"
+              :indeterminate="somePageSelected && !allPageSelected"
+              :disabled="pageDisabled && !somePageSelected"
+              :aria-label="
+                t(
+                  pageDisabled && somePageSelected && !allPageSelected
+                    ? 'catalog.publication.clearPage'
+                    : 'catalog.publication.selectPage'
+                )
+              "
+              @update:model-value="togglePage"
+            />
+            {{ t('catalog.publication.selectPage') }}
+          </div>
+          <CatalogPublicationBar
+            kind="skill"
+            :selected="selected"
+            @clear="clearSelection"
+            @completed="publicationCompleted"
+          />
+          <BaseLoading v-if="loading" />
+          <ListResultState v-else-if="catalogLoadError" error @retry="load" />
+          <div v-else-if="!skills.length" class="official-catalog-empty">
+            <span class="official-catalog-empty-icon">
+              <Sparkles :size="20" aria-hidden="true" />
+            </span>
+            <h2>{{ t('catalog.noOfficialSkill') }}</h2>
+            <p>{{ t('catalog.noOfficialResourceHint') }}</p>
+            <BaseButton variant="primary" size="sm" @click="startCreate">
+              <Plus :size="14" aria-hidden="true" />
+              {{ t('lensAdmin.pages.skills.action') }}
+            </BaseButton>
+          </div>
+          <ListResultState
+            v-else-if="!filteredSkills.length"
+            :query="searchQuery"
+            @clear="clearCatalogFilters"
+          />
+          <template v-else>
+            <div
+              class="official-catalog-table-wrap"
+              role="region"
+              :aria-label="t('catalog.officialSkills')"
+              tabindex="0"
+            >
+              <table class="official-catalog-table">
+                <thead>
+                  <tr>
+                    <th>
+                      <span class="official-catalog-header-selection"
+                        ><BaseCheckbox
+                          :model-value="allPageSelected"
+                          :indeterminate="somePageSelected && !allPageSelected"
+                          :disabled="pageDisabled && !somePageSelected"
+                          :aria-label="
+                            t(
+                              pageDisabled &&
+                                somePageSelected &&
+                                !allPageSelected
+                                ? 'catalog.publication.clearPage'
+                                : 'catalog.publication.selectPage'
+                            )
+                          "
+                          :title="
+                            pageDisabled && !somePageSelected
+                              ? t('catalog.publication.limit')
+                              : ''
+                          "
+                          @update:model-value="togglePage"
+                        />
+                        {{ t('lensAdmin.pages.skills.label') }}</span
+                      >
+                    </th>
+                    <th>{{ t('lensAdmin.skills.version') }}</th>
+                    <th>{{ t('lensAdmin.columns.status') }}</th>
+                    <th>{{ t('catalog.environment') }}</th>
+                    <th>{{ t('catalog.tenantCount') }}</th>
+                    <th>{{ t('catalog.assistantCount') }}</th>
+                    <th>{{ t('lensAdmin.skills.updatedAt') }}</th>
+                    <th>
+                      <span class="sr-only">{{ t('common.actions') }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="row in pagedSkills"
+                    :key="row.uuid"
+                    @click="openDetail(row)"
+                  >
+                    <td>
+                      <div class="official-catalog-identity">
+                        <label
+                          class="official-catalog-row-selection"
+                          @click.stop
+                        >
+                          <BaseCheckbox
+                            :model-value="isSelected(row)"
+                            :disabled="
+                              selected.length >= 100 && !isSelected(row)
+                            "
+                            :aria-label="
+                              t('catalog.publication.selectRow', {
+                                name: row.name
+                              })
+                            "
+                            @update:model-value="toggleRow(row, $event)"
+                          />
+                        </label>
+                        <CatalogTile
+                          class="official-catalog-icon"
+                          :name="row.name"
+                        />
+                        <div class="min-w-0">
+                          <button
+                            type="button"
+                            class="official-catalog-name"
+                            @click.stop="openDetail(row)"
+                          >
+                            {{ row.name }}
+                          </button>
+                          <div class="official-catalog-subtitle">
+                            {{ row.package_name || skillSourceLabel(row) }}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td :data-label="t('lensAdmin.skills.version')">
+                      {{ skillVersion(row) }}
+                    </td>
+                    <td :data-label="t('lensAdmin.columns.status')">
+                      <span
+                        class="official-catalog-status"
+                        :class="{ 'is-enabled': row.enabled }"
+                        >{{
+                          t(
+                            row.enabled
+                              ? 'catalog.published'
+                              : 'catalog.unpublished'
+                          )
+                        }}</span
+                      >
+                    </td>
+                    <td :data-label="t('catalog.environment')">
+                      <CatalogEnvironment
+                        :declarations="skillEnvironment(row)"
+                      />
+                    </td>
+                    <td :data-label="t('catalog.tenantCount')">
+                      {{ row.enabled_tenant_count ?? '—' }}
+                    </td>
+                    <td :data-label="t('catalog.assistantCount')">
+                      {{ row.bound_count ?? '—' }}
+                    </td>
+                    <td :data-label="t('lensAdmin.skills.updatedAt')">
+                      {{ formatDate(row.updated_at) }}
+                    </td>
+                    <td class="official-catalog-actions" @click.stop>
+                      <RowActions
+                        :row="row"
+                        :label="t('common.moreActions') + ' — ' + row.name"
+                        show-download
+                        @download="download"
+                        @edit="startEdit"
+                        @delete="remove"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              v-if="filteredSkills.length"
+              prototype
+              v-model:page-size="pageSize"
+              :current-page="currentPage"
+              :total="filteredSkills.length"
+              @page-size-change="handlePageSizeChange"
+              @prev="goPrevPage"
+              @next="goNextPage"
+            />
+          </template>
+        </section>
+      </template>
       <section
+        v-else
         class="overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
       >
         <div
@@ -82,10 +370,22 @@
                   {{ t('lensAdmin.skills.allStatuses') }}
                 </option>
                 <option value="enabled">
-                  {{ t(officialCatalog ? 'catalog.published' : 'common.status.enabled') }}
+                  {{
+                    t(
+                      officialCatalog
+                        ? 'catalog.published'
+                        : 'common.status.enabled'
+                    )
+                  }}
                 </option>
                 <option value="disabled">
-                  {{ t(officialCatalog ? 'catalog.unpublished' : 'common.status.disabled') }}
+                  {{
+                    t(
+                      officialCatalog
+                        ? 'catalog.unpublished'
+                        : 'common.status.disabled'
+                    )
+                  }}
                 </option>
                 <option value="updates">
                   {{ t('lensAdmin.skills.updateAvailable') }}
@@ -118,7 +418,12 @@
                   <StatusBadge :status="row.enabled ? 'enabled' : 'disabled'" />
                 </div>
                 <p v-if="officialCatalog" class="mt-3 text-xs text-ink-500">
-                  {{ t('catalog.enabledTenants', { count: row.enabled_tenant_count || 0 }) }} ·
+                  {{
+                    t('catalog.enabledTenants', {
+                      count: row.enabled_tenant_count || 0
+                    })
+                  }}
+                  ·
                   {{ t('catalog.boundCount', { count: row.bound_count || 0 }) }}
                 </p>
                 <p
@@ -273,10 +578,12 @@
                   "
                 />
               </FormRow>
-              <SkillEnvironmentEditor
-                v-model="form.environment"
-                @change="markEnvironmentChanged"
-              />
+              <div ref="environmentEditor">
+                <SkillEnvironmentEditor
+                  v-model="form.environment"
+                  @change="markEnvironmentChanged"
+                />
+              </div>
               <FormRow :label="t('lensAdmin.fields.content')">
                 <div class="mb-2 flex items-center justify-between gap-2">
                   <span class="text-xs text-ink-400">
@@ -418,10 +725,12 @@
                   }}
                 </p>
               </FormRow>
-              <SkillEnvironmentEditor
-                v-model="form.environment"
-                @change="markEnvironmentChanged"
-              />
+              <div ref="environmentEditor">
+                <SkillEnvironmentEditor
+                  v-model="form.environment"
+                  @change="markEnvironmentChanged"
+                />
+              </div>
             </template>
 
             <template v-else-if="activeMethod === 'github'">
@@ -466,12 +775,44 @@
 
       <BaseDrawer
         :show="showDetail"
-        :title="t('lensAdmin.skillDetail.title')"
-        :subtitle="detailRow?.package_name || detailRow?.name || ''"
-        width="3xl"
+        :title="
+          officialCatalog
+            ? detailRow?.name || t('lensAdmin.skillDetail.title')
+            : t('lensAdmin.skillDetail.title')
+        "
+        :subtitle="
+          officialCatalog
+            ? `${t('catalog.officialSkills')} · ${skillVersion(detailRow)} · ${detailRow?.enabled ? t('catalog.published') : t('catalog.unpublished')}`
+            : detailRow?.package_name || detailRow?.name || ''
+        "
+        :width="officialCatalog ? '5xl' : '3xl'"
+        :panel-class="officialCatalog ? 'official-skill-detail-drawer' : ''"
         @close="closeDetail"
       >
-        <template #actions>
+        <template v-if="officialCatalog" #tabs>
+          <div
+            class="skill-detail-tabs"
+            role="tablist"
+            :aria-label="t('catalog.officialSkills')"
+          >
+            <button
+              v-for="tab in officialDetailTabs"
+              :id="`skill-detail-tab-${tab.key}`"
+              :key="tab.key"
+              type="button"
+              role="tab"
+              :aria-selected="officialDetailTab === tab.key"
+              :aria-controls="`skill-detail-panel-${tab.key}`"
+              :tabindex="officialDetailTab === tab.key ? 0 : -1"
+              @click="officialDetailTab = tab.key"
+              @keydown="navigateOfficialDetailTabs($event)"
+            >
+              {{ tab.label
+              }}<span v-if="tab.count !== null">{{ tab.count }}</span>
+            </button>
+          </div>
+        </template>
+        <template v-if="!officialCatalog" #actions>
           <BaseButton
             v-if="detailRow"
             size="sm"
@@ -489,163 +830,311 @@
             {{ t('common.edit') }}
           </BaseButton>
         </template>
-        <div v-if="detailRow" class="space-y-5">
-          <div
-            class="rounded-xl border border-line bg-surface-sunken p-4 sm:p-5"
+        <div v-if="detailRow && officialCatalog" class="skill-detail-official">
+          <section
+            v-show="officialDetailTab === 'overview'"
+            id="skill-detail-panel-overview"
+            role="tabpanel"
+            aria-labelledby="skill-detail-tab-overview"
           >
-            <div class="flex items-start gap-3">
-              <div
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-base font-bold text-primary-700"
-              >
-                {{ skillInitial(detailRow) }}
-              </div>
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h3 class="text-lg font-semibold text-ink-900">
-                    {{ detailRow.name }}
-                  </h3>
-                  <StatusBadge
-                    :status="detailRow.enabled ? 'enabled' : 'disabled'"
-                  />
-                </div>
-                <p class="mt-2 text-sm leading-6 text-ink-600">
-                  {{
-                    skillDescription(detailRow) ||
-                    t('lensAdmin.skills.noDescription')
-                  }}
-                </p>
-              </div>
-            </div>
-            <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
-              <span
-                v-if="isWorkspaceGuideSkill(detailRow)"
-                class="inline-block rounded-md border border-primary-200 bg-primary-50 px-1.5 py-0.5 text-xs font-medium text-primary-700"
-                :title="t('lensAdmin.columns.workspaceGuideHint')"
-              >
-                {{ t('lensAdmin.columns.workspaceGuideTag') }}
-              </span>
-              <span
-                v-else
-                class="inline-block rounded-md border border-line bg-surface-sunken px-1.5 py-0.5 text-xs font-medium text-ink-500"
-              >
-                {{ t('lensAdmin.pages.skills.label') }}
-              </span>
-              <span
-                v-if="detailRow.update_available"
-                class="rounded-md border border-warning-200 bg-warning-50 px-1.5 py-0.5 font-medium text-warning-700"
-              >
-                {{ t('lensAdmin.skills.updateAvailable') }}
-              </span>
-            </div>
-          </div>
-
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-lg border border-line bg-surface-sunken p-3">
-              <div class="text-xs font-medium text-ink-400">
-                {{ t('lensAdmin.skills.sourceType') }}
-              </div>
-              <div class="mt-1 text-sm text-ink-700">
-                {{ skillSourceType(detailRow) }}
-              </div>
-            </div>
-            <div class="rounded-lg border border-line bg-surface-sunken p-3">
-              <div class="text-xs font-medium text-ink-400">
-                {{ t('lensAdmin.skills.files') }}
-              </div>
-              <div class="mt-1 text-sm text-ink-700">
-                {{ skillFileCount(detailRow) }}
-              </div>
-            </div>
-            <div class="rounded-lg border border-line bg-surface-sunken p-3">
-              <div class="text-xs font-medium text-ink-400">
-                {{ t('lensAdmin.skills.version') }}
-              </div>
-              <div
-                class="mt-1 truncate text-sm text-ink-700"
-                :title="skillVersion(detailRow)"
-              >
-                {{ skillVersion(detailRow) }}
-              </div>
-            </div>
-            <div class="rounded-lg border border-line bg-surface-sunken p-3">
-              <div class="text-xs font-medium text-ink-400">
-                {{ t('lensAdmin.skills.updatedAt') }}
-              </div>
-              <div
-                class="mt-1 truncate text-sm text-ink-700"
-                :title="formatDate(detailRow.updated_at)"
-              >
-                {{ formatDate(detailRow.updated_at) }}
-              </div>
-            </div>
-          </div>
-
-          <div class="rounded-lg border border-line bg-surface-sunken p-4">
-            <div class="mb-3 flex items-center justify-between gap-3">
+            <dl class="skill-detail-summary">
               <div>
-                <h4 class="text-sm font-semibold text-ink-800">
-                  {{ t('lensAdmin.skillDetail.sourceInfo') }}
-                </h4>
-                <p class="mt-1 text-xs text-ink-500">
-                  {{ t('lensAdmin.skillDetail.sourceInfoHint') }}
-                </p>
+                <dt>{{ t('catalog.detailType') }}</dt>
+                <dd>{{ t('catalog.skills') }}</dd>
               </div>
-              <a
-                v-if="detailRow.source_url"
-                class="shrink-0 text-xs font-medium text-primary-700 hover:text-primary-800"
-                :href="detailRow.source_url"
-                target="_blank"
-                rel="noreferrer"
-              >
-                {{ t('lensAdmin.skillDetail.openSource') }}
-              </a>
-            </div>
-            <dl class="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
               <div>
-                <dt class="text-xs text-ink-400">
-                  {{ t('lensAdmin.skills.uuid') }}
-                </dt>
-                <dd class="mt-1 break-all text-ink-700">
-                  {{ detailRow.uuid }}
+                <dt>{{ t('catalog.detailIdentifier') }}</dt>
+                <dd class="font-mono break-all">{{ detailRow.name }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.columns.status') }}</dt>
+                <dd>
+                  <span
+                    class="official-catalog-status"
+                    :class="{ 'is-enabled': detailRow.enabled }"
+                    >{{
+                      t(
+                        detailRow.enabled
+                          ? 'catalog.published'
+                          : 'catalog.unpublished'
+                      )
+                    }}</span
+                  >
                 </dd>
               </div>
               <div>
-                <dt class="text-xs text-ink-400">
-                  {{ t('lensAdmin.skillDetail.sourceRef') }}
-                </dt>
-                <dd class="mt-1 break-all text-ink-700">
-                  {{ detailRow.source_ref || '—' }}
+                <dt>{{ t('lensAdmin.skills.version') }}</dt>
+                <dd class="font-mono break-all">
+                  {{ skillVersion(detailRow) }}
                 </dd>
               </div>
-              <div v-if="detailRow.source_path" class="sm:col-span-2">
-                <dt class="text-xs text-ink-400">
-                  {{ t('lensAdmin.skillDetail.sourcePath') }}
-                </dt>
-                <dd class="mt-1 break-all font-mono text-xs text-ink-700">
-                  {{ detailRow.source_path }}
+              <div>
+                <dt>{{ t('catalog.detailUsage') }}</dt>
+                <dd>
+                  {{ detailRow.enabled_tenant_count ?? '—' }} /
+                  {{ detailRow.bound_count ?? '—' }}
                 </dd>
               </div>
             </dl>
-          </div>
-
-          <div v-if="skillEnvironment(detailRow).length">
-            <h4 class="mb-2 text-sm font-semibold text-ink-800">
-              {{ t('lensAdmin.skillDetail.environment') }}
-            </h4>
-            <div class="flex flex-wrap gap-2">
-              <span
-                v-for="item in skillEnvironment(detailRow)"
-                :key="item.name"
-                class="rounded-md border border-line bg-surface-sunken px-2 py-1 font-mono text-xs text-ink-600"
+            <div
+              class="mt-5 rounded-lg border border-line bg-surface-sunken p-4"
+            >
+              <p class="break-words text-sm leading-6 text-ink-600">
+                {{
+                  skillDescription(detailRow) ||
+                  t('lensAdmin.skills.noDescription')
+                }}
+              </p>
+              <a
+                v-if="detailRow.source_url"
+                class="mt-3 inline-block text-xs font-medium text-primary-700 hover:text-primary-800"
+                :href="detailRow.source_url"
+                target="_blank"
+                rel="noreferrer"
+                >{{ t('lensAdmin.skillDetail.openSource') }}</a
               >
-                {{ item.name
-                }}<span v-if="item.required" class="ml-1 text-danger-600"
-                  >*</span
-                >
-              </span>
             </div>
-          </div>
+          </section>
+          <section
+            v-show="officialDetailTab === 'environment'"
+            id="skill-detail-panel-environment"
+            role="tabpanel"
+            aria-labelledby="skill-detail-tab-environment"
+          >
+            <CatalogEnvironmentDetails
+              :declarations="skillEnvironment(detailRow)"
+              :help-text="t('lensAdmin.skills.environmentVariablesHelp')"
+              :empty-text="t('lensAdmin.skills.noEnvironmentVariables')"
+              :editable="
+                ['manual', 'upload', ''].includes(detailRow.source_type || '')
+              "
+              @edit="editEnvironmentFromDetail"
+            />
+          </section>
+          <section
+            v-show="officialDetailTab === 'version'"
+            id="skill-detail-panel-version"
+            role="tabpanel"
+            aria-labelledby="skill-detail-tab-version"
+          >
+            <dl class="skill-detail-summary">
+              <div>
+                <dt>{{ t('lensAdmin.skills.version') }}</dt>
+                <dd class="font-mono break-all">
+                  {{ skillVersion(detailRow) }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.skills.updatedAt') }}</dt>
+                <dd>{{ formatDate(detailRow.updated_at) }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.skillDetail.sourceRef') }}</dt>
+                <dd class="font-mono break-all">
+                  {{ detailRow.source_ref || '—' }}
+                </dd>
+              </div>
+              <div v-if="detailRow.package_hash">
+                <dt>{{ t('catalog.detailPackageHash') }}</dt>
+                <dd class="font-mono break-all">
+                  {{ detailRow.package_hash }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.skills.uuid') }}</dt>
+                <dd class="font-mono break-all">{{ detailRow.uuid }}</dd>
+              </div>
+              <div v-if="detailRow.source_path">
+                <dt>{{ t('lensAdmin.skillDetail.sourcePath') }}</dt>
+                <dd class="font-mono break-all">{{ detailRow.source_path }}</dd>
+              </div>
+            </dl>
+          </section>
+          <section
+            v-show="officialDetailTab === 'enabled'"
+            id="skill-detail-panel-enabled"
+            role="tabpanel"
+            aria-labelledby="skill-detail-tab-enabled"
+          >
+            <dl class="skill-detail-summary">
+              <div>
+                <dt>{{ t('catalog.tenantCount') }}</dt>
+                <dd>{{ detailRow.enabled_tenant_count ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('catalog.assistantCount') }}</dt>
+                <dd>{{ detailRow.bound_count ?? '—' }}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+        <div
+          v-if="detailRow"
+          v-show="!officialCatalog || officialDetailTab === 'files'"
+          :id="officialCatalog ? 'skill-detail-panel-files' : undefined"
+          :role="officialCatalog ? 'tabpanel' : undefined"
+          :aria-labelledby="
+            officialCatalog ? 'skill-detail-tab-files' : undefined
+          "
+          class="space-y-5"
+        >
+          <template v-if="!officialCatalog">
+            <div
+              class="rounded-xl border border-line bg-surface-sunken p-4 sm:p-5"
+            >
+              <div class="flex items-start gap-3">
+                <div
+                  class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-base font-bold text-primary-700"
+                >
+                  {{ skillInitial(detailRow) }}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-lg font-semibold text-ink-900">
+                      {{ detailRow.name }}
+                    </h3>
+                    <StatusBadge
+                      :status="detailRow.enabled ? 'enabled' : 'disabled'"
+                    />
+                  </div>
+                  <p class="mt-2 text-sm leading-6 text-ink-600">
+                    {{
+                      skillDescription(detailRow) ||
+                      t('lensAdmin.skills.noDescription')
+                    }}
+                  </p>
+                </div>
+              </div>
+              <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
+                <span
+                  v-if="isWorkspaceGuideSkill(detailRow)"
+                  class="inline-block rounded-md border border-primary-200 bg-primary-50 px-1.5 py-0.5 text-xs font-medium text-primary-700"
+                  :title="t('lensAdmin.columns.workspaceGuideHint')"
+                >
+                  {{ t('lensAdmin.columns.workspaceGuideTag') }}
+                </span>
+                <span
+                  v-else
+                  class="inline-block rounded-md border border-line bg-surface-sunken px-1.5 py-0.5 text-xs font-medium text-ink-500"
+                >
+                  {{ t('lensAdmin.pages.skills.label') }}
+                </span>
+                <span
+                  v-if="detailRow.update_available"
+                  class="rounded-md border border-warning-200 bg-warning-50 px-1.5 py-0.5 font-medium text-warning-700"
+                >
+                  {{ t('lensAdmin.skills.updateAvailable') }}
+                </span>
+              </div>
+            </div>
 
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div class="rounded-lg border border-line bg-surface-sunken p-3">
+                <div class="text-xs font-medium text-ink-400">
+                  {{ t('lensAdmin.skills.sourceType') }}
+                </div>
+                <div class="mt-1 text-sm text-ink-700">
+                  {{ skillSourceType(detailRow) }}
+                </div>
+              </div>
+              <div class="rounded-lg border border-line bg-surface-sunken p-3">
+                <div class="text-xs font-medium text-ink-400">
+                  {{ t('lensAdmin.skills.files') }}
+                </div>
+                <div class="mt-1 text-sm text-ink-700">
+                  {{ skillFileCount(detailRow) }}
+                </div>
+              </div>
+              <div class="rounded-lg border border-line bg-surface-sunken p-3">
+                <div class="text-xs font-medium text-ink-400">
+                  {{ t('lensAdmin.skills.version') }}
+                </div>
+                <div
+                  class="mt-1 truncate text-sm text-ink-700"
+                  :title="skillVersion(detailRow)"
+                >
+                  {{ skillVersion(detailRow) }}
+                </div>
+              </div>
+              <div class="rounded-lg border border-line bg-surface-sunken p-3">
+                <div class="text-xs font-medium text-ink-400">
+                  {{ t('lensAdmin.skills.updatedAt') }}
+                </div>
+                <div
+                  class="mt-1 truncate text-sm text-ink-700"
+                  :title="formatDate(detailRow.updated_at)"
+                >
+                  {{ formatDate(detailRow.updated_at) }}
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-lg border border-line bg-surface-sunken p-4">
+              <div class="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h4 class="text-sm font-semibold text-ink-800">
+                    {{ t('lensAdmin.skillDetail.sourceInfo') }}
+                  </h4>
+                  <p class="mt-1 text-xs text-ink-500">
+                    {{ t('lensAdmin.skillDetail.sourceInfoHint') }}
+                  </p>
+                </div>
+                <a
+                  v-if="detailRow.source_url"
+                  class="shrink-0 text-xs font-medium text-primary-700 hover:text-primary-800"
+                  :href="detailRow.source_url"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {{ t('lensAdmin.skillDetail.openSource') }}
+                </a>
+              </div>
+              <dl class="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt class="text-xs text-ink-400">
+                    {{ t('lensAdmin.skills.uuid') }}
+                  </dt>
+                  <dd class="mt-1 break-all text-ink-700">
+                    {{ detailRow.uuid }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-400">
+                    {{ t('lensAdmin.skillDetail.sourceRef') }}
+                  </dt>
+                  <dd class="mt-1 break-all text-ink-700">
+                    {{ detailRow.source_ref || '—' }}
+                  </dd>
+                </div>
+                <div v-if="detailRow.source_path" class="sm:col-span-2">
+                  <dt class="text-xs text-ink-400">
+                    {{ t('lensAdmin.skillDetail.sourcePath') }}
+                  </dt>
+                  <dd class="mt-1 break-all font-mono text-xs text-ink-700">
+                    {{ detailRow.source_path }}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div v-if="skillEnvironment(detailRow).length">
+              <h4 class="mb-2 text-sm font-semibold text-ink-800">
+                {{ t('lensAdmin.skillDetail.environment') }}
+              </h4>
+              <div class="flex flex-wrap gap-2">
+                <span
+                  v-for="item in skillEnvironment(detailRow)"
+                  :key="item.name"
+                  class="rounded-md border border-line bg-surface-sunken px-2 py-1 font-mono text-xs text-ink-600"
+                >
+                  {{ item.name
+                  }}<span v-if="item.required" class="ml-1 text-danger-600"
+                    >*</span
+                  >
+                </span>
+              </div>
+            </div>
+          </template>
           <details class="overflow-hidden rounded-lg border border-line">
             <summary
               class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink-800 hover:bg-surface-sunken [&::-webkit-details-marker]:hidden"
@@ -729,6 +1218,21 @@
             </p>
           </div>
         </div>
+        <template v-if="officialCatalog" #footer>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <BaseButton variant="outline" @click="closeDetail">{{
+              t('common.close')
+            }}</BaseButton>
+            <div v-if="detailRow" class="flex flex-wrap items-center gap-2">
+              <BaseButton variant="outline" @click="download(detailRow)">{{
+                t('lensAdmin.skills.download')
+              }}</BaseButton>
+              <BaseButton variant="outline" @click="editFromDetail">{{
+                t('common.edit')
+              }}</BaseButton>
+            </div>
+          </div>
+        </template>
       </BaseDrawer>
 
       <BaseModal
@@ -808,7 +1312,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import {
@@ -817,6 +1321,9 @@ import {
   Copy as CopyIcon,
   GitBranch as GitIcon,
   PencilLine as PencilLineIcon,
+  Plus,
+  Search,
+  Sparkles,
   Upload as UploadIcon,
   UploadCloud as UploadCloudIcon,
   X as XIcon
@@ -842,6 +1349,7 @@ import {
 } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -853,8 +1361,14 @@ import StatusBadge from '@/components/ui/StatusBadge.vue'
 import BooleanRow from './components/BooleanRow.vue'
 import FormRow from './components/FormRow.vue'
 import RowActions from './components/RowActions.vue'
+import CatalogEnvironment from './components/CatalogEnvironment.vue'
+import CatalogEnvironmentDetails from './components/CatalogEnvironmentDetails.vue'
+import CatalogPublicationBar from './components/CatalogPublicationBar.vue'
+import ListResultState from './components/ListResultState.vue'
+import CatalogTile from './components/CatalogTile.vue'
 import SkillEnvironmentEditor from './components/SkillEnvironmentEditor.vue'
 import { normalizeList } from './adminHelpers'
+import { useCatalogSelection } from './catalogSelection'
 import { buildSkillEnvironment, skillEnvironmentForm } from './skillEnvironment'
 import { skillErrorMessage } from './skillErrorMessage'
 import {
@@ -885,15 +1399,64 @@ const skills = ref([])
 const currentPage = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
+const catalogLoadError = ref(false)
 const searchQuery = ref('')
+const catalogSearchInput = ref(null)
 const sourceFilter = ref('all')
 const statusFilter = ref('all')
+const officialStatusTabs = computed(() => [
+  { value: 'all', label: t('common.all'), count: skills.value.length },
+  {
+    value: 'enabled',
+    label: t('catalog.published'),
+    count: skills.value.filter((skill) => skill.enabled).length
+  },
+  {
+    value: 'disabled',
+    label: t('catalog.unpublished'),
+    count: skills.value.filter((skill) => !skill.enabled).length
+  }
+])
 const saving = ref(false)
 const beautifying = ref(false)
 const showModal = ref(false)
 const showDetail = ref(false)
 const showDeleteModal = ref(false)
 const detailRow = ref(null)
+const environmentEditor = ref(null)
+const officialDetailTab = ref('overview')
+const officialDetailTabs = computed(() => [
+  { key: 'overview', label: t('catalog.detailOverview'), count: null },
+  {
+    key: 'environment',
+    label: t('catalog.detailEnvironment'),
+    count: skillEnvironment(detailRow.value).length
+  },
+  { key: 'version', label: t('catalog.detailVersion'), count: null },
+  {
+    key: 'enabled',
+    label: t('catalog.detailEnabled'),
+    count: detailRow.value?.enabled_tenant_count ?? null
+  },
+  { key: 'files', label: t('lensAdmin.skillDetail.files'), count: null }
+])
+
+function navigateOfficialDetailTabs(event) {
+  const keys = officialDetailTabs.value.map((tab) => tab.key)
+  const index = keys.indexOf(officialDetailTab.value)
+  let next
+  if (event.key === 'ArrowRight') next = (index + 1) % keys.length
+  else if (event.key === 'ArrowLeft')
+    next = (index + keys.length - 1) % keys.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = keys.length - 1
+  else return
+  event.preventDefault()
+  officialDetailTab.value = keys[next]
+  event.currentTarget.parentElement
+    .querySelectorAll('[role="tab"]')
+    [next]?.focus()
+}
 let skillRequestId = 0
 const selectedDetailFile = ref('SKILL.md')
 const detailFilePreview = ref('')
@@ -973,10 +1536,36 @@ const pagedSkills = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   return filteredSkills.value.slice(start, start + pageSize.value)
 })
+const {
+  selected,
+  isSelected,
+  allPageSelected,
+  somePageSelected,
+  pageDisabled,
+  toggleRow,
+  togglePage,
+  clear: clearSelection
+} = useCatalogSelection(pagedSkills)
+function publicationCompleted() {
+  clearSelection()
+  load()
+}
 
 watch([searchQuery, sourceFilter, statusFilter], () => {
   currentPage.value = 1
 })
+
+function clearCatalogFilters() {
+  searchQuery.value = ''
+  sourceFilter.value = 'all'
+  statusFilter.value = 'all'
+  currentPage.value = 1
+}
+
+function clearCatalogSearch() {
+  searchQuery.value = ''
+  catalogSearchInput.value?.focus()
+}
 
 function handlePageSizeChange() {
   currentPage.value = 1
@@ -1228,16 +1817,20 @@ async function load() {
   const requestId = ++loadRequestId
   const catalog = officialCatalog.value ? 'official' : 'private'
   loading.value = true
+  catalogLoadError.value = false
   formError.value = ''
   try {
     let result = normalizeList(await listSkills({ compact: true, catalog }))
     if (requestId !== loadRequestId) return
     if (result.some((skill) => skill.source_type === 'github')) {
-      result = normalizeList(await checkSkillUpdates({ compact: true, catalog }))
+      result = normalizeList(
+        await checkSkillUpdates({ compact: true, catalog })
+      )
     }
     if (requestId === loadRequestId) skills.value = result
   } catch (error) {
     if (requestId === loadRequestId) {
+      catalogLoadError.value = true
       showError(skillErrorMessage(error, t, t('lensAdmin.messages.loadFailed')))
     }
   } finally {
@@ -1338,6 +1931,7 @@ async function openDetail(row) {
     return
   }
   detailRow.value = row
+  officialDetailTab.value = 'overview'
   selectedDetailFile.value = 'SKILL.md'
   detailFilePreview.value = ''
   detailFilePreviewError.value = ''
@@ -1357,6 +1951,18 @@ function editFromDetail() {
   closeDetail()
   if (row) {
     startEdit(row)
+  }
+}
+
+async function editEnvironmentFromDetail() {
+  const row = detailRow.value
+  closeDetail()
+  if (!row) return
+  await startEdit(row)
+  await nextTick()
+  await nextTick()
+  if (showModal.value && form.value.uuid === row.uuid) {
+    environmentEditor.value?.querySelector('button')?.focus()
   }
 }
 
@@ -1531,6 +2137,8 @@ watch(
 )
 </script>
 
+<style scoped src="./officialCatalog.css"></style>
+
 <style scoped>
 .form-input {
   @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
@@ -1550,5 +2158,94 @@ watch(
 
 .table-cell {
   @apply px-4 py-3 align-top text-sm text-ink-700;
+}
+</style>
+
+<style scoped>
+:global(
+  :root:has(.layout-admin) [data-drawer-panel].official-skill-detail-drawer
+) {
+  max-width: 860px;
+  border-radius: 0;
+}
+:global(.official-skill-detail-drawer [data-drawer-header]) {
+  min-height: 68px;
+  padding: 14px 18px;
+}
+:global(.official-skill-detail-drawer [data-drawer-header] h2) {
+  line-height: 20.8px;
+}
+:global(.official-skill-detail-drawer [data-drawer-header] p) {
+  margin-top: 4px;
+  color: var(--sl-text-subtle);
+  font-size: 11px;
+  line-height: 14.3px;
+}
+:global(.official-skill-detail-drawer [data-drawer-header] > button) {
+  align-self: flex-start;
+  padding: 5px;
+}
+:global(.official-skill-detail-drawer [data-drawer-body]) {
+  padding: 30px 18px 16px;
+}
+:global(.official-skill-detail-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+:global(.official-skill-detail-drawer [data-drawer-footer] [data-ui-button]) {
+  border-radius: 8px;
+}
+@media (min-width: 768px) {
+  :global(.official-skill-detail-drawer [data-drawer-footer] [data-ui-button]) {
+    height: 34px;
+  }
+}
+.skill-detail-tabs {
+  display: flex;
+  overflow-x: auto;
+  gap: 18px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.skill-detail-tabs button {
+  flex: none;
+  border-bottom: 2px solid transparent;
+  height: 37px;
+  padding: 0;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 12.5px;
+}
+.skill-detail-tabs button[aria-selected='true'] {
+  border-color: var(--sl-accent);
+  color: var(--sl-accent);
+}
+.skill-detail-tabs button span {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--sl-bg-selected);
+  color: var(--sl-text-muted);
+  font-size: 11px;
+}
+.skill-detail-summary {
+  display: grid;
+  gap: 9px;
+  font-size: 12px;
+}
+.skill-detail-summary > div {
+  display: grid;
+  grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.skill-detail-summary dt {
+  color: var(--sl-text-muted);
+}
+.skill-detail-summary dd {
+  color: var(--sl-text-primary);
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18.75px;
 }
 </style>

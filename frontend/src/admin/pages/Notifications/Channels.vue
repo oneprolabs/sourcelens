@@ -1,252 +1,202 @@
 <template>
   <AdminLayout>
-    <div class="w-full max-w-full p-4 md:p-6">
-      <div class="mb-4">
-        <h1 class="admin-page-title">
-          {{ t('notificationManagement.channels.title') }}
-        </h1>
-        <p class="admin-page-subtitle">
-          {{ t('notificationManagement.channels.subtitle') }}
-        </p>
+    <div class="channels-page">
+      <div v-if="isPlatform" class="channels-scope">
+        <Shield :size="15" aria-hidden="true" />
+        {{ t('notificationManagement.channels.platformScopeHint') }}
       </div>
-
-      <div class="admin-data-panel">
-        <div class="p-4 md:p-6">
-          <div class="flex flex-wrap items-center justify-end gap-3 mb-6">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :loading="loading"
-              :title="t('common.refresh')"
-              class="flex items-center gap-1 shadow-sm hover:shadow-md transition-shadow"
-              @click="loadList"
+      <header class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{ t('notificationManagement.channels.title') }}
+            <span
+              v-if="!loading && !loadError && list.length"
+              class="admin-heading-count"
+              >{{ list.length }}</span
             >
-              <svg
-                class="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                />
-              </svg>
-              <span class="sr-only">{{ t('common.refresh') }}</span>
-            </BaseButton>
-            <BaseButton variant="primary" size="sm" @click="openAddModal">
-              {{ t('notificationManagement.channels.addChannel') }}
-            </BaseButton>
-          </div>
-
-          <BaseLoading v-if="loading" />
-          <p
-            v-else-if="loadError"
-            role="alert"
-            class="py-6 text-sm text-danger-700"
-          >
-            {{ loadError }}
-            <button type="button" class="underline" @click="loadList">
-              {{ t('common.refresh') }}
-            </button>
-          </p>
-          <template v-else>
-            <div
-              v-if="list.length === 0"
-              class="py-16 text-center rounded-lg border border-gray-200 bg-gray-50"
-            >
-              <svg
-                class="mx-auto h-12 w-12 text-gray-400 mb-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"
-                />
-              </svg>
-              <p class="text-sm font-medium text-gray-600">
-                {{ t('notificationManagement.channels.noChannels') }}
-              </p>
-            </div>
-            <div v-else class="overflow-x-auto rounded-lg border border-line">
-              <table class="min-w-full divide-y divide-line text-sm leading-5">
-                <thead class="bg-surface-sunken">
-                  <tr>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('notificationManagement.channels.channelType') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('notificationManagement.channels.name') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('notificationManagement.channels.scope') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('notificationManagement.channels.configSummary') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('notificationManagement.channels.isActive') }}
-                    </th>
-                    <th
-                      class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('notificationManagement.channels.actions') }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody
-                  class="divide-y divide-line bg-surface text-theme-secondary"
-                >
-                  <tr
-                    v-for="row in pagedList"
-                    :key="row.uuid"
-                    class="transition-colors hover:bg-surface-hover"
-                  >
-                    <td class="px-4 py-3 whitespace-nowrap text-sm text-theme">
-                      {{ channelTypeLabel(row.channel_type) }}
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap text-sm">
-                      {{ row.name || '–' }}
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap text-sm">
-                      <span class="rounded bg-surface-sunken px-2 py-1 text-xs">
-                        {{
-                          t(
-                            `notificationManagement.channels.${row.scope === 'platform' ? 'scopePlatform' : 'scopeTenant'}`
-                          )
-                        }}
-                      </span>
-                    </td>
-                    <td class="px-4 py-3 text-sm max-w-xs truncate">
-                      {{ configSummary(row) }}
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap text-sm">
-                      <span
-                        v-if="row.is_active"
-                        class="inline-flex items-center text-green-600"
-                        :title="t('common.yes')"
-                      >
-                        <svg
-                          class="h-4 w-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <path
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            stroke-width="2"
-                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                          />
-                        </svg>
-                      </span>
-                      <span
-                        v-else
-                        class="inline-flex items-center text-gray-400"
-                        :title="t('common.no')"
-                      >
-                        <svg
-                          class="h-4 w-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <path
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            stroke-width="2"
-                            d="M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"
-                          />
-                        </svg>
-                      </span>
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap text-right">
-                      <RowActionMenu
-                        :actions="rowActions"
-                        @select="handleRowAction($event, row)"
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <PaginationBar
-              v-model:page-size="pageSize"
-              :current-page="currentPage"
-              :total="list.length"
-              @page-size-change="handlePageSizeChange"
-              @prev="goPrevPage"
-              @next="goNextPage"
-            />
-          </template>
+          </h1>
+          <p>{{ t('notificationManagement.channels.subtitle') }}</p>
         </div>
-      </div>
+        <div class="channels-actions">
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            :loading="loading"
+            :title="t('common.refresh')"
+            @click="loadList"
+          >
+            <RefreshCw :size="15" aria-hidden="true" /><span class="sr-only">{{
+              t('common.refresh')
+            }}</span>
+          </BaseButton>
+          <BaseButton variant="primary" size="sm" @click="openAddModal">
+            <Plus :size="14" aria-hidden="true" />{{
+              t('notificationManagement.channels.addChannel')
+            }}
+          </BaseButton>
+        </div>
+      </header>
 
-      <BaseModal
+      <BaseLoading v-if="loading" />
+      <div v-else-if="loadError" class="channels-load-error">
+        <ListResultState error :error-message="loadError" @retry="loadList" />
+      </div>
+      <template v-else>
+        <div v-if="list.length === 0" class="channels-empty">
+          <span class="channels-empty-icon"
+            ><Send :size="18" aria-hidden="true"
+          /></span>
+          <h2>{{ t('notificationManagement.channels.emptyTitle') }}</h2>
+          <p>{{ t('notificationManagement.channels.emptyDescription') }}</p>
+          <BaseButton variant="primary" size="sm" @click="openAddModal">
+            <Plus :size="14" aria-hidden="true" />{{
+              t('notificationManagement.channels.addChannel')
+            }}
+          </BaseButton>
+        </div>
+        <template v-else>
+          <div class="channels-grid">
+            <article
+              v-for="row in pagedList"
+              :key="row.uuid"
+              class="channel-card"
+            >
+              <div class="channel-card-header">
+                <span
+                  class="channel-icon"
+                  :class="{ 'is-email': row.channel_type === 'email' }"
+                >
+                  <Mail
+                    v-if="row.channel_type === 'email'"
+                    :size="16"
+                    aria-hidden="true"
+                  />
+                  <Send v-else :size="16" aria-hidden="true" />
+                </span>
+                <div class="channel-identity">
+                  <button
+                    type="button"
+                    class="channel-name"
+                    @click="openEditModal(row)"
+                  >
+                    {{ row.name || '–' }}
+                  </button>
+                  <span>{{ channelTypeLabel(row.channel_type) }}</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  class="channel-toggle"
+                  :class="{ 'is-active': row.is_active }"
+                  :aria-checked="!!row.is_active"
+                  :aria-label="
+                    t('notificationManagement.channels.isActive') +
+                    ' — ' +
+                    (row.name || channelTypeLabel(row.channel_type))
+                  "
+                  :disabled="mutating"
+                  @click="handleRowAction('toggle', row)"
+                >
+                  <span />
+                </button>
+                <RowActionMenu
+                  :actions="rowActions"
+                  :label="t('common.moreActions') + ' — ' + row.name"
+                  @select="handleRowAction($event, row)"
+                />
+              </div>
+              <div class="channel-meta">
+                <span
+                  class="channel-dot"
+                  :class="{
+                    'is-active':
+                      row.last_delivery?.status === 'success' ||
+                      (!row.last_delivery && row.is_active),
+                    'is-failed': row.last_delivery?.status === 'failed'
+                  }"
+                />
+                <span v-if="row.last_delivery">
+                  {{
+                    t(
+                      row.last_delivery.status === 'success'
+                        ? 'notificationManagement.channels.lastDeliverySuccess'
+                        : 'notificationManagement.channels.lastDeliveryFailed'
+                    )
+                  }}
+                  ·
+                  {{
+                    t('notificationManagement.channels.lastDeliveryAt', {
+                      time: formatRelativeTime(
+                        row.last_delivery.attempted_at,
+                        locale
+                      )
+                    })
+                  }}
+                  <template v-if="!row.is_active">
+                    ·
+                    {{
+                      t('notificationManagement.channels.inactive')
+                    }}</template
+                  >
+                </span>
+                <span v-else>{{
+                  t(
+                    row.is_active
+                      ? 'catalog.enabled'
+                      : 'notificationManagement.channels.inactive'
+                  )
+                }}</span>
+              </div>
+              <div class="channel-tools">
+                <button
+                  type="button"
+                  :disabled="mutating"
+                  @click="handleRowAction('test', row)"
+                >
+                  <Send :size="13" aria-hidden="true" />{{
+                    t('notificationManagement.channels.sendTest')
+                  }}
+                </button>
+              </div>
+            </article>
+          </div>
+          <PaginationBar
+            prototype
+            v-model:page-size="pageSize"
+            :current-page="currentPage"
+            :total="list.length"
+            @page-size-change="handlePageSizeChange"
+            @prev="goPrevPage"
+            @next="goNextPage"
+          />
+        </template>
+      </template>
+
+      <BaseDrawer
         :show="showModal"
         :title="
           editingId
             ? t('notificationManagement.channels.editChannelTitle')
             : t('notificationManagement.channels.addChannelTitle')
         "
+        panel-class="channel-form-drawer"
         @close="closeModal"
       >
         <form
           id="notification-channel-form"
           @submit.prevent="submitForm"
-          class="space-y-4"
+          class="channel-form space-y-4"
         >
           <p v-if="editingId" class="text-xs text-gray-500 mb-2">
             {{ t('notificationManagement.channels.editSaveHint') }}
           </p>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{
-              t('notificationManagement.channels.channelType')
-            }}</label>
-            <BaseSelect
-              v-model="form.channel_type"
-              :disabled="!!editingId"
-              required
-            >
-              <option
-                v-for="type in nativeTargetTypes"
-                :key="type"
-                :value="type"
-              >
-                {{ channelTypeLabel(type) }}
-              </option>
-              <option v-if="form.channel_type === 'webhook'" value="webhook">
-                {{ t('notificationManagement.channels.typeWebhook') }}
-              </option>
-              <option value="email">
-                {{ t('notificationManagement.channels.typeEmail') }}
-              </option>
-            </BaseSelect>
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{
               t('notificationManagement.channels.name')
             }}</label>
             <input
               v-model="form.name"
+              :aria-label="t('notificationManagement.channels.name')"
               type="text"
               required
               class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
@@ -254,6 +204,77 @@
                 t('notificationManagement.channels.namePlaceholder')
               "
             />
+          </div>
+          <div class="channel-form-row">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">{{
+                t('notificationManagement.channels.channelType')
+              }}</label>
+              <BaseSelect
+                v-model="form.channel_type"
+                :disabled="!!editingId"
+                :aria-label="t('notificationManagement.channels.channelType')"
+                required
+              >
+                <option
+                  v-for="type in nativeTargetTypes"
+                  :key="type"
+                  :value="type"
+                >
+                  {{ channelTypeLabel(type) }}
+                </option>
+                <option v-if="form.channel_type === 'webhook'" value="webhook">
+                  {{ t('notificationManagement.channels.typeWebhook') }}
+                </option>
+                <option value="email">
+                  {{ t('notificationManagement.channels.typeEmail') }}
+                </option>
+              </BaseSelect>
+            </div>
+            <div
+              v-if="
+                isRobotTarget(form.channel_type) &&
+                form.channel_type !== 'wecom'
+              "
+            >
+              <label class="block text-sm font-medium text-gray-700 mb-1">{{
+                t('notificationManagement.channels.signSecret')
+              }}</label>
+              <div class="channel-secret">
+                <input
+                  v-model="form.config.sign_secret"
+                  :type="showSignSecret ? 'text' : 'password'"
+                  autocomplete="off"
+                  class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+                  :placeholder="
+                    t('notificationManagement.channels.signSecretPlaceholder')
+                  "
+                />
+                <button
+                  type="button"
+                  class="channel-secret-toggle"
+                  :aria-label="
+                    t(
+                      showSignSecret
+                        ? 'notificationManagement.channels.hideSignSecret'
+                        : 'notificationManagement.channels.showSignSecret'
+                    )
+                  "
+                  :aria-pressed="showSignSecret"
+                  @click="showSignSecret = !showSignSecret"
+                >
+                  <EyeOff v-if="showSignSecret" :size="16" aria-hidden="true" />
+                  <Eye v-else :size="16" aria-hidden="true" />
+                </button>
+              </div>
+              <p class="mt-1 text-xs text-gray-500">
+                {{
+                  editingId
+                    ? t('notificationManagement.channels.signSecretEditHint')
+                    : t('notificationManagement.channels.signSecretDesc')
+                }}
+              </p>
+            </div>
           </div>
           <template v-if="isRobotTarget(form.channel_type)">
             <div v-if="form.channel_type === 'webhook'">
@@ -274,6 +295,13 @@
               }}</label>
               <input
                 v-model="form.config.url"
+                :aria-label="
+                  t(
+                    form.channel_type === 'webhook'
+                      ? 'notificationManagement.channels.url'
+                      : 'notificationManagement.channels.robotUrl'
+                  )
+                "
                 type="password"
                 autocomplete="off"
                 :placeholder="
@@ -324,27 +352,6 @@
                       ? 'notificationManagement.channels.targetLanguageDesc'
                       : 'notificationManagement.channels.languageDesc'
                   )
-                }}
-              </p>
-            </div>
-            <div v-if="form.channel_type !== 'wecom'">
-              <label class="block text-sm font-medium text-gray-700 mb-1">{{
-                t('notificationManagement.channels.signSecret')
-              }}</label>
-              <input
-                v-model="form.config.sign_secret"
-                type="password"
-                autocomplete="off"
-                class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-                :placeholder="
-                  t('notificationManagement.channels.signSecretPlaceholder')
-                "
-              />
-              <p class="mt-1 text-xs text-gray-500">
-                {{
-                  editingId
-                    ? t('notificationManagement.channels.signSecretEditHint')
-                    : t('notificationManagement.channels.signSecretDesc')
                 }}
               </p>
             </div>
@@ -639,19 +646,19 @@
               </div>
             </div>
           </div>
-          <div
-            v-if="formMessage"
-            :class="
-              formMessageSuccess
-                ? 'text-green-600 text-sm'
-                : 'text-red-600 text-sm'
-            "
-          >
-            {{ formMessage }}
-          </div>
         </form>
         <template #footer>
-          <div class="flex flex-wrap items-center justify-end gap-3">
+          <div
+            class="channel-form-actions flex flex-wrap items-center justify-end gap-3"
+          >
+            <p
+              v-if="formMessage"
+              class="channel-form-feedback"
+              :class="{ 'is-success': formMessageSuccess }"
+              :role="formMessageSuccess ? 'status' : 'alert'"
+            >
+              {{ formMessage }}
+            </p>
             <BaseButton
               type="button"
               variant="outline"
@@ -679,14 +686,14 @@
             </BaseButton>
           </div>
         </template>
-      </BaseModal>
+      </BaseDrawer>
 
       <BaseModal
         :show="showDeleteConfirm"
         :title="t('notificationManagement.channels.delete')"
         @close="showDeleteConfirm = false"
       >
-        <p class="text-sm text-gray-700 mb-4">
+        <p class="channel-modal-copy text-sm text-gray-700 mb-4">
           {{ t('notificationManagement.channels.confirmDelete') }}
         </p>
         <div class="flex flex-wrap items-center justify-end gap-3">
@@ -709,10 +716,10 @@
         :title="t('notificationManagement.channels.validateEmailDialogTitle')"
         @close="closeValidateEmailModal"
       >
-        <p class="text-sm text-gray-700 mb-3">
+        <p class="channel-modal-copy text-sm text-gray-700 mb-3">
           {{ t('notificationManagement.channels.validateEmailDialogDesc') }}
         </p>
-        <div class="mb-4">
+        <div class="channel-form mb-4">
           <label class="block text-sm font-medium text-gray-700 mb-1">{{
             t('notificationManagement.channels.testRecipientEmail')
           }}</label>
@@ -747,9 +754,30 @@
 
 <script setup>
 import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
-import { Pencil, Trash2, Send, Power } from '@lucide/vue'
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import {
+  Eye,
+  EyeOff,
+  Mail,
+  Pencil,
+  Plus,
+  Power,
+  RefreshCw,
+  Send,
+  Shield,
+  Trash2
+} from '@lucide/vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 
 import { notificationsAdminApi } from '@/admin/api'
 import {
@@ -764,8 +792,12 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import { useToast } from '@/composables/useToast'
+import { formatRelativeTime } from '@/utils/timezone'
+import ListResultState from '@/pages/lens/components/ListResultState.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const route = useRoute()
+const isPlatform = computed(() => route.meta.console === 'platform')
 const { showSuccess, showError } = useToast()
 
 const loading = ref(false)
@@ -784,6 +816,7 @@ const deleteTarget = ref(null)
 const formMessage = ref('')
 const formMessageSuccess = ref(false)
 const validationSuccess = ref(false)
+const showSignSecret = ref(false)
 const showValidateEmailModal = ref(false)
 const validateModalRecipient = ref('')
 const isOpeningEdit = ref(false)
@@ -1089,40 +1122,8 @@ async function confirmValidateEmail() {
   }
 }
 
-const languageLabels = {
-  'zh-hans': '简体中文',
-  en: 'English',
-  es: 'Español'
-}
-function configSummary(row) {
-  if (!row.config || typeof row.config !== 'object') return '–'
-  if (isRobotTarget(row.channel_type)) {
-    const p = row.config.provider_type
-    const label =
-      row.channel_type === 'webhook'
-        ? channelTypeLabel(p)
-        : channelTypeLabel(row.channel_type)
-    const url = row.config.url_configured
-      ? t('notificationManagement.channels.configured')
-      : ''
-    const lang = row.config.language
-      ? languageLabels[row.config.language] || row.config.language
-      : ''
-    const parts = [label, url].filter(Boolean)
-    if (lang) parts.push(lang)
-    return parts.length ? parts.join(' · ') : '–'
-  }
-  if (row.channel_type === 'email') {
-    const host = row.config.smtp_host || ''
-    const from = row.config.from_email || ''
-    if (host && from) return `${host} · ${from}`
-    return host || from || '–'
-  }
-  const str = JSON.stringify(row.config)
-  return str.length > 60 ? str.slice(0, 60) + '…' : str || '–'
-}
-
 function resetForm() {
+  showSignSecret.value = false
   form.channel_type = 'feishu'
   form.name = ''
   form.is_active = true
@@ -1137,6 +1138,7 @@ watch(
   () => form.channel_type,
   (type) => {
     if (isOpeningEdit.value) return
+    showSignSecret.value = false
     validationSuccess.value = false
     if (type === 'email') {
       form.config = defaultEmailConfig()
@@ -1161,6 +1163,7 @@ function openAddModal() {
 }
 
 function openEditModal(row) {
+  showSignSecret.value = false
   isOpeningEdit.value = true
   editingId.value = row.uuid
   form.channel_type = row.channel_type
@@ -1206,11 +1209,14 @@ function closeModal() {
   resetForm()
 }
 
+let loadRequestId = 0
 async function loadList() {
+  const requestId = ++loadRequestId
   loading.value = true
   loadError.value = ''
   try {
     const data = await notificationsAdminApi.getChannels()
+    if (requestId !== loadRequestId) return
     const rawList = Array.isArray(data)
       ? data
       : Array.isArray(data?.results)
@@ -1220,11 +1226,13 @@ async function loadList() {
       ...row,
       config: normalizeConfig(row?.config)
     }))
+    currentPage.value = Math.min(currentPage.value, totalPages.value)
   } catch (error) {
+    if (requestId !== loadRequestId) return
     loadError.value = error?.message || t('common.error')
     list.value = []
   } finally {
-    loading.value = false
+    if (requestId === loadRequestId) loading.value = false
   }
 }
 
@@ -1311,6 +1319,7 @@ async function handleRowAction(action, row) {
         t('common.error')
     )
   } finally {
+    if (action === 'test') await loadList()
     mutating.value = false
   }
 }
@@ -1338,4 +1347,334 @@ async function doDelete() {
 onMounted(() => {
   loadList()
 })
+onBeforeUnmount(() => {
+  loadRequestId++
+})
 </script>
+
+<style scoped>
+.channel-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.channel-form-row:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.channel-secret {
+  position: relative;
+}
+.channel-secret input {
+  padding-right: 42px;
+}
+.channel-secret-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 38px;
+  height: 100%;
+  place-items: center;
+  color: var(--sl-text-muted);
+}
+.channel-secret-toggle:focus-visible {
+  outline: 2px solid var(--sl-focus-ring, #6584f7);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+@media (max-width: 480px) {
+  .channel-form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.channels-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+}
+.channels-load-error {
+  border: 1px solid var(--sl-border-default);
+  border-radius: 10px;
+  background: var(--sl-bg-surface);
+}
+.channels-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:global(:root:has(.layout-admin) [data-drawer-panel].channel-form-drawer) {
+  width: 100%;
+  max-width: 620px;
+  border-radius: 0;
+}
+:global(.channel-form-drawer [data-drawer-header]) {
+  min-height: 58px;
+  padding: 10px 18px;
+}
+:global(.channel-form-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.channel-form-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+:global(.channel-form-drawer .channel-form-actions) {
+  justify-content: flex-start;
+}
+.channel-form-feedback {
+  flex: 1 1 100%;
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.channel-form-feedback.is-success {
+  color: var(--sl-success);
+}
+:global(:root[data-theme='dark'] .channel-form-feedback) {
+  color: #f28b8b;
+}
+:global(:root[data-theme='dark'] .channel-form-feedback.is-success) {
+  color: #67d6a2;
+}
+:global(.channel-form-drawer .channel-form-actions [data-ui-button]) {
+  border-radius: 8px;
+}
+:global(
+  :root[data-theme='dark']
+    :is(.channel-form-drawer, .channel-form)
+    :is(.text-gray-700, .text-gray-600)
+) {
+  color: var(--sl-text-secondary);
+}
+:global(
+  :root[data-theme='dark']
+    :is(.channel-form-drawer, .channel-form)
+    .text-gray-500
+) {
+  color: var(--sl-text-muted);
+}
+:global(
+  :root[data-theme='dark']
+    :is(.channel-form-drawer, .channel-form)
+    :is(.bg-white, .bg-gray-50\/80)
+) {
+  background: var(--sl-bg-hover);
+}
+:global(
+  :root[data-theme='dark']
+    :is(.channel-form-drawer, .channel-form)
+    :is(.border-gray-200, .border-gray-300)
+) {
+  border-color: var(--sl-border-default);
+}
+:global(
+  :root[data-theme='dark'] :is(.channel-form-drawer, .channel-form) input
+) {
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+}
+:global(:root[data-theme='dark'] .channel-modal-copy) {
+  color: var(--sl-text-secondary);
+}
+.channels-scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid #c5d7ff;
+  border-radius: 14px;
+  color: #386fe8;
+  background: #eaf2ff;
+  font-size: 12px;
+}
+.channels-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.channel-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.channel-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.channel-icon,
+.channels-empty-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #5e78f6;
+  background: #eef2ff;
+}
+.channel-icon.is-email,
+.channels-empty-icon {
+  color: #8a8d9a;
+  background: #ededf0;
+}
+.channel-identity {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--sl-text-muted, #8b8e9a);
+}
+.channel-name {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sl-text-primary);
+}
+.channel-name:hover {
+  color: #5e78f6;
+}
+.channel-toggle {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin-top: 3px;
+  border-radius: 20px;
+  background: #dadbe1;
+}
+.channel-toggle.is-active {
+  background: #6584f7;
+}
+.channel-toggle span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+.channel-toggle.is-active span {
+  transform: translateX(14px);
+}
+.channel-toggle:focus-visible {
+  outline: 2px solid #6584f7;
+  outline-offset: 2px;
+}
+.channel-toggle:disabled {
+  opacity: 0.5;
+}
+.channel-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--sl-text-muted, #8b8e9a);
+}
+.channel-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a7a8b1;
+}
+.channel-dot.is-active {
+  background: #1fa56f;
+}
+.channel-dot.is-failed {
+  background: var(--sl-danger, #dc4c4c);
+}
+.channel-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 20px;
+  font-size: 12px;
+}
+.channel-tools button:disabled {
+  opacity: 0.5;
+}
+.channels-empty {
+  display: flex;
+  min-height: 294px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.channels-empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.channels-empty h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.channels-empty p {
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--sl-text-muted, #8b8e9a);
+}
+:global(:root[data-theme='dark'] .channels-scope) {
+  border-color: rgba(127, 176, 245, 0.3);
+  color: #7fb0f5;
+  background: rgba(127, 176, 245, 0.14);
+}
+:global(:root[data-theme='dark'] .channel-icon) {
+  color: #aebdfb;
+  background: rgba(132, 157, 247, 0.15);
+}
+:global(:root[data-theme='dark'] .channel-icon.is-email),
+:global(:root[data-theme='dark'] .channels-empty-icon) {
+  color: #9c9fa9;
+  background: #2c2e35;
+}
+@media (max-width: 1100px) {
+  .channels-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 820px) {
+  .channels-grid {
+    grid-template-columns: 1fr;
+  }
+  .channel-toggle {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -9px -5px;
+    background-clip: content-box;
+    padding: 12px 5px;
+  }
+  .channel-toggle span {
+    top: 14px;
+    left: 7px;
+  }
+}
+</style>

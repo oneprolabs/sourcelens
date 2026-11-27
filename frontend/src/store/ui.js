@@ -17,6 +17,17 @@ function readViewedReleaseNotesVersion(isAdmin) {
 
 export const useUiStore = defineStore('ui', () => {
   const adminSidebarScrollTop = ref(0)
+  const adminSidebarOpenMenus = ref(
+    new Set([
+      'overview',
+      'lens',
+      'data',
+      'plugins',
+      'users',
+      'llm',
+      'notifications'
+    ])
+  )
   const platformSidebarCollapsedGroups = ref(new Set())
   const settingsOpen = ref(false)
   const settingsTab = ref('profile')
@@ -62,6 +73,7 @@ export const useUiStore = defineStore('ui', () => {
 
   return {
     adminSidebarScrollTop,
+    adminSidebarOpenMenus,
     platformSidebarCollapsedGroups,
     hasUnreadReleaseNotes,
     markReleaseNotesViewed,

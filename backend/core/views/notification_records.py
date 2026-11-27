@@ -2,6 +2,7 @@
 
 import hashlib
 from datetime import timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agentcore_notifier.adapters.django.models import NotificationRecord
 from agentcore_notifier.adapters.django.services import notification_config
@@ -18,7 +19,9 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
+from django.db.models.functions import ExtractHour, TruncDate, TruncMonth
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -39,7 +42,7 @@ def records(request):
     ).select_related("user")
 
 
-def parse_record_date(params, key, parser):
+def parse_record_date(params, key, parser, zone=None):
     """Reject malformed calendar dates before querying notification history."""
 
     if not params.get(key):
@@ -50,10 +53,25 @@ def parse_record_date(params, key, parser):
         value = None
     if value is None:
         raise serializers.ValidationError({key: "Invalid date."})
+    raw = params[key].strip()
+    if zone and "T" not in raw and " " not in raw and len(raw) <= 10:
+        return value.replace(tzinfo=zone)
+    if zone:
+        return value.astimezone(zone)
     return value
 
 
-def filtered_records(queryset, params):
+def requested_timezone(params):
+    """Resolve an optional IANA time zone for calendar date filters."""
+
+    zone_name = params.get("timezone", "").strip()
+    try:
+        return ZoneInfo(zone_name) if zone_name else None
+    except (ZoneInfoNotFoundError, ValueError):
+        raise serializers.ValidationError({"timezone": "Invalid time zone."})
+
+
+def filtered_records(queryset, params, zone=None):
     """Bound the date window and optional record filters."""
 
     for field in ("source_app", "source_type", "status", "user_id", "provider_type"):
@@ -61,11 +79,17 @@ def filtered_records(queryset, params):
             value = params[field]
             if field == "user_id":
                 value = serializers.IntegerField().run_validation(value)
+            if field == "provider_type" and value == "wecom":
+                queryset = queryset.filter(provider_type__in=["wecom", "wechat"])
+                continue
             queryset = queryset.filter(**{field: value})
     for key, parser, lookup in (("start_date", _parse_date, "gte"), ("end_date", _parse_end_date, "lte")):
         if params.get(key):
-            value = parse_record_date(params, key, parser)
+            value = parse_record_date(params, key, parser, zone)
             queryset = queryset.filter(**{f"created_at__{lookup}": value})
+    search = params.get("search", "").strip()
+    if search:
+        queryset = queryset.filter(Q(payload__title__icontains=search) | Q(payload__subject__icontains=search))
     return queryset
 
 
@@ -87,6 +111,12 @@ def record_dict(record, detail=False):
     }
     data.update(
         uuid=str(record.uuid),
+        has_delivery_error=record.status == "failed" and bool(record.error_message),
+        title=(
+            (record.payload.get("title") or record.payload.get("subject") or "")
+            if isinstance(record.payload, dict)
+            else ""
+        ),
         provider_display_name=PROVIDER_DISPLAY_NAMES.get(record.provider_type, record.provider_type),
         user_display=record.user.username if record.user else None,
     )
@@ -111,14 +141,33 @@ class NotificationRecordListView(APIView):
     def get(self, request):
         """Apply filters before counting and pagination."""
 
-        queryset = filtered_records(records(request), request.query_params).order_by("-created_at", "-pk")
+        params = request.query_params.copy()
+        params.pop("status", None)
+        scoped_records = records(request)
+        zone = requested_timezone(params)
+        counts = summary(filtered_records(scoped_records, params, zone))
+        queryset = filtered_records(scoped_records, request.query_params, zone).order_by("-created_at", "-pk")
         page = _safe_int(request.query_params.get("page"), default=1, min_value=1)
         size = _safe_int(request.query_params.get("page_size"), default=20, min_value=1, max_value=100)
         start = (page - 1) * size
         end = start + size
+        providers = (
+            scoped_records.exclude(provider_type="")
+            .order_by("provider_type")
+            .values_list("provider_type", flat=True)
+            .distinct()
+        )
         return Response(
             {
                 "total": queryset.count(),
+                "status_counts": counts,
+                "source_apps": list(
+                    scoped_records.exclude(source_app="")
+                    .order_by("source_app")
+                    .values_list("source_app", flat=True)
+                    .distinct()
+                ),
+                "provider_types": sorted({"wecom" if provider == "wechat" else provider for provider in providers}),
                 "page": page,
                 "page_size": size,
                 "results": [record_dict(item) for item in queryset[start:end]],
@@ -167,6 +216,46 @@ def summary(queryset):
     )
 
 
+def local_statistics_series(queryset, granularity, start, end, zone):
+    """Group fixed calendar buckets in the requested time zone."""
+
+    bounded = start is not None and end is not None
+    end = end or start or timezone.now().astimezone(zone)
+    start = start or end
+    if granularity == "day":
+        day_start = end.replace(hour=0, minute=0, second=0, microsecond=0)
+        queryset = queryset.filter(created_at__gte=day_start, created_at__lt=day_start + timedelta(days=1))
+        expression = ExtractHour("created_at", tzinfo=zone)
+        buckets = [(hour, f"{hour:02d}:00") for hour in range(24)]
+    elif granularity == "month":
+        expression = TruncDate("created_at", tzinfo=zone)
+        days = (end.date() - start.date()).days + 1
+        buckets = [
+            (start.date() + timedelta(days=i), (start.date() + timedelta(days=i)).isoformat())
+            for i in range(max(days, 1))
+        ]
+    else:
+        expression = TruncMonth("created_at", tzinfo=zone)
+        first_month = start.year * 12 + start.month - 1 if bounded else end.year * 12
+        last_month = end.year * 12 + end.month - 1 if bounded else end.year * 12 + 11
+        labels = [f"{month // 12}-{month % 12 + 1:02d}" for month in range(first_month, last_month + 1)]
+        buckets = [(label, label) for label in labels]
+    rows = (
+        queryset.annotate(bucket=expression)
+        .values("bucket")
+        .annotate(
+            count=Count("id"),
+            success=Count("id", filter=Q(status="success")),
+            failed=Count("id", filter=Q(status="failed")),
+        )
+    )
+    counts = {row["bucket"].strftime("%Y-%m") if granularity == "year" else row["bucket"]: row for row in rows}
+    return [
+        {"bucket": label, **{field: counts.get(key, {}).get(field, 0) for field in ("count", "success", "failed")}}
+        for key, label in buckets
+    ]
+
+
 class NotificationStatsView(APIView):
     """Aggregate owned records, including the previous comparison period."""
 
@@ -177,7 +266,8 @@ class NotificationStatsView(APIView):
 
         base = records(request)
         params = request.query_params
-        queryset = filtered_records(base, params)
+        zone = requested_timezone(params)
+        queryset = filtered_records(base, params, zone)
         providers = list(queryset.values("provider_type").annotate(count=Count("id")).order_by("-count"))
         for row in providers:
             row["provider_display_name"] = PROVIDER_DISPLAY_NAMES.get(row["provider_type"], row["provider_type"])
@@ -188,18 +278,22 @@ class NotificationStatsView(APIView):
                 queryset.values("source_app", "source_type").annotate(count=Count("id")).order_by("-count")
             ),
         }
-        start = parse_record_date(params, "start_date", _parse_date)
-        end = parse_record_date(params, "end_date", _parse_end_date)
+        start = parse_record_date(params, "start_date", _parse_date, zone)
+        end = parse_record_date(params, "end_date", _parse_end_date, zone)
         if start and end and end > start:
             previous = params.copy()
             previous["start_date"] = (start - (end - start) - timedelta(microseconds=1)).isoformat()
             previous["end_date"] = (start - timedelta(microseconds=1)).isoformat()
-            data["summary_prev"] = summary(filtered_records(base, previous))
+            data["summary_prev"] = summary(filtered_records(base, previous, zone))
         granularity = params.get("granularity")
         if granularity in {"day", "month", "year"}:
             if start and end and (end - start).days > 366:
                 raise serializers.ValidationError({"end_date": "Select a window of at most 366 days."})
-            data["series"] = _build_series_fixed_buckets(queryset, granularity, start, end)
+            data["series"] = (
+                local_statistics_series(queryset, granularity, start, end, zone)
+                if zone
+                else _build_series_fixed_buckets(queryset, granularity, start, end)
+            )
         return Response(data)
 
 

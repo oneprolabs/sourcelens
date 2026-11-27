@@ -6,7 +6,8 @@ from contextlib import aclosing
 
 from asgiref.sync import sync_to_async
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce, Greatest
 from django.http import (
     FileResponse,
     Http404,
@@ -15,6 +16,7 @@ from django.http import (
 )
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.http import content_disposition_header
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -86,6 +88,7 @@ from lens.serializers import (
     RunOutputFileSerializer,
     RunSerializer,
     SessionCreateSerializer,
+    SessionHistorySerializer,
     SessionSerializer,
     SharedQAMineSerializer,
 )
@@ -95,6 +98,7 @@ from lens.services import (
     cancel_descendant_runs,
     cancel_run_on_lensnode,
     create_execution_run,
+    release_undispatched_run_reservations,
     stream_run_events_async,
 )
 from lens.shared_qa_files import snapshot_shared_qa_files
@@ -217,7 +221,7 @@ class SessionViewSet(BaseAuthenticatedViewSet):
             queryset = queryset.filter(
                 assistant__uuid__in=selected_assistants
             )
-        if self.action == "list":
+        if self.action in ("list", "history"):
             archived = self.request.query_params.get("archived", "").lower()
             session_status = (
                 Session.Status.ARCHIVED
@@ -233,7 +237,7 @@ class SessionViewSet(BaseAuthenticatedViewSet):
                 session=OuterRef("pk"),
                 parent_run__isnull=False,
             )
-            return queryset.filter(
+            queryset = queryset.filter(
                 status=session_status,
                 source=Session.Source.USER,
             ).filter(
@@ -245,6 +249,71 @@ class SessionViewSet(BaseAuthenticatedViewSet):
                 "-created_at",
                 "-pk",
             )
+            if self.action == "history":
+                shared_qas = SharedQA.objects.filter(
+                    run__session=OuterRef("pk"),
+                    run__tenant_id=tenant.pk if tenant else None,
+                    published_by_id=self.request.user.pk,
+                    status=SharedQA.Status.PUBLISHED,
+                )
+                latest_run = Run.objects.filter(
+                    session=OuterRef("pk"), tenant_id=tenant.pk if tenant else None, parent_run__isnull=True,
+                ).order_by("-updated_at").values("updated_at")[:1]
+                safe_messages = Q(message__run__isnull=True) | Q(
+                    message__run__tenant_id=tenant.pk if tenant else None,
+                    message__run__session_id=F("pk"),
+                )
+                queryset = queryset.annotate(
+                    has_shared_qa=Exists(shared_qas),
+                    message_count=Count(
+                        "message",
+                        filter=safe_messages & Q(message__role__in=[Message.Role.USER, Message.Role.ASSISTANT]),
+                        distinct=True,
+                    ),
+                    has_failed_runs=Exists(
+                        Run.objects.filter(
+                            session=OuterRef("pk"),
+                            tenant_id=tenant.pk if tenant else None,
+                            parent_run__isnull=True,
+                            status=Run.Status.FAILED,
+                        )
+                    ),
+                    last_activity_at=Greatest(
+                        F("updated_at"), Coalesce(Subquery(latest_run), F("updated_at")),
+                    ),
+                )
+                search = self.request.query_params.get("search", "").strip()
+                if search:
+                    queryset = queryset.filter(
+                        Q(title__icontains=search)
+                        | Q(
+                            safe_messages,
+                            message__role__in=[Message.Role.USER, Message.Role.ASSISTANT],
+                            message__content__icontains=search,
+                        )
+                    ).distinct()
+                failed = self.request.query_params.get("failed")
+                if failed in ("true", "false"):
+                    queryset = queryset.filter(has_failed_runs=failed == "true")
+                for parameter, lookup in (
+                    ("updated_after", "last_activity_at__gte"),
+                    ("updated_before", "last_activity_at__lt"),
+                ):
+                    value = self.request.query_params.get(parameter)
+                    if not value:
+                        continue
+                    parsed = parse_datetime(value)
+                    if parsed is None:
+                        raise ValidationError({parameter: "Invalid ISO datetime."})
+                    if timezone.is_naive(parsed):
+                        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+                    queryset = queryset.filter(**{lookup: parsed})
+                return queryset.order_by(
+                    F("last_activity_at").desc(nulls_last=True),
+                    "-created_at",
+                    "-pk",
+                )
+            return queryset
         if self.action in ("pin", "unpin", "archive"):
             return queryset.filter(status=Session.Status.ACTIVE)
         if self.action == "restore":
@@ -254,7 +323,17 @@ class SessionViewSet(BaseAuthenticatedViewSet):
     def get_serializer_class(self):
         if self.action == "create":
             return SessionCreateSerializer
+        if self.action == "history":
+            return SessionHistorySerializer
         return SessionSerializer
+
+    @action(detail=False, methods=["get"])
+    def history(self, request):
+        """Return the searchable, aggregate session history for the current user."""
+
+        page = self.paginate_queryset(self.get_queryset())
+        serializer = self.get_serializer(page, many=True)
+        return self.get_paginated_response(serializer.data)
 
     def create(self, request, *args, **kwargs):
         """Create a session and return the full session payload."""
@@ -428,7 +507,7 @@ class SessionViewSet(BaseAuthenticatedViewSet):
         if (
             is_document
             and session.routing_mode != Session.RoutingMode.SMART
-            and not assistant_supports_document_attachments(session.assistant)
+            and not assistant_supports_document_attachments(session.assistant, tenant_id=session.tenant_id)
         ):
             raise ValidationError(
                 "DOCUMENT_ATTACHMENTS_UNSUPPORTED_BY_LENSNODE"
@@ -821,18 +900,23 @@ class RunViewSet(BaseAuthenticatedViewSet):
     def cancel(self, request, uuid=None):
         """Cancel a queued or running run."""
 
-        run = self.get_object()
-        if run.status in [
-            Run.Status.AWAITING_USER_INPUT,
-            Run.Status.DONE,
-            Run.Status.FAILED,
-            Run.Status.CANCELLED,
-        ]:
-            return Response(RunSerializer(run, context=self.get_serializer_context()).data)
-
-        now = timezone.now()
+        requested_run = self.get_object()
         descendants = []
         with transaction.atomic():
+            run = Run.objects.select_for_update(of=("self",)).select_related(
+                "session__assistant",
+                "input_message",
+                "output_message",
+                "lensnode",
+            ).get(pk=requested_run.pk)
+            if run.status in [
+                Run.Status.AWAITING_USER_INPUT,
+                Run.Status.DONE,
+                Run.Status.FAILED,
+                Run.Status.CANCELLED,
+            ]:
+                return Response(RunSerializer(run, context=self.get_serializer_context()).data)
+            now = timezone.now()
             run.status = Run.Status.CANCELLED
             run.resume_by = None
             run.finished_at = now
@@ -850,6 +934,7 @@ class RunViewSet(BaseAuthenticatedViewSet):
                 run.execution.save(
                     update_fields=["status", "finished_at"]
                 )
+            release_undispatched_run_reservations(run)
             descendants = cancel_descendant_runs(run)
         cancel_run_on_lensnode(run)
         for descendant in descendants:

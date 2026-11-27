@@ -17,6 +17,7 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,6 +25,7 @@ from rest_framework.views import APIView
 from ..authentication import AGENT_TOKEN_SCOPE
 from ..models import AgentToken
 from ..serializers import (
+    AgentTokenDescriptionSerializer,
     AgentTokenListSerializer,
     AgentTokenListResponseSerializer,
     AgentTokenRequestSerializer,
@@ -76,11 +78,14 @@ class AgentTokenView(APIView):
             expires_at = timezone.now() + lifetime
             expires_in = int(lifetime.total_seconds())
 
-        token, raw_token = AgentToken.issue(request.user, expires_at)
+        token, raw_token = AgentToken.issue(
+            request.user, expires_at, description=serializer.validated_data.get("description", "")
+        )
 
         return Response(
             {
                 "id": str(token.pk),
+                "description": token.description,
                 "access": raw_token,
                 "token_type": "Bearer",
                 "scope": AGENT_TOKEN_SCOPE,
@@ -110,6 +115,20 @@ class AgentTokenRevokeView(APIView):
     """Revoke one authorization without affecting other agent clients."""
 
     permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=AgentTokenDescriptionSerializer, responses={200: AgentTokenDescriptionSerializer})
+    def patch(self, request, token_id):
+        """Update the description of an active authorization owned by this user."""
+
+        tokens = AgentToken.objects.filter(pk=token_id, user=request.user, revoked_at__isnull=True).filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+        )
+        get_object_or_404(tokens)
+        serializer = AgentTokenDescriptionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if not tokens.update(description=serializer.validated_data["description"]):
+            raise NotFound()
+        return Response(serializer.validated_data)
 
     @extend_schema(request=None, responses={status.HTTP_204_NO_CONTENT: None})
     def delete(self, request, token_id):

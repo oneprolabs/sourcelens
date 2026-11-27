@@ -92,6 +92,7 @@
         tabindex="-1"
         :aria-labelledby="attrs['aria-labelledby'] || selectId"
         :style="menuStyle"
+        :class="{ 'base-select-filter-menu': filterMenu }"
         class="fixed z-[120] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-lg ring-1 ring-black/5"
         @mousedown.prevent
       >
@@ -206,6 +207,10 @@ const props = defineProps({
   menuMinWidth: {
     type: Number,
     default: 96
+  },
+  filterMenu: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -518,6 +523,10 @@ function scrollActiveOptionIntoView() {
 function updateMenuPosition() {
   const trigger = triggerRef.value
   if (!trigger) return
+  if (props.filterMenu && window.matchMedia('(max-width: 820px)').matches) {
+    menuStyle.value = {}
+    return
+  }
 
   const rect = trigger.getBoundingClientRect()
   const viewportMargin = 8
@@ -566,15 +575,26 @@ function handleChange(event) {
   emit('change', event)
 }
 
+function handleOpenResize() {
+  if (!props.filterMenu) {
+    updateMenuPosition()
+    return
+  }
+  // The sidebar switches after the browser reports the viewport resize.
+  requestAnimationFrame(() => {
+    if (isOpen.value) updateMenuPosition()
+  })
+}
+
 function addOpenListeners() {
   document.addEventListener('pointerdown', handleOutsidePointer)
-  window.addEventListener('resize', updateMenuPosition)
+  window.addEventListener('resize', handleOpenResize)
   window.addEventListener('scroll', updateMenuPosition, true)
 }
 
 function removeOpenListeners() {
   document.removeEventListener('pointerdown', handleOutsidePointer)
-  window.removeEventListener('resize', updateMenuPosition)
+  window.removeEventListener('resize', handleOpenResize)
   window.removeEventListener('scroll', updateMenuPosition, true)
 }
 
@@ -595,3 +615,58 @@ onBeforeUnmount(() => {
   clearTypeahead()
 })
 </script>
+
+<style scoped>
+.base-select-filter-menu {
+  padding: 5px;
+  border-color: var(--sl-border-strong);
+  border-radius: 16px;
+  background: var(--sl-bg-raised, var(--sl-bg-surface));
+  box-shadow:
+    0 6px 20px rgb(23 24 28 / 10%),
+    0 18px 48px rgb(23 24 28 / 8%);
+}
+:global(:root[data-theme='dark'] .base-select-filter-menu) {
+  box-shadow:
+    0 8px 24px rgb(0 0 0 / 50%),
+    0 20px 48px rgb(0 0 0 / 40%);
+}
+.base-select-filter-menu [role='option'] {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.base-select-filter-menu [aria-selected='true'] {
+  color: var(--sl-text-primary);
+  font-weight: 600;
+}
+.base-select-filter-menu [role='option'] + [role='option'] {
+  margin-top: 1px;
+}
+@media (max-width: 820px) {
+  .base-select-filter-menu {
+    z-index: 130;
+    inset: auto 0 0;
+    max-height: calc(52dvh + 2px);
+    padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+  .base-select-filter-menu [role='option'] {
+    min-height: 46px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 820px) and (prefers-reduced-motion: no-preference) {
+  .base-select-filter-menu {
+    animation: base-select-sheet-in 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+@keyframes base-select-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+</style>

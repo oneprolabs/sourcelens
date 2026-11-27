@@ -25,9 +25,11 @@ export function notificationChannelStats(rows) {
     counts.set(type, (counts.get(type) || 0) + Number(row.count || 0))
   }
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0)
-  return [...counts].map(([provider_type, count]) => ({
-    provider_type,
-    count,
-    percent: total > 0 ? Math.round((count / total) * 100) : 0
-  }))
+  return [...counts]
+    .map(([provider_type, count]) => ({
+      provider_type,
+      count,
+      percent: total > 0 ? Math.round((count / total) * 100) : 0
+    }))
+    .sort((a, b) => b.count - a.count)
 }

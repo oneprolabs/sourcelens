@@ -1,6 +1,8 @@
 """Model management, provider spending and immutable billing isolation."""
 
-from datetime import timedelta
+import csv
+import io
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from agentcore_metering.adapters.django.models import LLMConfig, LLMUsage
@@ -116,18 +118,48 @@ class ModelTenancyTests(TestCase):
             config.refresh_from_db()
             self.assertTrue(config.is_default)
 
-    def test_bulk_foreign_selection_is_atomic(self):
+    def test_bulk_unavailable_selection_is_atomic(self):
+        for unavailable in (self.cb.uuid, "00000000-0000-0000-0000-000000000000"):
+            with self.subTest(unavailable=unavailable):
+                response = self.client.post(
+                    ROOT + "llm-config/bulk/",
+                    {"config_ids": [str(self.ca.uuid), str(unavailable)], "action": "disable"},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.ca.refresh_from_db()
+                self.assertTrue(self.ca.is_active)
+
+    def test_bulk_disable_updates_only_selected_models_and_their_timestamps(self):
+        other = self.model(self.a)
+        selected = [self.ca.pk, other.pk]
+        previous = timezone.now() - timedelta(days=1)
+        LLMConfig.objects.filter(pk__in=selected).update(updated_at=previous)
         response = self.client.post(
             ROOT + "llm-config/bulk/",
-            {
-                "config_ids": [str(self.ca.uuid), str(self.cb.uuid)],
-                "action": "disable",
-            },
+            {"config_ids": [str(self.ca.uuid), str(other.uuid)], "action": "disable"},
             format="json",
         )
-        self.assertEqual(response.status_code, 400)
-        self.ca.refresh_from_db()
-        self.assertTrue(self.ca.is_active)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["count"], 2)
+        for config in (self.ca, other):
+            config.refresh_from_db()
+            self.assertFalse(config.is_active)
+            self.assertGreater(config.updated_at, previous)
+        self.cb.refresh_from_db()
+        self.assertTrue(self.cb.is_active)
+
+    def test_bulk_delete_removes_every_selected_owned_model(self):
+        other = self.model(self.a)
+        response = self.client.post(
+            ROOT + "llm-config/bulk/",
+            {"config_ids": [str(self.ca.uuid), str(other.uuid)], "action": "delete"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["count"], 2)
+        self.assertFalse(LLMConfig.objects.filter(pk__in=[self.ca.pk, other.pk]).exists())
+        self.assertTrue(LLMConfig.objects.filter(pk=self.cb.pk).exists())
 
     def test_disabling_default_clears_only_its_scope_default(self):
         self.ca.is_default = True
@@ -310,8 +342,128 @@ class ModelTenancyTests(TestCase):
         response = self.client.get(ROOT + "llm-usage/")
         self.assertEqual(response.data["total"], 3)
         self.assertNotIn("private", str(response.data))
+        export = self.client.get(ROOT + "llm-usage/export/")
+        self.assertEqual(export.status_code, 200)
+        self.assertIn("attachment", export["Content-Disposition"])
+        csv = b"".join(export.streaming_content).decode("utf-8-sig")
+        self.assertIn("scoped", csv)
+        self.assertNotIn("private-provider-key", csv)
+        self.assertNotIn("private prompt", csv)
         for suffix in ("token-stats/", "llm-usage/"):
             self.assertEqual(self.client.get(ROOT + suffix, {"start_date": "2026-99-99"}).status_code, 400)
+
+    def test_usage_export_respects_scope_filters_and_neutralizes_spreadsheet_formulas(self):
+        """Export all matching pages without exposing other scopes or raw provider data."""
+
+        self.admin.username = "=danger"
+        self.admin.save(update_fields=["username"])
+        for tenant, model, success in (
+            (self.a, "=model,quoted", True),
+            (self.a, "=model second", True),
+            (self.a, "other-model", False),
+            (self.b, "foreign-model", True),
+            (None, "platform-model", True),
+        ):
+            with model_call_scope(tenant):
+                LLMUsage.objects.create(
+                    user=self.admin,
+                    model=model,
+                    success=success,
+                    error="private-error",
+                    metadata={"prompt": "private-prompt"},
+                )
+        url = ROOT + "llm-usage/export/"
+        response = self.client.get(url, {"search": "model", "success": "true", "page_size": 1})
+        self.assertEqual(response.status_code, 200)
+        raw = b"".join(response.streaming_content).decode("utf-8-sig")
+        rows = list(csv.reader(io.StringIO(raw)))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual({row[2] for row in rows[1:]}, {"'=model,quoted", "'=model second"})
+        self.assertTrue(all(row[1] == "'=danger" for row in rows[1:]))
+        self.assertNotIn("private", raw)
+        self.assertNotIn("foreign", raw)
+        self.assertNotIn("platform", raw)
+        self.assertEqual(self.client.get(url, {"start_date": "2026-99-99"}).status_code, 400)
+        self.assertEqual(self.client.get(url, HTTP_X_MODEL_SCOPE="platform").status_code, 403)
+        self.client.force_authenticate(self.platform)
+        platform = self.client.get(url)
+        platform_csv = b"".join(platform.streaming_content).decode("utf-8-sig")
+        self.assertIn("platform-model", platform_csv)
+        self.assertNotIn("foreign-model", platform_csv)
+        self.assertNotIn("=model second", platform_csv)
+
+    def test_usage_model_options_list_only_distinct_historical_models_in_scope(self):
+        for tenant, model in (
+            (self.a, "retired-model"),
+            (self.a, "retired-model"),
+            (self.a, "current-model"),
+            (self.b, "foreign-model"),
+            (None, "platform-model"),
+        ):
+            with model_call_scope(tenant):
+                LLMUsage.objects.create(user=self.admin, model=model)
+        LLMUsage.objects.create(model="unowned-model")
+        url = ROOT + "llm-usage/models/"
+        own_models = ["current-model", "retired-model"]
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, own_models)
+        self.assertEqual(self.client.get(url, HTTP_X_MODEL_SCOPE="platform").status_code, 403)
+
+        member = get_user_model().objects.create_user(username="model-options-member")
+        TenantMembership.objects.create(user=member, tenant=self.a, role="member")
+        self.client.force_authenticate(member)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        delegation = TenantDelegation.objects.create(
+            platform_user=self.platform,
+            tenant=self.a,
+            reason="Inspect model usage",
+            expires_at=timezone.now() + timedelta(minutes=10),
+            mode="readonly",
+        )
+        self.client.force_authenticate(self.platform)
+        self.assertEqual(self.client.get(url).data, ["platform-model"])
+        self.assertEqual(self.client.get(url, HTTP_X_DELEGATION_ID=str(delegation.uuid)).data, own_models)
+
+    def test_exact_usage_model_filter_agrees_with_csv_and_preserves_legacy_substring(self):
+        for tenant, model, success, hour, tokens in (
+            (self.a, "history", True, 4, 11),
+            (self.a, "history", True, 5, 12),
+            (self.a, "history-mini", True, 5, 13),
+            (self.a, "History", True, 5, 14),
+            (self.a, "history", False, 5, 15),
+            (self.a, "history", True, 3, 16),
+            (self.b, "history", True, 5, 17),
+        ):
+            with model_call_scope(tenant):
+                usage = LLMUsage.objects.create(user=self.admin, model=model, success=success, total_tokens=tokens)
+            timestamp = datetime.fromisoformat(f"2026-11-01T{hour:02}:00+00:00")
+            LLMUsage.objects.filter(pk=usage.pk).update(created_at=timestamp)
+
+        params = {
+            "start_date": "2026-11-01",
+            "end_date": "2026-11-01",
+            "timezone": "America/New_York",
+            "search": self.admin.username,
+            "user_id": self.admin.pk,
+            "success": "true",
+        }
+        url = ROOT + "llm-usage/"
+        exact = {**params, "model_exact": "history", "page_size": 1}
+        first = self.client.get(url, exact)
+        second = self.client.get(url, {**exact, "page": 2})
+        self.assertEqual(first.data["total"], 2)
+        results = first.data["results"] + second.data["results"]
+        export = self.client.get(url + "export/", exact)
+        self.assertEqual(export.status_code, 200)
+        raw = b"".join(export.streaming_content).decode("utf-8-sig")
+        rows = list(csv.DictReader(io.StringIO(raw)))
+        self.assertEqual([row["total_tokens"] for row in results], [12, 11])
+        self.assertEqual([int(row["total_tokens"]) for row in rows], [12, 11])
+        self.assertEqual(rows[-1]["time"], "2026-11-01T00:00:00-04:00")
+        legacy = self.client.get(url, {**params, "model": "history"})
+        self.assertCountEqual([row["total_tokens"] for row in legacy.data["results"]], [11, 12, 13, 14])
 
     def test_timing_series_is_scoped_and_uses_recorded_durations(self):
         now = timezone.now()

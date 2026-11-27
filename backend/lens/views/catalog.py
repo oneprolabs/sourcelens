@@ -1,8 +1,11 @@
 """Shared ownership and opt-in behavior for Skill and MCP catalog endpoints."""
 
+from django.db import transaction
 from django.db.models import BooleanField, Count, Exists, OuterRef, Q, Value
+from django.http import Http404
+from rest_framework import serializers
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from accounts.access import get_user_tenant
@@ -11,6 +14,44 @@ from accounts.delegation import get_active_delegation, is_delegated_request
 from accounts.permissions import HasPlatformSuperAdmin, HasTenantAdminAccess
 from lens.catalog import usable_catalog_resources
 from lens.models import TenantMCPServer, TenantSkill
+
+
+class CatalogPublicationConflict(APIException):
+    """Reject publication when the selected resources have changed."""
+
+    status_code = 409
+    default_detail = "A selected resource changed. Refresh and try again."
+
+
+class CatalogPublicationAuditUnavailable(APIException):
+    """Keep publication changes atomic with their audit records."""
+
+    status_code = 503
+    default_detail = "Publication audit is unavailable. Try again."
+
+
+class CatalogPublicationItemSerializer(serializers.Serializer):
+    """Identify the exact state selected by the operator."""
+
+    uuid = serializers.UUIDField()
+    updated_at = serializers.DateTimeField()
+
+
+class CatalogPublicationSerializer(serializers.Serializer):
+    """Validate bounded and unambiguous publication requests."""
+
+    items = CatalogPublicationItemSerializer(many=True, allow_empty=False, max_length=100)
+    enabled = serializers.BooleanField()
+
+    def validate(self, attrs):
+        """Reject coerced booleans and duplicate resources."""
+
+        if not isinstance(self.initial_data.get("enabled"), bool):
+            raise ValidationError({"enabled": "A boolean is required."})
+        ids = [item["uuid"] for item in attrs["items"]]
+        if len(ids) != len(set(ids)):
+            raise ValidationError({"items": "Each resource must occur only once."})
+        return attrs
 
 
 class CatalogOwnershipMixin:
@@ -92,6 +133,45 @@ class CatalogOwnershipMixin:
     def perform_create(self, serializer):
         """Assign ownership from the authenticated request."""
         serializer.save(tenant=self.catalog_tenant())
+
+    @action(detail=False, methods=["post"], url_path="bulk-publication")
+    def bulk_publication(self, request):
+        """Publish or unpublish a consistent set of platform templates."""
+
+        if not request.user.is_active or not HasPlatformSuperAdmin().has_permission(request, self):
+            raise PermissionDenied("Platform administration access is required.")
+        if self.catalog_tenant() is not None:
+            raise PermissionDenied("Select the platform catalog.")
+        serializer = CatalogPublicationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        items = serializer.validated_data["items"]
+        expected = {item["uuid"]: item["updated_at"] for item in items}
+        enabled = serializer.validated_data["enabled"]
+        model = self.get_serializer_class().Meta.model
+        with transaction.atomic():
+            locked = model.objects.select_for_update().filter(tenant__isnull=True, uuid__in=expected)
+            resources = list(locked.order_by("pk"))
+            if len(resources) != len(expected):
+                raise Http404
+            if any(resource.updated_at != expected[resource.uuid] for resource in resources):
+                raise CatalogPublicationConflict()
+            changed = 0
+            for resource in resources:
+                if resource.enabled == enabled:
+                    continue
+                resource.enabled = enabled
+                resource.save(update_fields=["enabled", "updated_at"])
+                changed += 1
+                if record_audit(
+                    action=f"catalog.{self.catalog_kind}.publication",
+                    request=request,
+                    actor=request.user,
+                    resource_type=self.catalog_kind,
+                    resource_id=str(resource.uuid),
+                    metadata={"enabled": enabled},
+                ) is None:
+                    raise CatalogPublicationAuditUnavailable()
+        return Response({"updated": changed, "skipped": len(resources) - changed})
 
     @action(detail=True, methods=["post"])
     def enablement(self, request, *args, **kwargs):

@@ -19,6 +19,7 @@ async function loadCard() {
     inlineTemplate: true
   }).content
   const context = vm.createContext({
+    computed: vue.computed,
     useI18n: () => ({
       t: (key, values) =>
         key === 'common.selectRow' ? `Select ${values.name}` : key
@@ -103,12 +104,30 @@ test('mobile card forwards only the explicit select, detail and action events', 
   const render = component.setup(base, { emit })
   const tree = render({ $emit: emit }, [])
   const all = nodes(tree)
+  let stops = 0
+  const click = {
+    stopPropagation: () => {
+      stops++
+    }
+  }
   all.find((node) => node.type === 'input').props.onChange()
+  all.find((node) => node.type === 'label').props.onClick(click)
   all
     .find((node) => node.type === 'button' && node.props.onClick)
-    .props.onClick()
-  all.find((node) => node.type === menu).props.onSelect('toggle')
-  assert.deepEqual(events, [['select'], ['detail'], ['action', 'toggle']])
+    .props.onClick(click)
+  all
+    .find((node) => node.props?.class === 'admin-group-card-actions')
+    .props.onClick(click)
+  const trigger = { focus() {} }
+  all.find((node) => node.type === menu).props.onSelect('detail', trigger)
+  all.find((node) => node.type === 'article').props.onClick()
+  assert.equal(stops, 3)
+  assert.deepEqual(events, [
+    ['select'],
+    ['detail'],
+    ['action', 'detail', trigger],
+    ['detail']
+  ])
 })
 
 test('mobile selection honors the shared loading guard and empty metadata remains readable', async () => {
@@ -184,6 +203,9 @@ test('member page binds cards to the shared selection, details and disable confi
   const context = vm.createContext({
     ...vue,
     Plus: {},
+    AlertTriangle: {},
+    Users: {},
+    X: {},
     Search: {},
     Eye: {},
     Play: {},
@@ -198,10 +220,11 @@ test('member page binds cards to the shared selection, details and disable confi
     RowActionMenu: menu,
     BaseLoading: hidden,
     PaginationBar: hidden,
-    BaseDrawer: hidden,
+    BaseDrawer: wrapper,
     BaseModal: hidden,
     MemberBulkDialog: hidden,
     MemberDeleteDialog: hidden,
+    MemberUsagePanel: hidden,
     TenantInvitationDrawer: hidden,
     MemberMobileCard: card,
     getTenantMembers() {
@@ -295,4 +318,37 @@ test('member page binds cards to the shared selection, details and disable confi
   assert.equal(state.disableTarget.value.member.id, member.id)
   assert.equal(state.disableTarget.value.payload.status, 'disabled')
   assert.equal(state.disableSaving.value, false)
+
+  const renderState = () =>
+    renderToString(
+      vue.createSSRApp({
+        setup() {
+          const bindings = vue.proxyRefs(state)
+          return () => context.render({}, [], {}, bindings, {}, {})
+        }
+      })
+    )
+  const details = await renderState()
+  assert.match(details, /management.memberDetailName/)
+  assert.match(details, /&lt;Long member&gt;/)
+  assert.match(details, /very-long-email@example.com/)
+  assert.match(details, /management.memberLastLogin/)
+  assert.match(details, /management.memberRoleGroups/)
+  assert.match(details, /management.memberStatus/)
+  state.members.value = []
+  state.selectedMembers.value = []
+  const empty = await renderState()
+  assert.match(empty, /management.noMembers/)
+  assert.match(empty, /invitations.title/)
+  assert.doesNotMatch(empty, /admin-list-toolbar/)
+  state.searchInput.value = 'missing'
+  state.search.value = 'missing'
+  const filtered = await renderState()
+  assert.match(filtered, /management.memberNoResults/)
+  assert.match(filtered, /management.memberClearFilters/)
+  assert.match(filtered, /admin-list-toolbar/)
+  state.error.value = 'failed'
+  const failure = await renderState()
+  assert.match(failure, /failed/)
+  assert.match(failure, /management.memberRetry/)
 })

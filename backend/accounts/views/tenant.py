@@ -1,19 +1,24 @@
 """Current-tenant profile and logo endpoints."""
 
+import re
 import uuid
+from urllib.parse import urlsplit
 
 from django.contrib.auth.models import Group
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Prefetch
+from django.http import FileResponse
 from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.access import get_user_tenant
+from accounts.access import get_user_membership, get_user_tenant
 from accounts.audit import record_audit
-from accounts.permissions import HasTenantAdminAccess
+from accounts.permissions import HasPlatformSuperAdmin, HasTenantAdminAccess
+from accounts.principals import ApiKeyPrincipal
 from accounts.serializers import CurrentTenantSerializer
 from accounts.services.member_management import CanManageTenantMembers, member_version, require_member_authority
 from accounts.services.member_password_reset import can_reset_member_password
@@ -71,11 +76,55 @@ class CurrentTenantView(APIView):
         return Response(serializer.data)
 
 
+class CanReadTenantLogo(BasePermission):
+    """Allow active tenant members and valid delegations to read their logo."""
+
+    def has_permission(self, request, view):
+        from accounts.delegation import can_manage_membership_tenant, is_delegated_request
+
+        user = request.user
+        if not user or not user.is_authenticated or not user.is_active or isinstance(user, ApiKeyPrincipal):
+            return False
+        if is_delegated_request():
+            return HasTenantAdminAccess().has_permission(request, view)
+        membership = get_user_membership(user)
+        return not HasPlatformSuperAdmin().has_permission(request, view) and can_manage_membership_tenant(membership)
+
+
 class TenantLogoView(APIView):
     """Upload a tenant logo into private media storage."""
 
-    permission_classes = [HasTenantAdminAccess]
     parser_classes = [MultiPartParser, FormParser]
+
+    def get_permissions(self):
+        """Allow members to read and administrators to upload."""
+        return [CanReadTenantLogo() if self.request.method == "GET" else HasTenantAdminAccess()]
+
+    def get(self, request):
+        """Serve only the current tenant's stored logo to authorized members."""
+        tenant = get_user_tenant(request.user)
+        if tenant is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if not tenant.logo_url:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        prefix = f"/tenant-logos/{tenant.uuid}/"
+        path = urlsplit(tenant.logo_url).path
+        if prefix not in path:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        filename = path.split(prefix, 1)[1]
+        if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpg|webp|svg)", filename):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        name = f"tenant-logos/{tenant.uuid}/{filename}"
+        try:
+            image = default_storage.open(name, "rb")
+        except FileNotFoundError:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        content_type = {extension: mime for mime, extension in LOGO_CONTENT_TYPES.items()}[filename.rsplit(".", 1)[1]]
+        response = FileResponse(image, content_type=content_type)
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Security-Policy"] = "sandbox; default-src 'none'"
+        return response
 
     def post(self, request):
         """Persist one validated image and update the tenant logo URL."""
@@ -153,7 +202,8 @@ class TenantMemberListView(APIView):
         from django.db.models import Case, Count, F, Q, Value, When
         from django.utils import timezone
 
-        cutoff = timezone.now() - timedelta(days=30)
+        now = timezone.now()
+        cutoff = now - timedelta(days=30)
         queryset = (
             with_password_state(TenantMembership.objects.filter(tenant=tenant))
             .select_related("user", "user__profile")
@@ -163,7 +213,9 @@ class TenantMemberListView(APIView):
                     "user__session__run",
                     filter=Q(
                         user__session__tenant=tenant,
+                        user__session__run__tenant=tenant,
                         user__session__run__created_at__gte=cutoff,
+                        user__session__run__created_at__lte=now,
                     ),
                     distinct=True,
                 )
@@ -214,6 +266,16 @@ class TenantMemberListView(APIView):
         group_id = str(request.query_params.get("group") or "").strip()
         if group_id:
             queryset = queryset.filter(user__groups__id=group_id)
+
+        ordering = str(request.query_params.get("ordering") or "").strip()
+        orderings = {
+            "runs_30d": "runs_30d",
+            "-runs_30d": "-runs_30d",
+            "login_age": F("user__last_login").desc(nulls_last=True),
+            "-login_age": F("user__last_login").asc(nulls_first=True),
+        }
+        if ordering in orderings:
+            queryset = queryset.order_by(orderings[ordering], "user__username", "user_id")
 
         page = max(_query_int(request, "page", 1), 1)
         page_size = min(max(_query_int(request, "page_size", 20), 1), 100)

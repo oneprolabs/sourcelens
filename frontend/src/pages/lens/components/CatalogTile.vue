@@ -1,6 +1,6 @@
 <template>
   <span class="catalog-tile" :style="tone" aria-hidden="true"
-    ><slot>{{ name[0]?.toUpperCase() }}</slot></span
+    ><slot>{{ initial }}</slot></span
   >
 </template>
 
@@ -8,6 +8,11 @@
 import { computed } from 'vue'
 
 const props = defineProps({ name: { type: String, default: '' } })
+const displayName = computed(() => {
+  const name = props.name.trim()
+  return name.replace(/^(?:【[^】]+】|\[[^\]]+\])\s*/u, '') || name
+})
+const initial = computed(() => Array.from(displayName.value)[0]?.toUpperCase())
 const tones = [
   ['#e8efff', '#4a68d8'],
   ['#e6f7ef', '#1fa56f'],
@@ -18,7 +23,8 @@ const tones = [
 ]
 const tone = computed(() => {
   const index =
-    ((props.name.charCodeAt(0) || 0) + props.name.length) % tones.length
+    ((displayName.value.codePointAt(0) || 0) + displayName.value.length) %
+    tones.length
   return { background: tones[index][0], color: tones[index][1] }
 })
 </script>

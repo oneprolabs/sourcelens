@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { getVerificationErrorMessage } from '../src/utils/verificationError.js'
 
-async function failedPasswordLogin(responseData) {
+async function loginComponent(responseData) {
   const source = await readFile(
     new URL('../src/components/auth/LoginForm.vue', import.meta.url),
     'utf8'
@@ -19,9 +19,10 @@ async function failedPasswordLogin(responseData) {
     'useUserStore',
     'getPasswordManagementText',
     'defineEmits',
+    'defineProps',
     'getVerificationErrorMessage',
     'console',
-    `${script}\nreturn { handleLogin, formData, errorMessage, loading };`
+    `${script}\nreturn { handleLogin, formData, errorMessage, errorCode, loading, mode, setMode, passwordVisible };`
   )
   const component = run(
     () => ({}),
@@ -37,15 +38,46 @@ async function failedPasswordLogin(responseData) {
     }),
     () => ({}),
     () => () => {},
+    () => ({ pageLayout: false }),
     getVerificationErrorMessage,
     { error() {} }
   )
+  return component
+}
+
+async function failedPasswordLogin(responseData) {
+  const component = await loginComponent(responseData)
   component.formData.email = 'test@example.com'
   component.formData.password = 'test-password'
   await component.handleLogin()
   assert.equal(component.loading.value, false)
   return component.errorMessage.value
 }
+
+test('changing the sign-in method conceals the password and clears stale errors', async () => {
+  const component = await loginComponent({})
+  component.passwordVisible.value = true
+  component.errorMessage.value = 'Previous error'
+  component.errorCode.value = 'PASSWORD_LOGIN_LOCKED'
+  component.setMode('code')
+  assert.equal(component.mode.value, 'code')
+  assert.equal(component.passwordVisible.value, false)
+  assert.equal(component.errorMessage.value, '')
+  assert.equal(component.errorCode.value, '')
+})
+
+test('password login retains the server error code for contextual recovery', async () => {
+  const component = await loginComponent({
+    data: { error_code: 'PASSWORD_LOGIN_LOCKED' }
+  })
+  component.formData.email = 'test@example.com'
+  component.formData.password = 'test-password'
+  await component.handleLogin()
+  assert.equal(component.errorCode.value, 'PASSWORD_LOGIN_LOCKED')
+  component.setMode('code')
+  assert.equal(component.errorCode.value, '')
+  assert.equal(component.errorMessage.value, '')
+})
 
 test('password login identifies human verification failures in both response formats', async () => {
   for (const response of [
@@ -133,4 +165,58 @@ test('password retry messages use server counts and local lock time with an emai
     ),
     { key: 'auth.loginError' }
   )
+})
+
+test('incorrect or expired verification codes mark and refocus the page input', async () => {
+  const source = await readFile(
+    new URL('../src/components/auth/EmailCodeLogin.vue', import.meta.url),
+    'utf8'
+  )
+  const script = source
+    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
+    .replace(/^import .*$/gm, '')
+  for (const [errorCode, invalid] of [
+    ['INVALID', true],
+    ['EXPIRED', true],
+    ['TOO_MANY_ATTEMPTS', false],
+    ['', false]
+  ]) {
+    let focusCount = 0
+    const component = new Function(
+      'nextTick',
+      'reactive',
+      'ref',
+      'watch',
+      'onBeforeUnmount',
+      'useI18n',
+      'useUserStore',
+      'defineProps',
+      'defineEmits',
+      'getVerificationErrorMessage',
+      `${script}\nreturn { handleVerifyCode, codeForm, codeFields, codeInvalid, errorMessage };`
+    )(
+      async () => {},
+      (value) => value,
+      (value) => ({ value }),
+      () => {},
+      () => {},
+      () => ({ t: (key) => key, locale: { value: 'en' } }),
+      () => ({
+        loginWithCode: async () => {
+          throw { response: { data: { error_code: errorCode } } }
+        }
+      }),
+      () => ({ email: 'test@example.com', pageLayout: true }),
+      () => () => {},
+      getVerificationErrorMessage
+    )
+    component.codeFields.value = {
+      querySelector: () => ({ focus: () => focusCount++ })
+    }
+    component.codeForm.code = '123456'
+    await component.handleVerifyCode()
+    assert.equal(component.codeInvalid.value, invalid, errorCode)
+    assert.equal(focusCount, invalid ? 1 : 0, errorCode)
+    assert.ok(component.errorMessage.value)
+  }
 })

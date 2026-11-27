@@ -13,7 +13,7 @@ export function buildSkillEnvironment(items = []) {
     return {
       name,
       description: (item.description || '').trim(),
-      required: true,
+      required: item.required !== false,
       secret: !!item.secret || isSensitiveEnvironmentName(name)
     }
   })
@@ -23,7 +23,7 @@ export function skillEnvironmentForm(declarations = []) {
   return declarations.map((item) => ({
     name: item.name || '',
     description: item.description || '',
-    required: true,
+    required: item.required !== false,
     secret: !!item.secret || isSensitiveEnvironmentName(item.name)
   }))
 }

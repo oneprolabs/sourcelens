@@ -1,74 +1,245 @@
 <template>
-  <div class="rounded-lg border border-line bg-surface px-5 py-14 text-center">
+  <div
+    class="qa-access-state px-5 py-14 text-center"
+    :class="{ 'qa-access-panel': type === 'forbidden' }"
+  >
     <div
-      v-if="type === 'login-required'"
-      class="mx-auto flex max-w-md flex-col items-center"
+      class="flex max-w-md flex-col items-center gap-[11px]"
+      :role="type === 'load-error' ? 'alert' : undefined"
     >
       <div
-        class="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary-50 text-primary-600"
+        class="qa-access-icon flex h-11 w-11 items-center justify-center rounded-full"
+        :class="{
+          'qa-access-warning':
+            type === 'login-required' || type === 'forbidden',
+          'qa-access-danger': type === 'load-error'
+        }"
       >
-        <LockKeyhole :size="22" :stroke-width="2" aria-hidden="true" />
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <template v-if="type === 'login-required' || type === 'forbidden'">
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </template>
+          <path
+            v-else-if="type === 'load-error'"
+            d="M12 4 2.5 20h19zM12 10v4M12 17h.01"
+          />
+          <template v-else>
+            <circle cx="12" cy="12" r="9" />
+            <path d="m5.700 5.700 12.600 12.600" />
+          </template>
+        </svg>
       </div>
-      <h1 class="text-lg font-semibold text-ink-900">
-        {{ t('lens.qa.loginRequiredTitle') }}
+      <h1 class="qa-access-title text-[15px] font-bold leading-[1.4]">
+        {{ t(copy.title) }}
       </h1>
-      <p class="mt-2 text-sm leading-6 text-ink-500">
-        {{ t('lens.qa.loginRequiredDescription') }}
-      </p>
-      <div class="mt-6 flex flex-wrap justify-center gap-3">
-        <BaseButton variant="primary" @click="$emit('login')">
-          {{ t('lens.qa.loginToContinue') }}
-        </BaseButton>
-        <BaseButton variant="secondary" @click="$emit('home')">
-          {{ t('lens.qa.returnHome') }}
-        </BaseButton>
-      </div>
-    </div>
-
-    <div
-      v-else-if="type === 'forbidden'"
-      class="mx-auto flex max-w-md flex-col items-center"
-    >
-      <div
-        class="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-warning-50 text-warning-600"
+      <p
+        class="qa-access-description max-w-[46ch] text-[12.5px] leading-[1.65]"
       >
-        <ShieldAlert :size="22" :stroke-width="2" aria-hidden="true" />
-      </div>
-      <h1 class="text-lg font-semibold text-ink-900">
-        {{ t('lens.qa.accessDeniedTitle') }}
-      </h1>
-      <p class="mt-2 text-sm leading-6 text-ink-500">
-        {{ t('lens.qa.accessDeniedDescription') }}
+        {{ t(copy.description) }}
       </p>
-      <div class="mt-6 flex flex-wrap justify-center gap-3">
-        <BaseButton variant="secondary" @click="$emit('home')">
-          {{ t('lens.qa.returnHome') }}
-        </BaseButton>
-      </div>
+      <BaseButton
+        v-if="type === 'login-required' || type === 'load-error'"
+        class="qa-access-action qa-access-primary mt-1"
+        variant="primary"
+        @click="$emit(type === 'login-required' ? 'login' : 'retry')"
+      >
+        {{
+          t(
+            type === 'login-required'
+              ? 'lens.qa.loginToContinue'
+              : 'common.tryAgain'
+          )
+        }}
+      </BaseButton>
+      <BaseButton
+        v-else
+        class="qa-access-action mt-1"
+        :class="
+          type === 'forbidden' ? 'qa-access-primary' : 'qa-access-secondary'
+        "
+        :variant="type === 'forbidden' ? 'primary' : 'secondary'"
+        @click="$emit('home')"
+      >
+        {{ t('lens.qa.returnHome') }}
+      </BaseButton>
     </div>
-
-    <p v-else class="text-sm font-medium text-ink-500">
-      {{ t('lens.qa.notFound') }}
-    </p>
   </div>
 </template>
 
 <script setup>
-import { LockKeyhole, ShieldAlert } from '@lucide/vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 
-defineProps({
+const props = defineProps({
+  listView: { type: Boolean, default: false },
   type: {
     type: String,
     default: 'not-found',
     validator: (value) =>
-      ['not-found', 'login-required', 'forbidden'].includes(value)
+      ['not-found', 'login-required', 'forbidden', 'load-error'].includes(value)
   }
 })
 
-defineEmits(['login', 'home'])
+defineEmits(['login', 'home', 'retry'])
 
 const { t } = useI18n()
+const copy = computed(() => {
+  if (props.type === 'login-required') {
+    return {
+      title: props.listView
+        ? 'lens.qa.listLoginRequiredTitle'
+        : 'lens.qa.loginRequiredTitle',
+      description: props.listView
+        ? 'lens.qa.listLoginRequiredDescription'
+        : 'lens.qa.loginRequiredDescription'
+    }
+  }
+  if (props.type === 'forbidden') {
+    return {
+      title: 'lens.qa.accessDeniedTitle',
+      description: 'lens.qa.accessDeniedDescription'
+    }
+  }
+  if (props.type === 'load-error') {
+    return {
+      title: 'lens.qa.loadFailedTitle',
+      description: props.listView
+        ? 'lens.qa.loadFailedDescription'
+        : 'lens.qa.detailLoadFailedDescription'
+    }
+  }
+  return {
+    title: props.listView ? 'lens.qa.listNotFound' : 'lens.qa.notFound',
+    description: props.listView
+      ? 'lens.qa.listNotFoundDescription'
+      : 'lens.qa.notFoundDescription'
+  }
+})
 </script>
+
+<style>
+.qa-access-page {
+  background: #f3f3f5;
+}
+.qa-access-state {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  --qa-access-title: #17181c;
+  --qa-access-description: #6b6e77;
+  --qa-access-focus: #4a68d8;
+  --qa-access-panel: #fff;
+  --qa-access-line: #e8e8ec;
+  --qa-access-line-strong: #dcdce1;
+  --qa-access-control: #43454c;
+  --qa-access-chip: #ececf0;
+  --qa-access-muted: #8d9099;
+  --qa-access-panel-shadow:
+    0 1px 2px rgb(23 24 28 / 3%), 0 4px 16px rgb(23 24 28 / 4%);
+  --qa-access-primary-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+}
+.qa-access-panel {
+  border: 1px solid var(--qa-access-line);
+  border-radius: 18px;
+  background: var(--qa-access-panel);
+  box-shadow: var(--qa-access-panel-shadow);
+}
+.qa-access-title {
+  color: var(--qa-access-title);
+  letter-spacing: -0.015em;
+}
+.qa-access-description {
+  color: var(--qa-access-description);
+  letter-spacing: 0.07px;
+  overflow-wrap: anywhere;
+}
+.qa-access-action {
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 0 18px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.qa-access-action:focus-visible {
+  outline: 2px solid var(--qa-access-focus);
+  outline-offset: 2px;
+}
+.qa-access-primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  color: white;
+  box-shadow: var(--qa-access-primary-shadow);
+}
+.qa-access-secondary {
+  border-color: var(--qa-access-line-strong);
+  background: var(--qa-access-panel);
+  color: var(--qa-access-control);
+}
+.qa-access-icon {
+  background: var(--qa-access-chip);
+  color: var(--qa-access-muted);
+}
+.qa-access-warning {
+  background: #fff4de;
+  color: #c27a0a;
+}
+.qa-access-danger {
+  background: #fdeceb;
+  color: #d4503f;
+}
+html[data-theme='dark'] .qa-access-page {
+  background: #1b1c20;
+}
+html[data-theme='dark'] .qa-access-state {
+  --qa-access-title: #ececef;
+  --qa-access-description: #9c9fa9;
+  --qa-access-focus: #aebdfb;
+  --qa-access-panel: #222328;
+  --qa-access-line: #2e3036;
+  --qa-access-line-strong: #3a3c44;
+  --qa-access-control: #c6c8cf;
+  --qa-access-chip: #2c2e35;
+  --qa-access-muted: #7c7f89;
+  --qa-access-panel-shadow:
+    0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 18%);
+  --qa-access-primary-shadow: none;
+}
+html[data-theme='dark'] .qa-access-warning {
+  background: rgba(239, 176, 76, 0.14);
+  color: #efb04c;
+}
+html[data-theme='dark'] .qa-access-danger {
+  background: rgba(242, 128, 111, 0.14);
+  color: #f2806f;
+}
+html[data-theme='dark'] .qa-access-primary {
+  background: #849df7;
+  color: #0f1530;
+}
+@media (min-width: 821px) {
+  .qa-access-panel {
+    border-radius: 16px;
+    box-shadow: none;
+  }
+}
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
+  .qa-access-action {
+    min-height: 36px;
+    height: 36px;
+  }
+}
+</style>

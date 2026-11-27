@@ -9,6 +9,22 @@ export async function getPlatformTenants(params = {}) {
   return unwrapResponse(response)
 }
 
+export async function createPlatformTenant(payload) {
+  return unwrapResponse(await api.post('/v1/platform/tenants', payload))
+}
+
+export async function updatePlatformTenantStatuses(payload) {
+  return unwrapResponse(
+    await api.post('/v1/platform/tenants/bulk-status', payload)
+  )
+}
+
+export async function resendPlatformTenantInvitation(uuid) {
+  return unwrapResponse(
+    await api.post(`/v1/platform/tenants/${uuid}/invitation`)
+  )
+}
+
 export async function startTenantDelegation(tenantUuid) {
   const response = await api.post(`/v1/platform/tenants/${tenantUuid}/delegate`)
   return unwrapResponse(response)
@@ -29,6 +45,14 @@ export async function getPlatformOverview() {
 export async function getPlatformAudit(params = {}) {
   const response = await api.get('/v1/platform/audit', { params })
   return unwrapResponse(response)
+}
+
+export async function exportPlatformAudit(params = {}) {
+  const response = await api.get('/v1/platform/audit/export', {
+    params,
+    responseType: 'blob'
+  })
+  return response.data
 }
 
 export async function getPlatformTenantStats(params = {}) {

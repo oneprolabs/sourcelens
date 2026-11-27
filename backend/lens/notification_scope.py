@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from django.db import IntegrityError, transaction
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import BasePermission
 
@@ -48,10 +49,10 @@ class HasNotificationAccess(BasePermission):
 
 
 @contextmanager
-def notification_record_scope(tenant):
-    """Pin records from synchronous vendor senders to the selected scope."""
+def notification_record_scope(tenant, channel=None):
+    """Pin synchronous vendor records to their authorized scope and saved target."""
 
-    token = _current_scope.set((tenant,))
+    token = _current_scope.set((tenant, channel.pk if channel else None))
     try:
         yield
     finally:
@@ -90,13 +91,24 @@ def own_notification_record(sender, instance, created=False, raw=False, **kwargs
     from accounts.models import TenantMembership
     from lens.models import NotificationChannelScope, NotificationRecordScope
 
+    scope = _current_scope.get()
+    if not instance.channel_link_id and scope and scope[1]:
+        tenant, channel_id = scope
+        if NotificationChannelScope.objects.filter(channel_id=channel_id, tenant=tenant).exists():
+            try:
+                with transaction.atomic():
+                    sender.objects.filter(pk=instance.pk, channel_link__isnull=True).update(channel_link_id=channel_id)
+                instance.channel_link_id = channel_id
+            except IntegrityError:
+                pass
+
     if instance.channel_link_id:
         owner = NotificationChannelScope.objects.filter(channel_id=instance.channel_link_id).first()
         if owner is None:
             return
         tenant_id = owner.tenant_id
-    elif _current_scope.get():
-        tenant = _current_scope.get()[0]
+    elif scope:
+        tenant = scope[0]
         tenant_id = tenant.pk if tenant else None
     elif instance.user_id:
         tenant_id = (

@@ -2,12 +2,14 @@ import asyncio
 import base64
 import collections
 from contextvars import copy_context
+import hmac
 import json
 import logging
 from pathlib import Path
 import os
 import signal
 import shutil
+import sqlite3
 import threading
 import uuid
 from urllib.parse import urlencode
@@ -64,6 +66,7 @@ from .runtime_resources import (
     cleanup_stale_runtime_resources,
     delete_skill_cache,
 )
+from .run_stop import RunStopStore
 from .session_datasources import (
     default_datasource_target,
     local_datasource_target,
@@ -159,7 +162,16 @@ class LensNodeClient:
         )
         self.datasource_conversion_cancels = {}
         self._conversion_stops = None
+        self._run_stops = None
+        self._run_stop_waiters = {}
+        self._pending_run_stop_frames = {}
+        self._run_stop_restore_cursor = 0
+        self._dispatch_stop_restore_cursor = 0
+        self._restore_dispatch_stops_first = False
+        self._unpersisted_run_stops = set()
+        self._run_execution_locks = {}
         self.executor_instance_id = uuid.uuid4().hex
+        self._run_start_nonce = ""
         self.datasource_upload_cancels = {}
         self.datasource_upload_transfers = {}
         self._datasource_transfer_lock = threading.Lock()
@@ -231,13 +243,16 @@ class LensNodeClient:
             and payload.get("run_uuid")
             and isinstance(payload.get("content_delta"), str)
             and not payload.get("reset")
-            and set(payload) <= {"type", "run_uuid", "content_delta", "reset"}
+            and set(payload) <= {"type", "run_uuid", "dispatch_id", "content_delta", "reset"}
         )
         if not is_delta:
             self._flush_buffered_output()
             self._enqueue_frame(payload)
             return
-        if self._buffered_output is not None and self._buffered_output["run_uuid"] != payload["run_uuid"]:
+        if self._buffered_output is not None and (
+            self._buffered_output["run_uuid"] != payload["run_uuid"]
+            or self._buffered_output.get("dispatch_id") != payload.get("dispatch_id")
+        ):
             self._flush_buffered_output()
         if self._buffered_output is None:
             self._buffered_output = dict(payload)
@@ -277,7 +292,7 @@ class LensNodeClient:
                     sequence,
                     bool,
                 ):
-                    key = (str(payload.get("run_uuid") or ""), sequence)
+                    key = (str(payload.get("run_uuid") or ""), str(payload.get("dispatch_id") or ""), sequence)
                     self._pending_trace_frames[key] = payload
                     self._pending_trace_frames.move_to_end(key)
             while len(self._pending_trace_frames) > self._outbox_max:
@@ -285,8 +300,9 @@ class LensNodeClient:
         if payload.get("type") == "run_done" and payload.get("run_uuid"):
             payload = {**payload, "node_enqueued_at": payload.get("node_enqueued_at") or utc_now().isoformat()}
             run_uuid = str(payload["run_uuid"])
-            self._pending_terminal_frames[run_uuid] = payload
-            self._pending_terminal_frames.move_to_end(run_uuid)
+            key = (run_uuid, str(payload["dispatch_id"])) if payload.get("dispatch_id") else run_uuid
+            self._pending_terminal_frames[key] = payload
+            self._pending_terminal_frames.move_to_end(key)
             while len(self._pending_terminal_frames) > self._outbox_max:
                 self._pending_terminal_frames.popitem(last=False)
         if payload.get("type") in {
@@ -534,10 +550,52 @@ class LensNodeClient:
         """Return the token-authenticated WebSocket URL."""
 
         separator = "&" if "?" in self.config.control_ws_url else "?"
-        return (
-            f"{self.config.control_ws_url}"
-            f"{separator}{urlencode({'token': self.config.token})}"
-        )
+        query = {"token": self.config.token, "executor_instance_id": self.executor_instance_id}
+        workspace_id = self._workspace_identity()
+        if workspace_id:
+            query["workspace_id"] = workspace_id
+        if self._requires_protected_run_start():
+            self._run_start_nonce = str(uuid.uuid4())
+            query["run_start_nonce"] = self._run_start_nonce
+        return f"{self.config.control_ws_url}{separator}{urlencode(query)}"
+
+    def _requires_protected_run_start(self):
+        """Allow protected node credentials to start Runs only on the new protocol."""
+
+        return getattr(self.config, "token", "").startswith("slv2.")
+
+    def _protected_start_workspace(self, message):
+        """Return the local workspace only when the proof targets this socket."""
+
+        nonce = self._run_start_nonce
+        proof = message.get("start_proof")
+        if not nonce or not isinstance(proof, str) or len(proof) != 64 or not proof.isascii():
+            return ""
+        ids = [message.get(name) for name in ("run_uuid", "admission_id", "dispatch_id")]
+        try:
+            if any(str(uuid.UUID(value)) != value for value in ids):
+                return ""
+        except (ValueError, TypeError, AttributeError):
+            return ""
+        workspace = self._workspace_identity()
+        if not workspace:
+            return ""
+        identity = [*ids, workspace, self.executor_instance_id, nonce]
+        signed = b"lensnode.run_start_v2:" + json.dumps(identity).encode("utf-8")
+        expected = hmac.digest(self.config.token.encode("utf-8"), signed, "sha256").hex()
+        return workspace if hmac.compare_digest(expected, proof) else ""
+
+    def _workspace_identity(self):
+        """Return a workspace identity only when the durable store is available."""
+
+        workspace_path = getattr(self.config, "workspace_path", None)
+        if not workspace_path or not os.path.isdir(workspace_path):
+            return ""
+        try:
+            return self.run_stops.workspace_id
+        except (OSError, sqlite3.Error, ValueError):
+            LOGGER.exception("Unable to read LensNode workspace identity")
+            return ""
 
     async def _run_connection(self, url):
         """Run one WebSocket connection until it closes."""
@@ -597,6 +655,83 @@ class LensNodeClient:
         self._restore_pending_trace_frames()
         self._restore_pending_terminal_frames()
         self._restore_pending_datasource_terminal_frames()
+        self._restore_pending_run_stop_frames()
+
+    def _restore_pending_run_stop_frames(self):
+        """Requeue persisted stop confirmations until the server acknowledges them."""
+
+        available = self._outbox_max - len(self._outbox)
+        if available <= 0:
+            return
+        dispatch_first = self._restore_dispatch_stops_first
+        self._restore_dispatch_stops_first = not dispatch_first
+        if dispatch_first:
+            self._restore_pending_dispatch_stop_frames()
+            available = self._outbox_max - len(self._outbox)
+            if available <= 0:
+                return
+        if self._run_stops is None:
+            workspace_path = getattr(self.config, "workspace_path", None)
+            if not workspace_path:
+                return
+            self._run_stops = RunStopStore(workspace_path)
+        try:
+            pending = self.run_stops.confirmed_frames(
+                after=self._run_stop_restore_cursor,
+                limit=min(256, available),
+            )
+            if not pending and self._run_stop_restore_cursor:
+                self._run_stop_restore_cursor = 0
+                pending = self.run_stops.confirmed_frames(
+                    after=0,
+                    limit=min(256, available),
+                )
+        except (OSError, sqlite3.Error, ValueError):
+            LOGGER.exception("Unable to restore persisted Run stop confirmations")
+            return
+        queued = {
+            str(frame.get("run_uuid") or "")
+            for frame in self._outbox
+            if frame.get("type") == "run_stopped"
+        }
+        for row_id, frame in pending:
+            run_uuid = str(frame.get("run_uuid") or "")
+            if run_uuid and run_uuid not in queued:
+                self._outbox.append(frame)
+                queued.add(run_uuid)
+            self._run_stop_restore_cursor = row_id
+        if pending:
+            self._outbox_ready.set()
+        self._restore_pending_dispatch_stop_frames()
+
+    def _restore_pending_dispatch_stop_frames(self):
+        """Requeue dispatch-specific confirmations until individually acknowledged."""
+
+        available = self._outbox_max - len(self._outbox)
+        if available <= 0:
+            return
+        try:
+            pending = self.run_stops.confirmed_dispatch_frames(
+                after=self._dispatch_stop_restore_cursor, limit=min(256, available)
+            )
+            if not pending and self._dispatch_stop_restore_cursor:
+                self._dispatch_stop_restore_cursor = 0
+                pending = self.run_stops.confirmed_dispatch_frames(after=0, limit=min(256, available))
+        except (OSError, sqlite3.Error, ValueError):
+            LOGGER.exception("Unable to restore dispatch stop confirmations")
+            return
+        queued = {
+            (str(frame.get("run_uuid") or ""), str(frame.get("dispatch_id") or ""))
+            for frame in self._outbox if frame.get("type") == "run_dispatch_stopped"
+        }
+        for row_id, frame in pending:
+            key = (frame["run_uuid"], frame["dispatch_id"])
+            if key not in queued:
+                self._outbox.append(frame)
+                queued.add(key)
+            self._dispatch_stop_restore_cursor = row_id
+        if pending:
+            self._outbox_ready.set()
 
     def _restore_pending_trace_frames(self):
         """Requeue unacknowledged trace events in per-run sequence order.
@@ -614,25 +749,28 @@ class LensNodeClient:
             if frame.get("type") != "run_trace_events":
                 continue
             run_uuid = str(frame.get("run_uuid") or "")
+            dispatch_id = str(frame.get("dispatch_id") or "")
+            identity = (run_uuid, dispatch_id)
             sequences = tuple(
                 event.get("sequence") for event in frame.get("events") or []
             )
             if run_uuid and sequences:
-                trace_frames[(run_uuid, sequences)] = frame
+                trace_frames[(identity, sequences)] = frame
                 known_frame_ids.add(id(frame))
-                covered_sequences[run_uuid].update(sequences)
-        for (run_uuid, sequence), frame in self._pending_trace_frames.items():
-            if id(frame) in known_frame_ids or sequence in covered_sequences[run_uuid]:
+                covered_sequences[identity].update(sequences)
+        for (run_uuid, dispatch_id, sequence), frame in self._pending_trace_frames.items():
+            identity = (run_uuid, dispatch_id)
+            if id(frame) in known_frame_ids or sequence in covered_sequences[identity]:
                 continue
-            key = (run_uuid, (sequence,))
+            key = (identity, (sequence,))
             trace_frames.setdefault(key, frame)
             known_frame_ids.add(id(frame))
-            covered_sequences[run_uuid].add(sequence)
+            covered_sequences[identity].add(sequence)
 
-        ordered_by_run = collections.defaultdict(list)
-        for (run_uuid, _sequences), frame in trace_frames.items():
-            ordered_by_run[run_uuid].append(frame)
-        for frames in ordered_by_run.values():
+        ordered_by_dispatch = collections.defaultdict(list)
+        for (identity, _sequences), frame in trace_frames.items():
+            ordered_by_dispatch[identity].append(frame)
+        for frames in ordered_by_dispatch.values():
             frames.sort(
                 key=lambda frame: min(
                     event.get("sequence", 0) for event in frame.get("events") or []
@@ -640,17 +778,17 @@ class LensNodeClient:
             )
 
         rebuilt = collections.deque()
-        emitted_runs = set()
+        emitted_dispatches = set()
         for frame in self._outbox:
-            run_uuid = str(frame.get("run_uuid") or "")
-            if run_uuid in ordered_by_run and run_uuid not in emitted_runs:
-                rebuilt.extend(ordered_by_run[run_uuid])
-                emitted_runs.add(run_uuid)
+            identity = (str(frame.get("run_uuid") or ""), str(frame.get("dispatch_id") or ""))
+            if identity in ordered_by_dispatch and identity not in emitted_dispatches:
+                rebuilt.extend(ordered_by_dispatch[identity])
+                emitted_dispatches.add(identity)
             if frame.get("type") == "run_trace_events":
                 continue
             rebuilt.append(frame)
-        for run_uuid, frames in ordered_by_run.items():
-            if run_uuid not in emitted_runs:
+        for identity, frames in ordered_by_dispatch.items():
+            if identity not in emitted_dispatches:
                 rebuilt.extend(frames)
         self._outbox = rebuilt
         if self._outbox:
@@ -659,13 +797,14 @@ class LensNodeClient:
     def _restore_pending_terminal_frames(self):
         """Requeue terminal Run frames until the control plane confirms them."""
 
-        queued_run_uuids = {
-            str(frame.get("run_uuid") or "")
+        queued_dispatches = {
+            (str(frame.get("run_uuid") or ""), str(frame.get("dispatch_id") or ""))
             for frame in self._outbox
             if frame.get("type") == "run_done"
         }
-        for run_uuid, frame in self._pending_terminal_frames.items():
-            if run_uuid not in queued_run_uuids:
+        for frame in self._pending_terminal_frames.values():
+            identity = (str(frame.get("run_uuid") or ""), str(frame.get("dispatch_id") or ""))
+            if identity not in queued_dispatches:
                 self._outbox.append(frame)
         if self._outbox:
             self._outbox_ready.set()
@@ -717,7 +856,13 @@ class LensNodeClient:
 
         message_type = message.get("type")
         if message_type == "run_start":
-            await self._start_command(message)
+            if not self._requires_protected_run_start():
+                await self._start_command(message)
+        elif message_type == "run_start_v2":
+            if self._requires_protected_run_start():
+                workspace = self._protected_start_workspace(message)
+                if workspace:
+                    await self._start_command(message, protected_workspace=workspace)
         elif message_type == "session_cleanup":
             session_uuid = str(message.get("session_uuid") or "")
             try:
@@ -796,6 +941,40 @@ class LensNodeClient:
             )
         elif message_type == "run_cancel":
             run_uuid = str(message.get("run_uuid") or "")
+            confirm_stopped = message.get("confirm_stopped") is True
+            if confirm_stopped:
+                try:
+                    run_uuid = str(uuid.UUID(run_uuid))
+                except (ValueError, TypeError):
+                    LOGGER.warning("Invalid Run cancellation identifier")
+                    confirm_stopped = False
+                else:
+                    self._unpersisted_run_stops.add(run_uuid)
+                    try:
+                        self.run_stops.fence(run_uuid)
+                    except (OSError, sqlite3.Error, ValueError):
+                        LOGGER.exception("Unable to fence Run cancellation")
+                    else:
+                        self._unpersisted_run_stops.discard(run_uuid)
+                        try:
+                            workspace_id = self.run_stops.workspace_id
+                            raw_targets = message.get("dispatch_stops")
+                            targets = []
+                            if isinstance(raw_targets, list) and len(raw_targets) <= 1024:
+                                for target in raw_targets:
+                                    if not isinstance(target, dict) or target.get("workspace_id") != workspace_id:
+                                        continue
+                                    executor_id = target.get("executor_instance_id")
+                                    if not isinstance(executor_id, str) or not executor_id.strip() or len(executor_id) > 128:
+                                        continue
+                                    try:
+                                        dispatch_id = str(uuid.UUID(str(target.get("dispatch_id"))))
+                                    except (ValueError, TypeError, AttributeError):
+                                        continue
+                                    targets.append({"dispatch_id": dispatch_id, "executor_instance_id": executor_id})
+                            self.run_stops.request_dispatch_stops(run_uuid, targets)
+                        except (OSError, sqlite3.Error, ValueError):
+                            LOGGER.exception("Unable to record dispatch stop requests")
             task = self.running_tasks.get(run_uuid)
             command = None
             if task is not None:
@@ -814,19 +993,27 @@ class LensNodeClient:
                         "workspace_path",
                         None,
                     )
-                cleanup_run_checkpoint(
+                workspace_path = getattr(self.config, "workspace_path", None)
+                cleanup_deferred = self.executor.defer_cleanup_until_worker_stops(
                     run_uuid,
-                    getattr(self.config, "workspace_path", None),
-                )
-                cleanup_run_runtime_resources(
+                    workspace_path,
                     runtime_path,
-                    run_uuid,
                 )
+                if not cleanup_deferred:
+                    cleanup_run_checkpoint(run_uuid, workspace_path)
+                    cleanup_run_runtime_resources(runtime_path, run_uuid)
             elif command is None:
-                cleanup_run_checkpoint(
+                workspace_path = getattr(self.config, "workspace_path", None)
+                runtime_path = getattr(self.config, "runtime_path", None) or workspace_path
+                cleanup_deferred = self.executor.defer_cleanup_until_worker_stops(
                     run_uuid,
-                    getattr(self.config, "workspace_path", None),
+                    workspace_path,
+                    runtime_path,
                 )
+                if not cleanup_deferred:
+                    cleanup_run_checkpoint(run_uuid, workspace_path)
+            if confirm_stopped:
+                self._request_run_stop_confirmation(run_uuid, task)
             LOGGER.info(
                 task_log(
                     ("Cancelled command run_start " f"{run_uuid} by control plane.")
@@ -834,15 +1021,40 @@ class LensNodeClient:
             )
         elif message_type == "run_done_ack":
             run_uuid = str(message.get("run_uuid") or "")
-            self._pending_terminal_frames.pop(run_uuid, None)
+            ack_dispatch_id = message.get("dispatch_id")
+            pending_items = [
+                (key, frame)
+                for key, frame in self._pending_terminal_frames.items()
+                if str(frame.get("run_uuid") or "") == run_uuid
+            ]
+            matching_items = [
+                item
+                for item in pending_items
+                if ack_dispatch_id is None or str(item[1].get("dispatch_id") or "") == str(ack_dispatch_id)
+            ]
+            for key, _frame in matching_items:
+                self._pending_terminal_frames.pop(key, None)
             self._outbox = collections.deque(
                 frame
                 for frame in self._outbox
                 if not (
                     frame.get("type") == "run_done"
                     and str(frame.get("run_uuid") or "") == run_uuid
+                    and (
+                        ack_dispatch_id is None
+                        or str(frame.get("dispatch_id") or "") == str(ack_dispatch_id)
+                    )
                 )
             )
+            active_command = self.running_commands.get(run_uuid)
+            if message.get("discard_only") or (ack_dispatch_id is not None and not matching_items) or (
+                ack_dispatch_id is not None
+                and active_command is not None
+                and str(active_command.get("dispatch_id") or "") != str(ack_dispatch_id)
+            ):
+                return
+            if len(pending_items) > len(matching_items):
+                return
             workspace_path = getattr(self.config, "workspace_path", None)
             runtime_path = getattr(self.config, "runtime_path", None)
             if not runtime_path:
@@ -855,6 +1067,43 @@ class LensNodeClient:
             if not cleanup_deferred:
                 cleanup_run_checkpoint(run_uuid, workspace_path)
                 cleanup_run_runtime_resources(runtime_path, run_uuid)
+        elif message_type == "run_stopped_ack":
+            run_uuid = str(message.get("run_uuid") or "")
+            confirmed_at = message.get("stop_confirmed_at")
+            try:
+                acknowledged = self.run_stops.acknowledge(run_uuid, confirmed_at)
+            except (OSError, sqlite3.Error, ValueError):
+                LOGGER.exception("Unable to persist Run stop acknowledgement")
+                acknowledged = False
+            if acknowledged:
+                self._outbox = collections.deque(
+                    frame
+                    for frame in self._outbox
+                    if not (
+                        frame.get("type") == "run_stopped"
+                        and str(frame.get("run_uuid") or "") == run_uuid
+                        and frame.get("stop_confirmed_at") == confirmed_at
+                    )
+                )
+        elif message_type == "run_dispatch_stopped_ack":
+            run_uuid = str(message.get("run_uuid") or "")
+            dispatch_id = str(message.get("dispatch_id") or "")
+            confirmed_at = message.get("stop_confirmed_at")
+            try:
+                acknowledged = self.run_stops.acknowledge_dispatch(run_uuid, dispatch_id, confirmed_at)
+            except (OSError, sqlite3.Error, ValueError):
+                LOGGER.exception("Unable to persist dispatch stop acknowledgement")
+                acknowledged = False
+            if acknowledged:
+                self._outbox = collections.deque(
+                    frame for frame in self._outbox
+                    if not (
+                        frame.get("type") == "run_dispatch_stopped"
+                        and str(frame.get("run_uuid") or "") == run_uuid
+                        and str(frame.get("dispatch_id") or "") == dispatch_id
+                        and frame.get("stop_confirmed_at") == confirmed_at
+                    )
+                )
         elif message_type == "datasource_terminal_ack":
             task_id = str(message.get("task_id") or "")
             frame = self._pending_datasource_terminal_frames.get(task_id)
@@ -876,6 +1125,7 @@ class LensNodeClient:
                 )
         elif message_type == "run_trace_events_ack":
             run_uuid = str(message.get("run_uuid") or "")
+            dispatch_id = str(message.get("dispatch_id") or "")
             last_sequence = message.get("last_sequence")
             if isinstance(last_sequence, int) and not isinstance(
                 last_sequence,
@@ -884,10 +1134,24 @@ class LensNodeClient:
                 acknowledged = [
                     key
                     for key in self._pending_trace_frames
-                    if key[0] == run_uuid and key[1] <= last_sequence
+                    if key[0] == run_uuid and key[1] == dispatch_id and key[2] <= last_sequence
                 ]
                 for key in acknowledged:
                     self._pending_trace_frames.pop(key, None)
+                self._outbox = collections.deque(
+                    frame
+                    for frame in self._outbox
+                    if not (
+                        frame.get("type") == "run_trace_events"
+                        and str(frame.get("run_uuid") or "") == run_uuid
+                        and str(frame.get("dispatch_id") or "") == dispatch_id
+                        and all(
+                            isinstance(event.get("sequence"), int)
+                            and event["sequence"] <= last_sequence
+                            for event in frame.get("events") or []
+                        )
+                    )
+                )
         elif message_type == "connected":
             LOGGER.info(
                 task_log(
@@ -925,14 +1189,39 @@ class LensNodeClient:
                 )
             )
 
-    async def _start_command(self, message):
+    async def _start_command(self, message, *, protected_workspace=""):
         """Start one LensNode command if local capacity allows it."""
 
         run_uuid = str(message.get("run_uuid") or "")
         if not run_uuid:
             return
+        try:
+            normalized_run_uuid = str(uuid.UUID(run_uuid))
+        except (ValueError, TypeError):
+            normalized_run_uuid = run_uuid
+        if normalized_run_uuid != run_uuid:
+            run_uuid = normalized_run_uuid
+            message = {**message, "run_uuid": run_uuid}
+        if run_uuid in self._unpersisted_run_stops:
+            try:
+                self.run_stops.fence(run_uuid)
+            except (OSError, sqlite3.Error, ValueError):
+                LOGGER.exception("Unable to retry Run cancellation fence")
+                return
+            self._unpersisted_run_stops.discard(run_uuid)
+            self._request_run_stop_confirmation(run_uuid, self.running_tasks.get(run_uuid))
+            return
+        if getattr(self.config, "workspace_path", None):
+            try:
+                fence = self.run_stops.get(run_uuid)
+            except (OSError, sqlite3.Error, ValueError):
+                LOGGER.exception("Unable to check Run cancellation fence")
+                return
+            if fence is not None:
+                self._request_run_stop_confirmation(run_uuid, self.running_tasks.get(run_uuid))
+                return
         if self.draining.is_set():
-            await self._send_busy(run_uuid, "LENSNODE_DRAINING")
+            await self._send_busy(run_uuid, "LENSNODE_DRAINING", message.get("dispatch_id"))
             return
         if run_uuid in self.running_tasks:
             dispatch_id = message.get("dispatch_id")
@@ -940,7 +1229,23 @@ class LensNodeClient:
                 run_uuid,
                 {},
             ).get("dispatch_id")
-            if dispatch_id and run_uuid in self.admitted_runs:
+            if (
+                dispatch_id
+                and run_uuid in self.admitted_runs
+                and str(dispatch_id) == str(active_dispatch_id)
+            ):
+                if getattr(self.config, "workspace_path", None):
+                    try:
+                        if not self.run_stops.record_start(
+                            run_uuid,
+                            self.executor_instance_id,
+                            dispatch_id,
+                        ):
+                            self._request_run_stop_confirmation(run_uuid, self.running_tasks.get(run_uuid))
+                            return
+                    except (OSError, sqlite3.Error, ValueError):
+                        LOGGER.exception("Unable to record duplicate Run dispatch")
+                        return
                 self._send_run_admitted(run_uuid, dispatch_id)
                 LOGGER.info(
                     "Acknowledged duplicate delivery for active run %s.",
@@ -954,17 +1259,17 @@ class LensNodeClient:
                 )
                 return
             if message.get("resume"):
-                LOGGER.info(
-                    "Ignored duplicate resume for active run %s.",
-                    run_uuid,
-                )
+                await self._send_busy(run_uuid, "LENSNODE_BUSY", dispatch_id)
                 return
-            await self._send_busy(run_uuid, "LENSNODE_RUN_ACTIVE")
+            await self._send_busy(run_uuid, "LENSNODE_RUN_ACTIVE", message.get("dispatch_id"))
             return
         pending_sequences = [
             sequence
-            for pending_run_uuid, sequence in self._pending_trace_frames
-            if pending_run_uuid == run_uuid
+            for pending_run_uuid, pending_dispatch_id, sequence in self._pending_trace_frames
+            if pending_run_uuid == run_uuid and (
+                not message.get("trace_dispatch_fence_v1")
+                or pending_dispatch_id == str(message.get("dispatch_id") or "")
+            )
         ]
         if pending_sequences:
             message = {
@@ -974,6 +1279,28 @@ class LensNodeClient:
                     max(pending_sequences),
                 ),
             }
+
+        if getattr(self.config, "workspace_path", None):
+            try:
+                execution_lock = self.run_stops.acquire_run_lock(run_uuid, exclusive=bool(protected_workspace))
+                if execution_lock is None:
+                    return
+                try:
+                    started = self.run_stops.record_start(
+                        run_uuid, self.executor_instance_id, message.get("dispatch_id"),
+                        protected_workspace=protected_workspace,
+                    )
+                except Exception:
+                    execution_lock.release()
+                    raise
+                if not started:
+                    execution_lock.release()
+                    self._request_run_stop_confirmation(run_uuid, self.running_tasks.get(run_uuid))
+                    return
+                self._run_execution_locks[run_uuid] = execution_lock
+            except (OSError, sqlite3.Error, ValueError):
+                LOGGER.exception("Unable to lock Run execution")
+                return
 
         LOGGER.info(
             task_log(
@@ -988,6 +1315,135 @@ class LensNodeClient:
         self.running_commands[run_uuid] = message
         self.running_tasks[run_uuid] = task
         task.add_done_callback(lambda item: self._consume_task_exception(item))
+        task.add_done_callback(lambda item: self._clear_unstarted_command(run_uuid, item))
+
+    def _clear_unstarted_command(self, run_uuid, task):
+        """Clean a task cancelled before its coroutine could enter its finally block."""
+
+        if self.running_tasks.get(run_uuid) is not task:
+            return
+        command = self.running_commands.get(run_uuid, {})
+        if command.get("_execution_started"):
+            return
+        self.running_commands.pop(run_uuid, None)
+        self.running_tasks.pop(run_uuid, None)
+        self.admitted_runs.discard(run_uuid)
+        try:
+            if command.get("_explicit_cancel"):
+                workspace_path = getattr(self.config, "workspace_path", None)
+                runtime_path = getattr(self.config, "runtime_path", None) or workspace_path
+                cleanup_deferred = self.executor.defer_cleanup_until_worker_stops(
+                    run_uuid,
+                    workspace_path,
+                    runtime_path,
+                )
+                if not cleanup_deferred:
+                    cleanup_run_checkpoint(run_uuid, workspace_path)
+                    cleanup_run_runtime_resources(runtime_path, run_uuid)
+        finally:
+            self._release_run_execution_lock(run_uuid)
+
+    def _release_run_execution_lock(self, run_uuid):
+        """Release the cross-process execution lock after worker shutdown."""
+
+        execution_lock = self._run_execution_locks.pop(run_uuid, None)
+        if execution_lock is not None:
+            execution_lock.release()
+
+    @property
+    def run_stops(self):
+        """Open Run cancellation fences only when needed."""
+
+        if self._run_stops is None:
+            workspace_path = getattr(self.config, "workspace_path", None)
+            if not workspace_path:
+                raise OSError("Run cancellation fences require a workspace path")
+            self._run_stops = RunStopStore(workspace_path)
+        return self._run_stops
+
+    def _request_run_stop_confirmation(self, run_uuid, task):
+        """Start at most one confirmation waiter for a Run."""
+
+        waiter = self._run_stop_waiters.get(run_uuid)
+        if waiter is not None and not waiter.done():
+            return
+        waiter = self._spawn_background_task(self._confirm_run_stopped(run_uuid, task))
+        self._run_stop_waiters[run_uuid] = waiter
+
+        def discard(completed):
+            if self._run_stop_waiters.get(run_uuid) is completed:
+                self._run_stop_waiters.pop(run_uuid, None)
+            self._consume_task_exception(completed)
+
+        waiter.add_done_callback(discard)
+
+    async def _confirm_run_stopped(self, run_uuid, task):
+        """Confirm only after the Run and its worker have actually stopped."""
+
+        worker = getattr(self.executor, "_pending_workers", {}).get(run_uuid)
+        if task is not None:
+            await asyncio.wait({task})
+        wait_for_worker = getattr(self.executor, "wait_for_worker", None)
+        if wait_for_worker is not None:
+            await wait_for_worker(run_uuid)
+        if run_uuid in self.running_tasks:
+            return
+        pending_frame = self._pending_run_stop_frames.get(run_uuid)
+        if pending_frame is None and (task is not None or worker is not None):
+            pending_frame = {
+                "type": "run_stopped",
+                "run_uuid": run_uuid,
+                "executor_instance_id": self.executor_instance_id,
+            }
+            self._pending_run_stop_frames[run_uuid] = pending_frame
+        while True:
+            try:
+                stop_lock = self.run_stops.acquire_run_lock(run_uuid, exclusive=True)
+            except OSError:
+                LOGGER.exception("Unable to lock Run stop confirmation")
+                return
+            if stop_lock is not None:
+                break
+            await asyncio.sleep(0.1)
+        try:
+            try:
+                fence = self.run_stops.get(run_uuid)
+                if fence is None:
+                    return
+                self.run_stops.confirm_dispatch_stops(
+                    run_uuid, self.run_stops.workspace_id, utc_now().isoformat()
+                )
+                self._restore_pending_dispatch_stop_frames()
+                started = self.run_stops.started(run_uuid)
+                frame = fence["frame"]
+                if frame is None and started:
+                    frame = {
+                        "type": "run_stopped",
+                        "run_uuid": run_uuid,
+                        "executor_instance_id": started[0]["executor_instance_id"],
+                        "started_executions": started,
+                    }
+                frame = frame or pending_frame
+                if frame is None:
+                    return
+                if "stop_confirmed_at" not in frame:
+                    frame = {
+                        **frame,
+                        "stop_confirmed_at": utc_now().isoformat(),
+                        "workspace_id": self._workspace_identity(),
+                    }
+                    self._pending_run_stop_frames[run_uuid] = frame
+                persisted = self.run_stops.fence(run_uuid, frame)
+            except (OSError, sqlite3.Error, ValueError):
+                LOGGER.exception("Unable to persist Run stop confirmation")
+                return
+        finally:
+            stop_lock.release()
+        confirmed_frame = persisted.get("frame") if persisted else None
+        if confirmed_frame is None:
+            return
+        self._pending_run_stop_frames.pop(run_uuid, None)
+        self._enqueue(confirmed_frame)
 
     def _send_run_admitted(self, run_uuid, dispatch_id):
         """Acknowledge one accepted dispatch without exposing its payload."""
@@ -997,6 +1453,7 @@ class LensNodeClient:
                 "type": "run_admitted",
                 "run_uuid": run_uuid,
                 "dispatch_id": str(dispatch_id),
+                "executor_instance_id": self.executor_instance_id,
             }
         )
 
@@ -2077,7 +2534,7 @@ class LensNodeClient:
                 await self.execution_queue.release(execution_class)
             raise
 
-    async def _send_busy(self, run_uuid, reason):
+    async def _send_busy(self, run_uuid, reason, dispatch_id=None):
         """Report a run that cannot start because local capacity is full."""
 
         self._enqueue(
@@ -2086,6 +2543,7 @@ class LensNodeClient:
                 "run_uuid": run_uuid,
                 "step_type": "retrieval",
                 "status": "failed",
+                **({"dispatch_id": dispatch_id} if dispatch_id else {}),
                 "detail": {
                     "message": task_log(
                         (
@@ -2104,19 +2562,40 @@ class LensNodeClient:
                 "run_uuid": run_uuid,
                 "status": "failed",
                 "error": reason,
+                **({"dispatch_id": dispatch_id} if dispatch_id else {}),
             }
         )
+
+    async def _release_execution_after_worker(self, execution_class):
+        """Return capacity even if cancellation recurs during queue release."""
+
+        release = asyncio.create_task(self.execution_queue.release(execution_class))
+        interrupted = False
+        while not release.done():
+            try:
+                await asyncio.shield(release)
+            except asyncio.CancelledError:
+                interrupted = True
+        release.result()
+        return interrupted
 
     async def _execute_command(self, run_uuid, message):
         """Run one LensNode command without blocking WebSocket receive."""
 
+        message["_execution_started"] = True
         loop = asyncio.get_running_loop()
 
         def emit(payload):
+            if message.get("dispatch_id") and (
+                payload.get("type") in {"run_event", "run_output", "run_done"}
+                or (payload.get("type") == "run_trace_events" and message.get("trace_dispatch_fence_v1"))
+            ):
+                payload = {**payload, "dispatch_id": message["dispatch_id"]}
             self._enqueue_from_thread(loop, payload)
 
         completed = False
         slot_acquired = False
+        interrupted_while_stopping = False
         try:
 
             def report_queued():
@@ -2126,6 +2605,7 @@ class LensNodeClient:
                         "run_uuid": run_uuid,
                         "step_type": "retrieval",
                         "status": "running",
+                        **({"dispatch_id": message["dispatch_id"]} if message.get("dispatch_id") else {}),
                         "detail": {
                             "queue_state": "QUEUED",
                             "message": ("Waiting for LensNode execution capacity."),
@@ -2149,6 +2629,7 @@ class LensNodeClient:
                     "run_uuid": run_uuid,
                     "step_type": "retrieval",
                     "status": "running",
+                    **({"dispatch_id": message["dispatch_id"]} if message.get("dispatch_id") else {}),
                     "detail": {"queue_state": "STARTED"},
                 }
             )
@@ -2161,17 +2642,24 @@ class LensNodeClient:
             try:
                 if completed:
                     # Let terminal frames enter the outbox before the run stops
-                    # being reported as active. A cancelled run has no terminal
-                    # frame and must leave running_tasks immediately.
+                    # being reported as active.
                     await asyncio.sleep(0)
-                else:
-                    await self.executor.drain_pending_workers()
             finally:
-                if slot_acquired:
-                    await self.execution_queue.release(execution_class)
-                self.running_tasks.pop(run_uuid, None)
-                self.running_commands.pop(run_uuid, None)
-                self.admitted_runs.discard(run_uuid)
+                wait_for_worker = getattr(self.executor, "wait_for_worker", None)
+                if wait_for_worker is not None:
+                    interrupted_while_stopping = await wait_for_worker(run_uuid)
+                elif not completed:
+                    await self.executor.drain_pending_workers()
+                try:
+                    if slot_acquired:
+                        interrupted_while_stopping |= await self._release_execution_after_worker(execution_class)
+                finally:
+                    self.running_tasks.pop(run_uuid, None)
+                    self.running_commands.pop(run_uuid, None)
+                    self.admitted_runs.discard(run_uuid)
+                    self._release_run_execution_lock(run_uuid)
+                if interrupted_while_stopping:
+                    raise asyncio.CancelledError
 
     def _consume_task_exception(self, task):
         """Consume task exceptions so cancelled runs do not leak warnings."""
@@ -2271,7 +2759,11 @@ class LensNodeClient:
             for payload in self._outbox
             if payload.get("type") == "run_done" and payload.get("run_uuid")
         )
-        active_runs.update(self._pending_terminal_frames)
+        active_runs.update(
+            str(payload["run_uuid"])
+            for payload in self._pending_terminal_frames.values()
+            if payload.get("run_uuid")
+        )
         return sorted(active_runs)
 
     async def _send_hello(self):
@@ -2299,14 +2791,17 @@ class LensNodeClient:
         active_runs = self._reported_active_runs()
         active_datasource_operations = self._reported_active_datasource_operations()
         checkpoint_resume_ready = self._checkpoint_resume_available()
+        workspace_id = self._workspace_identity()
         await self.websocket.send(
             json.dumps(
                 {
                     "type": "hello",
+                    "executor_instance_id": self.executor_instance_id,
                     "lensnode_name": self.config.name,
                     "protocol_version": self.config.protocol_version,
                     "agent_version": self.config.agent_version,
                     "workspace_path": self.config.workspace_path,
+                    **({"workspace_id": workspace_id} if workspace_id else {}),
                     "available_dirs": dirs,
                     "tasks": TASKS,
                     "active_runs": active_runs,
@@ -2408,6 +2903,7 @@ class LensNodeClient:
 
         while not self.stopping.is_set() and not self.draining.is_set():
             await asyncio.sleep(self.config.heartbeat_interval_s)
+            self._restore_pending_run_stop_frames()
             dirs = available_dirs(self.config.workspace_path)
             signature = (
                 tuple(item["path"] for item in dirs),

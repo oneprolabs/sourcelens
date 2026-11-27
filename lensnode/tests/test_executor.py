@@ -248,7 +248,7 @@ def test_executor_cancellation_preserves_checkpoint():
     cleanup.assert_not_called()
 
 
-def test_explicit_cancellation_cleans_after_agent_stops():
+def test_explicit_cancellation_cleans_after_agent_stops(tmp_path):
     started = asyncio.Event()
     stopped = asyncio.Event()
     release = asyncio.Event()
@@ -256,7 +256,7 @@ def test_explicit_cancellation_cleans_after_agent_stops():
     class CancelAwareAgent:
         class Config:
             request_timeout_s = 240
-            workspace_path = "/workspace"
+            workspace_path = str(tmp_path)
 
         config = Config()
 
@@ -289,8 +289,9 @@ def test_explicit_cancellation_cleans_after_agent_stops():
         assert not stopped.is_set()
         release.set()
         await asyncio.wait_for(stopped.wait(), timeout=1)
-        while len(cleanup_observations) < 2:
-            await asyncio.sleep(0)
+        async with asyncio.timeout(2):
+            while len(cleanup_observations) < 2:
+                await asyncio.sleep(0)
 
     def observe_cleanup(*_args):
         cleanup_observations.append(stopped.is_set())
@@ -376,6 +377,7 @@ def test_run_admission_echoes_dispatch_id_and_duplicate_is_idempotent():
 
         await client._handle_message(json.dumps(message))
         await asyncio.wait_for(executor.started.wait(), timeout=1)
+        await client._handle_message(json.dumps(message))
         await client._handle_message(
             json.dumps(
                 {
@@ -389,18 +391,17 @@ def test_run_admission_echoes_dispatch_id_and_duplicate_is_idempotent():
         admissions = [
             frame for frame in client._outbox if frame.get("type") == "run_admitted"
         ]
-        assert admissions == [
-            {
-                "type": "run_admitted",
-                "run_uuid": run_uuid,
-                "dispatch_id": dispatch_id,
-            },
-            {
-                "type": "run_admitted",
-                "run_uuid": run_uuid,
-                "dispatch_id": duplicate_dispatch_id,
-            },
-        ]
+        assert admissions == [{
+            "type": "run_admitted",
+            "run_uuid": run_uuid,
+            "dispatch_id": dispatch_id,
+            "executor_instance_id": client.executor_instance_id,
+        }] * 2
+        assert any(
+            frame.get("error") == "LENSNODE_BUSY"
+            and frame.get("dispatch_id") == duplicate_dispatch_id
+            for frame in client._outbox
+        )
         assert not any(
             frame.get("error") == "LENSNODE_RUN_ACTIVE" for frame in client._outbox
         )
@@ -498,15 +499,15 @@ def test_executor_emits_checkpoint_ready_for_current_dispatch():
     } in events
 
 
-def test_control_plane_cancel_cleans_idle_checkpoint_and_runtime_files():
-    async def exercise():
+def test_control_plane_cancel_cleans_idle_checkpoint_and_runtime_files(tmp_path):
+    async def exercise(checkpoint_cleanup, runtime_cleanup):
         config = type(
             "Config",
             (),
             {
                 "name": "test-node",
                 "request_timeout_s": 240,
-                "workspace_path": "/workspace",
+                "workspace_path": str(tmp_path),
             },
         )()
         client = LensNodeClient(config)
@@ -515,19 +516,24 @@ def test_control_plane_cancel_cleans_idle_checkpoint_and_runtime_files():
         await client._handle_message(
             json.dumps({"type": "run_cancel", "run_uuid": run_uuid})
         )
+        async with asyncio.timeout(2):
+            while not checkpoint_cleanup.called or not runtime_cleanup.called:
+                await asyncio.sleep(0)
 
     with (
         patch("lensnode.main.cleanup_run_checkpoint") as checkpoint_cleanup,
         patch("lensnode.main.cleanup_run_runtime_resources") as runtime_cleanup,
+        patch("lensnode.executor.cleanup_run_checkpoint", checkpoint_cleanup),
+        patch("lensnode.executor.cleanup_run_runtime_resources", runtime_cleanup),
     ):
-        asyncio.run(exercise())
+        asyncio.run(exercise(checkpoint_cleanup, runtime_cleanup))
 
     checkpoint_cleanup.assert_called_once_with(
         "00000000-0000-0000-0000-000000000011",
-        "/workspace",
+        str(tmp_path),
     )
     runtime_cleanup.assert_called_once_with(
-        "/workspace",
+        str(tmp_path),
         "00000000-0000-0000-0000-000000000011",
     )
 
@@ -1724,7 +1730,7 @@ def test_lensnode_queues_standard_runs_and_executes_up_to_node_limit():
     asyncio.run(exercise())
 
 
-def test_lensnode_exclusive_work_blocks_later_standard_run(monkeypatch):
+def test_lensnode_exclusive_work_blocks_later_standard_run(monkeypatch, tmp_path):
     """Exclusive work runs after active work and before later runs."""
 
     conversion_started = threading.Event()
@@ -1770,7 +1776,7 @@ def test_lensnode_exclusive_work_blocks_later_standard_run(monkeypatch):
                 "name": "test-node",
                 "request_timeout_s": 240,
                 "max_concurrent_runs": 2,
-                "workspace_path": "/workspace",
+                "workspace_path": str(tmp_path),
                 "ai_gateway_url": "http://gateway",
                 "token": "node-token",
             },
@@ -1924,6 +1930,7 @@ def test_lensnode_run_cancel_cancels_running_task():
             )
         )
         await asyncio.wait_for(executor.started.wait(), timeout=1)
+        run_task = client.running_tasks[run_uuid]
 
         await client._handle_message(
             json.dumps(
@@ -1935,6 +1942,7 @@ def test_lensnode_run_cancel_cancels_running_task():
         )
 
         await asyncio.wait_for(executor.cancelled.wait(), timeout=1)
+        await asyncio.wait_for(asyncio.gather(run_task, return_exceptions=True), timeout=1)
         assert run_uuid not in client.running_tasks
 
     asyncio.run(exercise())

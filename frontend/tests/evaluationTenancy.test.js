@@ -5,7 +5,7 @@ import vm from 'node:vm'
 
 const pages = {
   Evaluation: ['openCreate', 'submitCreate', 'askDelete', 'confirmDelete'],
-  EvaluationDataset: ['openCaseForm', 'submitCaseForm', 'confirmDeleteCase', 'openImport', 'submitImport', 'launchRun'],
+  EvaluationDataset: ['handleCaseAction', 'openCaseForm', 'submitCaseForm', 'confirmDeleteCase', 'openImport', 'submitImport', 'launchRun'],
   EvaluationReport: ['saveCalibration', 'cancelRun', 'pauseRun', 'resumeRun', 'retryRun']
 }
 
@@ -62,6 +62,7 @@ async function renderRegion(page, select, values) {
   const { descriptor: fragment } = parse(`<template>${nodes.join('')}</template><script setup>
     defineProps(${JSON.stringify(Object.keys(values))})
     const t = (key) => key
+    const caseActions = () => [{ label: 'common.edit' }, { label: 'common.delete' }]
     const formatDate = (value) => value
     const shortUuid = (value) => value
     const runStatusClass = () => ''
@@ -79,6 +80,7 @@ async function renderRegion(page, select, values) {
   vm.runInContext(script, context)
   const app = vue.createSSRApp(context.component, values)
   app.component('BaseButton', { render() { return vue.h('button', this.$slots.default?.()) } })
+  app.component('RowActionMenu', { props: ['actions'], render() { return vue.h('div', this.actions?.map((action) => action.label)) } })
   for (const name of ['BaseModal', 'BaseDrawer', 'ConfirmDeleteModal']) {
     app.component(name, { props: ['show'], render() { return this.show ? vue.h('dialog') : null } })
   }
@@ -86,8 +88,8 @@ async function renderRegion(page, select, values) {
   return renderToString(app)
 }
 
-const headerActions = (node) => node.tag === 'div' && node.props?.some(
-  (prop) => prop.name === 'class' && prop.value?.content === 'flex flex-wrap items-center gap-2'
+const headerActions = (node) => node.tag === 'div' && node.children?.some(
+  (child) => child.tag === 'BaseButton' && child.loc.source.includes("t('common.refresh')")
 )
 
 for (const [page, labels] of [
@@ -123,7 +125,7 @@ test('open evaluation mutation dialogs disappear when delegation changes to read
 })
 
 test('case edit and import controls disappear while calibration history remains readable', async () => {
-  const caseControls = (node) => node.tag === 'div' && node.props?.some(
+  const caseControls = (node) => ['div', 'td'].includes(node.tag) && node.props?.some(
     (prop) => prop.name === 'if' && prop.exp?.content?.includes('canWriteEvaluations')
   )
   const values = { canWriteEvaluations: true, activeTab: 'cases', row: {} }

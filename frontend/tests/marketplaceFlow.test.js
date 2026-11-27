@@ -41,6 +41,7 @@ async function marketplace(overrides = {}) {
     listSkills: async () => [],
     listMcpServers: async () => [],
     listPlugins: async () => [],
+    getConnectorUsage: async () => ({}),
     listConnections: async () => [],
     ...overrides
   })
@@ -110,11 +111,11 @@ test('all sections show six cards with full counts and a type tab shows the comp
   state.stop()
 })
 
-test('partial failures preserve previous cards, mark unknown counts and recover on refresh', async () => {
+test('partial failures hide stale cards, keep successful catalog results and recover on refresh', async () => {
   let failing = false
   const state = await marketplace({
     listSkills: async ({ catalog }) => {
-      if (catalog !== 'official') return []
+      if (catalog !== 'official') return [skill('private', false)]
       if (failing) throw new Error('offline')
       return [skill('kept', true)]
     },
@@ -125,7 +126,10 @@ test('partial failures preserve previous cards, mark unknown counts and recover 
   })
   failing = true
   await state.run('load()')
-  assert.equal(state.run('rows.value[0].uuid'), 'kept')
+  assert.deepEqual(
+    Array.from(state.run('visibleRows.value'), (row) => row.uuid),
+    ['private']
+  )
   assert.equal(state.run('enabledCount("skill")'), '—')
   assert.equal(state.run('tabs.value[0].count'), '—')
   assert.equal(state.run('connectionCount.value'), '—')
@@ -133,9 +137,24 @@ test('partial failures preserve previous cards, mark unknown counts and recover 
   assert.equal(state.run('loading.value'), false)
   failing = false
   await state.run('load()')
-  assert.equal(state.run('enabledCount("skill")'), 1)
+  assert.equal(state.run('enabledCount("skill")'), 2)
   assert.equal(state.run('connectionCount.value'), 1)
   assert.equal(state.run('error.value'), '')
+  state.stop()
+})
+
+test('a tenant with only configured connections opens the enabled view and shows real per-connector counts', async () => {
+  const state = await marketplace({
+    listPlugins: async () => [{ key: 'github', display_name: 'GitHub' }],
+    listConnections: async () => [
+      { uuid: 'one', plugin_key: 'github', status: 'active' },
+      { uuid: 'two', plugin_key: 'github', status: 'disabled' },
+      { uuid: 'three', plugin_key: 'gitlab', status: 'active' }
+    ]
+  })
+  assert.equal(state.run('view.value'), 'enabled')
+  assert.equal(state.run('connectionCount.value'), 3)
+  assert.equal(state.run('connectionsByPlugin.value.github'), 2)
   state.stop()
 })
 
@@ -216,6 +235,41 @@ test('closing and switching details invalidate old requests; failed details can 
   await retry
   assert.equal(state.run('detailError.value'), '')
   assert.equal(state.run('detail.value.name'), 'recovered')
+  state.stop()
+})
+
+test('connector details show manifest counts and support keyboard tab navigation', async () => {
+  let focused = -1
+  let prevented = false
+  const state = await marketplace({
+    getPluginManifest: async () => ({
+      connection_schema: { properties: { token: {}, repositories: {} } },
+      tools: [{ key: 'read' }, { key: 'search' }, { key: 'list' }]
+    }),
+    event: {
+      key: 'ArrowRight',
+      preventDefault: () => (prevented = true),
+      currentTarget: {
+        parentElement: {
+          querySelectorAll: () =>
+            [0, 1, 2].map((index) => ({ focus: () => (focused = index) }))
+        }
+      }
+    }
+  })
+  await state.run('openDetail({kind:"connector", uuid:"github"}, "tools")')
+  assert.equal(state.run('connectorDetailTab.value'), 'tools')
+  assert.deepEqual(
+    Array.from(state.run('connectorDetailTabs.value'), (tab) => tab.count),
+    [null, 2, 3]
+  )
+  state.run('navigateConnectorDetailTabs(event)')
+  assert.equal(state.run('connectorDetailTab.value'), 'overview')
+  assert.equal(focused, 0)
+  assert.equal(prevented, true)
+  state.run('closeDetail()')
+  await state.run('openDetail({kind:"connector", uuid:"github"})')
+  assert.equal(state.run('connectorDetailTab.value'), 'overview')
   state.stop()
 })
 
@@ -398,4 +452,72 @@ test('overlapping catalog refreshes keep the newest accepted response', async ()
   assert.equal(active.run('rows.value[0].uuid'), 'newest')
   assert.equal(active.run('loading.value'), false)
   active.stop()
+})
+
+test('platform connector declarations recover from failed or stale manifest requests', async () => {
+  const calls = []
+  const state = await marketplace({
+    listPlugins: async () => [{ key: 'github', display_name: 'GitHub' }],
+    getPluginManifest: () => {
+      const call = deferred()
+      calls.push(call)
+      return call.promise
+    }
+  })
+  state.route.meta.connectorOnly = true
+  await vue.nextTick()
+  await setImmediate()
+  assert.equal(calls.length, 1)
+  calls[0].reject(new Error('unavailable'))
+  await setImmediate()
+  assert.equal(state.run('connectorManifestError.value'), true)
+  assert.equal(state.run('connectorManifests.value.github'), undefined)
+  const older = state.run('load()')
+  await setImmediate()
+  const newer = state.run('load()')
+  await setImmediate()
+  calls[2].resolve({
+    key: 'github',
+    connection_schema: { properties: { token: { title: 'Token' } } }
+  })
+  await newer
+  calls[1].resolve({
+    key: 'github',
+    connection_schema: { properties: { old: { title: 'Old' } } }
+  })
+  await older
+  assert.equal(state.run('connectorManifestError.value'), false)
+  assert.equal(state.run('connectorFields("github")[0].name'), 'Token')
+  state.stop()
+})
+
+test('platform connector usage recovers after failure and ignores stale responses', async () => {
+  const requests = []
+  const state = await marketplace({
+    listPlugins: async () => [{ key: 'github', display_name: 'GitHub' }],
+    getPluginManifest: async () => ({ key: 'github' }),
+    getConnectorUsage: () => {
+      const request = deferred()
+      requests.push(request)
+      return request.promise
+    }
+  })
+  state.route.meta.connectorOnly = true
+  await vue.nextTick()
+  await setImmediate()
+  requests[0].reject(new Error('offline'))
+  await setImmediate()
+  assert.equal(state.run('connectorUsageError.value'), true)
+  assert.equal(state.run('connectorUsage.value.github'), undefined)
+  const older = state.run('load()')
+  await setImmediate()
+  const newer = state.run('load()')
+  await setImmediate()
+  requests[2].resolve({ github: { tenant_count: 4, assistant_count: 5 } })
+  await newer
+  requests[1].resolve({ github: { tenant_count: 1, assistant_count: 1 } })
+  await older
+  assert.equal(state.run('connectorUsageError.value'), false)
+  assert.equal(state.run('connectorUsage.value.github.tenant_count'), 4)
+  state.stop()
 })

@@ -30,7 +30,8 @@ const tone = computed(
       failed: 'bg-danger-100 text-danger-700',
       partial: 'bg-warning-100 text-warning-700',
       pending: 'bg-primary-100 text-primary-700',
-      dispatched: 'bg-primary-100 text-primary-700'
+      dispatched: 'bg-primary-100 text-primary-700',
+      diagnosing: 'bg-primary-100 text-primary-700'
     })[props.status] || 'bg-surface-sunken text-theme-secondary'
 )
 </script>

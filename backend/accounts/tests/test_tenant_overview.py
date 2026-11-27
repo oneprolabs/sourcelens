@@ -12,13 +12,17 @@ from accounts.models import Profile, Tenant, TenantDelegation, TenantMembership
 from lens.models import (
     Assistant,
     AssistantDataSourceBinding,
+    AssistantMCP,
+    AssistantSkill,
     Connection,
     DataSource,
     LLMConfigScope,
+    MCPServer,
     Message,
     Run,
     ScheduledTask,
     Session,
+    Skill,
 )
 
 
@@ -92,6 +96,46 @@ class TenantOverviewTests(TestCase):
         self.assertEqual(len(data["setup"]["assistants"]), 5)
         self.assertEqual(data["setup"]["model_count"], 7)
         self.assertNotIn("private-secret", str(data))
+
+    def test_assistant_summary_counts_distinct_scoped_bindings_without_model_secrets(self):
+        model = self.model(self.a)
+        model.config["model"] = "visible-model"
+        model.save()
+        other_model = self.model(self.b)
+        other_model.config["model"] = "private-model"
+        other_model.save()
+        assistant = Assistant.objects.create(
+            tenant=self.a, name="Summary", slug="tenant-summary-real", agent_model_ref=model.uuid
+        )
+        other = Assistant.objects.create(
+            tenant=self.a,
+            name="Unbound",
+            slug="tenant-summary-foreign-model",
+            agent_model_ref=other_model.uuid,
+            is_enabled=False,
+        )
+        source = DataSource.objects.create(tenant=self.a, name="Source", source_type="git")
+        foreign_source = DataSource.objects.create(tenant=self.b, name="Foreign source", source_type="git")
+        AssistantDataSourceBinding.objects.create(assistant=assistant, datasource=source, mount_name="one")
+        AssistantDataSourceBinding.objects.create(assistant=assistant, datasource=source, mount_name="two")
+        AssistantDataSourceBinding.objects.create(assistant=assistant, datasource=foreign_source, mount_name="foreign")
+        for tenant, enabled in ((self.a, True), (None, True), (self.b, True), (self.a, False)):
+            skill = Skill.objects.create(tenant=tenant, name="skill")
+            AssistantSkill.objects.create(assistant=assistant, skill=skill, enabled=enabled)
+        for tenant, enabled in ((self.a, True), (None, True), (self.b, True), (self.a, False)):
+            mcp = MCPServer.objects.create(tenant=tenant, name="mcp", transport="url")
+            AssistantMCP.objects.create(assistant=assistant, mcp=mcp, enabled=enabled)
+        rows = {row["name"]: row for row in self.overview()["setup"]["assistants"]}
+        self.assertEqual(
+            (rows["Summary"]["datasource_count"], rows["Summary"]["skill_count"], rows["Summary"]["mcp_count"]),
+            (1, 2, 2),
+        )
+        self.assertEqual(rows["Summary"]["model_name"], "visible-model")
+        self.assertTrue(rows["Summary"]["is_enabled"])
+        self.assertEqual(rows["Unbound"]["model_name"], "")
+        self.assertFalse(rows["Unbound"]["is_enabled"])
+        self.assertNotIn("private-model", str(rows))
+        self.assertNotIn("private-secret", str(rows))
 
     def test_connection_summary_is_scoped_bounded_and_never_returns_configuration(self):
         for index in range(7):
@@ -191,11 +235,31 @@ class TenantOverviewTests(TestCase):
         )
         DataSource.objects.create(tenant=self.a, name="Waiting", source_type="git")
         DataSource.objects.create(tenant=self.a, name="Disabled", source_type="git", status="disabled")
+        DataSource.objects.create(tenant=self.a, name="Synced", source_type="git", last_synced_at=timezone.now())
+        running = DataSource.objects.create(tenant=self.a, name="Running", source_type="git")
+        ScheduledTask.objects.create(
+            name="Running sync",
+            task_type="source_sync",
+            target_type="datasource",
+            target_id=running.uuid,
+            last_status="running",
+        )
         DataSource.objects.create(tenant=self.b, name="Private failed", source_type="git", last_error="other")
         data = self.overview()
         self.assertEqual(
-            data["datasource_health"], {"failed": 1, "waiting": 1, "disabled": 1, "synced": 0, "running": 0}
+            data["datasource_health"], {"failed": 1, "waiting": 1, "disabled": 1, "synced": 1, "running": 1}
         )
+        self.assertEqual(
+            {row["name"]: row["health_state"] for row in data["setup"]["datasources"]},
+            {
+                "Failed": "failed",
+                "Waiting": "waiting",
+                "Disabled": "disabled",
+                "Synced": "synced",
+                "Running": "running",
+            },
+        )
+        self.assertNotIn("Private failed", str(data))
         self.assertEqual(data["attention"]["failed_datasource_count"], 1)
         self.assertNotIn("private endpoint", str(data))
 

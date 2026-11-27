@@ -31,7 +31,7 @@ from lens.models import (
     SharedQA,
     SharedQAFile,
 )
-from lens.session_deletion import delete_sessions
+from lens.session_deletion import delete_sessions, has_reserved_session_runs
 
 SALT = "accounts.member-deletion.v1"
 
@@ -90,6 +90,7 @@ def _skip_reason(member, actor, tenant):
         return "foreign_history"
     if (
         runs.filter(status__in=["queued", "running", "streaming", "awaiting_user_input"]).exists()
+        or has_reserved_session_runs(sessions.values("pk"))
         or RunDiagnostic.objects.filter(
             Q(run__in=runs) | Q(requested_by=user), status__in=["queued", "running"]
         ).exists()

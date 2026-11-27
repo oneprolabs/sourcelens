@@ -8,7 +8,7 @@ from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from accounts.models import TenantApiKeyCall
+from accounts.models import TenantApiKey, TenantApiKeyCall
 
 
 def key_risks(record):
@@ -28,6 +28,21 @@ def risk_summary(queryset, now=None):
     return active.aggregate(
         expiring_soon=Count("pk", filter=Q(expires_at__lte=now + timedelta(days=7))),
         unused=Count("pk", filter=Q(last_used_at__isnull=True) | Q(last_used_at__lt=now - timedelta(days=30))),
+    )
+
+
+def status_counts(queryset, now):
+    """Count effective key statuses before search, status filtering and pagination."""
+    unexpired = Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+    return queryset.aggregate(
+        all=Count("pk"),
+        active=Count("pk", filter=Q(status=TenantApiKey.Status.ACTIVE) & unexpired),
+        disabled=Count("pk", filter=Q(status=TenantApiKey.Status.DISABLED) & unexpired),
+        expired=Count(
+            "pk",
+            filter=Q(status__in=[TenantApiKey.Status.ACTIVE, TenantApiKey.Status.DISABLED]) & Q(expires_at__lte=now),
+        ),
+        revoked=Count("pk", filter=Q(status=TenantApiKey.Status.REVOKED)),
     )
 
 

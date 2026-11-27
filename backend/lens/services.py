@@ -7,6 +7,7 @@ import math
 import re
 import uuid
 from datetime import timedelta
+from functools import partial
 from time import sleep
 
 from asgiref.sync import async_to_sync, sync_to_async
@@ -14,8 +15,8 @@ from channels.layers import get_channel_layer
 from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.db import transaction
-from django.db.models import Count, Exists, Max, OuterRef, Q
+from django.db import connection, transaction
+from django.db.models import Count, Exists, F, Max, OuterRef, Q
 from django.utils import timezone
 
 from accounts.models import normalize_answer_language
@@ -43,6 +44,7 @@ from .environment_variables import (
     declared_environment_references,
     expand_environment_references,
 )
+from .lensnode_auth import hash_lensnode_token, requires_protected_run_start, sign_protected_run_start
 from .llm import (
     VISION_SUPPORTED,
     model_supports_vision,
@@ -56,13 +58,18 @@ from .models import (
     LensNode,
     Message,
     MessageAttachment,
+    ProtectedRunPreprocessing,
     Run,
+    RunDispatchAttempt,
     RunExecution,
     RunOutputFile,
+    RunStopConfirmation,
+    RunTenantReservation,
     RunStep,
     RunTraceExport,
     Session,
 )
+from .node_access import nodes_available_to_tenant
 from .plugins.decisions import (
     default_control_gates,
     resolve_decision_analyses,
@@ -214,6 +221,12 @@ def lensnode_group_name(lensnode_uuid):
     return f"lens.lensnode.{lensnode_uuid}"
 
 
+def protected_run_start_group_name(lensnode_uuid):
+    """Keep protected starts off the group consumed by legacy sockets."""
+
+    return f"lens.lensnode.runs.v2.{lensnode_uuid}"
+
+
 def run_live_cache_key(run_uuid):
     """Return the cache key mirroring a Run's live output content."""
 
@@ -233,7 +246,7 @@ def invalidate_skill_cache(skill_uuid):
 
     nodes = LensNode.objects.filter(
         status=LensNode.Status.ONLINE,
-        enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+        enrollment_status__in=LensNode.approved_statuses(),
         token_revoked=False,
     ).values_list("uuid", flat=True)
     for lensnode_uuid in nodes:
@@ -390,27 +403,34 @@ def fail_active_runs_for_lensnode(lensnode_uuid):
     """Fail active runs when their node cannot provide durable resume."""
 
     now = timezone.now()
-    runs = list(
-        Run.objects.filter(
-            lensnode__uuid=lensnode_uuid,
-            status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-        ).values_list("id", "uuid")
-    )
-    if not runs:
-        return 0
-    run_ids = [run_id for run_id, _run_uuid in runs]
-    Run.objects.filter(id__in=run_ids).update(
-        status=Run.Status.FAILED,
-        error="LENSNODE_DISCONNECTED",
-        resume_by=None,
-        finished_at=now,
-        updated_at=now,
-    )
-    fail_running_steps_for_runs(run_ids)
+    with transaction.atomic():
+        runs = list(
+            Run.objects.select_for_update(of=("self",))
+            .filter(
+                lensnode__uuid=lensnode_uuid,
+                status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+            )
+            .exclude(protectedrunpreprocessing__admission_id=F("admission_id"))
+            .order_by("pk")
+        )
+        if not runs:
+            return 0
+        run_ids = [run.id for run in runs]
+        Run.objects.filter(id__in=run_ids).update(
+            status=Run.Status.FAILED,
+            error="LENSNODE_DISCONNECTED",
+            resume_by=None,
+            finished_at=now,
+            updated_at=now,
+        )
+        for run in runs:
+            run.status = Run.Status.FAILED
+            release_undispatched_run_reservations(run)
+        fail_running_steps_for_runs(run_ids)
     from .alerts import schedule_run_alert_evaluation
 
-    for _run_id, run_uuid in runs:
-        schedule_run_alert_evaluation(run_uuid)
+    for run in runs:
+        schedule_run_alert_evaluation(run.uuid)
     return len(run_ids)
 
 
@@ -438,7 +458,8 @@ def mark_active_runs_awaiting_resume(lensnode_uuid):
         Run.objects.filter(
             lensnode__uuid=lensnode_uuid,
             status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-        ).select_related("execution", "lensnode")
+        ).exclude(protectedrunpreprocessing__admission_id=F("admission_id"))
+        .select_related("execution", "lensnode").order_by("pk")
     )
     if not runs:
         return 0
@@ -460,10 +481,26 @@ def mark_active_runs_awaiting_resume(lensnode_uuid):
                 resume_by=None,
                 finished_at=now,
             )
-        updated = Run.objects.filter(
-            id=run.id,
-            status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-        ).update(**updates)
+        with transaction.atomic():
+            updated = Run.objects.filter(
+                id=run.id,
+                admission_id=run.admission_id,
+                status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+            ).update(**updates)
+            if updated:
+                if resume_by <= now:
+                    run.status = Run.Status.FAILED
+                    release_undispatched_run_reservations(run)
+                fail_running_steps_for_runs([run.id])
+                if resume_by <= now:
+                    RunExecution.objects.filter(
+                        run_id=run.id,
+                        status__in=[
+                            RunExecution.Status.QUEUED,
+                            RunExecution.Status.DISPATCHED,
+                            RunExecution.Status.RUNNING,
+                        ],
+                    ).update(status=RunExecution.Status.FAILED, finished_at=now)
         if not updated:
             continue
         updated_ids.append(run.id)
@@ -472,23 +509,59 @@ def mark_active_runs_awaiting_resume(lensnode_uuid):
             expired_uuids.append(run.uuid)
         else:
             scheduled_expirations.append((run.uuid, resume_by))
-    fail_running_steps_for_runs(updated_ids)
     if expired_ids:
-        RunExecution.objects.filter(
-            run_id__in=expired_ids,
-            status__in=[
-                RunExecution.Status.QUEUED,
-                RunExecution.Status.DISPATCHED,
-                RunExecution.Status.RUNNING,
-            ],
-        ).update(status=RunExecution.Status.FAILED, finished_at=now)
         from .alerts import schedule_run_alert_evaluation
 
         for run_uuid in expired_uuids:
             schedule_run_alert_evaluation(run_uuid)
     for run_uuid, resume_by in scheduled_expirations:
-        schedule_awaiting_run_expiration(run_uuid, resume_by)
+        transaction.on_commit(
+            lambda run_uuid=run_uuid, resume_by=resume_by: schedule_awaiting_run_expiration(run_uuid, resume_by)
+        )
     return len(updated_ids)
+
+
+def _requeue_unstarted_run(run, execution, now, *, preprocessing=None):
+    """Retire the old admission under the Run lock before publishing a retry."""
+
+    protected = requires_protected_run_start(run.lensnode.auth_token_hash)
+    if preprocessing is None and ProtectedRunPreprocessing.objects.filter(run=run).exists():
+        # Reconnect cannot replace an admission owned by the preprocessing scanner.
+        return False
+    if protected and any(
+        not _is_unclaimed_protected_dispatch(attempt)
+        for attempt in RunDispatchAttempt.objects.filter(run=run)
+    ):
+        # No admitted frame does not imply that the signed command never started.
+        return False
+    run.status = Run.Status.QUEUED
+    run.resume_by = None
+    run.last_activity_at = now
+    run.error = ""
+    run.outcome = ""
+    run.termination_detail = {}
+    run.admission_id = None
+    run.save(
+        update_fields=[
+            "status", "resume_by", "last_activity_at", "error", "outcome",
+            "termination_detail", "admission_id", "updated_at",
+        ]
+    )
+    release_undispatched_run_reservations(run)
+    execution.status = RunExecution.Status.QUEUED
+    execution.dispatch_id = None
+    execution.admitted_at = None
+    execution.checkpoint_ready_at = None
+    execution.save(update_fields=["status", "dispatch_id", "admitted_at", "checkpoint_ready_at"])
+    expected_count = preprocessing.expected_document_count if preprocessing is not None else None
+    if protected and expected_count is None:
+        frozen_count = (execution.runtime_snapshot or {}).get("document_attachment_count")
+        if type(frozen_count) is int and frozen_count >= 0:
+            expected_count = frozen_count
+    if expected_count is None:
+        expected_count = get_run_document_expectation(run.uuid)
+    _schedule_answer_run_enqueue(run, expected_count if expected_count is not None else -1)
+    return True
 
 
 def resume_awaiting_run(run_id):
@@ -514,48 +587,17 @@ def resume_awaiting_run(run_id):
             or run.resume_by <= timezone.now()
         ):
             return False
+        if run.tenant_id != run.session.tenant_id or not nodes_available_to_tenant(run.tenant_id).filter(
+            pk=run.lensnode_id
+        ).exists():
+            return False
         execution = RunExecution.objects.select_for_update().get(run=run)
         now = timezone.now()
         if execution.status in [
             RunExecution.Status.QUEUED,
             RunExecution.Status.DISPATCHED,
         ]:
-            run.status = Run.Status.QUEUED
-            run.resume_by = None
-            run.last_activity_at = now
-            run.error = ""
-            run.outcome = ""
-            run.termination_detail = {}
-            run.save(
-                update_fields=[
-                    "status",
-                    "resume_by",
-                    "last_activity_at",
-                    "error",
-                    "outcome",
-                    "termination_detail",
-                    "updated_at",
-                ]
-            )
-            execution.status = RunExecution.Status.QUEUED
-            execution.dispatch_id = None
-            execution.admitted_at = None
-            execution.checkpoint_ready_at = None
-            execution.save(
-                update_fields=[
-                    "status",
-                    "dispatch_id",
-                    "admitted_at",
-                    "checkpoint_ready_at",
-                ]
-            )
-            expected_count = get_run_document_expectation(run.uuid)
-            transaction.on_commit(
-                lambda run_uuid=run.uuid, count=(
-                    expected_count if expected_count is not None else -1
-                ): _enqueue_answer_run(run_uuid, count)
-            )
-            return True
+            return _requeue_unstarted_run(run, execution, now)
         if execution.status != RunExecution.Status.RUNNING:
             return False
         if not supports_run_checkpoint_resume(run.lensnode):
@@ -569,22 +611,24 @@ def resume_awaiting_run(run_id):
         run.last_activity_at = now
         run.save(update_fields=["status", "last_activity_at", "updated_at"])
         execution.dispatch_id = uuid.uuid4()
-        execution.save(update_fields=["dispatch_id"])
-        dispatch_id = execution.dispatch_id
-        transaction.on_commit(
-            lambda: dispatch_run_to_lensnode(
-                run,
-                run_execution_question(run),
-                resume=True,
-                dispatch_id=dispatch_id,
+        if not _stage_protected_checkpoint_resume(run, execution):
+            execution.save(update_fields=["dispatch_id"])
+            dispatch_id = execution.dispatch_id
+            transaction.on_commit(
+                lambda: dispatch_run_to_lensnode(
+                    run,
+                    run_execution_question(run),
+                    resume=True,
+                    dispatch_id=dispatch_id,
+                )
             )
-        )
     return True
 
 
 def resume_awaiting_runs_for_lensnode(
     lensnode_uuid,
     reported_active_run_uuids=(),
+    connection_id=None,
 ):
     """Re-dispatch a reconnected node's awaiting-resume runs.
 
@@ -603,6 +647,8 @@ def resume_awaiting_runs_for_lensnode(
 
     reported_active = {str(run_uuid) for run_uuid in reported_active_run_uuids or ()}
     lensnode = LensNode.objects.filter(uuid=lensnode_uuid).first()
+    if lensnode is None:
+        return 0
 
     report_at = lensnode.updated_at
     awaiting_status = (
@@ -629,6 +675,11 @@ def resume_awaiting_runs_for_lensnode(
     for run_id in run_ids:
         try:
             with transaction.atomic():
+                if connection_id is not None:
+                    node_lock = {"no_key": True} if connection.vendor == "postgresql" else {}
+                    lensnode = LensNode.objects.select_for_update(**node_lock).filter(uuid=lensnode_uuid).first()
+                    if lensnode is None or lensnode.connection_id != connection_id:
+                        return recovered
                 run = (
                     Run.objects.select_related(
                         "execution",
@@ -657,6 +708,10 @@ def resume_awaiting_runs_for_lensnode(
                     or run.resume_by <= timezone.now()
                 ):
                     continue
+                if run.tenant_id != run.session.tenant_id or not nodes_available_to_tenant(run.tenant_id).filter(
+                    pk=run.lensnode_id
+                ).exists():
+                    continue
                 now = timezone.now()
                 execution = (
                     RunExecution.objects.select_for_update().filter(run=run).first()
@@ -667,49 +722,13 @@ def resume_awaiting_runs_for_lensnode(
                     RunExecution.Status.QUEUED,
                     RunExecution.Status.DISPATCHED,
                 ]:
-                    run.status = Run.Status.QUEUED
-                    run.resume_by = None
-                    run.last_activity_at = now
-                    run.error = ""
-                    run.outcome = ""
-                    run.termination_detail = {}
-                    run.save(
-                        update_fields=[
-                            "status",
-                            "resume_by",
-                            "last_activity_at",
-                            "error",
-                            "outcome",
-                            "termination_detail",
-                            "updated_at",
-                        ]
-                    )
-                    execution.status = RunExecution.Status.QUEUED
-                    execution.dispatch_id = None
-                    execution.admitted_at = None
-                    execution.checkpoint_ready_at = None
-                    execution.save(
-                        update_fields=[
-                            "status",
-                            "dispatch_id",
-                            "admitted_at",
-                            "checkpoint_ready_at",
-                        ]
-                    )
-                    expected_document_count = get_run_document_expectation(run.uuid)
-                    transaction.on_commit(
-                        lambda run_uuid=run.uuid, count=(
-                            expected_document_count
-                            if expected_document_count is not None
-                            else -1
-                        ): _enqueue_answer_run(run_uuid, count)
-                    )
-                    logger.warning(
-                        "never-admitted run requeued run_uuid=%s " "lensnode_uuid=%s",
-                        run.uuid,
-                        lensnode_uuid,
-                    )
-                    recovered += 1
+                    if _requeue_unstarted_run(run, execution, now):
+                        logger.warning(
+                            "never-admitted run requeued run_uuid=%s lensnode_uuid=%s",
+                            run.uuid,
+                            lensnode_uuid,
+                        )
+                        recovered += 1
                     continue
                 if execution.status != RunExecution.Status.RUNNING:
                     continue
@@ -760,23 +779,19 @@ def resume_awaiting_runs_for_lensnode(
                         lensnode_uuid,
                     )
                     continue
+                previous_status, previous_activity = run.status, run.last_activity_at
                 run.status = Run.Status.STREAMING
                 run.last_activity_at = now
-                run.save(
-                    update_fields=[
-                        "status",
-                        "last_activity_at",
-                        "updated_at",
-                    ]
-                )
+                run.save(update_fields=["status", "last_activity_at", "updated_at"])
                 execution.dispatch_id = uuid.uuid4()
-                execution.save(update_fields=["dispatch_id"])
-                dispatch_run_to_lensnode(
-                    run,
-                    run_execution_question(run),
-                    resume=True,
-                    dispatch_id=execution.dispatch_id,
-                )
+                if not _stage_protected_checkpoint_resume(run, execution):
+                    execution.save(update_fields=["dispatch_id"])
+                    transaction.on_commit(
+                        lambda run_uuid=run.uuid, dispatch_id=execution.dispatch_id, claimed_at=now,
+                        previous_status=previous_status, previous_activity=previous_activity: _dispatch_resumed_run(
+                            run_uuid, dispatch_id, claimed_at, previous_status, previous_activity,
+                        )
+                    )
         except Exception:
             logger.exception(
                 "run %s: resume dispatch failed; keeping it awaiting",
@@ -791,6 +806,35 @@ def resume_awaiting_runs_for_lensnode(
         )
         recovered += 1
     return recovered
+
+
+def _stage_protected_checkpoint_resume(run, execution):
+    """Keep the new dispatch identity and its start intent in the same transaction."""
+
+    if not requires_protected_run_start(run.lensnode.auth_token_hash):
+        return False
+    execution.admitted_at = None
+    execution.save(update_fields=["dispatch_id", "admitted_at"])
+    run.execution = execution
+    dispatch_run_to_lensnode(run, run_execution_question(run), resume=True, dispatch_id=execution.dispatch_id)
+    return True
+
+
+def _dispatch_resumed_run(run_uuid, dispatch_id, claimed_at, previous_status, previous_activity):
+    """Dispatch a committed resume and restore an unchanged claim on failure."""
+
+    run = Run.objects.select_related("session", "session__assistant", "lensnode", "execution").get(uuid=run_uuid)
+    try:
+        dispatch_run_to_lensnode(run, run_execution_question(run), resume=True, dispatch_id=dispatch_id)
+    except Exception:
+        Run.objects.filter(
+            uuid=run_uuid,
+            status=Run.Status.STREAMING,
+            last_activity_at=claimed_at,
+            resume_by__isnull=False,
+            execution__dispatch_id=dispatch_id,
+        ).update(status=previous_status, last_activity_at=previous_activity, updated_at=timezone.now())
+        raise
 
 
 def fail_running_steps_for_runs(run_ids, status=RunStep.Status.FAILED):
@@ -841,6 +885,11 @@ def get_reconcile_confirm_grace_seconds():
 def schedule_reconcile_orphan_confirmation(
     run_uuid,
     minimum_countdown_s=0,
+    admission_id=None,
+    dispatch_id=None,
+    lensnode_uuid=None,
+    connection_id=None,
+    last_activity_at=None,
 ):
     """Schedule the delayed check that fails a run if it's still non-terminal.
 
@@ -863,6 +912,13 @@ def schedule_reconcile_orphan_confirmation(
     try:
         confirm_reconcile_orphan.apply_async(
             args=[str(run_uuid)],
+            kwargs={
+                "expected_admission_id": str(admission_id) if admission_id else None,
+                "expected_dispatch_id": str(dispatch_id) if dispatch_id else None,
+                "expected_lensnode_uuid": str(lensnode_uuid) if lensnode_uuid else None,
+                "expected_connection_id": connection_id,
+                "expected_last_activity_at": last_activity_at.isoformat() if last_activity_at else None,
+            },
             countdown=countdown_s,
         )
     except Exception:
@@ -873,7 +929,7 @@ def schedule_reconcile_orphan_confirmation(
         )
 
 
-def reconcile_lensnode_active_runs(lensnode_uuid, active_run_uuids):
+def reconcile_lensnode_active_runs(lensnode_uuid, active_run_uuids, connection_id=None):
     """Schedule an orphan check for this node's runs it is no longer running.
 
     On (re)connect a LensNode reports the runs it is actively executing. A
@@ -891,33 +947,45 @@ def reconcile_lensnode_active_runs(lensnode_uuid, active_run_uuids):
 
     active = {str(value) for value in (active_run_uuids or [])}
     now = timezone.now()
-    lensnode = LensNode.objects.filter(uuid=lensnode_uuid).first()
-    candidates = Run.objects.filter(
-        lensnode=lensnode,
-        status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-        execution__status__in=[
-            RunExecution.Status.DISPATCHED,
-            RunExecution.Status.RUNNING,
-        ],
-        resume_by__isnull=True,
-    ).exclude(uuid__in=active)
-    if not supports_run_checkpoint_resume(lensnode):
-        age_cutoff = now - timedelta(seconds=RECONCILE_GRACE_SECONDS)
-        candidates = candidates.filter(
-            Q(started_at__isnull=True) | Q(started_at__lte=age_cutoff)
-        )
-    candidates = candidates.values_list("uuid", "started_at")
+    with transaction.atomic():
+        node_lock = {"no_key": True} if connection.vendor == "postgresql" else {}
+        lensnode = LensNode.objects.select_for_update(**node_lock).filter(uuid=lensnode_uuid).first()
+        if lensnode is None or (connection_id is not None and lensnode.connection_id != connection_id):
+            return 0
+        now = timezone.now()
+        Run.objects.filter(
+            lensnode=lensnode,
+            uuid__in=active,
+            status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+        ).update(last_activity_at=now)
+        candidates = Run.objects.filter(
+            lensnode=lensnode,
+            status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+            execution__status__in=[RunExecution.Status.DISPATCHED, RunExecution.Status.RUNNING],
+            resume_by__isnull=True,
+        ).exclude(uuid__in=active)
+        if not supports_run_checkpoint_resume(lensnode):
+            age_cutoff = now - timedelta(seconds=RECONCILE_GRACE_SECONDS)
+            candidates = candidates.filter(Q(started_at__isnull=True) | Q(started_at__lte=age_cutoff))
+        candidates = list(candidates.values_list(
+            "uuid", "started_at", "admission_id", "execution__dispatch_id", "last_activity_at"
+        ))
     count = 0
-    for run_uuid, started_at in candidates:
+    for run_uuid, started_at, admission_id, dispatch_id, last_activity_at in candidates:
         run_age_s = (
             max((now - started_at).total_seconds(), 0) if started_at is not None else 0
         )
-        schedule_reconcile_orphan_confirmation(
-            run_uuid,
-            minimum_countdown_s=max(
-                RECONCILE_GRACE_SECONDS - run_age_s,
-                0,
-            ),
+        transaction.on_commit(
+            partial(
+                schedule_reconcile_orphan_confirmation,
+                run_uuid,
+                minimum_countdown_s=max(RECONCILE_GRACE_SECONDS - run_age_s, 0),
+                admission_id=admission_id,
+                dispatch_id=dispatch_id,
+                lensnode_uuid=lensnode_uuid,
+                connection_id=connection_id,
+                last_activity_at=last_activity_at,
+            )
         )
         count += 1
     return count
@@ -1212,7 +1280,23 @@ def create_execution_run(
         assistant,
         require_document_attachments=requires_document_attachments,
         run_source=run_source,
+        tenant_id=session.tenant_id,
     )
+    if not nodes_available_to_tenant(session.tenant_id).filter(pk=lensnode.pk).exists():
+        raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
+    if (
+        parent_run is not None
+        and parent_run.lensnode_id == lensnode.pk
+        and parent_run.tenant_id == session.tenant_id
+        and lensnode.tenant_concurrency_limit == 1
+        and requires_protected_run_start(lensnode.auth_token_hash)
+        and RunTenantReservation.objects.filter(
+            run_uuid=parent_run.uuid, lensnode=lensnode, tenant_id=session.tenant_id,
+            released_at__isnull=True,
+        ).exists()
+    ):
+        # The parent keeps executing while awaiting its child; it cannot lend this slot.
+        raise LensNodeDispatchError("SUBAGENT_TENANT_CAPACITY_UNAVAILABLE")
 
     validate_retry_run(session, retry_of_run)
 
@@ -1330,7 +1414,7 @@ def create_execution_run(
 
     set_run_document_expectation(run.uuid, document_count)
     if enqueue:
-        transaction.on_commit(lambda: _enqueue_answer_run(run.uuid, document_count))
+        _schedule_answer_run_enqueue(run, document_count)
 
     return run
 
@@ -1397,6 +1481,7 @@ def select_execution_lensnode(
     *,
     require_document_attachments=False,
     run_source=Run.Source.USER,
+    tenant_id=None,
 ):
     """Return the bound node or the least-loaded compatible online node."""
 
@@ -1406,7 +1491,7 @@ def select_execution_lensnode(
             evaluation_node_capacity,
         )
 
-        candidates = evaluation_candidate_nodes(assistant)
+        candidates = evaluation_candidate_nodes(assistant, tenant_id=tenant_id)
         if not candidates:
             raise LensNodeDispatchError(
                 "LENSNODE_EVALUATION_NODE_UNAVAILABLE"
@@ -1427,12 +1512,15 @@ def select_execution_lensnode(
             ),
         )[0]
     if assistant.lensnode_id:
+        if not nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists():
+            raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
         return assistant.lensnode
 
     candidates = _compatible_execution_lensnodes(
         assistant,
         require_document_attachments=require_document_attachments,
         run_source=run_source,
+        tenant_id=tenant_id,
     )
     if not candidates:
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
@@ -1465,13 +1553,14 @@ def _compatible_execution_lensnodes(
     *,
     require_document_attachments=False,
     run_source=Run.Source.USER,
+    tenant_id=None,
 ):
     """Return online nodes that can execute an unbound Assistant."""
 
     candidates = []
     queryset = LensNode.objects.filter(
         status=LensNode.Status.ONLINE,
-        enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+        enrollment_status__in=LensNode.approved_statuses(),
         token_revoked=False,
     ).annotate(
         active_runs=Count(
@@ -1485,6 +1574,7 @@ def _compatible_execution_lensnodes(
             ),
         )
     )
+    queryset = nodes_available_to_tenant(tenant_id, queryset)
     if run_source == Run.Source.EVALUATION:
         queryset = queryset.filter(pool=LensNode.Pool.EVALUATION)
     bound_node_ids = _bound_datasource_lensnode_ids(assistant)
@@ -1670,6 +1760,17 @@ def _enqueue_answer_run(run_uuid, expected_document_count=0):
     enqueue_answer_run_task(run_uuid, expected_document_count)
 
 
+def _schedule_answer_run_enqueue(run, expected_document_count):
+    """Commit protected queue intent with the Run; leave the legacy route unchanged."""
+
+    if run.lensnode_id and requires_protected_run_start(run.lensnode.auth_token_hash):
+        from .protected_run_delivery import schedule_protected_run_enqueue
+
+        schedule_protected_run_enqueue(run.uuid, expected_document_count)
+    else:
+        transaction.on_commit(partial(_enqueue_answer_run, run.uuid, expected_document_count))
+
+
 def supports_document_attachments(lensnode):
     """Return whether a LensNode advertised transient document support."""
 
@@ -1679,15 +1780,19 @@ def supports_document_attachments(lensnode):
     )
 
 
-def assistant_supports_document_attachments(assistant):
+def assistant_supports_document_attachments(assistant, *, tenant_id=None):
     """Return whether an Assistant can execute with Run documents."""
 
     if assistant.lensnode_id:
-        return supports_document_attachments(assistant.lensnode)
+        return (
+            nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists()
+            and supports_document_attachments(assistant.lensnode)
+        )
     return bool(
         _compatible_execution_lensnodes(
             assistant,
             require_document_attachments=True,
+            tenant_id=tenant_id,
         )
     )
 
@@ -2351,7 +2456,7 @@ def validate_run_dispatch(run):
         raise LensNodeDispatchError("LENSNODE_DRAINING")
     if lensnode.status != LensNode.Status.ONLINE:
         raise LensNodeDispatchError("LENSNODE_OFFLINE")
-    if lensnode.enrollment_status != LensNode.EnrollmentStatus.APPROVED:
+    if not lensnode.is_approved:
         raise LensNodeDispatchError("LENSNODE_NOT_APPROVED")
     if lensnode.token_revoked:
         raise LensNodeDispatchError("LENSNODE_TOKEN_REVOKED")
@@ -3183,20 +3288,18 @@ def _publish_lensnode_message(
     never surface as request failures.
     """
 
-    try:
-        async_to_sync(channel_layer.group_send)(
-            lensnode_group_name(lensnode_uuid),
-            message,
-        )
-    except Exception as exc:
-        logger.warning(
-            "LensNode command dispatch failed lensnode=%s: %s",
-            lensnode_uuid,
-            exc,
-        )
-        if best_effort:
-            return
-        raise LensNodeDispatchError("LENS_CHANNEL_LAYER_UNAVAILABLE") from exc
+    def publish(group_name):
+        try:
+            async_to_sync(channel_layer.group_send)(group_name, message)
+        except Exception as exc:
+            logger.warning("LensNode command dispatch failed lensnode=%s: %s", lensnode_uuid, exc)
+            if not best_effort:
+                raise LensNodeDispatchError("LENS_CHANNEL_LAYER_UNAVAILABLE") from exc
+
+    if message.get("type") == "lensnode.run_start_v2":
+        transaction.on_commit(partial(publish, protected_run_start_group_name(lensnode_uuid)))
+    else:
+        publish(lensnode_group_name(lensnode_uuid))
 
 
 def dispatch_run_to_lensnode(
@@ -3205,6 +3308,8 @@ def dispatch_run_to_lensnode(
     subject_documents=None,
     resume=False,
     dispatch_id=None,
+    *,
+    _replay_protected_start=False,
 ):
     """Send a run_start command to the connected LensNode.
 
@@ -3213,6 +3318,20 @@ def dispatch_run_to_lensnode(
     the run from its last checkpoint.
     """
 
+    if run.tenant_id != run.session.tenant_id or not nodes_available_to_tenant(run.tenant_id).filter(
+        pk=run.lensnode_id
+    ).exists():
+        raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
+    protected = requires_protected_run_start(run.lensnode.auth_token_hash)
+    if protected and (dispatch_id is None or run.admission_id is None):
+        raise LensNodeDispatchError("INVALID_RUN_DISPATCH_ID")
+    if protected and not _replay_protected_start:
+        from .protected_run_delivery import schedule_protected_run_start
+
+        schedule_protected_run_start(run, rewritten_question, dispatch_id, resume, subject_documents)
+        return
+    if _replay_protected_start and not protected:
+        raise LensNodeDispatchError("INVALID_RUN_DISPATCH_ID")
     execution = run.execution
     runtime_snapshot = dict(execution.runtime_snapshot or {})
     from .datasource.packages import run_datasource_snapshots
@@ -3225,7 +3344,13 @@ def dispatch_run_to_lensnode(
             raise LensNodeDispatchError(str(exc)) from exc
         runtime_snapshot["datasource_snapshots"] = snapshots
         execution.runtime_snapshot = runtime_snapshot
-        execution.save(update_fields=["runtime_snapshot"])
+        if protected:
+            if not RunExecution.objects.filter(pk=execution.pk, dispatch_id=dispatch_id).update(
+                runtime_snapshot=runtime_snapshot,
+            ):
+                raise LensNodeDispatchError("INVALID_RUN_DISPATCH_ID")
+        else:
+            execution.save(update_fields=["runtime_snapshot"])
     model_refs = runtime_snapshot.get("model_refs") or {}
     runtime_settings = runtime_snapshot.get("settings")
     if not isinstance(runtime_settings, dict):
@@ -3305,13 +3430,22 @@ def dispatch_run_to_lensnode(
     last_trace_attempt = int(trace_cursor["last_attempt"] or 0)
     decision_gates = build_decision_gates(execution.loaded_plugins)
     decision_analyses = build_decision_analyses(execution.loaded_plugins)
+    if dispatch_id is not None and not _replay_protected_start:
+        if not record_run_dispatch_attempt(
+            run.uuid,
+            dispatch_id,
+            run.lensnode.uuid,
+            expected_admission_id=run.admission_id,
+        ):
+            raise LensNodeDispatchError("INVALID_RUN_DISPATCH_ID")
     _publish_lensnode_message(
         channel_layer,
         run.lensnode.uuid,
         {
-            "type": "lensnode.command",
+            "type": "lensnode.run_start_v2" if protected else "lensnode.command",
             "payload": {
-                "type": "run_start",
+                "type": "run_start_v2" if protected else "run_start",
+                **({"admission_id": str(run.admission_id)} if protected else {}),
                 "run_uuid": str(run.uuid),
                 "session_uuid": str(run.session.uuid),
                 "parent_run_uuid": (
@@ -3323,6 +3457,8 @@ def dispatch_run_to_lensnode(
                     else ""
                 ),
                 "dispatch_id": str(dispatch_id) if dispatch_id else None,
+                "delivery_fence_v1": dispatch_id is not None,
+                "trace_dispatch_fence_v1": dispatch_id is not None,
                 "task": execution.task,
                 "features": features_payload,
                 "question": rewritten_question,
@@ -3402,24 +3538,240 @@ def dispatch_run_to_lensnode(
 def cancel_run_on_lensnode(run):
     """Send a run_cancel command to the connected LensNode."""
 
-    if run.lensnode is None:
-        return None
     channel_layer = get_channel_layer()
     if channel_layer is None:
         return None
-    _publish_lensnode_message(
-        channel_layer,
-        run.lensnode.uuid,
-        {
-            "type": "lensnode.command",
-            "payload": {
-                "type": "run_cancel",
-                "run_uuid": str(run.uuid),
-            },
-        },
-        best_effort=True,
+    dispatched_nodes = set(
+        RunDispatchAttempt.objects.filter(run=run).values_list("lensnode__uuid", flat=True)
     )
+    target_nodes = dispatched_nodes | ({run.lensnode.uuid} if run.lensnode_id else set())
+    for node_uuid in target_nodes:
+        dispatch_stops = [
+            {
+                "dispatch_id": str(attempt.dispatch_id),
+                "executor_instance_id": attempt.delivery_executor_instance_id,
+                "workspace_id": attempt.delivery_workspace_id,
+            }
+            for attempt in RunDispatchAttempt.objects.filter(
+                run=run, lensnode__uuid=node_uuid,
+            ).filter(
+                Q(dispatch_stopped_at__isnull=True),
+            ).exclude(delivery_connection_id="").exclude(delivery_executor_instance_id="").exclude(
+                delivery_workspace_id=""
+            )[:1024]
+        ]
+        _publish_lensnode_message(
+            channel_layer,
+            node_uuid,
+            {
+                "type": "lensnode.command",
+                "payload": {
+                    "type": "run_cancel",
+                    "run_uuid": str(run.uuid),
+                    **({"confirm_stopped": True} if node_uuid in dispatched_nodes else {}),
+                    **({"dispatch_stops": dispatch_stops} if dispatch_stops else {}),
+                },
+            },
+            best_effort=True,
+        )
     return None
+
+
+@transaction.atomic
+def record_run_dispatch_stopped(
+    run_uuid, lensnode_uuid, frame, *, protected_token_hash="", protected_executor_instance_id="",
+):
+    """Record a bound stop and release only fully fenced protected work."""
+
+    if not isinstance(frame, dict) or not isinstance(frame.get("stop_confirmed_at"), str):
+        return False
+    try:
+        confirmed_at = timezone.datetime.fromisoformat(frame["stop_confirmed_at"])
+        dispatch_id = uuid.UUID(str(frame.get("dispatch_id")))
+    except (TypeError, ValueError):
+        return False
+    if not timezone.is_aware(confirmed_at):
+        return False
+    if protected_token_hash:
+        node_lock = {"no_key": True} if connection.vendor == "postgresql" else {}
+        if not requires_protected_run_start(protected_token_hash) or not LensNode.objects.select_for_update(
+            **node_lock
+        ).filter(
+            uuid=lensnode_uuid, auth_token_hash=protected_token_hash, token_revoked=False,
+            enrollment_status__in=LensNode.approved_statuses(),
+        ).first():
+            return False
+    run = Run.objects.select_for_update().filter(uuid=run_uuid).first()
+    if run is None or run.status not in TERMINAL_RUN_STATUSES:
+        return False
+    # Delivery claims lock the node before the Run; do not lock the joined node here.
+    attempt = RunDispatchAttempt.objects.select_for_update(of=("self",)).filter(
+        run=run, lensnode__uuid=lensnode_uuid, dispatch_id=dispatch_id,
+    ).first()
+    if (
+        attempt is None or not attempt.delivery_connection_id
+        or not attempt.delivery_workspace_id or not attempt.delivery_executor_instance_id
+    ):
+        return False
+    if attempt.protected_admission_id is not None:
+        if not protected_token_hash or protected_executor_instance_id != attempt.delivery_executor_instance_id:
+            # A restart or cloned workspace can replay the ledger but does not own the original process lock.
+            return False
+    if (
+        frame.get("workspace_id") != attempt.delivery_workspace_id
+        or frame.get("executor_instance_id") != attempt.delivery_executor_instance_id
+        or any(item != attempt.delivery_executor_instance_id for item in attempt.executor_instance_ids or [])
+    ):
+        return False
+    if attempt.dispatch_stopped_at is None:
+        attempt.dispatch_stopped_at = confirmed_at
+        attempt.stopped_at = attempt.stopped_at or confirmed_at
+        attempt.save(update_fields=["dispatch_stopped_at", "stopped_at"])
+    elif attempt.dispatch_stopped_at != confirmed_at:
+        return False
+    if attempt.protected_admission_id is not None and all(
+        other.protected_admission_id is not None
+        and (other.dispatch_stopped_at is not None or _is_unclaimed_protected_dispatch(other))
+        for other in RunDispatchAttempt.objects.filter(run=run, lensnode_id=attempt.lensnode_id)
+    ):
+        RunTenantReservation.objects.filter(
+            run_uuid=run.uuid, lensnode_id=attempt.lensnode_id, released_at__isnull=True,
+        ).update(released_at=timezone.now())
+    return True
+
+
+def _is_unclaimed_protected_dispatch(attempt):
+    """A protected wire command cannot start until this binding is committed."""
+
+    return (
+        attempt.protected_admission_id is not None and not attempt.delivery_connection_id
+        and not attempt.delivery_executor_instance_id and not attempt.delivery_workspace_id
+        and not attempt.executor_instance_ids
+    )
+
+
+def release_undispatched_run_reservations(run):
+    """Release reservations for nodes with no possible dispatch delivery.
+
+    The caller must hold the Run row lock in an atomic transaction so that a
+    dispatch attempt cannot be created between the check and the release. A
+    requeued Run must also have its previous admission cleared.
+    """
+
+    requeued = run.status == Run.Status.QUEUED and run.admission_id is None
+    if not connection.in_atomic_block or (run.status not in TERMINAL_RUN_STATUSES and not requeued):
+        raise RuntimeError("A terminal or fenced queued Run must be locked before releasing reservations")
+    dispatched_nodes = RunDispatchAttempt.objects.filter(run=run).exclude(
+        protected_admission_id__isnull=False,
+        delivery_connection_id="",
+        delivery_executor_instance_id="",
+        delivery_workspace_id="",
+        executor_instance_ids=[],
+    ).values("lensnode_id")
+    reservations = RunTenantReservation.objects.filter(
+        run_uuid=run.uuid, released_at__isnull=True
+    ).exclude(lensnode_id__in=dispatched_nodes)
+    lease = ProtectedRunPreprocessing.objects.filter(run=run).first()
+    if lease is not None:
+        if not requeued and not lease.matches(run):
+            return 0
+        reservations = reservations.filter(lensnode_id=lease.lensnode_id, tenant_id=lease.tenant_id)
+    return reservations.update(released_at=timezone.now())
+
+
+@transaction.atomic
+def retry_terminal_run_stops(lensnode_uuid, limit=100):
+    """Retry stops for cancelled, expired, or terminal reserved Runs."""
+
+    now = timezone.now()
+    unreleased_reservation = Exists(
+        RunTenantReservation.objects.filter(
+            run_uuid=OuterRef("run__uuid"),
+            lensnode_id=OuterRef("lensnode_id"),
+            released_at__isnull=True,
+        )
+    )
+    attempts = list(
+        RunDispatchAttempt.objects.select_for_update(of=("self",), skip_locked=True)
+        .select_related("run", "lensnode")
+        .annotate(has_unreleased_reservation=unreleased_reservation)
+        .filter(
+            lensnode__uuid=lensnode_uuid,
+        )
+        .filter(
+            Q(stopped_at__isnull=True)
+            | (
+                Q(dispatch_stopped_at__isnull=True)
+                & ~Q(delivery_connection_id="")
+                & ~Q(delivery_executor_instance_id="")
+                & ~Q(delivery_workspace_id="")
+            ),
+        )
+        .filter(
+            Q(run__status=Run.Status.CANCELLED)
+            | Q(
+                run__status=Run.Status.FAILED,
+                run__error__in=[
+                    "LENS_RUN_TIMEOUT",
+                    "LENSNODE_RESUME_EXPIRED",
+                    "LENSNODE_DISCONNECTED",
+                ],
+            )
+            | Q(
+                run__status=Run.Status.DONE,
+                has_unreleased_reservation=True,
+            )
+            | Q(
+                run__status=Run.Status.AWAITING_USER_INPUT,
+                has_unreleased_reservation=True,
+                protected_admission_id__isnull=False,
+            )
+            | Q(
+                run__status=Run.Status.FAILED,
+                has_unreleased_reservation=True,
+            )
+        )
+        .order_by(F("stop_requested_at").asc(nulls_first=True), "pk")[: max(1, min(int(limit), 500))]
+    )
+    if not attempts:
+        return 0
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return 0
+    sent = 0
+    seen_runs = set()
+    for attempt in attempts:
+        if attempt.run_id in seen_runs:
+            continue
+        seen_runs.add(attempt.run_id)
+        dispatch_stops = [
+            {
+                "dispatch_id": str(item.dispatch_id),
+                "executor_instance_id": item.delivery_executor_instance_id,
+                "workspace_id": item.delivery_workspace_id,
+            }
+            for item in attempts
+            if item.run_id == attempt.run_id and item.delivery_connection_id
+            and item.delivery_executor_instance_id and item.delivery_workspace_id
+            and item.dispatch_stopped_at is None
+        ]
+        _publish_lensnode_message(
+            channel_layer,
+            attempt.lensnode.uuid,
+            {
+                "type": "lensnode.command",
+                "payload": {
+                    "type": "run_cancel",
+                    "run_uuid": str(attempt.run.uuid),
+                    "confirm_stopped": True,
+                    **({"dispatch_stops": dispatch_stops} if dispatch_stops else {}),
+                },
+            },
+            best_effort=True,
+        )
+        sent += 1
+    RunDispatchAttempt.objects.filter(pk__in=[attempt.pk for attempt in attempts]).update(stop_requested_at=now)
+    return sent
 
 
 @transaction.atomic
@@ -3436,11 +3788,6 @@ def cancel_descendant_runs(root_run):
                 parent_run_id=parent_id,
                 tenant_id=root_run.tenant_id,
                 session__tenant_id=root_run.tenant_id,
-                status__in=[
-                    Run.Status.QUEUED,
-                    Run.Status.RUNNING,
-                    Run.Status.STREAMING,
-                ],
             ).values_list("pk", flat=True)
         )
         for child_id in child_ids:
@@ -3452,14 +3799,26 @@ def cancel_descendant_runs(root_run):
     if not descendants:
         return []
     now = timezone.now()
-    runs = list(Run.objects.select_related("lensnode").filter(pk__in=descendants))
-    Run.objects.filter(pk__in=descendants).update(
-        status=Run.Status.CANCELLED,
-        resume_by=None,
-        finished_at=now,
-        updated_at=now,
+    runs = list(
+        Run.objects.select_for_update(of=("self",))
+        .select_related("lensnode")
+        .filter(
+            pk__in=descendants,
+            tenant_id=root_run.tenant_id,
+            session__tenant_id=root_run.tenant_id,
+            status__in=[Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.STREAMING],
+        )
+        .order_by("pk")
     )
-    RunExecution.objects.filter(run_id__in=descendants).update(
+    cancelled_ids = []
+    for run in runs:
+        run.status = Run.Status.CANCELLED
+        run.resume_by = None
+        run.finished_at = now
+        run.save(update_fields=["status", "resume_by", "finished_at", "updated_at"])
+        release_undispatched_run_reservations(run)
+        cancelled_ids.append(run.pk)
+    RunExecution.objects.filter(run_id__in=cancelled_ids).update(
         status=RunExecution.Status.CANCELLED,
         finished_at=now,
     )
@@ -3545,6 +3904,7 @@ def touch_run_activity(run_pk):
     ).update(last_activity_at=now)
 
 
+@transaction.atomic
 def append_lensnode_output(
     run_uuid,
     content_delta="",
@@ -3552,6 +3912,8 @@ def append_lensnode_output(
     reset=False,
     citations=None,
     planned_evidence=None,
+    expected_dispatch_id=None,
+    expected_lensnode_uuid=None,
 ):
     """Persist output content streamed back from a LensNode.
 
@@ -3560,7 +3922,9 @@ def append_lensnode_output(
     current nodes buffer tool-call turns and publish only final answers.
     """
 
-    run = Run.objects.select_related("output_message").get(uuid=run_uuid)
+    run = Run.objects.select_related("output_message").select_for_update(of=("self",)).filter(uuid=run_uuid).first()
+    if run is None or not _matches_run_dispatch(run, expected_dispatch_id, expected_lensnode_uuid):
+        return None
     if run.status in TERMINAL_RUN_STATUSES:
         return run
     if run.output_message is None:
@@ -3586,7 +3950,31 @@ def append_lensnode_output(
     if run_update_fields:
         run.save(update_fields=run_update_fields)
     touch_run_activity(run.pk)
+    transaction.on_commit(
+        lambda run_uuid=str(run_uuid), dispatch_id=expected_dispatch_id, lensnode_uuid=expected_lensnode_uuid:
+        _mirror_run_output_after_commit(run_uuid, dispatch_id, lensnode_uuid)
+    )
     return run
+
+
+def _mirror_run_output_after_commit(run_uuid, expected_dispatch_id=None, expected_lensnode_uuid=None):
+    """Mirror committed output only when its dispatch is still current."""
+
+    try:
+        with transaction.atomic():
+            run = (
+                Run.objects.select_related("output_message")
+                .select_for_update(of=("self",))
+                .filter(uuid=run_uuid)
+                .first()
+            )
+            if run is None or run.output_message is None or not _matches_run_dispatch(
+                run, expected_dispatch_id, expected_lensnode_uuid
+            ):
+                return
+            cache.set(run_live_cache_key(str(run_uuid)), run.output_message.content or "", RUN_LIVE_CACHE_TTL_SECONDS)
+    except Exception:
+        logger.warning("Unable to mirror live output for run %s", run_uuid, exc_info=True)
 
 
 def _parse_dispatch_id(dispatch_id):
@@ -3598,6 +3986,282 @@ def _parse_dispatch_id(dispatch_id):
         return None
 
 
+def _matches_run_dispatch(run, dispatch_id, lensnode_uuid):
+    """Check a message's dispatch identity while its Run row is locked."""
+
+    if dispatch_id is None and lensnode_uuid is None:
+        return True
+    parsed = _parse_dispatch_id(dispatch_id)
+    if parsed is None or not lensnode_uuid or run.status == Run.Status.QUEUED:
+        return False
+    if not LensNode.objects.filter(pk=run.lensnode_id, uuid=lensnode_uuid).exists():
+        return False
+    return RunExecution.objects.filter(run_id=run.pk, dispatch_id=parsed).exists()
+
+
+_UNSPECIFIED_ADMISSION_ID = object()
+
+
+@transaction.atomic
+def record_run_dispatch_attempt(
+    run_uuid, dispatch_id, lensnode_uuid, expected_admission_id=_UNSPECIFIED_ADMISSION_ID
+):
+    """Persist a dispatch identity before its command enters the network."""
+
+    parsed_dispatch_id = _parse_dispatch_id(dispatch_id)
+    if parsed_dispatch_id is None:
+        return False
+    run = Run.objects.select_for_update(of=("self",)).filter(
+        uuid=run_uuid,
+        lensnode__uuid=lensnode_uuid,
+    ).first()
+    if run is None or run.status not in {Run.Status.RUNNING, Run.Status.STREAMING}:
+        return False
+    if (
+        expected_admission_id is not _UNSPECIFIED_ADMISSION_ID
+        and run.admission_id != expected_admission_id
+    ):
+        return False
+    execution = RunExecution.objects.select_for_update().filter(run=run).first()
+    if execution is None or execution.dispatch_id != parsed_dispatch_id:
+        return False
+    if RunStopConfirmation.objects.filter(run=run, lensnode=run.lensnode).exists():
+        return False
+    protected = requires_protected_run_start(run.lensnode.auth_token_hash)
+    if protected and (run.admission_id is None or expected_admission_id is _UNSPECIFIED_ADMISSION_ID):
+        return False
+    protected_admission_id = run.admission_id if protected else None
+    attempt, created = RunDispatchAttempt.objects.get_or_create(
+        dispatch_id=parsed_dispatch_id,
+        defaults={"run": run, "lensnode_id": run.lensnode_id, "protected_admission_id": protected_admission_id},
+    )
+    return created or (
+        attempt.run_id == run.pk and attempt.lensnode_id == run.lensnode_id
+        and attempt.protected_admission_id == protected_admission_id
+    )
+
+
+@transaction.atomic
+def claim_run_dispatch_delivery(
+    run_uuid, dispatch_id, lensnode_uuid, connection_id, token_hash, executor_instance_id="", workspace_id="",
+    *, expected_admission_id=_UNSPECIFIED_ADMISSION_ID,
+):
+    """Bind a recorded dispatch to the first authenticated socket that receives it.
+
+    A reconnect must create a fresh dispatch identity before receiving a new
+    ``run_start``. This prevents a superseded socket and its replacement from
+    both starting the same dispatch during a connection handover.
+    """
+
+    parsed_dispatch_id = _parse_dispatch_id(dispatch_id)
+    connection_id = str(connection_id or "")
+    token_hash = str(token_hash or "")
+    executor_instance_id = str(executor_instance_id or "").strip()
+    workspace_id = str(workspace_id or "").strip()
+    if workspace_id:
+        try:
+            workspace_id = str(uuid.UUID(workspace_id))
+        except (TypeError, ValueError, AttributeError):
+            return False
+    try:
+        parsed_run_uuid = uuid.UUID(str(run_uuid))
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if (
+        parsed_dispatch_id is None
+        or not connection_id
+        or len(connection_id) > 128
+        or not token_hash
+        or len(executor_instance_id) > 128
+    ):
+        return False
+    node_lock = {"no_key": True} if connection.vendor == "postgresql" else {}
+    node = (
+        LensNode.objects.select_for_update(**node_lock)
+        .filter(
+            uuid=lensnode_uuid,
+            connection_id=connection_id,
+            auth_token_hash=token_hash,
+            token_revoked=False,
+            enrollment_status__in=LensNode.approved_statuses(),
+        )
+        .first()
+    )
+    if node is None:
+        return False
+    run = Run.objects.select_for_update().filter(uuid=parsed_run_uuid, lensnode=node).first()
+    if run is None or run.status not in {Run.Status.RUNNING, Run.Status.STREAMING}:
+        return False
+    if expected_admission_id is not _UNSPECIFIED_ADMISSION_ID and run.admission_id != expected_admission_id:
+        return False
+    execution = RunExecution.objects.select_for_update().filter(run=run).first()
+    if execution is None or execution.dispatch_id != parsed_dispatch_id:
+        return False
+    attempt = RunDispatchAttempt.objects.select_for_update().filter(
+        run=run,
+        lensnode=node,
+        dispatch_id=parsed_dispatch_id,
+    ).first()
+    if attempt is None or attempt.stopped_at is not None:
+        return False
+    protected = requires_protected_run_start(token_hash)
+    if protected and (
+        expected_admission_id is _UNSPECIFIED_ADMISSION_ID
+        or attempt.protected_admission_id is None or attempt.protected_admission_id != run.admission_id
+        or (run.resume_by is not None and run.resume_by <= timezone.now())
+    ):
+        return False
+    if protected and RunDispatchAttempt.objects.filter(run=run).exclude(delivery_connection_id="").exclude(
+        lensnode=node, delivery_workspace_id=workspace_id, delivery_executor_instance_id=executor_instance_id,
+    ).exists():
+        # A new process may have a copied workspace ledger and independent local locks.
+        return False
+    if attempt.delivery_connection_id and attempt.delivery_connection_id != connection_id:
+        return False
+    if attempt.delivery_executor_instance_id and attempt.delivery_executor_instance_id != executor_instance_id:
+        return False
+    if attempt.delivery_workspace_id and attempt.delivery_workspace_id != workspace_id:
+        return False
+    if attempt.delivery_connection_id:
+        return True
+    attempt.delivery_connection_id = connection_id
+    attempt.delivery_executor_instance_id = executor_instance_id
+    attempt.delivery_workspace_id = workspace_id
+    attempt.save(update_fields=["delivery_connection_id", "delivery_executor_instance_id", "delivery_workspace_id"])
+    return True
+
+
+@transaction.atomic(durable=True)
+def claim_protected_run_start(payload, lensnode_uuid, connection_id, token, executor_id, workspace_id, nonce):
+    """Return a socket-specific start proof only after the database claim commits."""
+
+    token_hash = hash_lensnode_token(token)
+    if payload.get("type") != "run_start_v2" or not requires_protected_run_start(token_hash) or not executor_id:
+        return None
+    fields = (payload.get("run_uuid"), payload.get("admission_id"), payload.get("dispatch_id"), workspace_id, nonce)
+    parsed = tuple(_parse_dispatch_id(value) for value in fields)
+    if None in parsed or tuple(map(str, parsed)) != fields:
+        return None
+    run_uuid, admission_id, dispatch_id, _, _ = parsed
+    if not claim_run_dispatch_delivery(
+        run_uuid, dispatch_id, lensnode_uuid, connection_id, token_hash, executor_id, workspace_id,
+        expected_admission_id=admission_id,
+    ):
+        return None
+    identity = [str(run_uuid), str(admission_id), str(dispatch_id), workspace_id, executor_id, nonce]
+    return sign_protected_run_start(token, identity)
+
+
+def _normalize_stop_execution(item):
+    """Return the bounded identity of one node-reported execution."""
+
+    if not isinstance(item, dict):
+        return None
+    dispatch_id = _parse_dispatch_id(item.get("dispatch_id"))
+    executor_instance_id = item.get("executor_instance_id")
+    if not isinstance(executor_instance_id, str):
+        return None
+    executor_instance_id = executor_instance_id.strip()
+    if dispatch_id is None or not executor_instance_id or len(executor_instance_id) > 128:
+        return None
+    return {"dispatch_id": str(dispatch_id), "executor_instance_id": executor_instance_id}
+
+
+@transaction.atomic
+def record_run_stop_confirmation(run_uuid, lensnode_uuid, frame):
+    """Persist stop evidence only when it names a known dispatch attempt."""
+
+    if not isinstance(frame, dict):
+        return False
+    confirmed_at = frame.get("stop_confirmed_at")
+    try:
+        parsed_confirmed_at = timezone.datetime.fromisoformat(confirmed_at) if isinstance(confirmed_at, str) else None
+    except ValueError:
+        return False
+    if parsed_confirmed_at is None or not timezone.is_aware(parsed_confirmed_at):
+        return False
+    executions = frame.get("started_executions")
+    normalized = (
+        [_normalize_stop_execution(item) for item in executions]
+        if isinstance(executions, list) and len(executions) <= 1024
+        else []
+    )
+    if not normalized or any(item is None for item in normalized):
+        return False
+    if len({(item["dispatch_id"], item["executor_instance_id"]) for item in normalized}) != len(normalized):
+        return False
+    run = Run.objects.select_for_update().filter(uuid=run_uuid).first()
+    if run is None:
+        return False
+    attempt_rows = RunDispatchAttempt.objects.select_for_update(of=("self",)).filter(
+        run=run, lensnode__uuid=lensnode_uuid
+    )
+    if not attempt_rows.exists():
+        return False
+    evidence_node = attempt_rows.first().lensnode
+    dispatch_ids = {item["dispatch_id"] for item in normalized}
+    attempts = {
+        str(attempt.dispatch_id): attempt
+        for attempt in attempt_rows.filter(dispatch_id__in=dispatch_ids)
+    }
+    if set(attempts) != dispatch_ids:
+        return False
+    for dispatch_id, attempt in attempts.items():
+        expected_executor = attempt.delivery_executor_instance_id
+        if expected_executor and any(
+            item["dispatch_id"] == dispatch_id
+            and item["executor_instance_id"] != expected_executor
+            for item in normalized
+        ):
+            return False
+        if attempt.delivery_workspace_id and frame.get("workspace_id") != attempt.delivery_workspace_id:
+            return False
+    known_attempts = list(
+        RunDispatchAttempt.objects.select_for_update().filter(run=run, lensnode=evidence_node)
+    )
+    known_pairs = {
+        (str(attempt.dispatch_id), executor_id)
+        for attempt in known_attempts
+        for executor_id in (attempt.executor_instance_ids or [])
+    }
+    known_pairs.update(
+        (str(attempt.dispatch_id), attempt.delivery_executor_instance_id)
+        for attempt in known_attempts
+        if attempt.delivery_executor_instance_id
+    )
+    if not known_pairs.issubset(
+        {(item["dispatch_id"], item["executor_instance_id"]) for item in normalized}
+    ):
+        return False
+    prior = RunStopConfirmation.objects.filter(run=run, lensnode=evidence_node).first()
+    if prior is not None:
+        return prior.stop_confirmed_at == parsed_confirmed_at and prior.started_executions == normalized
+    identities = {(item["dispatch_id"], item["executor_instance_id"]) for item in normalized}
+    if any(
+        (dispatch_id, executor_id) not in identities
+        for dispatch_id, attempt in attempts.items()
+        for executor_id in (attempt.executor_instance_ids or [])
+    ):
+        return False
+    for item in normalized:
+        attempt = attempts[item["dispatch_id"]]
+        known = list(attempt.executor_instance_ids or [])
+        if item["executor_instance_id"] not in known:
+            known.append(item["executor_instance_id"])
+            attempt.executor_instance_ids = known
+        attempt.stopped_at = attempt.stopped_at or parsed_confirmed_at
+        attempt.save(update_fields=["executor_instance_ids", "stopped_at"])
+    RunStopConfirmation.objects.create(
+        run=run,
+        lensnode=evidence_node,
+        executor_instance_ids=sorted({item["executor_instance_id"] for item in normalized}),
+        started_executions=normalized,
+        stop_confirmed_at=parsed_confirmed_at,
+        source=str(frame.get("stop_confirmation_source") or "")[:64],
+    )
+    return True
+
+
 @transaction.atomic
 def _acknowledge_run_protocol_state(
     run_uuid,
@@ -3605,6 +4269,7 @@ def _acknowledge_run_protocol_state(
     lensnode_uuid,
     *,
     checkpoint_ready,
+    executor_instance_id=None,
 ):
     """Persist a current dispatch acknowledgement and reject stale frames."""
 
@@ -3617,20 +4282,53 @@ def _acknowledge_run_protocol_state(
             lensnode_uuid,
         )
         return False
-    run = (
-        Run.objects.select_for_update()
-        .filter(
-            uuid=run_uuid,
-            lensnode__uuid=lensnode_uuid,
-        )
-        .first()
-    )
+    run = Run.objects.select_for_update().filter(uuid=run_uuid).first()
     execution = (
         RunExecution.objects.select_for_update().filter(run=run).first()
         if run is not None
         else None
     )
-    if execution is None or execution.dispatch_id != parsed_dispatch_id:
+    if run is None:
+        return False
+    attempt = RunDispatchAttempt.objects.filter(
+        dispatch_id=parsed_dispatch_id, run=run, lensnode__uuid=lensnode_uuid
+    ).first()
+    if attempt is not None and attempt.protected_admission_id is not None and (
+        not attempt.delivery_connection_id
+        or (executor_instance_id and executor_instance_id != attempt.delivery_executor_instance_id)
+    ):
+        return False
+    if attempt is not None and executor_instance_id:
+        instances = list(attempt.executor_instance_ids or [])
+        if executor_instance_id not in instances:
+            attempt.executor_instance_ids = [*instances, str(executor_instance_id)[:128]]
+            if (
+                attempt.dispatch_stopped_at is not None
+                and executor_instance_id == attempt.delivery_executor_instance_id
+            ):
+                attempt.save(update_fields=["executor_instance_ids"])
+                return False
+            if attempt.stopped_at is not None:
+                attempt.stopped_at = None
+            attempt.dispatch_stopped_at = None
+            attempt.save(update_fields=["executor_instance_ids", "stopped_at", "dispatch_stopped_at"])
+            if RunStopConfirmation.objects.filter(run=run, lensnode=attempt.lensnode).exists():
+                logger.error(
+                    "late executor invalidated Run stop evidence run_uuid=%s dispatch_id=%s",
+                    run_uuid,
+                    parsed_dispatch_id,
+                )
+                return False
+        elif attempt.stopped_at is not None:
+            return False
+        if attempt.delivery_executor_instance_id and executor_instance_id != attempt.delivery_executor_instance_id:
+            return False
+    if (
+        execution is None
+        or execution.dispatch_id != parsed_dispatch_id
+        or run.lensnode_id is None
+        or str(run.lensnode.uuid) != str(lensnode_uuid)
+    ):
         logger.warning(
             "stale dispatch acknowledgement ignored run_uuid=%s "
             "dispatch_id=%s lensnode_uuid=%s",
@@ -3677,7 +4375,7 @@ def _acknowledge_run_protocol_state(
     return True
 
 
-def acknowledge_run_admitted(run_uuid, dispatch_id, lensnode_uuid):
+def acknowledge_run_admitted(run_uuid, dispatch_id, lensnode_uuid, executor_instance_id=None):
     """Record that the current dispatch was accepted by its LensNode."""
 
     return _acknowledge_run_protocol_state(
@@ -3685,10 +4383,11 @@ def acknowledge_run_admitted(run_uuid, dispatch_id, lensnode_uuid):
         dispatch_id,
         lensnode_uuid,
         checkpoint_ready=False,
+        executor_instance_id=executor_instance_id,
     )
 
 
-def acknowledge_run_checkpoint_ready(run_uuid, dispatch_id, lensnode_uuid):
+def acknowledge_run_checkpoint_ready(run_uuid, dispatch_id, lensnode_uuid, executor_instance_id=None):
     """Record that the current dispatch has a durable initial checkpoint."""
 
     return _acknowledge_run_protocol_state(
@@ -3696,11 +4395,14 @@ def acknowledge_run_checkpoint_ready(run_uuid, dispatch_id, lensnode_uuid):
         dispatch_id,
         lensnode_uuid,
         checkpoint_ready=True,
+        executor_instance_id=executor_instance_id,
     )
 
 
 @transaction.atomic
-def record_lensnode_run_event(run_uuid, step_type, status, detail):
+def record_lensnode_run_event(
+    run_uuid, step_type, status, detail, expected_dispatch_id=None, expected_lensnode_uuid=None
+):
     """Persist a structured LensNode event into a RunStep row.
 
     Events for a run that already reached a terminal state are dropped:
@@ -3709,7 +4411,9 @@ def record_lensnode_run_event(run_uuid, step_type, status, detail):
     makes orphan-thread activity observable.
     """
 
-    run = Run.objects.select_for_update().get(uuid=run_uuid)
+    run = Run.objects.select_for_update().filter(uuid=run_uuid).first()
+    if run is None or not _matches_run_dispatch(run, expected_dispatch_id, expected_lensnode_uuid):
+        return None
     if run.status in TERMINAL_RUN_STATUSES:
         logger.warning(
             "run %s: dropping late %s event (run already %s)",
@@ -3823,6 +4527,8 @@ def finish_lensnode_run(
     citations=None,
     planned_evidence=None,
     deliverable_uuids=None,
+    expected_dispatch_id=None,
+    expected_lensnode_uuid=None,
 ):
     """Mark a LensNode-dispatched run finished."""
 
@@ -3842,6 +4548,8 @@ def finish_lensnode_run(
         # A terminal frame can be redelivered at-least-once after the Run
         # (e.g. a reaped transient delegated child) has already been removed.
         return None
+    if not _matches_run_dispatch(run, expected_dispatch_id, expected_lensnode_uuid):
+        return None
     if run.status in TERMINAL_RUN_STATUSES:
         return run
     now = timezone.now()
@@ -3850,6 +4558,7 @@ def finish_lensnode_run(
     retryable_admission_error = error == "LENSNODE_BUSY" or (
         error == "LENSNODE_DRAINING" and run.resume_by is not None
     )
+    protected = run.lensnode_id and requires_protected_run_start(run.lensnode.auth_token_hash)
     if status == Run.Status.FAILED and retryable_admission_error:
         if run.resume_by is not None:
             logger.info(
@@ -3872,13 +4581,14 @@ def finish_lensnode_run(
             if run.resume_by > now:
                 from .tasks import retry_awaiting_run_resume
 
-                retry_awaiting_run_resume.apply_async(
-                    args=[str(run.uuid)],
-                    countdown=BUSY_RETRY_INTERVAL_S,
+                transaction.on_commit(
+                    lambda run_uuid=str(run.uuid): retry_awaiting_run_resume.apply_async(
+                        args=[run_uuid], countdown=BUSY_RETRY_INTERVAL_S
+                    )
                 )
             return run
         elapsed = (now - run.created_at).total_seconds()
-        if elapsed < BUSY_RETRY_WINDOW_S:
+        if elapsed < BUSY_RETRY_WINDOW_S and not protected:
             logger.warning(
                 "run %s: LENSNODE_BUSY (elapsed=%.0fs < window=%ds),"
                 " re-queueing in %ds",
@@ -3891,35 +4601,37 @@ def finish_lensnode_run(
             run.error = ""
             run.outcome = ""
             run.termination_detail = {}
+            run.admission_id = None
             run.save(
                 update_fields=[
                     "status",
                     "error",
                     "outcome",
                     "termination_detail",
+                    "admission_id",
                     "updated_at",
                 ]
             )
+            release_undispatched_run_reservations(run)
             from .tasks import enqueue_answer_run_task
 
             expected_document_count = get_run_document_expectation(run_uuid)
-            enqueue_answer_run_task(
-                run_uuid,
-                (
-                    expected_document_count
-                    if expected_document_count is not None
-                    else -1
-                ),
-                countdown=BUSY_RETRY_INTERVAL_S,
+            transaction.on_commit(
+                lambda: enqueue_answer_run_task(
+                    run_uuid,
+                    expected_document_count if expected_document_count is not None else -1,
+                    countdown=BUSY_RETRY_INTERVAL_S,
+                )
             )
             return run
-        logger.error(
-            "run %s: LENSNODE_BUSY retry window exceeded (elapsed=%.0fs > %ds),"
-            " failing run",
-            run_uuid,
-            elapsed,
-            BUSY_RETRY_WINDOW_S,
-        )
+        if not protected:
+            logger.error(
+                "run %s: LENSNODE_BUSY retry window exceeded (elapsed=%.0fs > %ds),"
+                " failing run",
+                run_uuid,
+                elapsed,
+                BUSY_RETRY_WINDOW_S,
+            )
 
     candidates = run.output_files.filter(message__isnull=True)
     approved = []
@@ -3978,6 +4690,9 @@ def finish_lensnode_run(
             *run_result_fields,
         ]
     )
+    release_undispatched_run_reservations(run)
+    if protected and RunTenantReservation.objects.filter(run_uuid=run.uuid, released_at__isnull=True).exists():
+        transaction.on_commit(partial(cancel_run_on_lensnode, run))
 
     # A terminal parent must not leave delegated work running.  This also
     # covers budget/deadline termination paths that bypass the UI cancel API.
@@ -4050,6 +4765,24 @@ def finish_lensnode_run(
     return run
 
 
+def runs_with_unreleased_reservations_and_ancestors():
+    """Keep dispatch evidence and its delegation chain until slots are released."""
+
+    protected = set(
+        Run.objects.filter(
+            uuid__in=RunTenantReservation.objects.filter(released_at__isnull=True).values("run_uuid")
+        ).values_list("pk", flat=True)
+    )
+    pending = protected
+    while pending:
+        parents = set(
+            Run.objects.filter(pk__in=pending, parent_run__isnull=False).values_list("parent_run_id", flat=True)
+        ) - protected
+        protected.update(parents)
+        pending = parents
+    return protected
+
+
 def _finalize_delegated_children(run):
     """Fold a parent Run's terminal delegated children into the parent.
 
@@ -4104,6 +4837,7 @@ def _finalize_delegated_children(run):
         execution.runtime_snapshot = runtime_snapshot
         execution.save(update_fields=["runtime_snapshot"])
 
+    protected_runs = runs_with_unreleased_reservations_and_ancestors()
     reaped_session_ids = [
         session_id
         for session_id in candidate_session_ids
@@ -4112,6 +4846,7 @@ def _finalize_delegated_children(run):
             .exclude(status__in=TERMINAL_RUN_STATUSES)
             .exists()
         )
+        and not Run.objects.filter(session_id=session_id, pk__in=protected_runs).exists()
     ]
     if reaped_session_ids:
         # Runs first: ``Run.input_message`` PROTECTs the Messages that a

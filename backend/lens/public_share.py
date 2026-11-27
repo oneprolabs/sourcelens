@@ -31,6 +31,8 @@ LOGIN = "login"
 
 PUBLIC_SHARE_POLICIES = (INHERIT, PUBLIC, LOGIN)
 
+_UNSET = object()
+
 GLOBAL_POLICY_SETTING_KEY = "lens.public_share.policy"
 DEFAULT_POLICY = LOGIN
 
@@ -81,14 +83,16 @@ def share_policy(share):
     return LOGIN if value else PUBLIC
 
 
-def configured_policy(assistant=None, share=None):
+def configured_policy(assistant=None, share=None, *, global_value=_UNSET):
     """Return the policy the configured layers apply.
 
     The Assistant policy wins over the deployment policy. The publisher's
     own choice is separate: it is only offered while neither layer decided.
     """
 
-    for candidate in (assistant_policy(assistant), global_policy()):
+    if global_value is _UNSET:
+        global_value = global_policy()
+    for candidate in (assistant_policy(assistant), global_value):
         if candidate and candidate != INHERIT:
             return candidate
     return None
@@ -108,7 +112,7 @@ def policy_source(assistant=None):
     return None
 
 
-def resolve_policy(assistant=None, share=None):
+def resolve_policy(assistant=None, share=None, *, global_value=_UNSET):
     """Return the effective policy for a share link.
 
     A configured layer decides first, so enabling a policy in the Assistant
@@ -121,7 +125,11 @@ def resolve_policy(assistant=None, share=None):
     if assistant is not None and assistant.visibility != assistant.Visibility.PUBLIC:
         return LOGIN
     default = DEFAULT_POLICY if assistant is not None and assistant.tenant_id else PUBLIC
-    return configured_policy(assistant) or share_policy(share) or default
+    return (
+        configured_policy(assistant, global_value=global_value)
+        or share_policy(share)
+        or default
+    )
 
 
 def allows_anonymous_access(assistant=None, share=None):

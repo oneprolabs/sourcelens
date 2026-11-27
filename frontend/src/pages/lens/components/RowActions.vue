@@ -8,7 +8,12 @@
         {{ t('common.cancel') }}
       </BaseButton>
     </template>
-    <RowActionMenu v-else :actions="actions" @select="handleAction" />
+    <RowActionMenu
+      v-else
+      :actions="actions"
+      :label="label"
+      @select="handleAction"
+    />
   </div>
 </template>
 
@@ -32,6 +37,10 @@ const props = defineProps({
   showDownload: {
     type: Boolean,
     default: false
+  },
+  label: {
+    type: String,
+    default: ''
   }
 })
 const emit = defineEmits(['download', 'edit', 'delete'])

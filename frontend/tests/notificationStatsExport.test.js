@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { notificationStatsCsv } from '../src/admin/pages/Notifications/notificationStatsExport.js'
+
+test('statistics export preserves filters and aggregates while neutralizing spreadsheet formulas', () => {
+  const csv = notificationStatsCsv(
+    {
+      summary: { total: 3, total_sent: 2 },
+      by_provider: [{ provider_type: 'email', count: 3 }],
+      by_source: [{ source_app: '=unsafe', source_type: 'run', count: 3 }],
+      series: [{ bucket: '00:00', success: 2, failed: 1 }]
+    },
+    {
+      startDate: '2026-11-20',
+      endDate: '2026-11-20',
+      granularity: 'day',
+      timezone: 'Asia/Shanghai',
+      userId: ''
+    }
+  )
+  assert.match(csv, /"filter","start_date","2026-11-20"/)
+  assert.match(csv, /"filter","timezone","Asia\/Shanghai"/)
+  assert.match(csv, /"summary","total","","3"/)
+  assert.match(csv, /"source","'=unsafe","run","3"/)
+  assert.match(csv, /"series","00:00","","","2","1"/)
+})

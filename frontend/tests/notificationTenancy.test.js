@@ -45,6 +45,6 @@ test('saved-channel test displays provider rejection and unlocks actions', async
     testChannel: async uuid => ({ success: false, error: `Disabled: ${uuid}` })
   })
   await vm.runInContext("handleRowAction('test', { uuid: 'owned' })", context)
-  assert.deepEqual(calls, [['error', 'Disabled: owned']])
+  assert.deepEqual(calls, [['error', 'Disabled: owned'], ['reload']])
   assert.equal(context.mutating.value, false)
 })

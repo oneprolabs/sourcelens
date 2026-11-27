@@ -34,7 +34,7 @@
         :key="item.path"
         :to="item.path"
         class="mb-1 block break-words rounded-lg px-3 py-2 text-sm text-ink-200 hover:bg-white/10 focus:bg-white/10 focus:outline-none"
-        @click="select"
+        @click="select(item, $event)"
       >
         <span class="block">{{ item.label }}</span>
         <span v-if="item.group" class="mt-1 block text-xs text-ink-400">{{
@@ -75,9 +75,17 @@ const matches = computed(() => {
     return terms.every((term) => text.includes(term))
   })
 })
-function select() {
+function select(item, event) {
+  if (
+    (event.button !== undefined && event.button !== 0) ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return
   query.value = ''
-  emit('navigate')
+  emit('navigate', item)
 }
 function focusSearch(event) {
   if (
@@ -105,7 +113,7 @@ function clearSearch(event) {
   input.value?.focus()
 }
 function handleInputKeydown(event) {
-  if (event.key === 'Escape') clearSearch(event)
+  if (event.key === 'Escape' && query.value) clearSearch(event)
   else if (
     searching.value &&
     (event.key === 'ArrowDown' || event.key === 'Enter')

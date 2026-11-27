@@ -9,7 +9,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import BasePermission
 
 from accounts.access import get_user_membership
-from accounts.delegation import get_active_delegation, is_delegated_request
+from accounts.delegation import can_manage_membership_tenant, get_active_delegation, is_delegated_request
 from accounts.permissions import HasPlatformSuperAdmin
 
 _call_scope = ContextVar("model_call_scope", default=())
@@ -26,7 +26,7 @@ def model_tenant(request):
     if platform and not is_delegated_request():
         return None
     membership = get_user_membership(request.user)
-    if not membership or membership.status != "active" or membership.tenant.status != "active":
+    if not can_manage_membership_tenant(membership):
         raise PermissionDenied("An active tenant is required.")
     if membership.role != "tenant_admin":
         raise PermissionDenied("Tenant administrator access is required.")
@@ -128,8 +128,8 @@ def runtime_model_tenant(state):
     return None
 
 
-def authorized_model_ref(model_ref, tenant, model_type="llm"):
-    """Reject foreign, inactive and unknown configs before provider I/O."""
+def configured_model_ref(model_ref, tenant, model_type="llm"):
+    """Validate ownership and activity when saving a model selection."""
 
     query = model_queryset(tenant).filter(model_type=model_type, is_active=True)
     if model_ref:
@@ -142,9 +142,16 @@ def authorized_model_ref(model_ref, tenant, model_type="llm"):
         value = default_model_ref(tenant, model_type)
     if value is None:
         raise ValueError("Model configuration is unavailable in this scope.")
+    return str(value)
+
+
+def authorized_model_ref(model_ref, tenant, model_type="llm"):
+    """Reject unavailable configurations and inactive tenants before model use."""
+
+    value = configured_model_ref(model_ref, tenant, model_type)
     if tenant is not None and tenant.status != "active":
         raise ValueError("Model tenant is inactive.")
-    return str(value)
+    return value
 
 
 def own_model_usage(sender, instance, created=False, raw=False, **kwargs):

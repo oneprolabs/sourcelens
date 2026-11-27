@@ -1,9 +1,15 @@
 <template>
   <div class="home-shell">
-    <div v-if="loading" class="home-loading">
+    <div v-if="state === 'loading'" class="home-loading">
       <BaseLoading />
     </div>
-    <AssistantEmptyState v-else :variant="variant" />
+    <AssistantEmptyState
+      v-else-if="state === 'empty'"
+      :variant="variant"
+      :refreshable="true"
+      @refresh="loadAssistants"
+    />
+    <AssistantEmptyState v-else variant="error" @refresh="loadAssistants" />
   </div>
 </template>
 
@@ -20,14 +26,11 @@ import { readRecentChat, pickRecentAssistant } from '@/utils/recentChat'
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(true)
+const state = ref('loading')
 const variant = ref('visitor')
 
-onMounted(async () => {
-  // The router guard guarantees an authenticated user here. Every user
-  // resolves a default assistant and enters its chat. With none available,
-  // fall back to a role-aware guide: admins see the create-first-assistant
-  // guide, regular users the no-assistant notice.
+const loadAssistants = async () => {
+  state.value = 'loading'
   try {
     const assistants = await listAssistants()
     const target = pickRecentAssistant(
@@ -38,19 +41,26 @@ onMounted(async () => {
       await router.replace(`/lens/assistants/${target.slug}/chat`)
       return
     }
+    variant.value = userStore.userHasFeature('admin_console')
+      ? 'admin'
+      : 'visitor'
+    state.value = 'empty'
   } catch {
-    // Fall through to the guide below.
+    state.value = 'error'
   }
-  variant.value = userStore.userHasFeature('admin_console')
-    ? 'admin'
-    : 'visitor'
-  loading.value = false
-})
+}
+
+onMounted(loadAssistants)
 </script>
 
 <style scoped>
 .home-shell {
-  @apply h-screen w-full bg-surface;
+  @apply h-screen w-full overflow-y-auto;
+  background: #f3f3f5;
+}
+
+:global(:root[data-theme='dark'] .home-shell) {
+  background: #1b1c20;
 }
 
 .home-loading {

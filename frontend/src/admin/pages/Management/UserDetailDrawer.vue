@@ -41,7 +41,7 @@
     >
       <p class="text-sm text-danger-700">{{ error }}</p>
       <BaseButton class="mt-3" variant="outline" size="sm" @click="loadDetail">
-        {{ t('common.retry') }}
+        {{ t('common.tryAgain') }}
       </BaseButton>
     </div>
     <div

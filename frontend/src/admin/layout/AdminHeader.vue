@@ -63,10 +63,26 @@ const consoleTitle = computed(() => {
 })
 const sectionTitle = computed(() => {
   const path = route.path
+  if (
+    /^\/management\/platform\/(tenants|tenant-stats|members|api-keys)(\/|$)/.test(
+      path
+    )
+  )
+    return t('management.tenantManagement')
+  if (/^\/management\/platform\/(nodes|node-settings)(\/|$)/.test(path))
+    return t('management.platformNodeManagement')
+  if (/^\/management\/platform\/catalog\//.test(path))
+    return t('catalog.officialCatalog')
+  if (/^\/management\/platform\/(audit|settings)(\/|$)/.test(path))
+    return t('management.platformAuditAndConfig')
   if (/^\/management\/(users|groups|api-keys|tenant)(\/|$)/.test(path))
     return t('management.tenantManagement')
   if (path.includes('/llm/')) return t('llm.menuTitle')
-  if (path.includes('/notifier/') || path.includes('/alerts/'))
+  if (
+    path.includes('/notifier/') ||
+    path.includes('/alerts/') ||
+    path.includes('/platform/notifications/')
+  )
     return t('notificationManagement.menuTitle')
   if (path.includes('/lens/datasources'))
     return t('management.knowledgeManagement')
@@ -92,13 +108,14 @@ const pageTitle = computed(() => {
     ManagementGroups: t('management.groupManagement'),
     ManagementApiKeys: t('management.tenantApiKeyTitle'),
     LensAssistants: t('lensAdmin.pages.assistants.title'),
+    LensEnvironmentVariables: t('lensAdmin.pages.environmentVariables.title'),
     LensNodes: t('lensAdmin.pages.lensnodes.title'),
     LensDataSources: t('lensAdmin.pages.datasources.title'),
     LensConnections: t('lensAdmin.pages.connections.title'),
     LensMarketplace: t('catalog.marketplace'),
-    PlatformCatalogSkills: t('catalog.officialSkills'),
+    PlatformCatalogSkills: t('catalog.skills'),
     PlatformCatalogConnectors: t('catalog.connectors'),
-    PlatformCatalogMcp: t('catalog.officialMcp'),
+    PlatformCatalogMcp: t('lensAdmin.pages.mcp.label'),
     LensSkills: t('lensAdmin.pages.skills.title'),
     LensMcp: t('lensAdmin.pages.mcp.title'),
     LensResourceSettings: t('lensAdmin.pages.resourceSettings.title'),

@@ -12,7 +12,7 @@ from rest_framework.permissions import BasePermission
 
 from accounts.access import get_user_membership
 from accounts.audit import record_audit
-from accounts.delegation import get_active_delegation, is_delegated_request
+from accounts.delegation import can_manage_membership_tenant, get_active_delegation, is_delegated_request
 from accounts.models import TenantGroup
 from accounts.permissions import HasPlatformSuperAdmin
 from lens.model_scope import model_queryset
@@ -43,9 +43,8 @@ def assistant_configuration_scope(request):
         if membership is not None:
             allowed = (
                 not platform_without_delegation
-                and membership.status == "active"
                 and membership.role == "tenant_admin"
-                and membership.tenant.status == "active"
+                and can_manage_membership_tenant(membership)
             )
             tenant_id = membership.tenant.pk
         elif not is_delegated_request():
@@ -87,8 +86,7 @@ def management_tenant(request, *, write=False):
         request.user.is_active
         and membership
         and membership.role == "tenant_admin"
-        and membership.status == "active"
-        and membership.tenant.status == "active"
+        and can_manage_membership_tenant(membership)
     ):
         raise PermissionDenied("An active tenant administrator is required.")
     delegation = get_active_delegation(request.user)
@@ -143,7 +141,7 @@ def management_checks(assistants, tenant, *, include_usage=False):
             if not model or not model["is_active"] or model["model_type"] != expected:
                 issues.append({"code": "model_unavailable", "field": field})
         node = assistant.lensnode
-        if node and (node.status != "online" or node.enrollment_status != "approved" or node.token_revoked):
+        if node and (node.status != "online" or not node.is_approved or node.token_revoked):
             issues.append({"code": "node_unavailable", "field": "lensnode"})
         names = {}
         for field in fields:

@@ -32,19 +32,28 @@ async function handler(file, name, extras = {}) {
 
 test('model save emits continuation only after the server accepts a valid tested form', async () => {
   let release
+  let fail
+  let focusedAlert = false
   const state = {
+    canManageModels: ref(false),
     form: { provider: 'openai', model_type: 'llm', is_active: true },
     formSaving: ref(false),
     formMessage: ref(''),
+    formMessageIsTest: ref(false),
     formMessageSuccess: ref(false),
+    setupFormAlert: ref({ focus: () => (focusedAlert = true) }),
+    document: { activeElement: {} },
+    nextTick: async () => {},
+    formErrorMessage: (error) => error.message,
     configFormElement: ref({ reportValidity: () => true }),
     submitDisabled: ref(false),
     editingId: ref(''),
     buildFormConfigPayload: () => ({ model: 'test-model' }),
     llmAdminApi: {
       postLLMConfig: () =>
-        new Promise((resolve) => {
+        new Promise((resolve, reject) => {
           release = resolve
+          fail = reject
         })
     },
     closeConfigModal() {},
@@ -55,6 +64,17 @@ test('model save emits continuation only after the server accepts a valid tested
     'submitConfigForm',
     state
   )
+  await run('submitConfigForm(true)')
+  assert.equal(release, undefined)
+  assert.equal(events.length, 0)
+  state.canManageModels.value = true
+  const rejected = run('submitConfigForm(true)')
+  fail(new Error('Configuration service unavailable'))
+  await rejected
+  assert.equal(events.length, 0)
+  assert.equal(state.formMessage.value, 'Configuration service unavailable')
+  assert.equal(focusedAlert, true)
+  assert.equal(state.formSaving.value, false)
   const saving = run('submitConfigForm(true)')
   assert.equal(events.length, 0)
   assert.equal(state.formSaving.value, true)

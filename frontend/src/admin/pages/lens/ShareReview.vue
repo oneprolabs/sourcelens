@@ -1,91 +1,264 @@
 <template>
   <AdminLayout>
-    <div class="flex max-w-full flex-col gap-4 py-4">
-      <section class="admin-data-panel overflow-hidden">
-        <div
-          class="flex flex-col gap-4 border-b border-line px-5 py-4 lg:flex-row lg:items-start lg:justify-between"
-        >
-          <div class="min-w-0">
-            <h1 class="admin-page-title">
-              {{ t('lens.qa.adminTitle') }}
-            </h1>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :loading="loading"
-              @click="load"
+    <div class="share-review-page flex max-w-full flex-col">
+      <div class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1 class="admin-page-title">
+            {{ t('lens.qa.adminTitle') }}
+            <span
+              v-if="!loading && !loadError && statusCounts.all"
+              class="admin-heading-count"
+              >{{ statusCounts.all }}</span
             >
-              {{ t('common.refresh') }}
-            </BaseButton>
-          </div>
+          </h1>
+          <p class="admin-page-subtitle">{{ t('lens.qa.adminSubtitle') }}</p>
         </div>
-        <div
-          class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5"
-        >
-          <div class="flex min-w-0 items-center gap-6 overflow-x-auto">
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :loading="loading"
+            @click="load"
+          >
+            {{ t('common.refresh') }}
+          </BaseButton>
+        </div>
+      </div>
+      <div class="share-review-notice" role="note">
+        <Info :size="14" aria-hidden="true" />
+        <div>
+          <strong>{{ t('lens.qa.noticeTitle') }}</strong>
+          {{ t('lens.qa.noticeDescription') }}
+        </div>
+      </div>
+      <section class="admin-data-panel overflow-hidden">
+        <div v-if="!hasNoShares" class="admin-list-toolbar">
+          <div
+            class="admin-status-tabs"
+            role="group"
+            :aria-label="t('lens.qa.status')"
+          >
             <button
               v-for="tab in tabs"
               :key="tab.key"
               type="button"
-              class="qa-tab"
-              :class="activeTab === tab.key ? 'qa-tab-active' : ''"
+              :aria-pressed="activeTab === tab.key"
               @click="setTab(tab.key)"
             >
               {{ tab.label }}
+              <small v-if="statusCounts[tab.key] !== undefined">{{
+                statusCounts[tab.key]
+              }}</small>
             </button>
           </div>
+          <div class="admin-toolbar-search platform-list-search">
+            <Search :size="14" aria-hidden="true" />
+            <input
+              v-model="searchQuery"
+              type="search"
+              :placeholder="t('lens.qa.searchPlaceholder')"
+              :aria-label="t('common.search')"
+              @input="scheduleSearch"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="platform-list-search-clear"
+              :aria-label="t('lensAdmin.datasourceSearch.clear')"
+              @click="clearSearch"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </div>
+          <BaseSelect
+            v-model="assistantFilter"
+            class="admin-filter-chip"
+            :aria-label="t('lens.qa.assistant')"
+            :full-width="false"
+            mobile-touch
+            @change="filterAssistant"
+          >
+            <option value="">{{ t('lens.qa.allAssistants') }}</option>
+            <option
+              v-for="assistant in assistants"
+              :key="assistant.slug"
+              :value="assistant.slug"
+            >
+              {{ assistant.name || assistant.slug }}
+            </option>
+          </BaseSelect>
+          <BaseButton
+            v-if="hasFilters"
+            variant="ghost"
+            size="sm"
+            @click="resetFilters"
+          >
+            {{ t('management.memberClearFilters') }}
+          </BaseButton>
         </div>
 
-        <div class="px-5 py-4">
-          <BaseLoading v-if="loading && !rows.length" />
+        <div class="share-review-content">
+          <TableBulkActions
+            :actions="bulkActions"
+            :loading-key="bulkLoadingKey"
+            :selected-count="selectedRows.length"
+            @action="runBulkAction"
+            @clear="cancelBulkSelection"
+          />
+          <BaseLoading v-if="loading" />
 
           <div
             v-else-if="loadError"
             role="alert"
             class="rounded-md border border-danger-200 p-4 text-sm text-danger-700"
           >
-            {{ t('lens.qa.detailFailed') }}
+            {{ t('lens.qa.reviewLoadFailed') }}
             <BaseButton variant="outline" size="sm" @click="load">{{
-              t('common.retry')
+              t('common.tryAgain')
             }}</BaseButton>
           </div>
           <div
             v-else-if="!rows.length"
-            class="rounded-lg border border-line bg-surface-sunken py-16 text-center"
+            class="share-review-empty"
+            role="status"
           >
-            <p class="text-sm font-medium text-ink-600">
-              {{ t('common.noData') }}
-            </p>
+            <template v-if="hasNoShares">
+              <span class="share-review-empty-icon" aria-hidden="true"
+                ><Share2 :size="20"
+              /></span>
+              <p class="share-review-empty-title">
+                {{ t('lens.qa.reviewEmptyTitle') }}
+              </p>
+              <p class="share-review-empty-description">
+                {{ t('lens.qa.reviewEmptyDescription') }}
+              </p>
+            </template>
+            <template v-else>
+              <span class="share-review-empty-icon" aria-hidden="true"
+                ><Search :size="20"
+              /></span>
+              <p class="share-review-empty-title">
+                {{ t('management.memberNoResults') }}
+              </p>
+              <p class="share-review-empty-description">
+                {{
+                  searchQuery.trim()
+                    ? t('alertManagement.events.noResultsSearch', {
+                        query: searchQuery.trim()
+                      })
+                    : t('alertManagement.events.noResults')
+                }}
+              </p>
+              <BaseButton
+                class="share-review-empty-action"
+                variant="ghost"
+                size="sm"
+                @click="resetFilters"
+              >
+                {{ t('management.memberClearFilters') }}
+              </BaseButton>
+            </template>
           </div>
 
           <div
             v-else
-            class="share-review-table-wrap overflow-x-auto rounded-lg border border-line bg-surface"
+            class="share-review-table-wrap overflow-x-auto bg-surface"
           >
+            <div class="share-review-mobile-list">
+              <article
+                v-for="row in rows"
+                :key="`mobile-${row.uuid}`"
+                class="share-review-mobile-card"
+              >
+                <div class="share-review-mobile-heading">
+                  <label class="share-review-mobile-select">
+                    <input
+                      type="checkbox"
+                      class="share-review-select"
+                      :aria-label="t('common.selectRow', { name: row.title })"
+                      :checked="selectedIds.has(row.uuid)"
+                      :disabled="!!bulkLoadingKey"
+                      @change="setRowSelected(row, $event.target.checked)"
+                    />
+                  </label>
+                  <span class="share-review-icon" aria-hidden="true">
+                    <Share2 :size="15" />
+                  </span>
+                  <div class="share-review-mobile-copy">
+                    <button
+                      type="button"
+                      class="share-review-mobile-title"
+                      @click="openDetail(row)"
+                    >
+                      {{ row.title }}
+                    </button>
+                    <p class="share-review-mobile-snippet">
+                      {{ row.answer_snippet }}
+                    </p>
+                  </div>
+                </div>
+                <div class="share-review-mobile-meta">
+                  <span>{{ row.assistant_name }}</span>
+                  <div>
+                    <span>{{ t('lens.qa.status') }}</span>
+                    <span
+                      class="share-review-status"
+                      :class="`share-review-status-${reviewStatus(row)}`"
+                      >{{ t(`lens.qa.tab${reviewStatus(row)}`) }}</span
+                    >
+                  </div>
+                  <div>
+                    <span>{{ t('lens.qa.publishedAt') }}</span>
+                    <span>{{
+                      formatDate(row.published_at, 'yyyy-MM-dd')
+                    }}</span>
+                  </div>
+                </div>
+                <div class="share-review-mobile-actions">
+                  <RowActionMenu
+                    :label="`${t('common.moreActions')} — ${row.title}`"
+                    :actions="rowActions(row)"
+                    @select="(key, trigger) => handleAction(row, key, trigger)"
+                  />
+                </div>
+              </article>
+            </div>
             <table
               class="min-w-[56rem] w-full table-fixed divide-y divide-line md:min-w-0"
             >
               <colgroup>
-                <col style="width: 21%" />
+                <col style="width: 4%" />
+                <col style="width: 33%" />
                 <col style="width: 18%" />
-                <col style="width: 17%" />
-                <col style="width: 10.5rem" />
-                <col style="width: 4rem" />
-                <col style="width: 20rem" />
+                <col style="width: 10%" />
+                <col style="width: 10%" />
+                <col style="width: 7%" />
+                <col style="width: 14%" />
+                <col style="width: 4%" />
               </colgroup>
               <thead class="bg-surface-sunken">
                 <tr>
+                  <th class="table-head share-review-checkbox">
+                    <input
+                      type="checkbox"
+                      class="share-review-select"
+                      :aria-label="t('common.selectAll')"
+                      :checked="allSelected"
+                      :indeterminate="someSelected"
+                      :disabled="!!bulkLoadingKey"
+                      @change="setAllSelected($event.target.checked)"
+                    />
+                  </th>
                   <th class="table-head">
                     {{ t('lens.qa.shareTitleLabel') }}
                   </th>
                   <th class="table-head">{{ t('lens.qa.assistant') }}</th>
                   <th class="table-head">{{ t('lens.qa.publishedBy') }}</th>
-                  <th class="table-head">{{ t('lens.qa.publishedAt') }}</th>
+                  <th class="table-head">{{ t('lens.qa.status') }}</th>
                   <th class="table-head">{{ t('lens.qa.views') }}</th>
+                  <th class="table-head">{{ t('lens.qa.publishedAt') }}</th>
                   <th class="table-head text-right">
-                    {{ t('common.actions') }}
+                    <span class="sr-only">{{ t('common.actions') }}</span>
                   </th>
                 </tr>
               </thead>
@@ -96,18 +269,37 @@
                   class="cursor-pointer transition-colors hover:bg-line-soft"
                   @click="openDetail(row)"
                 >
+                  <td class="table-cell share-review-checkbox" @click.stop>
+                    <input
+                      type="checkbox"
+                      class="share-review-select"
+                      :aria-label="t('common.selectRow', { name: row.title })"
+                      :checked="selectedIds.has(row.uuid)"
+                      :disabled="!!bulkLoadingKey"
+                      @change="setRowSelected(row, $event.target.checked)"
+                    />
+                  </td>
                   <td class="table-cell share-review-title-cell">
-                    <div
-                      class="share-review-truncate font-medium text-ink-800"
-                      :title="row.title"
-                    >
-                      {{ row.title }}
-                    </div>
-                    <div
-                      class="share-review-truncate text-xs text-ink-400"
-                      :title="row.answer_snippet"
-                    >
-                      {{ row.answer_snippet }}
+                    <div class="share-review-title-content">
+                      <span class="share-review-icon" aria-hidden="true">
+                        <Share2 :size="15" />
+                      </span>
+                      <div class="min-w-0">
+                        <button
+                          type="button"
+                          class="share-review-truncate font-medium text-ink-800"
+                          :title="row.title"
+                          @click.stop="openDetail(row)"
+                        >
+                          {{ row.title }}
+                        </button>
+                        <div
+                          class="share-review-truncate text-xs text-ink-400"
+                          :title="row.answer_snippet"
+                        >
+                          {{ row.answer_snippet }}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td
@@ -115,28 +307,14 @@
                   >
                     <div class="flex min-w-0 items-center gap-2">
                       <span
-                        class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
-                        :class="
-                          row.assistant_visibility === 'private'
-                            ? 'border-amber-300 bg-amber-100 text-amber-800'
-                            : 'border-emerald-300 bg-emerald-100 text-emerald-800'
-                        "
+                        class="share-review-visibility"
+                        :data-visibility="row.assistant_visibility || 'private'"
                         :title="
                           t(
                             `lensAdmin.visibility.${row.assistant_visibility || 'private'}Desc`
                           )
                         "
                       >
-                        <component
-                          :is="
-                            row.assistant_visibility === 'private'
-                              ? LockIcon
-                              : row.assistant_visibility === 'tenant'
-                                ? UsersIcon
-                                : GlobeIcon
-                          "
-                          class="h-3.5 w-3.5"
-                        />
                         {{
                           t(
                             `lensAdmin.visibility.${row.assistant_visibility || 'private'}`
@@ -161,73 +339,33 @@
                       {{ row.published_by }}
                     </span>
                   </td>
+                  <td class="table-cell">
+                    <span
+                      class="share-review-status"
+                      :class="`share-review-status-${reviewStatus(row)}`"
+                      >{{ t(`lens.qa.tab${reviewStatus(row)}`) }}</span
+                    >
+                  </td>
+                  <td class="table-cell text-ink-500">{{ row.view_count }}</td>
                   <td class="table-cell whitespace-nowrap text-ink-500">
                     {{ formatDate(row.published_at, 'yyyy-MM-dd HH:mm') }}
                   </td>
-                  <td class="table-cell text-ink-500">{{ row.view_count }}</td>
                   <td class="table-cell share-review-actions-cell" @click.stop>
-                    <div
-                      class="flex flex-nowrap items-center justify-end gap-2"
-                    >
-                      <button
-                        type="button"
-                        class="text-xs text-ink-500 hover:text-primary-600"
-                        @click="openDetail(row)"
-                      >
-                        {{ t('lens.qa.viewDetail') }}
-                      </button>
-                      <a
-                        :href="qaShareUrl(row.token)"
-                        target="_blank"
-                        rel="noopener"
-                        class="text-xs text-ink-500 no-underline hover:text-primary-600"
-                      >
-                        {{ t('lens.qa.preview') }}
-                      </a>
-                      <BaseButton
-                        :disabled="readonly || actionLoading"
-                        v-if="!row.is_listed && row.status === 'published'"
-                        variant="primary"
-                        size="sm"
-                        @click="apply(row, { is_listed: true })"
-                      >
-                        {{ t('lens.qa.approve') }}
-                      </BaseButton>
-                      <BaseButton
-                        :disabled="readonly || actionLoading"
-                        v-if="row.is_listed && row.status === 'published'"
-                        variant="outline"
-                        size="sm"
-                        @click="apply(row, { is_listed: false })"
-                      >
-                        {{ t('lens.qa.unlist') }}
-                      </BaseButton>
-                      <BaseButton
-                        :disabled="readonly || actionLoading"
-                        v-if="row.status === 'published'"
-                        variant="danger"
-                        size="sm"
-                        @click="apply(row, { status: 'hidden' })"
-                      >
-                        {{ t('lens.qa.hide') }}
-                      </BaseButton>
-                      <BaseButton
-                        :disabled="readonly || actionLoading"
-                        v-if="row.status === 'hidden'"
-                        variant="outline"
-                        size="sm"
-                        @click="apply(row, { status: 'published' })"
-                      >
-                        {{ t('lens.qa.restore') }}
-                      </BaseButton>
-                    </div>
+                    <RowActionMenu
+                      :label="`${t('common.moreActions')} — ${row.title}`"
+                      :actions="rowActions(row)"
+                      @select="
+                        (key, trigger) => handleAction(row, key, trigger)
+                      "
+                    />
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <PaginationBar
-            v-if="!loading"
+            v-if="!loading && !loadError && totalCount"
+            prototype
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalCount"
@@ -242,7 +380,8 @@
         :show="drawerOpen"
         :title="t('lens.qa.detailTitle')"
         :subtitle="detail?.title || ''"
-        width="2xl"
+        width="5xl"
+        panel-class="share-review-drawer"
         @close="closeDetail"
       >
         <BaseLoading v-if="detailLoading" />
@@ -253,56 +392,51 @@
         >
           <p>{{ t('lens.qa.detailFailed') }}</p>
           <BaseButton variant="outline" size="sm" @click="loadDetail">{{
-            t('common.retry')
+            t('common.tryAgain')
           }}</BaseButton>
         </div>
-        <div v-else-if="detail" class="space-y-6 pt-1">
-          <dl class="grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
-            <div>
-              <dt class="text-ink-500">{{ t('lens.qa.assistant') }}</dt>
-              <dd class="mt-0.5 text-ink-900">
-                {{ detail.assistant_name || '-' }}
+        <div v-else-if="detail" class="share-review-detail">
+          <div class="share-review-detail-notice" role="status">
+            <Info :size="16" aria-hidden="true" />
+            <span>{{ detailVisibilityMessage(detail) }}</span>
+          </div>
+          <section class="share-review-detail-group">
+            <h3>{{ t('lens.qa.basicInfo') }}</h3>
+            <dl class="share-review-detail-kv">
+              <dt>{{ t('lens.qa.assistant') }}</dt>
+              <dd>
+                {{ detail.assistant_name || '-'
+                }}<template v-if="detail.assistant_visibility">
+                  · {{ assistantVisibilityLabel(detail.assistant_visibility) }}
+                </template>
               </dd>
-            </div>
-            <div>
-              <dt class="text-ink-500">{{ t('lens.qa.publishedBy') }}</dt>
-              <dd class="mt-0.5 text-ink-900">
-                {{ detail.published_by || '-' }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-ink-500">{{ t('lens.qa.publishedAt') }}</dt>
-              <dd class="mt-0.5 text-ink-900">
-                {{ formatDate(detail.published_at, 'yyyy-MM-dd HH:mm') }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-ink-500">{{ t('lens.qa.views') }}</dt>
-              <dd class="mt-0.5 text-ink-900">{{ detail.view_count }}</dd>
-            </div>
-          </dl>
-
-          <section>
-            <h3 class="mb-2 text-sm font-semibold text-ink-900">
-              {{ t('lens.qa.question') }}
-            </h3>
-            <div
-              class="whitespace-pre-wrap rounded-lg bg-surface-sunken p-4 text-sm text-ink-800"
-            >
+              <dt>{{ t('lens.qa.publishedBy') }}</dt>
+              <dd>{{ detail.published_by || '-' }}</dd>
+              <dt>{{ t('lens.qa.publishedAt') }}</dt>
+              <dd>{{ formatDate(detail.published_at, 'yyyy-MM-dd HH:mm') }}</dd>
+              <dt>{{ t('lens.qa.views') }}</dt>
+              <dd>{{ detail.view_count }}</dd>
+            </dl>
+          </section>
+          <section class="share-review-detail-group">
+            <h3>{{ t('lens.qa.question') }}</h3>
+            <div class="share-review-question-bubble">
               {{ detail.question || '-' }}
             </div>
           </section>
-
-          <section>
-            <h3 class="mb-2 text-sm font-semibold text-ink-900">
-              {{ t('lens.qa.answer') }}
-            </h3>
-            <MarkdownRenderer :content="detail.answer || ''" />
+          <section class="share-review-detail-group">
+            <h3>{{ t('lens.qa.answer') }}</h3>
+            <div class="share-review-answer-row">
+              <span class="share-review-answer-avatar"><Bot :size="16" /></span>
+              <div class="share-review-answer-bubble">
+                <MarkdownRenderer :content="detail.answer || ''" />
+              </div>
+            </div>
           </section>
         </div>
 
         <template v-if="detail" #footer>
-          <div class="flex flex-wrap items-center justify-end gap-2">
+          <div class="share-review-detail-footer">
             <BaseButton
               v-if="!detail.is_listed && detail.status === 'published'"
               variant="primary"
@@ -325,7 +459,7 @@
             </BaseButton>
             <BaseButton
               v-if="detail.status === 'published'"
-              variant="danger"
+              variant="outline"
               size="sm"
               :loading="actionLoading"
               :disabled="readonly"
@@ -343,8 +477,8 @@
             >
               {{ t('lens.qa.restore') }}
             </BaseButton>
-            <BaseButton variant="secondary" size="sm" @click="closeDetail">
-              {{ t('lens.qa.done') }}
+            <BaseButton variant="outline" size="sm" @click="closeDetail">
+              {{ t('common.close') }}
             </BaseButton>
           </div>
         </template>
@@ -354,34 +488,42 @@
 </template>
 
 <script setup>
-import {
-  Globe as GlobeIcon,
-  Lock as LockIcon,
-  Users as UsersIcon
-} from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import { Bot, Info, Search, Share2, X } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
+import TableBulkActions from '@/components/ui/TableBulkActions.vue'
 import { getAdminShare, listAdminShares, updateAdminShare } from '@/api/lens'
 import { formatDate } from '@/utils/formatting'
 import { qaShareUrl } from '@/utils/lens'
 import { useUserStore } from '@/store/user'
 import { useToast } from '@/composables/useToast'
+import { useTableSelection } from '@/composables/useTableSelection'
+
+import { applyShareReviewBatch } from './shareReviewBatch'
 
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
 
-const readonly = computed(() => useUserStore().delegation?.mode === 'readonly')
+const userStore = useUserStore()
+const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const rows = ref([])
 const totalCount = ref(0)
 const loading = ref(true)
-const activeTab = ref('pending')
+const activeTab = ref('all')
+const searchQuery = ref('')
+const assistantFilter = ref('')
+const assistants = ref([])
+const statusCounts = ref({})
+let searchTimer
 const currentPage = ref(1)
 const pageSize = ref(20)
 const drawerOpen = ref(false)
@@ -391,10 +533,45 @@ const detailLoading = ref(false)
 const detailError = ref(false)
 const actionLoading = ref(false)
 const loadError = ref(false)
+const bulkLoadingKey = ref('')
 let listRequest = 0
 let detailRequest = 0
+let bulkGeneration = 0
+let pageActive = true
+
+const {
+  allSelected,
+  clearSelection,
+  selectedIds,
+  selectedRows,
+  setAllSelected,
+  setRowSelected,
+  someSelected
+} = useTableSelection(rows, (row) => row.uuid)
+
+const bulkActions = computed(() => [
+  {
+    key: 'approve',
+    label: t('lens.qa.approve'),
+    disabled:
+      readonly.value ||
+      !selectedRows.value.some(
+        (row) => row.status === 'published' && !row.is_listed
+      )
+  },
+  {
+    key: 'hide',
+    label: t('lens.qa.hide'),
+    variant: 'danger',
+    confirm: true,
+    disabled:
+      readonly.value ||
+      !selectedRows.value.some((row) => row.status === 'published')
+  }
+])
 
 const tabs = computed(() => [
+  { key: 'all', label: t('lens.qa.tabAll') },
   { key: 'pending', label: t('lens.qa.tabPending') },
   { key: 'listed', label: t('lens.qa.tabListed') },
   { key: 'hidden', label: t('lens.qa.tabHidden') }
@@ -402,6 +579,23 @@ const tabs = computed(() => [
 
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(totalCount.value / pageSize.value))
+)
+
+const hasFilters = computed(
+  () =>
+    activeTab.value !== 'all' ||
+    !!searchQuery.value.trim() ||
+    !!assistantFilter.value
+)
+
+const hasNoShares = computed(
+  () =>
+    !loading.value &&
+    !loadError.value &&
+    activeTab.value === 'all' &&
+    !searchQuery.value.trim() &&
+    !assistantFilter.value &&
+    statusCounts.value.all === 0
 )
 
 function handlePageSizeChange() {
@@ -422,6 +616,7 @@ function goNextPage() {
 }
 
 const TAB_PARAMS = {
+  all: {},
   pending: { listed: 'false', status: 'published' },
   listed: { listed: 'true', status: 'published' },
   hidden: { status: 'hidden' }
@@ -435,17 +630,25 @@ function extractRows(data) {
 }
 
 async function load() {
+  bulkGeneration++
+  clearSelection()
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = null
   const request = ++listRequest
   loading.value = true
   loadError.value = false
   try {
     const data = await listAdminShares({
       ...TAB_PARAMS[activeTab.value],
+      search: searchQuery.value.trim(),
+      assistant: assistantFilter.value,
       page: currentPage.value,
       page_size: pageSize.value
     })
     if (request !== listRequest) return
     rows.value = extractRows(data)
+    statusCounts.value = data?.status_counts || {}
+    assistants.value = data?.assistants || []
     totalCount.value = Array.isArray(data)
       ? data.length
       : Number(data?.count ?? rows.value.length)
@@ -461,6 +664,98 @@ function setTab(key) {
   activeTab.value = key
   currentPage.value = 1
   load()
+}
+
+function scheduleSearch() {
+  clearTimeout(searchTimer)
+  bulkGeneration++
+  clearSelection()
+  listRequest++
+  loading.value = true
+  searchTimer = setTimeout(() => {
+    currentPage.value = 1
+    load()
+  }, 250)
+}
+
+function filterAssistant() {
+  currentPage.value = 1
+  load()
+}
+
+function clearSearch() {
+  searchQuery.value = ''
+  currentPage.value = 1
+  load()
+}
+
+function resetFilters() {
+  searchQuery.value = ''
+  assistantFilter.value = ''
+  activeTab.value = 'all'
+  currentPage.value = 1
+  load()
+}
+
+function reviewStatus(row) {
+  return row.status === 'hidden'
+    ? 'Hidden'
+    : row.is_listed
+      ? 'Listed'
+      : 'Pending'
+}
+
+function assistantVisibilityLabel(visibility) {
+  return t(`lensAdmin.visibility.${visibility}`)
+}
+
+function detailVisibilityMessage(row) {
+  const status = reviewStatus(row)
+  return t(`lens.qa.reviewDetail${status}`, {
+    assistant: row.assistant_name || '-'
+  })
+}
+
+function rowActions(row) {
+  const actions = [{ key: 'detail', label: t('lens.qa.viewDetail') }]
+  if (row.status === 'published')
+    actions.push({ key: 'preview', label: t('lens.qa.preview') })
+  if (row.status === 'published') {
+    actions.push({
+      key: row.is_listed ? 'unlist' : 'approve',
+      label: t(row.is_listed ? 'lens.qa.unlist' : 'lens.qa.approve'),
+      disabled: readonly.value || actionLoading.value || !!bulkLoadingKey.value
+    })
+    actions.push({
+      key: 'hide',
+      label: t('lens.qa.hide'),
+      variant: 'danger',
+      disabled: readonly.value || actionLoading.value || !!bulkLoadingKey.value
+    })
+  } else {
+    actions.push({
+      key: 'restore',
+      label: t('lens.qa.restore'),
+      disabled: readonly.value || actionLoading.value || !!bulkLoadingKey.value
+    })
+  }
+  return actions
+}
+
+function handleAction(row, key, trigger) {
+  if (key === 'detail') {
+    trigger?.focus()
+    return openDetail(row)
+  }
+  if (key === 'preview')
+    return window.open(qaShareUrl(row.token), '_blank', 'noopener')
+  const payload = {
+    approve: { is_listed: true },
+    unlist: { is_listed: false },
+    hide: { status: 'hidden' },
+    restore: { status: 'published' }
+  }[key]
+  if (payload) apply(row, payload)
 }
 
 async function openDetail(row) {
@@ -498,23 +793,95 @@ async function loadDetail() {
 }
 
 async function apply(row, payload) {
-  if (readonly.value || actionLoading.value) return
+  if (readonly.value || actionLoading.value || bulkLoadingKey.value) return
   actionLoading.value = true
   try {
-    await updateAdminShare(row.uuid, payload)
+    await updateAdminShare(row.uuid, {
+      ...payload,
+      expected_updated_at: row.updated_at
+    })
     showSuccess(t('lens.qa.actionDone'))
     await load()
     if (drawerOpen.value && selectedUuid.value === row.uuid) {
       await loadDetail()
     }
-  } catch {
-    showError(t('lens.qa.shareFailed'))
+  } catch (error) {
+    showError(
+      t(
+        error?.response?.status === 409
+          ? 'lens.qa.reviewConflict'
+          : 'lens.qa.shareFailed'
+      )
+    )
   } finally {
     actionLoading.value = false
   }
 }
 
+function bulkIdentity() {
+  return JSON.stringify([
+    userStore.userInfo?.id,
+    userStore.userInfo?.tenant?.uuid,
+    userStore.userInfo?.tenant_role,
+    userStore.delegation || null
+  ])
+}
+
+function cancelBulkSelection() {
+  bulkGeneration++
+  clearSelection()
+}
+
+async function runBulkAction(action) {
+  if (readonly.value || bulkLoadingKey.value || actionLoading.value) return
+  const targets = selectedRows.value.filter(
+    (row) => row.status === 'published' && (action === 'hide' || !row.is_listed)
+  )
+  if (!targets.length || !['approve', 'hide'].includes(action)) return
+  const identity = bulkIdentity()
+  const generation = ++bulkGeneration
+  const payload =
+    action === 'approve' ? { is_listed: true } : { status: 'hidden' }
+  bulkLoadingKey.value = action
+  try {
+    const result = await applyShareReviewBatch(
+      targets,
+      payload,
+      updateAdminShare,
+      () =>
+        pageActive &&
+        generation === bulkGeneration &&
+        identity === bulkIdentity()
+    )
+    if (!pageActive || identity !== bulkIdentity()) return
+    if (result.interrupted) {
+      showError(
+        t('lens.qa.batchInterrupted', { count: result.succeeded.length })
+      )
+    } else if (result.failed.length) {
+      showError(
+        t('lens.qa.batchPartialFailure', {
+          succeeded: result.succeeded.length,
+          failed: result.failed.map(({ row }) => row.title).join(', ')
+        })
+      )
+    } else {
+      showSuccess(t('lens.qa.batchDone', { count: result.succeeded.length }))
+    }
+    await load()
+  } finally {
+    bulkLoadingKey.value = ''
+  }
+}
+
 onMounted(load)
+onBeforeUnmount(() => {
+  pageActive = false
+  bulkGeneration++
+  clearTimeout(searchTimer)
+  listRequest++
+  detailRequest++
+})
 </script>
 
 <style scoped>
@@ -526,16 +893,334 @@ onMounted(load)
   @apply px-4 py-3 align-top text-sm text-ink-700;
 }
 
-.qa-tab {
-  @apply shrink-0 whitespace-nowrap border-b-2 border-transparent py-3 text-sm font-medium text-ink-500 transition-colors;
+.share-review-page .admin-page-subtitle {
+  margin-top: 0;
 }
 
-.qa-tab:hover {
-  @apply text-ink-700;
+.share-review-notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid rgba(59, 120, 216, 0.22);
+  border-radius: 14px;
+  background: #e8f0fd;
+  color: #3b78d8;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.qa-tab-active {
-  @apply border-primary-500 text-primary-600;
+.share-review-notice svg {
+  flex: 0 0 14px;
+  margin-top: 2px;
+}
+
+.share-review-page .admin-toolbar-search {
+  margin: 0;
+}
+
+:global(.share-review-drawer[data-drawer-panel]) {
+  width: 100%;
+  max-width: 860px;
+  border-radius: 0;
+}
+
+:global(.share-review-drawer [data-drawer-header]) {
+  padding: 14px 20px;
+}
+
+:global(.share-review-drawer [data-drawer-header] h2) {
+  font-size: 15px;
+}
+
+:global(.share-review-drawer [data-drawer-header] p) {
+  font-size: 11px;
+}
+
+:global(.share-review-drawer [data-drawer-body]) {
+  padding: 16px 20px;
+}
+
+:global(.share-review-drawer [data-drawer-footer]) {
+  padding: 12px 20px;
+  background: var(--sl-bg-surface);
+}
+
+:global(.share-review-drawer [data-drawer-footer] [data-ui-button]) {
+  height: 34px;
+  border-radius: 8px;
+}
+
+.share-review-detail-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid rgba(59, 120, 216, 0.22);
+  border-radius: 8px;
+  background: #e8f0fd;
+  color: #3b78d8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+:global(:root[data-theme='dark'] .share-review-notice),
+:global(:root[data-theme='dark'] .share-review-detail-notice) {
+  border-color: rgba(127, 176, 245, 0.22);
+  background: rgba(127, 176, 245, 0.14);
+  color: #7fb0f5;
+}
+
+.share-review-detail-notice svg {
+  flex-shrink: 0;
+}
+
+.share-review-detail-group {
+  margin-top: 18px;
+}
+
+.share-review-detail-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.share-review-detail-group h3::after {
+  height: 1px;
+  flex: 1;
+  background: var(--sl-border-soft);
+  content: '';
+}
+
+.share-review-detail-kv {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 8px 12px;
+  color: var(--sl-text-primary);
+  font-size: 13px;
+}
+
+.share-review-detail-kv dt {
+  color: var(--sl-text-muted);
+}
+
+.share-review-detail-kv dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.share-review-question-bubble {
+  width: fit-content;
+  max-width: 85%;
+  margin-left: auto;
+  padding: 12px 16px;
+  border-radius: 20px 20px 4px 20px;
+  background: color-mix(in srgb, var(--sl-accent) 14%, var(--sl-bg-surface));
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.share-review-answer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.share-review-answer-avatar {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--sl-accent);
+  color: #fff;
+}
+
+.share-review-answer-bubble {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.share-review-answer-bubble :deep(.markdown-content) {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.share-review-answer-bubble :deep(.markdown-content h1),
+.share-review-answer-bubble :deep(.markdown-content h2),
+.share-review-answer-bubble :deep(.markdown-content h3) {
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.share-review-detail-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-review-detail-footer > :last-child {
+  margin-left: auto;
+}
+
+.share-review-content {
+  min-width: 0;
+}
+.share-review-empty {
+  display: flex;
+  min-height: 240px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  color: var(--sl-text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.share-review-empty-icon {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: #ececf0;
+}
+.share-review-empty-title {
+  color: var(--sl-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.share-review-empty-description {
+  max-width: 380px;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.share-review-empty-action {
+  margin-top: 12px;
+}
+.share-review-mobile-list {
+  display: none;
+}
+.share-review-table-wrap table {
+  min-width: 800px;
+}
+.share-review-table-wrap .table-head {
+  height: 40px;
+  padding: 0 16px;
+  font-weight: 500;
+}
+.share-review-table-wrap .table-cell {
+  height: 56px;
+  padding: 8px 16px;
+  vertical-align: middle;
+}
+.share-review-table-wrap .share-review-actions-cell {
+  padding: 4px;
+}
+.share-review-table-wrap .share-review-checkbox {
+  padding: 0 8px 0 16px;
+}
+.share-review-select {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  appearance: auto;
+  accent-color: var(--sl-accent);
+  cursor: pointer;
+}
+.share-review-title-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.share-review-icon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #ececf0;
+  color: var(--sl-text-muted);
+}
+
+:global(:root[data-theme='dark'] .share-review-empty-icon),
+:global(:root[data-theme='dark'] .share-review-icon) {
+  background: #2c2e35;
+}
+
+.share-review-visibility {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #eef0f4;
+  color: #747d8d;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.share-review-visibility[data-visibility='tenant'],
+.share-review-visibility[data-visibility='public'] {
+  background: #e5f7ee;
+  color: #189a68;
+}
+
+:global(:root[data-theme='dark'] .share-review-visibility) {
+  background: #30323a;
+  color: #a7a9b5;
+}
+
+:global(
+  :root[data-theme='dark'] .share-review-visibility[data-visibility='tenant']
+),
+:global(
+  :root[data-theme='dark'] .share-review-visibility[data-visibility='public']
+) {
+  background: #233d36;
+  color: #49d39a;
+}
+
+.share-review-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sl-text-secondary);
+  white-space: nowrap;
+}
+
+.share-review-status::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--sl-text-muted);
+  content: '';
+}
+
+.share-review-status-Listed::before {
+  background: #18a66b;
+}
+.share-review-status-Pending::before {
+  background: #c88719;
+}
+.share-review-status-Hidden::before {
+  background: #8d94a3;
 }
 
 .share-review-title-cell,
@@ -556,5 +1241,127 @@ onMounted(load)
 .share-review-actions-cell {
   overflow: visible;
   white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  :global(.share-review-drawer [data-drawer-header]),
+  :global(.share-review-drawer [data-drawer-body]),
+  :global(.share-review-drawer [data-drawer-footer]) {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .share-review-detail-kv {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 820px) {
+  .share-review-table-wrap table {
+    display: none;
+  }
+
+  .share-review-mobile-list {
+    display: block;
+  }
+
+  .share-review-mobile-card {
+    position: relative;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--sl-border-soft);
+  }
+
+  .share-review-mobile-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-right: 44px;
+  }
+
+  .share-review-mobile-select {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .share-review-mobile-actions :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
+
+  .share-review-mobile-copy {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .share-review-mobile-title {
+    display: block;
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+    color: var(--sl-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .share-review-mobile-snippet {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--sl-text-muted);
+    font-size: 12px;
+  }
+
+  .share-review-mobile-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 5px;
+    color: var(--sl-text-muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .share-review-mobile-meta > div {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .share-review-mobile-meta > div:last-child {
+    min-height: 44px;
+    align-items: center;
+    padding-right: 44px;
+  }
+
+  .share-review-mobile-actions {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .share-review-page .admin-status-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .share-review-page .admin-toolbar-search,
+  .share-review-page .admin-filter-chip {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+
+  .share-review-notice {
+    flex-direction: column;
+    gap: 2px;
+  }
 }
 </style>

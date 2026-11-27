@@ -962,7 +962,10 @@ class DocumentAttachmentTests(TestCase):
         run.status = Run.Status.RUNNING
         run.save(update_fields=["status"])
 
-        with patch("lens.tasks.execute_answer_run.apply_async") as apply_async:
+        with (
+            patch("lens.tasks.execute_answer_run.apply_async") as apply_async,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             finish_lensnode_run(
                 run.uuid,
                 Run.Status.FAILED,
@@ -993,6 +996,7 @@ class DocumentAttachmentTests(TestCase):
                 return_value=None,
             ),
             patch("lens.tasks.execute_answer_run.apply_async") as apply_async,
+            self.captureOnCommitCallbacks(execute=True),
         ):
             finish_lensnode_run(
                 run.uuid,

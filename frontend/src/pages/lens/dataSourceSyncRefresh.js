@@ -2,6 +2,15 @@ const SYNC_STATUS_REFRESH_BASE_DELAY_MS = 5000
 const SYNC_STATUS_REFRESH_MAX_DELAY_MS = 30000
 const TERMINAL_TASK_STATUSES = new Set(['SUCCESS', 'FAILURE', 'REVOKED'])
 
+export function hasDataSourceSyncFailure(row) {
+  const status = row?.sync_state?.last_status || ''
+  return (
+    row?.status === 'active' &&
+    status !== 'running' &&
+    (status === 'failed' || Boolean(row?.last_error))
+  )
+}
+
 export function mergeDataSourceSyncStatuses(rows, statuses) {
   const statusByUuid = new Map(
     (Array.isArray(statuses) ? statuses : []).map((status) => [

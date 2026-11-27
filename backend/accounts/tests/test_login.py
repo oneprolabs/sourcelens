@@ -5,9 +5,48 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework import status
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
+
+from accounts.views.login_otp import SendLoginCodeView
+
+
+class EmailCodeDeliveryTests(SimpleTestCase):
+    """The send endpoint stores codes only when delivery succeeds."""
+
+    @patch("accounts.views.login_otp.OtpLoginEmailService.send_login_code_email")
+    @patch("accounts.views.login_otp.otp.store_code")
+    @patch("accounts.views.login_otp.otp.can_send", return_value=(True, ""))
+    @patch("accounts.views.login_otp.turnstile.verify_token", return_value=(True, []))
+    def test_delivery_failure_returns_error_without_storing_code(
+        self, verify_token, can_send, store_code, send_email
+    ):
+        send_email.return_value = False
+        request = APIRequestFactory().post(
+            "/api/v1/auth/login/send-code", {"email": "delivery@example.com"}, format="json"
+        )
+
+        response = SendLoginCodeView.as_view()(request)
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(response.data["error_code"], "DELIVERY_FAILED")
+        store_code.assert_not_called()
+
+    @patch("accounts.views.login_otp.OtpLoginEmailService.send_login_code_email", return_value=True)
+    @patch("accounts.views.login_otp.otp.store_code")
+    @patch("accounts.views.login_otp.otp.can_send", return_value=(True, ""))
+    @patch("accounts.views.login_otp.turnstile.verify_token", return_value=(True, []))
+    def test_delivery_success_keeps_code(self, verify_token, can_send, store_code, send_email):
+        request = APIRequestFactory().post(
+            "/api/v1/auth/login/send-code", {"email": "delivery@example.com"}, format="json"
+        )
+
+        response = SendLoginCodeView.as_view()(request)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["success"])
+        store_code.assert_called_once()
 
 
 @override_settings(

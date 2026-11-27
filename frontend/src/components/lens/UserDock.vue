@@ -247,6 +247,7 @@ function openAdminConsole() {
 }
 
 function openSettings() {
+  dockMenuRef.value?.querySelector('.dock-trigger')?.focus()
   uiStore.openSettings()
   dockMenuOpen.value = false
 }

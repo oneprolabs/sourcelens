@@ -8,7 +8,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import signing
-from django.core.mail import EmailMultiAlternatives
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.html import format_html
@@ -40,6 +40,8 @@ def send_invitation_email(membership, token):
     }.get(language, ("Invitation to", "Set password and join", f"The link expires in {hours} hours."))
     subject = f"{copy[0]} {membership.tenant.name}".replace("\r", " ").replace("\n", " ")
     sender, connection = get_email_delivery_options()
+    if connection is None:
+        connection = get_connection(timeout=10)
     message = EmailMultiAlternatives(
         subject=subject,
         body=f"{subject}\n\n{copy[1]}\n{url}\n\n{copy[2]}",
@@ -56,12 +58,15 @@ def send_invitation_email(membership, token):
 
 @transaction.atomic
 def prepare_invitation(
-    tenant, email, role, group_ids, *, request=None, allow_existing=True, target_id=None, version=None
+    tenant, email, role, group_ids, *, request=None, allow_existing=True, target_id=None, version=None,
+    allow_pending_tenant=False,
 ):
     """Create or retry a pending member without claiming an existing account."""
 
     tenant = Tenant.objects.select_for_update().get(pk=tenant.pk)
-    if tenant.status != Tenant.Status.ACTIVE:
+    if tenant.status != Tenant.Status.ACTIVE and not (
+        allow_pending_tenant and tenant.status == Tenant.Status.PENDING and role == TenantMembership.Role.TENANT_ADMIN
+    ):
         raise ValidationError({"detail": "TENANT_NOT_ACTIVE"})
     if request is not None:
         from accounts.services.member_management import require_member_authority
@@ -121,13 +126,15 @@ def prepare_invitation(
 
 
 @transaction.atomic
-def prepare_resend(tenant, user_id, *, request=None):
+def prepare_resend(tenant, user_id, *, request=None, allow_pending_tenant=False):
     """Rotate one pending member's credential before attempting delivery."""
 
     from rest_framework.exceptions import NotFound
 
     tenant = Tenant.objects.select_for_update().get(pk=tenant.pk)
-    if tenant.status != Tenant.Status.ACTIVE:
+    if tenant.status != Tenant.Status.ACTIVE and not (
+        allow_pending_tenant and tenant.status == Tenant.Status.PENDING
+    ):
         raise ValidationError({"detail": "TENANT_NOT_ACTIVE"})
     if request is not None:
         from accounts.services.member_management import require_member_authority
@@ -142,6 +149,8 @@ def prepare_resend(tenant, user_id, *, request=None):
     if membership is None:
         raise NotFound("MEMBER_NOT_FOUND")
     if membership.status != TenantMembership.Status.INVITED or membership.user.is_active:
+        raise ValidationError({"detail": "MEMBER_NOT_INVITED"})
+    if tenant.status == Tenant.Status.PENDING and membership.role != TenantMembership.Role.TENANT_ADMIN:
         raise ValidationError({"detail": "MEMBER_NOT_INVITED"})
     membership.auth_version += 1
     membership.save(update_fields=["auth_version", "updated_at"])
@@ -177,7 +186,10 @@ def accept_invitation(token, password, confirmation):
     user = membership.user
     if (
         membership.status != TenantMembership.Status.INVITED
-        or tenant.status != Tenant.Status.ACTIVE
+        or not (
+            tenant.status == Tenant.Status.ACTIVE
+            or tenant.status == Tenant.Status.PENDING and membership.role == TenantMembership.Role.TENANT_ADMIN
+        )
         or user.is_active
         or membership.auth_version != data.get("version")
         or user.email != data.get("email")
@@ -186,6 +198,9 @@ def accept_invitation(token, password, confirmation):
     if password != confirmation:
         raise ValidationError({"new_password2": "PASSWORDS_DO_NOT_MATCH"})
     validate_password_policy(password, user=user)
+    if tenant.status == Tenant.Status.PENDING:
+        tenant.status = Tenant.Status.ACTIVE
+        tenant.save(update_fields=["status", "updated_at"])
     user.set_password(password)
     user.is_active = True
     user.save(update_fields=["password", "is_active"])

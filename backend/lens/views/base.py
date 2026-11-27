@@ -81,7 +81,7 @@ class LensNodeAuthMixin:
             return None
         token = header.removeprefix("Bearer ").strip()
         for lensnode in LensNode.objects.filter(
-            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            enrollment_status__in=LensNode.approved_statuses(),
             token_revoked=False,
         ).exclude(auth_token_hash=""):
             if token_matches(lensnode, token):

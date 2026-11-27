@@ -57,7 +57,12 @@ test('built-in Plugin configuration copy is complete in every locale', async () 
     withFileTypes: true
   })
   const pluginDirectories = pluginEntries
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        !entry.name.startsWith('_') &&
+        !/^demo_catalog_\d{3}$/.test(entry.name)
+    )
     .map((entry) => entry.name)
   const manifests = await Promise.all(pluginDirectories.map(readPluginManifest))
   const locales = await Promise.all(

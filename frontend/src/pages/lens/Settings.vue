@@ -1,11 +1,14 @@
 <template>
   <AdminLayout>
-    <div class="flex h-full min-h-0 max-w-full flex-col py-4">
+    <div
+      class="flex h-full min-h-0 max-w-full flex-col py-4"
+      :class="isNodeSettings ? 'node-settings' : 'global-settings'"
+    >
       <section
         class="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
       >
         <div
-          class="flex shrink-0 flex-col gap-4 border-b border-line px-5 py-4 lg:flex-row lg:items-start lg:justify-between"
+          class="settings-page-header flex shrink-0 flex-col gap-4 border-b border-line px-5 py-4 lg:flex-row lg:items-start lg:justify-between"
         >
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
@@ -16,6 +19,13 @@
                     : t('lensAdmin.pages.settings.title')
                 }}
               </h1>
+              <p class="node-settings-description">
+                {{
+                  isNodeSettings
+                    ? t('management.nodeSettingsDescription')
+                    : t('lensAdmin.settings.globalDescription')
+                }}
+              </p>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -30,9 +40,17 @@
           </div>
         </div>
 
-        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div
+          class="settings-page-content min-h-0 flex-1 overflow-y-auto px-5 py-4"
+        >
           <BaseLoading v-if="loading" />
 
+          <div v-else-if="loadError" role="alert" class="settings-load-error">
+            <p>{{ formError }}</p>
+            <BaseButton size="sm" @click="load">{{
+              t('common.tryAgain')
+            }}</BaseButton>
+          </div>
           <template v-else>
             <div class="space-y-4">
               <div
@@ -40,13 +58,23 @@
                 :key="grp.group"
                 class="overflow-hidden rounded-lg border border-line"
               >
-                <div class="border-b border-line bg-surface-sunken px-4 py-2.5">
+                <div
+                  class="node-settings-group-heading border-b border-line bg-surface-sunken px-4 py-2.5"
+                >
                   <h3 class="text-sm font-semibold text-ink-900">
                     {{ grp.title }}
                   </h3>
+                  <span class="node-settings-group-hint">
+                    {{ grp.hint }}
+                  </span>
                 </div>
                 <table
                   class="settings-table min-w-full table-fixed divide-y divide-line"
+                  :class="{
+                    'settings-table-wide': grp.items.some(
+                      (setting) => setting.type === 'text'
+                    )
+                  }"
                 >
                   <colgroup>
                     <col class="w-[48%]" />
@@ -55,12 +83,17 @@
                   <tbody class="divide-y divide-line bg-surface">
                     <tr
                       v-for="setting in grp.items"
-                      :key="setting.key"
+                      :key="setting.field?.key || setting.key"
                       class="align-top transition-colors hover:bg-line-soft"
                     >
                       <td class="table-cell">
                         <div class="text-sm font-semibold text-ink-900">
-                          {{ setting.label }}
+                          {{ setting.label
+                          }}<span v-if="isNodeSettings && setting.unit"
+                            >（{{ setting.unit }}）</span
+                          ><span
+                            >（{{ setting.field?.key || setting.key }}）</span
+                          >
                         </div>
                         <p class="mt-1 text-sm leading-6 text-ink-500">
                           {{ setting.description }}
@@ -71,8 +104,27 @@
                           class="settings-control flex w-full items-center justify-end gap-3"
                         >
                           <input
-                            v-if="setting.type === 'number'"
+                            v-if="setting.type === 'history_field'"
+                            v-model.number="
+                              settingsForm['lens.history_budget'][
+                                setting.field.key
+                              ]
+                            "
                             :aria-label="setting.label"
+                            :disabled="saving"
+                            type="number"
+                            :min="setting.field.min"
+                            :max="setting.field.max"
+                            class="settings-input w-full max-w-40 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-900"
+                          />
+                          <input
+                            v-else-if="setting.type === 'number'"
+                            :aria-label="
+                              isNodeSettings && setting.unit
+                                ? `${setting.label}（${setting.unit}）`
+                                : setting.label
+                            "
+                            :disabled="saving"
                             v-model.number="settingsForm[setting.key]"
                             type="number"
                             min="1"
@@ -81,6 +133,7 @@
                           <BaseSelect
                             v-else-if="setting.type === 'select'"
                             :aria-label="setting.label"
+                            :disabled="saving"
                             v-model="settingsForm[setting.key]"
                             class="min-w-0 max-w-lg"
                           >
@@ -95,6 +148,7 @@
                           <BaseSelect
                             v-else-if="setting.type === 'model_ref'"
                             :aria-label="setting.label"
+                            :disabled="saving"
                             v-model="settingsForm[setting.key]"
                             class="min-w-0 max-w-lg"
                           >
@@ -112,12 +166,16 @@
                           <input
                             v-else-if="setting.type === 'text'"
                             :aria-label="setting.label"
+                            :disabled="saving"
                             v-model="settingsForm[setting.key]"
                             type="text"
                             :placeholder="setting.placeholder"
                             class="settings-input min-w-0 w-full max-w-lg rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                           />
-                          <span class="settings-unit w-16 text-sm text-ink-500">
+                          <span
+                            v-if="setting.unit && !isNodeSettings"
+                            class="settings-unit w-16 text-sm text-ink-500"
+                          >
                             {{ setting.unit }}
                           </span>
                         </div>
@@ -217,9 +275,16 @@
           </template>
         </div>
         <div
-          v-if="!loading"
-          class="shrink-0 px-5 flex items-center justify-end gap-3 border-t border-line bg-surface py-4"
+          v-if="!loading && !loadError"
+          class="settings-page-footer flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line bg-surface px-5 py-4"
         >
+          <p
+            v-if="formError"
+            role="alert"
+            class="settings-save-error w-full break-words text-sm text-danger-700"
+          >
+            {{ formError }}
+          </p>
           <span class="mr-auto text-sm text-ink-500" role="status">
             {{
               hasChanges
@@ -245,16 +310,13 @@
             {{ t('lensAdmin.settings.saveChanges') }}
           </BaseButton>
         </div>
-        <p v-if="formError" class="mt-2 text-sm text-danger-700">
-          {{ formError }}
-        </p>
       </section>
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 
@@ -279,6 +341,11 @@ import {
   normalizeList
 } from './adminHelpers'
 import { useShortDateTime } from './useShortDateTime'
+import {
+  HISTORY_BUDGET_FIELDS,
+  invalidHistoryBudgetField,
+  normalizeHistoryBudget
+} from './historyBudget'
 
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
@@ -305,6 +372,7 @@ const llmConfigOptions = ref([])
 const globalSettings = ref([])
 const systemHealth = ref([])
 const taskSaving = ref({})
+let loadRequestId = 0
 
 const defaultSettings = {
   public_base_url: '',
@@ -320,6 +388,15 @@ const defaultSettings = {
   'run_retention.interval_seconds': 86400,
   'lens.skills.generator_model_ref': '',
   'lens.smart_collaboration.model_ref': '',
+  'lens.history_budget': { pairs: 20, message_chars: 2000, total_chars: 32000 },
+  'lens.datasource_upload.max_bytes': 52428800,
+  'lens.datasource_upload.max_extracted_bytes': 104857600,
+  'lens.datasource_upload.max_extracted_files': 300,
+  'lens.datasource_sync.timeout_s': 21600,
+  'lens.datasource_sync.workers': 4,
+  'lens.datasource_sync.max_concurrent': 3,
+  'lens.datasource_conversion.vision_model_ref': '',
+  'lens.datasource_conversion.document_model_ref': '',
   'lens.public_share.policy': 'inherit',
   'evaluation.execution_pool': 'default',
   'evaluation.judge_model_ref': '',
@@ -474,18 +551,18 @@ const settingDefinitions = computed(() => {
       unit: t('lensAdmin.settings.secondsUnit')
     },
     {
-      key: 'lensnode_cleanup.interval_seconds',
-      group: 'health',
-      label: t('lensAdmin.settings.cleanupIntervalTitle'),
-      description: t('lensAdmin.settings.cleanupIntervalDesc'),
-      type: 'number',
-      unit: t('lensAdmin.settings.secondsUnit')
-    },
-    {
       key: 'lensnode_health.interval_seconds',
       group: 'health',
       label: t('lensAdmin.settings.healthIntervalTitle'),
       description: t('lensAdmin.settings.healthIntervalDesc'),
+      type: 'number',
+      unit: t('lensAdmin.settings.secondsUnit')
+    },
+    {
+      key: 'lensnode_cleanup.interval_seconds',
+      group: 'health',
+      label: t('lensAdmin.settings.cleanupIntervalTitle'),
+      description: t('lensAdmin.settings.cleanupIntervalDesc'),
       type: 'number',
       unit: t('lensAdmin.settings.secondsUnit')
     },
@@ -496,6 +573,71 @@ const settingDefinitions = computed(() => {
       description: t('lensAdmin.settings.retentionIntervalDesc'),
       type: 'number',
       unit: t('lensAdmin.settings.secondsUnit')
+    },
+    {
+      key: 'lens.history_budget',
+      group: 'history',
+      label: t('lensAdmin.settings.historyBudgetTitle'),
+      description: t('lensAdmin.settings.historyBudgetDesc'),
+      type: 'history_budget',
+      unit: '',
+      fields: HISTORY_BUDGET_FIELDS.map((field) => ({
+        ...field,
+        label: t(`lensAdmin.settings.historyFields.${field.key}.title`),
+        description: t(
+          `lensAdmin.settings.historyFields.${field.key}.description`
+        )
+      }))
+    },
+    ...['max_bytes', 'max_extracted_bytes', 'max_extracted_files'].map(
+      (key) => ({
+        key: `lens.datasource_upload.${key}`,
+        group: 'knowledge_upload',
+        label: t(`lensAdmin.resourceSettings.${key}`),
+        description: t(`lensAdmin.resourceSettings.${key}Desc`),
+        type: 'number',
+        unit: key === 'max_extracted_files' ? '' : 'bytes'
+      })
+    ),
+    {
+      key: 'lens.datasource_sync.timeout_s',
+      group: 'knowledge_sync',
+      label: t('lensAdmin.resourceSettings.syncTimeoutTitle'),
+      description: t('lensAdmin.resourceSettings.syncTimeoutDesc'),
+      type: 'number',
+      unit: t('lensAdmin.settings.secondsUnit')
+    },
+    {
+      key: 'lens.datasource_sync.workers',
+      group: 'knowledge_sync',
+      label: t('lensAdmin.resourceSettings.syncWorkersTitle'),
+      description: t('lensAdmin.resourceSettings.syncWorkersDesc'),
+      type: 'number',
+      unit: t('lensAdmin.resourceSettings.workersUnit')
+    },
+    {
+      key: 'lens.datasource_sync.max_concurrent',
+      group: 'knowledge_sync',
+      label: t('lensAdmin.resourceSettings.maxConcurrentTitle'),
+      description: t('lensAdmin.resourceSettings.maxConcurrentDesc'),
+      type: 'number',
+      unit: t('lensAdmin.resourceSettings.workersUnit')
+    },
+    {
+      key: 'lens.datasource_conversion.vision_model_ref',
+      group: 'knowledge_conversion',
+      label: t('lensAdmin.resourceSettings.visionModelTitle'),
+      description: t('lensAdmin.resourceSettings.visionModelDesc'),
+      type: 'model_ref',
+      unit: ''
+    },
+    {
+      key: 'lens.datasource_conversion.document_model_ref',
+      group: 'knowledge_conversion',
+      label: t('lensAdmin.resourceSettings.documentModelTitle'),
+      description: t('lensAdmin.resourceSettings.documentModelDesc'),
+      type: 'model_ref',
+      unit: ''
     },
     {
       key: 'lens.skills.generator_model_ref',
@@ -534,23 +676,80 @@ const settingDefinitions = computed(() => {
 
 const hasChanges = computed(() =>
   settingDefinitions.value.some(
-    ({ key }) => settingsForm.value[key] !== initialSettings.value[key]
+    ({ key }) =>
+      JSON.stringify(settingsForm.value[key]) !==
+      JSON.stringify(initialSettings.value[key])
   )
 )
 
-const settingGroupOrder = ['deploy', 'runtime', 'health', 'advanced']
+const nodeSettingGroupOrder = ['deploy', 'runtime', 'health']
+const globalSettingGroupOrder = [
+  'records',
+  'history',
+  'models',
+  'evaluation',
+  'sharing',
+  'knowledge_upload',
+  'knowledge_sync',
+  'knowledge_conversion'
+]
+const globalSettingGroups = {
+  'retention.run_days': 'records',
+  'run_retention.interval_seconds': 'records',
+  'lens.history_budget': 'history',
+  'lens.datasource_upload.max_bytes': 'knowledge_upload',
+  'lens.datasource_upload.max_extracted_bytes': 'knowledge_upload',
+  'lens.datasource_upload.max_extracted_files': 'knowledge_upload',
+  'lens.datasource_sync.timeout_s': 'knowledge_sync',
+  'lens.datasource_sync.workers': 'knowledge_sync',
+  'lens.datasource_sync.max_concurrent': 'knowledge_sync',
+  'lens.datasource_conversion.vision_model_ref': 'knowledge_conversion',
+  'lens.datasource_conversion.document_model_ref': 'knowledge_conversion',
+  'lens.smart_collaboration.model_ref': 'models',
+  'lens.skills.generator_model_ref': 'models',
+  'evaluation.execution_pool': 'evaluation',
+  'evaluation.judge_model_ref': 'evaluation',
+  'evaluation.judge_secondary_model_ref': 'evaluation',
+  'lens.public_share.policy': 'sharing'
+}
 
-const groupedSettings = computed(() =>
-  settingGroupOrder
+const groupedSettings = computed(() => {
+  const order = isNodeSettings.value
+    ? nodeSettingGroupOrder
+    : globalSettingGroupOrder
+  return order
     .map((group) => ({
       group,
-      title: t(`lensAdmin.settings.groups.${group}`),
-      items: settingDefinitions.value.filter((item) => item.group === group)
+      title: isNodeSettings.value
+        ? t(`management.nodeSettingsGroupTitles.${group}`)
+        : t(`lensAdmin.settings.globalGroups.${group}.title`),
+      hint: isNodeSettings.value
+        ? t(`management.nodeSettingsGroups.${group}`)
+        : t(`lensAdmin.settings.globalGroups.${group}.description`),
+      items: settingDefinitions.value
+        .filter(
+          (item) =>
+            (isNodeSettings.value
+              ? item.group
+              : globalSettingGroups[item.key]) === group
+        )
+        .flatMap((item) =>
+          item.type === 'history_budget'
+            ? item.fields.map((field) => ({
+                ...item,
+                field,
+                label: field.label,
+                description: field.description,
+                type: 'history_field'
+              }))
+            : [item]
+        )
     }))
     .filter((entry) => entry.items.length)
-)
+})
 
 async function load() {
+  const requestId = ++loadRequestId
   loading.value = true
   formError.value = ''
   loadError.value = false
@@ -563,11 +762,14 @@ async function load() {
         : llmAdminApi.getLLMConfigAll({ scope: 'global' }).catch(() => [])
     ])
 
+    if (requestId !== loadRequestId) return
+
     globalSettings.value = normalizeList(settingRows)
     systemHealth.value = normalizeList(healthRows)
     llmConfigOptions.value = normalizeList(llmRows)
     hydrateSettingsForm()
   } catch (error) {
+    if (requestId !== loadRequestId) return
     loadError.value = true
     formError.value = extractErrorMessage(
       error,
@@ -575,7 +777,7 @@ async function load() {
     )
     showError(formError.value)
   } finally {
-    loading.value = false
+    if (requestId === loadRequestId) loading.value = false
   }
 }
 
@@ -593,15 +795,26 @@ function hydrateSettingsForm() {
       next[setting.key] =
         definition?.type === 'number'
           ? Number(setting.value ?? next[setting.key])
-          : (setting.value ?? next[setting.key])
+          : definition?.type === 'history_budget'
+            ? normalizeHistoryBudget(setting.value)
+            : (setting.value ?? next[setting.key])
     }
   })
-  settingsForm.value = { ...next }
-  initialSettings.value = { ...next }
+  settingsForm.value = {
+    ...next,
+    'lens.history_budget': { ...next['lens.history_budget'] }
+  }
+  initialSettings.value = {
+    ...next,
+    'lens.history_budget': { ...next['lens.history_budget'] }
+  }
 }
 
 function resetSettingsForm() {
-  settingsForm.value = { ...initialSettings.value }
+  settingsForm.value = {
+    ...initialSettings.value,
+    'lens.history_budget': { ...initialSettings.value['lens.history_budget'] }
+  }
   formError.value = ''
 }
 
@@ -609,13 +822,41 @@ function refreshSettings() {
   if (confirmNavigation()) load()
 }
 
-async function saveSettings() {
+async function saveSettings(event) {
+  const saveButton = event.currentTarget
+  const ownerDocument = saveButton.ownerDocument
+  const hadSaveFocus = ownerDocument.activeElement === saveButton
   saving.value = true
   formError.value = ''
   try {
     for (const setting of settingDefinitions.value) {
+      if (setting.type === 'history_budget') {
+        const invalid = invalidHistoryBudgetField(
+          settingsForm.value[setting.key]
+        )
+        if (invalid)
+          throw new Error(
+            t('lensAdmin.settings.historyInvalid', {
+              field: t(`lensAdmin.settings.historyFields.${invalid.key}.title`),
+              min: invalid.min,
+              max: invalid.max
+            })
+          )
+      }
       if (
-        settingsForm.value[setting.key] === initialSettings.value[setting.key]
+        setting.type === 'number' &&
+        (!Number.isInteger(Number(settingsForm.value[setting.key])) ||
+          Number(settingsForm.value[setting.key]) < 1)
+      ) {
+        throw new Error(
+          t('management.settingPositiveInteger', { setting: setting.label })
+        )
+      }
+    }
+    for (const setting of settingDefinitions.value) {
+      if (
+        JSON.stringify(settingsForm.value[setting.key]) ===
+        JSON.stringify(initialSettings.value[setting.key])
       )
         continue
       const value =
@@ -638,10 +879,12 @@ async function saveSettings() {
         description: setting.description
       }
       await updateGlobalSetting(setting.key, payload)
-      initialSettings.value[setting.key] = value
+      initialSettings.value[setting.key] =
+        setting.type === 'history_budget' ? { ...value } : value
     }
     showSuccess(t('lensAdmin.messages.saveSuccess'))
     await load()
+    return
   } catch (error) {
     formError.value = extractErrorMessage(
       error,
@@ -650,6 +893,15 @@ async function saveSettings() {
     showError(formError.value)
   } finally {
     saving.value = false
+  }
+  if (!hadSaveFocus) return
+  await nextTick()
+  if (
+    saveButton.isConnected &&
+    !saveButton.disabled &&
+    ownerDocument.activeElement === ownerDocument.body
+  ) {
+    saveButton.focus()
   }
 }
 
@@ -670,6 +922,9 @@ async function updateScheduledTaskEnabled(taskType, enabled) {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadRequestId++
+})
 watch(() => route.meta.settingsScope, load)
 const confirmNavigation = () =>
   !hasChanges.value || window.confirm(t('lensAdmin.messages.unsavedChanges'))
@@ -678,6 +933,244 @@ onBeforeRouteUpdate(confirmNavigation)
 </script>
 
 <style scoped>
+.node-settings {
+  --sl-form-bg: var(--sl-bg-surface);
+  padding: 0;
+}
+.node-settings > section {
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.node-settings > section > div:first-child {
+  padding: 0 0 6px;
+  border: 0;
+}
+.node-settings h1 {
+  font-size: 20px;
+}
+.node-settings-description {
+  color: var(--sl-text-muted);
+  font-size: 13px;
+}
+.node-settings > section > div:nth-child(2) {
+  padding: 0 0 12px;
+}
+.node-settings .node-settings-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 12px 16px;
+  background: var(--sl-bg-surface);
+}
+.node-settings .node-settings-group-heading h3 {
+  font-size: 13.5px;
+  line-height: 17.55px;
+}
+.node-settings .settings-page-content > .space-y-4 > div {
+  border-radius: 16px;
+}
+.node-settings .settings-page-content > .space-y-4 > div + div {
+  margin-top: 12px;
+}
+.node-settings-group-hint {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+}
+.node-settings .settings-table {
+  width: calc(100% - 32px);
+  min-width: 0;
+  margin: 6px 16px 16px;
+  table-layout: auto;
+}
+.node-settings .settings-table tbody {
+  border-top: 0;
+}
+.node-settings .settings-table .table-cell {
+  padding: 13px 0;
+  vertical-align: middle;
+}
+.node-settings .settings-table .table-cell p {
+  font-size: 12px;
+  line-height: 18px;
+  margin-top: 2px;
+}
+.node-settings .settings-table .table-cell:first-child > div {
+  font-size: 13px;
+  line-height: 18.2px;
+  overflow-wrap: anywhere;
+}
+.node-settings .settings-unit {
+  width: auto;
+}
+.node-settings .settings-input {
+  font-family: monospace;
+  font-size: 12px;
+  border-color: var(--sl-border-strong);
+}
+@media (min-width: 821px) {
+  .node-settings .settings-table col:first-child {
+    width: auto;
+  }
+  .node-settings .settings-table col:last-child {
+    width: 180px;
+  }
+  .node-settings .settings-table-wide col:last-child {
+    width: min(420px, 46vw);
+  }
+  .node-settings .settings-table .table-cell:first-child {
+    padding-right: 12px;
+  }
+  .node-settings .settings-input[type='text'] {
+    max-width: 420px;
+  }
+  .node-settings .settings-input[type='number'] {
+    max-width: 180px;
+  }
+  .node-settings .settings-input {
+    height: 34px;
+    border-radius: 12px;
+  }
+}
+.node-settings > section > div:nth-child(3) {
+  padding: 12px 16px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgb(17 24 39 / 0.1);
+}
+.global-settings {
+  padding: 0;
+}
+.global-settings > section {
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.global-settings .settings-page-header {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0 0 12px;
+  border: 0;
+}
+.global-settings h1 {
+  font-size: 20px;
+}
+.global-settings .settings-page-content {
+  padding: 0 0 12px;
+}
+.global-settings .settings-page-content > .space-y-4 > div {
+  border-radius: 16px;
+}
+.global-settings .settings-page-content > .space-y-4 > div + div {
+  margin-top: 12px;
+}
+.global-settings .node-settings-group-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 42px;
+  background: var(--sl-bg-surface);
+}
+.global-settings .settings-table {
+  width: calc(100% - 32px);
+  min-width: 0;
+  margin: 6px 16px 12px;
+}
+.global-settings .settings-table tbody {
+  border-top: 0;
+}
+.global-settings .settings-table .table-cell {
+  padding: 12px 0;
+  vertical-align: middle;
+}
+.global-settings .settings-table .table-cell p {
+  font-size: 12px;
+  line-height: 18px;
+}
+.global-settings .settings-table .table-cell > div > div:first-child {
+  font-size: 13px;
+}
+.global-settings .settings-unit {
+  width: auto;
+}
+.global-settings .settings-input {
+  font-family: monospace;
+  font-size: 12px;
+}
+@media (min-width: 768px) {
+  .global-settings .settings-input[type='number'] {
+    max-width: 180px;
+  }
+  .global-settings .settings-input,
+  .global-settings .settings-control :deep(button[role='combobox']) {
+    height: 34px;
+    border-radius: 12px;
+  }
+  .global-settings .settings-control :deep(button[role='combobox']) {
+    font-size: 13px;
+  }
+}
+.global-settings td:first-child span {
+  overflow-wrap: anywhere;
+}
+.global-settings .settings-control :deep(.max-w-lg) {
+  width: 180px;
+}
+.global-settings .settings-page-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, fit-content(36%));
+  padding: 16px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgb(17 24 39 / 0.1);
+}
+.global-settings .settings-page-footer .settings-save-error {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.global-settings .settings-page-footer > [role='status'] {
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 18px;
+}
+.global-settings .settings-page-footer :deep(button[data-ui-button]) {
+  height: auto;
+  min-width: 0;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 16px;
+}
+@media (max-width: 820px) {
+  .global-settings .settings-page-footer {
+    padding: 12px;
+  }
+}
+@media (max-width: 767px) {
+  .global-settings .settings-page-footer {
+    padding-block: 8px;
+  }
+  .global-settings .settings-page-footer > [role='status'] {
+    line-height: 16px;
+  }
+  .global-settings .settings-page-footer :deep(button[data-ui-button]) {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 8px;
+  }
+}
+.settings-load-error {
+  padding: 16px;
+  color: var(--sl-text-primary);
+}
+.settings-load-error button {
+  margin-top: 12px;
+}
 .table-head {
   @apply border-b border-line px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500;
 }
@@ -686,7 +1179,14 @@ onBeforeRouteUpdate(confirmNavigation)
   @apply px-4 py-3 align-top text-sm text-ink-700;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 820px) {
+  .node-settings .settings-table {
+    width: auto;
+    min-width: 0 !important;
+  }
+  .global-settings .settings-table {
+    min-width: 0 !important;
+  }
   .settings-table,
   .settings-table tbody,
   .scheduled-tasks-table,
@@ -700,7 +1200,6 @@ onBeforeRouteUpdate(confirmNavigation)
     min-width: 100% !important;
     table-layout: auto;
   }
-
   .settings-table colgroup {
     display: none;
   }
@@ -745,6 +1244,86 @@ onBeforeRouteUpdate(confirmNavigation)
     @apply w-auto;
   }
 
+  .global-settings .settings-page-header {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
+    padding-bottom: 12px;
+  }
+
+  .global-settings .settings-page-header > div:first-child {
+    flex: 1;
+  }
+
+  .global-settings .settings-page-header > div:first-child > div {
+    display: block;
+  }
+
+  .global-settings h1 {
+    font-size: 17px;
+  }
+
+  .global-settings .node-settings-description {
+    margin-top: 3px;
+  }
+
+  .global-settings .settings-table {
+    width: calc(100% - 24px);
+    margin: 6px 12px 12px;
+  }
+
+  .global-settings .node-settings-group-heading {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .global-settings .settings-table .table-cell:first-child {
+    padding: 13px 0 14px;
+  }
+
+  .global-settings .settings-table .table-cell:first-child > div {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .global-settings .settings-table .table-cell:first-child > p {
+    margin-top: 3px;
+  }
+
+  .global-settings .settings-table .table-cell:last-child {
+    padding: 0 0 13px;
+  }
+
+  .global-settings .settings-control {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .global-settings .settings-control .settings-input {
+    flex: 1;
+  }
+
+  .global-settings .settings-control :deep(.max-w-lg),
+  .global-settings .settings-control .settings-input,
+  .global-settings .settings-control :deep(button[role='combobox']) {
+    width: 100%;
+    max-width: none;
+  }
+
+  .global-settings .settings-control .settings-input,
+  .global-settings .settings-control :deep(button[role='combobox']) {
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .global-settings .settings-page-footer {
+    gap: 8px;
+  }
+
+  .global-settings .settings-page-footer > [role='status'] {
+    font-size: 12px;
+  }
+
   .scheduled-tasks {
     @apply overflow-x-hidden;
   }
@@ -763,6 +1342,59 @@ onBeforeRouteUpdate(confirmNavigation)
   .scheduled-tasks-table .task-detail::before {
     content: attr(data-label);
     @apply text-xs font-semibold uppercase tracking-wide text-ink-500;
+  }
+}
+
+@media (max-width: 820px) {
+  .node-settings .settings-page-header {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
+    padding-bottom: 12px;
+  }
+  .node-settings .settings-page-header > div:first-child {
+    flex: 1;
+  }
+  .node-settings .settings-page-header > div:first-child > div {
+    display: block;
+  }
+  .node-settings h1 {
+    font-size: 17px;
+  }
+  .node-settings-description {
+    margin-top: 3px;
+  }
+  .node-settings .settings-table,
+  .node-settings .settings-table tbody,
+  .node-settings .settings-table tr,
+  .node-settings .settings-table .table-cell {
+    display: block;
+    width: 100%;
+  }
+  .node-settings .settings-table {
+    width: calc(100% - 24px);
+    min-width: 0 !important;
+    margin: 6px 12px 12px;
+  }
+  .node-settings .settings-table colgroup {
+    display: none;
+  }
+  .node-settings .node-settings-group-heading {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+  .node-settings .settings-table .table-cell:first-child {
+    padding: 13px 0 14px;
+  }
+  .node-settings .settings-table .table-cell:last-child {
+    padding: 0 0 13px;
+  }
+  .node-settings .settings-control .settings-input {
+    width: 100%;
+    max-width: none;
+    height: 42px;
+    padding: 0 10px;
+    border-radius: 12px;
   }
 }
 </style>

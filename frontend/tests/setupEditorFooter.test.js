@@ -76,6 +76,7 @@ for (const file of [
   'DataSourceFormDrawer.vue'
 ]) {
   const defaults = {
+    embedded: true,
     wizardStep: 1,
     typePickerOpen: false,
     quickCreate: false,
@@ -100,6 +101,7 @@ for (const file of [
     assert.match(final, /lensAdmin.wizard.finish/)
     const standalone = await renderFooter(file, {
       ...defaults,
+      embedded: false,
       wizardStep: 4,
       continueLabel: ''
     })
@@ -116,6 +118,7 @@ for (const file of [
 
 test('datasource continuation is disabled by the same connection validation as ordinary save', async () => {
   const html = await renderFooter('DataSourceFormDrawer.vue', {
+    embedded: true,
     wizardStep: 3,
     wizardStepCount: 3,
     mode: 'create',
@@ -134,6 +137,7 @@ test('datasource continuation is disabled by the same connection validation as o
 
 test('optional knowledge can be skipped inside the drawer until saving begins', async () => {
   const values = {
+    embedded: true,
     wizardStep: 1,
     wizardStepCount: 3,
     mode: 'create',

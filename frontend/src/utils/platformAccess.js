@@ -146,7 +146,10 @@ export function hasFeature(user, featureKey) {
 export function hasPermission(user, permission) {
   if (
     !permission ||
-    (permission === 'lens.run_evaluations' && isAdminUser(user))
+    (permission === 'lens.run_evaluations' &&
+      (isAdminUser(user) ||
+        isPlatformAdmin(user) ||
+        user?.tenant_role === 'tenant_admin'))
   )
     return true
   const permissions = Array.isArray(user?.permissions) ? user.permissions : []

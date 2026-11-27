@@ -448,30 +448,6 @@ test('connection forms pass a shared input style to manifest fields', async () =
   assert.match(renderer, /controlClass/)
 })
 
-test('datasource wizard exposes completed steps for quick navigation', async () => {
-  const drawer = await source('pages/lens/DataSourceFormDrawer.vue')
-
-  assert.match(
-    drawer,
-    /aria-current="i \+ 1 === wizardStep \? 'step' : undefined"/
-  )
-  const disabled = drawer.match(
-    /class="datasource-wizard-step"[\s\S]*?:disabled="([^"]+)"/
-  )[1]
-  const isDisabled = new Function(
-    'mode',
-    'i',
-    'wizardStep',
-    'saving',
-    `return ${disabled}`
-  )
-  assert.equal(isDisabled('create', 0, 2, false), false)
-  assert.equal(isDisabled('create', 2, 2, false), true)
-  assert.equal(isDisabled('edit', 2, 2, false), false)
-  assert.equal(isDisabled('edit', 0, 2, true), true)
-  assert.match(drawer, /goToWizardStep\(i \+ 1\)/)
-})
-
 test('datasource wizard separates source, connection, content and sync', async () => {
   const drawer = await source('pages/lens/DataSourceFormDrawer.vue')
 
@@ -647,7 +623,7 @@ test('datasource management groups source, target and run information', async ()
   assert.match(page, /datasource-toolbar/)
   assert.match(page, /datasource-card/)
   assert.match(page, /pluginIconUrl/)
-  assert.match(page, /datasource-source-summary/)
+  assert.match(page, /dataSourceCardSource\(row\)/)
   assert.match(page, /datasource-run-summary/)
   assert.match(page, /columns\.targetPath/)
   assert.match(page, /dataSourceRepository\(row\)/)

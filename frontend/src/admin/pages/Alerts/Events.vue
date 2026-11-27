@@ -1,23 +1,99 @@
 <template>
   <AdminLayout>
-    <div class="w-full max-w-full space-y-4 p-4 md:p-6">
-      <div>
-        <h1 class="admin-page-title">
-          {{ t('alertManagement.events.title') }}
-        </h1>
-        <p class="admin-page-subtitle">
-          {{ t('alertManagement.events.subtitle') }}
-        </p>
+    <div class="events-page">
+      <div v-if="isPlatform" class="events-scope">
+        <Shield :size="15" aria-hidden="true" />{{
+          t('alertManagement.events.platformScopeHint')
+        }}
       </div>
-      <BaseCard class="[&>.card-body]:p-4 md:[&>.card-body]:p-6">
-        <div class="mb-6 flex flex-wrap items-end gap-3">
+      <header class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{ t('alertManagement.events.title') }}
+            <span
+              v-if="counts && counts.total && !error"
+              class="admin-heading-count"
+              >{{ counts.total }}</span
+            >
+          </h1>
+          <p>{{ t('alertManagement.events.subtitle') }}</p>
+        </div>
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          :loading="loading"
+          :title="t('common.refresh')"
+          :aria-label="t('common.refresh')"
+          @click="error ? initialize() : load(page)"
+          ><RefreshCw :size="15" aria-hidden="true" /><span class="sr-only">{{
+            t('common.refresh')
+          }}</span></BaseButton
+        >
+      </header>
+      <BaseLoading v-if="loading && (!events.length || error)" />
+      <div v-else-if="error" class="admin-list-panel alerts-load-error">
+        <ListResultState error :error-message="error" @retry="initialize" />
+      </div>
+      <div
+        v-else-if="!events.length && !hasFilters && !error"
+        class="events-empty"
+      >
+        <span><Bell :size="18" aria-hidden="true" /></span>
+        <h2>{{ t('alertManagement.events.noEvents') }}</h2>
+        <p>{{ t('alertManagement.events.emptyDescription') }}</p>
+        <router-link :to="rulesPath" class="events-empty-link">{{
+          t('alertManagement.events.configureSubscriptions')
+        }}</router-link>
+      </div>
+      <section v-else class="admin-list-panel" :aria-busy="loading">
+        <div class="admin-list-toolbar events-toolbar">
+          <div
+            class="admin-status-tabs"
+            role="group"
+            :aria-label="t('alertManagement.events.status')"
+          >
+            <button
+              v-for="tab in statusTabs"
+              :key="tab.value"
+              type="button"
+              :aria-pressed="status === tab.value"
+              @click="setStatus(tab.value)"
+            >
+              {{ tab.label }}
+              <small v-if="counts">{{ counts[tab.count] }}</small>
+            </button>
+          </div>
+          <label class="admin-toolbar-search"
+            ><Search :size="14" aria-hidden="true" /><input
+              v-model="searchInput"
+              type="search"
+              :aria-label="t('common.search')"
+              :placeholder="t('alertManagement.events.search')"
+          /></label>
           <BaseSelect
             v-model="subject"
-            :label="t('alertManagement.unified.subject')"
-            class="w-full sm:w-48"
+            class="admin-filter-chip"
+            :class="{ 'is-set': subject }"
+            :aria-label="t('alertManagement.unified.subject')"
             :full-width="false"
             @change="resetFilters"
           >
+            <template #selected="{ option }">
+              <Plus
+                v-if="!subject"
+                :size="12"
+                :stroke-width="1.8"
+                aria-hidden="true"
+              />
+              {{
+                subject
+                  ? t('alertManagement.events.filterSelection', {
+                      label: t('alertManagement.unified.subject'),
+                      value: option?.label
+                    })
+                  : t('alertManagement.unified.subject')
+              }}
+            </template>
             <option value="">
               {{ t('alertManagement.unified.allResources') }}
             </option>
@@ -31,11 +107,28 @@
           </BaseSelect>
           <BaseSelect
             v-model="eventType"
-            :label="t('alertManagement.events.eventType')"
-            class="w-full sm:w-64"
+            class="admin-filter-chip"
+            :class="{ 'is-set': eventType }"
+            :aria-label="t('alertManagement.events.eventType')"
             :full-width="false"
             @change="load(1)"
           >
+            <template #selected="{ option }">
+              <Plus
+                v-if="!eventType"
+                :size="12"
+                :stroke-width="1.8"
+                aria-hidden="true"
+              />
+              {{
+                eventType
+                  ? t('alertManagement.events.filterSelection', {
+                      label: t('alertManagement.events.eventType'),
+                      value: option?.label
+                    })
+                  : t('alertManagement.events.eventType')
+              }}
+            </template>
             <option value="">
               {{ t('alertManagement.events.allEvents') }}
             </option>
@@ -43,126 +136,170 @@
               {{ t(`alertManagement.unified.events.${value}`) }}
             </option>
           </BaseSelect>
-          <BaseButton
-            variant="outline"
-            :loading="loading"
-            @click="load(page)"
-            >{{ t('common.refresh') }}</BaseButton
+          <BaseSelect
+            v-model="assistant"
+            class="admin-filter-chip"
+            :class="{ 'is-set': assistant }"
+            :aria-label="t('alertManagement.events.assistant')"
+            :full-width="false"
+            :disabled="assistantsLoading || !!assistantsError"
+            @change="load(1)"
           >
+            <template #selected="{ option }">
+              <Plus
+                v-if="!assistant"
+                :size="12"
+                :stroke-width="1.8"
+                aria-hidden="true"
+              />
+              {{
+                assistant
+                  ? t('alertManagement.events.filterSelection', {
+                      label: t('alertManagement.events.assistant'),
+                      value: option?.label
+                    })
+                  : t('alertManagement.events.assistant')
+              }}
+            </template>
+            <option value="">
+              {{ t('alertManagement.rules.allAssistants') }}
+            </option>
+            <option
+              v-for="item in assistants"
+              :key="item.uuid"
+              :value="item.uuid"
+            >
+              {{ item.name }}
+            </option>
+          </BaseSelect>
+          <button
+            v-if="assistantsError"
+            type="button"
+            class="events-assistant-retry"
+            @click="loadAssistants"
+          >
+            {{ t('alertManagement.events.assistantLoadFailed') }} ·
+            {{ t('alertManagement.events.assistantRetry') }}
+          </button>
         </div>
-        <p v-if="error" role="alert" class="mb-3 text-sm text-danger-700">
-          {{ error }}
-        </p>
-        <BaseLoading v-if="loading" />
-        <AlertEmptyState
-          v-else-if="!events.length"
-          :text="t('alertManagement.events.noEvents')"
-        />
-        <template v-else>
-          <div class="overflow-hidden rounded-lg border border-line bg-surface">
-            <div class="overflow-x-auto">
-              <table
-                class="min-w-[64rem] w-full table-fixed divide-y divide-line text-left text-sm leading-5"
-              >
-                <thead class="bg-surface-sunken text-theme-muted">
-                  <tr>
-                    <th
-                      class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('alertManagement.events.notificationTitle') }}
-                    </th>
-                    <th
-                      class="w-44 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('alertManagement.events.eventType') }}
-                    </th>
-                    <th
-                      class="w-36 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('alertManagement.events.sourceUser') }}
-                    </th>
-                    <th
-                      class="w-40 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('alertManagement.rules.channel') }}
-                    </th>
-                    <th
-                      class="w-44 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('alertManagement.events.createdAt') }}
-                    </th>
-                    <th
-                      class="w-24 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-theme-muted"
-                    >
-                      {{ t('alertManagement.events.status') }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody
-                  class="divide-y divide-line bg-surface text-theme-secondary"
-                >
-                  <tr
-                    v-for="row in events"
-                    :key="row.uuid"
-                    class="transition-colors hover:bg-surface-hover"
+        <div
+          v-if="events.length"
+          class="events-table-wrap"
+          role="region"
+          :aria-label="t('alertManagement.events.title')"
+          tabindex="0"
+        >
+          <table class="events-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  {{ t('alertManagement.rules.events') }}
+                </th>
+                <th scope="col" role="columnheader">
+                  {{ t('alertManagement.events.resourceUser') }}
+                </th>
+                <th scope="col" role="columnheader">
+                  {{ t('alertManagement.events.status') }}
+                </th>
+                <th scope="col" role="columnheader">
+                  {{ t('alertManagement.events.createdAt') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr v-for="row in events" :key="row.uuid" role="row">
+                <td role="cell">
+                  <button
+                    type="button"
+                    class="event-title"
+                    @click="openDetail(row)"
                   >
-                    <td class="px-4 py-3">
-                      <button
-                        type="button"
-                        class="line-clamp-2 max-w-full break-words text-left text-sm font-medium leading-5 text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
-                        :title="alertEventTitle(row, t)"
-                        @click="openDetail(row)"
-                      >
-                        {{ alertEventTitle(row, t) }}
-                      </button>
-                    </td>
-                    <td class="px-4 py-3">
-                      <p
-                        class="truncate"
-                        :title="
-                          t(`alertManagement.unified.events.${row.event_type}`)
-                        "
-                      >
-                        {{
-                          t(`alertManagement.unified.events.${row.event_type}`)
-                        }}
-                      </p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <p class="truncate" :title="alertEventSource(row, t)">
-                        {{ alertEventSource(row, t) }}
-                      </p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <p class="truncate" :title="channelNames(row)">
-                        {{ channelNames(row) }}
-                      </p>
-                    </td>
-                    <td class="whitespace-nowrap px-4 py-3 tabular-nums">
-                      {{
-                        new Date(
-                          row.detail?.occurred_at || row.created_at
-                        ).toLocaleString()
-                      }}
-                    </td>
-                    <td class="px-4 py-3">
-                      <AlertStatusBadge :status="row.status" compact />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <PaginationBar
-            v-model:page-size="pageSize"
-            :current-page="page"
-            :total="total"
-            @page-size-change="load(1)"
-            @prev="load(page - 1)"
-            @next="load(page + 1)"
-          />
-        </template>
-      </BaseCard>
+                    {{ t(`alertManagement.unified.events.${row.event_type}`) }}
+                  </button>
+                  <p class="event-secondary" :title="alertEventTitle(row, t)">
+                    {{ alertEventTitle(row, t) }}
+                  </p>
+                </td>
+                <td
+                  role="cell"
+                  :data-label="t('alertManagement.events.resourceUser')"
+                >
+                  <div class="event-resource">
+                    <span>{{
+                      row.detail?.assistant_name ||
+                      row.detail?.datasource_name ||
+                      row.detail?.topic ||
+                      '–'
+                    }}</span
+                    ><span>{{ alertEventSource(row, t) }}</span>
+                  </div>
+                </td>
+                <td
+                  role="cell"
+                  :data-label="t('alertManagement.events.status')"
+                >
+                  <span
+                    class="event-status"
+                    :class="'is-' + displayStatus(row)"
+                    >{{
+                      t(
+                        `alertManagement.events.compactStatuses.${displayStatus(row)}`
+                      )
+                    }}</span
+                  >
+                </td>
+                <td
+                  role="cell"
+                  :data-label="t('alertManagement.events.createdAt')"
+                >
+                  <time
+                    :datetime="row.detail?.occurred_at || row.created_at"
+                    :title="
+                      formatAbsolute(row.detail?.occurred_at || row.created_at)
+                    "
+                    >{{
+                      formatRelativeTime(
+                        row.detail?.occurred_at || row.created_at,
+                        locale
+                      )
+                    }}</time
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div
+          v-if="!events.length && !loading && !error"
+          class="events-filter-empty"
+          role="status"
+        >
+          <span><Search :size="22" aria-hidden="true" /></span>
+          <strong>{{ t('management.memberNoResults') }}</strong>
+          <p>
+            {{
+              searchApplied
+                ? t('alertManagement.events.noResultsSearch', {
+                    query: searchApplied
+                  })
+                : t('alertManagement.events.noResults')
+            }}
+          </p>
+          <BaseButton variant="outline" size="sm" @click="clearFilters">
+            {{ t('management.memberClearFilters') }}
+          </BaseButton>
+        </div>
+        <PaginationBar
+          v-if="total"
+          prototype
+          v-model:page-size="pageSize"
+          :current-page="page"
+          :total="total"
+          @page-size-change="load(1)"
+          @prev="load(page - 1)"
+          @next="load(page + 1)"
+        />
+      </section>
       <AlertEventDetail
         :show="!!selectedUuid"
         :event="detail"
@@ -177,32 +314,65 @@
   </AdminLayout>
 </template>
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Bell, Plus, RefreshCw, Search, Shield } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { alertsAdminApi } from '@/admin/api'
+import { formatRelativeTime } from '@/utils/timezone'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
-import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
-import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
-import AlertEmptyState from './AlertEmptyState.vue'
+import ListResultState from '@/pages/lens/components/ListResultState.vue'
 import AlertEventDetail from './AlertEventDetail.vue'
-import AlertStatusBadge from './AlertStatusBadge.vue'
 import {
   alertApiError,
   alertEventSource,
   alertEventTitle
 } from './alertOptions'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
+const isPlatform = computed(() => route.meta.console === 'platform')
+const rulesPath = computed(() =>
+  isPlatform.value
+    ? '/management/platform/notifications/rules'
+    : '/management/alerts/rules'
+)
+const counts = ref(null)
+const status = ref('')
+const searchInput = ref('')
+const searchApplied = ref('')
+const hasFilters = computed(
+  () =>
+    !!(
+      status.value ||
+      searchApplied.value ||
+      subject.value ||
+      eventType.value ||
+      assistant.value ||
+      route.query.source_uuid
+    )
+)
+const statusTabs = computed(() => [
+  { value: '', count: 'total', label: t('common.all') },
+  ...['sent', 'failed', 'partial', 'diagnosing'].map((value) => ({
+    value,
+    count: value,
+    label: t(`alertManagement.events.compactStatuses.${value}`)
+  }))
+])
 const events = ref([]),
   catalog = ref({}),
   subject = ref(String(route.query.subject || '')),
   eventType = ref(''),
+  assistant = ref(''),
+  assistants = ref([]),
+  assistantsLoading = ref(false),
+  assistantsError = ref(false),
   loading = ref(false),
   error = ref(''),
   retrying = ref('')
@@ -214,42 +384,66 @@ const selectedUuid = ref(''),
   detailLoading = ref(false),
   detailError = ref('')
 let loadRequestId = 0,
-  detailRequestId = 0
+  detailRequestId = 0,
+  assistantsRequestId = 0
 const eventOptions = computed(() =>
   subject.value
     ? catalog.value[subject.value] || []
     : [...new Set(Object.values(catalog.value).flat())]
 )
 
-function channelNames(row) {
-  return (
-    [
-      ...new Set(
-        (row.deliveries || []).map(
-          (item) =>
-            item.destination?.name ||
-            notificationTargetLabel(item.destination?.channel_type, t)
-        )
-      )
-    ].join(' · ') || '–'
-  )
+function displayStatus(row) {
+  return row.has_diagnosing && ['pending', 'dispatched'].includes(row.status)
+    ? 'diagnosing'
+    : row.status
 }
+function formatAbsolute(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+}
+function setStatus(value) {
+  status.value = value
+  load(1)
+}
+let searchTimer
+watch(
+  searchInput,
+  (value) => {
+    clearTimeout(searchTimer)
+    loadRequestId++
+    searchTimer = setTimeout(() => {
+      searchApplied.value = value.trim()
+      load(1)
+    }, 250)
+  },
+  { flush: 'sync' }
+)
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  loadRequestId++
+  detailRequestId++
+  assistantsRequestId++
+})
 async function load(value = 1) {
   const requestId = ++loadRequestId
   page.value = Math.max(1, value)
   loading.value = true
-  error.value = ''
   try {
     const data = await alertsAdminApi.getEvents({
       page: page.value,
       page_size: pageSize.value,
       subject: subject.value,
       event_type: eventType.value,
+      assistant_uuid: assistant.value || undefined,
+      status: status.value,
+      search: searchApplied.value,
       source_uuid: route.query.source_uuid || undefined
     })
     if (requestId !== loadRequestId) return
     events.value = data.results || []
     total.value = data.count || 0
+    counts.value = data.status_counts || null
+    error.value = ''
   } catch (err) {
     if (requestId === loadRequestId) error.value = alertApiError(err)
   } finally {
@@ -288,6 +482,23 @@ function resetFilters() {
   eventType.value = ''
   load(1)
 }
+function clearFilters() {
+  status.value = ''
+  subject.value = ''
+  eventType.value = ''
+  assistant.value = ''
+  searchInput.value = ''
+  searchApplied.value = ''
+  clearTimeout(searchTimer)
+  if (route.query.subject || route.query.source_uuid) {
+    const query = { ...route.query }
+    delete query.subject
+    delete query.source_uuid
+    router.replace({ query })
+  } else {
+    load(1)
+  }
+}
 async function retry(row) {
   if (!row || retrying.value) return
   retrying.value = row.uuid
@@ -309,12 +520,382 @@ watch(
     load(1)
   }
 )
-onMounted(async () => {
+watch(isPlatform, () => {
+  assistant.value = ''
+  assistants.value = []
+  events.value = []
+  counts.value = null
+  closeDetail()
+  void loadAssistants()
+  void load(1)
+})
+async function loadAssistants() {
+  const requestId = ++assistantsRequestId
+  assistantsLoading.value = true
+  assistantsError.value = false
   try {
-    catalog.value = await alertsAdminApi.getCatalog()
-    await load()
-  } catch (err) {
-    error.value = alertApiError(err)
+    const scopes = await alertsAdminApi.getScopes()
+    if (requestId === assistantsRequestId)
+      assistants.value = scopes.assistants || []
+  } catch {
+    if (requestId === assistantsRequestId) assistantsError.value = true
+  } finally {
+    if (requestId === assistantsRequestId) assistantsLoading.value = false
   }
+}
+async function initialize() {
+  const requestId = ++loadRequestId
+  loading.value = true
+  try {
+    const data = await alertsAdminApi.getCatalog()
+    if (requestId !== loadRequestId) return
+    catalog.value = data
+    await load(page.value)
+  } catch (err) {
+    if (requestId === loadRequestId) error.value = alertApiError(err)
+  } finally {
+    if (requestId === loadRequestId) loading.value = false
+  }
+}
+onMounted(() => {
+  void loadAssistants()
+  void initialize()
 })
 </script>
+
+<style scoped>
+.events-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+.alerts-load-error {
+  border-radius: 16px;
+}
+.alerts-load-error :deep(.catalog-list-state) {
+  min-height: 313px;
+  justify-content: center;
+}
+.events-page .admin-page-heading {
+  position: relative;
+  min-height: 26px;
+  padding-right: 48px;
+}
+.events-page .admin-page-heading > button {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 36px;
+  padding: 0;
+  transform: translateY(-50%);
+}
+.events-scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid #c5d7ff;
+  border-radius: 14px;
+  color: #386fe8;
+  background: #eaf2ff;
+  font-size: 12px;
+}
+:global(:root[data-theme='dark'] .events-scope) {
+  border-color: rgba(127, 176, 245, 0.3);
+  color: #7fb0f5;
+  background: rgba(127, 176, 245, 0.14);
+}
+.events-toolbar {
+  flex-wrap: wrap;
+}
+.events-toolbar :deep(.admin-filter-chip) {
+  max-width: min(100%, 280px);
+}
+.events-toolbar :deep(.admin-filter-chip button[role='combobox']) {
+  gap: 6px;
+  padding: 0 14px;
+  font-size: 12px;
+  line-height: 12px;
+}
+.events-toolbar :deep(.admin-filter-chip button[role='combobox'] > span) {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+}
+.events-toolbar :deep(.admin-filter-chip button[role='combobox'] > svg) {
+  position: static;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  transform: none;
+}
+.events-toolbar :deep(.admin-filter-chip button[aria-expanded='true'] > svg) {
+  transform: rotate(180deg);
+}
+.events-assistant-retry {
+  color: var(--sl-brand-strong);
+  font-size: 12px;
+  text-decoration: underline;
+}
+.events-table-wrap {
+  overflow-x: auto;
+}
+.admin-list-panel .events-table {
+  display: block;
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+}
+.events-table thead,
+.events-table tbody {
+  display: block;
+}
+.events-table tr {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) 110px 100px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+}
+.events-table tbody tr {
+  box-sizing: border-box;
+  min-height: 56px;
+  border-top: 1px solid var(--sl-border-default);
+}
+.events-table th {
+  padding: 0;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+.events-table thead tr {
+  height: 40px;
+}
+.events-table td {
+  min-width: 0;
+  height: auto;
+  padding: 8px 0;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+}
+.events-table tbody tr:hover {
+  background: var(--sl-bg-hover);
+}
+.event-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sl-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.event-title:hover {
+  color: var(--sl-brand-strong);
+  text-decoration: underline;
+}
+.event-secondary {
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sl-text-subtle);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.event-resource {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.event-resource span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event-resource span + span {
+  color: var(--sl-text-subtle);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.event-status {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  color: var(--sl-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.event-status::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #999ca5;
+  content: '';
+}
+.events-table time {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.event-status.is-sent::before {
+  background: #1fa56f;
+}
+.event-status.is-failed::before {
+  background: #d4503f;
+}
+.event-status.is-partial::before {
+  background: #c27a0a;
+}
+.event-status.is-diagnosing::before,
+.event-status.is-pending::before,
+.event-status.is-dispatched::before {
+  background: #7f98f8;
+}
+.events-filter-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 20px;
+  color: var(--sl-text-primary);
+  text-align: center;
+}
+.events-filter-empty > span {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--sl-text-subtle);
+  background: var(--sl-bg-hover);
+}
+.events-filter-empty strong {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.events-filter-empty p {
+  max-width: 360px;
+  margin: 10px 0 0;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.events-filter-empty button {
+  margin-top: 16px;
+}
+.events-empty {
+  display: flex;
+  min-height: 294px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.events-empty > span {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--sl-text-muted);
+  background: var(--sl-bg-canvas);
+}
+.events-empty h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.events-empty p {
+  max-width: 360px;
+  font-size: 12px;
+  color: var(--sl-text-muted);
+}
+.events-empty-link {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border-radius: 18px;
+  color: #fff;
+  background: #6384f4;
+  font-size: 12px;
+  font-weight: 600;
+}
+.events-empty-link:hover {
+  background: #4a68d8;
+}
+:global(:root[data-theme='dark'] .events-empty-link) {
+  color: #0f1530;
+  background: #849df7;
+}
+@media (821px <= width <= 1050px) {
+  .admin-list-panel .events-table {
+    min-width: 0;
+  }
+  .events-table tr {
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .events-table th,
+  .events-table time,
+  .event-title {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+@media (max-width: 820px) {
+  .admin-list-panel .events-table {
+    min-width: 0;
+  }
+  .events-table thead {
+    display: none;
+  }
+  .events-table,
+  .events-table tbody,
+  .events-table tr,
+  .events-table td {
+    display: block;
+  }
+  .events-table tbody tr {
+    padding: 12px 16px;
+    border-top: 1px solid var(--sl-border-default);
+  }
+  .events-table td {
+    height: auto;
+    padding: 5px 0;
+    border: 0;
+  }
+  .events-table td[data-label] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .events-table td[data-label]::before {
+    width: 72px;
+    flex: none;
+    color: var(--sl-text-muted);
+    content: attr(data-label);
+  }
+}
+</style>

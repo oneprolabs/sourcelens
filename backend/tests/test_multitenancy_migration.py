@@ -1,20 +1,19 @@
 """Verify the multitenancy migration upgrades existing data."""
 
-from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
+
+from tests.migration_database import migration_database
 
 
 class MultitenancyMigrationTests(TransactionTestCase):
     """Exercise the migrations with records from before tenancy existed."""
 
     def test_legacy_records_receive_default_tenant(self):
-        executor = MigrationExecutor(connection)
-        latest = executor.loader.graph.leaf_nodes()
-        before = [target for target in latest if target[0] not in {"accounts", "lens"}]
-        before += [("accounts", "0008_agent_token"), ("lens", "0069_evaluation_revisions_and_reliability")]
-
-        try:
+        with migration_database() as connection:
+            executor = MigrationExecutor(connection)
+            latest = executor.loader.graph.leaf_nodes()
+            before = [("accounts", "0008_agent_token"), ("lens", "0069_evaluation_revisions_and_reliability")]
             executor.migrate(before)
             old_apps = executor.loader.project_state(before).apps
             user = old_apps.get_model("auth", "User").objects.create(username="legacy-admin", is_staff=True)
@@ -44,5 +43,3 @@ class MultitenancyMigrationTests(TransactionTestCase):
                 ("EvaluationDataset", dataset.pk),
             ):
                 self.assertEqual(apps.get_model("lens", model).objects.get(pk=pk).tenant_id, tenant.pk)
-        finally:
-            MigrationExecutor(connection).migrate(latest)

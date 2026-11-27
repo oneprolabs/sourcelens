@@ -30,6 +30,7 @@ test('empty destination editor renders the channel link for its notification sco
   ]) {
     const context = vm.createContext({
       ...helpers,
+      watch: vue.watch,
       useRoute: () => ({ path }),
       useI18n: () => ({ t: key => key, locale: vue.ref('en-US') }),
       BaseButton: { render: () => null }

@@ -92,6 +92,7 @@ const handleClick = (event) => {
 }
 
 const handleKeydown = (event) => {
+  if (props.type === 'submit') return
   if (
     (event.key === 'Enter' || event.key === ' ') &&
     !props.disabled &&

@@ -115,6 +115,13 @@ class AgentTokenRequestSerializer(serializers.Serializer):
         min_value=0,
         help_text=_("Requested token validity in months; 0 means never expires"),
     )
+    description = serializers.CharField(required=False, allow_blank=True, max_length=200)
+
+
+class AgentTokenDescriptionSerializer(serializers.Serializer):
+    """Validate a user-provided label for an agent authorization."""
+
+    description = serializers.CharField(allow_blank=True, max_length=200)
 
 
 class AgentTokenResponseSerializer(serializers.Serializer):
@@ -122,6 +129,7 @@ class AgentTokenResponseSerializer(serializers.Serializer):
     Long-lived token response for external agent clients.
     """
     id = serializers.UUIDField(help_text=_("Authorization ID for revocation"))
+    description = serializers.CharField(allow_blank=True)
     access = serializers.CharField(help_text=_("Agent access token; returned only at issuance"))
     token_type = serializers.CharField(
         default="Bearer",
@@ -145,6 +153,7 @@ class AgentTokenListSerializer(serializers.Serializer):
 
     id = serializers.UUIDField()
     token_hint = serializers.CharField()
+    description = serializers.CharField(allow_blank=True)
     created_at = serializers.DateTimeField()
     expires_at = serializers.DateTimeField(allow_null=True)
 
@@ -916,6 +925,7 @@ class CurrentTenantSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'uuid',
             'slug',
+            'logo_url',
             'status',
             'created_at',
             'member_count',

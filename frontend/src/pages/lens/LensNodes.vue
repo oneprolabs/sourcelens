@@ -1,236 +1,562 @@
 <template>
   <AdminLayout>
-    <div class="flex max-w-full flex-col gap-4 py-4">
-      <section class="admin-data-panel overflow-hidden">
-        <div
-          class="flex flex-col gap-4 border-b border-line px-5 py-4 lg:flex-row lg:items-start lg:justify-between"
-        >
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="admin-page-title">
-                {{ t('lensAdmin.pages.lensnodes.title') }}
-              </h1>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :loading="loading"
-              @click="load"
+    <div class="admin-list-page lensnode-page">
+      <header class="admin-page-heading lensnode-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{ t('lensAdmin.pages.lensnodes.title') }}
+            <span
+              v-if="!loading && !loadError && totalFleetNodes"
+              class="admin-heading-count"
+              >{{ totalFleetNodes }}</span
             >
-              {{ t('common.refresh') }}
-            </BaseButton>
-            <BaseButton variant="primary" size="sm" @click="startCreate">
-              {{ t('lensAdmin.pages.lensnodes.action') }}
-            </BaseButton>
-          </div>
+          </h1>
+          <p>{{ t('lensAdmin.pages.lensnodes.description') }}</p>
         </div>
+        <div class="lensnode-heading-actions">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :loading="loading"
+            @click="load"
+            >{{ t('common.refresh') }}</BaseButton
+          >
+          <BaseButton variant="primary" size="sm" @click="startCreate"
+            ><Plus :size="14" aria-hidden="true" />{{
+              t('lensAdmin.pages.lensnodes.action')
+            }}</BaseButton
+          >
+        </div>
+      </header>
 
-        <section
-          data-testid="lensnode-fleet-summary"
-          class="border-b border-line bg-surface-sunken/50 px-5 py-4"
+      <section
+        v-if="sharedUnhealthyCount > 0"
+        class="lensnode-health-alert"
+        role="status"
+      >
+        <WifiOff :size="16" aria-hidden="true" />
+        <p>
+          <strong>{{
+            t('lensAdmin.pages.lensnodes.sharedUnhealthyTitle', {
+              count: sharedUnhealthyCount
+            })
+          }}</strong
+          >{{
+            t('lensAdmin.pages.lensnodes.sharedUnhealthyDetails', {
+              tenants: sharedUnhealthyTenants,
+              assistants: sharedUnhealthyAssistants
+            })
+          }}
+        </p>
+        <button type="button" @click="showSharedUnhealthy">
+          {{ t('lensAdmin.pages.lensnodes.showUnhealthy') }}
+        </button>
+      </section>
+
+      <section
+        class="admin-list-panel"
+        :class="{ 'lensnode-error-panel': loadError }"
+      >
+        <form
+          v-if="
+            !loadError &&
+            (totalLensNodes ||
+              search ||
+              searchInput ||
+              statusFilter ||
+              visibilityFilter)
+          "
+          class="admin-list-toolbar lensnode-toolbar"
+          @submit.prevent="applySearch"
         >
-          <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-semibold text-ink-900">
-                {{ t('lensAdmin.fleet.overviewTitle') }}
-              </h2>
-              <p class="mt-1 text-xs text-ink-500">
-                {{ t('lensAdmin.fleet.overviewDescription') }}
-              </p>
-            </div>
-            <div class="text-right">
-              <div class="admin-metric-value">
-                {{ formatOperationMetric(totalFleetNodes) }}
-              </div>
-              <div class="text-xs text-ink-500">
-                {{ t('lensAdmin.fleet.totalNodes') }}
-              </div>
-            </div>
-          </div>
-          <div class="grid gap-3 lg:grid-cols-[1.1fr_1fr]">
-            <div class="rounded-lg border border-line bg-surface px-4 py-3">
-              <div class="flex items-center justify-between gap-3">
-                <span class="text-xs font-medium text-ink-500">
-                  {{ t('lensAdmin.fleet.healthOverview') }}
-                </span>
-                <span class="text-sm font-semibold tabular-nums text-ink-800">
-                  {{ onlineRate }}
-                </span>
-              </div>
-              <div class="mt-3 h-2 overflow-hidden rounded-full bg-line-soft">
-                <div
-                  class="h-full rounded-full bg-success-500 transition-all"
-                  :style="{ width: onlineRateValue + '%' }"
-                />
-              </div>
-              <div class="mt-3 grid grid-cols-3 gap-3">
-                <div v-for="item in healthSummary" :key="item.label">
-                  <div class="flex items-center gap-1.5 text-xs text-ink-500">
-                    <span
-                      class="h-1.5 w-1.5 rounded-full"
-                      :class="item.dotClass"
-                    />
-                    {{ item.label }}
-                  </div>
-                  <div class="admin-metric-value mt-1">
-                    {{ formatOperationMetric(item.value) }}
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="rounded-lg border border-line bg-surface px-4 py-3">
-              <div class="text-xs font-medium text-ink-500">
-                {{ t('lensAdmin.fleet.workloadOverview') }}
-              </div>
-              <div class="mt-3 grid grid-cols-3 gap-3">
-                <div v-for="item in workloadSummary" :key="item.label">
-                  <div class="text-xs text-ink-500">{{ item.label }}</div>
-                  <div class="admin-metric-value mt-1">
-                    {{ formatOperationMetric(item.value) }}
-                  </div>
-                  <div class="mt-1 text-[11px] text-ink-400">
-                    {{ item.hint }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <div class="px-5 py-4">
-          <BaseLoading v-if="loading && lensnodes.length === 0" />
-
           <div
-            v-else-if="lensnodes.length === 0"
-            class="rounded-lg border border-line bg-surface-sunken py-16 text-center"
+            class="admin-status-tabs"
+            role="group"
+            :aria-label="t('lensAdmin.columns.status')"
           >
-            <p class="text-sm font-medium text-ink-500">
-              {{ t('common.noData') }}
-            </p>
+            <button
+              v-for="tab in statusTabs"
+              :key="tab.value"
+              type="button"
+              :aria-pressed="statusFilter === tab.value"
+              @click="selectStatus(tab.value)"
+            >
+              {{ tab.label }}
+              <small v-if="tab.count != null">{{ tab.count }}</small>
+            </button>
           </div>
-
-          <div
-            v-else
-            class="relative overflow-x-auto rounded-lg border border-line bg-surface"
+          <div class="admin-toolbar-search platform-list-search">
+            <Search :size="14" aria-hidden="true" />
+            <input
+              ref="searchField"
+              v-model="searchInput"
+              type="search"
+              :aria-label="t('common.search')"
+              :placeholder="t('lensAdmin.pages.lensnodes.search')"
+              @input="queueSearch"
+            />
+            <button
+              v-if="searchInput"
+              type="button"
+              class="platform-list-search-clear"
+              :aria-label="t('lensAdmin.datasourceSearch.clear')"
+              @click="clearSearch"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </div>
+          <BaseSelect
+            id="lensnode-visibility-filter"
+            v-model="visibilityFilter"
+            class="admin-filter-chip"
+            :class="{ 'is-set': visibilityFilter }"
+            :full-width="false"
+            :menu-min-width="238"
+            :aria-label="t('lensAdmin.pages.lensnodes.visibility')"
+            @update:model-value="applySearch"
           >
-            <table class="min-w-full divide-y divide-line">
-              <thead class="bg-surface-sunken">
+            <template #selected="{ option }">
+              <span class="admin-filter-label">
+                <Plus v-if="!visibilityFilter" :size="12" aria-hidden="true" />
+                {{ t('lensAdmin.pages.lensnodes.visibility')
+                }}<template v-if="visibilityFilter"
+                  >：{{ option?.label }}</template
+                >
+              </span>
+            </template>
+            <option value="">
+              {{ t('lensAdmin.pages.lensnodes.visibilityAll') }}
+            </option>
+            <option value="all">
+              {{ t('lensAdmin.pages.lensnodes.visibilityAllTenants') }}
+            </option>
+            <option value="blacklist">
+              {{ t('lensAdmin.pages.lensnodes.visibilityBlacklist') }}…
+            </option>
+            <option value="whitelist">
+              {{ t('lensAdmin.pages.lensnodes.visibilityWhitelist') }}
+            </option>
+            <option value="partial">
+              {{ t('lensAdmin.pages.lensnodes.visibilityPartial') }}
+            </option>
+            <option value="none">
+              {{ t('lensAdmin.pages.lensnodes.visibilityNone') }}
+            </option>
+            <option value="private">
+              {{ t('lensAdmin.pages.lensnodes.visibilityPrivate') }}
+            </option>
+            <option value="unapproved">
+              {{ t('lensAdmin.pages.lensnodes.visibilityUnapproved') }}
+            </option>
+          </BaseSelect>
+          <button
+            v-if="searchInput || search || statusFilter || visibilityFilter"
+            type="button"
+            class="lensnode-clear-filters"
+            @click="resetFilters"
+          >
+            {{ t('catalog.clearAll') }}
+          </button>
+        </form>
+        <BaseLoading v-if="loading" />
+        <ListResultState
+          v-else-if="loadError"
+          error
+          :error-message="t('lensAdmin.pages.lensnodes.loadFailed')"
+          @retry="load"
+        >
+          <template #retry-icon
+            ><RefreshCw :size="14" aria-hidden="true"
+          /></template>
+        </ListResultState>
+        <div
+          v-else-if="
+            !lensnodes.length &&
+            !search &&
+            !statusFilter &&
+            !visibilityFilter &&
+            !totalLensNodes
+          "
+          class="lensnode-empty"
+          role="status"
+        >
+          <span class="lensnode-empty-icon">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z" />
+            </svg>
+          </span>
+          <strong>{{ t('lensAdmin.pages.lensnodes.emptyTitle') }}</strong>
+          <p>{{ t('lensAdmin.pages.lensnodes.emptyDescription') }}</p>
+          <BaseButton @click="startCreate">
+            <Plus :size="14" aria-hidden="true" />
+            {{ t('lensAdmin.pages.lensnodes.action') }}
+          </BaseButton>
+        </div>
+        <ListResultState
+          v-else-if="!lensnodes.length && !totalLensNodes"
+          class="lensnode-filter-empty"
+          :query="search"
+          @clear="resetFilters"
+        >
+          <template #empty-icon>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </template>
+        </ListResultState>
+        <template v-else>
+          <div
+            class="lensnode-table-wrap"
+            role="region"
+            :aria-label="t('lensAdmin.pages.lensnodes.title')"
+            tabindex="0"
+          >
+            <table class="lensnode-table">
+              <colgroup>
+                <col />
+                <col class="lensnode-status-col" />
+                <col class="lensnode-visibility-col" />
+                <col class="lensnode-assistant-col" />
+                <col class="lensnode-workload-col" />
+                <col class="lensnode-concurrency-col" />
+                <col class="lensnode-version-col" />
+                <col class="lensnode-action-col" />
+              </colgroup>
+              <thead>
                 <tr>
-                  <th
-                    v-for="column in columns"
-                    :key="column"
-                    class="table-head"
-                  >
-                    {{ column }}
+                  <th scope="col">{{ t('lensAdmin.columns.lensnode') }}</th>
+                  <th scope="col">
+                    {{ t('lensAdmin.columns.runtimeStatus') }}
+                  </th>
+                  <th scope="col">
+                    {{ t('lensAdmin.pages.lensnodes.visibility') }}
+                  </th>
+                  <th scope="col">
+                    {{ t('lensAdmin.pages.lensnodes.inUse') }}
+                  </th>
+                  <th scope="col">{{ t('lensAdmin.columns.workload') }}</th>
+                  <th scope="col">
+                    {{ t('lensAdmin.columns.tenantConcurrency') }}
+                  </th>
+                  <th scope="col">{{ t('lensAdmin.columns.version') }}</th>
+                  <th scope="col">
+                    <span class="sr-only">{{ t('common.actions') }}</span>
                   </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-line bg-surface">
+              <tbody>
                 <tr
                   v-for="row in lensnodes"
                   :key="row.uuid"
-                  class="transition-colors hover:bg-line-soft"
+                  @click="openDetail(row)"
                 >
-                  <td class="table-cell">
-                    <button
-                      type="button"
-                      class="group text-left"
-                      :title="t('lensAdmin.detail.title')"
-                      @click="openDetail(row)"
-                    >
-                      <div
-                        class="font-medium text-ink-900 group-hover:text-primary-600 group-hover:underline"
-                      >
-                        {{ row.name }}
+                  <td>
+                    <div class="lensnode-identity">
+                      <span class="lensnode-icon"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"
+                          />
+                        </svg>
+                      </span>
+                      <div class="lensnode-identity-text">
+                        <button
+                          type="button"
+                          class="lensnode-name"
+                          :title="row.name"
+                          @click.stop="openDetail(row)"
+                        >
+                          {{ row.name }}
+                        </button>
+                        <small
+                          v-if="row.owner_tenant_name"
+                          class="lensnode-owner text-theme-muted"
+                          :title="row.owner_tenant_name"
+                          >{{ row.owner_tenant_name }}</small
+                        >
                       </div>
-                    </button>
+                    </div>
                   </td>
-                  <td class="table-cell">
-                    <button
-                      type="button"
-                      class="text-left transition-colors hover:text-primary-600"
-                      @click="openRuns(row)"
-                    >
-                      <div class="font-medium tabular-nums text-ink-800">
-                        {{ formatOperationMetric(row.active_run_count) }} /
-                        {{ formatOperationMetric(row.queued_run_count) }}
-                      </div>
-                      <div
-                        v-if="hasOperationMetric(row.awaiting_resume_count)"
-                        class="mt-1 text-xs text-ink-500"
+                  <td :data-label="t('lensAdmin.columns.runtimeStatus')">
+                    <div class="lensnode-status-cell">
+                      <span
+                        class="lensnode-status"
+                        :class="statusClass(row.status)"
+                        >{{ nodeStatusLabel(row.status) }}</span
                       >
-                        {{
+                      <small
+                        v-if="
+                          ['pending', 'rejected'].includes(
+                            row.enrollment_status
+                          )
+                        "
+                        class="lensnode-enrollment"
+                        >{{
+                          t(
+                            `tenantSetup.nodeSelection.${row.enrollment_status}`
+                          )
+                        }}</small
+                      >
+                    </div>
+                  </td>
+                  <td :data-label="t('lensAdmin.pages.lensnodes.visibility')">
+                    <span
+                      v-if="row.visibility?.kind === 'shared'"
+                      class="lensnode-visibility-summary"
+                      :title="t('lensAdmin.pages.lensnodes.grantHint')"
+                    >
+                      <span
+                        class="lensnode-visibility"
+                        :class="
+                          row.visibility.policy_mode === 'whitelist'
+                            ? 'is-whitelist'
+                            : row.visibility.policy_mode === 'blacklist' &&
+                                row.visibility.listed_tenant_count
+                              ? 'is-blacklist'
+                              : 'is-shared'
+                        "
+                      >
+                        <template
+                          v-if="row.visibility.policy_mode === 'whitelist'"
+                        >
+                          {{
+                            t('lensAdmin.pages.lensnodes.visibilityWhitelist')
+                          }}
+                        </template>
+                        <template
+                          v-else-if="
+                            row.visibility.policy_mode === 'blacklist' &&
+                            row.visibility.listed_tenant_count
+                          "
+                        >
+                          {{
+                            t('lensAdmin.pages.lensnodes.visibilityBlacklist')
+                          }}
+                        </template>
+                        <template
+                          v-else-if="row.visibility.policy_mode === 'blacklist'"
+                        >
+                          {{
+                            t('lensAdmin.pages.lensnodes.visibilityAllShared')
+                          }}
+                        </template>
+                        <template v-else>
+                          {{
+                            t('lensAdmin.pages.lensnodes.grantedTenants', {
+                              count: row.visibility.tenant_count
+                            })
+                          }}
+                        </template>
+                      </span>
+                      <span
+                        v-if="
+                          row.visibility.policy_mode === 'whitelist' ||
+                          (row.visibility.policy_mode === 'blacklist' &&
+                            row.visibility.listed_tenant_count)
+                        "
+                        class="lensnode-visibility-count"
+                        >{{
+                          t('lensAdmin.pages.lensnodes.visibilityTenantCount', {
+                            count: row.visibility.listed_tenant_count
+                          })
+                        }}</span
+                      >
+                    </span>
+                    <span
+                      v-else-if="row.visibility?.kind === 'private'"
+                      class="lensnode-visibility is-private"
+                      >{{
+                        t('lensAdmin.pages.lensnodes.privateTenant', {
+                          name: row.visibility.tenant_name
+                        })
+                      }}</span
+                    >
+                    <span v-else-if="row.visibility?.kind === 'pending'">
+                      {{ t('lensAdmin.detail.visibilityDenied') }}
+                    </span>
+                    <span v-else>{{ EMPTY_VALUE }}</span>
+                  </td>
+                  <td
+                    class="lensnode-metric"
+                    :data-label="t('lensAdmin.pages.lensnodes.inUse')"
+                  >
+                    <span
+                      class="lensnode-assistant-count"
+                      :title="
+                        t('lensAdmin.pages.lensnodes.activeAssistantsHint')
+                      "
+                      >{{
+                        row.active_assistant_count == null
+                          ? EMPTY_VALUE
+                          : t('lensAdmin.pages.lensnodes.assistantCount', {
+                              count: row.active_assistant_count
+                            })
+                      }}</span
+                    >
+                  </td>
+                  <td
+                    class="lensnode-metric"
+                    :data-label="t('lensAdmin.columns.workload')"
+                  >
+                    <span class="lensnode-workload">
+                      {{ formatOperationMetric(row.active_run_count) }} /
+                      {{ formatOperationMetric(row.queued_run_count) }}
+                      <small
+                        v-if="
+                          hasOperationMetric(row.awaiting_resume_count) &&
+                          Number(row.awaiting_resume_count) > 0
+                        "
+                        >{{
                           t('lensAdmin.fleet.awaitingResumeCount', {
                             count: row.awaiting_resume_count
                           })
-                        }}
-                      </div>
-                      <div v-else class="mt-1 text-xs text-ink-400">
-                        {{ t('lensAdmin.fleet.workloadUnavailable') }}
-                      </div>
-                    </button>
-                  </td>
-                  <td class="table-cell text-ink-600">
-                    <div class="whitespace-nowrap">
-                      <span class="text-xs text-ink-400">
-                        {{ t('lensAdmin.table.runtimeVersion') }}
-                      </span>
-                      <span class="ml-1 font-mono text-xs">
-                        {{ row.agent_version || EMPTY_VALUE }}
-                      </span>
-                    </div>
-                    <div class="mt-1 whitespace-nowrap text-xs text-ink-400">
-                      <span>{{ t('lensAdmin.table.protocolVersion') }}</span>
-                      <span class="ml-1 font-mono">
-                        {{ row.protocol_version || EMPTY_VALUE }}
-                      </span>
-                    </div>
-                  </td>
-                  <td class="table-cell whitespace-nowrap text-ink-600">
-                    <time
-                      :datetime="row.last_heartbeat_at || undefined"
-                      :title="
-                        row.last_heartbeat_at ||
-                        t('lensAdmin.table.notRecorded')
-                      "
-                    >
-                      {{ formatDateTime(row.last_heartbeat_at) }}
-                    </time>
-                  </td>
-                  <td class="table-cell whitespace-nowrap">
-                    <div class="flex flex-nowrap items-center gap-2">
-                      <BaseButton
-                        size="sm"
-                        variant="outline"
-                        @click="startEdit(row)"
+                        }}</small
                       >
-                        {{ t('common.edit') }}
-                      </BaseButton>
-                      <BaseButton
-                        size="sm"
-                        variant="danger"
-                        @click="deleteTarget = row"
+                      <small
+                        v-if="
+                          !hasOperationMetric(row.active_run_count) &&
+                          !hasOperationMetric(row.queued_run_count)
+                        "
+                        >{{ t('lensAdmin.fleet.workloadUnavailable') }}</small
                       >
-                        {{ t('common.delete') }}
-                      </BaseButton>
-                      <button
-                        type="button"
-                        class="rounded-md p-1.5 text-ink-400 transition-colors hover:bg-surface-sunken hover:text-ink-700"
-                        :title="t('common.more')"
-                        @click="openMenu(row, $event)"
+                    </span>
+                  </td>
+                  <td
+                    class="lensnode-metric"
+                    :data-label="t('lensAdmin.columns.tenantConcurrency')"
+                  >
+                    <span class="lensnode-concurrency-limit">
+                      {{
+                        row.tenant_concurrency_limit === null
+                          ? t('lensAdmin.tenantConcurrency.unlimited')
+                          : Number.isInteger(row.tenant_concurrency_limit) &&
+                              row.tenant_concurrency_limit >= 1
+                            ? t('lensAdmin.tenantConcurrency.atMost', {
+                                count: row.tenant_concurrency_limit
+                              })
+                            : EMPTY_VALUE
+                      }}
+                    </span>
+                  </td>
+                  <td
+                    :data-label="t('lensAdmin.columns.version')"
+                    class="whitespace-nowrap text-ink-600"
+                  >
+                    <div class="lensnode-version-values">
+                      <span
+                        class="lensnode-version"
+                        :title="row.agent_version || EMPTY_VALUE"
+                        ><span class="min-[821px]:sr-only">{{
+                          t('lensAdmin.table.runtimeVersion')
+                        }}</span>
+                        {{ row.agent_version || EMPTY_VALUE }}</span
                       >
-                        <MoreVertical :size="16" :stroke-width="2" />
-                      </button>
+                      <small
+                        class="lensnode-version"
+                        :title="row.protocol_version || EMPTY_VALUE"
+                        ><span class="min-[821px]:sr-only">{{
+                          t('lensAdmin.table.protocolVersion')
+                        }}</span>
+                        {{ row.protocol_version || EMPTY_VALUE }}</small
+                      >
                     </div>
+                  </td>
+                  <td class="lensnode-actions" @click.stop>
+                    <RowActionMenu
+                      compact
+                      :label="t('common.moreActions') + ' — ' + row.name"
+                      :actions="[
+                        {
+                          key: 'detail',
+                          label: t('lensAdmin.detail.title'),
+                          icon: Eye
+                        },
+                        ...(row.enrollment_status === 'approved' &&
+                        row.visibility?.kind === 'shared'
+                          ? [
+                              {
+                                key: 'visibility',
+                                label: t(
+                                  'lensAdmin.pages.lensnodes.setVisibility'
+                                ),
+                                icon: Shield
+                              }
+                            ]
+                          : []),
+                        ...(row.enrollment_status === 'pending'
+                          ? [
+                              {
+                                key: 'approve',
+                                label: t('tenantSetup.nodeSelection.approve'),
+                                icon: Check
+                              },
+                              {
+                                key: 'reject',
+                                label: t('tenantSetup.nodeSelection.reject'),
+                                icon: XCircle,
+                                variant: 'danger'
+                              }
+                            ]
+                          : []),
+                        { key: 'edit', label: t('common.edit'), icon: Pencil },
+                        {
+                          key: 'reissue',
+                          label: t('lensAdmin.detail.reissue'),
+                          icon: KeyRound
+                        },
+                        {
+                          key: 'revoke',
+                          label: t('lensAdmin.actions.revokeToken'),
+                          icon: Ban,
+                          divider: true,
+                          variant: 'danger'
+                        },
+                        {
+                          key: 'delete',
+                          label: t('common.delete'),
+                          icon: Trash2,
+                          variant: 'danger'
+                        }
+                      ]"
+                      @select="(action) => handleRowAction(row, action)"
+                    />
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <PaginationBar
-            v-if="!loading"
+            v-if="!loading && totalLensNodes"
+            prototype
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalLensNodes"
@@ -238,7 +564,7 @@
             @prev="goPrevPage"
             @next="goNextPage"
           />
-        </div>
+        </template>
       </section>
 
       <!-- LensNode create / edit (name + onboarding compose) -->
@@ -255,7 +581,10 @@
       <LensNodeDetailDrawer
         :show="showDetailDrawer"
         :node="detailNode"
+        :initial-tab="detailInitialTab"
+        :policy-refresh-version="policyRefreshVersion"
         @close="closeDetail"
+        @save-started="trackPolicySave"
       />
 
       <!-- Re-issue credential drawer (shows fresh compose) -->
@@ -271,32 +600,6 @@
           :missing-labels="reissueMissingLabels"
         />
       </BaseDrawer>
-
-      <!-- Row action menu, teleported so the table overflow can't clip it -->
-      <Teleport to="body">
-        <template v-if="openMenuRow">
-          <div class="fixed inset-0 z-40" @click="closeMenu" />
-          <div
-            class="fixed z-50 w-36 rounded-md border border-line bg-surface py-1 shadow-lg"
-            :style="menuStyle"
-          >
-            <button
-              type="button"
-              class="block w-full px-3 py-1.5 text-left text-sm text-ink-700 transition-colors hover:bg-surface-sunken"
-              @click="reissue(openMenuRow)"
-            >
-              {{ t('lensAdmin.detail.reissue') }}
-            </button>
-            <button
-              type="button"
-              class="block w-full px-3 py-1.5 text-left text-sm text-danger-600 transition-colors hover:bg-danger-50"
-              @click="revokeCredential(openMenuRow)"
-            >
-              {{ t('lensAdmin.actions.revokeToken') }}
-            </button>
-          </div>
-        </template>
-      </Teleport>
 
       <!-- Delete node confirmation -->
       <BaseModal
@@ -327,10 +630,23 @@
 </template>
 
 <script setup>
-import { MoreVertical } from '@lucide/vue'
+import {
+  Ban,
+  Check,
+  Eye,
+  KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  Trash2,
+  WifiOff,
+  X,
+  XCircle
+} from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 
 import {
   formatOperationMetric,
@@ -353,22 +669,22 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import LensNodeComposePanel from './LensNodeComposePanel.vue'
 import LensNodeDetailDrawer from './LensNodeDetailDrawer.vue'
 import LensNodeFormDrawer from './LensNodeFormDrawer.vue'
+import ListResultState from './components/ListResultState.vue'
 import {
   EMPTY_VALUE,
   buildLensNodeCompose,
   lensNodeComposeSettings,
   normalizeList
 } from './adminHelpers'
-import { useShortDateTime } from './useShortDateTime'
 
 const { t } = useI18n()
-const router = useRouter()
 const { showSuccess, showError } = useToast()
-const formatDateTime = useShortDateTime()
 
 const lensnodes = ref([])
 const totalLensNodes = ref(0)
@@ -377,23 +693,101 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const globalSettings = ref([])
 const loading = ref(false)
+const loadError = ref(false)
 const mode = ref('create')
 const showLensNodeDrawer = ref(false)
 const editingLensNode = ref(null)
 const showDetailDrawer = ref(false)
 const detailNode = ref(null)
-const openMenuRow = ref(null)
-const menuStyle = ref({})
+const detailInitialTab = ref('overview')
+const policyRefreshVersion = ref(0)
+const searchInput = ref('')
+const searchField = ref(null)
+const search = ref('')
+const statusFilter = ref('')
+const visibilityFilter = ref('')
+let requestVersion = 0
+let pageActive = true
+let searchTimer
 const deleteTarget = ref(null)
 const showReissueDrawer = ref(false)
 const reissueNode = ref(null)
 const reissueToken = ref('')
 
-const columns = computed(() =>
-  ['lensnode', 'workload', 'version', 'heartbeat', 'actions'].map((column) =>
-    t(`lensAdmin.columns.${column}`)
-  )
-)
+const statusTabs = computed(() => [
+  { value: '', label: t('common.all'), count: totalFleetNodes.value },
+  ...['online', 'offline', 'unresponsive', 'draining'].map((value) => ({
+    value,
+    label: nodeStatusLabel(value),
+    count: fleetSummaryData.value[value]
+  }))
+])
+
+function nodeStatusLabel(status) {
+  return ['online', 'offline', 'unresponsive', 'draining'].includes(status)
+    ? t(`lensAdmin.pages.lensnodes.status.${status}`)
+    : EMPTY_VALUE
+}
+
+function statusClass(status) {
+  return ['online', 'offline', 'unresponsive', 'draining'].includes(status)
+    ? `is-${status}`
+    : 'is-unknown'
+}
+
+function applySearch() {
+  clearTimeout(searchTimer)
+  search.value = searchInput.value.trim()
+  currentPage.value = 1
+  load()
+}
+
+function queueSearch() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(applySearch, 250)
+}
+
+function clearSearch() {
+  searchInput.value = ''
+  applySearch()
+  searchField.value?.focus()
+}
+
+function selectStatus(value) {
+  statusFilter.value = value
+  applySearch()
+}
+
+function showSharedUnhealthy() {
+  clearTimeout(searchTimer)
+  searchInput.value = ''
+  search.value = ''
+  statusFilter.value = 'shared_unhealthy'
+  visibilityFilter.value = ''
+  currentPage.value = 1
+  load()
+}
+
+function resetFilters() {
+  clearTimeout(searchTimer)
+  searchInput.value = ''
+  search.value = ''
+  statusFilter.value = ''
+  visibilityFilter.value = ''
+  currentPage.value = 1
+  load()
+}
+
+function handleRowAction(row, action) {
+  if (action === 'detail') openDetail(row)
+  else if (action === 'visibility') openDetail(row, 'visibility')
+  else if (action === 'edit') startEdit(row)
+  else if (action === 'reissue') reissue(row)
+  else if (action === 'revoke') revokeCredential(row)
+  else if (action === 'delete') deleteTarget.value = row
+  else if (action === 'approve') approve(row)
+  else if (action === 'reject') reject(row)
+}
 
 const healthSummary = computed(() => [
   {
@@ -418,44 +812,26 @@ const healthSummary = computed(() => [
   }
 ])
 
-const workloadSummary = computed(() => [
-  {
-    label: t('lensAdmin.fleet.activeRuns'),
-    value: fleetSummaryData.value.active_runs,
-    hint: t('lensAdmin.fleet.activeRunsHint')
-  },
-  {
-    label: t('lensAdmin.fleet.queuedRuns'),
-    value: fleetSummaryData.value.queued_runs,
-    hint: t('lensAdmin.fleet.queuedRunsHint')
-  },
-  {
-    label: t('lensAdmin.fleet.awaitingResume'),
-    value: fleetSummaryData.value.awaiting_resume,
-    hint: t('lensAdmin.fleet.awaitingResumeHint')
-  }
-])
-
 const totalFleetNodes = computed(() => {
+  if (loadError.value) return null
   const values = healthSummary.value.map((item) => item.value)
   return values.every((value) => hasOperationMetric(value))
     ? values.reduce((total, value) => total + Number(value), 0)
-    : totalLensNodes.value || null
+    : search.value || statusFilter.value || visibilityFilter.value
+      ? null
+      : totalLensNodes.value
 })
 
-const onlineRateValue = computed(() => {
-  if (!hasOperationMetric(totalFleetNodes.value)) return 0
-  return Math.round(
-    (Number(fleetSummaryData.value.online || 0) /
-      Number(totalFleetNodes.value)) *
-      100
-  )
-})
-
-const onlineRate = computed(() =>
-  hasOperationMetric(totalFleetNodes.value)
-    ? `${onlineRateValue.value}% ${t('lensAdmin.fleet.onlineRate')}`
-    : EMPTY_VALUE
+const sharedUnhealthyCount = computed(() =>
+  hasOperationMetric(fleetSummaryData.value.shared_unhealthy)
+    ? Number(fleetSummaryData.value.shared_unhealthy)
+    : 0
+)
+const sharedUnhealthyTenants = computed(() =>
+  formatOperationMetric(fleetSummaryData.value.shared_unhealthy_tenants)
+)
+const sharedUnhealthyAssistants = computed(() =>
+  formatOperationMetric(fleetSummaryData.value.shared_unhealthy_assistants)
 )
 
 const totalPages = computed(() =>
@@ -498,24 +874,62 @@ const reissueMissingLabels = computed(() =>
 )
 
 async function load() {
+  const version = ++requestVersion
+  const requestedPage = currentPage.value
+  const nodeListFailure = Symbol('nodeListFailure')
   loading.value = true
+  loadError.value = false
   try {
     const [lensnodeRows, settingRows] = await Promise.all([
       listLensNodePage({
-        page: currentPage.value,
-        page_size: pageSize.value
+        page: requestedPage,
+        page_size: pageSize.value,
+        ...(search.value ? { search: search.value } : {}),
+        ...(statusFilter.value ? { status: statusFilter.value } : {}),
+        ...(visibilityFilter.value
+          ? { visibility: visibilityFilter.value }
+          : {})
+      }).catch((error) => {
+        throw { [nodeListFailure]: error }
       }),
       listGlobalSettings()
     ])
+    if (version !== requestVersion) return
     lensnodes.value = normalizeList(lensnodeRows)
     const total = lensnodeRows?.count ?? lensnodes.value.length
     totalLensNodes.value = Number(total)
-    fleetSummaryData.value = resolveFleetSummary(lensnodeRows)
+    fleetSummaryData.value = resolveFleetSummary(
+      search.value || statusFilter.value || visibilityFilter.value
+        ? { ...lensnodeRows, total: -1, count: -1 }
+        : lensnodeRows
+    )
+    Object.assign(fleetSummaryData.value, {
+      shared_unhealthy: lensnodeRows?.fleet_summary?.shared_unhealthy,
+      shared_unhealthy_tenants:
+        lensnodeRows?.fleet_summary?.shared_unhealthy_tenants,
+      shared_unhealthy_assistants:
+        lensnodeRows?.fleet_summary?.shared_unhealthy_assistants
+    })
     globalSettings.value = normalizeList(settingRows)
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+    if (version === requestVersion) {
+      const listError = error?.[nodeListFailure]
+      if (requestedPage > 1 && listError?.response?.status === 404) {
+        currentPage.value = 1
+        return await load()
+      }
+      loadError.value = true
+      lensnodes.value = []
+      fleetSummaryData.value = {}
+      showError(
+        extractErrorMessage(
+          listError ?? error,
+          t('lensAdmin.messages.loadFailed')
+        )
+      )
+    }
   } finally {
-    loading.value = false
+    if (version === requestVersion) loading.value = false
   }
 }
 
@@ -536,16 +950,10 @@ function closeLensNodeDrawer() {
   editingLensNode.value = null
 }
 
-function openDetail(row) {
+function openDetail(row, initialTab = 'overview') {
+  detailInitialTab.value = initialTab
   detailNode.value = row
   showDetailDrawer.value = true
-}
-
-function openRuns(row) {
-  router.push({
-    name: 'LensRunObservation',
-    query: { lensnode: row.uuid }
-  })
 }
 
 function closeDetail() {
@@ -553,27 +961,27 @@ function closeDetail() {
   detailNode.value = null
 }
 
-function closeMenu() {
-  openMenuRow.value = null
-  window.removeEventListener('scroll', closeMenu, true)
-  window.removeEventListener('resize', closeMenu)
+async function refreshAfterPolicySave() {
+  const nodeUuid = detailNode.value?.uuid
+  await load()
+  if (detailNode.value?.uuid === nodeUuid) {
+    detailNode.value =
+      lensnodes.value.find((node) => node.uuid === nodeUuid) || detailNode.value
+  }
 }
 
-function openMenu(row, event) {
-  if (openMenuRow.value?.uuid === row.uuid) {
-    closeMenu()
-    return
-  }
-  const rect = event.currentTarget.getBoundingClientRect()
-  menuStyle.value = {
-    top: `${rect.bottom + 4}px`,
-    left: `${rect.right - 144}px`
-  }
-  openMenuRow.value = row
-  // Close on scroll/resize so the fixed-position menu can't detach from the
-  // trigger (the table scrolls horizontally under it).
-  window.addEventListener('scroll', closeMenu, true)
-  window.addEventListener('resize', closeMenu)
+function trackPolicySave(pendingSave) {
+  const nodeUuid = detailNode.value?.uuid
+  pendingSave.then(
+    () => {
+      if (!pageActive) return
+      if (nodeUuid && detailNode.value?.uuid === nodeUuid) {
+        policyRefreshVersion.value += 1
+      }
+      refreshAfterPolicySave()
+    },
+    () => {}
+  )
 }
 
 function confirmDeleteNode() {
@@ -591,7 +999,6 @@ function closeReissue() {
 }
 
 async function reissue(row) {
-  closeMenu()
   if (row.enrollment_status !== 'approved') {
     showError(t('lensAdmin.messages.approveBeforeToken'))
     return
@@ -610,7 +1017,6 @@ async function reissue(row) {
 }
 
 async function revokeCredential(row) {
-  closeMenu()
   try {
     await revokeLensNodeToken(row.uuid)
     showSuccess(t('lensAdmin.messages.tokenRevoked'))
@@ -653,20 +1059,479 @@ async function reject(row) {
 }
 
 onMounted(load)
-onUnmounted(closeMenu)
+onUnmounted(() => {
+  pageActive = false
+  clearTimeout(searchTimer)
+  requestVersion++
+})
 </script>
 
 <style scoped>
-.table-head {
-  @apply border-b border-line px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500;
+.lensnode-page {
+  min-width: 0;
 }
-
-.table-cell {
-  @apply px-4 py-3 align-top text-sm text-ink-700;
+.lensnode-heading-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-
-.fleet-stat {
-  @apply rounded-lg border border-line bg-surface px-4 py-3;
-  box-shadow: 0 1px 2px rgb(17 24 39 / 0.035);
+.lensnode-health-alert {
+  --node-alert-color: #d4503f;
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--node-alert-color) 22%, transparent);
+  border-radius: 14px;
+  background: #fdeceb;
+  color: var(--node-alert-color);
+}
+:global(:root[data-theme='dark'] .lensnode-health-alert) {
+  --node-alert-color: #f2806f;
+  background: rgb(242 128 111 / 14%);
+}
+:global(:root[data-theme='dark'] .lensnode-health-alert button) {
+  background: var(--sl-bg-surface);
+}
+.lensnode-health-alert > svg {
+  flex-shrink: 0;
+}
+.lensnode-health-alert p {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.lensnode-health-alert strong {
+  font-weight: 600;
+}
+.lensnode-health-alert button {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 999px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.lensnode-table-wrap {
+  overflow-x: auto;
+}
+.lensnode-table {
+  width: 100%;
+  min-width: 960px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.lensnode-table th {
+  height: 40px;
+  padding: 0 16px;
+  color: var(--sl-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 13px;
+  text-align: left;
+}
+.lensnode-table td {
+  height: 56px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--sl-border-default);
+  color: var(--sl-text-secondary);
+  font-size: 14px;
+  line-height: 20.3px;
+}
+.lensnode-table tr:hover td {
+  background: var(--sl-bg-hover);
+}
+.lensnode-table tbody tr {
+  cursor: pointer;
+}
+.lensnode-status-col {
+  width: 124px;
+}
+.lensnode-visibility-col {
+  width: 170px;
+}
+.lensnode-assistant-col {
+  width: 110px;
+}
+.lensnode-workload-col {
+  width: 110px;
+}
+.lensnode-concurrency-col {
+  width: 110px;
+}
+.lensnode-version-col {
+  width: 124px;
+}
+.lensnode-action-col {
+  width: 48px;
+}
+.lensnode-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+.lensnode-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.lensnode-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.lensnode-identity-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.4;
+}
+.lensnode-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sl-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lensnode-owner {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lensnode-name:hover {
+  color: var(--sl-brand-strong);
+  text-decoration: underline;
+}
+.lensnode-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.lensnode-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.lensnode-enrollment {
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.lensnode-status::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sl-text-muted);
+  content: '';
+}
+.lensnode-status.is-online::before {
+  background: var(--sl-success);
+}
+.lensnode-status.is-unknown::before {
+  display: none;
+}
+.lensnode-status.is-offline::before,
+.lensnode-status.is-unresponsive::before {
+  background: #d4503f;
+}
+.lensnode-status.is-draining::before {
+  background: #c27a0a;
+}
+.lensnode-visibility {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.lensnode-visibility-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.lensnode-visibility-summary .lensnode-visibility {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+.lensnode-visibility-count {
+  color: var(--sl-text-muted);
+  font-size: 13px;
+}
+:global(#lensnode-visibility-filter-listbox) {
+  padding: 5px;
+  border-radius: 16px;
+  box-shadow:
+    0 6px 20px rgb(23 24 28 / 10%),
+    0 18px 48px rgb(23 24 28 / 8%);
+}
+:global(#lensnode-visibility-filter-listbox [role='option']) {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  line-height: 1;
+}
+@media (max-width: 820px) {
+  :global(#lensnode-visibility-filter-listbox [role='option']) {
+    min-height: 44px;
+  }
+}
+.lensnode-visibility.is-whitelist {
+  background: #eff3ff;
+  color: #6384f4;
+}
+.lensnode-visibility.is-blacklist {
+  background: #fff4de;
+  color: #c27a0a;
+}
+:global(:root[data-theme='dark'] .lensnode-visibility.is-whitelist) {
+  background: rgb(132 157 247 / 15%);
+  color: #849df7;
+}
+:global(:root[data-theme='dark'] .lensnode-visibility.is-blacklist) {
+  background: rgb(239 176 76 / 14%);
+  color: #efb04c;
+}
+.lensnode-visibility.is-shared {
+  background: #e6f7ef;
+  color: #1fa56f;
+}
+:global(:root[data-theme='dark'] .lensnode-visibility.is-shared) {
+  background: rgb(73 211 154 / 14%);
+  color: #49d39a;
+}
+.lensnode-visibility.is-private {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.lensnode-toolbar .admin-status-tabs small {
+  color: var(--sl-text-muted);
+}
+.lensnode-toolbar .admin-status-tabs button[aria-pressed='true'] small {
+  color: var(--sl-brand-strong);
+}
+.lensnode-toolbar .admin-toolbar-search {
+  gap: 7px;
+  padding: 0 14px;
+  color: var(--sl-text-primary);
+}
+.lensnode-toolbar .admin-toolbar-search > svg {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+.lensnode-toolbar .admin-toolbar-search input[type='search'] {
+  padding: 0 2px;
+  line-height: 1;
+}
+.lensnode-toolbar .admin-toolbar-search input::placeholder {
+  color: var(--sl-text-subtle);
+}
+.lensnode-filter-empty :deep(.catalog-list-state-icon) {
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
+}
+.lensnode-filter-empty :deep(button[data-variant='outline']) {
+  border-color: var(--sl-border-strong);
+}
+.lensnode-workload {
+  font-family: monospace;
+  text-align: left;
+}
+.lensnode-assistant-count {
+  color: var(--sl-text-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+}
+.lensnode-workload small,
+.lensnode-version {
+  display: block;
+  font: 11px/1.5 monospace;
+  color: var(--sl-text-muted);
+}
+.lensnode-actions {
+  text-align: right;
+}
+@media (min-width: 821px) {
+  .lensnode-table th,
+  .lensnode-table td {
+    padding-inline: 12px;
+  }
+  .lensnode-status {
+    font-size: 13px;
+    white-space: normal;
+  }
+  .lensnode-status::before {
+    flex-shrink: 0;
+  }
+  .lensnode-version {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lensnode-table td.lensnode-actions {
+    padding-inline: 8px;
+  }
+}
+.lensnode-clear-filters {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 10px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+.lensnode-clear-filters:hover {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-primary);
+}
+.lensnode-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 11px;
+  padding: 56px 20px;
+  text-align: center;
+}
+.lensnode-error-panel {
+  border-radius: 16px;
+}
+.lensnode-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
+}
+.lensnode-empty strong {
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+}
+.lensnode-empty p {
+  max-width: 46ch;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.lensnode-empty > button {
+  margin-top: 4px;
+}
+@media (max-width: 820px) {
+  .lensnode-filter-empty :deep(button[data-variant='outline']) {
+    min-height: 44px;
+  }
+  .lensnode-heading-actions {
+    width: 100%;
+  }
+  .lensnode-toolbar .admin-status-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .lensnode-health-alert {
+    align-items: flex-start;
+  }
+  .lensnode-health-alert button {
+    align-self: center;
+  }
+  .lensnode-table {
+    min-width: 0;
+  }
+  .lensnode-table colgroup,
+  .lensnode-table thead {
+    display: none;
+  }
+  .lensnode-table tbody {
+    display: block;
+  }
+  .lensnode-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--sl-border-default);
+  }
+  .lensnode-table td {
+    display: flex;
+    min-height: 28px;
+    height: auto;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+  }
+  .lensnode-table td.lensnode-metric {
+    display: grid;
+    min-width: 0;
+    grid-column: auto;
+    grid-template-rows: subgrid;
+    grid-row: span 2;
+    justify-content: stretch;
+    gap: 2px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .lensnode-table td.whitespace-nowrap {
+    white-space: normal;
+  }
+  .lensnode-version-values {
+    min-width: 0;
+  }
+  .lensnode-table .lensnode-version {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .lensnode-table td[data-label]::before {
+    color: var(--sl-text-muted);
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.5;
+    text-align: left;
+  }
+  .lensnode-table td:first-child {
+    justify-content: flex-start;
+    padding-bottom: 8px;
+    text-align: left;
+  }
+  .lensnode-workload {
+    text-align: right;
+  }
+  .lensnode-status-cell {
+    align-items: flex-end;
+  }
+  .lensnode-actions {
+    justify-content: flex-end !important;
+  }
 }
 </style>

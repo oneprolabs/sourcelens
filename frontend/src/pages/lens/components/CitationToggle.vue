@@ -4,6 +4,7 @@
     class="citation-toggle"
     :class="{ 'is-active': modelValue }"
     :aria-pressed="modelValue"
+    :aria-label="t('lens.chat.showCitations')"
     :title="t('lens.chat.showCitationsHint')"
     @click="$emit('update:modelValue', !modelValue)"
   >

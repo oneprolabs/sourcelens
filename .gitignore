@@ -262,6 +262,7 @@ tmp
 staticfiles
 data
 data.dev
+plugins/demo_catalog_*/
 cache.dev
 
 cache/

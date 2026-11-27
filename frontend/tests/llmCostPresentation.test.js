@@ -62,7 +62,7 @@ test('LLM stats uses pricing coverage for totals, models, and charts', async () 
   )
 
   assert.match(contents, /summaryCostPresentation/)
-  assert.match(contents, /costDisplayText\(row\)/)
+  assert.match(contents, /costDisplayText\(\s*row\s*\)/)
   assert.match(contents, /costCoverageNote\(row\)/)
   assert.match(contents, /summaryCostPresentation\.value\.status === 'priced'/)
 })

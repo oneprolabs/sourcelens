@@ -1,26 +1,44 @@
 <template>
   <div
-    class="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-12"
+    class="reset-page"
+    :class="{ 'reset-page-result': resetComplete || resetLinkInvalid }"
   >
     <div
-      class="w-full max-w-md rounded-xl border border-gray-200 bg-white p-8 shadow-sm"
+      class="reset-card"
+      :class="{
+        'reset-card-result': resetComplete || resetLinkInvalid
+      }"
     >
-      <div class="mb-6 text-center">
-        <h1 class="text-2xl font-semibold text-gray-900">
+      <div class="reset-header">
+        <BrandLogo variant="wordmark" wrapper-class="reset-logo" />
+        <h1 v-if="!resetComplete && !resetLinkInvalid">
           {{ t(invitation ? 'invitation.title' : 'password.reset.title') }}
         </h1>
-        <p class="mt-2 text-sm text-gray-500">
+        <p v-if="!resetComplete && !resetLinkInvalid">
           {{
             t(invitation ? 'invitation.subtitle' : 'password.reset.subtitle')
           }}
         </p>
       </div>
 
-      <div
-        v-if="successMessage"
-        class="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-700"
-      >
-        <p class="font-medium text-green-800">
+      <div v-if="resetComplete" class="reset-success" role="status">
+        <div class="reset-success-icon">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="m8 12 3 3 5-6" />
+          </svg>
+        </div>
+        <h1 ref="successTitle" tabindex="-1">
           {{
             t(
               invitation
@@ -28,35 +46,100 @@
                 : 'password.reset.successTitle'
             )
           }}
-        </p>
-        <p class="mt-1">
-          {{ successMessage }}
+        </h1>
+        <p>
+          {{
+            t(
+              invitation
+                ? 'invitation.successMessage'
+                : 'password.reset.successMessage'
+            )
+          }}
         </p>
       </div>
+
+      <template v-if="resetLinkInvalid">
+        <section class="reset-expired" aria-labelledby="reset-expired-title">
+          <div class="reset-expired-icon">
+            <Clock3 :size="20" aria-hidden="true" />
+          </div>
+          <h1 id="reset-expired-title" ref="expiredTitle" tabindex="-1">
+            {{ t('password.reset.expiredTitle') }}
+          </h1>
+          <p>{{ t('password.reset.expiredMessage') }}</p>
+        </section>
+        <div class="reset-expired-actions">
+          <RouterLink
+            class="reset-recover"
+            :to="{ path: '/login', query: { recover: '1' } }"
+            replace
+          >
+            {{ t('password.reset.requestNewLink') }}
+          </RouterLink>
+          <RouterLink class="reset-login" to="/login" replace>
+            {{ t('password.reset.backToLogin') }}
+          </RouterLink>
+        </div>
+      </template>
 
       <div
         v-if="errorMessage"
         class="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        role="alert"
       >
         {{ errorMessage }}
       </div>
 
       <form
-        v-if="!resetComplete"
+        v-if="!resetComplete && !resetLinkInvalid"
         class="space-y-4"
         novalidate
         @submit.prevent="handleSubmit"
       >
-        <BaseInput
-          v-model="form.newPassword1"
-          :label="t('password.reset.newPassword')"
-          type="password"
-          autocomplete="new-password"
-          :placeholder="t('password.reset.newPasswordPlaceholder')"
-          :error="fieldErrors.newPassword1"
-          :disabled="submitting"
-          required
-        />
+        <div>
+          <div class="reset-password-field">
+            <BaseInput
+              v-model="form.newPassword1"
+              :label="t('password.reset.newPassword')"
+              :type="passwordVisible ? 'text' : 'password'"
+              autocomplete="new-password"
+              :placeholder="t('password.reset.newPasswordPlaceholder')"
+              :error="fieldErrors.newPassword1"
+              :disabled="submitting"
+              required
+              @update:model-value="clearPasswordErrors"
+            />
+            <button
+              type="button"
+              class="reset-password-toggle"
+              :aria-label="
+                passwordVisible
+                  ? t('common.hidePassword')
+                  : t('common.showPassword')
+              "
+              @click="passwordVisible = !passwordVisible"
+            >
+              <EyeOff v-if="passwordVisible" :size="16" aria-hidden="true" />
+              <Eye v-else :size="16" aria-hidden="true" />
+            </button>
+          </div>
+          <div class="reset-policy-meter" aria-hidden="true">
+            <span
+              v-for="index in 4"
+              :key="index"
+              :class="{
+                active: index <= policyProgress,
+                valid: policyProgress === 4
+              }"
+            />
+          </div>
+          <p class="reset-policy-hint">
+            {{ t('password.reset.requirements') }}
+            {{ t('password.reset.requirement1') }} ·
+            {{ t('password.reset.requirement2') }} ·
+            {{ t('password.reset.requirement3') }}
+          </p>
+        </div>
 
         <BaseInput
           v-model="form.newPassword2"
@@ -64,9 +147,10 @@
           type="password"
           autocomplete="new-password"
           :placeholder="t('password.reset.confirmPasswordPlaceholder')"
-          :error="fieldErrors.newPassword2"
+          :error="confirmationError"
           :disabled="submitting"
           required
+          @update:model-value="fieldErrors.newPassword2 = ''"
         />
 
         <BaseButton
@@ -85,9 +169,9 @@
       </form>
 
       <BaseButton
-        v-else
+        v-else-if="resetComplete"
         variant="primary"
-        class="w-full"
+        class="reset-success-action w-full"
         @click="router.push('/login')"
       >
         {{ t('password.reset.backToLogin') }}
@@ -97,13 +181,19 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { Clock3, Eye, EyeOff } from '@lucide/vue'
 import { authApi } from '@/api/auth'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
-import { getFirstApiError, getPasswordPolicyError } from '@/utils/password'
+import BrandLogo from '@/components/layout/BrandLogo.vue'
+import {
+  getApiErrorData,
+  getFirstApiError,
+  getPasswordPolicyError
+} from '@/utils/password'
 
 const props = defineProps({ invitation: Boolean })
 const { t } = useI18n()
@@ -125,8 +215,31 @@ const fieldErrors = reactive({
 
 const submitting = ref(false)
 const errorMessage = ref('')
-const successMessage = ref('')
 const resetComplete = ref(false)
+const resetLinkInvalid = ref(false)
+const expiredTitle = ref(null)
+const successTitle = ref(null)
+const passwordVisible = ref(false)
+const policyProgress = computed(() => {
+  const password = form.newPassword1
+  if (!password) return 0
+  return [
+    password.length >= 8,
+    password.length <= 32,
+    /[a-zA-Z]/.test(password),
+    /[0-9]/.test(password)
+  ].filter(Boolean).length
+})
+const confirmationError = computed(() => {
+  if (fieldErrors.newPassword2) return fieldErrors.newPassword2
+  return form.newPassword2 && form.newPassword1 !== form.newPassword2
+    ? t('password.reset.passwordMismatch')
+    : ''
+})
+const clearPasswordErrors = () => {
+  fieldErrors.newPassword1 = ''
+  fieldErrors.newPassword2 = ''
+}
 
 const validateForm = () => {
   fieldErrors.newPassword1 = ''
@@ -164,8 +277,14 @@ const validateForm = () => {
   return true
 }
 
+const clearPasswordValues = () => {
+  form.newPassword1 = ''
+  form.newPassword2 = ''
+  passwordVisible.value = false
+}
+
 const handleSubmit = async () => {
-  if (submitting.value || !validateForm()) {
+  if (submitting.value || resetLinkInvalid.value || !validateForm()) {
     return
   }
   if (props.invitation && !invitationToken.value) {
@@ -181,7 +300,7 @@ const handleSubmit = async () => {
       newPassword1: form.newPassword1,
       newPassword2: form.newPassword2
     }
-    const response = props.invitation
+    props.invitation
       ? await authApi.acceptTenantInvitation({
           ...data,
           token: invitationToken.value
@@ -192,16 +311,21 @@ const handleSubmit = async () => {
           token: route.params.token
         })
 
-    const responseData = response?.data?.data || response?.data || response
-    successMessage.value = props.invitation
-      ? t('invitation.successMessage')
-      : responseData?.message || t('password.reset.successMessage')
     resetComplete.value = true
-    form.newPassword1 = ''
-    form.newPassword2 = ''
+    clearPasswordValues()
     if (props.invitation) router.replace({ path: route.path, hash: '' })
+    await nextTick()
+    successTitle.value?.focus()
   } catch (error) {
     const message = getFirstApiError(error)
+    const errors = getApiErrorData(error).errors
+    if (!props.invitation && error?.response?.status === 400 && errors?.token) {
+      clearPasswordValues()
+      resetLinkInvalid.value = true
+      await nextTick()
+      expiredTitle.value?.focus()
+      return
+    }
     errorMessage.value =
       props.invitation && message === 'INVITATION_INVALID_OR_EXPIRED'
         ? t('invitation.invalid')
@@ -211,3 +335,312 @@ const handleSubmit = async () => {
   }
 }
 </script>
+
+<style scoped>
+.reset-page {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--sl-bg-canvas);
+}
+.reset-page-result {
+  background: #f3f3f5;
+}
+:global([data-theme='dark'] .reset-page-result) {
+  background: #1b1c20;
+}
+.reset-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 28px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.reset-card-result {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-color: #e8e8ec;
+  color: #17181c;
+}
+.reset-card-result .reset-header {
+  margin-bottom: 4px;
+}
+.reset-card-result .reset-logo {
+  margin-bottom: 0;
+}
+.reset-card-result .reset-header :deep(.reset-logo img) {
+  width: auto;
+  height: 20px;
+}
+.reset-expired,
+.reset-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 0;
+  text-align: center;
+}
+.reset-expired-icon,
+.reset-success-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+}
+.reset-expired-icon {
+  background: #fff4de;
+  color: #c27a0a;
+}
+.reset-success-icon {
+  background: #e6f7ef;
+  color: #1fa56f;
+}
+.reset-expired h1,
+.reset-success h1 {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+.reset-expired p,
+.reset-success p {
+  max-width: 46ch;
+  color: #6b6e77;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.reset-expired-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.reset-expired-actions a {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.reset-expired-actions a:focus-visible {
+  outline: 2px solid #6384f4;
+  outline-offset: 2px;
+}
+.reset-recover {
+  min-height: 46px;
+  background: linear-gradient(#7c99f8, #6384f4);
+  color: #fff;
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+}
+.reset-login {
+  min-height: 36px;
+  color: #4a68d8;
+}
+.reset-login:hover {
+  text-decoration: underline;
+}
+:global([data-theme='dark'] .reset-card-result) {
+  border-color: #2e3036;
+  background: #222328;
+  color: #ececef;
+}
+:global([data-theme='dark'] .reset-expired-icon) {
+  background: rgb(239 176 76 / 14%);
+  color: #efb04c;
+}
+:global([data-theme='dark'] .reset-success-icon) {
+  background: rgb(73 211 154 / 14%);
+  color: #49d39a;
+}
+:global([data-theme='dark'] .reset-expired p),
+:global([data-theme='dark'] .reset-success p) {
+  color: #9c9fa9;
+}
+:global([data-theme='dark'] .reset-recover) {
+  background: #849df7;
+  color: #0f1530;
+  box-shadow: none;
+}
+:global([data-theme='dark'] .reset-login) {
+  color: #aebdfb;
+}
+@media (max-width: 820px) {
+  .reset-card-result {
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%),
+      0 4px 16px rgb(23 24 28 / 4%);
+  }
+  :global([data-theme='dark'] .reset-card-result) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%),
+      0 4px 16px rgb(0 0 0 / 18%);
+  }
+  .reset-login {
+    min-height: 44px;
+  }
+}
+.reset-header {
+  margin-bottom: 16px;
+}
+.reset-logo {
+  margin-bottom: 20px;
+}
+.reset-header :deep(.reset-logo img) {
+  width: 130px;
+  height: auto;
+}
+.reset-header h1 {
+  color: var(--sl-text-primary);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.028em;
+}
+.reset-header p {
+  margin-top: 8px;
+  color: var(--sl-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.reset-card form :deep(label) {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.reset-card form :deep(label + .relative) {
+  margin-top: 6px;
+}
+.reset-card form :deep(input) {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: none;
+}
+.reset-card form :deep(input:focus-visible) {
+  box-shadow: 0 0 0 2px rgb(99 132 244 / 25%);
+}
+.reset-card form :deep(input[aria-invalid='true']) {
+  border-color: #d4503f;
+}
+.reset-card form :deep(input[aria-invalid='true']:focus) {
+  border-color: #d4503f;
+  box-shadow: 0 0 0 2px rgb(212 80 63 / 16%);
+}
+.reset-card form :deep(p.text-danger-700) {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  color: #d4503f;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.reset-card form :deep(p.text-danger-700)::before {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  margin-top: 2px;
+  background: currentColor;
+  content: '';
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 21h20L12 3Z'/%3E%3Cpath d='M12 9v4m0 4h.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+:global([data-theme='dark'] .reset-card form input[aria-invalid='true']),
+:global([data-theme='dark'] .reset-card form input[aria-invalid='true']:focus) {
+  border-color: #f2806f;
+}
+:global([data-theme='dark'] .reset-card form p.text-danger-700) {
+  color: #f2806f;
+}
+.reset-password-field {
+  position: relative;
+}
+.reset-password-field :deep(input) {
+  padding-right: 36px;
+}
+.reset-password-toggle {
+  display: grid;
+  position: absolute;
+  top: 25px;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--sl-text-muted);
+}
+.reset-password-toggle:focus-visible {
+  outline: 2px solid #6384f4;
+}
+.reset-policy-meter {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.reset-policy-meter span {
+  height: 4px;
+  flex: 1;
+  border-radius: 2px;
+  background: var(--sl-border-default);
+}
+.reset-policy-meter span.active {
+  background: #dc604f;
+}
+.reset-policy-meter span.valid {
+  background: #1fa56f;
+}
+.reset-policy-hint {
+  margin-top: 6px;
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.reset-card :deep([data-ui-button][data-variant='primary']) {
+  min-height: 46px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(#7c99f8, #6384f4);
+}
+.reset-card .reset-success-action[data-ui-button] {
+  padding: 0 22px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+}
+:global([data-theme='dark'] .reset-card .reset-success-action[data-ui-button]) {
+  background: #849df7;
+  color: #0f1530;
+  box-shadow: none;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .reset-card form :deep(input) {
+    height: 44px;
+  }
+  .reset-password-toggle {
+    top: 22px;
+    right: 0;
+    width: 44px;
+    height: 44px;
+  }
+  .reset-password-field :deep(input) {
+    padding-right: 44px;
+  }
+}
+@media (max-width: 420px) {
+  .reset-page:not(.reset-page-result) {
+    padding: 16px;
+  }
+  .reset-card:not(.reset-card-result) {
+    padding: 24px;
+  }
+}
+</style>

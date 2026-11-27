@@ -1,12 +1,26 @@
 <template>
-  <BaseDrawer :show="show" :title="t('invitations.title')" @close="close">
+  <BaseDrawer
+    :show="show"
+    :title="t('invitations.title')"
+    :subtitle="setupInvite ? t('invitations.setup.subtitle') : ''"
+    :panel-class="
+      setupInvite
+        ? 'tenant-invitation-drawer setup-invitation-drawer setup-form-drawer'
+        : 'tenant-invitation-drawer'
+    "
+    @close="close"
+  >
     <form
       id="tenant-invitation-form"
       ref="formElement"
       @submit.prevent="submit"
     >
-      <div class="space-y-5">
-        <p class="text-sm text-ink-500">
+      <div :class="setupInvite ? 'setup-invitation-content' : 'space-y-5'">
+        <header v-if="setupInvite" class="invite-setup-lead">
+          <h3>{{ t('invitations.setup.lead') }}</h3>
+          <p>{{ t('invitations.hint') }}</p>
+        </header>
+        <p v-else class="text-sm text-ink-500">
           {{
             t(reinvite ? 'invitations.bulk.reinviteHint' : 'invitations.hint')
           }}
@@ -14,98 +28,211 @@
         <fieldset
           v-if="!review && !result"
           :disabled="saving"
-          class="space-y-5"
+          :class="setupInvite ? 'setup-invite-fields' : 'space-y-5'"
         >
-          <label
-            v-if="!csvSource"
-            class="block text-sm font-medium text-ink-700"
-          >
-            {{ t(reinvite ? 'invitations.email' : 'invitations.bulk.emails') }}
-            <textarea
-              v-model="form.email"
-              :readonly="!!reinvite"
-              @input="importError = ''"
-              required
-              maxlength="30000"
-              rows="5"
-              class="form-input mt-1"
-              :placeholder="t('invitations.bulk.placeholder')"
-            />
-          </label>
-          <p
-            v-else
-            class="flex flex-wrap items-center gap-2 text-sm text-ink-700"
-          >
-            {{ t('invitations.bulk.imported', { name: csvName }) }}
-            <BaseButton variant="ghost" @click="clearCsv">{{
-              t('invitations.bulk.clearImport')
-            }}</BaseButton>
-          </p>
-          <div
-            v-if="!reinvite"
-            class="flex flex-wrap items-center gap-3 text-sm"
-          >
-            <label class="cursor-pointer text-brand-700 underline">
-              {{ t('invitations.bulk.importCsv') }}
+          <template v-if="setupInvite">
+            <div class="setup-invite-field">
+              <label for="setup-invite-email">
+                {{ t('invitations.email') }}
+                <span aria-hidden="true" class="text-danger-700">*</span>
+              </label>
               <input
-                type="file"
-                accept=".csv,text/csv"
-                class="sr-only"
-                :disabled="groupsLoading || groupsError || saving || importing"
-                @change="importCsv"
+                id="setup-invite-email"
+                ref="setupEmail"
+                v-model="form.email"
+                type="email"
+                autocomplete="off"
+                required
+                maxlength="254"
+                class="form-input"
+                placeholder="name@example.com"
+                aria-describedby="setup-invite-email-hint"
+              />
+              <p id="setup-invite-email-hint">
+                {{ t('invitations.setup.emailHint') }}
+              </p>
+            </div>
+            <div class="setup-invite-field">
+              <span id="setup-invite-role-label">{{
+                t('management.roles')
+              }}</span>
+              <div
+                class="setup-drawer-choices"
+                role="radiogroup"
+                aria-labelledby="setup-invite-role-label"
+                aria-describedby="setup-invite-role-hint"
+              >
+                <label>
+                  <input
+                    v-model="form.role"
+                    type="radio"
+                    name="setup-invite-role"
+                    value="member"
+                    class="sr-only"
+                  />
+                  <span>{{ t('management.memberRole') }}</span>
+                </label>
+                <label>
+                  <input
+                    v-model="form.role"
+                    type="radio"
+                    name="setup-invite-role"
+                    value="tenant_admin"
+                    class="sr-only"
+                  />
+                  <span>{{ t('management.tenantAdminRole') }}</span>
+                </label>
+              </div>
+              <p id="setup-invite-role-hint">
+                {{ t('invitations.setup.roleHint') }}
+              </p>
+            </div>
+            <div class="setup-invite-field setup-invite-group">
+              <span id="setup-invite-group-label">{{
+                t('management.memberGroups')
+              }}</span>
+              <p v-if="groupsLoading" role="status">
+                {{ t('common.loading') }}
+              </p>
+              <p v-else-if="groupsError" role="status">
+                {{ t('invitations.groupsFailed') }}
+                <button
+                  type="button"
+                  class="text-brand-700 underline"
+                  @click="loadGroups"
+                >
+                  {{ t('common.tryAgain') }}
+                </button>
+              </p>
+              <div
+                v-else
+                class="setup-drawer-choices"
+                role="radiogroup"
+                aria-labelledby="setup-invite-group-label"
+                aria-describedby="setup-invite-group-hint"
+              >
+                <label v-for="group in groups" :key="group.id">
+                  <input
+                    v-model="setupGroup"
+                    type="radio"
+                    name="setup-invite-group"
+                    :value="group.id"
+                    class="sr-only"
+                  />
+                  <span>{{ group.name }}</span>
+                </label>
+                <label>
+                  <input
+                    v-model="setupGroup"
+                    type="radio"
+                    name="setup-invite-group"
+                    value=""
+                    class="sr-only"
+                  />
+                  <span>{{ t('invitations.setup.noGroup') }}</span>
+                </label>
+              </div>
+              <p id="setup-invite-group-hint">
+                {{ t('invitations.setup.groupHint') }}
+              </p>
+            </div>
+          </template>
+          <template v-else>
+            <label
+              v-if="!csvSource"
+              class="block text-sm font-medium text-ink-700"
+            >
+              {{
+                t(reinvite ? 'invitations.email' : 'invitations.bulk.emails')
+              }}
+              <textarea
+                v-model="form.email"
+                :readonly="!!reinvite"
+                @input="importError = ''"
+                required
+                maxlength="30000"
+                rows="5"
+                class="form-input mt-1"
+                :placeholder="t('invitations.bulk.placeholder')"
               />
             </label>
-            <button
-              type="button"
-              class="text-brand-700 underline"
-              @click="downloadTemplate"
+            <p
+              v-else
+              class="flex flex-wrap items-center gap-2 text-sm text-ink-700"
             >
-              {{ t('invitations.bulk.template') }}
-            </button>
-            <p class="text-xs text-ink-500">
-              {{ t('invitations.bulk.csvHint') }}
+              {{ t('invitations.bulk.imported', { name: csvName }) }}
+              <BaseButton variant="ghost" @click="clearCsv">{{
+                t('invitations.bulk.clearImport')
+              }}</BaseButton>
             </p>
-          </div>
-          <label class="block text-sm font-medium text-ink-700">
-            {{ t('management.roles') }}
-            <BaseSelect v-model="form.role" class="form-input mt-1">
-              <option value="member">{{ t('management.memberRole') }}</option>
-              <option value="tenant_admin">
-                {{ t('management.tenantAdminRole') }}
-              </option>
-            </BaseSelect>
-          </label>
-          <div class="space-y-2">
-            <p class="text-sm font-medium text-ink-700">
-              {{ t('management.memberGroups') }}
-            </p>
-            <p v-if="groupsLoading" class="text-xs text-ink-500">
-              {{ t('common.loading') }}
-            </p>
-            <p v-else-if="groupsError" class="text-sm text-danger-700">
-              {{ t('invitations.groupsFailed') }}
+            <div
+              v-if="!reinvite"
+              class="flex flex-wrap items-center gap-3 text-sm"
+            >
+              <label class="cursor-pointer text-brand-700 underline">
+                {{ t('invitations.bulk.importCsv') }}
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  class="sr-only"
+                  :disabled="
+                    groupsLoading || groupsError || saving || importing
+                  "
+                  @change="importCsv"
+                />
+              </label>
               <button
                 type="button"
                 class="text-brand-700 underline"
-                @click="loadGroups"
+                @click="downloadTemplate"
               >
-                {{ t('common.retry') }}
+                {{ t('invitations.bulk.template') }}
               </button>
-            </p>
-            <label
-              v-for="group in groups"
-              :key="group.id"
-              class="flex items-center gap-2 text-sm text-ink-700"
-            >
-              <input
-                v-model="form.group_ids"
-                type="checkbox"
-                :value="group.id"
-                class="rounded border-line"
-              />
-              {{ group.name }}
+              <p class="text-xs text-ink-500">
+                {{ t('invitations.bulk.csvHint') }}
+              </p>
+            </div>
+            <label class="block text-sm font-medium text-ink-700">
+              {{ t('management.roles') }}
+              <BaseSelect v-model="form.role" class="mt-1">
+                <option value="member">{{ t('management.memberRole') }}</option>
+                <option value="tenant_admin">
+                  {{ t('management.tenantAdminRole') }}
+                </option>
+              </BaseSelect>
             </label>
-          </div>
+            <div class="space-y-2">
+              <p class="text-sm font-medium text-ink-700">
+                {{ t('management.memberGroups') }}
+              </p>
+              <p v-if="groupsLoading" class="text-xs text-ink-500">
+                {{ t('common.loading') }}
+              </p>
+              <p v-else-if="groupsError" class="text-sm text-danger-700">
+                {{ t('invitations.groupsFailed') }}
+                <button
+                  type="button"
+                  class="text-brand-700 underline"
+                  @click="loadGroups"
+                >
+                  {{ t('common.tryAgain') }}
+                </button>
+              </p>
+              <label
+                v-for="group in groups"
+                :key="group.id"
+                class="flex items-center gap-2 text-sm text-ink-700"
+              >
+                <input
+                  v-model="form.group_ids"
+                  type="checkbox"
+                  :value="group.id"
+                  class="rounded border-line"
+                />
+                {{ group.name }}
+              </label>
+            </div>
+          </template>
         </fieldset>
         <p
           v-if="parsingError || importError"
@@ -121,9 +248,14 @@
           v-if="!reinvite && !result && displayItems.length"
           class="space-y-3"
         >
-          <p v-if="review" class="text-sm font-medium text-ink-700">
+          <h3
+            v-if="review"
+            ref="reviewHeading"
+            :tabindex="setupInvite ? -1 : undefined"
+            class="text-sm font-medium text-ink-700"
+          >
             {{ t('invitations.bulk.confirm', { count: validCount }) }}
-          </p>
+          </h3>
           <div
             v-for="status in ['valid', 'invalid', 'existing', 'duplicate']"
             :key="status"
@@ -160,9 +292,13 @@
           </div>
         </div>
         <div v-if="result" class="space-y-3" role="status">
-          <p class="text-sm font-medium text-ink-900">
+          <h3
+            ref="resultHeading"
+            :tabindex="setupInvite ? -1 : undefined"
+            class="text-sm font-medium text-ink-900"
+          >
             {{ t('invitations.bulk.result', result) }}
-          </p>
+          </h3>
           <ul class="max-h-96 space-y-2 overflow-auto text-sm">
             <li
               v-for="item in result.items"
@@ -192,9 +328,9 @@
       </div>
     </form>
     <template #footer>
-      <div class="flex flex-wrap justify-end gap-3">
+      <div class="invite-drawer-actions flex flex-wrap justify-end gap-3">
         <BaseButton variant="outline" :disabled="saving" @click="close">{{
-          t('common.close')
+          t(setupInvite && !result ? 'common.cancel' : 'common.close')
         }}</BaseButton>
         <BaseButton
           v-if="review && !result"
@@ -244,12 +380,16 @@ import {
 
 const props = defineProps({
   show: Boolean,
+  setupInvite: Boolean,
   reinvite: { type: Object, default: null }
 })
 const emit = defineEmits(['close', 'saved'])
 const { t } = useI18n()
 const form = reactive({ email: '', role: 'member', group_ids: [] })
 const formElement = ref(null)
+const setupEmail = ref(null)
+const reviewHeading = ref(null)
+const resultHeading = ref(null)
 const groups = ref([])
 const groupsLoading = ref(false)
 const groupsError = ref(false)
@@ -264,6 +404,12 @@ const csvSource = ref('')
 const csvName = ref('')
 const importError = ref('')
 const importing = ref(false)
+const setupGroup = computed({
+  get: () => form.group_ids[0] ?? '',
+  set: (id) => {
+    form.group_ids = id === '' ? [] : [Number(id)]
+  }
+})
 let groupRequest = 0
 let generation = 0
 let drawerRequest = 0
@@ -533,6 +679,17 @@ function configurationLabel(index) {
 }
 
 watch(
+  [review, result],
+  ([nextReview, nextResult], [previousReview]) => {
+    if (!props.setupInvite || !props.show) return
+    if (nextResult) resultHeading.value?.focus()
+    else if (nextReview) reviewHeading.value?.focus()
+    else if (previousReview) setupEmail.value?.focus()
+  },
+  { flush: 'post' }
+)
+
+watch(
   () => [JSON.stringify(parsed.value.entries), props.show],
   () => {
     if (review.value || result.value) return
@@ -585,3 +742,20 @@ onBeforeUnmount(() => {
   fileRequest++
 })
 </script>
+
+<style scoped>
+:global(:root:has(.layout-admin) .tenant-invitation-drawer[data-drawer-panel]) {
+  max-width: 620px;
+  border-radius: 0;
+}
+
+:global(:root[data-theme='dark'] .tenant-invitation-drawer) {
+  --sl-form-bg: var(--sl-bg-surface);
+}
+
+:global(
+  :root[data-theme='dark'] .tenant-invitation-drawer button[role='combobox']
+) {
+  border-color: var(--sl-border-strong);
+}
+</style>

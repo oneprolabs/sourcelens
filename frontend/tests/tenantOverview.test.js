@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 
 async function setup(file, extras = {}) {
   const source = await readFile(
@@ -20,10 +20,13 @@ async function setup(file, extras = {}) {
     Intl,
     Date,
     onMounted() {},
+    onBeforeUnmount() {},
+    watch() {},
     defineAsyncComponent() {},
     document: { getElementById: () => null },
     useI18n: () => ({ t: (key) => key, locale: ref('en') }),
     useUserStore: () => ({ delegation: null }),
+    usePreferencesStore: () => ({ resolvedTheme: 'light' }),
     ...extras
   })
   vm.runInContext(script, context)
@@ -48,6 +51,63 @@ test('setup requires a knowledge source for knowledge assistants and skips it fo
     'pending'
   )
   assert.equal(run('nextStage.value'), 'datasource')
+})
+
+test('setup identifies the next stage without presenting untouched knowledge as skipped', async () => {
+  const run = await setup('TenantSetup.vue')
+  run(
+    'overview.value = { setup: { knowledge_required: false }, member_count: 1 }'
+  )
+  assert.equal(run('stageDisplayState(stages.value[0])'), 'next')
+  assert.equal(run('stageDisplayState(stages.value[1])'), 'pending')
+  assert.equal(run('stageDisplayState(stages.value[2])'), 'pending')
+  run('overview.value.setup.model_configured = true')
+  assert.equal(run('stageDisplayState(stages.value[2])'), 'next')
+  run('overview.value.setup.assistant_configured = true')
+  assert.equal(run('stageDisplayState(stages.value[1])'), 'skipped')
+  run("activeStage.value = 'model'; editor.value = 'model'; closeEditor()")
+  assert.equal(run('activeStage.value'), '')
+})
+
+test('setup node summary ignores stale responses and reports failed refreshes', async () => {
+  const requests = []
+  const run = await setup('TenantSetup.vue', {
+    listLensNodes: () =>
+      new Promise((resolve, reject) => requests.push({ resolve, reject }))
+  })
+  const first = run('loadNodes()')
+  const second = run('loadNodes()')
+  requests[1].resolve([{ uuid: 'new', name: 'Current node', status: 'online' }])
+  await second
+  requests[0].resolve([{ uuid: 'old', name: 'Stale node', status: 'offline' }])
+  await first
+  assert.equal(run('nodes.value[0].name'), 'Current node')
+  const failed = run('loadNodes()')
+  requests[2].reject(new Error('Unavailable'))
+  await failed
+  assert.equal(run('nodesError.value'), true)
+  assert.equal(run('nodes.value.length'), 0)
+  const retry = run('loadNodes()')
+  requests[3].resolve([])
+  await retry
+  assert.equal(run('nodesError.value'), false)
+  assert.equal(run('nodesLoading.value'), false)
+  assert.equal(
+    run("nodeStatusLabel({ status: 'online', token_revoked: true })"),
+    'tenantSetup.nodeRevoked'
+  )
+})
+
+test('setup displays only recognized knowledge source health states', async () => {
+  const run = await setup('TenantSetup.vue')
+  for (const state of ['synced', 'running', 'failed', 'waiting', 'disabled']) {
+    assert.equal(
+      run(`sourceStatusLabel({ health_state: '${state}' })`),
+      `tenantOverview.sourceStates.${state}`
+    )
+  }
+  assert.equal(run("sourceStatusLabel({ health_state: 'unknown' })"), '')
+  assert.equal(run('sourceStatusLabel({})'), '')
 })
 
 test('overview preserves waiting and disabled sources without treating them as healthy', async () => {
@@ -82,6 +142,23 @@ test('overview preserves waiting and disabled sources without treating them as h
     'overview.value.datasource_health = { synced: 0, running: 0, failed: 0, waiting: 0, disabled: 0 }'
   )
   assert.equal(run('sourceHealthRows.value.length'), 3)
+})
+
+test('overview chart responds to theme changes', async () => {
+  const preferences = reactive({ resolvedTheme: 'light' })
+  const run = await setup('TenantOverview.vue', {
+    ChartJS: { register() {} },
+    BarElement: {},
+    CategoryScale: {},
+    LinearScale: {},
+    Tooltip: {},
+    usePreferencesStore: () => preferences
+  })
+  assert.equal(run('questionData.value.datasets[0].backgroundColor'), '#6384f4')
+  assert.equal(run('chartOptions.value.scales.y.grid.color'), '#e8e8ec')
+  preferences.resolvedTheme = 'dark'
+  assert.equal(run('questionData.value.datasets[0].backgroundColor'), '#849df7')
+  assert.equal(run('chartOptions.value.scales.y.grid.color'), '#2e3036')
 })
 
 test('readonly delegation cannot open billable or mutating setup editors', async () => {
@@ -132,10 +209,12 @@ test('setup invites members in place and refreshes only after confirmed delivery
   run("openEditor('members')")
   assert.equal(run('editor.value'), 'members')
   assert.equal(refreshes, 0)
-  await run('saved()')
+  await run('saved({ keepOpen: true })')
   assert.equal(refreshes, 1)
-  assert.equal(run('editor.value'), '')
+  assert.equal(run('editor.value'), 'members')
   assert.equal(run('overview.value.member_count'), 2)
+  run('closeEditor()')
+  assert.equal(run('editor.value'), '')
 })
 
 test('operational delegation cannot open the setup invitation drawer', async () => {
@@ -169,18 +248,66 @@ test('save and continue waits for real progress before opening the next editor',
 })
 
 test('failed progress refresh does not advance or fabricate completion', async () => {
+  let retriesFocused = 0
   const run = await setup('TenantSetup.vue', {
     getTenantOverview: async () => {
       throw new Error('Unavailable')
-    }
+    },
+    retryTarget: { focus: () => retriesFocused++ }
   })
   run(
-    "editor.value = 'datasource'; overview.value = { setup: { datasource_configured: false } }"
+    "editor.value = 'datasource'; overview.value = { setup: { datasource_configured: false } }; summaryRetry.value = retryTarget"
   )
   await run('saved({ advance: true })')
   assert.equal(run('editor.value'), '')
   assert.equal(run('overview.value.setup.datasource_configured'), false)
   assert.equal(run('error.value'), 'Unavailable')
+  assert.equal(retriesFocused, 1)
+})
+
+test('save focuses the updated stage and continuation anchors the next drawer', async () => {
+  for (const advance of [false, true]) {
+    const focused = []
+    const run = await setup('TenantSetup.vue', {
+      getTenantOverview: async () => ({
+        setup: { datasource_configured: true }
+      }),
+      document: {
+        getElementById: (id) => ({
+          scrollIntoView() {},
+          querySelector: (selector) =>
+            selector === 'h2' ? { focus: () => focused.push(id) } : null
+        })
+      }
+    })
+    run("openEditor('datasource')")
+    await run(`saved({ advance: ${advance} })`)
+    assert.deepEqual(focused, [
+      advance ? 'setup-stage-assistant' : 'setup-stage-datasource'
+    ])
+    assert.equal(run('editor.value'), advance ? 'assistant' : '')
+  }
+})
+
+test('successful summary retry restores focus only if the retry button was removed while focused', async () => {
+  for (const moveFocus of [false, true]) {
+    const retry = Object.freeze({})
+    const document = { activeElement: retry, body: {} }
+    let focused = 0
+    const run = await setup('TenantSetup.vue', {
+      document,
+      getTenantOverview: async () => {
+        document.activeElement = moveFocus ? {} : document.body
+        return { setup: { datasource_configured: true } }
+      },
+      retry,
+      heading: { focus: () => focused++ }
+    })
+    run('summaryRetry.value = retry; summaryHeading.value = heading')
+    await run('retrySummary()')
+    assert.equal(run('overview.value.setup.datasource_configured'), true)
+    assert.equal(focused, moveFocus ? 0 : 1)
+  }
 })
 
 test('knowledge can be skipped only when existing assistants do not require it', async () => {
@@ -210,13 +337,13 @@ test('readonly delegation and pending progress refresh cannot skip the knowledge
   assert.equal(run('editor.value'), 'datasource')
 })
 
-test('saving the assistant continues to the optional members stage without creating another resource', async () => {
+test('saving the assistant opens the optional invitation drawer', async () => {
   const run = await setup('TenantSetup.vue', {
     getTenantOverview: async () => ({ setup: { complete: true } })
   })
   run("editor.value = 'assistant'")
   await run('saved({ advance: true })')
-  assert.equal(run('editor.value'), '')
+  assert.equal(run('editor.value'), 'members')
   assert.equal(run('activeStage.value'), 'members')
 })
 
@@ -245,4 +372,52 @@ test('readonly delegation cannot open connection editors', async () => {
   run("openConnection('existing')")
   assert.equal(run('editor.value'), '')
   assert.equal(run('selectedConnectionUuid.value'), '')
+})
+
+test('setup completion waits for pending tenant activation before claiming readiness', async () => {
+  const run = await setup('TenantSetup.vue')
+  run(
+    "overview.value = { tenant: { status: 'pending' }, setup: { complete: true } }"
+  )
+  assert.equal(run('setupHeading.value'), 'tenantSetup.configuredPending')
+  run("overview.value.tenant.status = 'active'")
+  assert.equal(run('setupHeading.value'), 'tenantSetup.configured')
+  run('overview.value.setup.complete = false')
+  assert.equal(run('setupHeading.value'), 'tenantSetup.getStarted')
+})
+
+test('setup shows real resource issues separately from required configuration', async () => {
+  const config = {
+    model_configured: true,
+    knowledge_required: true,
+    datasource_configured: true,
+    assistant_configured: true,
+    complete: true
+  }
+  let response = {
+    setup: config,
+    attention: { failed_datasource_count: 2, pending_share_count: 5 }
+  }
+  const run = await setup('TenantSetup.vue', {
+    getTenantOverview: async () => response
+  })
+  await run('load()')
+  assert.equal(run('setupHeading.value'), 'tenantSetup.attention.title')
+  assert.equal(run('attentionStages.value.length'), 1)
+  assert.equal(run('attentionStages.value[0].key'), 'datasource')
+  assert.equal(run('stageDisplayState(attentionStages.value[0])'), 'attention')
+  assert.equal(run('completedRequired.value'), 3)
+
+  response = {
+    setup: { ...config, complete: false, assistant_configured: false },
+    attention: { assistant_attention_count: 1, pending_share_count: 5 }
+  }
+  await run('load()')
+  assert.equal(run('attentionStages.value[0].key'), 'assistant')
+  assert.equal(run('completedRequired.value'), 2)
+
+  response = { setup: config, attention: { pending_share_count: 5 } }
+  await run('load()')
+  assert.equal(run('attentionStages.value.length'), 0)
+  assert.equal(run('setupHeading.value'), 'tenantSetup.configured')
 })

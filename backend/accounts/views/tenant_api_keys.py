@@ -13,7 +13,13 @@ from rest_framework.views import APIView
 from accounts.access import get_user_tenant
 from accounts.audit import record_audit
 from accounts.models import TenantApiKey
-from accounts.services.api_key_insights import annotate_call_counts, detail_insights, key_risks, risk_summary
+from accounts.services.api_key_insights import (
+    annotate_call_counts,
+    detail_insights,
+    key_risks,
+    risk_summary,
+    status_counts,
+)
 from accounts.services.api_key_lifecycle import (
     ApiKeyBulkInput,
     CanManageTenantApiKeys,
@@ -169,6 +175,8 @@ class TenantApiKeyListView(APIView):
             )
         queryset = TenantApiKey.objects.filter(tenant=tenant).select_related("created_by")
         summary = risk_summary(queryset)
+        now = timezone.now()
+        counts = status_counts(queryset, now)
         search = str(request.query_params.get("search") or "").strip()
         if search:
             queryset = queryset.filter(
@@ -178,7 +186,6 @@ class TenantApiKeyListView(APIView):
                 | Q(key_suffix__icontains=search, key_suffix_version=F("key_version"))
             )
         status_value = str(request.query_params.get("status") or "").strip()
-        now = timezone.now()
         if status_value == "active":
             queryset = queryset.filter(
                 status=TenantApiKey.Status.ACTIVE,
@@ -205,6 +212,7 @@ class TenantApiKeyListView(APIView):
         return Response(
             {
                 "count": queryset.count(),
+                "status_counts": counts,
                 "page": page,
                 "page_size": page_size,
                 "summary": summary,

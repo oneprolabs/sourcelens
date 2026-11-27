@@ -125,7 +125,19 @@ const routes = [
   {
     path: '/lens/assistants/:slug/history',
     name: 'LensAssistantHistory',
-    component: () => import('@/pages/lens/History.vue'),
+    component: () => import('@/pages/lens/Chat.vue'),
+    beforeEnter: (to) =>
+      to.query.session
+        ? {
+            name: 'LensAssistantChat',
+            params: { slug: to.params.slug },
+            query: {
+              session: to.query.session,
+              ...(to.query.archived === 'true' ? { archived: 'true' } : {})
+            },
+            replace: true
+          }
+        : true,
     meta: { requiresAuth: true }
   },
   {

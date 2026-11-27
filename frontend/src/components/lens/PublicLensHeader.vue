@@ -1,32 +1,64 @@
 <template>
   <header
-    class="flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2 sm:gap-3 sm:px-6 sm:py-3"
+    class="public-lens-header flex h-[52px] shrink-0 items-center justify-between gap-2.5 border-b px-3 min-[821px]:px-5"
   >
-    <router-link to="/" class="flex min-w-0 shrink-0 items-center no-underline">
-      <BrandLogo variant="responsive" />
-    </router-link>
-    <div class="flex min-w-0 items-center gap-2">
+    <div class="flex min-w-0 flex-1 items-center gap-2.5">
       <router-link
         v-if="showQaLink && assistantSlug"
         :to="`/lens/assistants/${assistantSlug}/qa`"
+        class="public-lens-control public-lens-back w-11 rounded-md"
         :aria-label="t('lens.qa.publicListLink')"
-        class="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2.5 py-2 text-sm font-medium text-theme-secondary no-underline transition-colors hover:border-line-strong hover:bg-surface-sunken hover:text-theme sm:min-h-0 sm:min-w-0 sm:px-3 sm:py-1.5"
       >
-        <MessagesSquare :size="15" :stroke-width="2" aria-hidden="true" />
-        <span class="hidden sm:inline">{{ t('lens.qa.publicListLink') }}</span>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M19 12H5M11 6l-6 6 6 6" />
+        </svg>
       </router-link>
+      <router-link
+        v-else
+        to="/"
+        class="public-lens-control public-brand w-11 rounded-md"
+      >
+        <BrandLogo variant="mark" />
+      </router-link>
+      <span
+        v-if="assistantName"
+        :title="assistantName"
+        class="min-w-0 truncate text-sm font-bold"
+      >
+        {{ assistantName }}
+      </span>
+    </div>
+    <div class="flex shrink-0 items-center gap-2">
       <router-link
         v-if="assistantSlug"
         :to="`/lens/assistants/${assistantSlug}/chat`"
-        class="inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-md bg-primary-600 px-3 py-2 text-sm font-medium text-white no-underline transition-colors hover:bg-primary-700 sm:min-h-0 sm:py-1.5"
+        :class="{ 'public-lens-primary': isAuthenticated }"
+        :title="t('lens.qa.headerAsk')"
+        class="public-lens-control public-lens-pill public-lens-action"
       >
-        <span class="sm:hidden">{{ t('lens.qa.backToChat') }}</span>
-        <span class="hidden sm:inline">{{ ctaLabel }}</span>
+        <MessageSquare
+          :size="16"
+          class="min-[360px]:hidden"
+          aria-hidden="true"
+        />
+        <span class="sr-only min-[360px]:not-sr-only">
+          {{ t('lens.qa.headerAsk') }}
+        </span>
       </router-link>
       <router-link
         v-if="!isAuthenticated"
         :to="loginTarget"
-        class="inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-medium text-theme-secondary no-underline transition-colors hover:bg-surface-sunken sm:min-h-0 sm:px-3 sm:py-1.5"
+        class="public-lens-control public-lens-pill public-lens-primary"
       >
         {{ t('auth.signIn') }}
       </router-link>
@@ -38,12 +70,12 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { MessagesSquare } from '@lucide/vue'
+import { MessageSquare } from '@lucide/vue'
 
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import { useUserStore } from '@/store/user'
 
-const props = defineProps({
+defineProps({
   assistantName: { type: String, default: '' },
   assistantSlug: { type: String, default: '' },
   showQaLink: { type: Boolean, default: false }
@@ -57,9 +89,105 @@ const loginTarget = computed(() => ({
   path: '/login',
   query: { next: route.fullPath }
 }))
-const ctaLabel = computed(() =>
-  props.assistantName
-    ? t('lens.qa.ctaAction', { name: props.assistantName })
-    : t('lens.qa.backToChat')
-)
 </script>
+
+<style>
+.public-lens-header {
+  --public-header-bg: #fff;
+  --public-header-line: #e8e8ec;
+  --public-header-ink: #17181c;
+  --public-header-muted: #6b6e77;
+  --public-header-hover: #f1f1f4;
+  --public-header-focus: #4a68d8;
+  --public-header-primary: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  --public-header-on-primary: #fff;
+  --public-header-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+  background: var(--public-header-bg);
+  border-color: var(--public-header-line);
+  color: var(--public-header-ink);
+}
+
+html[data-theme='dark'] .public-lens-header {
+  --public-header-bg: #222328;
+  --public-header-line: #2e3036;
+  --public-header-ink: #ececef;
+  --public-header-muted: #9c9fa9;
+  --public-header-hover: #26272c;
+  --public-header-focus: #aebdfb;
+  --public-header-primary: #849df7;
+  --public-header-on-primary: #0f1530;
+  --public-header-shadow: none;
+}
+
+.public-lens-control {
+  display: inline-flex;
+  flex: none;
+  height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  color: var(--public-header-muted);
+  text-decoration: none;
+}
+
+.public-lens-control:focus-visible {
+  outline: 2px solid var(--public-header-focus);
+  outline-offset: -2px;
+}
+
+.public-lens-control:hover {
+  background: var(--public-header-hover);
+  color: var(--public-header-ink);
+}
+
+.public-brand {
+  justify-content: flex-start;
+}
+
+.public-brand img {
+  width: 20px;
+  height: 20px;
+}
+
+.public-lens-pill {
+  padding-inline: 13px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.public-lens-primary,
+.public-lens-primary:hover {
+  background: var(--public-header-primary);
+  color: var(--public-header-on-primary);
+  box-shadow: var(--public-header-shadow);
+}
+
+.public-lens-primary:hover {
+  filter: brightness(1.08);
+}
+
+@media (width < 360px) {
+  .public-lens-action {
+    padding-inline: 0;
+  }
+}
+
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
+  .public-lens-control {
+    height: 30px;
+    min-width: 0;
+  }
+
+  .public-lens-back {
+    width: 30px;
+  }
+
+  .public-brand {
+    width: 20px;
+  }
+}
+</style>

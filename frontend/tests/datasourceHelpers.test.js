@@ -3,12 +3,65 @@ import test from 'node:test'
 
 import {
   dataSourceBranch,
+  dataSourceCardPolicyLabel,
+  dataSourceProgressPercent,
   dataSourceRepositories,
   dataSourceRepository,
   dataSourceRepositoryUrl,
   isOrganizationDataSource,
   latestUploadTasksByFilename
 } from '../src/pages/lens/datasourceHelpers.js'
+
+test('sync progress only displays valid progress from an active task', () => {
+  const row = (progress_percent) => ({
+    current_sync: { task_id: 'task', progress_percent }
+  })
+  assert.equal(dataSourceProgressPercent(row(0)), 0)
+  assert.equal(dataSourceProgressPercent(row(37.7)), 38)
+  assert.equal(dataSourceProgressPercent(row(100)), 100)
+  for (const invalid of [null, '', '  ', false, -1, 101, 'unknown']) {
+    assert.equal(dataSourceProgressPercent(row(invalid)), null)
+  }
+  assert.equal(
+    dataSourceProgressPercent({ current_sync: { progress_percent: 30 } }),
+    null
+  )
+})
+
+test('card policy distinguishes interval schedules from a fixed daily time', () => {
+  const t = (key, args) => (args ? `${args.seconds}s` : key)
+  assert.equal(
+    dataSourceCardPolicyLabel({}, t),
+    'lensAdmin.knowledgeList.every24Hours'
+  )
+  assert.equal(
+    dataSourceCardPolicyLabel(
+      { sync_policy: { mode: 'interval', interval_seconds: 21600 } },
+      t
+    ),
+    'lensAdmin.knowledgeBulk.presets.sixHourly'
+  )
+  assert.equal(
+    dataSourceCardPolicyLabel(
+      {
+        sync_policy: {
+          mode: 'crontab',
+          cron: '0 2 * * *',
+          timezone: 'Asia/Shanghai'
+        }
+      },
+      t
+    ),
+    'lensAdmin.knowledgeBulk.presets.daily'
+  )
+  assert.equal(
+    dataSourceCardPolicyLabel(
+      { sync_policy: { mode: 'crontab', cron: '0 2 * * *', timezone: 'UTC' } },
+      t
+    ),
+    '0 2 * * * · UTC'
+  )
+})
 
 test('plugin repository fields are used as the datasource resource', () => {
   assert.equal(

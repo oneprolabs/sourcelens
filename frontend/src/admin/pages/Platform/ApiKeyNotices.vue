@@ -72,7 +72,7 @@
       :total="totalCount"
       @prev="changePage(-1)"
       @next="changePage(1)"
-      @page-size-change="changePageSize"
+      @update:page-size="changePageSize"
     />
   </section>
 </template>

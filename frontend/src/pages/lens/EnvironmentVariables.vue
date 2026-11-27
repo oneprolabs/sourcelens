@@ -1,103 +1,87 @@
 <template>
   <AdminLayout>
     <div class="flex max-w-full flex-col gap-4 py-4">
-      <section
-        class="overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
-      >
-        <div
-          class="flex flex-col gap-4 border-b border-line px-5 py-4 lg:flex-row lg:items-start lg:justify-between"
-        >
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-xl font-semibold text-ink-900">
-                {{ t('lensAdmin.pages.environmentVariables.title') }}
-              </h1>
-              <span
-                class="rounded-md border border-line bg-surface-sunken px-2 py-1 text-xs text-ink-500"
-              >
-                {{
-                  t('lensAdmin.total', {
-                    label: t('lensAdmin.pages.environmentVariables.label'),
-                    count: rows.length
-                  })
-                }}
-              </span>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :loading="loading"
-              @click="load"
+      <header class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{ t('lensAdmin.pages.environmentVariables.title') }}
+            <span
+              v-if="!loading && !loadError && rows.length"
+              class="admin-heading-count"
+              >{{ rows.length }}</span
             >
-              {{ t('common.refresh') }}
-            </BaseButton>
-            <BaseButton variant="primary" size="sm" @click="startCreate">
-              {{ t('lensAdmin.pages.environmentVariables.action') }}
-            </BaseButton>
-          </div>
+          </h1>
+          <p>{{ t('lensAdmin.pages.environmentVariables.description') }}</p>
         </div>
-
-        <div v-if="rows.length" class="border-b border-line px-5 py-4">
-          <label class="block max-w-md">
-            <span class="mb-1 block text-xs font-medium text-ink-600">
-              {{ t('lensAdmin.environmentVariables.searchLabel') }}
-            </span>
+        <BaseButton size="sm" :disabled="readonly" @click="startCreate">
+          <Plus :size="14" aria-hidden="true" />
+          {{ t('lensAdmin.pages.environmentVariables.action') }}
+        </BaseButton>
+      </header>
+      <section ref="listPanel" class="admin-list-panel">
+        <div
+          v-if="!loading && !loadError && rows.length"
+          class="admin-list-toolbar"
+        >
+          <div
+            class="admin-status-tabs"
+            role="group"
+            :aria-label="t('lensAdmin.columns.status')"
+          >
+            <button
+              v-for="tab in statusTabs"
+              :key="tab.value"
+              type="button"
+              :aria-pressed="statusFilter === tab.value"
+              @click="statusFilter = tab.value"
+            >
+              {{ tab.label }} <small>{{ tab.count }}</small>
+            </button>
+          </div>
+          <label class="admin-toolbar-search">
+            <Search :size="14" aria-hidden="true" />
             <input
               v-model="searchQuery"
               type="search"
-              class="form-input"
+              :aria-label="t('common.search')"
               :placeholder="
                 t('lensAdmin.environmentVariables.searchPlaceholder')
               "
             />
           </label>
-          <p class="mt-2 text-xs text-ink-500" role="status">
-            {{
-              t('lensAdmin.environmentVariables.filteredCount', {
-                filtered: filteredRows.length,
-                total: rows.length
-              })
-            }}
-          </p>
         </div>
-
-        <div class="px-5 py-4">
-          <BaseLoading v-if="loading && rows.length === 0" />
-
-          <div
-            v-else-if="rows.length === 0"
-            class="rounded-lg border border-line bg-surface-sunken py-16 text-center"
-          >
-            <p class="text-sm font-medium text-ink-500">
-              {{ t('lensAdmin.environmentVariables.empty') }}
-            </p>
+        <div class="env-content">
+          <BaseLoading v-if="loading" />
+          <ListResultState v-else-if="loadError" error @retry="retryList" />
+          <div v-else-if="rows.length === 0" class="env-empty">
+            <span class="env-empty-icon"
+              ><KeyRound :size="22" aria-hidden="true"
+            /></span>
+            <h2>{{ t('lensAdmin.environmentVariables.emptyTitle') }}</h2>
+            <p>{{ t('lensAdmin.environmentVariables.emptyHint') }}</p>
+            <BaseButton size="sm" :disabled="readonly" @click="startCreate">
+              <Plus :size="14" aria-hidden="true" />
+              {{ t('lensAdmin.pages.environmentVariables.action') }}
+            </BaseButton>
           </div>
-
-          <div
+          <ListResultState
             v-else-if="filteredRows.length === 0"
-            class="rounded-lg border border-line bg-surface-sunken py-12 text-center"
-          >
-            <p class="text-sm font-medium text-ink-500">
-              {{ t('lensAdmin.environmentVariables.noResults') }}
-            </p>
-          </div>
-
+            :query="searchQuery"
+            @clear="clearFilters"
+          />
           <div
             v-else
-            class="env-list relative overflow-x-auto rounded-lg border border-line bg-surface"
+            class="env-list relative overflow-x-auto bg-surface"
             data-testid="environment-variables-list"
           >
-            <table
-              class="env-table w-full min-w-[62rem] table-fixed divide-y divide-line"
-            >
+            <table class="env-table w-full table-fixed divide-y divide-line">
               <colgroup>
-                <col class="w-52" />
-                <col class="w-56" />
-                <col class="w-56" />
-                <col class="w-24" />
-                <col class="w-24" />
+                <col class="w-[28%]" />
+                <col class="w-[28%]" />
+                <col class="w-[14%]" />
+                <col class="w-[12%]" />
+                <col class="w-[10%]" />
+                <col class="w-[8%]" />
               </colgroup>
               <thead class="bg-surface-sunken">
                 <tr>
@@ -106,6 +90,17 @@
                     :key="column"
                     class="table-head"
                   >
+                    <input
+                      v-if="column === activeColumns[0]"
+                      type="checkbox"
+                      class="env-checkbox"
+                      :aria-label="
+                        t('lensAdmin.environmentVariables.selectPage')
+                      "
+                      :checked="allPageSelected"
+                      :indeterminate="somePageSelected && !allPageSelected"
+                      @change="togglePageSelection($event.target.checked)"
+                    />
                     {{ column }}
                   </th>
                 </tr>
@@ -114,15 +109,44 @@
                 <tr
                   v-for="row in pagedRows"
                   :key="row.uuid"
+                  :data-environment-set="row.uuid"
                   class="transition-colors hover:bg-line-soft"
+                  :class="{ 'env-selected': selectedUuids.includes(row.uuid) }"
+                  @click="openRow(row)"
                 >
                   <td class="table-cell" :data-label="activeColumns[0]">
-                    <div class="font-medium text-ink-900">{{ row.name }}</div>
-                    <div
-                      v-if="row.description"
-                      class="mt-1 text-xs text-ink-500"
-                    >
-                      {{ row.description }}
+                    <div class="env-identity">
+                      <input
+                        v-model="selectedUuids"
+                        type="checkbox"
+                        class="env-checkbox"
+                        :value="row.uuid"
+                        @click.stop
+                        :aria-label="
+                          t('lensAdmin.environmentVariables.selectSet', {
+                            name: row.name
+                          })
+                        "
+                      />
+                      <span class="env-icon"
+                        ><KeyRound :size="16" aria-hidden="true"
+                      /></span>
+                      <div class="min-w-0">
+                        <button
+                          type="button"
+                          class="text-left font-medium text-ink-900 [overflow-wrap:anywhere] hover:underline"
+                          @click.stop="openRow(row)"
+                        >
+                          {{ row.name }}
+                        </button>
+                        <div class="mt-1 text-xs text-ink-500">
+                          {{
+                            t('lensAdmin.environmentVariables.keyCount', {
+                              count: row.keys?.length || 0
+                            })
+                          }}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td class="table-cell" :data-label="activeColumns[1]">
@@ -130,7 +154,8 @@
                       <span
                         v-for="key in row.keys"
                         :key="key"
-                        class="inline-flex max-w-48 items-center gap-1 rounded-md border border-line bg-surface-sunken px-2 py-1 font-mono text-xs text-ink-600"
+                        class="env-key inline-flex max-w-full items-center gap-1 rounded-md px-2 py-1 font-mono text-xs"
+                        :title="key"
                       >
                         <span class="truncate">{{ key }}</span>
                       </span>
@@ -140,59 +165,53 @@
                     }}</span>
                   </td>
                   <td class="table-cell" :data-label="activeColumns[2]">
-                    <div
-                      v-if="row.usages?.length"
-                      class="flex flex-wrap gap-1.5"
+                    <span
+                      v-if="environmentAssistantCount(row)"
+                      :title="row.usages.map(usageTitle).join('\n')"
                     >
-                      <span
-                        v-for="usage in visibleUsages(row)"
-                        :key="usageKey(usage)"
-                        class="inline-flex max-w-64 items-center gap-1 rounded-md border border-line bg-surface-sunken px-2 py-1 text-xs text-ink-600"
-                        :title="usageTitle(usage)"
-                      >
-                        <span class="font-medium text-ink-700">
-                          {{ usageTypeLabel(usage.type) }}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span class="truncate">{{ usage.resource_name }}</span>
-                        <span v-if="usage.assistant_name" aria-hidden="true"
-                          >·</span
-                        >
-                        <span
-                          v-if="usage.assistant_name"
-                          class="truncate text-ink-400"
-                        >
-                          {{ usage.assistant_name }}
-                        </span>
-                      </span>
-                      <span
-                        v-if="row.usages.length > VISIBLE_USAGE_LIMIT"
-                        class="inline-flex items-center rounded-md border border-line bg-surface-sunken px-2 py-1 text-xs text-ink-500"
-                        :title="row.usages.map(usageTitle).join('\n')"
-                      >
-                        {{
-                          t('lensAdmin.environmentVariables.moreUsages', {
-                            count: row.usages.length - VISIBLE_USAGE_LIMIT
-                          })
-                        }}
-                      </span>
-                    </div>
+                      {{
+                        t('lensAdmin.environmentVariables.assistantCount', {
+                          count: environmentAssistantCount(row)
+                        })
+                      }}
+                    </span>
                     <span v-else class="text-xs text-ink-400">{{
                       emptyValue
                     }}</span>
                   </td>
                   <td class="table-cell" :data-label="activeColumns[3]">
-                    <StatusBadge
-                      :status="row.enabled ? 'enabled' : 'disabled'"
-                    />
+                    <span class="env-status">
+                      <span
+                        class="env-status-dot"
+                        :class="{ 'is-enabled': row.enabled }"
+                        aria-hidden="true"
+                      />
+                      {{
+                        t(
+                          row.enabled
+                            ? 'lensAdmin.environmentVariables.enabled'
+                            : 'lensAdmin.environmentVariables.disabled'
+                        )
+                      }}
+                    </span>
                   </td>
-                  <td class="table-cell !px-2" :data-label="activeColumns[4]">
-                    <div
-                      class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap"
-                    >
+                  <td
+                    class="table-cell"
+                    :data-label="activeColumns[4]"
+                    :title="formatDate(row.updated_at)"
+                  >
+                    {{ relativeDate(row.updated_at) }}
+                  </td>
+                  <td
+                    class="table-cell !px-2"
+                    :data-label="activeColumns[5]"
+                    @click.stop
+                  >
+                    <div class="flex justify-end">
                       <button
+                        v-if="readonly"
                         type="button"
-                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-transparent text-ink-500 transition-colors hover:border-line hover:bg-line-soft hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30 md:h-8 md:w-8"
+                        class="env-view-action inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-ink-500 transition-colors hover:border-line hover:bg-line-soft hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
                         :aria-label="
                           t('lensAdmin.environmentVariables.viewAction', {
                             name: row.name
@@ -207,11 +226,15 @@
                       >
                         <EyeIcon class="h-4 w-4" />
                       </button>
-                      <RowActions
-                        :row="row"
-                        :confirm-inline="false"
-                        @edit="startEdit"
-                        @delete="requestDelete"
+                      <RowActionMenu
+                        v-else
+                        :actions="rowActions"
+                        compact
+                        mobile-sheet
+                        @select="
+                          (action, trigger) =>
+                            handleRowAction(row, action, trigger)
+                        "
                       />
                     </div>
                   </td>
@@ -220,21 +243,35 @@
             </table>
           </div>
           <PaginationBar
-            v-if="!loading"
+            v-if="!loading && !loadError"
+            prototype
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="filteredRows.length"
             @page-size-change="handlePageSizeChange"
             @prev="goPrevPage"
             @next="goNextPage"
-          />
+          >
+            <template #summary>
+              <span v-if="selectedUuids.length">
+                ·
+                {{
+                  t('lensAdmin.environmentVariables.selected', {
+                    count: selectedUuids.length
+                  })
+                }}</span
+              >
+            </template>
+          </PaginationBar>
         </div>
       </section>
 
       <BaseDrawer
         :show="showDrawer"
         :title="drawerTitle"
-        :subtitle="form.name || ''"
+        :subtitle="drawerSubtitle"
+        width="5xl"
+        panel-class="environment-set-drawer"
         @close="closeDrawer"
       >
         <form
@@ -244,63 +281,136 @@
           @input="formError = ''"
           @submit.prevent="save"
         >
-          <FormRow :label="t('lensAdmin.fields.name')" required>
-            <input v-model="form.name" class="form-input" required />
+          <div class="env-security-note">
+            <LockKeyhole :size="15" aria-hidden="true" />
+            <span>{{ t('lensAdmin.environmentVariables.securityHint') }}</span>
+          </div>
+          <FormRow
+            :label="t('lensAdmin.fields.name')"
+            for-id="env-set-name"
+            required
+          >
+            <input
+              id="env-set-name"
+              v-model="form.name"
+              class="form-input"
+              required
+            />
           </FormRow>
-          <FormRow :label="t('lensAdmin.fields.description')">
-            <input v-model="form.description" class="form-input" />
+          <FormRow
+            :label="t('lensAdmin.fields.description')"
+            for-id="env-set-description"
+          >
+            <input
+              id="env-set-description"
+              v-model="form.description"
+              class="form-input"
+            />
           </FormRow>
-          <FormRow :label="t('lensAdmin.environmentVariables.values')">
-            <div class="overflow-hidden rounded-lg border border-line">
-              <div
-                class="flex justify-end border-b border-line bg-surface-sunken p-2"
+          <section
+            class="env-form-values"
+            :aria-label="t('lensAdmin.environmentVariables.values')"
+          >
+            <h3>{{ t('lensAdmin.environmentVariables.values') }}</h3>
+            <div
+              v-for="(item, index) in form.values"
+              :key="index"
+              class="env-value-row"
+            >
+              <span
+                v-if="item.existing"
+                class="env-existing-key"
+                :title="item.key"
+                >{{ item.key }}</span
               >
-                <BaseButton size="sm" variant="outline" @click="addValue">
-                  {{ t('lensAdmin.environmentVariables.addValue') }}
-                </BaseButton>
-              </div>
-              <div v-if="!form.values.length" class="p-4 text-sm text-ink-400">
-                {{ t('lensAdmin.environmentVariables.noValues') }}
-              </div>
-              <div
-                v-for="(item, index) in form.values"
-                :key="index"
-                class="grid gap-2 border-b border-line p-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+              <input
+                v-else
+                v-model.trim="item.key"
+                class="form-input font-mono"
+                :pattern="SHELL_ENVIRONMENT_NAME_PATTERN"
+                :placeholder="t('lensAdmin.skills.environmentKey')"
+                :aria-label="t('lensAdmin.skills.environmentKey')"
+                required
+              />
+              <input
+                v-model="item.value"
+                class="form-input font-mono"
+                :type="editRevealed ? 'text' : 'password'"
+                autocomplete="new-password"
+                :readonly="item.existing && !item.modified"
+                :placeholder="
+                  item.existing && !item.modified
+                    ? '••••••••'
+                    : t('lensAdmin.environmentVariables.value')
+                "
+                :aria-label="t('lensAdmin.environmentVariables.value')"
+              />
+              <BaseButton
+                v-if="item.existing && !item.modified"
+                size="sm"
+                variant="outline"
+                @click="replaceValue(item)"
               >
-                <input
-                  v-model.trim="item.key"
-                  class="form-input font-mono"
-                  :pattern="SHELL_ENVIRONMENT_NAME_PATTERN"
-                  :placeholder="t('lensAdmin.skills.environmentKey')"
-                  :aria-label="t('lensAdmin.skills.environmentKey')"
-                  required
-                />
-                <input
-                  v-model="item.value"
-                  class="form-input font-mono"
-                  type="password"
-                  :autocomplete="'new-password'"
-                  :placeholder="t('lensAdmin.environmentVariables.value')"
-                  :aria-label="t('lensAdmin.environmentVariables.value')"
-                />
-                <BaseButton
-                  size="sm"
-                  variant="outline"
-                  :aria-label="t('common.delete')"
-                  @click="removeValue(index)"
-                >
-                  {{ t('common.delete') }}
-                </BaseButton>
-              </div>
+                {{ t('lensAdmin.environmentVariables.replaceValue') }}
+              </BaseButton>
+              <span v-else class="env-replace-spacer" />
+              <BaseButton
+                size="sm"
+                variant="ghost"
+                :aria-label="t('common.delete')"
+                @click="removeValue(index)"
+              >
+                <Trash2 :size="14" aria-hidden="true" />
+              </BaseButton>
             </div>
-          </FormRow>
+            <div class="env-value-actions">
+              <BaseButton size="sm" variant="outline" @click="addValue">
+                {{ t('lensAdmin.environmentVariables.addValue') }}
+              </BaseButton>
+              <BaseButton
+                v-if="mode === 'edit' && form.originalKeys.length"
+                size="sm"
+                variant="outline"
+                :loading="editRevealLoading"
+                @click="toggleEditReveal"
+              >
+                {{
+                  t(
+                    editRevealed
+                      ? 'lensAdmin.environmentVariables.hideValues'
+                      : 'lensAdmin.environmentVariables.revealValues'
+                  )
+                }}
+              </BaseButton>
+            </div>
+          </section>
+          <section v-if="editUsages.length" class="env-form-values">
+            <h3>{{ t('lensAdmin.environmentVariables.usedByAssistants') }}</h3>
+            <div
+              v-for="usage in editUsages"
+              :key="usage.assistantUuid"
+              class="env-usage-row"
+            >
+              <div class="env-usage-assistant">
+                <span class="env-usage-icon"
+                  ><Bot :size="16" aria-hidden="true"
+                /></span>
+                <span>{{ usage.assistantName }}</span>
+              </div>
+              <span
+                class="env-usage-type"
+                :title="usage.resources.join(' · ')"
+                >{{ usage.resources.join(' · ') }}</span
+              >
+            </div>
+          </section>
           <BooleanRow v-model="form.enabled" />
           <p v-if="formError" class="text-sm text-danger-700" role="alert">
             {{ formError }}
           </p>
         </form>
         <template #footer>
-          <div class="flex flex-row-reverse gap-2">
+          <div class="flex items-center gap-2">
             <BaseButton
               form="environment-set-form"
               type="submit"
@@ -310,6 +420,16 @@
             </BaseButton>
             <BaseButton variant="outline" @click="closeDrawer">
               {{ t('common.cancel') }}
+            </BaseButton>
+            <BaseButton
+              v-if="mode === 'edit' && editTarget"
+              class="ml-auto"
+              size="sm"
+              variant="outline"
+              @click="requestDelete(editTarget)"
+            >
+              <Trash2 :size="14" class="mr-1" aria-hidden="true" />
+              {{ t('common.delete') }}
             </BaseButton>
           </div>
         </template>
@@ -407,6 +527,7 @@
                 <BaseButton
                   size="sm"
                   variant="outline"
+                  :disabled="readonly || viewLoading"
                   @click="toggleViewReveal"
                 >
                   {{
@@ -482,8 +603,17 @@
 </template>
 
 <script setup>
-import { Eye as EyeIcon } from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import {
+  Bot,
+  Eye as EyeIcon,
+  KeyRound,
+  LockKeyhole,
+  Pencil,
+  Plus,
+  Search,
+  Trash2
+} from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -498,34 +628,56 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import ListResultState from './components/ListResultState.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useToast } from '@/composables/useToast'
+import { useUserStore } from '@/store/user'
 import { extractErrorMessage } from '@/utils/api'
+import { formatRelativeDate } from '@/utils/timezone'
 
 import BooleanRow from './components/BooleanRow.vue'
 import FormRow from './components/FormRow.vue'
-import RowActions from './components/RowActions.vue'
 import { EMPTY_VALUE as emptyValue, normalizeList } from './adminHelpers'
 import { SHELL_ENVIRONMENT_NAME_PATTERN } from './skillEnvironment'
-
-const VISIBLE_USAGE_LIMIT = 3
+import { createLatestRequestRunner } from './assistantAccessSelectors'
+import {
+  environmentAssistantCount,
+  environmentSetCounts,
+  environmentSetPayload,
+  environmentUsagesByAssistant,
+  filterEnvironmentSets
+} from './environmentVariableHelpers'
 
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
+const userStore = useUserStore()
+const readonly = computed(() => userStore.delegation?.mode === 'readonly')
+const listRequests = createLatestRequestRunner()
+const revealRequests = createLatestRequestRunner()
+const editRequests = createLatestRequestRunner()
+const editRevealLoading = ref(false)
+const editRevealed = ref(false)
+const listPanel = ref(null)
 const rows = ref([])
 const loading = ref(false)
+const loadError = ref(false)
+const statusFilter = ref('all')
 const saving = ref(false)
 const deleting = ref(false)
 const showDrawer = ref(false)
 const mode = ref('create')
 const form = ref(defaultForm())
 const formError = ref('')
+const staleEdit = ref(false)
+const editTarget = ref(null)
 const deleteTarget = ref(null)
 const viewTarget = ref(null)
 const viewValues = ref([])
 const viewLoading = ref(false)
 const viewRevealed = ref(false)
+const selectedUuids = ref([])
 const searchQuery = ref('')
 const currentPage = ref(1)
 const pageSize = ref(20)
@@ -533,38 +685,68 @@ const pageSize = ref(20)
 const drawerTitle = computed(() =>
   mode.value === 'create'
     ? t('lensAdmin.environmentVariables.createTitle')
-    : t('lensAdmin.environmentVariables.editTitle')
+    : editTarget.value?.name || t('lensAdmin.environmentVariables.editTitle')
 )
+const drawerSubtitle = computed(() =>
+  mode.value === 'create'
+    ? t('lensAdmin.environmentVariables.drawerSubtitle')
+    : t('lensAdmin.environmentVariables.usedBy', {
+        count: environmentAssistantCount(editTarget.value || {})
+      })
+)
+const editUsages = computed(() =>
+  environmentUsagesByAssistant(editTarget.value?.usages || [])
+)
+const rowActions = computed(() => [
+  { key: 'edit', label: t('common.edit'), icon: Pencil },
+  {
+    key: 'reveal',
+    label: t('lensAdmin.environmentVariables.revealAction'),
+    icon: EyeIcon
+  },
+  {
+    key: 'delete',
+    label: t('common.delete'),
+    icon: Trash2,
+    variant: 'danger',
+    divider: true
+  }
+])
 
 const activeColumns = computed(() => [
-  t('lensAdmin.fields.name'),
-  t('lensAdmin.environmentVariables.keys'),
-  t('lensAdmin.environmentVariables.usages'),
+  t('lensAdmin.environmentVariables.setColumn'),
+  t('lensAdmin.environmentVariables.keysColumn'),
+  t('lensAdmin.environmentVariables.assistantsColumn'),
   t('lensAdmin.columns.status'),
+  t('lensAdmin.skills.updatedAt'),
   t('lensAdmin.columns.actions')
 ])
 
-const filteredRows = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase()
-  if (!query) {
-    return rows.value
-  }
-  return rows.value.filter((row) => {
-    const haystack = [
-      row.name,
-      row.description,
-      (row.keys || []).join(' '),
-      ...(row.usages || []).flatMap((usage) => [
-        usage.resource_name,
-        usage.assistant_name
-      ])
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-    return haystack.includes(query)
-  })
+const statusTabs = computed(() => {
+  const counts = environmentSetCounts(rows.value)
+  return [
+    { value: 'all', label: t('common.all'), count: counts.all },
+    {
+      value: 'enabled',
+      label: t('lensAdmin.environmentVariables.enabled'),
+      count: counts.enabled
+    },
+    {
+      value: 'unused',
+      label: t('lensAdmin.environmentVariables.unused'),
+      count: counts.unused
+    },
+    {
+      value: 'disabled',
+      label: t('lensAdmin.environmentVariables.disabled'),
+      count: counts.disabled
+    }
+  ]
 })
+
+const filteredRows = computed(() =>
+  filterEnvironmentSets(rows.value, statusFilter.value, searchQuery.value)
+)
 
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(filteredRows.value.length / pageSize.value))
@@ -575,12 +757,30 @@ const pagedRows = computed(() => {
   return filteredRows.value.slice(start, start + pageSize.value)
 })
 
+const allPageSelected = computed(
+  () =>
+    pagedRows.value.length > 0 &&
+    pagedRows.value.every((row) => selectedUuids.value.includes(row.uuid))
+)
+const somePageSelected = computed(() =>
+  pagedRows.value.some((row) => selectedUuids.value.includes(row.uuid))
+)
+
+function togglePageSelection(checked) {
+  const pageUuids = pagedRows.value.map((row) => row.uuid)
+  selectedUuids.value = checked
+    ? [...new Set([...selectedUuids.value, ...pageUuids])]
+    : selectedUuids.value.filter((uuid) => !pageUuids.includes(uuid))
+}
+
 function defaultForm() {
   return {
     uuid: '',
     name: '',
     description: '',
     values: [],
+    originalKeys: [],
+    updatedAt: '',
     enabled: true
   }
 }
@@ -599,83 +799,220 @@ function goNextPage() {
   currentPage.value += 1
 }
 
-function visibleUsages(row) {
-  return (row.usages || []).slice(0, VISIBLE_USAGE_LIMIT)
-}
-
 async function load() {
   loading.value = true
-  try {
-    rows.value = normalizeList(await listEnvironmentVariableSets())
-  } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
-  } finally {
-    loading.value = false
+  loadError.value = false
+  const result = await listRequests.run(listEnvironmentVariableSets)
+  if (!result.current) return
+  loading.value = false
+  if (result.error) {
+    rows.value = []
+    loadError.value = true
+    return
   }
+  rows.value = normalizeList(result.value)
+  currentPage.value = Math.min(currentPage.value, totalPages.value)
+  const available = new Set(rows.value.map((row) => row.uuid))
+  selectedUuids.value = selectedUuids.value.filter((uuid) =>
+    available.has(uuid)
+  )
+}
+
+async function retryList() {
+  await load()
+  await nextTick()
+  if (document.activeElement !== document.body) return
+  listPanel.value
+    ?.querySelector(
+      '.catalog-list-state button, .admin-toolbar-search input, .env-empty button:not(:disabled)'
+    )
+    ?.focus()
+}
+
+function clearFilters() {
+  searchQuery.value = ''
+  statusFilter.value = 'all'
+}
+
+function formatDate(value) {
+  if (!value) return emptyValue
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? emptyValue
+    : new Intl.DateTimeFormat(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      }).format(date)
+}
+
+function relativeDate(value) {
+  if (!value) return emptyValue
+  const timestamp = new Date(value).getTime()
+  if (!Number.isFinite(timestamp) || timestamp > Date.now())
+    return formatDate(value)
+  return formatRelativeDate(value, t)
 }
 
 function startCreate() {
+  if (readonly.value) return
+  editRequests.invalidate()
   mode.value = 'create'
+  editTarget.value = null
   form.value = defaultForm()
   formError.value = ''
+  staleEdit.value = false
   showDrawer.value = true
 }
 
-async function startEdit(row) {
-  mode.value = 'edit'
-  formError.value = ''
-  try {
-    const revealed = await revealEnvironmentVariableSet(row.uuid)
-    form.value = {
-      uuid: row.uuid,
-      name: row.name || '',
-      description: row.description || '',
-      values: (revealed.values || []).map((item) => ({ ...item })),
-      enabled: row.enabled !== false
-    }
-    showDrawer.value = true
-  } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+function openRow(row) {
+  if (readonly.value) openView(row)
+  else startEdit(row)
+}
+
+function handleRowAction(row, action, trigger) {
+  if (readonly.value) return
+  trigger?.focus()
+  if (action === 'delete') {
+    requestDelete(row)
+    return
+  }
+  if (action === 'edit' || action === 'reveal') {
+    startEdit(row)
+    if (action === 'reveal') toggleEditReveal()
   }
 }
 
+function startEdit(row) {
+  if (readonly.value) return
+  editRequests.invalidate()
+  mode.value = 'edit'
+  editTarget.value = row
+  formError.value = ''
+  staleEdit.value = false
+  editRevealed.value = false
+  editRevealLoading.value = false
+  form.value = {
+    uuid: row.uuid,
+    name: row.name || '',
+    description: row.description || '',
+    values: (row.keys || []).map((key) => ({
+      key,
+      value: '',
+      existing: true,
+      modified: false
+    })),
+    originalKeys: [...(row.keys || [])],
+    updatedAt: row.updated_at,
+    enabled: row.enabled !== false
+  }
+  showDrawer.value = true
+}
+
+function replaceValue(item) {
+  item.value = ''
+  item.modified = true
+}
+
+async function toggleEditReveal() {
+  if (readonly.value || editRevealLoading.value || !showDrawer.value) return
+  if (editRevealed.value) {
+    form.value.values
+      .filter((item) => item.existing && !item.modified)
+      .forEach((item) => {
+        item.value = ''
+      })
+    editRevealed.value = false
+    return
+  }
+  editRevealLoading.value = true
+  const result = await editRequests.run(() =>
+    revealEnvironmentVariableSet(form.value.uuid)
+  )
+  if (!result.current) return
+  editRevealLoading.value = false
+  if (result.error) {
+    showError(
+      extractErrorMessage(result.error, t('lensAdmin.messages.loadFailed'))
+    )
+    return
+  }
+  const values = new Map(
+    (result.value.values || []).map((item) => [item.key, item.value])
+  )
+  form.value.values.forEach((item) => {
+    if (item.existing && !item.modified) item.value = values.get(item.key) || ''
+  })
+  editRevealed.value = true
+}
+
 function closeDrawer() {
+  editRequests.invalidate()
+  editRevealLoading.value = false
+  editRevealed.value = false
   showDrawer.value = false
+  editTarget.value = null
   form.value = defaultForm()
   formError.value = ''
+  if (staleEdit.value) {
+    staleEdit.value = false
+    load()
+  }
 }
 
 function addValue() {
-  form.value.values.push({ key: '', value: '' })
+  form.value.values.push({
+    key: '',
+    value: '',
+    existing: false,
+    modified: true
+  })
 }
 
 function removeValue(index) {
   form.value.values.splice(index, 1)
 }
 
-async function openView(row) {
+function openView(row) {
+  revealRequests.invalidate()
   viewTarget.value = row
   viewRevealed.value = false
-  viewValues.value = []
-  viewLoading.value = true
-  try {
-    const revealed = await revealEnvironmentVariableSet(row.uuid)
-    viewValues.value = (revealed.values || []).map((item) => ({ ...item }))
-  } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
-  } finally {
-    viewLoading.value = false
-  }
+  viewLoading.value = false
+  viewValues.value = (row.keys || []).map((key) => ({ key, value: '' }))
 }
 
 function closeView() {
+  revealRequests.invalidate()
   viewTarget.value = null
   viewValues.value = []
+  viewLoading.value = false
   viewRevealed.value = false
 }
 
-function toggleViewReveal() {
-  viewRevealed.value = !viewRevealed.value
+async function toggleViewReveal() {
+  if (readonly.value || viewLoading.value || !viewTarget.value) return
+  if (viewRevealed.value) {
+    viewValues.value = (viewTarget.value.keys || []).map((key) => ({
+      key,
+      value: ''
+    }))
+    viewRevealed.value = false
+    return
+  }
+  viewLoading.value = true
+  const result = await revealRequests.run(() =>
+    revealEnvironmentVariableSet(viewTarget.value.uuid)
+  )
+  if (!result.current) return
+  viewLoading.value = false
+  if (result.error) {
+    showError(
+      extractErrorMessage(result.error, t('lensAdmin.messages.loadFailed'))
+    )
+    return
+  }
+  viewValues.value = (result.value.values || []).map((item) => ({ ...item }))
+  viewRevealed.value = true
 }
 
 function usageTypeLabel(type) {
@@ -697,66 +1034,385 @@ function usageTitle(usage) {
   return `${usageTypeLabel(usage.type)} · ${usage.resource_name}${assistant}`
 }
 
-function payload() {
-  return {
-    name: form.value.name.trim(),
-    description: form.value.description.trim(),
-    values: form.value.values.map((item) => ({
-      key: item.key.trim(),
-      value: item.value
-    })),
-    enabled: !!form.value.enabled
-  }
+function currentIdentity() {
+  return JSON.stringify([
+    userStore.userInfo?.id,
+    userStore.userInfo?.tenant?.uuid,
+    userStore.delegation || null
+  ])
 }
 
 async function save() {
+  if (readonly.value) return
+  const names = form.value.values.map((item) => item.key.trim())
+  if (names.some((name) => !name) || new Set(names).size !== names.length) {
+    formError.value = t('lensAdmin.environmentVariables.invalidNames')
+    return
+  }
+  const identity = currentIdentity()
   saving.value = true
   formError.value = ''
   try {
     if (mode.value === 'create') {
-      await createEnvironmentVariableSet(payload())
+      await createEnvironmentVariableSet(
+        environmentSetPayload(form.value, mode.value)
+      )
     } else {
-      await updateEnvironmentVariableSet(form.value.uuid, payload())
+      await updateEnvironmentVariableSet(
+        form.value.uuid,
+        environmentSetPayload(form.value, mode.value)
+      )
     }
+    if (identity !== currentIdentity()) return
+    const uuid = editTarget.value?.uuid
+    const rowSelector = uuid && `[data-environment-set="${CSS.escape(uuid)}"]`
     showSuccess(t('lensAdmin.messages.saveSuccess'))
     closeDrawer()
+    await nextTick()
+    // BaseDrawer restores the trigger on the tick after it processes the close.
+    await nextTick()
+    const active = document.activeElement
+    const focusSelector = active?.matches('.row-action-trigger')
+      ? '.row-action-trigger'
+      : '.env-identity button'
+    const restoreRowFocus =
+      rowSelector && active?.matches(`${rowSelector} ${focusSelector}`)
     await load()
+    await nextTick()
+    if (restoreRowFocus && document.activeElement === document.body) {
+      listPanel.value?.querySelector(`${rowSelector} ${focusSelector}`)?.focus()
+    }
   } catch (error) {
-    formError.value = extractErrorMessage(
-      error,
-      t('lensAdmin.messages.saveFailed')
-    )
+    if (identity === currentIdentity()) {
+      const data = error.response?.data
+      const details =
+        data?.data && typeof data.data === 'object' ? data.data : data
+      if (details?.expected_updated_at || details?.expectedUpdatedAt) {
+        staleEdit.value = true
+        formError.value = t('lensAdmin.environmentVariables.staleEdit')
+      } else {
+        formError.value = extractErrorMessage(
+          error,
+          t('lensAdmin.messages.saveFailed')
+        )
+      }
+    }
   } finally {
     saving.value = false
   }
 }
 
 function requestDelete(row) {
+  if (readonly.value) return
   deleteTarget.value = row
 }
 
 async function confirmDelete() {
   const row = deleteTarget.value
-  if (!row?.uuid || row.usages?.length || deleting.value) {
+  if (readonly.value || !row?.uuid || row.usages?.length || deleting.value) {
     return
   }
   deleting.value = true
+  const identity = currentIdentity()
   try {
     await deleteEnvironmentVariableSet(row.uuid)
+    if (identity !== currentIdentity()) return
     showSuccess(t('lensAdmin.messages.deleteSuccess'))
     deleteTarget.value = null
+    if (showDrawer.value && form.value.uuid === row.uuid) closeDrawer()
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.deleteFailed')))
+    if (identity === currentIdentity()) {
+      showError(
+        extractErrorMessage(error, t('lensAdmin.messages.deleteFailed'))
+      )
+    }
   } finally {
     deleting.value = false
   }
 }
 
+watch([searchQuery, statusFilter], () => {
+  currentPage.value = 1
+  selectedUuids.value = []
+})
+watch(
+  currentIdentity,
+  () => {
+    listRequests.invalidate()
+    closeView()
+    closeDrawer()
+    deleteTarget.value = null
+    rows.value = []
+    selectedUuids.value = []
+    clearFilters()
+    load()
+  },
+  { flush: 'sync' }
+)
 onMounted(load)
+onBeforeUnmount(() => {
+  listRequests.invalidate()
+  revealRequests.invalidate()
+  editRequests.invalidate()
+})
 </script>
 
 <style scoped>
+:global(:root:has(.layout-admin) .environment-set-drawer[data-drawer-panel]) {
+  max-width: 860px;
+  border-radius: 0;
+}
+:global(.environment-set-drawer [data-drawer-header]) {
+  padding: 16px 20px;
+}
+:global(.environment-set-drawer [data-drawer-body]) {
+  padding: 16px 20px;
+}
+:global(.environment-set-drawer [data-drawer-footer]) {
+  padding: 12px 20px;
+  background: var(--sl-bg-surface);
+}
+.env-security-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgb(var(--sl-accent-rgb) / 30%);
+  border-radius: 8px;
+  background: rgb(var(--sl-accent-rgb) / 10%);
+  color: var(--sl-brand-strong);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.env-security-note svg {
+  flex: none;
+}
+:global(:root[data-theme='dark']) .env-security-note {
+  color: #adc2ff;
+}
+.env-form-values {
+  display: grid;
+  gap: 0;
+}
+.env-form-values h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.env-form-values h3::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--sl-border-default);
+}
+.env-value-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+:global(
+  :root:has(.layout-admin) .environment-set-drawer .env-value-actions button
+),
+:global(:root:has(.layout-admin) .environment-set-drawer .env-value-row button),
+:global(
+  :root:has(.layout-admin) .environment-set-drawer [data-drawer-footer] button
+) {
+  border-radius: 8px;
+}
+:global(
+  :root:has(.layout-admin)
+    .environment-set-drawer
+    .env-value-row
+    input[readonly]
+) {
+  background-color: var(--sl-bg-surface) !important;
+  color: var(--sl-text-primary) !important;
+}
+.env-existing-key {
+  color: var(--sl-text-muted);
+  font-family: monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.env-table tbody tr {
+  cursor: pointer;
+}
+.env-value-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 60px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.env-usage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  border-bottom: 1px solid var(--sl-border-default);
+  font-size: 13px;
+}
+.env-usage-assistant {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.env-usage-assistant > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.env-usage-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+.env-usage-type {
+  max-width: 50%;
+  overflow: hidden;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .env-value-row {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    gap: 6px;
+    padding: 8px 0;
+  }
+  .env-value-row > :first-child {
+    grid-column: 1 / -1;
+  }
+  .env-value-row > button:last-child {
+    grid-column: 3;
+  }
+  .env-replace-spacer {
+    display: none;
+  }
+}
+
+.env-content {
+  padding-bottom: 16px;
+}
+.env-content :deep(.admin-prototype-pagination) {
+  margin: 0 16px;
+}
+.env-key {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+.env-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  white-space: nowrap;
+}
+.env-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sl-text-subtle);
+}
+.env-status-dot.is-enabled {
+  background: #49a773;
+}
+.env-checkbox {
+  width: 16px;
+  height: 16px;
+  margin-right: 12px;
+  flex: none;
+  vertical-align: middle;
+  accent-color: var(--sl-accent);
+}
+.env-identity .env-key {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+.env-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  white-space: nowrap;
+}
+.env-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sl-text-subtle);
+}
+.env-status-dot.is-enabled {
+  background: #49a773;
+}
+.env-checkbox {
+  margin-right: 0;
+}
+.env-selected {
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+.env-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.env-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+.env-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 10px;
+  padding: 64px 16px;
+  text-align: center;
+}
+.env-empty h2 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sl-text-primary);
+}
+.env-empty p {
+  font-size: 12.5px;
+  color: var(--sl-text-muted);
+}
+.env-empty-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+.env-empty button {
+  margin-top: 8px;
+}
+
 .form-input {
   @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
 }
@@ -769,9 +1425,65 @@ onMounted(load)
   @apply px-4 py-3 align-top text-sm text-ink-700;
 }
 
-@media (max-width: 767px) {
+@media (821px <= width <= 1100px) {
+  .env-table {
+    min-width: 440px;
+  }
+
+  .env-table .table-head,
+  .env-table .table-cell {
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .env-identity {
+    gap: 6px;
+  }
+
+  .env-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .env-table .table-cell:last-child {
+    padding-inline: 2px !important;
+  }
+
+  .env-status {
+    white-space: normal;
+  }
+
+  .env-status-dot {
+    flex: none;
+  }
+}
+
+@media (max-width: 820px) {
+  :global(.environment-set-drawer [data-drawer-header]),
+  :global(.environment-set-drawer [data-drawer-body]),
+  :global(.environment-set-drawer [data-drawer-footer]) {
+    padding-inline: 12px;
+  }
+
+  :global(.environment-set-drawer [data-drawer-footer]) {
+    padding-block: 10px;
+  }
+
+  :global(.environment-set-drawer [data-drawer-header] > button),
+  :global(.environment-set-drawer [data-drawer-footer] button),
+  .env-value-row input,
+  .env-value-row button,
+  .env-value-actions button {
+    min-height: 44px;
+  }
+
+  :global(.environment-set-drawer [data-drawer-header] > button),
+  .env-value-row > button:last-child {
+    min-width: 44px;
+  }
+
   .env-list {
-    @apply overflow-x-hidden border-0 bg-transparent;
+    @apply border-0 bg-transparent;
   }
 
   .env-table,
@@ -802,26 +1514,63 @@ onMounted(load)
   }
 
   .env-table tbody {
-    @apply space-y-3;
+    @apply divide-y-0;
   }
 
   .env-table tbody tr {
-    @apply block overflow-hidden rounded-lg border border-line bg-surface;
+    position: relative;
+    display: block;
+    padding: 12px 14px 14px;
+    border-bottom: 1px solid var(--sl-border-default);
   }
 
   .env-table .table-cell {
     display: grid;
-    grid-template-columns: minmax(6rem, 36%) minmax(0, 1fr);
-    @apply gap-3 border-b border-line px-3 py-3;
+    grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 8px;
+    height: auto;
+    border-bottom: 0;
+    padding: 2px 0;
   }
 
   .env-table .table-cell::before {
     content: attr(data-label);
-    @apply text-xs font-semibold uppercase tracking-wide text-ink-500;
+    @apply text-xs font-medium text-ink-500;
+  }
+
+  .env-table .table-cell:first-child {
+    display: block;
+    padding: 0 30px 4px 0;
+  }
+
+  .env-table .table-cell:first-child::before,
+  .env-table .table-cell:last-child::before {
+    content: none;
+  }
+
+  .env-identity .env-checkbox {
+    position: absolute;
+    top: 15px;
+    right: 14px;
+  }
+
+  .env-table .table-cell:nth-last-child(2) {
+    padding-right: 48px;
   }
 
   .env-table .table-cell:last-child {
-    @apply border-b-0;
+    position: absolute;
+    right: 10px;
+    bottom: 7px;
+    display: block;
+    padding: 0 !important;
+  }
+
+  .env-list :deep(.row-action-trigger),
+  .env-view-action {
+    width: 44px;
+    height: 44px;
   }
 }
 </style>

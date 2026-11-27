@@ -6,12 +6,13 @@ from decimal import Decimal
 from agentcore_metering.adapters.django.models import LLMUsage
 from agentcore_notifier.adapters.django.models import NotificationRecord
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import Profile, Tenant
-from lens.models import Assistant, LensNode, LLMUsageScope, Message, NotificationRecordScope, Run, Session
+from accounts.models import Profile, Tenant, TenantMembership
+from lens.models import Assistant, DataSource, LensNode, LLMUsageScope, Message, NotificationRecordScope, Run, Session
 
 
 class PlatformOverviewTests(TestCase):
@@ -85,6 +86,54 @@ class PlatformOverviewTests(TestCase):
             response = self.client.get(f"/api/v1/platform/{endpoint}")
             row = next(row for row in response.data["results"] if row["uuid"] == str(self.tenant.uuid))
             self.assertEqual(row[count_field], self.overview()["run_count_7d"])
+
+    def test_dense_tenant_inventory_keeps_independent_counts(self):
+        """Dense resource collections remain readable without multiplying each other."""
+        size = 60
+        user_model = get_user_model()
+        members = user_model.objects.bulk_create(
+            [user_model(username=f"inventory-member-{index}") for index in range(size)]
+        )
+        TenantMembership.objects.bulk_create([TenantMembership(tenant=self.tenant, user=user) for user in members])
+        Assistant.objects.bulk_create(
+            [
+                Assistant(tenant=self.tenant, name=f"Assistant {index}", slug=f"inventory-assistant-{index}")
+                for index in range(size)
+            ]
+        )
+        DataSource.objects.bulk_create(
+            [DataSource(tenant=self.tenant, name=f"Source {index}", source_type="upload") for index in range(size)]
+        )
+        recent = Run.objects.bulk_create(
+            [
+                Run(tenant=self.tenant, session=self.session, input_message=self.message, source="user", status="done")
+                for _ in range(size)
+            ]
+        )
+        self.run_at(timedelta(hours=1), source="evaluation")
+        self.run_at(timedelta(days=8))
+        self.run_at(timedelta(days=-1))
+        self.run_at(timedelta(hours=1), tenant=self.quiet)
+
+        connection.ensure_connection()
+        if connection.vendor == "sqlite":
+            connection.connection.set_progress_handler(lambda: 1, 1_000_000)
+        try:
+            response = self.client.get("/api/v1/platform/tenants")
+        finally:
+            if connection.vendor == "sqlite":
+                connection.connection.set_progress_handler(None, 0)
+
+        self.assertEqual(response.status_code, 200)
+        rows = {row["slug"]: row for row in response.data["results"]}
+        dense = rows[self.tenant.slug]
+        self.assertEqual(dense["member_count"], size)
+        self.assertEqual(dense["assistant_count"], size + 1)
+        self.assertEqual(dense["datasource_count"], size)
+        self.assertEqual(dense["run_count_7d"], size)
+        self.assertEqual(dense["last_active_at"], recent[-1].created_at.isoformat())
+        self.assertEqual(rows[self.quiet.slug]["run_count_7d"], 1)
+        self.assertEqual(rows[self.quiet.slug]["datasource_count"], 0)
 
     def test_ranking_is_bounded_and_never_returns_tenant_content(self):
         self.run_at(timedelta(hours=1))

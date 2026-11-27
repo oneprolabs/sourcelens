@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from accounts.audit import record_audit
 from accounts.models import ApiKeyControlNotice, TenantApiKey
-from accounts.services.api_key_insights import annotate_call_counts, key_risks, risk_summary
+from accounts.services.api_key_insights import annotate_call_counts, key_risks, risk_summary, status_counts
 from accounts.services.api_key_lifecycle import (
     CanControlPlatformApiKeys,
     PlatformApiKeyBulkInput,
@@ -58,7 +58,9 @@ class PlatformApiKeyListView(APIView):
         tenant_uuid = str(request.query_params.get("tenant") or "").strip()
         if tenant_uuid:
             queryset = queryset.filter(tenant__uuid=tenant_uuid)
-        summary = risk_summary(queryset)
+        now = timezone.now()
+        summary = risk_summary(queryset, now=now)
+        counts = status_counts(queryset, now)
         search = str(request.query_params.get("search") or "").strip()
         if search:
             queryset = queryset.filter(
@@ -68,7 +70,6 @@ class PlatformApiKeyListView(APIView):
                 | Q(created_by__username__icontains=search)
                 | Q(tenant__name__icontains=search)
             )
-        now = timezone.now()
         status_value = str(request.query_params.get("status") or "").strip()
         if status_value == "active":
             queryset = queryset.filter(
@@ -100,6 +101,7 @@ class PlatformApiKeyListView(APIView):
         return Response(
             {
                 "count": queryset.count(),
+                "status_counts": counts,
                 "page": page,
                 "page_size": page_size,
                 "summary": summary,

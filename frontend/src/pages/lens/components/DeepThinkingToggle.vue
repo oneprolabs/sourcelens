@@ -4,6 +4,7 @@
     class="deep-thinking-toggle"
     :class="{ 'is-active': modelValue }"
     :aria-pressed="modelValue"
+    :aria-label="t('lens.chat.deepThinking')"
     :title="t('lens.chat.deepThinkingHint')"
     @click="$emit('update:modelValue', !modelValue)"
   >

@@ -12,7 +12,7 @@ from channels.layers import get_channel_layer
 from django.conf import settings
 from django.core.cache import cache
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -37,6 +37,8 @@ from .datasource.services import (
 )
 from .datasource.stop_confirmation import conversion_stop_evidence
 from .datasource.versions import record_datasource_versions
+from .lensnode_auth import requires_protected_run_start
+from .node_access import nodes_available_to_tenant
 from .models import (
     CredentialLease,
     DataSource,
@@ -44,6 +46,7 @@ from .models import (
     GlobalSetting,
     LensNode,
     PluginInvocation,
+    ProtectedRunEnqueue,
     Run,
     RunDiagnostic,
     RunExecution,
@@ -52,7 +55,11 @@ from .models import (
     Session,
     SessionCleanupOperation,
 )
-from .services import cancel_run_on_lensnode, lensnode_group_name
+from .services import (
+    cancel_run_on_lensnode,
+    lensnode_group_name,
+    runs_with_unreleased_reservations_and_ancestors,
+)
 
 # Importing the evaluation task module registers its Celery tasks; autodiscovery
 # only loads ``lens.tasks``, not nested task modules.
@@ -248,21 +255,67 @@ def export_run_trace_task(task, export_uuid):
 
 @shared_task(name="lens.execute_answer_run", queue="lens", bind=True)
 def execute_answer_run(task, run_uuid, expected_document_count=None):
-    """Celery entrypoint for executing a Lens run."""
+    """Run legacy messages, forwarding protected work published by old APIs."""
 
-    logger.info("task execute_answer_run received: run_uuid=%s", run_uuid)
+    if _run_uses_protected_route(run_uuid):
+        enqueue_answer_run_task(run_uuid, _answer_document_count(task, expected_document_count))
+        return str(run_uuid)
+    return _execute_answer_run_task(task, run_uuid, expected_document_count)
+
+
+@shared_task(name="lens.execute_answer_run_v2", queue="lens-v2", bind=True)
+def execute_answer_run_v2(task, run_uuid, expected_document_count=None, delivery_id=None):
+    """Execute protected work only on the new worker route."""
+
+    if not _run_uses_protected_route(run_uuid):
+        return str(run_uuid)
+    if delivery_id is None:
+        # Convert an older v2 message to a durable request before doing work.
+        enqueue_answer_run_task(run_uuid, _answer_document_count(task, expected_document_count))
+        return str(run_uuid)
+    intent = ProtectedRunEnqueue.objects.filter(pk=delivery_id, run__uuid=run_uuid).first()
+    if intent is not None:
+        return _execute_answer_run_task(
+            task, run_uuid, intent.expected_document_count, delivery_id=intent.pk,
+        )
+    return str(run_uuid)
+
+
+@shared_task(name="lens.dispatch_pending_protected_runs", queue="lens-v2", ignore_result=True)
+def dispatch_pending_protected_runs():
+    """Replay durable protected deliveries when their producer did not publish."""
+
+    from .protected_run_delivery import dispatch_due_protected_run_deliveries
+
+    return dispatch_due_protected_run_deliveries()
+
+
+def _run_uses_protected_route(run_uuid):
+    """Resolve the route from the Run's assigned node, never from task input."""
+
+    token_hash = Run.objects.filter(uuid=run_uuid).values_list("lensnode__auth_token_hash", flat=True).first()
+    return requires_protected_run_start(token_hash or "")
+
+
+def _answer_document_count(task, expected_document_count):
+    """Read both the current header and the older explicit task argument."""
+
+    if expected_document_count is not None:
+        return expected_document_count
+    headers = task.request.headers or {}
+    try:
+        return int(headers.get(ANSWER_RUN_DOCUMENT_COUNT_HEADER, 0))
+    except (TypeError, ValueError):
+        return -1
+
+
+def _execute_answer_run_task(task, run_uuid, expected_document_count, *, delivery_id=None):
+    """Run the shared execution pipeline after route validation."""
+
     if expected_document_count is None:
         from .document_attachments import set_run_document_expectation
 
-        headers = task.request.headers or {}
-        header_value = headers.get(ANSWER_RUN_DOCUMENT_COUNT_HEADER)
-        if header_value is None:
-            expected_document_count = 0
-        else:
-            try:
-                expected_document_count = int(header_value)
-            except (TypeError, ValueError):
-                expected_document_count = -1
+        expected_document_count = _answer_document_count(task, None)
         if expected_document_count >= 0:
             set_run_document_expectation(run_uuid, expected_document_count)
     from .execution import execute_answer_run as execute_answer_run_service
@@ -278,6 +331,7 @@ def execute_answer_run(task, run_uuid, expected_document_count=None):
     execute_answer_run_service(
         run,
         expected_document_count=expected_document_count,
+        **({"delivery_id": delivery_id} if delivery_id is not None else {}),
     )
     return str(run.uuid)
 
@@ -336,7 +390,18 @@ def enqueue_answer_run_task(
     *,
     countdown=None,
 ):
-    """Enqueue a task payload accepted by old and new workers."""
+    """Publish protected work on a queue absent from previous worker images."""
+
+    if _run_uses_protected_route(run_uuid):
+        from .protected_run_delivery import schedule_protected_run_enqueue
+
+        schedule_protected_run_enqueue(run_uuid, expected_document_count)
+    else:
+        _publish_answer_run(execute_answer_run, run_uuid, expected_document_count, countdown=countdown)
+
+
+def _publish_answer_run(task, run_uuid, expected_document_count, *, countdown=None):
+    """Preserve the document-count header across both routes."""
 
     options = {
         "args": [str(run_uuid)],
@@ -346,7 +411,7 @@ def enqueue_answer_run_task(
     }
     if countdown is not None:
         options["countdown"] = countdown
-    execute_answer_run.apply_async(**options)
+    task.apply_async(**options)
 
 
 def _get_or_create_source_sync_record(datasource):
@@ -2890,7 +2955,12 @@ def describe_datasource_conversion_recovery(task, lensnode=None):
             reason="EXECUTOR_ACTIVE",
         )
         return recovery
+    datasource = None
     if checkpoint and node_online:
+        datasource = DataSource.objects.filter(uuid=metadata.get("datasource_uuid")).first()
+    if checkpoint and node_online and datasource and nodes_available_to_tenant(datasource.tenant_id).filter(
+        pk=lensnode.pk
+    ).exists():
         recovery.update(
             resumable=True,
             resume_source="checkpoint",
@@ -3163,6 +3233,14 @@ def resume_datasource_conversion(datasource, task, created_by=None):
                     resumed=False,
                     restart_required=True,
                     reason="EXECUTOR_AND_CHECKPOINT_UNAVAILABLE",
+                    original_task_id=task.task_id,
+                )
+            if not nodes_available_to_tenant(datasource.tenant_id).filter(pk=lensnode.pk).exists():
+                return _conversion_resume_response(
+                    task,
+                    resumable=False,
+                    resumed=False,
+                    reason="LENSNODE_UNAVAILABLE",
                     original_task_id=task.task_id,
                 )
             return _dispatch_conversion_resume(
@@ -3671,23 +3749,26 @@ def check_lensnode_disconnect_grace_period(lensnode_uuid, disconnected_at_iso):
         )
         return
 
-    # Re-read right before acting to narrow (not eliminate) the race where the
-    # node reconnects between the check above and failing its runs.
-    node.refresh_from_db()
-    if node.status == LensNode.Status.ONLINE or not is_same_episode():
-        return
-
     from .services import mark_active_runs_awaiting_resume
 
-    logger.warning(
-        "LensNode %s still disconnected after the grace period; marking "
-        "its RUNNING/STREAMING runs as awaiting resume",
-        lensnode_uuid,
-    )
-    mark_active_runs_awaiting_resume(lensnode_uuid)
+    # Lock the node while rechecking the episode and transitioning its runs.
+    # A reconnect updates this same row, so the lock makes the outcome
+    # deterministic: whichever operation commits first wins the episode.
+    with transaction.atomic():
+        node_lock = {"no_key": True} if connection.vendor == "postgresql" else {}
+        node = LensNode.objects.select_for_update(**node_lock).filter(uuid=lensnode_uuid).first()
+        if node is None or node.status == LensNode.Status.ONLINE or not is_same_episode():
+            return
+        logger.warning(
+            "LensNode %s still disconnected after the grace period; marking "
+            "its RUNNING/STREAMING runs as awaiting resume",
+            lensnode_uuid,
+        )
+        mark_active_runs_awaiting_resume(lensnode_uuid)
+        connection_id = node.connection_id
     reconcile_orphaned_datasource_conversions(
         lensnode_uuid,
-        node.connection_id,
+        connection_id,
         [],
     )
 
@@ -3697,7 +3778,14 @@ def check_lensnode_disconnect_grace_period(lensnode_uuid, disconnected_at_iso):
     queue="lens",
     ignore_result=True,
 )
-def confirm_reconcile_orphan(run_uuid):
+def confirm_reconcile_orphan(
+    run_uuid,
+    expected_admission_id=None,
+    expected_dispatch_id=None,
+    expected_lensnode_uuid=None,
+    expected_connection_id=None,
+    expected_last_activity_at=None,
+):
     """Park a run only if it's still non-terminal after the confirm window.
 
     Scheduled (with a countdown) by
@@ -3705,102 +3793,101 @@ def confirm_reconcile_orphan(run_uuid):
     node's hello doesn't report the run as active. LensNode redelivers
     run_done at-least-once through a durable outbox, so a run that finished
     during the drop reaches a terminal state through the normal completion
-    path before this fires. The filtered update is atomic and inherently
-    idempotent — no episode-pinning needed (unlike
-    check_lensnode_disconnect_grace_period, which guards a shared,
-    overwritable LensNode.disconnected_at field): this only ever acts on the
-    one run_uuid it was scheduled for, and a run that already left
-    RUNNING/STREAMING simply won't match the filter.
+    path before this fires. Pin the node connection and execution generation
+    so a delayed confirmation cannot park or fail a newer dispatch. Old
+    unpinned messages are ignored; the idle reaper remains their backstop.
 
     The run stays RUNNING with resume_by set rather than introducing a new
     persisted status that an older blue/green rollback cannot understand.
     """
 
+    if expected_lensnode_uuid is None:
+        return
     now = timezone.now()
     from .services import (
         get_reconcile_confirm_grace_seconds,
         get_run_resume_deadline,
-        schedule_awaiting_run_expiration,
     )
 
     activity_cutoff = now - timedelta(seconds=get_reconcile_confirm_grace_seconds())
     stale_activity = Q(last_activity_at__isnull=True) | Q(
         last_activity_at__lte=activity_cutoff
     )
-    run = (
-        Run.objects.select_related("lensnode", "execution")
-        .filter(
-            uuid=run_uuid,
-            status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+    with transaction.atomic():
+        node_lock = {"no_key": True} if connection.vendor == "postgresql" else {}
+        node = LensNode.objects.select_for_update(**node_lock).filter(uuid=expected_lensnode_uuid).first()
+        if node is None or (expected_connection_id is not None and node.connection_id != expected_connection_id):
+            return
+        run = (
+            Run.objects.select_for_update(of=("self",))
+            .select_related("lensnode")
+            .filter(
+                uuid=run_uuid,
+                lensnode=node,
+                status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+                resume_by__isnull=True,
+                admission_id=expected_admission_id,
+                last_activity_at=expected_last_activity_at,
+            )
+            .filter(stale_activity)
+            .first()
         )
-        .filter(stale_activity)
-        .first()
-    )
-    if run is None:
-        return
-    resume_by = get_run_resume_deadline(run, now=now)
-    updates = {
-        "status": Run.Status.RUNNING,
-        "resume_by": resume_by,
-        "updated_at": now,
-    }
-    if resume_by <= now:
-        updates.update(
-            status=Run.Status.FAILED,
-            error="LENSNODE_RESUME_EXPIRED",
-            resume_by=None,
-            finished_at=now,
-        )
-    updated = (
-        Run.objects.filter(
-            pk=run.pk,
-            status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-        )
-        .filter(stale_activity)
-        .update(**updates)
-    )
-    if updated:
-        from .services import fail_running_steps_for_runs
-
-        run_id = Run.objects.filter(uuid=run_uuid).values_list("id", flat=True).first()
-        if run_id:
-            fail_running_steps_for_runs([run_id])
+        if run is None:
+            return
+        execution = RunExecution.objects.select_for_update().filter(run=run).first()
+        if execution is None or str(execution.dispatch_id or "") != str(expected_dispatch_id or ""):
+            return
+        now = timezone.now()
+        resume_by = get_run_resume_deadline(run, now=now)
+        updates = {"status": Run.Status.RUNNING, "resume_by": resume_by, "updated_at": now}
         if resume_by <= now:
-            from .alerts import schedule_run_alert_evaluation
-
-            schedule_run_alert_evaluation(run_uuid)
-            RunExecution.objects.filter(
-                run_id=run_id,
-                status__in=[
-                    RunExecution.Status.QUEUED,
-                    RunExecution.Status.DISPATCHED,
-                    RunExecution.Status.RUNNING,
-                ],
-            ).update(
-                status=RunExecution.Status.FAILED,
+            updates.update(
+                status=Run.Status.FAILED,
+                error="LENSNODE_RESUME_EXPIRED",
+                resume_by=None,
                 finished_at=now,
             )
-        logger.warning(
-            "Run %s still non-terminal after the reconcile confirm grace " "window; %s",
-            run_uuid,
-            (
-                "parking it as awaiting resume"
-                if resume_by > now
-                else "its original timeout has expired"
-            ),
-        )
-        if resume_by > now:
-            schedule_awaiting_run_expiration(run.uuid, resume_by)
-        if (
-            resume_by > now
-            and LensNode.objects.filter(
-                pk=run.lensnode_id,
-                status=LensNode.Status.ONLINE,
-            ).exists()
-        ):
-            from .services import resume_awaiting_runs_for_lensnode
+        updated = Run.objects.filter(pk=run.pk).update(**updates)
+        if updated:
+            from .services import fail_running_steps_for_runs, release_undispatched_run_reservations
 
-            resume_awaiting_runs_for_lensnode(run.lensnode.uuid)
+            if resume_by <= now:
+                run.status = Run.Status.FAILED
+                release_undispatched_run_reservations(run)
+                transaction.on_commit(lambda: cancel_run_on_lensnode(run))
+            fail_running_steps_for_runs([run.id])
+            if resume_by <= now:
+                RunExecution.objects.filter(
+                    run_id=run.id,
+                    status__in=[
+                        RunExecution.Status.QUEUED,
+                        RunExecution.Status.DISPATCHED,
+                        RunExecution.Status.RUNNING,
+                    ],
+                ).update(status=RunExecution.Status.FAILED, finished_at=now)
+        transaction.on_commit(lambda: _finish_reconcile_orphan(run, resume_by, now, expected_connection_id))
+
+
+def _finish_reconcile_orphan(run, resume_by, now, expected_connection_id):
+    """Schedule follow-up work only after the orphan transition commits."""
+
+    from .services import schedule_awaiting_run_expiration
+
+    if resume_by <= now:
+        from .alerts import schedule_run_alert_evaluation
+
+        schedule_run_alert_evaluation(run.uuid)
+    logger.warning(
+        "Run %s still non-terminal after the reconcile confirm grace window; %s",
+        run.uuid,
+        "parking it as awaiting resume" if resume_by > now else "its original timeout has expired",
+    )
+    if resume_by > now:
+        schedule_awaiting_run_expiration(run.uuid, resume_by)
+    if resume_by > now and LensNode.objects.filter(pk=run.lensnode_id, status=LensNode.Status.ONLINE).exists():
+        from .services import resume_awaiting_runs_for_lensnode
+
+        resume_awaiting_runs_for_lensnode(run.lensnode.uuid, connection_id=expected_connection_id)
 
 
 @shared_task(
@@ -3828,33 +3915,40 @@ def expire_awaiting_run(run_uuid):
 
         schedule_awaiting_run_expiration(run_uuid, run["resume_by"])
         return 0
-    updated = Run.objects.filter(
-        id=run["id"],
-        status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-        resume_by__lte=now,
-    ).update(
-        status=Run.Status.FAILED,
-        error="LENSNODE_RESUME_EXPIRED",
-        resume_by=None,
-        finished_at=now,
-        updated_at=now,
-    )
+    with transaction.atomic():
+        locked = Run.objects.select_for_update(of=("self",)).filter(
+            id=run["id"],
+            status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+            resume_by__lte=now,
+        ).first()
+        if locked is None:
+            return 0
+        updated = Run.objects.filter(pk=locked.pk).update(
+            status=Run.Status.FAILED,
+            error="LENSNODE_RESUME_EXPIRED",
+            resume_by=None,
+            finished_at=now,
+            updated_at=now,
+        )
+        from .services import fail_running_steps_for_runs, release_undispatched_run_reservations
+
+        locked.status = Run.Status.FAILED
+        release_undispatched_run_reservations(locked)
+        transaction.on_commit(lambda: cancel_run_on_lensnode(locked))
+        fail_running_steps_for_runs([locked.id])
+        RunExecution.objects.filter(
+            run_id=locked.id,
+            status__in=[
+                RunExecution.Status.QUEUED,
+                RunExecution.Status.DISPATCHED,
+                RunExecution.Status.RUNNING,
+            ],
+        ).update(status=RunExecution.Status.FAILED, finished_at=now)
     if not updated:
         return 0
-    from .services import fail_running_steps_for_runs
-
-    fail_running_steps_for_runs([run["id"]])
     from .alerts import schedule_run_alert_evaluation
 
     schedule_run_alert_evaluation(run_uuid)
-    RunExecution.objects.filter(
-        run_id=run["id"],
-        status__in=[
-            RunExecution.Status.QUEUED,
-            RunExecution.Status.DISPATCHED,
-            RunExecution.Status.RUNNING,
-        ],
-    ).update(status=RunExecution.Status.FAILED, finished_at=now)
     return 1
 
 
@@ -4113,6 +4207,22 @@ def _run_snapshot_timeout_s(run):
     return value if isinstance(value, int) and value > 0 else 0
 
 
+def _run_is_stale(run, now, idle_cutoff, absolute_timeout_s):
+    """Recheck a run's live timestamps after acquiring its row lock."""
+
+    if run.status not in [Run.Status.RUNNING, Run.Status.STREAMING] or run.resume_by is not None:
+        return False
+    lease = getattr(run, "protectedrunpreprocessing", None)
+    if lease is not None and lease.matches(run) and lease.deadline_at > now:
+        return False
+    last_activity = run.last_activity_at or run.started_at or run.created_at
+    if last_activity is None or last_activity < idle_cutoff:
+        return True
+    started_at = run.started_at or run.created_at
+    timeout_s = max(absolute_timeout_s, _run_snapshot_timeout_s(run))
+    return started_at is not None and started_at < now - timedelta(seconds=timeout_s)
+
+
 @shared_task(name="lens.lensnode_cleanup", queue="lens")
 def lensnode_cleanup_task():
     """Fail stale non-terminal runs that no LensNode has completed."""
@@ -4162,26 +4272,29 @@ def lensnode_cleanup_task():
             status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
             resume_by__isnull=True,
         )
-        .select_related("execution")
+        .select_related("execution", "protectedrunpreprocessing", "session")
         .order_by("pk")
     )
-    stale_ids = []
-    for run in active_runs:
-        last_activity = run.last_activity_at or run.started_at or run.created_at
-        if last_activity is None or last_activity < idle_cutoff:
-            stale_ids.append(run.pk)
-            continue
-        started_at = run.started_at or run.created_at
-        timeout_s = max(absolute_timeout_s, _run_snapshot_timeout_s(run))
-        if started_at is not None and started_at < now - timedelta(seconds=timeout_s):
-            stale_ids.append(run.pk)
+    stale_ids = [
+        run.pk
+        for run in active_runs
+        if _run_is_stale(run, now, idle_cutoff, absolute_timeout_s)
+    ]
     with transaction.atomic():
-        stale_runs = list(
-            Run.objects.select_for_update().filter(pk__in=stale_ids).order_by("pk")
+        stale_runs = []
+        locked_runs = (
+            Run.objects.select_for_update(of=("self",))
+            .select_related("execution", "protectedrunpreprocessing", "session")
+            .filter(pk__in=stale_ids)
+            .order_by("pk")
         )
+        for run in locked_runs:
+            if _run_is_stale(run, timezone.now(), idle_cutoff, absolute_timeout_s):
+                stale_runs.append(run)
+        stale_ids = [run.pk for run in stale_runs]
         count = len(stale_runs)
         if count:
-            from .services import fail_running_steps_for_runs
+            from .services import fail_running_steps_for_runs, release_undispatched_run_reservations
 
             fail_running_steps_for_runs(stale_ids)
             Run.objects.filter(pk__in=stale_ids).update(
@@ -4190,6 +4303,9 @@ def lensnode_cleanup_task():
                 finished_at=now,
                 updated_at=now,
             )
+            for run in stale_runs:
+                run.status = Run.Status.FAILED
+                release_undispatched_run_reservations(run)
     if stale_runs:
         from .alerts import schedule_run_alert_evaluation
 
@@ -4198,29 +4314,37 @@ def lensnode_cleanup_task():
             transaction.on_commit(lambda run=run: schedule_run_alert_evaluation(run.uuid))
     # Fail awaiting-resume runs whose node never came back before the resume
     # deadline (see services.get_awaiting_resume_ttl_hours).
-    expired_resume = Run.objects.filter(
-        status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-        resume_by__lt=now,
-    )
-    expired_resume_runs = list(expired_resume.values_list("id", "uuid"))
-    expired_resume_ids = [run_id for run_id, _run_uuid in expired_resume_runs]
-    expired_count = len(expired_resume_ids)
-    if expired_count:
-        from .services import fail_running_steps_for_runs
+    with transaction.atomic():
+        expired_resume_runs = list(
+            Run.objects.select_for_update(of=("self",))
+            .filter(
+                status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+                resume_by__lt=now,
+            )
+            .order_by("pk")
+        )
+        expired_resume_ids = [run.id for run in expired_resume_runs]
+        expired_count = len(expired_resume_ids)
+        if expired_count:
+            from .services import fail_running_steps_for_runs, release_undispatched_run_reservations
 
-        fail_running_steps_for_runs(expired_resume_ids)
-    expired_resume.update(
-        status=Run.Status.FAILED,
-        error="LENSNODE_RESUME_EXPIRED",
-        resume_by=None,
-        finished_at=now,
-        updated_at=now,
-    )
+            fail_running_steps_for_runs(expired_resume_ids)
+            Run.objects.filter(pk__in=expired_resume_ids).update(
+                status=Run.Status.FAILED,
+                error="LENSNODE_RESUME_EXPIRED",
+                resume_by=None,
+                finished_at=now,
+                updated_at=now,
+            )
+            for run in expired_resume_runs:
+                run.status = Run.Status.FAILED
+                release_undispatched_run_reservations(run)
+                transaction.on_commit(lambda run=run: cancel_run_on_lensnode(run))
     if expired_resume_runs:
         from .alerts import schedule_run_alert_evaluation
 
-        for _run_id, run_uuid in expired_resume_runs:
-            schedule_run_alert_evaluation(run_uuid)
+        for run in expired_resume_runs:
+            schedule_run_alert_evaluation(run.uuid)
     RunExecution.objects.filter(
         run__status=Run.Status.FAILED,
         status__in=[
@@ -4281,7 +4405,12 @@ def _reap_terminal_delegated_sessions(now=None):
         .exclude(status__in=terminal_statuses)
         .values_list("session_id", flat=True)
     )
+    protected_run_ids = runs_with_unreleased_reservations_and_ancestors()
+    protected_session_ids = set(
+        Run.objects.filter(pk__in=protected_run_ids).values_list("session_id", flat=True)
+    )
     reaped_session_ids = candidate_session_ids - active_session_ids
+    reaped_session_ids -= protected_session_ids
     if reaped_session_ids:
         # Runs first: ``Run.input_message`` PROTECTs the Messages that a
         # Session delete would otherwise cascade into.
@@ -4343,6 +4472,8 @@ def run_retention_task():
                 Run.Status.CANCELLED,
             ],
             finished_at__lt=cutoff,
+        ).exclude(
+            pk__in=runs_with_unreleased_reservations_and_ancestors()
         )
         run_ids = list(terminal_runs.values_list("id", flat=True))
         evaluation_session_ids = list(terminal_runs.filter(

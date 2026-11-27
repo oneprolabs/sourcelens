@@ -1,6 +1,7 @@
 """Managed alert rules/history and permission-scoped personal subscriptions."""
 
 from django.db import transaction
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from djangorestframework_camel_case.parser import CamelCaseJSONParser
 from rest_framework import permissions, viewsets
@@ -10,7 +11,8 @@ from rest_framework.response import Response
 from core.paginations import APIPagination
 from lens.alert_serializers import AlertEventSerializer, AlertRuleSerializer, PersonalAlertSubscriptionSerializer
 from lens.alerts import SUBJECT_EVENTS, personal_subscription_allowed
-from lens.models import AlertEvent, AlertRule, AlertSubscription
+from lens.models import AlertDelivery, AlertEvent, AlertRule, AlertSubscription
+from lens.node_access import nodes_available_to_tenant
 from lens.notification_scope import HasNotificationAccess, channel_queryset, notification_audit, notification_tenant
 
 from .base import BaseAuthenticatedViewSet
@@ -38,7 +40,32 @@ class AlertRuleViewSet(BaseAuthenticatedViewSet):
     def get_queryset(self):
         """Rules belong to exactly one platform or tenant notification scope."""
 
-        return super().get_queryset().filter(tenant=notification_tenant(self.request))
+        queryset = super().get_queryset().filter(tenant=notification_tenant(self.request))
+        if self.action == "list":
+            search = self.request.query_params.get("search", "").strip()
+            if search:
+                queryset = queryset.filter(name__icontains=search)
+        return queryset
+
+    def list(self, request, *args, **kwargs):
+        """Count enabled rules with unavailable managed destinations across the scope."""
+
+        response = super().list(request, *args, **kwargs)
+        tenant = notification_tenant(request)
+        scoped_rules = AlertRule.objects.filter(tenant=tenant)
+        available = channel_queryset(tenant).filter(
+            uuid=OuterRef("channel_uuid"),
+            is_active=True,
+            channel_type__in=["email", "webhook", "feishu", "wecom", "dingtalk"],
+        )
+        unavailable = (
+            AlertSubscription.objects.filter(rule_id=OuterRef("pk"), enabled=True, personal=False)
+            .annotate(channel_available=Exists(available))
+            .filter(channel_available=False)
+        )
+        response.data["rule_count"] = scoped_rules.count()
+        response.data["unavailable_rule_count"] = scoped_rules.filter(enabled=True).filter(Exists(unavailable)).count()
+        return response
 
     def finalize_response(self, request, response, *args, **kwargs):
         """Audit rule mutations without retaining recipient lists or conditions."""
@@ -87,7 +114,12 @@ class AlertRuleViewSet(BaseAuthenticatedViewSet):
                 "assistants": list(Assistant.objects.filter(tenant=tenant).values("uuid", "name")),
                 "datasources": list(DataSource.objects.filter(tenant=tenant).values("uuid", "name")),
                 "lensnodes": list(
-                    LensNode.objects.filter(enrollment_status="approved", token_revoked=False).values("uuid", "name")
+                    nodes_available_to_tenant(
+                        tenant.pk if tenant else None,
+                        LensNode.objects.filter(
+                            enrollment_status__in=LensNode.approved_statuses(), token_revoked=False
+                        ),
+                    ).values("uuid", "name")
                 ),
                 "users": list(users.values("id", "username", "email")),
                 "groups": [{"id": group.pk, "name": get_group_display_name(group)} for group in groups],
@@ -127,21 +159,57 @@ class AlertEventViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = AlertPagination
     lookup_field = "uuid"
 
-    def get_queryset(self):
-        """Filter by subject, event, rule, operation and summary status."""
-
+    def _filtered_queryset(self, *, include_status=True):
+        """Apply scope and filters shared by the list and its status totals."""
         queryset = super().get_queryset().filter(tenant=notification_tenant(self.request))
         for name, field in (
             ("event_type", "event_type"),
             ("rule_uuid", "rule__uuid"),
             ("run_uuid", "run__uuid"),
-            ("status", "status"),
             ("subject", "subject"),
             ("source_uuid", "source_uuid"),
+            ("assistant_uuid", "detail__assistant_uuid"),
         ):
             if self.request.query_params.get(name):
                 queryset = queryset.filter(**{field: self.request.query_params[name]})
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(detail__question__icontains=search)
+                | Q(detail__user_display_name__icontains=search)
+                | Q(detail__username__icontains=search)
+                | Q(detail__publisher_name__icontains=search)
+                | Q(detail__assistant_name__icontains=search)
+                | Q(detail__title__icontains=search)
+            )
+        queryset = queryset.annotate(
+            has_diagnosing=Exists(AlertDelivery.objects.filter(event_id=OuterRef("pk"), status="diagnosing"))
+        )
+        status = self.request.query_params.get("status", "") if include_status else ""
+        if status == "diagnosing":
+            queryset = queryset.filter(has_diagnosing=True, status__in=["pending", "dispatched"])
+        elif status:
+            queryset = queryset.filter(status=status)
         return queryset
+
+    def get_queryset(self):
+        """Filter occurrences within the selected notification scope."""
+
+        return self._filtered_queryset()
+
+    def list(self, request, *args, **kwargs):
+        """Return status totals across all matching pages."""
+
+        response = super().list(request, *args, **kwargs)
+        counts = self._filtered_queryset(include_status=False).aggregate(
+            total=Count("pk"),
+            sent=Count("pk", filter=Q(status="sent")),
+            failed=Count("pk", filter=Q(status="failed")),
+            partial=Count("pk", filter=Q(status="partial")),
+            diagnosing=Count("pk", filter=Q(has_diagnosing=True, status__in=["pending", "dispatched"])),
+        )
+        response.data["status_counts"] = counts
+        return response
 
     @action(detail=True, methods=["post"], url_path="retry")
     @transaction.atomic
@@ -246,15 +314,29 @@ class MessagePublicationViewSet(viewsets.GenericViewSet):
             "-created_at"
         )
         topic = self.request.query_params.get("topic")
-        return queryset.filter(payload__topic=topic) if topic else queryset
+        if topic:
+            queryset = queryset.filter(payload__topic=topic)
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(payload__title__icontains=search)
+                | Q(payload__topic__icontains=search)
+                | Q(payload__publisher_name__icontains=search)
+            )
+        return queryset
 
     def list(self, request):
         """Paginate immutable publication records."""
 
         from lens.alert_serializers import MessageRecordSerializer
+        from lens.models import AlertOutbox
 
         page = self.paginate_queryset(self.get_queryset())
-        return self.get_paginated_response(MessageRecordSerializer(page, many=True).data)
+        response = self.get_paginated_response(MessageRecordSerializer(page, many=True).data)
+        response.data["message_count"] = AlertOutbox.objects.filter(
+            subject="message", tenant=notification_tenant(request)
+        ).count()
+        return response
 
     def retrieve(self, request, uuid=None):
         """Inspect one recorded message by its public UUID."""

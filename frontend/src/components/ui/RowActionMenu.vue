@@ -26,6 +26,11 @@
           ref="menuRef"
           role="menu"
           class="fixed z-50 max-h-[calc(100vh-1rem)] min-w-44 overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-lg"
+          :class="{
+            'row-action-menu-compact': compact,
+            'row-action-menu-mobile-sheet': mobileSheet,
+            'row-action-menu-touch-targets': touchTargets
+          }"
           :style="menuStyle"
           @keydown="handleMenuKeydown"
         >
@@ -86,6 +91,22 @@ const props = defineProps({
   placement: {
     type: String,
     default: 'left'
+  },
+  compact: {
+    type: Boolean,
+    default: false
+  },
+  mobileSheet: {
+    type: Boolean,
+    default: false
+  },
+  prototypeDesktop: {
+    type: Boolean,
+    default: false
+  },
+  touchTargets: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -97,7 +118,8 @@ const menuStyle = ref({})
 const open = ref(false)
 const triggerRef = ref(null)
 
-function closeMenu({ restoreFocus = false } = {}) {
+function closeMenu({ restoreFocus = false, type, target } = {}) {
+  if (props.mobileSheet && type === 'scroll' && target === menuRef.value) return
   open.value = false
   window.removeEventListener('scroll', closeMenu, true)
   window.removeEventListener('resize', closeMenu)
@@ -109,7 +131,9 @@ function focusAction(index = 0) {
     const items = [
       ...(menuRef.value?.querySelectorAll('[role="menuitem"]') || [])
     ].filter((item) => !item.disabled)
-    items[index]?.focus()
+    items[index]?.focus({
+      preventScroll: props.mobileSheet && window.innerWidth <= 820
+    })
   })
 }
 
@@ -117,31 +141,51 @@ function openMenu(focusFirst = false) {
   const rect = triggerRef.value?.getBoundingClientRect()
   if (!rect) return
 
-  const menuWidth = 176
-  const estimatedItemHeight = window.innerWidth < 768 ? 44 : 40
+  const menuWidth = Math.min(
+    props.prototypeDesktop ? 204 : props.compact ? 202 : 176,
+    window.innerWidth - 16
+  )
+  const menuGap = props.prototypeDesktop ? 8 : 4
+  const estimatedItemHeight =
+    (props.touchTargets && window.matchMedia('(pointer: coarse)').matches) ||
+    window.innerWidth < (props.compact ? 821 : 768)
+      ? 44
+      : props.compact
+        ? 32
+        : 40
   const estimatedHeight = props.actions.reduce((height, action) => {
     const dividerHeight = action.divider ? 9 : 0
     return height + estimatedItemHeight + dividerHeight
   }, 8)
-  const opensUpward = rect.bottom + estimatedHeight > window.innerHeight
+  const opensUpward =
+    rect.bottom + estimatedHeight + (props.prototypeDesktop ? menuGap : 0) >
+    window.innerHeight
   const rightPosition = rect.right + 4
   const leftPosition = rect.left - menuWidth - 4
   const preferredLeft =
-    props.placement === 'right' ? rightPosition : rect.right - menuWidth
+    props.placement === 'right'
+      ? rightPosition
+      : rect.right - menuWidth - (props.prototypeDesktop ? 8 : 0)
   const fallbackLeft =
     props.placement === 'right' ? leftPosition : preferredLeft
   const boundedLeft =
     preferredLeft + menuWidth <= window.innerWidth - 8
       ? preferredLeft
       : fallbackLeft
-  menuStyle.value = {
-    left: `${Math.max(
-      8,
-      Math.min(boundedLeft, window.innerWidth - menuWidth - 8)
-    )}px`,
-    top: opensUpward ? undefined : `${rect.bottom + 4}px`,
-    bottom: opensUpward ? `${window.innerHeight - rect.top + 4}px` : undefined
-  }
+  menuStyle.value =
+    props.mobileSheet && window.innerWidth <= 820
+      ? { left: '8px', right: '8px', bottom: '8px', width: 'auto' }
+      : {
+          ...(props.compact ? { width: `${menuWidth}px`, minWidth: '0' } : {}),
+          left: `${Math.max(
+            8,
+            Math.min(boundedLeft, window.innerWidth - menuWidth - 8)
+          )}px`,
+          top: opensUpward ? undefined : `${rect.bottom + menuGap}px`,
+          bottom: opensUpward
+            ? `${window.innerHeight - rect.top + menuGap}px`
+            : undefined
+        }
   open.value = true
   window.addEventListener('scroll', closeMenu, true)
   window.addEventListener('resize', closeMenu)
@@ -159,7 +203,7 @@ function toggleMenu() {
 function selectAction(action) {
   if (action.disabled || action.loading) return
   closeMenu({ restoreFocus: true })
-  emit('select', action.key)
+  emit('select', action.key, triggerRef.value)
 }
 
 function actionAriaLabel(action) {
@@ -195,3 +239,53 @@ function handleMenuKeydown(event) {
 
 onBeforeUnmount(() => closeMenu())
 </script>
+
+<style scoped>
+.row-action-menu-compact [role='menuitem'] {
+  min-height: 44px;
+}
+
+@media (max-width: 820px) {
+  .row-action-menu-mobile-sheet {
+    min-width: 0;
+    padding: 6px;
+    border-radius: 14px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .row-action-menu-mobile-sheet {
+      animation: row-action-sheet-up 240ms cubic-bezier(0.32, 0.72, 0, 1);
+    }
+  }
+  .row-action-menu-mobile-sheet [role='menuitem'] {
+    min-height: 46px;
+    gap: 9px;
+    padding: 0 9px;
+    font-size: 14px;
+  }
+  .row-action-menu-mobile-sheet [role='menuitem'] svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+@keyframes row-action-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (min-width: 821px) {
+  .row-action-menu-compact [role='menuitem'] {
+    min-height: 32px;
+    padding: 0 9px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+}
+
+@media (pointer: coarse) {
+  .row-action-menu-touch-targets [role='menuitem'] {
+    min-height: 44px;
+  }
+}
+</style>

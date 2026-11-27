@@ -51,7 +51,7 @@ def platform_overview():
     remaining = model_totals.exclude(model__in=[row["model"] for row in models]).aggregate(tokens=Sum("total_tokens"))
     if remaining["tokens"]:
         models.append({"model": "", "tokens": remaining["tokens"], "other": True})
-    nodes = LensNode.objects.filter(enrollment_status=LensNode.EnrollmentStatus.APPROVED, token_revoked=False)
+    nodes = LensNode.objects.filter(enrollment_status__in=LensNode.approved_statuses(), token_revoked=False)
     tenants = Tenant.objects.all()
     return {
         "generated_at": now.isoformat(),

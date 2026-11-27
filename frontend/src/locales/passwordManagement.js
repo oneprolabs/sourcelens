@@ -4,6 +4,15 @@ export const passwordManagementMessages = {
       forgot: {
         link: 'Forgot password?',
         title: 'Set or reset your password',
+        pageTitle: 'Recover your password',
+        pageSuccessTitle: 'Check your email',
+        pageSuccessDescription:
+          'If this email belongs to an eligible account, look for a password setup or reset link in your inbox or spam folder.',
+        pageDescription:
+          'Enter your registered email and we will send you a reset link.',
+        pageEmail: 'Email',
+        pageSubmit: 'Send reset link',
+        pageBack: 'Back to sign in',
         description:
           'Enter your account email to receive a link to set up or reset your password.',
         email: 'Email address',
@@ -47,6 +56,14 @@ export const passwordManagementMessages = {
       forgot: {
         link: '忘记密码？',
         title: '设置或重置密码',
+        pageTitle: '找回密码',
+        pageSuccessTitle: '请检查邮箱',
+        pageSuccessDescription:
+          '如果此邮箱关联了符合条件的账户，请在收件箱或垃圾邮件中查找设置或重置密码的链接。若暂未收到，请稍后再查。',
+        pageDescription: '输入注册邮箱，我们会发送重置链接。',
+        pageEmail: '邮箱',
+        pageSubmit: '发送重置链接',
+        pageBack: '返回登录',
         description: '输入账户邮箱，我们会发送用于设置或重置密码的链接。',
         email: '邮箱地址',
         emailPlaceholder: '请输入邮箱地址',
@@ -88,6 +105,15 @@ export const passwordManagementMessages = {
       forgot: {
         link: '¿Olvidaste tu contraseña?',
         title: 'Configura o restablece tu contraseña',
+        pageTitle: 'Recuperar contraseña',
+        pageSuccessTitle: 'Revisa tu correo',
+        pageSuccessDescription:
+          'Si este correo corresponde a una cuenta válida, busca el enlace para configurar o restablecer tu contraseña en la bandeja de entrada o de spam.',
+        pageDescription:
+          'Introduce tu correo registrado y te enviaremos un enlace de restablecimiento.',
+        pageEmail: 'Correo electrónico',
+        pageSubmit: 'Enviar enlace de restablecimiento',
+        pageBack: 'Volver al inicio de sesión',
         description:
           'Introduce el correo de tu cuenta para recibir un enlace de configuración o restablecimiento.',
         email: 'Correo electrónico',

@@ -12,7 +12,7 @@ const source = await readFile(
 const script = source
   .split('<script setup>')[1]
   .split('</script>')[0]
-  .replace(/^import .*$/gm, '')
+  .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"]\s*$/gm, '')
 const config = {
   retention_days: 365,
   cleanup_enabled: true,
@@ -20,7 +20,7 @@ const config = {
   aggregation_crontab: '5 * * * *'
 }
 
-function setup(api) {
+function setup(api, extra = {}) {
   const context = vm.createContext({
     computed,
     reactive,
@@ -31,7 +31,9 @@ function setup(api) {
     onBeforeRouteLeave() {},
     useI18n: () => ({ t: (key) => key }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
-    llmAdminApi: api
+    llmAdminApi: api,
+    nextTick: async () => {},
+    ...extra
   })
   vm.runInContext(script, context)
   return (code) => vm.runInContext(code, context)
@@ -52,6 +54,56 @@ test('metering settings reject invalid edits without changing the persisted stat
   assert.equal(run('form.cleanup_enabled'), true)
   assert.equal(run('form.cleanup_crontab'), config.cleanup_crontab)
   assert.equal(run('dirty.value'), false)
+})
+
+test('failed save restores focus only when the user has not moved it', async () => {
+  for (const moved of [false, true]) {
+    let rejectSave
+    const body = {}
+    const other = {}
+    const doc = { body, activeElement: null }
+    const button = {
+      ownerDocument: doc,
+      isConnected: true,
+      disabled: false,
+      focus() {
+        doc.activeElement = this
+      }
+    }
+    doc.activeElement = button
+    const run = setup(
+      {
+        updateMeteringConfig: () =>
+          new Promise((_, reject) => (rejectSave = reject))
+      },
+      { event: { submitter: button } }
+    )
+    run(`assignFromValue(${JSON.stringify(config)})`)
+    run('form.retention_days = 366')
+    const pending = run('saveConfig(event)')
+    doc.activeElement = moved ? other : body
+    rejectSave(new Error('save failed'))
+    await pending
+    assert.equal(doc.activeElement, moved ? other : button)
+    assert.equal(run('dirty.value'), true)
+  }
+})
+
+test('keyboard activation requests native form submission without duplicating clicks', () => {
+  let submissions = 0
+  const button = {
+    form: {
+      requestSubmit: (submitter) => {
+        assert.equal(submitter, button)
+        submissions++
+      }
+    }
+  }
+  const run = setup({}, { button })
+  run("submitOnKeyboard({ type: 'click', currentTarget: button })")
+  assert.equal(submissions, 0)
+  run("submitOnKeyboard({ type: 'keydown', currentTarget: button })")
+  assert.equal(submissions, 1)
 })
 
 test('metering settings only submit changed fields and accept actual scheduler state', async () => {

@@ -1,12 +1,58 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import vm from 'node:vm'
 
 const source = () =>
   readFile(
     new URL('../src/admin/pages/lens/RunObservation.vue', import.meta.url),
     'utf8'
   )
+
+test('history menu opens the matching run detail tab', async () => {
+  const contents = await source()
+  const start = contents.indexOf('function openHistoryAction(')
+  const end = contents.indexOf('\n}', start) + 2
+  assert.ok(start >= 0 && end > start)
+  const context = vm.createContext({
+    activeDetailTab: { value: '' },
+    openDetail: (uuid) => {
+      context.selectedUuid = uuid
+    }
+  })
+  vm.runInContext(contents.slice(start, end), context)
+  context.openHistoryAction('trace', { uuid: 'run-a' })
+  assert.equal(context.selectedUuid, 'run-a')
+  assert.equal(context.activeDetailTab.value, 'execution')
+  context.openHistoryAction('answer', { uuid: 'run-b' })
+  assert.equal(context.selectedUuid, 'run-b')
+  assert.equal(context.activeDetailTab.value, 'results')
+})
+
+test('closing a history detail restores focus to its originating control', async () => {
+  const contents = await source()
+  const context = vm.createContext({
+    detailVisible: { value: true },
+    selectedUuid: { value: 'run-a' },
+    detail: { value: {} },
+    activeExecutionView: { value: '' },
+    previewFile: { value: null },
+    questionCanExpand: { value: false },
+    questionExpanded: { value: false },
+    detailReturnFocus: {
+      isConnected: true,
+      focus: () => (context.focused = true)
+    },
+    nextTick: (callback) => callback()
+  })
+  const start = contents.indexOf('function closeDetail()')
+  const end = contents.indexOf('\n}', start) + 2
+  assert.ok(start >= 0 && end > start)
+  vm.runInContext(contents.slice(start, end), context)
+  context.closeDetail()
+  assert.equal(context.detailVisible.value, false)
+  assert.equal(context.focused, true)
+})
 
 test('run detail title shows the selected task ID', async () => {
   const contents = await source()
@@ -170,17 +216,36 @@ test('run detail tabs stay single-line and scroll on narrow screens', async () =
   )
 })
 
-test('run detail header keeps actions reachable on narrow screens', async () => {
+test('the Run action footer appears only for actions the viewer can use', async () => {
   const contents = await source()
-
-  assert.match(
-    contents,
-    /flex flex-wrap items-center gap-3 border-b border-gray-200/
+  const start = contents.indexOf('const showDetailActions = computed(')
+  const end = contents.indexOf('\nconst detailWidth', start)
+  const state = {
+    computed: (get) => get,
+    detail: { value: null },
+    canOperateRuns: { value: false },
+    canSetBaseline: { value: false },
+    ref: (value) => ({ value })
+  }
+  assert.ok(start >= 0 && end > start)
+  const visible = vm.runInNewContext(
+    contents.slice(start, end) + '\nshowDetailActions',
+    state
   )
-  assert.match(
-    contents,
-    /flex w-full shrink-0 items-center justify-end gap-2 md:w-auto/
-  )
+  assert.equal(visible(), false)
+  state.detail.value = {
+    status: 'done',
+    outcome: 'completed',
+    available_actions: { retry: true }
+  }
+  assert.equal(visible(), false)
+  state.canOperateRuns.value = true
+  assert.equal(visible(), true)
+  state.canOperateRuns.value = false
+  state.canSetBaseline.value = true
+  assert.equal(visible(), true)
+  state.detail.value = { status: 'failed', available_actions: { retry: true } }
+  assert.equal(visible(), false)
 })
 
 test('execution analysis groups diagnosis and trajectory', async () => {
@@ -346,6 +411,7 @@ test('a previous run request cannot replace the selected run or end its loading 
       selectedUuid: { value: 'previous-run' },
       detail: { value: null },
       detailLoading: { value: false },
+      detailError: { value: '' },
       questionExpanded: { value: false },
       getAdminRun: () =>
         new Promise((resolve, reject) => {
@@ -370,6 +436,35 @@ test('a previous run request cannot replace the selected run or end its loading 
     assert.equal(context.detailLoading.value, true)
     assert.deepEqual(errors, [])
   }
+})
+
+test('run detail exposes a failed request and clears the error on retry', async () => {
+  const { default: vm } = await import('node:vm')
+  const contents = await source()
+  const start = contents.indexOf('async function fetchDetail(')
+  const end = contents.indexOf('\n}', start) + 2
+  let attempts = 0
+  const context = vm.createContext({
+    selectedUuid: { value: 'run' },
+    detail: { value: null },
+    detailLoading: { value: false },
+    detailError: { value: '' },
+    questionExpanded: { value: false },
+    getAdminRun: async () => {
+      if (++attempts === 1) throw new Error('Unavailable')
+      return { uuid: 'run' }
+    },
+    extractErrorMessage: (error) => error.message,
+    t: (key) => key,
+    measureQuestionOverflow: async () => {}
+  })
+  vm.runInContext(contents.slice(start, end), context)
+  await context.fetchDetail()
+  assert.equal(context.detailError.value, 'Unavailable')
+  assert.equal(context.detailLoading.value, false)
+  await context.fetchDetail()
+  assert.equal(context.detailError.value, '')
+  assert.equal(context.detail.value.uuid, 'run')
 })
 
 test('readonly delegation blocks both new and already confirmed run actions', async () => {
@@ -410,7 +505,11 @@ test('consumer export preserves readable content without requesting provider tra
         trajectoryRequests++
         return { events: ['provider trace'] }
       },
-      Blob: class { constructor(parts) { exported = JSON.parse(parts[0]) } },
+      Blob: class {
+        constructor(parts) {
+          exported = JSON.parse(parts[0])
+        }
+      },
       URL: { createObjectURL: () => 'blob:export', revokeObjectURL: () => {} },
       document: {
         createElement: () => ({ click() {} }),
@@ -437,10 +536,18 @@ test('provider execution panels are not mounted without configuration authority'
   const { default: vm } = await import('node:vm')
   const { descriptor } = parse(await source())
   const ast = parseTemplate(descriptor.template.content)
-  const ids = new Set(['run-execution-tab', 'run-execution-content', 'run-overview-resources'])
+  const ids = new Set([
+    'run-execution-tab',
+    'run-execution-content',
+    'run-overview-resources'
+  ])
   const snippets = []
   const visit = (node) => {
-    if (node.props?.some((prop) => prop.name === 'data-testid' && ids.has(prop.value?.content))) {
+    if (
+      node.props?.some(
+        (prop) => prop.name === 'data-testid' && ids.has(prop.value?.content)
+      )
+    ) {
       snippets.push(node.loc.source)
       return
     }
@@ -448,7 +555,8 @@ test('provider execution panels are not mounted without configuration authority'
   }
   visit(ast)
   assert.equal(snippets.length, ids.size)
-  const { descriptor: component } = parse(`<template>${snippets.join('')}</template><script setup>
+  const { descriptor: component } =
+    parse(`<template>${snippets.join('')}</template><script setup>
     defineProps(['canInspectConfiguration', 'detail', 'canDiagnoseRun'])
     const t = (key) => key
     const activeDetailTab = 'execution'
@@ -460,14 +568,18 @@ test('provider execution panels are not mounted without configuration authority'
     const navigateFromEvidence = () => {}
   </script>`)
   const helpers = {}
-  const script = compileScript(component, { id: 'run-evidence-test', inlineTemplate: true }).content
-    .replace(/import \{([^}]+)\} from "vue"/g, (_, names) => {
+  const script = compileScript(component, {
+    id: 'run-evidence-test',
+    inlineTemplate: true
+  })
+    .content.replace(/import \{([^}]+)\} from "vue"/g, (_, names) => {
       for (const item of names.split(',')) {
         const [name, alias] = item.trim().split(/\s+as\s+/)
         helpers[alias || name] = vue[name]
       }
       return ''
-    }).replace('export default', 'globalThis.component =')
+    })
+    .replace('export default', 'globalThis.component =')
   const context = vm.createContext(helpers)
   vm.runInContext(script, context)
   for (const allowed of [false, true]) {
@@ -478,7 +590,12 @@ test('provider execution panels are not mounted without configuration authority'
       detail: { execution: { resource_usage: {} } }
     })
     for (const name of ['RunTrajectoryPanel', 'RunDiagnosisPanel']) {
-      app.component(name, { setup() { mounted++; return () => vue.h('div', name) } })
+      app.component(name, {
+        setup() {
+          mounted++
+          return () => vue.h('div', name)
+        }
+      })
     }
     const html = await renderToString(app)
     assert.equal(mounted, allowed ? 2 : 0)

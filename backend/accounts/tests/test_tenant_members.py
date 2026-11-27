@@ -1,11 +1,15 @@
 """Tests for tenant-scoped member management."""
 
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Tenant, TenantMembership
+from lens.models import Assistant, Message, Run, Session
 
 
 class TenantMemberApiTests(TestCase):
@@ -92,6 +96,55 @@ class TenantMemberApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["id"], self.member.pk)
+
+    def test_member_sorting_is_tenant_scoped_and_applied_before_pagination(self):
+        """Sorting covers all matching members, including null login times and equal values."""
+        TenantMembership.objects.create(tenant=self.tenant, user=self.other, role="member")
+        now = timezone.now()
+        self.admin.last_login = now - timedelta(days=2)
+        self.admin.save(update_fields=["last_login"])
+        self.member.last_login = now - timedelta(days=1)
+        self.member.save(update_fields=["last_login"])
+        assistant = Assistant.objects.create(name="Sorting", slug="member-sorting", tenant=self.tenant)
+        session = Session.objects.create(tenant=self.tenant, assistant=assistant, user=self.member)
+        question = Message.objects.create(session=session, role="user", content="Q", sequence=1)
+        for _ in range(2):
+            Run.objects.create(tenant=self.tenant, session=session, input_message=question)
+
+        def ids(ordering):
+            rows = []
+            for page in range(1, 4):
+                response = self.admin_client.get(
+                    "/api/v1/tenant/members", {"page_size": 1, "page": page, "ordering": ordering}
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["count"], 3)
+                rows.extend(response.data["results"])
+            return [row["id"] for row in rows]
+
+        self.assertEqual(ids("runs_30d"), [self.admin.pk, self.other.pk, self.member.pk])
+        self.assertEqual(ids("-runs_30d"), [self.member.pk, self.admin.pk, self.other.pk])
+        self.assertEqual(ids("login_age"), [self.member.pk, self.admin.pk, self.other.pk])
+        self.assertEqual(ids("-login_age"), [self.other.pk, self.admin.pk, self.member.pk])
+        self.assertEqual(ids("unknown"), [self.admin.pk, self.member.pk, self.other.pk])
+
+    def test_member_run_count_excludes_cross_tenant_and_future_runs(self):
+        """List counts and sorting use runs belonging to the tenant during the last 30 days."""
+        assistant = Assistant.objects.create(name="Counts", slug="member-counts", tenant=self.tenant)
+        session = Session.objects.create(tenant=self.tenant, assistant=assistant, user=self.member)
+        question = Message.objects.create(session=session, role="user", content="Q", sequence=1)
+        run = Run.objects.create(tenant=self.tenant, session=session, input_message=question)
+        Run.objects.create(tenant=self.tenant, session=session, input_message=question, retry_of_run=run)
+        Run.objects.create(tenant=self.other_tenant, session=session, input_message=question)
+        future = Run.objects.create(tenant=self.tenant, session=session, input_message=question)
+        old = Run.objects.create(tenant=self.tenant, session=session, input_message=question)
+        Run.objects.filter(pk=future.pk).update(created_at=timezone.now() + timedelta(days=1))
+        Run.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=31))
+
+        response = self.admin_client.get("/api/v1/tenant/members", {"ordering": "-runs_30d", "page_size": 1})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"][0]["id"], self.member.pk)
+        self.assertEqual(response.data["results"][0]["runs_30d"], 2)
 
     def test_admin_can_change_role_and_groups(self):
         response = self.admin_client.patch(

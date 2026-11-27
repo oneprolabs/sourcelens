@@ -30,6 +30,7 @@ from .tenant import (
     TenantMemberListView,
 )
 from .platform_audit import (
+    PlatformAuditExportView,
     PlatformAuditListView,
     PlatformOverviewView,
 )
@@ -85,6 +86,7 @@ __all__ = [
     'PlatformDelegationEndView',
     'PlatformOverviewView',
     'PlatformAuditListView',
+    'PlatformAuditExportView',
     'PlatformTenantStatsView',
     'PlatformMemberListView',
     'PlatformApiKeyListView',

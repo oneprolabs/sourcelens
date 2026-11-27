@@ -1,6 +1,10 @@
 <template>
-  <article class="admin-group-card min-w-0">
-    <label class="admin-member-card-selection">
+  <article
+    class="admin-group-card min-w-0"
+    :class="{ 'is-selected': selected }"
+    @click="$emit('detail')"
+  >
+    <label class="admin-member-card-selection" @click.stop>
       <input
         type="checkbox"
         :checked="selected"
@@ -16,16 +20,19 @@
     <button
       type="button"
       class="admin-group-card-heading"
-      @click="$emit('detail')"
+      @click.stop="$emit('detail')"
     >
       <span class="admin-avatar">{{
         (member.display_name || member.username || member.email).charAt(0)
       }}</span>
       <span class="min-w-0">
-        <span class="block break-words text-sm font-semibold text-ink-900">{{
-          member.display_name || member.username || member.email
+        <span
+          class="block text-sm font-semibold text-ink-900 [overflow-wrap:anywhere]"
+          >{{ member.display_name || member.username || member.email }}</span
+        >
+        <span class="member-email block truncate" :title="member.email">{{
+          member.email
         }}</span>
-        <span class="member-email block break-all">{{ member.email }}</span>
       </span>
     </button>
     <dl>
@@ -69,9 +76,11 @@
       <div class="admin-group-card-meta">
         <dt>{{ t('management.memberLastLogin') }}</dt>
         <dd>
-          <time v-if="member.last_login" :datetime="member.last_login">{{
-            lastLogin
-          }}</time
+          <time
+            v-if="member.last_login"
+            :datetime="member.last_login"
+            :title="dateTimeLabel"
+            >{{ lastLogin }}</time
           ><span v-else>{{ lastLogin }}</span>
         </dd>
       </div>
@@ -80,17 +89,20 @@
         <dd class="font-mono">{{ member.runs_30d ?? 0 }}</dd>
       </div>
     </dl>
-    <div class="admin-group-card-actions">
+    <div class="admin-group-card-actions" @click.stop>
       <RowActionMenu
         :actions="actions"
         :label="`${t('common.moreActions')} · ${member.display_name || member.username || member.email}`"
-        @select="$emit('action', $event)"
+        compact
+        mobile-sheet
+        @select="(action, trigger) => $emit('action', action, trigger)"
       />
     </div>
   </article>
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 
@@ -105,8 +117,29 @@ const props = defineProps({
 })
 const emit = defineEmits(['select', 'detail', 'action'])
 const { t } = useI18n()
+const dateTimeLabel = computed(() => {
+  const date = new Date(props.member.last_login)
+  return Number.isNaN(date.getTime())
+    ? props.member.last_login
+    : date.toLocaleString()
+})
 
 function select() {
   if (!props.disabled) emit('select')
 }
 </script>
+
+<style scoped>
+.admin-group-card.is-selected {
+  background: var(--sl-brand-soft);
+  box-shadow: inset 2px 0 var(--sl-accent);
+}
+
+.admin-group-card-meta {
+  padding-top: 4px;
+}
+
+.admin-group-card-heading > span:last-child {
+  flex: 1;
+}
+</style>

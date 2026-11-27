@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 from accounts.audit import record_audit
 from accounts.permissions import HasPlatformSuperAdmin
 from core.services.model_config import MeteringPolicySerializer, effective_config, update_config
-from core.views.model_usage import ModelStatsView, ModelUsageView, ModelUsersView
+from core.views.model_usage import ModelStatsView, ModelUsageExportView, ModelUsageView, ModelUsersView, UsageModelsView
 from core.views.models import (
     ModelBulkView,
     ModelCatalogView,
@@ -47,6 +47,8 @@ urlpatterns = [
     path("users/", ModelUsersView.as_view()),
     path("token-stats/", ModelStatsView.as_view()),
     path("llm-usage/", ModelUsageView.as_view()),
+    path("llm-usage/export/", ModelUsageExportView.as_view()),
+    path("llm-usage/models/", UsageModelsView.as_view()),
     path("metering-config/", PlatformMeteringConfigView.as_view()),
     path("llm-config/bulk/", ModelBulkView.as_view()),
     path("llm-config/all/", ModelListView.as_view()),

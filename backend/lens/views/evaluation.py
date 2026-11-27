@@ -197,6 +197,9 @@ class EvaluationDatasetViewSet(EvaluationEvidenceProjectionMixin, viewsets.Model
                 status=status.HTTP_201_CREATED,
             )
         queryset = dataset.cases.all().order_by("created_at", "uuid")
+        search = request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(input__icontains=search)
         page = self.paginate_queryset(queryset)
         if page is None:
             return Response(EvaluationCaseSerializer(queryset, many=True).data)
@@ -311,7 +314,7 @@ class EvaluationDatasetViewSet(EvaluationEvidenceProjectionMixin, viewsets.Model
 
         dataset = self.get_object()
         if request.method == "POST":
-            if not assistant_can_run_evaluation(dataset.assistant):
+            if not assistant_can_run_evaluation(dataset.assistant, tenant_id=dataset.tenant_id):
                 return Response(
                     {"detail": "LENSNODE_EVALUATION_NODE_UNAVAILABLE"},
                     status=status.HTTP_409_CONFLICT,

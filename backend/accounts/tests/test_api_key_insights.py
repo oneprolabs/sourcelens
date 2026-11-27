@@ -62,6 +62,31 @@ class ApiKeyInsightsTests(TestCase):
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(len(response.data["results"]), 1)
 
+    def test_tenant_list_returns_status_counts_before_search_and_status_filters(self):
+        """Status tabs use the complete tenant collection, not the filtered page count."""
+        self.issue(name="Active", expires_at=self.now + timedelta(days=10))
+        self.issue(name="Disabled", status="disabled", expires_at=self.now + timedelta(days=10))
+        self.issue(name="Expired", expires_at=self.now)
+        self.issue(name="Revoked", status="revoked", expires_at=self.now + timedelta(days=10))
+        self.issue(name="Never expires", expires_at=None)
+        self.issue(name="Disabled expired", status="disabled", expires_at=self.now - timedelta(seconds=1))
+        self.issue(name="Revoked expired", status="revoked", expires_at=self.now)
+        self.issue(name="Foreign", tenant=self.other, expires_at=None)
+        with patch("accounts.views.tenant_api_keys.timezone.now", return_value=self.now):
+            for params, expected_count in [
+                ({"search": "Active", "status": "active"}, 1),
+                ({"status": "expired", "page_size": 1}, 2),
+                ({"status": "revoked", "page_size": 1, "page": 2}, 2),
+                ({"search": "missing"}, 0),
+            ]:
+                response = self.client.get("/api/v1/tenant/api-keys", params)
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data["count"], expected_count)
+                self.assertEqual(
+                    response.data["status_counts"],
+                    {"all": 7, "active": 2, "disabled": 1, "expired": 2, "revoked": 2},
+                )
+
     def test_platform_summary_respects_the_selected_tenant(self):
         """Platform aggregates do not change their scope when paginating or filtering state."""
         self.issue(expires_at=self.now + timedelta(days=1), last_used_at=None)
@@ -71,6 +96,32 @@ class ApiKeyInsightsTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["summary"], {"expiring_soon": 0, "unused": 1})
         self.assertEqual(response.data["count"], 0)
+
+    def test_platform_status_counts_follow_tenant_scope_before_other_filters(self):
+        """Counts cover all pages and respect the same effective status boundary as filtering."""
+        self.issue(name="Active")
+        self.issue(name="Disabled", status="disabled")
+        self.issue(name="Expired", expires_at=self.now)
+        self.issue(name="Disabled expired", status="disabled", expires_at=self.now)
+        self.issue(name="Revoked expired", status="revoked", expires_at=self.now)
+        self.issue(name="Foreign", tenant=self.other)
+        self.client.force_authenticate(self.platform)
+        with patch("accounts.views.platform_api_keys.timezone.now", return_value=self.now):
+            for params, expected_count in [
+                ({"tenant": str(self.tenant.pk), "search": "Active", "status": "active"}, 1),
+                ({"tenant": str(self.tenant.pk), "status": "expired", "page_size": 1}, 2),
+                ({"tenant": str(self.tenant.pk), "search": "missing"}, 0),
+            ]:
+                response = self.client.get("/api/v1/platform/api-keys", params)
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data["count"], expected_count)
+                self.assertEqual(
+                    response.data["status_counts"],
+                    {"all": 5, "active": 1, "disabled": 1, "expired": 2, "revoked": 1},
+                )
+            response = self.client.get("/api/v1/platform/api-keys", {"page_size": 1})
+            self.assertEqual(response.data["count"], 6)
+            self.assertEqual(response.data["status_counts"]["all"], 6)
 
     def test_detail_returns_only_safe_metadata_and_own_assistant_labels(self):
         """Even an old corrupted scope must not disclose another tenant's assistant name."""

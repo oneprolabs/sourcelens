@@ -191,6 +191,12 @@ export const adminRoutes = [
     meta: { requiresAuth: true, requiredFeature: 'admin_console' }
   },
   {
+    path: '/management/lens/environment-variables',
+    name: 'LensEnvironmentVariables',
+    component: () => import('@/pages/lens/EnvironmentVariables.vue'),
+    meta: { requiresAuth: true, requiredFeature: 'admin_console' }
+  },
+  {
     path: '/management/lens/assistants',
     name: 'LensAssistants',
     component: () => import('@/pages/lens/Assistants.vue'),

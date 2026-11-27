@@ -14,7 +14,7 @@ const component = await readFile(
 const script = component
   .split('<script setup>')[1]
   .split('</script>')[0]
-  .replace(/^import .*$/gm, '')
+  .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"]\s*$/gm, '')
 const config = {
   timeout_minutes: 10,
   retention_days: 180,
@@ -25,7 +25,7 @@ const config = {
   cleanup_available: true,
   mark_timeout_available: true
 }
-function setup(api) {
+function setup(api, extra = {}) {
   const context = vm.createContext({
     computed,
     reactive,
@@ -37,7 +37,9 @@ function setup(api) {
     useToast: () => ({ showSuccess() {} }),
     taskManagementApi: api,
     extractResponseData: (response) => response.data,
-    extractErrorMessage: (error) => error.message
+    extractErrorMessage: (error) => error.message,
+    nextTick: async () => {},
+    ...extra
   })
   vm.runInContext(script, context)
   return (code) => vm.runInContext(code, context)
@@ -109,7 +111,50 @@ test('failed save keeps edited inputs and warns on page close', async () => {
   )
 })
 
-test('task statistics loads user options without depending on notification or model APIs', async () => {
+test('save supports keyboard submission and preserves intentional focus after failure', async () => {
+  for (const moved of [false, true]) {
+    let rejectSave
+    let requests = 0
+    const body = {}
+    const other = {}
+    const doc = { body, activeElement: null }
+    const button = {
+      ownerDocument: doc,
+      isConnected: true,
+      disabled: false,
+      focus() {
+        doc.activeElement = this
+      },
+      form: {
+        requestSubmit(submitter) {
+          assert.equal(submitter, button)
+          requests++
+        }
+      }
+    }
+    doc.activeElement = button
+    const run = setup(
+      {
+        getConfig: async () => ({ data: config }),
+        updateConfig: () => new Promise((_, reject) => (rejectSave = reject))
+      },
+      { button, event: { submitter: button } }
+    )
+    await run('loadConfig()')
+    run('form.retention_days = 181')
+    run("submitOnKeyboard({ type: 'click', currentTarget: button })")
+    run("submitOnKeyboard({ type: 'keydown', currentTarget: button })")
+    assert.equal(requests, 1)
+    const pending = run('saveConfig(event)')
+    doc.activeElement = moved ? other : body
+    rejectSave(new Error('Invalid cron'))
+    await pending
+    assert.equal(doc.activeElement, moved ? other : button)
+    assert.equal(run('dirty.value'), true)
+  }
+})
+
+test('task statistics keeps the current history-backed owner options', async () => {
   const source = await readFile(
     new URL('../src/admin/pages/TaskManagement/Stats.vue', import.meta.url),
     'utf8'
@@ -117,16 +162,38 @@ test('task statistics loads user options without depending on notification or mo
   const start = source.indexOf('async function fetchUserOptions()')
   const end = source.indexOf('\n}', start) + 2
   const userOptions = ref([])
+  const requests = []
+  const errors = []
   const context = vm.createContext({
     userOptions,
-    managementApi: {
-      getAllUsers: async () => [
-        { id: 7, username: 'operator', display_name: 'Operator' }
-      ]
+    optionsRequestId: 0,
+    showError: (message) => errors.push(message),
+    t: (key) => key,
+    taskManagementApi: {
+      getFilterOptions: () =>
+        new Promise((resolve, reject) => requests.push({ resolve, reject }))
     }
   })
   vm.runInContext(source.slice(start, end), context)
-  await vm.runInContext('fetchUserOptions()', context)
-  assert.equal(userOptions.value[0].user_id, 7)
-  assert.equal(userOptions.value[0].display, 'Operator')
+  const older = vm.runInContext('fetchUserOptions()', context)
+  const current = vm.runInContext('fetchUserOptions()', context)
+  const owners = [{ id: 7, label: 'platform-owner' }]
+  requests[1].resolve({ owners })
+  await current
+  requests[0].resolve({ owners: [] })
+  await older
+  assert.deepEqual(userOptions.value, owners)
+  const superseded = vm.runInContext('fetchUserOptions()', context)
+  const failed = vm.runInContext('fetchUserOptions()', context)
+  requests[2].reject(new Error('Superseded'))
+  await superseded
+  assert.deepEqual(errors, [])
+  requests[3].reject(new Error('Offline'))
+  await failed
+  assert.deepEqual(userOptions.value, owners)
+  assert.deepEqual(errors, ['management.platformOverviewRetryHint'])
+  const recovered = vm.runInContext('fetchUserOptions()', context)
+  requests[4].resolve({ owners: [{ id: 9, label: 'tenant-owner' }] })
+  await recovered
+  assert.deepEqual(userOptions.value, [{ id: 9, label: 'tenant-owner' }])
 })

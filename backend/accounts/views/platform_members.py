@@ -49,6 +49,11 @@ class PlatformMemberListView(APIView):
             )
             .order_by("tenant__name", "user__username")
         )
+        counts = TenantMembership.objects.aggregate(
+            active=Count("uuid", filter=Q(status="active")),
+            invited=Count("uuid", filter=Q(status="invited")),
+            disabled=Count("uuid", filter=Q(status="disabled")),
+        )
         tenant_uuid = str(request.query_params.get("tenant") or "").strip()
         if tenant_uuid:
             queryset = queryset.filter(tenant__uuid=tenant_uuid)
@@ -64,11 +69,6 @@ class PlatformMemberListView(APIView):
                 | Q(user__last_name__icontains=term)
                 | Q(tenant__name__icontains=term)
             )
-        counts = queryset.aggregate(
-            active=Count("uuid", filter=Q(status="active")),
-            invited=Count("uuid", filter=Q(status="invited")),
-            disabled=Count("uuid", filter=Q(status="disabled")),
-        )
         status_value = str(request.query_params.get("status") or "").strip()
         if status_value in TenantMembership.Status.values:
             queryset = queryset.filter(status=status_value)

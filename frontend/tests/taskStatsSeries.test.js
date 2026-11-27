@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import vm from 'node:vm'
+
+test('task chart uses real status buckets and retains the legacy total fallback', async () => {
+  const source = await readFile(
+    new URL('../src/admin/pages/TaskManagement/Stats.vue', import.meta.url),
+    'utf8'
+  )
+  const start = source.indexOf('const seriesChartData = computed(')
+  const end = source.indexOf('\nconst seriesChartOptions', start)
+  assert.ok(start >= 0 && end > start)
+  const context = vm.createContext({
+    seriesItems: { value: [] },
+    computed: (callback) => ({
+      get value() {
+        return callback()
+      }
+    }),
+    t: (key) => key.split('.').at(-1)
+  })
+  vm.runInContext(
+    source.slice(start, end) + '\nglobalThis.chart = seriesChartData',
+    context
+  )
+
+  context.seriesItems.value = [
+    { bucket: '01:00', count: 5, success: 2, failure: 1 },
+    { bucket: '02:00', count: 2, success: 0, failure: 2 }
+  ]
+  let chart = context.chart.value
+  assert.deepEqual(
+    Array.from(chart.datasets, (item) => item.label),
+    ['success', 'failure']
+  )
+  assert.deepEqual(Array.from(chart.datasets[0].data), [2, 0])
+  assert.deepEqual(Array.from(chart.datasets[1].data), [1, 2])
+
+  context.seriesItems.value = [{ bucket: '01:00', count: 5 }]
+  chart = context.chart.value
+  assert.equal(chart.datasets.length, 1)
+  assert.equal(chart.datasets[0].label, 'total')
+  assert.deepEqual(Array.from(chart.datasets[0].data), [5])
+})

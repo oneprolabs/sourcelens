@@ -9,6 +9,54 @@ const source = await readFile(
 )
 const ref = (value) => ({ value })
 
+test('session retry restores focus to its result unless the user moved it', async () => {
+  const start = source.indexOf('function retrySessions(')
+  const end = source.indexOf('\n}', start) + 2
+  const declaration =
+    source.slice(start - 6, start) === 'async '
+      ? `async ${source.slice(start, end)}`
+      : source.slice(start, end)
+
+  for (const outcome of ['error', 'success', 'moved']) {
+    const retry = {
+      focus() {
+        document.activeElement = this
+      }
+    }
+    const session = {
+      focus() {
+        document.activeElement = this
+      }
+    }
+    const other = {}
+    const document = { body: {}, documentElement: {}, activeElement: retry }
+    const context = vm.createContext({
+      document,
+      sessionListGeneration: 0,
+      showArchivedSessions: ref(false),
+      isMobile: ref(true),
+      sidebarOpen: ref(true),
+      sessionsError: ref(false),
+      sessionRetryButton: ref(retry),
+      sessionListRef: ref({ querySelector: () => session }),
+      newChatButton: ref(null),
+      nextTick: async () => {},
+      loadSessions: async (_uuid, options) => {
+        assert.equal(options.focusComposer, false)
+        context.sessionListGeneration++
+        document.activeElement = outcome === 'moved' ? other : document.body
+        context.sessionsError.value = outcome === 'error'
+      }
+    })
+    vm.runInContext(declaration, context)
+    await context.retrySessions({ currentTarget: retry })
+    assert.equal(
+      document.activeElement,
+      outcome === 'moved' ? other : outcome === 'error' ? retry : session
+    )
+  }
+})
+
 function deferred() {
   let resolve
   let reject
@@ -30,6 +78,7 @@ function sessionListContext({ archived, mutation, listing }) {
     selectedAssistant: ref({ slug: 'assistant-a' }),
     isSmartCollaborationConversation: ref(false),
     isSmartCollaborationRoute: ref(false),
+    historyOpen: ref(false),
     showArchivedSessions: ref(archived),
     sessionSearchOpen: ref(false),
     sessionSearchResults: ref([]),

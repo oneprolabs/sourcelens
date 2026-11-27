@@ -6,7 +6,7 @@ import router from './router'
 import i18n from './i18n'
 import { toDocumentLang } from './utils/documentLang'
 import { usePreferencesStore } from './store/preferences'
-import { isManagementPath } from './utils/theme'
+import { requiresLightManagementTheme } from './utils/theme'
 import './assets/css/main.css'
 import './assets/css/admin-prototype.css'
 
@@ -49,13 +49,15 @@ app.use(i18n)
 
 const preferencesStore = usePreferencesStore()
 preferencesStore.setThemeOverride(
-  isManagementPath(window.location.pathname) ? 'light' : null
+  requiresLightManagementTheme(window.location.pathname) ? 'light' : null
 )
 preferencesStore.loadFromLocalStorage()
 document.documentElement.lang = toDocumentLang(i18n.global.locale.value)
 
 router.afterEach((to) => {
-  preferencesStore.setThemeOverride(isManagementPath(to.path) ? 'light' : null)
+  preferencesStore.setThemeOverride(
+    requiresLightManagementTheme(to.path) ? 'light' : null
+  )
 })
 
 app.mount('#app')

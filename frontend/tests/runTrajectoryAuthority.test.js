@@ -26,6 +26,7 @@ function panel(overrides = {}) {
     selectedEvent: ref(null),
     hasMore: ref(true),
     loading: ref(false),
+    loadError: ref(''),
     awaitingStreamDone: ref(false),
     streamState: ref('idle'),
     streamCursor: ref(''),
@@ -38,6 +39,8 @@ function panel(overrides = {}) {
     clearTimeout() {},
     setTimeout: () => assert.fail('must not schedule after denial'),
     showError() {},
+    extractErrorMessage: () => 'Unavailable',
+    t: (key) => key,
     isRunAccessDenied,
     ...overrides
   })
@@ -78,6 +81,26 @@ for (const status of [401, 403, 404]) {
     assert.equal(context.loading.value, false)
   })
 }
+
+test('trajectory request failure remains visible until a successful retry', async () => {
+  let attempts = 0
+  const context = panel({
+    events: ref([]),
+    summary: ref({}),
+    timelineRange: ref(null),
+    inspectorTab: ref('summary'),
+    normalizeEvents: (items) => items,
+    getAdminRunTrajectory: async () => {
+      if (++attempts === 1) throw new Error('Unavailable')
+      return { results: [{ event_type: 'model.completed' }], summary: {} }
+    }
+  })
+  assert.equal(await context.fetchTrajectory(), false)
+  assert.equal(context.loadError.value, 'Unavailable')
+  assert.equal(await context.fetchTrajectory(), true)
+  assert.equal(context.loadError.value, '')
+  assert.equal(context.events.value.length, 1)
+})
 
 for (const status of [403, 404]) {
   test(`trajectory stream denial ${status} stops reconnection`, async () => {

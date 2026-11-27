@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
+import { createI18n } from 'vue-i18n'
 import {
   classifyInvitationRows,
   invitationCsvTemplate,
@@ -11,6 +12,7 @@ import {
 } from '../src/utils/invitations.js'
 
 import {
+  getApiErrorData,
   getFirstApiError,
   getPasswordPolicyError
 } from '../src/utils/password.js'
@@ -44,6 +46,7 @@ async function component(file, values = {}) {
     invitationCsvTemplate,
     parseInvitationCsv,
     parseInvitationText,
+    getApiErrorData,
     useI18n: () => ({ t: (key) => key }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
     ...values
@@ -54,6 +57,28 @@ async function component(file, values = {}) {
 }
 
 const drawerFile = 'admin/pages/Management/TenantInvitationDrawer.vue'
+
+test('CSV guidance renders its delimiter and defaults in each locale', async () => {
+  for (const [locale, ending] of [
+    ['zh-CN', '空白配置使用下方默认值。'],
+    ['en', 'Blank settings use the defaults below.'],
+    ['es', 'Los campos vacíos usan los valores predeterminados.']
+  ]) {
+    const messages = JSON.parse(
+      await readFile(
+        new URL(`../src/admin/locales/${locale}.json`, import.meta.url)
+      )
+    )
+    const i18n = createI18n({
+      legacy: false,
+      locale,
+      messages: { [locale]: messages }
+    })
+    const hint = i18n.global.t('invitations.bulk.csvHint')
+    assert.ok(hint.includes('|'))
+    assert.ok(hint.endsWith(ending))
+  }
+})
 
 test('invitation freezes a reviewed envelope and waits for delivery before signaling save', async () => {
   let release
@@ -186,6 +211,7 @@ test('accept invitation uses the hash credential and clears password inputs afte
   run(
     "form.newPassword1 = 'Strong-Password-79!'; form.newPassword2 = form.newPassword1"
   )
+  run('passwordVisible.value = true')
   const pending = run('handleSubmit()')
   await run('handleSubmit()')
   assert.equal(calls, 1)
@@ -195,7 +221,43 @@ test('accept invitation uses the hash credential and clears password inputs afte
   assert.equal(run('resetComplete.value'), true)
   assert.equal(run('form.newPassword1'), '')
   assert.equal(run('form.newPassword2'), '')
+  assert.equal(run('passwordVisible.value'), false)
   assert.equal(replaced[0].hash, '')
+})
+
+test('password guidance tracks policy boundaries and corrected confirmation', async () => {
+  const { run } = await component('pages/ResetPassword.vue', {
+    useRoute: () => ({ hash: '', params: {} }),
+    useRouter: () => ({}),
+    getFirstApiError,
+    getPasswordPolicyError
+  })
+  assert.equal(run('policyProgress.value'), 0)
+  run("form.newPassword1 = 'abc'")
+  assert.equal(run('policyProgress.value'), 2)
+  run("form.newPassword2 = 'different'")
+  assert.equal(
+    run('confirmationError.value'),
+    'password.reset.passwordMismatch'
+  )
+  run("form.newPassword1 = 'abcdefgh1'; form.newPassword2 = form.newPassword1")
+  assert.equal(run('policyProgress.value'), 4)
+  assert.equal(run('confirmationError.value'), '')
+  run("form.newPassword1 = 'a'.repeat(32) + '1'")
+  assert.equal(run('policyProgress.value'), 3)
+  assert.equal(run('validateForm()'), false)
+  run('form.newPassword2 = form.newPassword1')
+  assert.equal(run('validateForm()'), false)
+  assert.equal(
+    run('fieldErrors.newPassword1'),
+    'password.reset.passwordTooLong'
+  )
+  run("form.newPassword1 = 'abcdefgh1'; clearPasswordErrors()")
+  assert.equal(run('fieldErrors.newPassword1'), '')
+  assert.equal(
+    run('confirmationError.value'),
+    'password.reset.passwordMismatch'
+  )
 })
 
 test('expired invitation stays on the password form and asks for a new invitation', async () => {
@@ -219,6 +281,63 @@ test('expired invitation stays on the password form and asks for a new invitatio
   await run('handleSubmit()')
   assert.equal(run('resetComplete.value'), false)
   assert.equal(run('errorMessage.value'), 'invitation.invalid')
+})
+
+test('a rejected reset link discards password inputs and opens recovery', async () => {
+  const { run } = await component('pages/ResetPassword.vue', {
+    useRoute: () => ({ hash: '', params: { uid: 'bad', token: 'expired' } }),
+    useRouter: () => ({}),
+    getFirstApiError,
+    getPasswordPolicyError,
+    authApi: {
+      confirmPasswordReset: async () => {
+        throw {
+          response: {
+            status: 400,
+            data: { errors: { token: ['Invalid or expired reset link'] } }
+          }
+        }
+      }
+    }
+  })
+  run(
+    "form.newPassword1 = 'Strong-Password-79!'; form.newPassword2 = form.newPassword1"
+  )
+  run('passwordVisible.value = true')
+  await run('handleSubmit()')
+  assert.equal(run('resetLinkInvalid.value'), true)
+  assert.equal(run('resetComplete.value'), false)
+  assert.equal(run('form.newPassword1'), '')
+  assert.equal(run('form.newPassword2'), '')
+  assert.equal(run('passwordVisible.value'), false)
+})
+
+test('a temporary reset service error keeps the form available for retry', async () => {
+  let attempts = 0
+  const { run } = await component('pages/ResetPassword.vue', {
+    useRoute: () => ({
+      hash: '',
+      params: { uid: 'fixture', token: 'fixture' }
+    }),
+    useRouter: () => ({}),
+    getFirstApiError,
+    getPasswordPolicyError,
+    authApi: {
+      confirmPasswordReset: async () => {
+        if (++attempts === 1) throw { response: { status: 503 } }
+      }
+    }
+  })
+  run(
+    "form.newPassword1 = 'RecoveryFixture8'; form.newPassword2 = form.newPassword1"
+  )
+  await run('handleSubmit()')
+  assert.equal(run('resetLinkInvalid.value'), false)
+  assert.equal(run('errorMessage.value'), 'password.reset.unknownError')
+  assert.equal(run('form.newPassword1'), 'RecoveryFixture8')
+  await run('handleSubmit()')
+  assert.equal(attempts, 2)
+  assert.equal(run('resetComplete.value'), true)
 })
 
 test('member resend prevents duplicate delivery while in flight', async () => {

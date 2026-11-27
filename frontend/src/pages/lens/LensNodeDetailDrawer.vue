@@ -1,14 +1,99 @@
 <template>
   <BaseDrawer
     :show="show"
-    :title="t('lensAdmin.detail.title')"
-    :subtitle="node?.name || ''"
+    :title="node?.name || t('lensAdmin.detail.title')"
+    :subtitle="nodeSubtitle"
+    panel-class="lensnode-detail-drawer"
     @close="$emit('close')"
   >
-    <div v-if="node" class="space-y-6">
-      <div class="flex items-center justify-end">
-        <StatusBadge :status="node.status" />
+    <template #tabs>
+      <div
+        class="node-detail-tabs"
+        role="tablist"
+        :aria-label="t('lensAdmin.detail.title')"
+      >
+        <button
+          v-for="tab in detailTabs"
+          :id="`node-detail-tab-${tab.value}`"
+          :key="tab.value"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === tab.value"
+          :aria-controls="`node-detail-panel-${tab.value}`"
+          :tabindex="activeTab === tab.value ? 0 : -1"
+          @click="activeTab = tab.value"
+          @keydown.left.prevent="switchTab(-1)"
+          @keydown.right.prevent="switchTab(1)"
+          @keydown.home.prevent="focusTab(0)"
+          @keydown.end.prevent="focusTab(detailTabs.length - 1)"
+        >
+          {{ tab.label }}
+          <span v-if="tab.count != null" class="node-detail-tab-count">{{
+            tab.count
+          }}</span>
+        </button>
       </div>
+    </template>
+    <div
+      v-if="node && activeTab === 'overview'"
+      id="node-detail-panel-overview"
+      role="tabpanel"
+      aria-labelledby="node-detail-tab-overview"
+      class="space-y-6"
+    >
+      <section class="node-overview" data-testid="lensnode-overview">
+        <h3>{{ t('lensAdmin.columns.status') }}</h3>
+        <dl>
+          <dt>{{ t('lensAdmin.columns.runtimeStatus') }}</dt>
+          <dd><StatusBadge :status="node.status" /></dd>
+          <template
+            v-if="['pending', 'rejected'].includes(node.enrollment_status)"
+          >
+            <dt>{{ t('lensAdmin.columns.enrollment') }}</dt>
+            <dd>
+              {{ t(`tenantSetup.nodeSelection.${node.enrollment_status}`) }}
+            </dd>
+          </template>
+          <dt>{{ t('lensAdmin.pages.lensnodes.visibility') }}</dt>
+          <dd v-if="node.visibility?.kind === 'shared'">
+            {{
+              t('lensAdmin.pages.lensnodes.grantedTenants', {
+                count: node.visibility.tenant_count
+              })
+            }}
+          </dd>
+          <dd v-else-if="node.visibility?.kind === 'private'">
+            {{
+              t('lensAdmin.pages.lensnodes.privateTenant', {
+                name: node.visibility.tenant_name
+              })
+            }}
+          </dd>
+          <dd v-else-if="node.visibility?.kind === 'pending'">
+            {{ t('lensAdmin.detail.visibilityDenied') }}
+          </dd>
+          <dd v-else>{{ t('lensAdmin.detail.notReported') }}</dd>
+          <dt>{{ t('lensAdmin.pages.lensnodes.runtimeVersionLabel') }}</dt>
+          <dd class="node-overview-mono">
+            {{ node.agent_version || t('lensAdmin.detail.notReported') }}
+          </dd>
+          <dt>{{ t('lensAdmin.columns.workload') }}</dt>
+          <dd class="node-overview-mono">
+            {{ formatOperationMetric(node.active_run_count) }} /
+            {{ formatOperationMetric(node.queued_run_count) }}
+          </dd>
+          <dt>{{ t('lensAdmin.columns.heartbeat') }}</dt>
+          <dd>
+            <time
+              :datetime="node.last_heartbeat_at || undefined"
+              :title="formatDateTime(node.last_heartbeat_at)"
+              >{{ heartbeat }}</time
+            >
+          </dd>
+        </dl>
+      </section>
+
+      <LensNodeLoadHistory class="load-history-section" :node="node" />
 
       <section class="space-y-3" data-testid="lensnode-resources">
         <h3 class="text-sm font-semibold text-ink-900">
@@ -234,33 +319,115 @@
         </section>
       </details>
     </div>
+    <div
+      v-else-if="node && activeTab === 'visibility'"
+      id="node-detail-panel-visibility"
+      role="tabpanel"
+      aria-labelledby="node-detail-tab-visibility"
+    >
+      <LensNodeVisibilityPanel
+        :node="node"
+        :refresh-version="policyRefreshVersion"
+        @save-started="$emit('save-started', $event)"
+      />
+    </div>
+    <div
+      v-else-if="node && activeTab === 'usage'"
+      id="node-detail-panel-usage"
+      role="tabpanel"
+      aria-labelledby="node-detail-tab-usage"
+    >
+      <LensNodeTenantUsagePanel :node="node" @count="setUsageCount" />
+    </div>
+    <template #footer>
+      <BaseButton variant="outline" @click="$emit('close')">
+        {{ t('common.close') }}
+      </BaseButton>
+    </template>
   </BaseDrawer>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { Cpu, HardDrive, MemoryStick } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import { formatOperationMetric } from '@/admin/utils/operationsSummary'
+import { getLensNodeUsage } from '@/api/lens'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import { formatRelativeTime } from '@/utils/timezone'
 
+import LensNodeVisibilityPanel from './LensNodeVisibilityPanel.vue'
+import LensNodeTenantUsagePanel from './LensNodeTenantUsagePanel.vue'
+import LensNodeLoadHistory from './LensNodeLoadHistory.vue'
 import { useShortDateTime } from './useShortDateTime'
 
 const props = defineProps({
   show: Boolean,
+  initialTab: { type: String, default: 'overview' },
+  policyRefreshVersion: { type: Number, default: 0 },
   node: {
     type: Object,
     default: null
   }
 })
 
-defineEmits(['close'])
+defineEmits(['close', 'save-started'])
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const nodeSubtitle = computed(() => {
+  const node = props.node
+  if (!node) return t('lensAdmin.detail.title')
+  if (node.visibility?.kind === 'private' || node.owner_tenant_id) {
+    const owner = node.owner_tenant_name || node.visibility?.tenant_name
+    return owner
+      ? `${owner} · ${t('lensAdmin.detail.privateNode')}`
+      : t('lensAdmin.detail.privateNode')
+  }
+  if (node.visibility?.kind === 'shared' || node.owner_tenant_id === null) {
+    return t('lensAdmin.detail.sharedNode')
+  }
+  return t('lensAdmin.detail.title')
+})
+const activeTab = ref('overview')
+const usageCount = ref(null)
+let usageCountRequestVersion = 0
+const detailTabs = computed(() => [
+  { value: 'overview', label: t('lensAdmin.detail.overviewTab') },
+  { value: 'visibility', label: t('lensAdmin.pages.lensnodes.visibility') },
+  {
+    value: 'usage',
+    label: t('lensAdmin.detail.tenantUsageTab'),
+    count: usageCount.value
+  }
+])
+
+async function focusTab(index) {
+  const tab = detailTabs.value[index]
+  activeTab.value = tab.value
+  await nextTick()
+  document.getElementById(`node-detail-tab-${tab.value}`)?.focus()
+}
+
+function switchTab(direction) {
+  const index = detailTabs.value.findIndex(
+    (tab) => tab.value === activeTab.value
+  )
+  focusTab(
+    (index + direction + detailTabs.value.length) % detailTabs.value.length
+  )
+}
+
 const formatDateTime = useShortDateTime()
+const heartbeat = computed(() =>
+  props.node?.last_heartbeat_at
+    ? formatRelativeTime(props.node.last_heartbeat_at, locale.value) ||
+      formatDateTime(props.node.last_heartbeat_at)
+    : t('lensAdmin.detail.notReported')
+)
 
 const datasourceSearch = ref('')
 const datasourceType = ref('')
@@ -286,13 +453,51 @@ const visibleDatasources = computed(() =>
     : filteredDatasources.value.slice(0, 5)
 )
 
-watch([() => props.show, () => props.node?.uuid], () => {
-  datasourceSearch.value = ''
-  datasourceType.value = ''
-  showAllDatasources.value = false
-})
+watch(
+  [() => props.show, () => props.node?.uuid],
+  () => {
+    activeTab.value =
+      props.show && props.initialTab === 'visibility'
+        ? 'visibility'
+        : 'overview'
+    usageCount.value = null
+    datasourceSearch.value = ''
+    datasourceType.value = ''
+    showAllDatasources.value = false
+    const version = ++usageCountRequestVersion
+    if (props.show && props.node?.uuid) {
+      loadUsageCount(props.node.uuid, version)
+    }
+  },
+  { immediate: true }
+)
 watch([datasourceSearch, datasourceType], () => {
   showAllDatasources.value = false
+})
+
+async function loadUsageCount(nodeUuid, version) {
+  try {
+    const payload = await getLensNodeUsage(nodeUuid, 1)
+    if (
+      version !== usageCountRequestVersion ||
+      !props.show ||
+      props.node?.uuid !== nodeUuid
+    )
+      return
+    const count = payload?.count
+    usageCount.value = Number.isInteger(count) && count >= 0 ? count : null
+  } catch {
+    if (version === usageCountRequestVersion) usageCount.value = null
+  }
+}
+
+function setUsageCount(count) {
+  usageCountRequestVersion += 1
+  usageCount.value = count
+}
+
+onUnmounted(() => {
+  usageCountRequestVersion += 1
 })
 
 function datasourceTypeLabel(type) {
@@ -443,7 +648,167 @@ const nodeInfoRows = computed(() => {
 </script>
 
 <style scoped>
+.node-detail-tabs {
+  display: flex;
+  gap: 18px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.node-detail-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  border-bottom: 2px solid transparent;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+}
+.node-detail-tab-count {
+  min-width: 16px;
+  padding: 2px 5px;
+  border-radius: 8px;
+  background: #ececf0;
+  color: var(--sl-text-subtle);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1;
+  text-align: center;
+}
+:global(:root[data-theme='dark'] .node-detail-tab-count) {
+  background: #2c2e35;
+}
+.node-detail-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--sl-brand-strong);
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+}
+:global(:root:has(.layout-admin) .lensnode-detail-drawer[data-drawer-panel]) {
+  max-width: 860px;
+  border-radius: 0;
+}
+:global(.lensnode-detail-drawer [data-drawer-header]) {
+  padding: 14px 18px;
+}
+:global(.lensnode-detail-drawer [data-drawer-header] h2) {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+:global(.lensnode-detail-drawer [data-drawer-header] p) {
+  margin-top: 4px;
+  color: var(--sl-text-subtle);
+  font-size: 11px;
+  line-height: 1.3;
+}
+:global(.lensnode-detail-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.lensnode-detail-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+:global(
+  :root:has(.layout-admin) .lensnode-detail-drawer [data-drawer-footer] button
+) {
+  border-radius: 8px;
+  padding: 0 14px;
+}
+.node-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.node-overview h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  line-height: 1;
+}
+.node-overview h3::after {
+  height: 1px;
+  flex: 1;
+  background: var(--sl-border-default);
+  content: '';
+}
+.node-overview dl {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px 12px;
+  margin: 14px 0;
+}
+.node-overview dt {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.node-overview dd {
+  min-width: 0;
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.node-overview dd :deep(.inline-flex) {
+  color: var(--sl-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  gap: 6px;
+  line-height: 1;
+}
+.node-overview dd :deep(.inline-flex > span) {
+  width: 7px;
+  height: 7px;
+}
+.node-overview dd :deep(.inline-flex > .bg-success-600) {
+  background: #1fa56f !important;
+}
+:global(:root[data-theme='dark'] .node-overview dd .inline-flex) {
+  color: var(--sl-text-secondary) !important;
+}
+:global(
+  :root[data-theme='dark'] .node-overview dd .inline-flex > .bg-success-600
+) {
+  background: #49d39a !important;
+}
+.node-overview-mono {
+  font-family: monospace;
+}
+.space-y-6 > .load-history-section {
+  margin-top: 16px;
+}
 .detail-list {
   @apply divide-y divide-line overflow-hidden rounded-lg border border-line;
+}
+@media (min-width: 821px) {
+  :global(
+    :root:has(.layout-admin) .lensnode-detail-drawer [data-drawer-footer] button
+  ) {
+    height: 34px;
+    min-height: 34px;
+  }
+}
+@media (max-width: 820px) {
+  :global(.lensnode-detail-drawer [data-drawer-header]) {
+    padding: 12px;
+  }
+  :global(.lensnode-detail-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+  :global(.lensnode-detail-drawer [data-drawer-footer]) {
+    padding: 10px 12px;
+  }
+  :global(.lensnode-detail-drawer [data-drawer-footer] button) {
+    width: 100%;
+  }
+  .node-overview dl {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
 }
 </style>

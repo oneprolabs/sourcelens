@@ -1,4 +1,5 @@
 const menuRoutes = [
+  { menu: 'overview', paths: ['/management/overview', '/management/setup'] },
   { menu: 'platform', paths: ['/management/platform'] },
   {
     menu: 'data',
@@ -19,7 +20,12 @@ const menuRoutes = [
   { menu: 'lens', paths: ['/management/lens'] },
   {
     menu: 'users',
-    paths: ['/management/users', '/management/groups']
+    paths: [
+      '/management/tenant',
+      '/management/users',
+      '/management/groups',
+      '/management/api-keys'
+    ]
   },
   { menu: 'llm', paths: ['/management/llm'] },
   {
@@ -72,7 +78,11 @@ export const getTenantMenuSearchItems = ({
         ...(evaluations
           ? [['/management/lens/evaluation', 'management.assistantEvaluation']]
           : []),
-        ['/management/lens/shares', 'lens.qa.adminTitle']
+        ['/management/lens/shares', 'lens.qa.adminTitle'],
+        [
+          '/management/lens/environment-variables',
+          'lensAdmin.pages.environmentVariables.title'
+        ]
       ]
     ],
     [
@@ -102,8 +112,8 @@ export const getTenantMenuSearchItems = ({
             [
               ['/management/tenant', 'management.tenantInfo'],
               ['/management/users', 'management.userManagement'],
-              ['/management/api-keys', 'management.tenantApiKeyTitle'],
-              ['/management/groups', 'management.groupManagement']
+              ['/management/groups', 'management.groupManagement'],
+              ['/management/api-keys', 'management.tenantApiKeyTitle']
             ]
           ]
         ]

@@ -24,7 +24,9 @@ from lens.models import (
     GlobalSetting,
     LensNode,
     Run,
+    RunDispatchAttempt,
     RunTraceEvent,
+    RunTenantReservation,
     Session,
 )
 
@@ -204,6 +206,32 @@ class EvaluationEngineTests(TestCase):
                 status=Run.Status.CANCELLED,
             ).exists()
         )
+
+    def test_cancel_preserves_only_dispatched_case_reservations(self):
+        evaluation_run, _enqueue = self._start()
+        source = Run.objects.get(source=Run.Source.EVALUATION)
+        source.status = Run.Status.RUNNING
+        source.save(update_fields=["status"])
+        reservation = RunTenantReservation.objects.create(
+            run_uuid=source.uuid, lensnode=self.node, tenant=source.tenant
+        )
+        with patch("lens.services.cancel_run_on_lensnode"):
+            cancel_evaluation_run(evaluation_run.uuid)
+        reservation.refresh_from_db()
+        self.assertIsNotNone(reservation.released_at)
+
+        evaluation_run, _enqueue = self._start()
+        source = Run.objects.filter(source=Run.Source.EVALUATION).order_by("-created_at").first()
+        source.status = Run.Status.RUNNING
+        source.save(update_fields=["status"])
+        reservation = RunTenantReservation.objects.create(
+            run_uuid=source.uuid, lensnode=self.node, tenant=source.tenant
+        )
+        RunDispatchAttempt.objects.create(run=source, lensnode=self.node, dispatch_id=uuid.uuid4())
+        with patch("lens.services.cancel_run_on_lensnode"):
+            cancel_evaluation_run(evaluation_run.uuid)
+        reservation.refresh_from_db()
+        self.assertIsNone(reservation.released_at)
 
     def test_retry_resets_failed_cases_and_requeues_batch(self):
         evaluation_run, _enqueue = self._start()

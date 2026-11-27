@@ -3,6 +3,7 @@
 import logging
 
 from django.db import transaction
+from rest_framework.exceptions import APIException
 
 from lens.document_attachments import delete_session_document_attachments
 from lens.models import (
@@ -11,11 +12,42 @@ from lens.models import (
     PluginInvocation,
     Run,
     RunDiagnostic,
+    RunTenantReservation,
     Session,
     SessionCleanupOperation,
 )
 
 logger = logging.getLogger(__name__)
+
+
+class SessionDeletionBlocked(APIException):
+    """A node slot still needs the session's execution records."""
+
+    status_code = 409
+    default_detail = {
+        "code": "SESSION_PENDING_EXECUTION",
+        "detail": "The session has execution capacity that has not yet been released.",
+    }
+
+
+def has_reserved_session_runs(session_ids, *, lock=False):
+    """Check session Runs and descendants, locking the tree before deletion."""
+
+    pending = Run.objects.filter(session_id__in=session_ids)
+    seen = set()
+    while True:
+        if lock:
+            pending = pending.select_for_update(of=("self",))
+        rows = list(pending.order_by("pk").values_list("pk", "uuid"))
+        rows = [(pk, run_uuid) for pk, run_uuid in rows if pk not in seen]
+        if not rows:
+            return False
+        seen.update(pk for pk, _ in rows)
+        if RunTenantReservation.objects.filter(
+            run_uuid__in=[run_uuid for _, run_uuid in rows], released_at__isnull=True
+        ).exists():
+            return True
+        pending = Run.objects.filter(parent_run_id__in=[pk for pk, _ in rows]).exclude(pk__in=seen)
 
 
 def _clean_session_storage(sessions):
@@ -45,6 +77,8 @@ def delete_sessions(queryset):
     if not sessions:
         return
     session_ids = [session.pk for session in sessions]
+    if has_reserved_session_runs(session_ids, lock=True):
+        raise SessionDeletionBlocked
     runs = Run.objects.filter(session_id__in=session_ids)
     targets = set(runs.exclude(lensnode=None).values_list("session__uuid", "lensnode__uuid"))
     targets.update(runs.filter(execution__isnull=False).values_list("session__uuid", "execution__lensnode__uuid"))

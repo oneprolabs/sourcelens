@@ -36,6 +36,7 @@ from lens.evaluation.snapshots import (
     freeze_run_result,
     trace_summary_from_events,
 )
+from lens.lensnode_auth import requires_protected_run_start
 from lens.models import (
     EvaluationMetric,
     GlobalSetting,
@@ -44,6 +45,8 @@ from lens.models import (
     RunExecution,
     Session,
 )
+from lens.node_access import nodes_available_to_tenant
+from lens.protected_run_delivery import schedule_protected_run_enqueue
 
 logger = logging.getLogger(__name__)
 
@@ -197,9 +200,9 @@ def _select_node(evaluation_run):
     """
 
     assistant = evaluation_run.dataset.assistant
-    if not evaluation_candidate_nodes(assistant):
+    if not evaluation_candidate_nodes(assistant, tenant_id=evaluation_run.tenant_id):
         return None, WAITING_NO_NODE
-    available = destination_nodes_with_capacity(assistant)
+    available = destination_nodes_with_capacity(assistant, tenant_id=evaluation_run.tenant_id)
     if not available:
         return None, WAITING_NODE_BUSY
     remembered = (evaluation_run.config_snapshot or {}).get("lensnode_uuid")
@@ -349,7 +352,7 @@ def _case_session(evaluation_run, case):
 
     assistant = evaluation_run.dataset.assistant
     return Session.objects.create(
-        tenant=assistant.tenant,
+        tenant_id=evaluation_run.tenant_id,
         assistant=assistant,
         user=evaluation_run.requested_by,
         title=f"Evaluation: {case.input[:60]}",
@@ -434,11 +437,11 @@ def dispatch_available_cases(evaluation_run):
     if node is None:
         _record_waiting(evaluation_run, waiting_reason)
         return 0
-    node = LensNode.objects.select_for_update().filter(
+    node = nodes_available_to_tenant(evaluation_run.tenant_id, LensNode.objects.select_for_update()).filter(
         pk=node.pk,
         pool=evaluation_execution_pool(),
         status=LensNode.Status.ONLINE,
-        enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+        enrollment_status__in=LensNode.approved_statuses(),
         token_revoked=False,
     ).first()
     if node is None:
@@ -487,7 +490,10 @@ def dispatch_available_cases(evaluation_run):
         result.source_run = run
         result.source_run_uuid = run.uuid
         result.save(update_fields=["source_run", "source_run_uuid", "updated_at"])
-        transaction.on_commit(lambda run=run: _enqueue_run(run))
+        if run.lensnode_id is not None and requires_protected_run_start(run.lensnode.auth_token_hash):
+            schedule_protected_run_enqueue(run.uuid, 0)
+        else:
+            transaction.on_commit(lambda run=run: _enqueue_run(run))
         dispatched += 1
         remaining -= 1
     return dispatched
@@ -846,6 +852,8 @@ def advance_evaluation_run(evaluation_run_uuid):
 def _cancel_active_runs(evaluation_run, reason):
     """Cancel in-flight case Runs without overwriting a Run that just finished."""
 
+    from lens.services import release_undispatched_run_reservations
+
     active_statuses = [
         Run.Status.QUEUED,
         Run.Status.RUNNING,
@@ -869,6 +877,8 @@ def _cancel_active_runs(evaluation_run, reason):
         )
         if not updated:
             continue
+        run.refresh_from_db()
+        release_undispatched_run_reservations(run)
         RunExecution.objects.filter(
             run=run,
             status__in=[
@@ -877,7 +887,6 @@ def _cancel_active_runs(evaluation_run, reason):
                 RunExecution.Status.RUNNING,
             ],
         ).update(status=RunExecution.Status.CANCELLED, finished_at=now)
-        run.refresh_from_db()
         cancelled.append(run)
     return cancelled
 
@@ -1209,12 +1218,12 @@ def build_report(evaluation_run):
     }
 
 
-def assistant_can_run_evaluation(assistant):
+def assistant_can_run_evaluation(assistant, *, tenant_id=None):
     """Return whether an assistant has any online node it can evaluate on."""
 
     if assistant is None:
         return False
-    return bool(evaluation_candidate_nodes(assistant))
+    return bool(evaluation_candidate_nodes(assistant, tenant_id=tenant_id))
 
 
 __all__ = [

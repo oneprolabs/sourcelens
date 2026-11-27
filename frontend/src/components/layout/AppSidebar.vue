@@ -32,6 +32,7 @@
         class="flex flex-1 items-center justify-start"
         @click="isMobile && $emit('close')"
       >
+        <img v-if="tenantLogo" :src="tenantLogo" alt="" class="tenant-logo" />
         <BrandLogo
           variant="responsive"
           wrapperClass="origin-left scale-[0.62]"
@@ -123,6 +124,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/store/user'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useTenantLogo } from '@/composables/useTenantLogo'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import SidebarQuickMenu from '@/components/layout/SidebarQuickMenu.vue'
 
@@ -139,6 +141,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const tenantLogo = useTenantLogo()
 const homePath = computed(() => userStore.getUserLandingPath())
 
 const { isMobile } = useIsMobile()
@@ -186,6 +189,13 @@ const preloadRoute = (path) => {
 </script>
 
 <style scoped>
+.tenant-logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+}
 .nav-item {
   @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-theme-secondary transition-colors hover:bg-line-soft hover:text-theme;
 }

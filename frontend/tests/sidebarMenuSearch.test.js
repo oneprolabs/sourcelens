@@ -5,7 +5,11 @@ import vm from 'node:vm'
 import { parse as parseTemplate } from '@vue/compiler-dom'
 import { parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
-import { getTenantMenuSearchItems } from '../src/admin/layout/adminSidebarState.js'
+import {
+  getAdminSidebarMenu,
+  getTenantMenuSearchItems,
+  toggleAdminSidebarMenu
+} from '../src/admin/layout/adminSidebarState.js'
 
 async function component(file, values = {}) {
   const source = await readFile(
@@ -38,7 +42,18 @@ async function component(file, values = {}) {
     useRoute: () => route,
     useIsMobile: () => ({ isMobile: vue.ref(false) }),
     useUiStore: () =>
-      vue.reactive({ platformSidebarCollapsedGroups: new Set() }),
+      vue.reactive({
+        platformSidebarCollapsedGroups: new Set(),
+        adminSidebarOpenMenus: new Set([
+          'overview',
+          'lens',
+          'data',
+          'plugins',
+          'users',
+          'llm',
+          'notifications'
+        ])
+      }),
     getAdminReturnPath: () => '/',
     onMounted: (callback) => callback(),
     onBeforeUnmount() {},
@@ -82,9 +97,13 @@ test('search matches translated labels, groups and paths with whitespace and cas
   assert.equal(state.run('matches.value.length'), 1)
   state.run('query.value = "不存在"')
   assert.equal(state.run('matches.value.length'), 0)
-  state.run('select()')
+  state.run('select')(state.props.items[0], { button: 0 })
   assert.equal(state.run('query.value'), '')
-  assert.deepEqual(state.events.at(-1), ['navigate'])
+  assert.deepEqual(state.events.at(-1), ['navigate', state.props.items[0]])
+  state.run('query.value = "市场"')
+  state.run('select')(state.props.items[0], { button: 0, metaKey: true })
+  assert.equal(state.run('query.value'), '市场')
+  assert.equal(state.events.length, 2)
   state.stop()
 })
 
@@ -170,6 +189,91 @@ test('platform groups toggle independently and routing reopens only the owning g
   state.stop()
 })
 
+test('selecting a platform submenu collapses other groups, including on the current route', async () => {
+  const state = await component('PlatformSidebar.vue')
+  state.run('selectGroup("management.platformNodeManagement", { button: 0 })')
+  assert.equal(
+    state.run('collapsedGroups.value.has("management.platformNodeManagement")'),
+    false
+  )
+  assert.equal(
+    state.run('collapsedGroups.value.has("management.tenantManagement")'),
+    true
+  )
+  state.run('toggleGroup("management.tenantManagement")')
+  state.run(
+    'selectGroup("management.platformNodeManagement", { button: 0, ctrlKey: true })'
+  )
+  assert.equal(
+    state.run('collapsedGroups.value.has("management.tenantManagement")'),
+    false
+  )
+  state.run('selectGroup("management.platformNodeManagement", { button: 0 })')
+  assert.equal(
+    state.run('collapsedGroups.value.has("management.tenantManagement")'),
+    true
+  )
+  state.stop()
+})
+
+test('selecting a tenant submenu collapses other groups but modified clicks do not', async () => {
+  const state = await component('AdminSidebar.vue', {
+    getAdminSidebarMenu,
+    getTenantMenuSearchItems,
+    toggleAdminSidebarMenu,
+    useRouter: () => ({}),
+    useUserStore: () => ({ userHasFeature: () => true }),
+    useTenantLogo: () => vue.ref(null),
+    onMounted() {}
+  })
+  const click = (path, options = {}) => ({
+    button: 0,
+    target: { closest: () => ({ getAttribute: () => path }) },
+    ...options
+  })
+  state.run('handleSubmenuClick')(click('/management/lens/datasources'))
+  assert.deepEqual([...state.run('openMenus.value')], ['data'])
+  state.run('toggleMenu("lens")')
+  state.run('handleSubmenuClick')(
+    click('/management/lens/datasources', { metaKey: true })
+  )
+  assert.deepEqual([...state.run('openMenus.value')], ['data', 'lens'])
+  state.run('handleSubmenuClick')(click('/management/lens/datasources'))
+  assert.deepEqual([...state.run('openMenus.value')], ['data'])
+  state.stop()
+})
+
+test('search navigation collapses other platform groups and keeps the destination open', async () => {
+  const state = await component('PlatformSidebar.vue')
+  state.run('handleSearchNavigate')({ path: '/management/platform/nodes' })
+  assert.equal(
+    state.run('collapsedGroups.value.has("management.platformNodeManagement")'),
+    false
+  )
+  assert.equal(
+    state.run('collapsedGroups.value.has("management.tenantManagement")'),
+    true
+  )
+  state.stop()
+})
+
+test('search navigation collapses other tenant groups and closes the mobile menu', async () => {
+  const state = await component('AdminSidebar.vue', {
+    getAdminSidebarMenu,
+    getTenantMenuSearchItems,
+    toggleAdminSidebarMenu,
+    useRouter: () => ({}),
+    useUserStore: () => ({ userHasFeature: () => true }),
+    useTenantLogo: () => vue.ref(null),
+    useIsMobile: () => ({ isMobile: vue.ref(true) }),
+    onMounted() {}
+  })
+  state.run('handleSearchNavigate')({ path: '/management/lens/datasources' })
+  assert.deepEqual([...state.run('openMenus.value')], ['data'])
+  assert.deepEqual(state.events.at(-1), ['close'])
+  state.stop()
+})
+
 test('tenant search catalog stays aligned with the actual template destinations and labels', async () => {
   const source = await readFile(
     new URL('../src/admin/layout/AdminSidebar.vue', import.meta.url),
@@ -194,6 +298,37 @@ test('tenant search catalog stays aligned with the actual template destinations 
     assert.ok(destinations.has(item.path), item.path)
     assert.ok(destinations.get(item.path).includes(item.label), item.label)
   }
+})
+
+test('tenant submenu selection survives sidebar remounting', async () => {
+  const store = vue.reactive({
+    adminSidebarOpenMenus: new Set(['overview', 'lens', 'data'])
+  })
+  const route = vue.reactive({ path: '/management/overview' })
+  const values = {
+    useUiStore: () => store,
+    useRoute: () => route,
+    getAdminSidebarMenu,
+    getTenantMenuSearchItems,
+    toggleAdminSidebarMenu,
+    useRouter: () => ({}),
+    useUserStore: () => ({ userHasFeature: () => true }),
+    useTenantLogo: () => vue.ref(null),
+    onMounted() {}
+  }
+  const first = await component('AdminSidebar.vue', values)
+  first.run('handleSubmenuClick')({
+    button: 0,
+    target: {
+      closest: () => ({ getAttribute: () => '/management/lens/datasources' })
+    }
+  })
+  first.stop()
+  route.path = '/management/lens/datasources'
+  const second = await component('AdminSidebar.vue', values)
+  await vue.nextTick()
+  assert.deepEqual([...second.run('openMenus.value')], ['data'])
+  second.stop()
 })
 
 test('platform collapse preferences survive sidebar remounting while the current group remains open', async () => {

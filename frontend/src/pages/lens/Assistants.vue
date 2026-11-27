@@ -5,7 +5,9 @@
         <div class="admin-heading-copy">
           <h1>
             {{ t('lensAdmin.pages.assistants.title')
-            }}<span class="admin-heading-count">{{ activeCount }}</span>
+            }}<span v-if="activeCount" class="admin-heading-count">{{
+              activeCount
+            }}</span>
           </h1>
           <p>{{ t('lensAdmin.pages.assistants.description') }}</p>
         </div>
@@ -19,7 +21,38 @@
           }}
         </BaseButton>
       </header>
-      <section class="assistant-list-panel">
+      <div v-if="isEmptyDirectory" class="assistant-empty" role="status">
+        <span class="assistant-empty-icon">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="5" y="8" width="14" height="11" rx="3" />
+            <path d="M12 4v4M9 13h.01M15 13h.01" />
+          </svg>
+        </span>
+        <h2>{{ t('lensAdmin.pages.assistants.emptyDirectory') }}</h2>
+        <p>{{ t('lensAdmin.pages.assistants.emptyDirectoryHint') }}</p>
+        <BaseButton :disabled="readonly" @click="startCreate">
+          <Plus :size="14" aria-hidden="true" />{{
+            t('lensAdmin.pages.assistants.action')
+          }}
+        </BaseButton>
+      </div>
+      <ListResultState
+        v-else-if="listError && assistants.length === 0"
+        error
+        :error-message="listError"
+        @retry="load"
+      />
+      <section v-else class="assistant-list-panel">
         <div
           v-if="attentionCount && !showArchived"
           class="assistant-risk-banner"
@@ -290,15 +323,6 @@
         <div class="assistant-list-body">
           <BaseLoading v-if="loading && assistants.length === 0" />
           <div
-            v-else-if="listError && assistants.length === 0"
-            class="empty-state"
-          >
-            <BaseButton variant="outline" @click="load">{{
-              t('lensAdmin.access.retry')
-            }}</BaseButton>
-          </div>
-
-          <div
             v-else-if="!listError && viewRows.length === 0"
             class="empty-state"
           >
@@ -321,14 +345,11 @@
             </p>
           </div>
 
-          <div v-else-if="filteredAssistants.length === 0" class="empty-state">
-            <Search :size="28" aria-hidden="true" />
-            <h2>{{ t('lensAdmin.pages.assistants.noFilterResults') }}</h2>
-            <p>{{ t('lensAdmin.pages.assistants.noFilterHint') }}</p>
-            <BaseButton variant="outline" size="sm" @click="clearFilters">{{
-              t('lensAdmin.pages.assistants.resetFilters')
-            }}</BaseButton>
-          </div>
+          <ListResultState
+            v-else-if="filteredAssistants.length === 0"
+            :query="searchQuery"
+            @clear="clearFilters"
+          />
 
           <div v-else-if="listView === 'cards'" class="assistant-summary-grid">
             <AssistantSummaryCard
@@ -536,7 +557,7 @@
           </div>
           <PaginationBar
             prototype
-            v-if="!loading"
+            v-if="!loading && filteredAssistants.length"
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="filteredAssistants.length"
@@ -603,6 +624,7 @@
     />
     <AssistantFormDrawer
       :show="showDrawer"
+      :embedded="embedded"
       :mode="mode"
       :form="form"
       :assistants="collaborationAssistants"
@@ -721,6 +743,7 @@ import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import AssistantSummaryCard from './AssistantSummaryCard.vue'
+import ListResultState from './components/ListResultState.vue'
 
 import { useUserStore } from '@/store/user'
 import { createLatestRequestRunner } from './assistantAccessSelectors'
@@ -761,6 +784,7 @@ const visibilityBatch = ref([])
 const modelFilter = ref('')
 const nodeFilter = ref('')
 const listError = ref('')
+const listLoaded = ref(false)
 const listRequests = createLatestRequestRunner()
 const detailRequests = createLatestRequestRunner()
 const loading = ref(false)
@@ -777,6 +801,13 @@ const actionUuid = ref('')
 const detailAssistant = ref(null)
 
 const assistants = ref([])
+const isEmptyDirectory = computed(
+  () =>
+    listLoaded.value &&
+    !loading.value &&
+    !listError.value &&
+    assistants.value.length === 0
+)
 const selectedAssistantUuids = ref([])
 const deletionBatch = ref([])
 const showModelReplacement = ref(false)
@@ -1157,6 +1188,7 @@ async function load() {
     return
   }
   assistants.value = normalizeList(result.value)
+  listLoaded.value = true
   collaborationAssistants.value = activeRows.value.filter(
     (row) => row.is_enabled !== false
   )
@@ -1838,6 +1870,46 @@ onBeforeUnmount(() => {
 }
 .assistants-page > .admin-page-heading {
   margin-bottom: 12px;
+}
+
+.assistant-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 56px 20px;
+  text-align: center;
+}
+.assistant-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
+}
+.assistant-empty h2 {
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+}
+.assistant-empty p {
+  max-width: 46ch;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.assistant-empty > button {
+  margin-top: 4px;
+}
+@media (min-width: 768px) {
+  .assistant-empty > button {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
 }
 
 .filter-control {

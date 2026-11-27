@@ -19,6 +19,8 @@ from lens.models import (
     Run,
     RunDiagnostic,
     RunDiagnosticEvidence,
+    RunDispatchAttempt,
+    RunTenantReservation,
     SecretMaterial,
     SecretVersion,
     Session,
@@ -243,6 +245,47 @@ class SessionManagementTests(TestCase):
         self.assertFalse(
             RunDiagnosticEvidence.objects.filter(pk=evidence.pk).exists()
         )
+
+    def test_delete_session_is_blocked_while_a_node_slot_is_reserved(self):
+        run = create_execution_run(
+            self.first,
+            "Keep the dispatch evidence",
+            enqueue=False,
+            user=self.user,
+        )
+        run.lensnode = self.node
+        run.status = Run.Status.RUNNING
+        run.save(update_fields=["lensnode", "status"])
+        RunTenantReservation.objects.create(run_uuid=run.uuid, lensnode=self.node)
+        dispatch = RunDispatchAttempt.objects.create(run=run, lensnode=self.node, dispatch_id=uuid.uuid4())
+
+        response = self.client.delete(f"/api/lens/sessions/{self.first.uuid}/")
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(response.data["code"], "SESSION_PENDING_EXECUTION")
+        self.assertTrue(Session.objects.filter(pk=self.first.pk).exists())
+        self.assertTrue(Run.objects.filter(pk=run.pk).exists())
+        self.assertTrue(RunDispatchAttempt.objects.filter(pk=dispatch.pk).exists())
+
+    def test_delete_session_preserves_descendant_slot_and_parent_link(self):
+        parent = create_execution_run(self.first, "Parent", enqueue=False, user=self.user)
+        child = create_execution_run(self.second, "Child", enqueue=False, user=self.user)
+        child.parent_run = parent
+        child.save(update_fields=["parent_run"])
+        reservation = RunTenantReservation.objects.create(run_uuid=child.uuid, lensnode=self.node)
+
+        response = self.client.delete(f"/api/lens/sessions/{self.first.uuid}/")
+
+        self.assertEqual(response.status_code, 409, response.data)
+        child.refresh_from_db()
+        self.assertEqual(child.parent_run_id, parent.pk)
+
+        reservation.released_at = timezone.now()
+        reservation.save(update_fields=["released_at"])
+        response = self.client.delete(f"/api/lens/sessions/{self.first.uuid}/")
+        self.assertEqual(response.status_code, 204)
+        child.refresh_from_db()
+        self.assertIsNone(child.parent_run_id)
 
     def test_delete_session_with_plugin_tool_snapshot(self):
         run = create_execution_run(

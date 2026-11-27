@@ -16,8 +16,8 @@ function createContext(fetchResults) {
   let callback
   const context = vm.createContext({
     runUuid: ref('run'), page: ref(1), pageSize: ref(20), verdictFilter: ref('all'),
-    results: ref([]), resultsTotal: ref(0), resultsLoading: ref(false),
-    resultsRequestVersion: 0, disposed: false, pollTimer: null, isActive: ref(true),
+    results: ref([]), resultsTotal: ref(0), resultsLoading: ref(false), resultsLoadError: ref(false),
+    resultsRequestVersion: 0, disposed: false, pollTimer: null, isActive: ref(true), pollIntervalSeconds: 4,
     listEvaluationResults: fetchResults, showError: () => {}, errorMessage: String,
     loadRun: async () => {}, loadReport: async () => {},
     window: { setTimeout: (fn) => { callback = fn; return 1 }, clearTimeout: () => {} }
@@ -57,5 +57,26 @@ test('temporary polling failures preserve the displayed results', async () => {
   const { context } = createContext(async () => { throw new Error('offline') })
   context.results.value = [{ passed: false }]
   await vm.runInContext('loadResults({ quiet: true })', context)
+  assert.equal(context.results.value[0].passed, false)
+  assert.equal(context.resultsLoadError.value, false)
+})
+
+test('a foreground failure stays visible until an explicit retry recovers', async () => {
+  let calls = 0
+  let rejectInitial
+  const { context } = createContext(async () => {
+    calls += 1
+    if (calls === 1) return new Promise((_, reject) => { rejectInitial = reject })
+    return { results: [{ passed: false }], count: 1 }
+  })
+  const initial = vm.runInContext('loadResults()', context)
+  await vm.runInContext('loadResults({ quiet: true })', context)
+  rejectInitial(new Error('offline'))
+  await initial
+  await vm.runInContext('loadResults({ quiet: true })', context)
+  assert.equal(calls, 1)
+  assert.equal(context.resultsLoadError.value, true)
+  await vm.runInContext('loadResults()', context)
+  assert.equal(context.resultsLoadError.value, false)
   assert.equal(context.results.value[0].passed, false)
 })

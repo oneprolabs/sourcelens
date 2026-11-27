@@ -1,57 +1,131 @@
 <template>
   <component :is="embedded ? 'div' : AdminLayout" :class="{ hidden: embedded }">
-    <div class="w-full max-w-full p-0 md:p-6">
-      <div class="mb-4">
-        <h1 class="text-lg font-semibold text-gray-900">
-          {{ t('llm.config.title') }}
-        </h1>
-        <p class="mt-1 text-sm text-gray-500">
-          {{ t('llm.config.subtitleList') }}
-        </p>
+    <div
+      ref="configPage"
+      class="llm-config-page admin-list-page w-full max-w-full"
+    >
+      <header class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{ t('llm.config.title') }}
+            <span
+              v-if="!loading && !loadError && configList.length"
+              class="admin-heading-count"
+              >{{ configList.length }}</span
+            >
+          </h1>
+          <p>{{ t('llm.config.subtitleList') }}</p>
+        </div>
+        <div class="llm-config-heading-actions">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :loading="loading"
+            :title="t('common.refresh')"
+            :aria-label="t('common.refresh')"
+            @click="loadPage"
+          >
+            <RefreshCw :size="15" aria-hidden="true" />
+          </BaseButton>
+          <BaseButton
+            v-if="canManageModels"
+            variant="primary"
+            size="sm"
+            :disabled="metadataLoading || !metadataReady"
+            @click="openAddModal"
+          >
+            <Plus :size="14" aria-hidden="true" />
+            {{ t('llm.config.addModel') }}
+          </BaseButton>
+        </div>
+      </header>
+
+      <div v-if="metadataError" class="llm-config-metadata-error" role="alert">
+        <span>{{ t('llm.config.metadataLoadError') }}</span>
+        <button type="button" @click="loadPage">
+          {{ t('common.tryAgain') }}
+        </button>
       </div>
 
-      <div
-        class="rounded-lg border-0 border-gray-200 bg-transparent shadow-none md:border md:bg-white md:shadow-sm"
-      >
-        <div class="p-0 md:p-6">
+      <section class="admin-list-panel">
+        <div
+          v-if="configList.length > 0 || loadError || hasFilters"
+          class="admin-list-toolbar llm-config-toolbar"
+        >
           <div
-            class="mb-4 flex items-center justify-end gap-3 rounded-lg border border-gray-200 bg-white p-3 md:mb-6 md:border-0 md:p-0"
+            class="admin-status-tabs"
+            role="group"
+            :aria-label="t('llm.config.status')"
           >
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :loading="loading"
-              :title="t('common.refresh')"
-              class="flex items-center gap-1 shadow-sm hover:shadow-md transition-shadow"
-              @click="loadPage"
+            <button
+              v-for="tab in statusTabs"
+              :key="tab.value"
+              type="button"
+              :aria-pressed="statusFilter === tab.value"
+              @click="statusFilter = tab.value"
             >
-              <svg
-                v-if="!loading"
-                class="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                />
-              </svg>
-              <span class="sr-only">{{ t('common.refresh') }}</span>
-            </BaseButton>
-            <BaseButton
-              variant="primary"
-              size="sm"
-              :disabled="metadataLoading || !metadataReady"
-              @click="openAddModal"
-            >
-              {{ t('llm.config.addConfig') }}
-            </BaseButton>
+              {{ tab.label }}
+              <small v-if="tab.value === 'all'">{{ configList.length }}</small>
+            </button>
           </div>
-
+          <label class="admin-toolbar-search">
+            <Search :size="14" aria-hidden="true" />
+            <input
+              ref="searchField"
+              v-model="searchInput"
+              type="search"
+              :aria-label="t('common.search')"
+              :placeholder="t('llm.config.searchPlaceholder')"
+            />
+          </label>
+          <div class="llm-config-filter-actions">
+            <BaseSelect
+              v-model="providerFilter"
+              class="admin-filter-chip"
+              :class="{ 'is-set': providerFilter }"
+              :full-width="false"
+              :menu-min-width="240"
+              filter-menu
+              :aria-label="providerFilterLabel"
+              :title="
+                providerFilter ? providerLabel(providerFilter) : undefined
+              "
+            >
+              <template #selected="{ option }">
+                <span class="llm-config-provider-filter">
+                  <Plus v-if="!providerFilter" :size="12" aria-hidden="true" />
+                  <span class="truncate">{{
+                    providerFilter
+                      ? option?.label
+                      : t('llm.config.providerColumn')
+                  }}</span>
+                </span>
+              </template>
+              <template #option="{ option }">
+                <span class="break-words">{{ option.label }}</span>
+              </template>
+              <option value="">{{ t('llm.config.allProviders') }}</option>
+              <option
+                v-for="provider in providerOptions"
+                :key="provider"
+                :value="provider"
+              >
+                {{ providerLabel(provider) }}
+              </option>
+            </BaseSelect>
+            <button
+              v-if="hasFilters"
+              type="button"
+              class="llm-config-clear"
+              @click="clearFilters"
+            >
+              {{ t('catalog.clearAll') }}
+            </button>
+          </div>
+        </div>
+        <div>
           <TableBulkActions
+            v-if="canManageModels"
             :actions="bulkActions"
             :loading-key="bulkLoadingKey"
             :selected-count="selectedRows.length"
@@ -60,37 +134,61 @@
           />
 
           <BaseLoading v-if="loading" />
+          <div v-else-if="loadError" class="llm-config-message" role="alert">
+            {{ t('llm.config.loadError') }}
+            <button type="button" @click="loadPage">
+              {{ t('common.tryAgain') }}
+            </button>
+          </div>
           <template v-else>
-            <div
-              v-if="configList.length === 0"
-              class="py-16 text-center rounded-lg border border-gray-200 bg-gray-50"
-            >
-              <svg
-                class="mx-auto h-12 w-12 text-gray-400 mb-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
+            <div v-if="configList.length === 0" class="llm-config-empty">
+              <span class="llm-config-empty-icon" aria-hidden="true">
+                <KeyRound :size="22" />
+              </span>
+              <p>{{ t('llm.config.noModels') }}</p>
+              <p>{{ t('llm.config.noModelsDescription') }}</p>
+              <BaseButton
+                v-if="canManageModels"
+                variant="primary"
+                size="sm"
+                :disabled="metadataLoading || !metadataReady"
+                @click="openAddModal"
               >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                />
-              </svg>
-              <p class="text-sm font-medium text-gray-600">
-                {{ t('llm.config.noConfigs') }}
-              </p>
+                <Plus :size="14" aria-hidden="true" />
+                {{ t('llm.config.addModel') }}
+              </BaseButton>
             </div>
 
+            <div
+              v-else-if="filteredConfigList.length === 0"
+              class="llm-config-empty"
+            >
+              <span class="llm-config-empty-icon" aria-hidden="true">
+                <Search :size="22" />
+              </span>
+              <p>{{ t('llm.config.noResults') }}</p>
+              <p role="status">
+                {{
+                  searchInput.trim()
+                    ? t('llm.config.noResultsSearch', {
+                        query: searchInput.trim()
+                      })
+                    : t('llm.config.noResultsDescription')
+                }}
+              </p>
+              <BaseButton variant="outline" size="sm" @click="clearFilters">
+                {{ t('llm.config.clearFilters') }}
+              </BaseButton>
+            </div>
             <template v-else>
               <div
                 data-testid="mobile-llm-config-list"
-                class="space-y-3 md:hidden"
+                class="llm-mobile-list min-[821px]:hidden"
               >
                 <div
+                  v-if="canManageModels"
                   data-testid="mobile-llm-config-select-all"
-                  class="flex min-h-11 items-center rounded-lg border border-gray-200 bg-white px-3 shadow-sm"
+                  class="llm-mobile-select-all flex min-h-11 items-center px-3.5"
                 >
                   <label
                     class="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-gray-700"
@@ -110,20 +208,45 @@
                 <article
                   v-for="row in pagedConfigList"
                   :key="`mobile-${row.uuid || row.id}`"
-                  class="rounded-lg border bg-white p-3 shadow-sm transition-colors"
-                  :class="
-                    selectedIds.has(row.uuid || row.id)
-                      ? 'border-primary-300 ring-1 ring-primary-100'
-                      : 'border-gray-200'
-                  "
+                  :data-model-id="row.uuid || row.id"
+                  class="llm-mobile-row"
                 >
-                  <div class="flex items-start gap-2">
-                    <label
-                      class="-ml-2 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg focus-within:ring-2 focus-within:ring-primary-500/20"
-                    >
+                  <div
+                    class="llm-mobile-model"
+                    :class="{ 'is-manageable': canManageModels }"
+                  >
+                    <p class="llm-mobile-provider">
+                      {{ providerLabel(row.provider) }}
+                    </p>
+                    <div class="llm-mobile-model-main">
+                      <span class="llm-mobile-field-label">{{
+                        t('llm.config.modelColumn')
+                      }}</span>
+                      <div class="min-w-0">
+                        <h2 :title="row.config?.model || '–'">
+                          {{ row.config?.model || '–' }}
+                        </h2>
+                        <span
+                          v-if="row.model_type === 'decision'"
+                          class="llm-decision-label"
+                          >{{ t('llm.config.decisionModel') }}</span
+                        >
+                        <div
+                          v-if="getRowCapabilities(row).length"
+                          class="llm-model-meta"
+                        >
+                          <div
+                            v-for="line in rowCapabilityLines(row)"
+                            :key="line"
+                          >
+                            {{ line }}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <label v-if="canManageModels" class="llm-mobile-row-check">
                       <input
                         type="checkbox"
-                        class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                         :aria-label="
                           t('common.selectRow', {
                             name: row.config?.model || row.uuid || row.id
@@ -133,242 +256,230 @@
                         @change="setRowSelected(row, $event.target.checked)"
                       />
                     </label>
+                  </div>
 
-                    <div class="min-w-0 flex-1 pt-1">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <ProviderIcon
-                          :provider="row.provider"
-                          :icon="providerIconUrl(row.provider)"
-                          size="sm"
-                        />
-                        <h2
-                          class="min-w-0 break-words text-sm font-semibold text-gray-900"
+                  <dl class="llm-mobile-meta">
+                    <div v-if="row.model_type === 'llm'">
+                      <dt>{{ t('llm.config.fallbackColumn') }}</dt>
+                      <dd>
+                        <button
+                          v-if="canManageModels"
+                          type="button"
+                          class="llm-fallback"
+                          :title="fallbackLabel(row)"
+                          @click="editConfig(row)"
                         >
-                          {{ row.config?.model || '–' }}
-                          <span
-                            v-if="row.model_type === 'decision'"
-                            class="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-800"
-                            >{{ t('llm.config.decisionModel') }}</span
-                          >
-                        </h2>
-                      </div>
-                      <p class="mt-1 text-xs text-gray-500">
-                        {{ providerLabel(row.provider) }}
-                      </p>
+                          {{ fallbackLabel(row) }}
+                        </button>
+                        <span
+                          v-else
+                          class="llm-fallback"
+                          :title="fallbackLabel(row)"
+                          >{{ fallbackLabel(row) }}</span
+                        >
+                      </dd>
                     </div>
+                    <div>
+                      <dt>{{ t('llm.config.status') }}</dt>
+                      <dd>
+                        <span class="llm-status">
+                          <span
+                            class="llm-status-dot"
+                            :class="{ 'is-active': row.is_active }"
+                          />
+                          {{
+                            row.is_active
+                              ? t('llm.config.enabled')
+                              : t('llm.config.disabled')
+                          }}
+                        </span>
+                        <span v-if="row.is_default" class="llm-default-label">
+                          ☆ {{ t('llm.config.default') }}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
 
+                  <div
+                    class="llm-mobile-row-footer"
+                    :class="{ 'is-manageable': canManageModels }"
+                  >
+                    <details class="group">
+                      <summary
+                        class="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-md px-2 text-sm font-medium text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/20"
+                      >
+                        <span>{{ t('common.viewDetails') }}</span>
+                        <svg
+                          class="h-4 w-4 transition-transform group-open:rotate-180"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                        >
+                          <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            stroke-width="2"
+                            d="M19 9l-7 7-7-7"
+                          />
+                        </svg>
+                      </summary>
+
+                      <dl class="space-y-3 px-2 pb-2 pt-1 text-sm">
+                        <div>
+                          <dt class="text-xs font-medium text-gray-500">
+                            {{ t('llm.config.model') }}
+                          </dt>
+                          <dd class="mt-1 break-all text-gray-800">
+                            {{ row.config?.model || '–' }}
+                          </dd>
+                        </div>
+                        <div v-if="row.model_type === 'llm'">
+                          <dt class="text-xs text-gray-500">
+                            {{ t('llm.config.fallbackModels') }}
+                          </dt>
+                          <dd class="mt-1 break-words text-gray-700">
+                            {{ fallbackLabel(row) }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs font-medium text-gray-500">
+                            {{ t('llm.config.modelParameters') }}
+                          </dt>
+                          <dd
+                            v-if="getRowModelParameters(row).length"
+                            class="mt-1 space-y-1 text-gray-800"
+                          >
+                            <div
+                              v-for="parameter in getRowModelParameters(row)"
+                              :key="parameter.name"
+                              class="flex flex-wrap gap-x-1"
+                            >
+                              <span class="text-gray-500"
+                                >{{ parameter.name }}:</span
+                              >
+                              <span>{{ parameter.value }}</span>
+                              <span
+                                v-if="parameter.isDefault"
+                                class="text-xs text-gray-400"
+                              >
+                                ({{ t('llm.config.defaultParameterValue') }})
+                              </span>
+                            </div>
+                          </dd>
+                          <dd v-else class="mt-1 text-gray-400">–</dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs font-medium text-gray-500">
+                            {{ t('llm.config.apiBase') }}
+                          </dt>
+                          <dd class="mt-1 break-all text-gray-800">
+                            {{ row.config?.api_base || '–' }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs font-medium text-gray-500">
+                            {{ t('llm.config.apiKey') }}
+                          </dt>
+                          <dd class="mt-1 break-all text-gray-800">
+                            {{
+                              maskApiKey(row.config?.api_key || row.config?.key)
+                            }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs font-medium text-gray-500">
+                            {{ t('llm.config.capabilities') }}
+                          </dt>
+                          <dd
+                            v-if="getRowCapabilities(row).length"
+                            class="mt-1 flex flex-wrap gap-1"
+                          >
+                            <span
+                              v-for="cap in getRowCapabilities(row)"
+                              :key="cap"
+                              class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700"
+                            >
+                              {{ capabilityLabel(cap) }}
+                            </span>
+                          </dd>
+                          <dd v-else class="mt-1 text-gray-400">–</dd>
+                        </div>
+                      </dl>
+                    </details>
                     <RowActionMenu
-                      class="shrink-0"
+                      v-if="canManageModels"
+                      class="llm-mobile-row-menu"
+                      mobile-sheet
                       :actions="rowActions(row)"
                       @select="handleRowAction($event, row)"
                     />
                   </div>
-
-                  <div class="mt-3 flex flex-wrap gap-2 pl-9">
-                    <span
-                      class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium"
-                      :class="
-                        row.is_active
-                          ? 'bg-green-50 text-green-700'
-                          : 'bg-gray-100 text-gray-600'
-                      "
-                    >
-                      <span
-                        class="h-1.5 w-1.5 rounded-full"
-                        :class="row.is_active ? 'bg-green-500' : 'bg-gray-400'"
-                      />
-                      {{ t('llm.config.active') }}:
-                      {{ row.is_active ? t('common.yes') : t('common.no') }}
-                    </span>
-                    <span
-                      class="inline-flex items-center gap-1 rounded-full bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700"
-                    >
-                      {{ t('llm.config.default') }}:
-                      {{ row.is_default ? t('common.yes') : t('common.no') }}
-                    </span>
-                  </div>
-
-                  <details class="group mt-3 border-t border-gray-100 pt-1">
-                    <summary
-                      class="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-md px-2 text-sm font-medium text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/20"
-                    >
-                      <span>{{ t('common.viewDetails') }}</span>
-                      <svg
-                        class="h-4 w-4 transition-transform group-open:rotate-180"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          stroke-width="2"
-                          d="M19 9l-7 7-7-7"
-                        />
-                      </svg>
-                    </summary>
-
-                    <dl class="space-y-3 px-2 pb-2 pt-1 text-sm">
-                      <div v-if="row.model_type === 'llm'">
-                        <dt class="text-xs text-gray-500">
-                          {{ t('llm.config.fallbackModels') }}
-                        </dt>
-                        <dd class="mt-1 break-words text-gray-700">
-                          {{ fallbackLabel(row) }}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt class="text-xs font-medium text-gray-500">
-                          {{ t('llm.config.modelParameters') }}
-                        </dt>
-                        <dd
-                          v-if="getRowModelParameters(row).length"
-                          class="mt-1 space-y-1 text-gray-800"
-                        >
-                          <div
-                            v-for="parameter in getRowModelParameters(row)"
-                            :key="parameter.name"
-                            class="flex flex-wrap gap-x-1"
-                          >
-                            <span class="text-gray-500"
-                              >{{ parameter.name }}:</span
-                            >
-                            <span>{{ parameter.value }}</span>
-                            <span
-                              v-if="parameter.isDefault"
-                              class="text-xs text-gray-400"
-                            >
-                              ({{ t('llm.config.defaultParameterValue') }})
-                            </span>
-                          </div>
-                        </dd>
-                        <dd v-else class="mt-1 text-gray-400">–</dd>
-                      </div>
-                      <div>
-                        <dt class="text-xs font-medium text-gray-500">
-                          {{ t('llm.config.apiBase') }}
-                        </dt>
-                        <dd class="mt-1 break-all text-gray-800">
-                          {{ row.config?.api_base || '–' }}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt class="text-xs font-medium text-gray-500">
-                          {{ t('llm.config.apiKey') }}
-                        </dt>
-                        <dd class="mt-1 break-all text-gray-800">
-                          {{
-                            maskApiKey(row.config?.api_key || row.config?.key)
-                          }}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt class="text-xs font-medium text-gray-500">
-                          {{ t('llm.config.capabilities') }}
-                        </dt>
-                        <dd
-                          v-if="getRowCapabilities(row).length"
-                          class="mt-1 flex flex-wrap gap-1"
-                        >
-                          <span
-                            v-for="cap in getRowCapabilities(row)"
-                            :key="cap"
-                            class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700"
-                          >
-                            {{ capabilityLabel(cap) }}
-                          </span>
-                        </dd>
-                        <dd v-else class="mt-1 text-gray-400">–</dd>
-                      </div>
-                    </dl>
-                  </details>
                 </article>
               </div>
 
               <div
                 data-testid="desktop-llm-config-table"
-                class="relative hidden overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm md:block"
+                class="llm-config-table-wrap hidden min-[821px]:block"
+                role="region"
+                :aria-label="t('llm.config.title')"
+                tabindex="0"
               >
-                <table class="min-w-full divide-y divide-gray-200">
-                  <thead class="bg-gradient-to-r from-gray-50 to-gray-100">
+                <table class="llm-config-table">
+                  <colgroup>
+                    <col v-if="canManageModels" class="llm-check-col" />
+                    <col class="llm-provider-col" />
+                    <col class="llm-model-col" />
+                    <col class="llm-base-col" />
+                    <col class="llm-key-col" />
+                    <col class="llm-fallback-col" />
+                    <col class="llm-status-col" />
+                    <col v-if="canManageModels" class="llm-action-col" />
+                  </colgroup>
+                  <thead>
                     <tr>
                       <th
-                        class="sticky left-0 z-20 w-12 border-b border-gray-200 bg-gray-50 px-4 py-3 text-left"
+                        v-if="canManageModels"
+                        scope="col"
+                        class="llm-config-table-control"
                       >
                         <input
                           type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                           :aria-label="t('common.selectAll')"
                           :checked="allSelected"
                           :indeterminate="someSelected"
                           @change="setAllSelected($event.target.checked)"
                         />
                       </th>
+                      <th scope="col">{{ t('llm.config.providerColumn') }}</th>
+                      <th scope="col">{{ t('llm.config.modelColumn') }}</th>
+                      <th scope="col">{{ t('llm.config.apiBaseColumn') }}</th>
+                      <th scope="col">{{ t('llm.config.apiKey') }}</th>
+                      <th scope="col">{{ t('llm.config.fallbackColumn') }}</th>
+                      <th scope="col">{{ t('llm.config.status') }}</th>
                       <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
+                        v-if="canManageModels"
+                        scope="col"
+                        class="llm-config-table-control"
                       >
-                        {{ t('llm.config.provider') }}
-                      </th>
-                      <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
-                      >
-                        {{ t('llm.config.model') }}
-                      </th>
-                      <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
-                      >
-                        {{ t('llm.config.modelParameters') }}
-                      </th>
-                      <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
-                      >
-                        {{ t('llm.config.apiBase') }}
-                      </th>
-                      <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
-                      >
-                        {{ t('llm.config.apiKey') }}
-                      </th>
-                      <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
-                      >
-                        {{ t('llm.config.capabilities') }}
-                      </th>
-                      <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
-                      >
-                        {{ t('llm.config.fallbackModels') }}
-                      </th>
-                      <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
-                      >
-                        {{ t('llm.config.default') }}
-                      </th>
-                      <th
-                        class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200"
-                      >
-                        {{ t('llm.config.active') }}
-                      </th>
-                      <th
-                        class="sticky right-0 z-20 border-b border-gray-200 bg-gray-100 px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-700 shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.45)]"
-                      >
-                        {{ t('llm.config.actions') }}
+                        <span class="sr-only">{{
+                          t('llm.config.actions')
+                        }}</span>
                       </th>
                     </tr>
                   </thead>
-                  <tbody class="bg-white divide-y divide-gray-100">
+                  <tbody>
                     <tr
                       v-for="row in pagedConfigList"
                       :key="row.uuid || row.id"
-                      class="group transition-colors duration-150 hover:bg-gray-50"
+                      :data-model-id="row.uuid || row.id"
                     >
                       <td
-                        class="sticky left-0 z-10 bg-white px-4 py-4 group-hover:bg-gray-50"
+                        v-if="canManageModels"
+                        class="llm-config-table-control"
                       >
                         <input
                           type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                           :aria-label="
                             t('common.selectRow', {
                               name: row.config?.model || row.uuid || row.id
@@ -378,153 +489,102 @@
                           @change="setRowSelected(row, $event.target.checked)"
                         />
                       </td>
-                      <td
-                        class="px-4 py-4 whitespace-nowrap text-sm text-gray-900"
-                      >
-                        <ProviderIcon
-                          :provider="row.provider"
-                          :icon="providerIconUrl(row.provider)"
-                          size="sm"
-                        >
-                          <span class="text-gray-900">{{
-                            providerLabel(row.provider)
-                          }}</span>
-                        </ProviderIcon>
+                      <td>
+                        <strong>{{ providerLabel(row.provider) }}</strong>
                       </td>
-                      <td
-                        class="px-4 py-4 whitespace-nowrap text-sm text-gray-700"
-                      >
-                        {{ row.config?.model || '–' }}
+                      <td>
+                        <strong
+                          class="llm-model-name"
+                          :title="row.config?.model || '–'"
+                          >{{ row.config?.model || '–' }}</strong
+                        >
                         <span
                           v-if="row.model_type === 'decision'"
-                          class="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-800"
+                          class="llm-decision-label"
                           >{{ t('llm.config.decisionModel') }}</span
                         >
-                      </td>
-                      <td class="px-4 py-4 text-sm text-gray-700">
                         <div
-                          v-if="getRowModelParameters(row).length"
-                          class="space-y-1 whitespace-nowrap"
+                          v-if="getRowCapabilities(row).length"
+                          class="llm-model-meta"
+                          :title="rowCapabilitiesLabel(row)"
                         >
+                          {{ rowCapabilitiesLabel(row) }}
+                        </div>
+                        <details
+                          v-if="getRowModelParameters(row).length"
+                          class="llm-model-parameters"
+                        >
+                          <summary>
+                            {{ t('llm.config.modelParameters') }}
+                          </summary>
                           <div
                             v-for="parameter in getRowModelParameters(row)"
                             :key="parameter.name"
                           >
-                            <span class="text-gray-500"
-                              >{{ parameter.name }}:</span
+                            {{ parameter.name }}: {{ parameter.value }}
+                            <span v-if="parameter.isDefault"
+                              >({{
+                                t('llm.config.defaultParameterValue')
+                              }})</span
                             >
-                            {{ parameter.value }}
-                            <span
-                              v-if="parameter.isDefault"
-                              class="text-xs text-gray-400"
-                            >
-                              ({{ t('llm.config.defaultParameterValue') }})
-                            </span>
                           </div>
-                        </div>
-                        <span v-else class="text-gray-400">–</span>
+                        </details>
                       </td>
-                      <td
-                        class="px-4 py-4 whitespace-nowrap text-sm text-gray-700"
-                      >
-                        {{ row.config?.api_base || '–' }}
-                      </td>
-                      <td
-                        class="px-4 py-4 whitespace-nowrap text-sm text-gray-700"
-                      >
-                        {{ maskApiKey(row.config?.api_key || row.config?.key) }}
-                      </td>
-                      <td class="px-4 py-4 text-sm">
+                      <td>
                         <span
-                          v-if="getRowCapabilities(row).length"
-                          class="flex flex-wrap gap-1"
+                          class="llm-mono"
+                          :title="row.config?.api_base || '–'"
+                          >{{ row.config?.api_base || '–' }}</span
                         >
-                          <span
-                            v-for="cap in getRowCapabilities(row)"
-                            :key="cap"
-                            class="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700"
-                          >
-                            {{ capabilityLabel(cap) }}
-                          </span>
-                        </span>
-                        <span v-else class="text-gray-400">–</span>
                       </td>
-                      <td class="max-w-48 px-4 py-4 text-sm text-gray-700">
+                      <td>
+                        <span
+                          class="llm-mono"
+                          :title="
+                            maskApiKey(row.config?.api_key || row.config?.key)
+                          "
+                          >{{
+                            maskApiKey(row.config?.api_key || row.config?.key)
+                          }}</span
+                        >
+                      </td>
+                      <td>
                         <button
-                          v-if="row.model_type === 'llm'"
+                          v-if="row.model_type === 'llm' && canManageModels"
                           type="button"
-                          class="text-left text-primary-600 hover:underline"
+                          class="llm-fallback"
+                          :title="fallbackLabel(row)"
                           @click="editConfig(row)"
                         >
                           {{ fallbackLabel(row) }}
                         </button>
+                        <span
+                          v-else-if="row.model_type === 'llm'"
+                          class="llm-fallback"
+                          :title="fallbackLabel(row)"
+                          >{{ fallbackLabel(row) }}</span
+                        >
                         <span v-else>–</span>
                       </td>
-                      <td class="px-4 py-4 whitespace-nowrap text-sm">
-                        <span
-                          v-if="row.is_default"
-                          class="inline-flex items-center text-primary-600"
-                          :title="t('llm.config.testUseDefault')"
+                      <td>
+                        <span class="llm-status"
+                          ><span
+                            class="llm-status-dot"
+                            :class="{ 'is-active': row.is_active }"
+                          />
+                          {{
+                            row.is_active
+                              ? t('llm.config.enabled')
+                              : t('llm.config.disabled')
+                          }}</span
                         >
-                          <svg
-                            class="h-5 w-5"
-                            fill="currentColor"
-                            viewBox="0 0 20 20"
-                            aria-hidden="true"
-                          >
-                            <path
-                              fill-rule="evenodd"
-                              d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                              clip-rule="evenodd"
-                            />
-                          </svg>
-                        </span>
-                        <span v-else class="text-gray-300">–</span>
-                      </td>
-                      <td class="px-4 py-4 whitespace-nowrap text-sm">
-                        <span
-                          v-if="row.is_active"
-                          class="inline-flex items-center text-green-600"
-                          :title="t('common.yes')"
+                        <span v-if="row.is_default" class="llm-default-label"
+                          >☆ {{ t('llm.config.default') }}</span
                         >
-                          <svg
-                            class="h-4 w-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                          >
-                            <path
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              stroke-width="2"
-                              d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                          </svg>
-                        </span>
-                        <span
-                          v-else
-                          class="inline-flex items-center text-gray-400"
-                          :title="t('common.no')"
-                        >
-                          <svg
-                            class="h-4 w-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                          >
-                            <path
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              stroke-width="2"
-                              d="M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                          </svg>
-                        </span>
                       </td>
                       <td
-                        class="sticky right-0 z-10 whitespace-nowrap bg-white px-4 py-4 text-right shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.45)] group-hover:bg-gray-50"
+                        v-if="canManageModels"
+                        class="llm-config-table-control"
                       >
                         <RowActionMenu
                           :actions="rowActions(row)"
@@ -539,17 +599,18 @@
             <PaginationBar
               v-model:page-size="pageSize"
               :current-page="currentPage"
-              :total="configList.length"
+              :total="filteredConfigList.length"
+              prototype
               @page-size-change="handlePageSizeChange"
               @prev="goPrevPage"
               @next="goNextPage"
             />
           </template>
         </div>
-      </div>
+      </section>
 
       <BaseModal
-        :show="!!deleteTarget"
+        :show="canManageModels && !!deleteTarget"
         :title="t('common.delete')"
         @close="deleteTarget = null"
       >
@@ -569,7 +630,7 @@
       </BaseModal>
 
       <BaseModal
-        :show="showTestModal"
+        :show="canManageModels && showTestModal"
         :title="testModalTitle"
         @close="closeTestModal"
       >
@@ -787,23 +848,45 @@
         </div>
       </BaseModal>
 
-      <component
-        :is="embedded ? BaseDrawer : BaseModal"
-        :show="showConfigModal"
+      <BaseDrawer
+        :show="canManageModels && showConfigModal"
         :title="editingId ? t('common.edit') : t('llm.config.addConfig')"
+        :subtitle="
+          embedded
+            ? `${t('tenantSetup.model')} · ${t('tenantSetup.required')}`
+            : undefined
+        "
+        width="5xl"
+        :panel-class="
+          embedded
+            ? 'llm-setup-drawer !max-w-[860px]'
+            : 'llm-config-drawer !max-w-[860px]'
+        "
         @close="!formSaving && closeConfigModal()"
       >
         <form
+          id="llm-config-form"
           ref="configFormElement"
+          class="llm-config-form space-y-4"
           @submit.prevent="submitConfigForm()"
-          class="space-y-4"
         >
+          <div
+            v-if="embedded && formMessage && !formMessageIsTest"
+            ref="setupFormAlert"
+            class="llm-config-form-message llm-config-setup-alert"
+            role="alert"
+            tabindex="-1"
+          >
+            <TriangleAlert :size="16" aria-hidden="true" />
+            <span>{{ formMessage }}</span>
+          </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{
               t('llm.config.modelType')
             }}</label>
             <BaseSelect
               v-model="form.model_type"
+              :aria-label="t('llm.config.modelType')"
               :disabled="Boolean(editingId)"
               @change="onModelTypeChange"
             >
@@ -813,127 +896,131 @@
               </option>
             </BaseSelect>
           </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{
-              t('llm.config.provider')
-            }}</label>
-            <div
-              class="flex items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm"
-            >
-              <ProviderIcon
-                :key="form.provider"
-                :provider="form.provider"
-                :icon="providerIconUrl(form.provider)"
-                size="sm"
-              />
-              <BaseSelect
-                v-model="form.provider"
-                class="min-w-0 flex-1"
-                :full-width="false"
-                size="sm"
-                variant="unstyled"
-                @change="onProviderChange"
-              >
-                <option
-                  v-for="p in providersFromModels"
-                  :key="p.id"
-                  :value="p.id"
-                >
-                  {{ p.label }}
-                </option>
-                <template #option="{ option }">
-                  <span class="flex items-center gap-2">
-                    <ProviderIcon
-                      :provider="option.value"
-                      :icon="providerIconUrl(option.value)"
-                      size="sm"
-                      aria-hidden="true"
-                    />
-                    <span class="whitespace-nowrap">{{ option.label }}</span>
-                  </span>
-                </template>
-              </BaseSelect>
-            </div>
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{
-              t('llm.config.model')
-            }}</label>
-            <div class="relative" ref="modelDropdownRef">
-              <button
-                type="button"
-                class="w-full flex items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-left text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                @click="modelDropdownOpen = !modelDropdownOpen"
-              >
-                <span class="truncate text-gray-900">{{
-                  modelSelectTriggerLabel
-                }}</span>
-                <svg
-                  class="h-4 w-4 shrink-0 text-gray-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M19 9l-7 7-7-7"
-                  />
-                </svg>
-              </button>
+          <div class="llm-config-provider-model">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">{{
+                t('llm.config.provider')
+              }}</label>
               <div
-                v-show="modelDropdownOpen"
-                class="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+                class="llm-config-provider flex items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 text-sm"
               >
-                <button
-                  v-for="m in selectableModels"
-                  :key="m.id"
-                  type="button"
-                  class="w-full px-3 py-2 text-left hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
-                  :class="{ 'bg-primary-50': form.config.model === m.id }"
-                  @click="selectModel(m.id)"
+                <ProviderIcon
+                  :key="form.provider"
+                  :provider="form.provider"
+                  :icon="providerIconUrl(form.provider)"
+                  size="sm"
+                />
+                <BaseSelect
+                  v-model="form.provider"
+                  :aria-label="t('llm.config.provider')"
+                  class="min-w-0 flex-1"
+                  :full-width="false"
+                  size="sm"
+                  variant="unstyled"
+                  @change="onProviderChange"
                 >
-                  <div class="font-medium text-gray-900">{{ m.label }}</div>
-                  <div
-                    v-if="(m.capabilities || []).length"
-                    class="mt-1 flex flex-wrap gap-1"
+                  <option
+                    v-for="p in providersFromModels"
+                    :key="p.id"
+                    :value="p.id"
                   >
-                    <span
-                      v-for="cap in m.capabilities || []"
-                      :key="cap"
-                      class="inline-flex rounded px-1.5 py-0.5 text-xs font-medium"
-                      :class="capabilityTagClass(cap)"
-                    >
-                      {{ capabilityLabel(cap) }}
+                    {{ p.label }}
+                  </option>
+                  <template #option="{ option }">
+                    <span class="flex items-center gap-2">
+                      <ProviderIcon
+                        :provider="option.value"
+                        :icon="providerIconUrl(option.value)"
+                        size="sm"
+                        aria-hidden="true"
+                      />
+                      <span class="whitespace-nowrap">{{ option.label }}</span>
                     </span>
-                  </div>
-                  <div
-                    v-if="refPriceLine(m.reference_pricing)"
-                    class="mt-1 text-xs text-gray-500"
-                  >
-                    {{ refPriceLine(m.reference_pricing) }}
-                  </div>
-                </button>
-                <div class="border-t border-gray-100" />
-                <button
-                  type="button"
-                  class="w-full px-3 py-2 text-left font-medium text-gray-600 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
-                  :class="{ 'bg-primary-50': isCustomModel }"
-                  @click="selectModel('__custom__')"
-                >
-                  {{ t('llm.config.modelCustom') }}
-                </button>
+                  </template>
+                </BaseSelect>
               </div>
             </div>
-            <div v-if="isCustomModel" class="mt-2">
-              <input
-                v-model="form.config.model"
-                type="text"
-                class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-                :placeholder="t('llm.config.modelPlaceholder')"
-                @focus="modelDropdownOpen = false"
-              />
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">{{
+                t('llm.config.model')
+              }}</label>
+              <div class="relative" ref="modelDropdownRef">
+                <button
+                  type="button"
+                  class="llm-config-model-trigger w-full flex items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-left text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  :aria-expanded="modelDropdownOpen"
+                  @click="modelDropdownOpen = !modelDropdownOpen"
+                >
+                  <span class="truncate text-gray-900">{{
+                    modelSelectTriggerLabel
+                  }}</span>
+                  <svg
+                    class="h-4 w-4 shrink-0 text-gray-400"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                      d="M19 9l-7 7-7-7"
+                    />
+                  </svg>
+                </button>
+                <div
+                  v-show="modelDropdownOpen"
+                  class="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+                >
+                  <button
+                    v-for="m in selectableModels"
+                    :key="m.id"
+                    type="button"
+                    class="w-full px-3 py-2 text-left hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
+                    :class="{ 'bg-primary-50': form.config.model === m.id }"
+                    @click="selectModel(m.id)"
+                  >
+                    <div class="font-medium text-gray-900">{{ m.label }}</div>
+                    <div
+                      v-if="(m.capabilities || []).length"
+                      class="mt-1 flex flex-wrap gap-1"
+                    >
+                      <span
+                        v-for="cap in m.capabilities || []"
+                        :key="cap"
+                        class="inline-flex rounded px-1.5 py-0.5 text-xs font-medium"
+                        :class="capabilityTagClass(cap)"
+                      >
+                        {{ capabilityLabel(cap) }}
+                      </span>
+                    </div>
+                    <div
+                      v-if="refPriceLine(m.reference_pricing)"
+                      class="mt-1 text-xs text-gray-500"
+                    >
+                      {{ refPriceLine(m.reference_pricing) }}
+                    </div>
+                  </button>
+                  <div class="border-t border-gray-100" />
+                  <button
+                    type="button"
+                    class="w-full px-3 py-2 text-left font-medium text-gray-600 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
+                    :class="{ 'bg-primary-50': isCustomModel }"
+                    @click="selectModel('__custom__')"
+                  >
+                    {{ t('llm.config.modelCustom') }}
+                  </button>
+                </div>
+              </div>
+              <div v-if="isCustomModel" class="mt-2">
+                <input
+                  v-model="form.config.model"
+                  type="text"
+                  class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+                  :placeholder="t('llm.config.modelPlaceholder')"
+                  @focus="modelDropdownOpen = false"
+                />
+              </div>
             </div>
           </div>
           <div
@@ -995,10 +1082,13 @@
             />
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{
-              t('llm.config.apiBase')
-            }}</label>
+            <label
+              for="llm-api-base"
+              class="block text-sm font-medium text-gray-700 mb-1"
+              >{{ t('llm.config.apiBase') }}</label
+            >
             <input
+              id="llm-api-base"
               :value="form.config.api_base || accountApiBase"
               @input="form.config.api_base = $event.target.value"
               type="url"
@@ -1012,14 +1102,20 @@
             />
           </div>
           <div v-if="requiresApiKey">
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{
-              t(
-                form.model_type === 'decision' && form.provider === 'cloudflare'
-                  ? 'llm.config.apiToken'
-                  : 'llm.config.apiKey'
-              )
-            }}</label>
+            <label
+              for="llm-api-key"
+              class="block text-sm font-medium text-gray-700 mb-1"
+              >{{
+                t(
+                  form.model_type === 'decision' &&
+                    form.provider === 'cloudflare'
+                    ? 'llm.config.apiToken'
+                    : 'llm.config.apiKey'
+                )
+              }}</label
+            >
             <input
+              id="llm-api-key"
               v-model="form.config.api_key"
               type="password"
               class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
@@ -1078,6 +1174,33 @@
               <span v-else class="text-xs text-gray-500">
                 {{ t('llm.config.visionNotDetected') }}
               </span>
+            </div>
+          </div>
+
+          <div v-if="embedded" class="llm-config-setup-test">
+            <BaseButton
+              type="button"
+              size="sm"
+              variant="outline"
+              :aria-disabled="testLoading"
+              :aria-busy="testLoading"
+              @click="testConnection"
+            >
+              <RefreshCw
+                v-if="testLoading"
+                :size="14"
+                class="motion-safe:animate-spin"
+                aria-hidden="true"
+              />
+              {{ t('llm.config.testConnection') }}
+            </BaseButton>
+            <div
+              v-if="formMessage && formMessageIsTest"
+              class="llm-config-form-message llm-config-setup-test-result"
+              :class="{ 'is-success': formMessageSuccess }"
+              :role="formMessageSuccess ? 'status' : 'alert'"
+            >
+              <span>{{ formMessage }}</span>
             </div>
           </div>
 
@@ -1161,27 +1284,22 @@
               </BaseSelect>
             </div>
           </div>
-
+        </form>
+        <template #footer>
           <div
-            v-if="formMessage"
-            :class="
-              formMessageSuccess
-                ? 'text-green-600 text-sm'
-                : 'text-red-600 text-sm'
-            "
+            v-if="!embedded && formMessage"
+            class="llm-config-form-message"
+            :class="{ 'is-success': formMessageSuccess }"
+            :role="formMessageSuccess ? 'status' : 'alert'"
           >
             {{ formMessage }}
           </div>
-          <div class="flex flex-wrap items-center justify-end gap-3">
+          <div
+            class="llm-config-form-actions"
+            :class="{ 'is-setup': embedded }"
+          >
             <BaseButton
-              type="button"
-              variant="outline"
-              :loading="testLoading"
-              @click="testConnection"
-            >
-              {{ t('llm.config.testConnection') }}
-            </BaseButton>
-            <BaseButton
+              v-if="embedded"
               type="button"
               variant="outline"
               :disabled="formSaving"
@@ -1191,11 +1309,31 @@
             </BaseButton>
             <BaseButton
               type="submit"
+              form="llm-config-form"
               :variant="continueLabel ? 'outline' : 'primary'"
               :loading="formSaving"
               :disabled="submitDisabled"
+              @click.prevent="submitConfigForm()"
             >
               {{ editingId ? t('common.save') : t('llm.config.addConfig') }}
+            </BaseButton>
+            <BaseButton
+              v-if="!embedded"
+              type="button"
+              variant="outline"
+              :loading="testLoading"
+              @click="testConnection"
+            >
+              {{ t('llm.config.testConnection') }}
+            </BaseButton>
+            <BaseButton
+              v-if="!embedded"
+              type="button"
+              variant="outline"
+              :disabled="formSaving"
+              @click="closeConfigModal"
+            >
+              {{ t('common.cancel') }}
             </BaseButton>
             <BaseButton
               v-if="continueLabel"
@@ -1206,8 +1344,8 @@
               >{{ continueLabel }}</BaseButton
             >
           </div>
-        </form>
-      </component>
+        </template>
+      </BaseDrawer>
     </div>
   </component>
 </template>
@@ -1217,7 +1355,19 @@
  * LLM Configuration: Provider -> Model selection with capability tags.
  * API Base URL below model selection; defaults to official URL for the provider.
  */
-import { CirclePlay, Pencil, Power, PowerOff, Star, Trash2 } from '@lucide/vue'
+import {
+  CirclePlay,
+  KeyRound,
+  Pencil,
+  Plus,
+  Power,
+  PowerOff,
+  RefreshCw,
+  Search,
+  Star,
+  Trash2,
+  TriangleAlert
+} from '@lucide/vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -1244,13 +1394,20 @@ import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import TableBulkActions from '@/components/ui/TableBulkActions.vue'
 import { useTableSelection } from '@/composables/useTableSelection'
 import { useToast } from '@/composables/useToast'
+import { useUserStore } from '@/store/user'
+import { extractErrorMessage } from '@/utils/api'
 
 const props = defineProps({
   embedded: Boolean,
   continueLabel: { type: String, default: '' }
 })
 const emit = defineEmits(['saved', 'close'])
+const configPage = ref(null)
 const configFormElement = ref(null)
+const userStore = useUserStore()
+const canManageModels = computed(
+  () => userStore.delegation?.mode !== 'readonly'
+)
 
 const PROVIDER_LABELS = {
   agione: 'AGIOne',
@@ -1313,6 +1470,10 @@ function providerLabel(provider) {
   return PROVIDER_LABELS[provider] || provider || '–'
 }
 
+function formErrorMessage(error, fallback) {
+  return extractErrorMessage(error, fallback)
+}
+
 function maskApiKey(value) {
   if (!value || typeof value !== 'string') return '–'
   const key = value.trim()
@@ -1327,7 +1488,35 @@ const { showError, showSuccess } = useToast()
 
 const loading = ref(true)
 const metadataLoading = ref(true)
+const metadataError = ref(false)
 const configList = ref([])
+const loadError = ref(false)
+let listRequestId = 0
+const statusFilter = ref('all')
+const searchInput = ref('')
+const searchField = ref(null)
+const providerFilter = ref('')
+const providerFilterLabel = computed(() => {
+  const label = t('llm.config.provider')
+  return providerFilter.value
+    ? `${label}: ${providerLabel(providerFilter.value)}`
+    : label
+})
+const hasFilters = computed(
+  () =>
+    !!(
+      searchInput.value ||
+      providerFilter.value ||
+      statusFilter.value !== 'all'
+    )
+)
+
+function clearFilters() {
+  searchInput.value = ''
+  providerFilter.value = ''
+  statusFilter.value = 'all'
+  nextTick(() => searchField.value?.focus())
+}
 const currentPage = ref(1)
 const pageSize = ref(20)
 const bulkLoadingKey = ref('')
@@ -1360,8 +1549,11 @@ const editingId = ref(null)
 const formSaving = ref(false)
 const testLoading = ref(false)
 const formMessage = ref('')
+const formMessageIsTest = ref(false)
 const formMessageSuccess = ref(false)
+const setupFormAlert = ref(null)
 const connectionTestedSuccess = ref(false)
+let connectionTestRevision = 0
 const modelDropdownOpen = ref(false)
 const modelDropdownRef = ref(null)
 const fallbackRefs = ref(['', '', ''])
@@ -1408,6 +1600,17 @@ const form = reactive({
     request_timeout_seconds: null
   },
   is_active: true
+})
+
+function invalidateConnectionTest() {
+  connectionTestRevision += 1
+  connectionTestedSuccess.value = false
+  if (formMessageSuccess.value) formMessage.value = ''
+}
+
+watch([form, fallbackRefs], invalidateConnectionTest, {
+  deep: true,
+  flush: 'sync'
 })
 
 const providersFromModels = computed(() => {
@@ -1555,13 +1758,47 @@ const testCallContent = computed(() => testCallResult.value?.content ?? '')
 const testCallDetail = computed(() => testCallResult.value?.detail ?? '')
 const testCallUsage = computed(() => testCallResult.value?.usage ?? null)
 
-const totalPages = computed(() =>
-  Math.max(1, Math.ceil(configList.value.length / pageSize.value))
+const statusTabs = computed(() => [
+  { value: 'all', label: t('llm.config.all') },
+  { value: 'active', label: t('llm.config.filterActive') },
+  { value: 'inactive', label: t('llm.config.filterInactive') }
+])
+const providerOptions = computed(() =>
+  [
+    ...new Set(configList.value.map((row) => row.provider).filter(Boolean))
+  ].sort((a, b) => providerLabel(a).localeCompare(providerLabel(b)))
 )
-
+const filteredConfigList = computed(() => {
+  const query = searchInput.value.trim().toLocaleLowerCase()
+  return configList.value.filter((row) => {
+    const matchesStatus =
+      statusFilter.value === 'all' ||
+      (statusFilter.value === 'active' ? row.is_active : !row.is_active)
+    const matchesProvider =
+      !providerFilter.value || row.provider === providerFilter.value
+    const matchesSearch =
+      !query ||
+      [row.provider, providerLabel(row.provider), row.config?.model].some(
+        (value) =>
+          String(value || '')
+            .toLocaleLowerCase()
+            .includes(query)
+      )
+    return matchesStatus && matchesProvider && matchesSearch
+  })
+})
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredConfigList.value.length / pageSize.value))
+)
 const pagedConfigList = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
-  return configList.value.slice(start, start + pageSize.value)
+  return filteredConfigList.value.slice(start, start + pageSize.value)
+})
+watch([statusFilter, searchInput, providerFilter], () => {
+  currentPage.value = 1
+})
+watch(totalPages, (pages) => {
+  currentPage.value = Math.min(currentPage.value, pages)
 })
 
 const {
@@ -1725,6 +1962,34 @@ function getRowCapabilities(row) {
   return model?.capabilities || []
 }
 
+function rowCapabilitiesLabel(row) {
+  return getRowCapabilities(row).map(capabilityLabel).join(' · ')
+}
+
+function rowCapabilityLines(row) {
+  const capabilities = getRowCapabilities(row)
+  const generatesText = capabilities.includes('text-to-text')
+  const generatesImage = capabilities.includes('text-to-image')
+  if (!generatesText && !generatesImage) return [rowCapabilitiesLabel(row)]
+
+  const text = t('llm.config.capabilityText')
+  const image = t('llm.config.capabilityImage')
+  const textAndImage = t('llm.config.capabilityTextAndImage')
+  return [
+    t('llm.config.capabilityInput', {
+      value: capabilities.includes('vision') ? textAndImage : text
+    }),
+    t('llm.config.capabilityOutput', {
+      value:
+        generatesText && generatesImage
+          ? textAndImage
+          : generatesText
+            ? text
+            : image
+    })
+  ]
+}
+
 function getProviderEditableParams(provider, modelType = form.model_type) {
   if (modelType === 'decision')
     return decisionEditableParams(
@@ -1849,7 +2114,6 @@ function onProviderChange() {
   for (const parameter of Object.keys(form.config)) {
     if (!editableParams.has(parameter)) delete form.config[parameter]
   }
-  connectionTestedSuccess.value = false
 }
 
 function resetForm() {
@@ -1870,7 +2134,8 @@ function resetForm() {
   }
   form.is_active = true
   formMessage.value = ''
-  connectionTestedSuccess.value = false
+  formMessageIsTest.value = false
+  invalidateConnectionTest()
 }
 
 async function loadModels() {
@@ -1881,6 +2146,7 @@ async function loadModels() {
       capability_labels: data?.capability_labels || {}
     }
   } catch (e) {
+    metadataError.value = true
     if (e?.response?.status !== 404) console.error(e)
     modelsData.value = { providers: [], capability_labels: {} }
   }
@@ -1891,25 +2157,33 @@ async function loadProviderSchemas() {
     const data = await llmAdminApi.getLLMConfigProviders()
     providerSchemas.value = data?.providers || {}
   } catch (e) {
+    metadataError.value = true
     if (e?.response?.status !== 404) console.error(e)
     providerSchemas.value = {}
   }
 }
 
 async function loadAll() {
+  const requestId = ++listRequestId
   loading.value = true
+  loadError.value = false
+  clearSelection()
   try {
     const data = await llmAdminApi.getLLMConfigAll({ model_type: 'all' })
-    configList.value = Array.isArray(data) ? data : []
+    if (requestId === listRequestId)
+      configList.value = Array.isArray(data) ? data : []
   } catch (e) {
-    if (e?.response?.status !== 404) console.error(e)
-    configList.value = []
+    if (requestId === listRequestId) {
+      if (e?.response?.status !== 404) console.error(e)
+      loadError.value = true
+    }
   } finally {
-    loading.value = false
+    if (requestId === listRequestId) loading.value = false
   }
 }
 
 function openAddModal() {
+  if (!canManageModels.value) return
   editingId.value = null
   resetForm()
   form.config.api_base = defaultApiBaseForProvider.value || ''
@@ -1917,6 +2191,7 @@ function openAddModal() {
 }
 
 async function editConfig(row) {
+  if (!canManageModels.value) return
   if (metadataLoading.value || !metadataReady.value) {
     showError(t('llm.config.metadataLoadError'))
     return
@@ -1924,6 +2199,7 @@ async function editConfig(row) {
   editingId.value = row.uuid || row.id
   try {
     const data = await llmAdminApi.getLLMConfigDetail(row.uuid || row.id)
+    if (!canManageModels.value) return
     form.model_type = data?.model_type || 'llm'
     form.provider = (data?.provider || 'openai').toLowerCase()
     const c = data?.config || {}
@@ -1951,11 +2227,10 @@ async function editConfig(row) {
     }
     form.is_active = data?.is_active !== false
   } catch (e) {
-    formMessage.value =
-      e?.response?.data?.detail || e?.message || 'Failed to load'
+    formMessage.value = formErrorMessage(e, t('llm.config.loadError'))
     formMessageSuccess.value = false
   }
-  showConfigModal.value = true
+  if (canManageModels.value) showConfigModal.value = true
 }
 
 function closeConfigModal() {
@@ -1984,6 +2259,7 @@ function closeTestModal() {
 }
 
 async function sendTestCall() {
+  if (!canManageModels.value) return
   const row = testConfigRow.value
   if (!(row?.uuid || row?.id) || !testPrompt.value.trim()) return
   if (isDecisionTest.value && !testDecisionQuestion.value.trim()) return
@@ -2088,11 +2364,7 @@ async function sendTestCall() {
     } else {
       testCallResult.value = {
         ok: false,
-        detail:
-          e?.response?.data?.detail ||
-          e?.detail ||
-          e?.message ||
-          t('llm.config.testFailed'),
+        detail: formErrorMessage(e, t('llm.config.testFailed')),
         streaming: testStreaming.value
       }
     }
@@ -2129,8 +2401,17 @@ function buildFormConfigPayload(includeEmpty = false) {
 }
 
 async function testConnection() {
+  if (
+    !canManageModels.value ||
+    testLoading.value ||
+    !configFormElement.value?.reportValidity()
+  )
+    return
+  const revision = connectionTestRevision
+  connectionTestedSuccess.value = false
   testLoading.value = true
   formMessage.value = ''
+  formMessageIsTest.value = true
   try {
     const payload = {
       provider: form.provider,
@@ -2156,6 +2437,7 @@ async function testConnection() {
       }
     }
     const res = await llmAdminApi.postLLMConfigTest(payload)
+    if (revision !== connectionTestRevision) return
     if (res?.ok) {
       formMessage.value = t('llm.config.testSuccess')
       formMessageSuccess.value = true
@@ -2165,8 +2447,8 @@ async function testConnection() {
       formMessageSuccess.value = false
     }
   } catch (e) {
-    formMessage.value =
-      e?.response?.data?.detail || e?.message || t('llm.config.testFailed')
+    if (revision !== connectionTestRevision) return
+    formMessage.value = formErrorMessage(e, t('llm.config.testFailed'))
     formMessageSuccess.value = false
   } finally {
     testLoading.value = false
@@ -2175,13 +2457,16 @@ async function testConnection() {
 
 async function submitConfigForm(advance = false) {
   if (
+    !canManageModels.value ||
     formSaving.value ||
     submitDisabled.value ||
     !configFormElement.value?.reportValidity()
   )
     return
+  const submittingControl = props.embedded ? document.activeElement : null
   formSaving.value = true
   formMessage.value = ''
+  formMessageIsTest.value = false
   try {
     const body = {
       provider: form.provider,
@@ -2197,13 +2482,36 @@ async function submitConfigForm(advance = false) {
     }
     formMessage.value = t('llm.config.saveSuccess')
     formMessageSuccess.value = true
+    const savedId = editingId.value
+    const closingDrawer =
+      savedId &&
+      !props.embedded &&
+      configFormElement.value?.closest('[data-drawer-panel]')
     emit('saved', { advance })
     closeConfigModal()
     await loadAll()
+    if (closingDrawer) {
+      await nextTick()
+      const active = document.activeElement
+      if (active === document.body || closingDrawer.contains(active)) {
+        const selector = `[data-model-id="${CSS.escape(String(savedId))}"] .row-action-trigger`
+        const trigger = Array.from(
+          configPage.value?.querySelectorAll(selector) || []
+        ).find((button) => button.getClientRects().length > 0)
+        ;(trigger || searchField.value)?.focus()
+      }
+    }
   } catch (e) {
-    formMessage.value =
-      e?.response?.data?.detail || e?.message || t('llm.config.saveError')
+    formMessage.value = formErrorMessage(e, t('llm.config.saveError'))
     formMessageSuccess.value = false
+    if (props.embedded) {
+      await nextTick()
+      if (
+        document.activeElement === submittingControl ||
+        document.activeElement === document.body
+      )
+        setupFormAlert.value?.focus()
+    }
   } finally {
     formSaving.value = false
   }
@@ -2262,6 +2570,7 @@ function rowActions(row) {
 }
 
 function handleRowAction(action, row) {
+  if (!canManageModels.value) return
   if (action === 'test') openTestModal(row)
   else if (action === 'default') setAsDefault(row)
   else if (action === 'toggle') setActive(row, !row.is_active)
@@ -2288,7 +2597,7 @@ async function deleteConfig(row) {
 
 async function confirmDeleteConfig() {
   const row = deleteTarget.value
-  if (!row) return
+  if (!canManageModels.value || !row) return
   try {
     await deleteConfig(row)
     deleteTarget.value = null
@@ -2300,7 +2609,7 @@ async function confirmDeleteConfig() {
 }
 
 async function runBulkAction(action) {
-  if (bulkLoadingKey.value) return
+  if (!canManageModels.value || bulkLoadingKey.value) return
   const targets = selectedRows.value.filter(
     (row) => action === 'delete' || row.is_active !== (action === 'enable')
   )
@@ -2328,6 +2637,7 @@ async function runBulkAction(action) {
 
 async function loadPage() {
   metadataLoading.value = true
+  metadataError.value = false
   await Promise.all([loadProviderSchemas(), loadModels(), loadAll()])
   metadataLoading.value = false
   if (!metadataReady.value) showError(t('llm.config.metadataLoadError'))
@@ -2337,16 +2647,722 @@ watch(showConfigModal, (visible, previous) => {
   if (props.embedded && previous && !visible) emit('close')
 })
 
+watch(canManageModels, (allowed) => {
+  if (allowed) return
+  clearSelection()
+  deleteTarget.value = null
+  if (showTestModal.value) {
+    stopTestCallStream()
+    closeTestModal()
+  }
+  if (showConfigModal.value) closeConfigModal()
+})
+
 onMounted(async () => {
   await loadPage()
   if (props.embedded) {
-    if (metadataReady.value) openAddModal()
+    if (metadataReady.value && canManageModels.value) openAddModal()
     else emit('close')
   }
 })
 </script>
 
 <style scoped>
+.llm-config-provider-model {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.llm-config-form input:not([type='checkbox']),
+.llm-config-form .llm-config-model-trigger,
+.llm-config-form textarea,
+.llm-config-form :deep(button[role='combobox']) {
+  min-height: 34px;
+  border-radius: 8px;
+}
+.llm-config-form input:not([type='checkbox']),
+.llm-config-form .llm-config-model-trigger,
+.llm-config-form :deep(button[role='combobox']) {
+  height: 34px;
+}
+.llm-config-provider {
+  height: 34px;
+  border-radius: 8px;
+}
+.llm-config-provider :deep(button[role='combobox']) {
+  height: 100%;
+  min-height: 0;
+}
+.llm-config-form :deep(button[role='combobox']) {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.llm-config-form-message {
+  white-space: pre-wrap;
+}
+:global(.llm-config-drawer [data-drawer-header]) {
+  padding: 13px 18px;
+}
+:global(.llm-config-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.llm-config-drawer [data-drawer-footer]) {
+  padding: 11px 18px;
+}
+:global(.llm-setup-drawer [data-drawer-header]) {
+  padding: 14px 18px;
+}
+:global(.llm-setup-drawer [data-drawer-header] h2) {
+  line-height: 21px;
+}
+:global(.llm-setup-drawer [data-drawer-header] p) {
+  font-size: 12.5px;
+  line-height: 16px;
+}
+:global(.llm-setup-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.llm-setup-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+}
+.llm-config-form-message {
+  max-height: 96px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+}
+.llm-config-form-message.is-success {
+  border-color: #bbebcd;
+  background: #ecf9f1;
+  color: #16864c;
+}
+:global(:root[data-theme='dark'] .llm-config-form-message) {
+  border-color: rgba(242, 128, 111, 0.35);
+  background: rgba(242, 128, 111, 0.12);
+  color: #f5a295;
+}
+:global(:root[data-theme='dark'] .llm-config-form-message.is-success) {
+  border-color: rgba(73, 211, 154, 0.35);
+  background: rgba(73, 211, 154, 0.12);
+  color: #75e5b4;
+}
+.llm-config-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.llm-config-form-actions.is-setup > button:first-child {
+  margin-inline-end: auto;
+}
+.llm-config-form-actions.is-setup > button {
+  height: auto;
+  min-height: 34px;
+  line-height: 1.25;
+}
+.llm-config-setup-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.llm-config-setup-test > button[aria-busy='true'] {
+  opacity: 0.65;
+  cursor: wait;
+}
+.llm-config-form-message.llm-config-setup-test-result {
+  display: flex;
+  min-width: 0;
+  max-height: none;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.llm-config-setup-test-result::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+.llm-config-form-message.llm-config-setup-alert {
+  display: flex;
+  max-height: none;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border-color: color-mix(in srgb, #d4503f 22%, transparent);
+  border-radius: 14px;
+  background: #fdeceb;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+:global(
+  :root[data-theme='dark'] .llm-config-form-message.llm-config-setup-alert
+) {
+  border-color: color-mix(in srgb, #f2806f 22%, transparent);
+  background: rgba(242, 128, 111, 0.14);
+}
+.llm-config-setup-alert > svg {
+  flex: none;
+  margin-top: 2px;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .llm-config-setup-test > button,
+  .llm-config-form-actions.is-setup > button,
+  :global(.llm-setup-drawer [data-drawer-header] > button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 820px) {
+  :global(.llm-setup-drawer [data-drawer-header]) {
+    padding: 10px 12px;
+  }
+  :global(.llm-setup-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+  :global(.llm-setup-drawer [data-drawer-footer]) {
+    padding: 5px 12px;
+  }
+  .llm-config-form-actions.is-setup {
+    display: grid;
+    grid-template-columns: minmax(44px, 1fr) minmax(64px, 1.3fr) minmax(
+        44px,
+        2.5fr
+      );
+  }
+  .llm-config-form-actions.is-setup > button {
+    margin: 0;
+    padding: 4px 8px;
+    overflow-wrap: anywhere;
+  }
+  .llm-config-provider-model {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .llm-config-form input:not([type='checkbox']),
+  .llm-config-form .llm-config-model-trigger,
+  .llm-config-form textarea,
+  .llm-config-form :deep(button[role='combobox']) {
+    min-height: 44px;
+  }
+  .llm-config-form input:not([type='checkbox']),
+  .llm-config-form .llm-config-model-trigger,
+  .llm-config-provider,
+  .llm-config-form :deep(button[role='combobox']) {
+    height: 44px;
+  }
+  .llm-config-provider :deep(button[role='combobox']) {
+    height: 100%;
+    min-height: 0;
+  }
+  .llm-config-form-actions > button {
+    min-height: 44px;
+    flex: 1 1 0;
+  }
+  .llm-config-metadata-error button {
+    min-height: 44px;
+  }
+  :global(.llm-config-drawer [data-drawer-header]) {
+    padding: 5px 14px;
+  }
+  :global(.llm-config-drawer [data-drawer-header] > button) {
+    display: flex;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    align-items: center;
+  }
+  :global(.llm-config-drawer [data-drawer-body]) {
+    padding: 16px 14px;
+  }
+  :global(.llm-config-drawer [data-drawer-footer]) {
+    padding: 5px 14px;
+  }
+}
+.llm-config-page > .admin-page-heading {
+  flex-wrap: wrap;
+  min-height: 0;
+}
+.llm-config-page > .admin-page-heading h1 {
+  display: block;
+  letter-spacing: normal;
+}
+.llm-config-heading-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.llm-config-heading-actions > button[data-variant='primary'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0 18px;
+  background: linear-gradient(180deg, #7c99f8, #6384f4);
+  font-size: 12.5px;
+  letter-spacing: normal;
+}
+:global(
+  :root[data-theme='dark']
+    .llm-config-heading-actions
+    > button[data-variant='primary']
+) {
+  box-shadow: none;
+}
+.llm-config-filter-actions {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+.llm-config-filter-actions .admin-filter-chip {
+  min-width: 0;
+  max-width: 240px;
+}
+@media (min-width: 821px) {
+  .llm-config-toolbar .admin-status-tabs {
+    min-width: 227px;
+  }
+  .llm-config-toolbar .admin-status-tabs button {
+    flex: 1 1 auto;
+  }
+  .llm-config-toolbar .admin-toolbar-search {
+    flex-basis: 200px;
+  }
+  .llm-config-filter-actions {
+    display: contents;
+  }
+  .llm-config-filter-actions .admin-filter-chip {
+    min-width: 102px;
+  }
+  .llm-config-filter-actions .admin-filter-chip.is-set {
+    min-width: 139px;
+  }
+  .llm-config-filter-actions .is-set .llm-config-provider-filter {
+    padding-inline: 10.5px;
+  }
+}
+.llm-config-provider-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.llm-config-provider-filter svg {
+  flex: none;
+}
+.llm-config-clear {
+  flex: none;
+  min-height: 28px;
+  border-radius: 6px;
+  padding-inline: 9px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.llm-config-clear:hover {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-primary);
+}
+.llm-config-metadata-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  border: 1px solid #f4c7c3;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fff6f5;
+  color: #9f2f26;
+  font-size: 13px;
+}
+.llm-config-metadata-error button {
+  flex: none;
+  color: var(--sl-accent);
+  text-decoration: underline;
+}
+@media (max-width: 639px) {
+  .llm-config-metadata-error {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+.llm-config-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding: 56px 20px;
+  color: var(--sl-text-primary);
+  text-align: center;
+}
+.llm-config-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 22px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
+}
+.llm-config-empty p:first-of-type {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+.llm-config-empty p:nth-of-type(2) {
+  max-width: min(100%, 46ch);
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.llm-config-empty > button {
+  height: 36px;
+  gap: 6px;
+  margin-top: 4px;
+  padding-inline: 18px;
+  line-height: 1;
+  letter-spacing: normal;
+}
+.llm-config-empty > button[data-variant='outline'] {
+  border-color: var(--sl-border-strong);
+  color: var(--sl-text-secondary);
+}
+@media (any-pointer: coarse) {
+  .llm-config-empty > button {
+    min-height: 44px;
+  }
+}
+.llm-config-message {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--sl-text-muted);
+  font-size: 13px;
+}
+.llm-config-message button {
+  margin-left: 8px;
+  color: var(--sl-accent);
+  text-decoration: underline;
+}
+.llm-mobile-select-all,
+.llm-mobile-row {
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.llm-mobile-row {
+  padding: 10px 14px;
+  color: var(--sl-text-primary);
+}
+.llm-mobile-row:last-child {
+  border-bottom: 0;
+}
+.llm-mobile-row:has(.llm-mobile-row-check input:checked) {
+  background: var(--sl-brand-soft);
+}
+.llm-mobile-model {
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.llm-mobile-model.is-manageable {
+  padding-inline-end: 52px;
+}
+.llm-mobile-provider {
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.llm-mobile-model h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.llm-mobile-model .llm-decision-label {
+  margin-inline-start: 0;
+}
+.llm-mobile-model .llm-model-meta {
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.llm-mobile-row-check {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: -13px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  cursor: pointer;
+}
+.llm-mobile-meta {
+  margin-top: 4px;
+}
+.llm-mobile-model-main,
+.llm-mobile-meta > div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+}
+.llm-mobile-meta > div {
+  align-items: center;
+  min-height: 28px;
+}
+.llm-mobile-field-label,
+.llm-mobile-meta dt {
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.llm-mobile-meta dd {
+  font-size: 13px;
+}
+.llm-mobile-meta button.llm-fallback {
+  min-width: 44px;
+  min-height: 44px;
+}
+.llm-mobile-meta .llm-default-label {
+  max-width: 100%;
+  margin-inline-start: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.llm-mobile-row-footer {
+  position: relative;
+}
+.llm-mobile-row-footer summary {
+  padding-inline-start: 0;
+}
+.llm-mobile-row-footer.is-manageable summary {
+  margin-inline-end: 52px;
+}
+.llm-mobile-row-menu {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: -8px;
+}
+.llm-mobile-row-menu :deep(.row-action-trigger svg) {
+  width: 14px;
+  height: 14px;
+  transform: rotate(90deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .llm-mobile-meta button.llm-fallback {
+    min-height: 28px;
+  }
+}
+@media (any-pointer: coarse) {
+  .llm-mobile-meta button.llm-fallback {
+    position: relative;
+    z-index: 1;
+    min-height: 44px;
+    margin-block: -8px;
+  }
+}
+.llm-config-table-wrap {
+  overflow-x: auto;
+}
+.llm-config-table-wrap .llm-config-table {
+  min-width: 702px;
+}
+.llm-config-table .llm-check-col {
+  width: 44px;
+}
+.llm-config-table .llm-provider-col {
+  width: 11%;
+}
+.llm-config-table .llm-model-col {
+  width: 25%;
+}
+.llm-config-table .llm-base-col {
+  width: 16%;
+}
+.llm-config-table .llm-key-col {
+  width: 9%;
+}
+.llm-config-table .llm-fallback-col {
+  width: 15%;
+}
+.llm-config-table .llm-status-col {
+  width: 17%;
+}
+.llm-config-table .llm-action-col {
+  width: 44px;
+}
+.llm-config-table td {
+  color: var(--sl-text-primary);
+  overflow-wrap: anywhere;
+}
+.llm-config-table .llm-config-table-control {
+  padding-inline: 0;
+  text-align: center;
+}
+.llm-config-table strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.llm-config-table .llm-mono,
+.llm-config-table .llm-model-name,
+.llm-fallback {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+span.llm-fallback {
+  color: var(--sl-text-secondary);
+}
+.llm-config-table .llm-mono {
+  color: var(--sl-text-muted);
+  font:
+    12px/1.4 ui-monospace,
+    monospace;
+}
+.llm-fallback {
+  max-width: 100%;
+  color: var(--sl-accent);
+  text-align: left;
+}
+.llm-model-meta,
+.llm-model-parameters {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.llm-model-meta {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.llm-model-parameters summary {
+  cursor: pointer;
+}
+.llm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.llm-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #92959f;
+}
+.llm-status-dot.is-active {
+  background: #4ba67c;
+}
+.llm-default-label,
+.llm-decision-label {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-accent);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.llm-config-table :is(.llm-default-label, .llm-decision-label) {
+  max-width: calc(100% - 5px);
+  white-space: normal;
+}
+@media (max-width: 1080px) {
+  .llm-config-table .llm-check-col {
+    width: 38px;
+  }
+  .llm-config-table .llm-provider-col {
+    width: 95px;
+  }
+  .llm-config-table .llm-model-col {
+    width: auto;
+  }
+  .llm-config-table .llm-base-col {
+    width: 104px;
+  }
+  .llm-config-table .llm-key-col {
+    width: 72px;
+  }
+  .llm-config-table .llm-fallback-col {
+    width: 116px;
+  }
+  .llm-config-table .llm-status-col {
+    width: 112px;
+  }
+  .llm-config-table :is(.llm-default-label, .llm-decision-label) {
+    max-width: 100%;
+    margin-left: 0;
+  }
+}
+@media (max-width: 820px) {
+  .llm-config-page .admin-page-heading {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .llm-config-page .admin-heading-copy p {
+    margin-top: 2px;
+  }
+  .llm-config-heading-actions {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+  .llm-config-page .llm-config-heading-actions > button {
+    min-width: 44px;
+    height: 40px;
+  }
+  .llm-config-heading-actions > button[data-variant='primary'] {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .llm-config-toolbar .admin-toolbar-search {
+    height: 36px;
+  }
+  .llm-config-toolbar .admin-status-tabs button {
+    height: 28px;
+    padding-inline: 8px;
+  }
+  .llm-config-toolbar .admin-filter-chip :deep(button[role='combobox']) {
+    height: 36px;
+    min-height: 36px;
+  }
+}
+@media (max-width: 820px) and (any-pointer: coarse) {
+  .llm-config-heading-actions > button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 820px) and (pointer: coarse) {
+  .llm-config-toolbar .admin-toolbar-search,
+  .llm-config-toolbar .admin-status-tabs button,
+  .llm-config-toolbar .admin-filter-chip :deep(button[role='combobox']),
+  .llm-config-clear {
+    min-height: 44px;
+  }
+}
 .test-call-markdown {
   max-height: 28rem;
   overflow-y: auto;
@@ -2356,5 +3372,56 @@ onMounted(async () => {
 }
 .test-call-markdown :deep(.markdown-content pre) {
   @apply text-xs;
+}
+</style>
+
+<style>
+:root[data-theme='dark'] .llm-config-metadata-error {
+  border-color: rgba(242, 128, 111, 0.35);
+  background: rgba(242, 128, 111, 0.12);
+  color: #f5a295;
+}
+
+:root[data-theme='dark']
+  .llm-config-page
+  :is(.bg-white, .bg-gray-50, .bg-gray-100, .bg-gray-50\/80) {
+  background-color: var(--sl-bg-surface);
+}
+
+:root[data-theme='dark']
+  .llm-config-page
+  :is(.border-gray-100, .border-gray-200, .border-gray-300) {
+  border-color: var(--sl-border-default);
+}
+
+:root[data-theme='dark']
+  .llm-config-page
+  :is(.divide-gray-100, .divide-gray-200)
+  > :not([hidden])
+  ~ :not([hidden]) {
+  border-color: var(--sl-border-default);
+}
+
+:root[data-theme='dark']
+  .llm-config-page
+  :is(.text-gray-900, .text-gray-800, .text-gray-700, .text-gray-600) {
+  color: var(--sl-text-primary);
+}
+
+:root[data-theme='dark']
+  .llm-config-page
+  :is(.text-gray-500, .text-gray-400, .text-gray-300) {
+  color: var(--sl-text-muted);
+}
+
+:root[data-theme='dark']
+  .llm-config-page
+  :is(.hover\:bg-gray-50:hover, .hover\:bg-gray-100:hover) {
+  background-color: var(--sl-bg-hover);
+}
+
+:root[data-theme='dark'] .llm-config-page :is(.from-gray-50, .to-gray-100) {
+  --tw-gradient-from: var(--sl-bg-hover);
+  --tw-gradient-to: var(--sl-bg-hover);
 }
 </style>

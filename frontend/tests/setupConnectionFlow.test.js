@@ -227,7 +227,9 @@ test('setup directs anonymous all-repository access back to knowledge without cr
     props: { embedded: true },
     hasStoredSecret: ref(false),
     connectionResourceField: ref(['repositories', {}]),
-    manifest: ref({ connection_schema: { required: ['repositories'] } }),
+    connectionSchema: () => ({ properties: {}, required: ['repositories'] }),
+    loading: ref(false),
+    readonly: ref(false),
     mode: ref('create'),
     hasFieldValue: (value) =>
       Array.isArray(value)

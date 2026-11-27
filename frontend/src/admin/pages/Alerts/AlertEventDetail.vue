@@ -2,8 +2,9 @@
   <BaseDrawer
     :show="show"
     :title="t('alertManagement.events.detailsTitle')"
-    :subtitle="event ? alertEventTitle(event, t) : ''"
-    width="2xl"
+    :subtitle="event?.uuid || ''"
+    width="5xl"
+    panel-class="alert-event-drawer"
     @close="emit('close')"
   >
     <template #actions>
@@ -27,55 +28,33 @@
     <BaseLoading v-if="loading && !event" />
     <div
       v-if="event"
-      class="min-w-0 space-y-6 text-sm leading-6 text-theme-secondary"
+      class="alert-event-detail min-w-0 text-sm text-theme-secondary"
       :aria-busy="loading"
     >
-      <section class="space-y-4">
-        <div class="flex flex-wrap items-center gap-2">
-          <AlertStatusBadge :status="event.status" /><span
-            class="text-xs leading-4 text-theme-muted"
-            >{{ t(`alertManagement.unified.subjects.${event.subject}`) }}</span
-          >
+      <section v-if="diagnosisState" class="event-detail-section">
+        <h3>{{ t('alertManagement.diagnosis.title') }}</h3>
+        <div class="event-diagnosis-notice">
+          <LoaderCircle
+            class="event-diagnosis-spinner"
+            :size="16"
+            aria-hidden="true"
+          />
+          <span>
+            {{ t(`alertManagement.diagnosis.statuses.${diagnosisState}`) }}
+            · {{ t('alertManagement.diagnosis.fallbackHint') }}
+          </span>
         </div>
-        <dl class="grid gap-4 sm:grid-cols-2">
-          <div v-for="field in overview" :key="field.label" class="min-w-0">
-            <dt class="text-xs leading-4 text-theme-muted">
-              {{ field.label }}
-            </dt>
-            <dd class="mt-1 whitespace-pre-wrap break-words">
-              {{ field.value }}
-            </dd>
-          </div>
-        </dl>
-        <p
-          v-if="event.detail?.matched_events?.length"
-          class="break-words text-xs leading-4 text-theme-muted"
-        >
-          {{
-            event.detail.matched_events
-              .map((value) => t(`alertManagement.unified.events.${value}`))
-              .join(' · ')
-          }}
-        </p>
       </section>
-      <section
-        v-if="event.subject === 'run'"
-        class="space-y-2 border-t border-line pt-5"
-      >
-        <h3 class="text-sm font-semibold leading-5 text-theme">
+      <section v-if="event.subject === 'run'" class="event-detail-section">
+        <h3>
           {{ t('alertManagement.events.question') }}
         </h3>
-        <p
-          class="whitespace-pre-wrap break-words rounded-lg bg-surface-sunken p-4"
-        >
+        <p class="event-detail-content whitespace-pre-wrap break-words">
           {{ event.detail?.question || '–' }}
         </p>
       </section>
-      <section
-        v-if="event.subject === 'message'"
-        class="space-y-2 border-t border-line pt-5"
-      >
-        <h3 class="break-words text-sm font-semibold leading-5 text-theme">
+      <section v-if="event.subject === 'message'" class="event-detail-section">
+        <h3 class="break-words">
           {{
             event.detail?.title || t('alertManagement.events.messageContent')
           }}
@@ -86,20 +65,18 @@
       </section>
       <section
         v-if="event.detail?.error || event.error_message"
-        class="space-y-2 border-t border-line pt-5"
+        class="event-detail-section"
       >
-        <h3 class="text-sm font-semibold leading-5 text-theme">
+        <h3>
           {{ t('alertManagement.events.errorInfo') }}
         </h3>
-        <p
-          class="whitespace-pre-wrap break-words rounded-lg bg-surface-sunken p-4"
-        >
+        <p class="event-detail-content whitespace-pre-wrap break-words">
           {{ event.detail?.error || event.error_message }}
         </p>
       </section>
       <dl
         v-if="metrics.length"
-        class="grid grid-cols-2 gap-4 rounded-lg border border-line p-4"
+        class="event-metrics grid grid-cols-2 gap-4 rounded-lg border border-line p-4"
       >
         <div v-for="metric in metrics" :key="metric.label" class="min-w-0">
           <dt class="text-xs leading-4 text-theme-muted">{{ metric.label }}</dt>
@@ -108,8 +85,8 @@
           </dd>
         </div>
       </dl>
-      <section class="space-y-3 border-t border-line pt-5">
-        <h3 class="text-sm font-semibold leading-5 text-theme">
+      <section class="event-detail-section">
+        <h3>
           {{ t('alertManagement.unified.deliveryDetails') }}
         </h3>
         <p v-if="!event.deliveries?.length" class="text-theme-muted">
@@ -118,7 +95,7 @@
         <article
           v-for="delivery in event.deliveries || []"
           :key="delivery.uuid"
-          class="space-y-3 rounded-lg border border-line p-4"
+          class="event-delivery"
         >
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0 flex-1">
@@ -142,7 +119,11 @@
                 >
               </p>
             </div>
-            <AlertStatusBadge :status="delivery.status" />
+            <AlertStatusBadge
+              :status="delivery.status"
+              class="event-delivery-status"
+              :class="`is-${delivery.status}`"
+            />
           </div>
           <p
             v-if="delivery.destination?.recipients?.length"
@@ -215,9 +196,42 @@
           </div>
         </article>
       </section>
+      <section class="event-detail-section event-overview">
+        <h3>{{ t('alertManagement.events.eventInfo') }}</h3>
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <AlertStatusBadge
+              :status="displayStatus"
+              :compact="displayStatus === 'diagnosing'"
+            /><span class="text-xs leading-4 text-theme-muted">{{
+              t(`alertManagement.unified.subjects.${event.subject}`)
+            }}</span>
+          </div>
+          <dl class="grid gap-4 sm:grid-cols-2">
+            <div v-for="field in overview" :key="field.label" class="min-w-0">
+              <dt class="text-xs leading-4 text-theme-muted">
+                {{ field.label }}
+              </dt>
+              <dd class="mt-1 whitespace-pre-wrap break-words">
+                {{ field.value }}
+              </dd>
+            </div>
+          </dl>
+          <p
+            v-if="event.detail?.matched_events?.length"
+            class="break-words text-xs leading-4 text-theme-muted"
+          >
+            {{
+              event.detail.matched_events
+                .map((value) => t(`alertManagement.unified.events.${value}`))
+                .join(' · ')
+            }}
+          </p>
+        </div>
+      </section>
     </div>
     <template #footer>
-      <div class="flex flex-wrap justify-end gap-2">
+      <div class="flex flex-wrap gap-2">
         <BaseButton
           v-if="event?.deliveries?.some((item) => item.status === 'failed')"
           variant="outline"
@@ -239,7 +253,7 @@
             t('alertManagement.events.viewRun')
           }}</BaseButton
         >
-        <BaseButton v-else variant="outline" @click="emit('close')">{{
+        <BaseButton variant="outline" @click="emit('close')">{{
           t('common.close')
         }}</BaseButton>
       </div>
@@ -251,13 +265,12 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { ExternalLink, RefreshCw } from '@lucide/vue'
+import { ExternalLink, LoaderCircle, RefreshCw } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
 import AlertStatusBadge from './AlertStatusBadge.vue'
-import { alertEventTitle } from './alertOptions'
 
 const props = defineProps({
   show: Boolean,
@@ -269,6 +282,22 @@ const props = defineProps({
 const emit = defineEmits(['close', 'refresh', 'retry'])
 const { t } = useI18n()
 const router = useRouter()
+const displayStatus = computed(() =>
+  props.event?.has_diagnosing &&
+  ['pending', 'dispatched'].includes(props.event.status)
+    ? 'diagnosing'
+    : props.event?.status
+)
+const diagnosisState = computed(() => {
+  const waiting = (props.event?.deliveries || []).filter(
+    (item) => item.status === 'diagnosing'
+  )
+  if (waiting.some((item) => item.diagnosis?.status === 'running'))
+    return 'running'
+  return waiting.some((item) => item.diagnosis?.status === 'pending')
+    ? 'pending'
+    : ''
+})
 function formatDate(value) {
   return value ? new Date(value).toLocaleString() : '–'
 }
@@ -319,3 +348,121 @@ const metrics = computed(() =>
     }))
 )
 </script>
+
+<style scoped>
+:global(:root:has(.layout-admin) [data-drawer-panel].alert-event-drawer) {
+  width: 100%;
+  max-width: 860px;
+  border-radius: 0;
+}
+:global(.alert-event-drawer [data-drawer-header]) {
+  min-height: 68px;
+  padding: 10px 18px;
+}
+:global(.alert-event-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.alert-event-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+:global(.alert-event-drawer [data-drawer-footer] [data-ui-button]) {
+  border-radius: 8px;
+}
+.alert-event-detail {
+  line-height: 1.5;
+}
+.event-detail-section,
+.event-metrics {
+  margin-top: 16px;
+}
+.event-detail-section:first-child,
+.event-metrics:first-child {
+  margin-top: 0;
+}
+.event-detail-section > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--sl-text-subtle);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 10px;
+}
+.event-detail-section > h3::after {
+  flex: 1;
+  border-top: 1px solid var(--sl-border-default);
+  content: '';
+}
+.event-detail-content {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--sl-bg-hover);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.event-diagnosis-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--sl-brand-strong) 35%, transparent);
+  border-radius: 8px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.event-diagnosis-spinner {
+  flex: none;
+  margin-top: 2px;
+  animation: event-diagnosis-spin 1.2s linear infinite;
+}
+@keyframes event-diagnosis-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.event-delivery {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.event-delivery:last-child {
+  border-bottom: 0;
+}
+.event-delivery > p,
+.event-delivery > div + div {
+  margin-top: 8px;
+}
+.event-delivery-status {
+  padding: 0;
+  color: var(--sl-text-muted);
+  background: transparent;
+}
+.event-delivery-status::before {
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #999ca5;
+  content: '';
+}
+.event-delivery-status.is-sent::before {
+  background: #1fa56f;
+}
+.event-delivery-status.is-failed::before {
+  background: #d4503f;
+}
+.event-delivery-status.is-pending::before,
+.event-delivery-status.is-diagnosing::before,
+.event-delivery-status.is-dispatched::before {
+  background: #7f98f8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-diagnosis-spinner {
+    animation: none;
+  }
+}
+</style>

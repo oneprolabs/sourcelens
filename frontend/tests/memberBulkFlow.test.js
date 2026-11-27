@@ -43,6 +43,72 @@ async function component(file, values = {}) {
 
 const plain = (value) => JSON.parse(JSON.stringify(value))
 
+test('member detail tabs support keyboard navigation without losing edits', async () => {
+  let focused = ''
+  let prevented = 0
+  const { run } = await component('Members')
+  run(
+    "openDetail({ id: 4, role: 'member', status: 'active', groups: [] }); detailForm.role = 'tenant_admin'"
+  )
+  for (const tab of ['overview', 'usage', 'login']) {
+    run(
+      `setDetailTabRef('${tab}', { focus: () => globalThis.focusedTab = '${tab}' })`
+    )
+  }
+  const key = (name, value) => {
+    run(
+      `handleDetailTabKeydown({ key: '${name}', preventDefault() { globalThis.prevented = (globalThis.prevented || 0) + 1 } }, '${value}')`
+    )
+    prevented = run('globalThis.prevented')
+  }
+  key('ArrowRight', 'overview')
+  await vue.nextTick()
+  focused = run('globalThis.focusedTab')
+  assert.equal(run('detailTab.value'), 'usage')
+  assert.equal(focused, 'usage')
+  key('End', 'usage')
+  await vue.nextTick()
+  assert.equal(run('detailTab.value'), 'login')
+  key('ArrowRight', 'login')
+  await vue.nextTick()
+  assert.equal(run('detailTab.value'), 'overview')
+  assert.equal(run('detailForm.role'), 'tenant_admin')
+  assert.equal(prevented, 3)
+})
+
+test('usage panel ignores stale member responses and retries a failed request', async () => {
+  const pending = new Map()
+  const { props, run } = await component('MemberUsagePanel', {
+    useI18n: () => ({ t: (key) => key, locale: vue.ref('en') }),
+    getTenantMemberUsage: (id) =>
+      new Promise((resolve, reject) => pending.set(id, { resolve, reject }))
+  })
+  props.memberId = 1
+  await vue.nextTick()
+  props.memberId = 2
+  await vue.nextTick()
+  pending.get(2).resolve({
+    questions_30d: 2,
+    daily_questions: [{ date: '2026-11-22', count: 2 }]
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  pending.get(1).resolve({ questions_30d: 9, daily_questions: [] })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(run('usage.value.questions_30d'), 2)
+  assert.equal(run('hasQuestions.value'), true)
+  props.memberId = 3
+  await vue.nextTick()
+  pending.get(3).reject(new Error('unavailable'))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(run('error.value'), 'management.memberUsageLoadFailed')
+  const retry = run('load()')
+  pending.get(3).resolve({ questions_30d: 0, daily_questions: [] })
+  await retry
+  assert.equal(run('error.value'), '')
+  assert.equal(run('usage.value.questions_30d'), 0)
+  assert.equal(run('hasQuestions.value'), false)
+})
+
 const deletionReview = (version = 'v1') => ({
   members: [
     {
@@ -345,7 +411,7 @@ test('last login uses translated relative units and preserves empty, old and inv
     [20 * 1000, 'management.memberJustNow'],
     [5 * 60000, 'time.minutesAgo:5'],
     [3 * 3600000, 'time.hoursAgo:3'],
-    [8 * 86400000, 'time.daysAgo:8']
+    [6 * 86400000, 'time.daysAgo:6']
   ]) {
     assert.equal(
       run(`formatLastLogin('${new Date(now - elapsed).toISOString()}')`),
@@ -354,10 +420,15 @@ test('last login uses translated relative units and preserves empty, old and inv
   }
   assert.equal(run('formatLastLogin(null)'), 'management.memberNever')
   assert.equal(run("formatLastLogin('invalid')"), 'invalid')
-  const old = new Date(now - 40 * 86400000)
+  const old = new Date(now - 7 * 86400000)
   assert.equal(
     run(`formatLastLogin('${old.toISOString()}')`),
     old.toLocaleDateString()
+  )
+  const future = new Date(now + 86400000)
+  assert.equal(
+    run(`formatLastLogin('${future.toISOString()}')`),
+    future.toLocaleString()
   )
 })
 
@@ -716,4 +787,166 @@ test('closing an outdated confirmation reloads the list and clears the stale sel
   assert.equal(run('bulkAction.value'), '')
   assert.equal(run('selectedMembers.value.length'), 0)
   assert.equal(run('members.value[0].version'), 'fresh')
+})
+
+test('typing invalidates the prior response immediately; clearing search preserves other filters', async () => {
+  const pending = []
+  const requests = []
+  const { run } = await component('Members', {
+    getTenantMembers: (params) => {
+      requests.push(plain(params))
+      return new Promise((resolve) => pending.push(resolve))
+    }
+  })
+  const old = run('fetchMembers()')
+  run(
+    "roleFilter.value = 'member'; statusFilter.value = 'active'; groupFilter.value = '7'; searchInput.value = 'new'; queueSearch()"
+  )
+  pending[0]({ results: [{ id: 1 }], count: 1 })
+  await old
+  assert.equal(run('members.value.length'), 0)
+  assert.equal(run('loading.value'), true)
+  run('clearSearch()')
+  assert.deepEqual(requests[1], {
+    page: 1,
+    page_size: 20,
+    role: 'member',
+    status: 'active',
+    group: '7'
+  })
+  pending[1]({ results: [{ id: 2 }], count: 1 })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(run('members.value[0].id'), 2)
+  assert.equal(run('loading.value'), false)
+})
+
+test('member page size selection sends the selected numeric value once', async () => {
+  const calls = []
+  const members = await component('Members', {
+    getTenantMembers: async (params) => {
+      calls.push(plain(params))
+      return { count: 80, results: [] }
+    }
+  })
+  members.run('currentPage.value = 3')
+  const pageSource = await readFile(
+    new URL('../src/admin/pages/Management/Members.vue', import.meta.url),
+    'utf8'
+  )
+  const tag = pageSource.match(/<PaginationBar\s+prototype[\s\S]*?\/>/)[0]
+  const source = await readFile(
+    new URL('../src/components/ui/PaginationBar.vue', import.meta.url),
+    'utf8'
+  )
+  const { parse, compileScript } = await import('@vue/compiler-sfc')
+  const { renderToString } = await import('@vue/server-renderer')
+  const code = compileScript(parse(source).descriptor, {
+    id: 'pagination',
+    inlineTemplate: true
+  })
+    .content.replace(
+      /^import[^]*? from ['"]([^'"]+)['"];?$/gm,
+      (statement, module) => {
+        if (module === 'vue') return statement
+        if (module === 'vue-i18n')
+          return 'const useI18n = () => ({t: (key) => key, n: String})'
+        if (module === '@lucide/vue')
+          return 'const ChevronLeft = "i", ChevronRight = "i"'
+        if (module === './BaseSelect.vue')
+          return 'const BaseSelect = globalThis.SelectStub'
+        return 'const BaseButton = "button"'
+      }
+    )
+    .replace(
+      /import \{([^}]+)\} from ['"]vue['"]/g,
+      (_, names) =>
+        'const {' + names.replace(/\s+as\s+/g, ':') + '} = globalThis.vue'
+    )
+    .replace('export default', 'globalThis.component =')
+  let select
+  const context = vm.createContext({
+    vue,
+    SelectStub: {
+      setup: (_, { emit }) => {
+        select = emit
+        return () => null
+      }
+    }
+  })
+  vm.runInContext(code, context)
+  const app = vue.createSSRApp({
+    setup: () => ({
+      error: '',
+      pageSize: members.run('pageSize'),
+      currentPage: members.run('currentPage'),
+      totalCount: 80,
+      handlePageSizeChange: members.run('handlePageSizeChange'),
+      goToPage: members.run('goToPage')
+    }),
+    render: vue.compile(tag)
+  })
+  app.component('PaginationBar', context.component)
+  app.component('i18n-t', {
+    setup:
+      (_, { slots }) =>
+      () =>
+        slots.total?.()
+  })
+  await renderToString(app)
+  select('update:modelValue', 50)
+  await Promise.resolve()
+  assert.deepEqual(calls, [{ page: 1, page_size: 50 }])
+  assert.equal(members.run('pageSize.value'), 50)
+})
+
+test('jumping to a numbered member page fetches it once and keeps the active filters', async () => {
+  const requests = []
+  const members = await component('Members', {
+    getTenantMembers: async (params) => {
+      requests.push(plain(params))
+      return { count: 80, results: [] }
+    }
+  })
+  members.run(
+    "search.value = 'kim'; pageSize.value = 10; roleFilter.value = 'member'"
+  )
+  members.run('goToPage(7); goToPage(7)')
+  await vue.nextTick()
+  assert.deepEqual(requests, [
+    { page: 7, page_size: 10, search: 'kim', role: 'member' }
+  ])
+})
+
+test('member sort changes request order across the filtered list and clears page selection', async () => {
+  const requests = []
+  const { run } = await component('Members', {
+    getTenantMembers: async (params) => {
+      requests.push(plain(params))
+      return { results: [], count: 0 }
+    }
+  })
+  run(
+    "searchInput.value = 'kim'; roleFilter.value = 'member'; currentPage.value = 3; selectedMembers.value = [{ id: 1 }]"
+  )
+  run("toggleSort('runs_30d')")
+  await vue.nextTick()
+  assert.deepEqual(requests[0], {
+    page: 1,
+    page_size: 20,
+    search: 'kim',
+    role: 'member',
+    ordering: 'runs_30d'
+  })
+  assert.equal(run('selectedMembers.value.length'), 0)
+  run("toggleSort('runs_30d')")
+  await vue.nextTick()
+  assert.equal(requests[1].ordering, '-runs_30d')
+  run("toggleSort('login_age')")
+  await vue.nextTick()
+  assert.equal(requests[2].ordering, 'login_age')
+  assert.equal(run("sortAria('login_age')"), 'descending')
+  run("toggleSort('login_age')")
+  await vue.nextTick()
+  assert.equal(requests[3].ordering, '-login_age')
+  assert.equal(run("sortAria('login_age')"), 'ascending')
 })

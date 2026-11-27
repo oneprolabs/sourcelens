@@ -1,10 +1,13 @@
 """Exercise assistant visibility and shared-Q&A tenant boundaries."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Group
-from django.test import TestCase
+from django.db import close_old_connections
+from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
@@ -12,6 +15,42 @@ from rest_framework.test import APIClient
 from accounts.models import AuditLog, Profile, Tenant, TenantDelegation, TenantGroup, TenantMembership
 from lens.models import Assistant, AssistantAccess, SharedQA, SharedQAFile
 from lens.serializers import AssistantSerializer
+
+
+class ShareReviewConcurrencyTests(TransactionTestCase):
+    """Concurrent reviews must not both apply an old version."""
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_reviews_with_same_version_allow_only_one_write(self):
+        tenant = Tenant.objects.create(name="Concurrent", slug="share-concurrent")
+        admin = get_user_model().objects.create_user(username="share-concurrent-admin")
+        TenantMembership.objects.create(user=admin, tenant=tenant, role="tenant_admin")
+        assistant = Assistant.objects.create(name="Concurrent", slug="share-concurrent", tenant=tenant)
+        share = SharedQA.objects.create(
+            assistant=assistant, token="share-concurrent-token", published_by=admin,
+            assistant_slug=assistant.slug, title="Concurrent",
+        )
+        client = APIClient()
+        client.force_authenticate(admin)
+        url = f"/api/lens/admin/shares/{share.uuid}/"
+        version = client.get(url).data["updated_at"]
+        barrier = Barrier(2)
+
+        def review(payload):
+            close_old_connections()
+            try:
+                thread_client = APIClient()
+                thread_client.force_authenticate(admin)
+                barrier.wait(timeout=10)
+                return thread_client.patch(url, {**payload, "expected_updated_at": version}, format="json").status_code
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(review, [{"status": "hidden"}, {"is_listed": True}]))
+
+        self.assertEqual(sorted(results), [200, 409])
+        self.assertEqual(AuditLog.objects.filter(action="share.review").count(), 1)
 
 
 class ShareTenancyTests(TestCase):
@@ -126,6 +165,48 @@ class ShareTenancyTests(TestCase):
         self.share.refresh_from_db()
         self.assertTrue(self.share.is_listed)
 
+    def test_stale_listing_cannot_change_a_hidden_share(self):
+        self.client.force_authenticate(self.admin)
+        url = f"/api/lens/admin/shares/{self.share.uuid}/"
+        self.assertEqual(self.client.patch(url, {"status": "hidden"}, format="json").status_code, 200)
+        audit_count = AuditLog.objects.filter(action="share.review").count()
+
+        response = self.client.patch(url, {"is_listed": True}, format="json")
+
+        self.assertEqual(response.status_code, 409)
+        self.share.refresh_from_db()
+        self.assertEqual(self.share.status, SharedQA.Status.HIDDEN)
+        self.assertFalse(self.share.is_listed)
+        self.assertEqual(AuditLog.objects.filter(action="share.review").count(), audit_count)
+        self.assertEqual(self.client.patch(url, {"status": "published"}, format="json").status_code, 200)
+        self.share.refresh_from_db()
+        self.assertFalse(self.share.is_listed)
+
+    def test_restoring_a_hidden_listed_share_keeps_its_listing(self):
+        self.client.force_authenticate(self.admin)
+        url = f"/api/lens/admin/shares/{self.share.uuid}/"
+        self.assertEqual(self.client.patch(url, {"is_listed": True}, format="json").status_code, 200)
+        self.assertEqual(self.client.patch(url, {"status": "hidden"}, format="json").status_code, 200)
+        self.assertEqual(self.client.patch(url, {"status": "published"}, format="json").status_code, 200)
+        self.share.refresh_from_db()
+        self.assertEqual(self.share.status, SharedQA.Status.PUBLISHED)
+        self.assertTrue(self.share.is_listed)
+
+    def test_stale_review_version_cannot_overwrite_newer_review(self):
+        self.client.force_authenticate(self.admin)
+        url = f"/api/lens/admin/shares/{self.share.uuid}/"
+        version = self.client.get(url).data["updated_at"]
+        self.assertEqual(self.client.patch(url, {"is_listed": True}, format="json").status_code, 200)
+        audit_count = AuditLog.objects.filter(action="share.review").count()
+
+        response = self.client.patch(url, {"status": "hidden", "expected_updated_at": version}, format="json")
+
+        self.assertEqual(response.status_code, 409)
+        self.share.refresh_from_db()
+        self.assertEqual(self.share.status, SharedQA.Status.PUBLISHED)
+        self.assertTrue(self.share.is_listed)
+        self.assertEqual(AuditLog.objects.filter(action="share.review").count(), audit_count)
+
     def test_public_assistant_does_not_move_foreign_conversations_into_moderation(self):
         """A public assistant's tenant cannot moderate another tenant's Q&A."""
         self.assistant.visibility = "public"
@@ -138,6 +219,56 @@ class ShareTenancyTests(TestCase):
         self.assertEqual(self.client.get(f"/api/lens/admin/shares/{foreign_share.uuid}/").status_code, 404)
         overview = self.client.get("/api/v1/tenant/overview")
         self.assertEqual(overview.data["attention"]["pending_share_count"], 1)
+
+    def test_review_search_filters_and_counts_stay_in_tenant_scope(self):
+        """Search and status totals never expose shares from another tenant."""
+        listed = self.make_share(self.assistant, "listed-link", self.admin)
+        listed.is_listed = True
+        listed.answer = "Unique searchable answer"
+        listed.save(update_fields=["is_listed", "answer"])
+        hidden = self.make_share(self.assistant, "hidden-link", self.peer)
+        hidden.status = "hidden"
+        hidden.save(update_fields=["status"])
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.get(
+            "/api/lens/admin/shares/", {"listed": "false", "status": "published"}
+        )
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["status_counts"],
+            {"all": 3, "pending": 1, "listed": 1, "hidden": 1},
+        )
+        self.assertEqual(
+            response.data["assistants"], [{"slug": self.assistant.slug, "name": "A"}]
+        )
+
+        response = self.client.get(
+            "/api/lens/admin/shares/",
+            {"search": "searchable", "assistant": self.assistant.slug},
+        )
+        self.assertEqual(
+            [row["token"] for row in response.data["results"]], [listed.token]
+        )
+        self.assertEqual(
+            response.data["status_counts"],
+            {"all": 3, "pending": 1, "listed": 1, "hidden": 1},
+        )
+        no_match = self.client.get("/api/lens/admin/shares/", {"search": "not-found"})
+        self.assertEqual(no_match.data["count"], 0)
+        self.assertEqual(no_match.data["status_counts"]["all"], 3)
+        self.assertEqual(
+            self.client.get(
+                "/api/lens/admin/shares/", {"search": self.other_share.token}
+            ).data["count"],
+            0,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/api/lens/admin/shares/", {"assistant": self.other_assistant.slug}
+            ).data["count"],
+            0,
+        )
 
     def test_staff_member_and_platform_admin_cannot_review_without_tenant_authority(self):
         for user in (self.staff, self.peer, self.platform):

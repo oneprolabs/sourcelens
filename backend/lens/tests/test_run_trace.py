@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from lens.consumers import LensNodeConsumer
-from lens.models import Assistant, LensNode, Run, RunTraceEvent, Session
+from lens.models import Assistant, LensNode, Run, RunDispatchAttempt, RunTraceEvent, Session
 from lens.run_trace import RunTraceValidationError, append_run_trace_events
 from lens.services import create_execution_run, dispatch_run_to_lensnode
 from lens.views.admin_runs import stream_admin_run_trajectory_events_async
@@ -154,6 +154,22 @@ class RunTraceServiceTests(RunTraceFixtureMixin, TransactionTestCase):
                 other_node.uuid,
                 [self.trace_event(sequence=2)],
             )
+
+    def test_old_node_trace_is_discarded_after_run_rebinding(self):
+        previous_dispatch = uuid.uuid4()
+        RunDispatchAttempt.objects.create(run=self.run, lensnode=self.node, dispatch_id=previous_dispatch)
+        new_node = LensNode.objects.create(name="Rebound trace node")
+        self.run.lensnode = new_node
+        self.run.status = Run.Status.RUNNING
+        self.run.save(update_fields=["lensnode", "status"])
+        self.run.execution.dispatch_id = uuid.uuid4()
+        self.run.execution.save(update_fields=["dispatch_id"])
+
+        stale = append_run_trace_events(self.run.uuid, self.node.uuid, [self.trace_event()], previous_dispatch)
+        self.assertTrue(stale.discarded)
+        self.assertEqual(self.run.trace_events.count(), 0)
+        with self.assertRaises(RunTraceValidationError):
+            append_run_trace_events(self.run.uuid, self.node.uuid, [self.trace_event()], uuid.uuid4())
 
     def test_rejects_sequence_gap_transactionally(self):
         append_run_trace_events(

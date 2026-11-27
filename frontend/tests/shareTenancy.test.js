@@ -4,6 +4,9 @@ import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
 
+import { useTableSelection } from '../src/composables/useTableSelection.js'
+import { applyShareReviewBatch } from '../src/admin/pages/lens/shareReviewBatch.js'
+
 async function setup(file, overrides = {}) {
   const source = await readFile(
     new URL(`../src/${file}`, import.meta.url),
@@ -26,6 +29,8 @@ async function setup(file, overrides = {}) {
     useI18n: () => ({ t: (key) => key }),
     useUserStore: () => ({ delegation: null }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
+    useTableSelection,
+    applyShareReviewBatch,
     getSharePolicy: async () => ({
       policy: 'inherit',
       effective_policy: 'login',
@@ -144,6 +149,53 @@ test('review refresh failure keeps rows and exposes a retryable error', async ()
   assert.equal(run('totalCount.value'), 1)
 })
 
+test('the review empty state distinguishes an empty tenant from a filtered result', async () => {
+  const { run } = await setup(review, {
+    listAdminShares: async () => ({
+      results: [],
+      count: 0,
+      status_counts: { all: 0, pending: 0, listed: 0, hidden: 0 },
+      assistants: []
+    })
+  })
+  await run('load()')
+  assert.equal(run('hasNoShares.value'), true)
+  run("searchQuery.value = 'missing'")
+  assert.equal(run('hasNoShares.value'), false)
+  run("searchQuery.value = ''; activeTab.value = 'listed'")
+  assert.equal(run('hasNoShares.value'), false)
+  run("activeTab.value = 'all'; loadError.value = true")
+  assert.equal(run('hasNoShares.value'), false)
+})
+
+test('review search clearing keeps other filters and reset clears them', async () => {
+  const requests = []
+  const { run } = await setup(review, {
+    listAdminShares: async (params) => {
+      requests.push(params)
+      return {
+        results: [],
+        count: 0,
+        status_counts: { all: 3, pending: 1, listed: 1, hidden: 1 }
+      }
+    }
+  })
+  run(
+    "activeTab.value = 'listed'; assistantFilter.value = 'assistant'; searchQuery.value = 'missing'"
+  )
+  await run('load()')
+  assert.equal(run('statusCounts.value.all'), 3)
+  assert.equal(run('hasNoShares.value'), false)
+  run('clearSearch()')
+  assert.equal(requests.at(-1).search, '')
+  assert.equal(requests.at(-1).assistant, 'assistant')
+  assert.equal(requests.at(-1).listed, 'true')
+  run('resetFilters()')
+  assert.equal(requests.at(-1).assistant, '')
+  assert.equal(requests.at(-1).search, '')
+  assert.equal(requests.at(-1).listed, undefined)
+})
+
 test('review ignores list and detail responses superseded by a different tab or selection', async () => {
   const lists = []
   const details = []
@@ -201,4 +253,15 @@ test('failed moderation detail can be retried without losing the selected share'
   await run('loadDetail()')
   assert.equal(run('detailError.value'), false)
   assert.equal(run('detail.value.answer'), 'Complete answer')
+})
+
+test('review menu restores its trigger before opening the detail drawer', async () => {
+  let focused = false
+  const { run } = await setup(review, {
+    trigger: { focus: () => (focused = true) },
+    getAdminShare: async () => ({ uuid: 'share' })
+  })
+  await run("handleAction({ uuid: 'share' }, 'detail', trigger)")
+  assert.equal(focused, true)
+  assert.equal(run('drawerOpen.value'), true)
 })

@@ -4,7 +4,19 @@
     :title="drawerTitle"
     :subtitle="drawerSubtitle"
     width="6xl"
-    panel-class="assistant-drawer assistant-form-drawer"
+    :panel-class="
+      [
+        'assistant-drawer assistant-form-drawer',
+        embedded &&
+          (typePickerOpen
+            ? 'assistant-setup-picker'
+            : quickCreate
+              ? 'assistant-setup-flow assistant-setup-quick'
+              : 'assistant-setup-flow')
+      ]
+        .filter(Boolean)
+        .join(' ')
+    "
     @close="!saving && $emit('close')"
   >
     <div v-if="!typePickerOpen && quickCreate" class="assistant-type-summary">
@@ -27,26 +39,28 @@
       data-testid="assistant-type-picker"
     >
       <div class="assistant-type-lead">
-        <h3>{{ t('lensAdmin.creation.chooseTypeTitle') }}</h3>
+        <h3 ref="flowHeading" :tabindex="embedded ? -1 : undefined">
+          {{ t('lensAdmin.creation.chooseTypeTitle') }}
+        </h3>
         <p>{{ t('lensAdmin.creation.chooseTypeDescription') }}</p>
       </div>
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="assistant-type-grid grid gap-4 sm:grid-cols-2">
         <div
           v-for="type in pickerTypeOptions"
           :key="type.value"
-          class="space-y-3 rounded-xl border border-line p-4"
+          class="assistant-type-card space-y-3 rounded-xl border border-line p-4"
         >
           <h3 class="assistant-type-title">
             <component :is="type.icon" :size="14" aria-hidden="true" />{{
               type.label
             }}
           </h3>
-          <p class="text-sm text-ink-600">
+          <p class="assistant-type-description text-sm text-ink-600">
             {{ t(`lensAdmin.creation.${type.value}Hint`) }}
           </p>
           <p class="assistant-type-meta">{{ type.requirement }}</p>
           <p class="assistant-type-meta">{{ type.steps.join(' → ') }}</p>
-          <div class="flex flex-wrap gap-2">
+          <div class="assistant-type-actions flex flex-wrap gap-2">
             <BaseButton
               :disabled="saving"
               @click="selectAssistantType(type.value)"
@@ -69,7 +83,13 @@
       class="min-w-0 space-y-5"
       data-testid="assistant-quick-create"
     >
-      <p class="text-sm text-ink-600">
+      <div v-if="embedded" class="assistant-quick-lead">
+        <h3 ref="flowHeading" tabindex="-1">
+          {{ t('lensAdmin.creation.quickCreate') }} · {{ selectedTypeLabel }}
+        </h3>
+        <p>{{ t('lensAdmin.creation.quickHint') }}</p>
+      </div>
+      <p v-else class="text-sm text-ink-600">
         {{ t('lensAdmin.creation.quickHint') }}
       </p>
       <FormRow :label="t('lensAdmin.fields.name') + ' *'">
@@ -174,6 +194,7 @@
                 'assistant-wizard-step-active': i + 1 === wizardStep,
                 'assistant-wizard-step-complete': i + 1 < wizardStep
               }"
+              :aria-label="step.title"
               :aria-current="i + 1 === wizardStep ? 'step' : undefined"
               :disabled="saving"
               @click="wizardStep = i + 1"
@@ -228,8 +249,10 @@
       <section class="assistant-wizard-panel">
         <header class="assistant-wizard-heading">
           <div>
-            <h3>{{ wizardStepsMeta[wizardStep - 1]?.title }}</h3>
-            <p>{{ wizardStepsMeta[wizardStep - 1]?.description }}</p>
+            <h3 ref="flowHeading" :tabindex="embedded ? -1 : undefined">
+              {{ wizardStepsMeta[wizardStep - 1]?.title }}
+            </h3>
+            <p>{{ wizardStepDescription }}</p>
           </div>
           <span
             >{{ String(wizardStep).padStart(2, '0') }} /
@@ -826,36 +849,71 @@
         <!-- Wizard Step 3 — Workspace, Skills, Environment & MCP -->
         <div
           v-else-if="activeStepKey === 'tools'"
-          class="flex flex-col space-y-5"
+          class="assistant-tool-fields flex flex-col"
+          :class="{ 'space-y-5': !embedded }"
         >
-          <div class="order-1">
-            <span class="text-sm font-medium text-ink-700">{{
-              t('lensAdmin.wizard.contextLabel')
-            }}</span>
-            <p class="mb-2 text-xs text-ink-500">
-              {{
-                t(
-                  `lensAdmin.wizard.${
-                    isSmartMode ? 'smartContextHint' : 'contextHint'
-                  }`
-                )
-              }}
-            </p>
-            <textarea
-              v-model="form.workspace_guide_overview"
-              class="form-input min-h-60"
-              :placeholder="t('lensAdmin.wizard.contextPlaceholder')"
-            />
-          </div>
-          <template v-if="!isSmartMode">
-            <div class="order-3">
-              <div class="mb-2 text-sm font-medium text-ink-700">
-                {{ t('lensAdmin.wizard.skillsSection') }}
+          <p
+            v-if="embedded && isGeneralChatTask && !isSmartMode"
+            class="assistant-tool-requirement"
+          >
+            {{ t('lensAdmin.wizard.setupGeneralChatRequirement') }}
+          </p>
+          <template v-for="section in toolSections" :key="section">
+            <div
+              v-if="section === 'workspace'"
+              class="assistant-workspace-guide"
+            >
+              <span class="text-sm font-medium text-ink-700">{{
+                t('lensAdmin.wizard.contextLabel')
+              }}</span>
+              <p class="mb-2 text-xs text-ink-500">
+                {{
+                  t(
+                    `lensAdmin.wizard.${
+                      isSmartMode ? 'smartContextHint' : 'contextHint'
+                    }`
+                  )
+                }}
+              </p>
+              <textarea
+                v-model="form.workspace_guide_overview"
+                class="form-input min-h-60"
+                :placeholder="t('lensAdmin.wizard.contextPlaceholder')"
+              />
+            </div>
+            <section
+              v-else-if="section === 'skills'"
+              class="assistant-tool-card assistant-tools-skills"
+            >
+              <div class="assistant-tool-header">
+                <h4
+                  class="assistant-tool-title mb-2 text-sm font-medium text-ink-700"
+                >
+                  {{ t('lensAdmin.wizard.skillsSection') }}
+                </h4>
+                <BaseButton
+                  v-if="embedded && selectableSkills.length"
+                  variant="outline"
+                  size="sm"
+                  :aria-expanded="showSkillCatalog"
+                  @click="skillCatalogExpanded = !showSkillCatalog"
+                >
+                  {{
+                    t(showSkillCatalog ? 'common.collapse' : 'common.expand')
+                  }}
+                </BaseButton>
               </div>
-              <p v-if="isGeneralChatTask" class="mb-2 text-xs text-ink-500">
+              <p
+                v-if="isGeneralChatTask && !embedded"
+                class="mb-2 text-xs text-ink-500"
+              >
                 {{ t('lensAdmin.wizard.generalChatSkillsHint') }}
               </p>
-              <div v-if="selectableSkills.length" class="space-y-2">
+              <div
+                v-if="selectableSkills.length"
+                v-show="showSkillCatalog"
+                class="space-y-2"
+              >
                 <div class="relative">
                   <Search
                     :size="16"
@@ -1067,11 +1125,28 @@
               >
                 {{ t('lensAdmin.wizard.noSkills') }}
               </div>
-            </div>
-            <div class="order-4">
-              <div class="mb-2 text-sm font-medium text-ink-700">
+              <p
+                v-if="selectableSkills.length && !showSkillCatalog"
+                class="assistant-tool-summary"
+              >
+                {{
+                  form.skill_uuids?.length
+                    ? t('lensAdmin.assistantDetail.skillCount', {
+                        count: form.skill_uuids.length
+                      })
+                    : t('lensAdmin.assistantDetail.noSkills')
+                }}
+              </p>
+            </section>
+            <section
+              v-else-if="section === 'mcp'"
+              class="assistant-tool-card assistant-tools-mcp"
+            >
+              <h4
+                class="assistant-tool-title mb-2 text-sm font-medium text-ink-700"
+              >
                 {{ t('lensAdmin.wizard.mcpSection') }}
-              </div>
+              </h4>
               <div
                 v-if="mcps.length"
                 class="space-y-2 rounded-md border border-line bg-surface-sunken p-2"
@@ -1259,11 +1334,13 @@
               >
                 {{ t('lensAdmin.wizard.noMcp') }}
               </div>
-            </div>
-            <div class="order-2">
-              <div class="mb-2 text-sm font-medium text-ink-700">
+            </section>
+            <section v-else class="assistant-tool-card assistant-tools-plugins">
+              <h4
+                class="assistant-tool-title mb-2 text-sm font-medium text-ink-700"
+              >
                 {{ t('lensAdmin.wizard.pluginSection') }}
-              </div>
+              </h4>
               <div
                 class="space-y-3 rounded-md border border-line bg-surface-sunken p-3"
               >
@@ -1541,21 +1618,28 @@
                   {{ t('lensAdmin.wizard.pluginConnectionOptional') }}
                 </p>
               </div>
-            </div>
+            </section>
           </template>
         </div>
 
         <!-- Wizard Step 4 — Authorization -->
-        <div v-else-if="activeStepKey === 'access'" class="space-y-5">
+        <div
+          v-else-if="activeStepKey === 'access'"
+          class="assistant-access-fields space-y-5"
+        >
           <FormRow :label="t('lensAdmin.fields.visibility')">
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div
+              class="assistant-visibility-options grid grid-cols-1 gap-3 md:grid-cols-3"
+              role="radiogroup"
+              :aria-label="t('lensAdmin.fields.visibility')"
+            >
               <label
                 v-for="opt in ['public', 'tenant', 'private']"
                 :key="opt"
-                class="flex cursor-pointer items-start gap-3 rounded-lg border-2 p-3 transition-colors"
+                class="assistant-visibility-option flex cursor-pointer items-start gap-3 rounded-lg border-2 p-3 transition-colors"
                 :class="
                   form.visibility === opt
-                    ? opt === 'public'
+                    ? opt === 'public' && !embedded
                       ? 'border-warning-500 bg-warning-50'
                       : 'border-primary-500 bg-primary-50'
                     : 'border-line bg-surface hover:border-brand-300'
@@ -1569,6 +1653,7 @@
                   class="mt-1 h-4 w-4 shrink-0 accent-primary-600"
                 />
                 <component
+                  v-if="!embedded"
                   :is="
                     opt === 'private'
                       ? LockIcon
@@ -1587,14 +1672,16 @@
                 />
                 <div class="min-w-0">
                   <div
-                    class="text-sm font-semibold"
+                    class="assistant-visibility-title text-sm font-semibold"
                     :class="
                       form.visibility === opt ? 'text-ink-900' : 'text-ink-600'
                     "
                   >
                     {{ t(`lensAdmin.visibility.${opt}`) }}
                   </div>
-                  <div class="mt-0.5 text-xs leading-5 text-ink-500">
+                  <div
+                    class="assistant-visibility-description mt-0.5 text-xs leading-5 text-ink-500"
+                  >
                     {{ t(`lensAdmin.visibility.${opt}Desc`) }}
                   </div>
                 </div>
@@ -1608,7 +1695,7 @@
           <p
             v-if="form.visibility === 'public'"
             role="status"
-            class="rounded-md border border-warning-200 bg-warning-50 p-3 text-sm text-warning-700"
+            class="assistant-access-warning rounded-md border border-warning-200 bg-warning-50 p-3 text-sm text-warning-700"
           >
             {{ t('lensAdmin.visibility.publicWarning') }}
           </p>
@@ -1867,7 +1954,9 @@
     </fieldset>
 
     <template #footer>
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div
+        class="assistant-form-actions flex flex-wrap items-center justify-between gap-3"
+      >
         <BaseButton
           variant="outline"
           :disabled="saving"
@@ -1998,6 +2087,7 @@ const props = defineProps({
   datasourceOptions: { type: Array, default: () => [] },
   formResourcesLoading: Boolean,
   saving: Boolean,
+  embedded: Boolean,
   continueLabel: { type: String, default: '' },
   formError: { type: String, default: '' }
 })
@@ -2104,6 +2194,12 @@ const userLoading = ref(false)
 const userFailed = ref(false)
 const userSearch = ref('')
 const skillSearch = ref('')
+const skillCatalogExpanded = ref(null)
+const showSkillCatalog = computed(
+  () =>
+    !props.embedded ||
+    (skillCatalogExpanded.value ?? Boolean(props.form.skill_uuids?.length))
+)
 const groupRequest = createLatestRequestRunner()
 const userRequest = createLatestRequestRunner()
 let groupSearchTimer = null
@@ -2121,6 +2217,7 @@ watch(
       quickCreate.value = false
       datasourceSearch.value = ''
       skillSearch.value = ''
+      skillCatalogExpanded.value = null
       initialSkillSelection.value =
         props.mode === 'edit' ? [...(props.form.skill_uuids || [])] : []
       initialMcpSelection.value =
@@ -2234,6 +2331,16 @@ const drawerSubtitle = computed(() =>
       : `${selectedTypeLabel.value} · ${wizardStep.value} / ${wizardStepCount.value}`
 )
 
+const flowHeading = ref(null)
+
+watch(
+  [typePickerOpen, quickCreate, wizardStep],
+  () => {
+    if (props.embedded && props.show) flowHeading.value?.focus()
+  },
+  { flush: 'post' }
+)
+
 const slugMaxLength = 180
 const slugPattern = /^[-a-zA-Z0-9_]+$/
 
@@ -2336,6 +2443,17 @@ const wizardStepCount = computed(() => wizardStepsMeta.value.length)
 const activeStepKey = computed(
   () => wizardStepsMeta.value[wizardStep.value - 1]?.key
 )
+const wizardStepDescription = computed(() => {
+  if (props.embedded && activeStepKey.value === 'access')
+    return t('lensAdmin.wizard.setupAccessDescription')
+  return wizardStepsMeta.value[wizardStep.value - 1]?.description
+})
+const toolSections = computed(() => {
+  if (isSmartMode.value) return ['workspace']
+  return props.embedded
+    ? ['skills', 'mcp', 'plugins', 'workspace']
+    : ['workspace', 'plugins', 'skills', 'mcp']
+})
 const basicConfigurationComplete = computed(
   () =>
     !!props.form.name?.trim() &&

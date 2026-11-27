@@ -16,6 +16,7 @@ from agentcore_metering.adapters.django.views.config_validation import (
 from agentcore_metering.adapters.django.views.decisions import AdminDecisionTestView
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -273,7 +274,7 @@ class ModelBulkView(APIView):
         if action == "delete":
             selected.delete()
         else:
-            values = {"is_active": action == "enable"}
+            values = {"is_active": action == "enable", "updated_at": timezone.now()}
             if action == "disable":
                 values["is_default"] = False
             selected.update(**values)

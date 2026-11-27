@@ -25,9 +25,16 @@
     ]"
   >
     <div class="admin-nav-brand">
-      <router-link to="/management" @click="isMobile && $emit('close')">
-        <strong>SourceLens</strong>
-        <small>{{ t('management.tenantManagement') }}</small>
+      <router-link
+        to="/management"
+        class="tenant-brand"
+        @click="isMobile && $emit('close')"
+      >
+        <img v-if="tenantLogo" :src="tenantLogo" alt="" class="tenant-logo" />
+        <span class="admin-brand-label">
+          <strong>SourceLens</strong>
+          <small>{{ t('management.tenantManagement') }}</small>
+        </span>
       </router-link>
       <button
         v-if="isMobile"
@@ -56,39 +63,57 @@
       v-model:searching="searching"
       :items="searchItems"
       :active="!isMobile || showMobileMenu"
-      @navigate="isMobile && $emit('close')"
+      @navigate="handleSearchNavigate"
     />
     <nav
       v-show="!searching"
       ref="navigation"
       :aria-label="t('management.adminConsole')"
-      class="admin-sidebar-navigation flex flex-1 flex-col space-y-1 overflow-y-auto px-3 py-4"
+      class="admin-sidebar-navigation flex flex-1 flex-col overflow-y-auto px-3 py-4"
       tabindex="0"
       @keydown="handleNavigationKeydown"
       @scroll.passive="saveScrollPosition"
+      @click="handleSubmenuClick"
     >
-      <div class="flex-1 space-y-1">
-        <div v-if="userStore.userHasFeature('admin_console')" class="mb-4">
-          <p class="px-3 pb-2 text-xs font-medium text-ink-400">
-            {{ t('tenantOverview.group') }}
-          </p>
-          <router-link
-            v-for="item in [
-              { path: '/management/overview', label: 'tenantOverview.title' },
-              { path: '/management/setup', label: 'tenantSetup.title' }
-            ]"
-            :key="item.path"
-            :to="item.path"
-            class="admin-nav-item"
-            :class="isActive(item.path) ? 'admin-nav-item-active' : ''"
-            @click="isMobile && $emit('close')"
+      <div class="flex-1">
+        <div
+          v-if="userStore.userHasFeature('admin_console')"
+          class="overview-group"
+        >
+          <button
+            type="button"
+            class="admin-nav-item admin-nav-item-parent overview-heading w-full"
+            :aria-expanded="overviewMenuOpen"
+            aria-controls="admin-sidebar-overview-menu"
+            @click="toggleMenu('overview')"
           >
-            <component
-              :is="item.path.endsWith('setup') ? Zap : Sparkles"
-              :size="16"
+            {{ t('tenantOverview.group') }}
+            <ChevronDown
+              :class="overviewMenuOpen ? '' : '-rotate-90'"
               aria-hidden="true"
-            /><span>{{ t(item.label) }}</span>
-          </router-link>
+            />
+          </button>
+          <div
+            v-show="overviewMenuOpen"
+            id="admin-sidebar-overview-menu"
+            class="submenu"
+          >
+            <router-link
+              v-for="item in [
+                { path: '/management/overview', label: 'tenantOverview.title' },
+                { path: '/management/setup', label: 'tenantSetup.title' }
+              ]"
+              :key="item.path"
+              :to="item.path"
+              class="admin-nav-item"
+              :class="isActive(item.path) ? 'admin-nav-item-active' : ''"
+              @click="isMobile && $emit('close')"
+            >
+              <AdminNavIcon
+                :name="item.path.endsWith('setup') ? 'zap' : 'sparkles'"
+              /><span>{{ t(item.label) }}</span>
+            </router-link>
+          </div>
         </div>
         <div
           v-if="userStore.userHasFeature('admin_console')"
@@ -157,19 +182,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/lens/assistants')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.79 9.79 0 01-4-.82L3 20l1.82-4.91A7.8 7.8 0 013 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-                  />
-                </svg>
+                <AdminNavIcon name="assistant" />
                 <span>{{ t('lensAdmin.pages.assistants.title') }}</span>
               </router-link>
               <router-link
@@ -183,19 +196,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/lens/runs')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                  />
-                </svg>
+                <AdminNavIcon name="activity" />
                 <span>{{ t('lensRuns.menu') }}</span>
               </router-link>
               <router-link
@@ -210,7 +211,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/lens/evaluation')"
               >
-                <span class="w-4 text-center text-xs">◎</span>
+                <AdminNavIcon name="flask" />
                 <span>{{ t('management.assistantEvaluation') }}</span>
               </router-link>
               <router-link
@@ -224,20 +225,26 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/lens/shares')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"
-                  />
-                </svg>
+                <AdminNavIcon name="share" />
                 <span>{{ t('lens.qa.adminTitle') }}</span>
+              </router-link>
+              <router-link
+                to="/management/lens/environment-variables"
+                class="admin-nav-item admin-nav-item-child"
+                :class="
+                  isActive('/management/lens/environment-variables')
+                    ? 'admin-nav-item-active'
+                    : ''
+                "
+                @click="isMobile && $emit('close')"
+                @mouseenter="
+                  preloadRoute('/management/lens/environment-variables')
+                "
+              >
+                <AdminNavIcon name="key" />
+                <span>{{
+                  t('lensAdmin.pages.environmentVariables.title')
+                }}</span>
               </router-link>
             </div>
           </Transition>
@@ -312,19 +319,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/lens/datasources')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4"
-                  />
-                </svg>
+                <AdminNavIcon name="database" />
                 <span>{{ t('lensAdmin.pages.datasources.title') }}</span>
               </router-link>
               <router-link
@@ -390,6 +385,19 @@
             class="submenu"
           >
             <router-link
+              to="/management/lens/resources/marketplace"
+              class="admin-nav-item admin-nav-item-child"
+              :class="
+                isActive('/management/lens/resources/marketplace')
+                  ? 'admin-nav-item-active'
+                  : ''
+              "
+              @click="isMobile && $emit('close')"
+            >
+              <AdminNavIcon name="sparkles" />
+              <span>{{ t('catalog.marketplace') }}</span>
+            </router-link>
+            <router-link
               to="/management/lens/resources/connections"
               class="admin-nav-item admin-nav-item-child"
               :class="
@@ -402,33 +410,8 @@
                 preloadRoute('/management/lens/resources/connections')
               "
             >
-              <svg
-                class="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M8 12h8m-4-4v8m9-4a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
+              <AdminNavIcon name="key" />
               <span>{{ t('lensAdmin.pages.connections.title') }}</span>
-            </router-link>
-            <router-link
-              to="/management/lens/resources/marketplace"
-              class="admin-nav-item admin-nav-item-child"
-              :class="
-                isActive('/management/lens/resources/marketplace')
-                  ? 'admin-nav-item-active'
-                  : ''
-              "
-              @click="isMobile && $emit('close')"
-            >
-              <Puzzle class="h-4 w-4" aria-hidden="true" />
-              <span>{{ t('catalog.marketplace') }}</span>
             </router-link>
           </div>
         </div>
@@ -502,19 +485,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/tenant')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"
-                  />
-                </svg>
+                <AdminNavIcon name="layers" />
                 <span>{{ t('management.tenantInfo') }}</span>
               </router-link>
               <router-link
@@ -527,20 +498,21 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/users')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
-                  />
-                </svg>
+                <AdminNavIcon name="users" />
                 <span>{{ t('management.userManagement') }}</span>
+              </router-link>
+              <router-link
+                v-if="!userStore.delegation"
+                to="/management/groups"
+                class="admin-nav-item admin-nav-item-child"
+                :class="
+                  isActive('/management/groups') ? 'admin-nav-item-active' : ''
+                "
+                @click="isMobile && $emit('close')"
+                @mouseenter="preloadRoute('/management/groups')"
+              >
+                <AdminNavIcon name="layers" />
+                <span>{{ t('management.groupManagement') }}</span>
               </router-link>
               <router-link
                 v-if="!userStore.delegation"
@@ -554,45 +526,8 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/api-keys')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M15 7a3 3 0 11-6 0 3 3 0 016 0zm-3 7v8m0-3h3m-3-3h3"
-                  />
-                </svg>
+                <AdminNavIcon name="key" />
                 <span>{{ t('management.tenantApiKeyTitle') }}</span>
-              </router-link>
-              <router-link
-                v-if="!userStore.delegation"
-                to="/management/groups"
-                class="admin-nav-item admin-nav-item-child"
-                :class="
-                  isActive('/management/groups') ? 'admin-nav-item-active' : ''
-                "
-                @click="isMobile && $emit('close')"
-                @mouseenter="preloadRoute('/management/groups')"
-              >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                  />
-                </svg>
-                <span>{{ t('management.groupManagement') }}</span>
               </router-link>
             </div>
           </Transition>
@@ -661,19 +596,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/llm/stats')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                  />
-                </svg>
+                <AdminNavIcon name="chart" />
                 <span>{{ t('llm.stats.title') }}</span>
               </router-link>
               <router-link
@@ -687,19 +610,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/llm/usage')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"
-                  />
-                </svg>
+                <AdminNavIcon name="list" />
                 <span>{{ t('llm.usage.title') }}</span>
               </router-link>
               <router-link
@@ -713,19 +624,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/llm/config')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                  />
-                </svg>
+                <AdminNavIcon name="key" />
                 <span>{{ t('llm.config.title') }}</span>
               </router-link>
             </div>
@@ -801,19 +700,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/notifier/channels')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"
-                  />
-                </svg>
+                <AdminNavIcon name="send" />
                 <span>{{
                   t('notificationManagement.channels.menuTitle')
                 }}</span>
@@ -829,19 +716,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/alerts/rules')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
+                <AdminNavIcon name="bell" />
                 <span>{{ t('alertManagement.rules.menuTitle') }}</span>
               </router-link>
               <router-link
@@ -855,19 +730,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/alerts/events')"
               >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-                  />
-                </svg>
+                <AdminNavIcon name="list" />
                 <span>{{ t('alertManagement.events.menuTitle') }}</span>
               </router-link>
             </div>
@@ -880,8 +743,8 @@
 </template>
 
 <script setup>
-import { ChevronDown, Puzzle, Sparkles, Zap } from '@lucide/vue'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { ChevronDown } from '@lucide/vue'
+import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -890,25 +753,29 @@ import {
   toggleAdminSidebarMenu
 } from '@/admin/layout/adminSidebarState'
 import AdminAccountMenu from './AdminAccountMenu.vue'
+import AdminNavIcon from './AdminNavIcon.vue'
 import SidebarMenuSearch from './SidebarMenuSearch.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useTenantLogo } from '@/composables/useTenantLogo'
 import { useUiStore } from '@/store/ui'
 import { useUserStore } from '@/store/user'
 
-defineProps({
+const props = defineProps({
   showMobileMenu: {
     type: Boolean,
     default: false
-  }
+  },
+  logoVersion: { type: Number, default: 0 }
 })
 
-defineEmits(['close'])
+const emit = defineEmits(['close'])
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const uiStore = useUiStore()
 const userStore = useUserStore()
+const tenantLogo = useTenantLogo(toRef(props, 'logoVersion'))
 const searching = ref(false)
 const searchItems = computed(() =>
   getTenantMenuSearchItems({
@@ -923,9 +790,11 @@ const searchItems = computed(() =>
 )
 const navigation = ref(null)
 const activeMenu = computed(() => getAdminSidebarMenu(route.path))
-const openMenus = ref(
-  new Set(['lens', 'data', 'plugins', 'users', 'llm', 'notifications'])
-)
+const openMenus = computed({
+  get: () => uiStore.adminSidebarOpenMenus,
+  set: (value) => (uiStore.adminSidebarOpenMenus = value)
+})
+const overviewMenuOpen = computed(() => openMenus.value.has('overview'))
 const userManagementMenuOpen = computed(() => openMenus.value.has('users'))
 const lensMenuOpen = computed(() => openMenus.value.has('lens'))
 const pluginMenuOpen = computed(() => openMenus.value.has('plugins'))
@@ -996,11 +865,36 @@ const toggleDataManagementMenu = () => toggleMenu('data')
 const toggleLLMMenu = () => toggleMenu('llm')
 const toggleNotificationManagementMenu = () => toggleMenu('notifications')
 
+const handleSubmenuClick = (event) => {
+  if (
+    (event.button !== undefined && event.button !== 0) ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return
+
+  const link = event.target?.closest?.('a')
+  const menu = getAdminSidebarMenu(link?.getAttribute('href') || '')
+  if (menu) {
+    openMenus.value = new Set([menu])
+  }
+}
+
+const handleSearchNavigate = (item) => {
+  const menu = getAdminSidebarMenu(item.path)
+  if (menu) openMenus.value = new Set([menu])
+  if (isMobile.value) emit('close')
+}
+
 watch(
   () => route.path,
   async (newPath) => {
     const routeMenu = getAdminSidebarMenu(newPath)
-    if (routeMenu) openMenus.value.add(routeMenu)
+    if (routeMenu) {
+      openMenus.value.add(routeMenu)
+    }
 
     if (navigation.value) {
       await nextTick()
@@ -1066,14 +960,15 @@ const preloadRoute = (path) => {
     0 2px 8px rgba(40, 50, 90, 0.05);
 }
 .admin-nav-item-parent {
-  min-height: 28px;
+  min-height: 33px;
   border-radius: 0;
-  padding: 4px 8px 6px;
+  padding: 14px 8px 6px;
   color: var(--sl-text-subtle);
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
 }
-.admin-nav-item-parent > svg:first-child {
+.admin-nav-item-parent > svg:first-child:not(:last-child) {
   display: none;
 }
 .admin-nav-item-parent > svg:last-child {
@@ -1085,16 +980,27 @@ const preloadRoute = (path) => {
   margin: 0;
 }
 .admin-nav-item svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
 }
 .menu-group {
-  margin: 10px 0 0;
+  margin: 1px 0 0;
 }
 .submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   margin: 0;
   padding: 0;
+}
+.admin-sidebar-navigation > div > .overview-group {
+  margin-bottom: 0;
+}
+.overview-heading {
+  min-height: 23px;
+  margin-bottom: 1px;
+  padding-top: 4px;
 }
 @media (max-width: 820px) {
   .admin-nav-item {

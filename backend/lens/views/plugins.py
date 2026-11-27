@@ -3,11 +3,14 @@
 import uuid
 from datetime import timedelta
 
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse
 from django.utils import timezone
 from lens.models import (
+    Assistant,
+    AssistantMCP,
+    AssistantPluginBinding,
     Connection,
     CredentialLease,
     ExecutionSnapshot,
@@ -51,12 +54,14 @@ from lens.serializers import (
 )
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import ViewSet
 
 from accounts.access import get_user_tenant
-from accounts.permissions import HasTenantOrLegacyAdminAccess
+from accounts.delegation import is_delegated_request
+from accounts.permissions import HasPlatformSuperAdmin, HasTenantOrLegacyAdminAccess
 from .base import BaseAuthenticatedViewSet, BaseAdminViewSet, LensNodeAuthMixin
 
 SENSITIVE_KEYS = frozenset(
@@ -265,8 +270,6 @@ class PluginRegistryViewSet(BaseAdminViewSet, ViewSet):
     def get_permissions(self):
         """Allow tenant admins to read connector templates while retaining existing RPC gates."""
         if self.request.method in {"GET", "HEAD", "OPTIONS"}:
-            from accounts.permissions import HasPlatformSuperAdmin
-
             return [(HasTenantOrLegacyAdminAccess | HasPlatformSuperAdmin)()]
         return super().get_permissions()
 
@@ -285,15 +288,15 @@ class PluginRegistryViewSet(BaseAdminViewSet, ViewSet):
     def _installed_plugins():
         """Return the sorted installed Plugins without retired entries."""
 
-        plugins = []
-        for key in sorted({plugin.key for plugin in discover_plugins()}):
-            if key in RETIRED_PLUGIN_KEYS:
+        plugins = {}
+        for plugin in discover_plugins():
+            if plugin.key in RETIRED_PLUGIN_KEYS:
                 continue
-            try:
-                plugins.append(installed_plugin(key))
-            except PluginNotFoundError:
-                continue
-        return plugins
+            previous = plugins.get(plugin.key)
+            version = tuple(int(part) for part in plugin.version.split("."))
+            if previous is None or version > tuple(int(part) for part in previous.version.split(".")):
+                plugins[plugin.key] = plugin
+        return [plugins[key] for key in sorted(plugins)]
 
     @classmethod
     def _manifest_payload(cls, plugin):
@@ -359,6 +362,52 @@ class PluginRegistryViewSet(BaseAdminViewSet, ViewSet):
                 for plugin in self._installed_plugins()
             ]
         )
+
+    @action(detail=False, methods=["get"], url_path="usage")
+    def usage(self, request):
+        """Count configured tenants and distinct bound assistants for each Plugin."""
+
+        if (
+            not request.user.is_active
+            or is_delegated_request()
+            or not HasPlatformSuperAdmin().has_permission(request, self)
+        ):
+            raise PermissionDenied("Platform administration access is required.")
+        tenants = (
+            Connection.objects.filter(tenant__isnull=False)
+            .order_by()
+            .values("plugin_key")
+            .annotate(total=Count("tenant_id", distinct=True))
+        )
+        result = {
+            row["plugin_key"]: {"tenant_count": row["total"], "assistant_count": 0}
+            for row in tenants
+        }
+        direct = (
+            AssistantPluginBinding.objects.filter(
+                assistant__tenant__isnull=False,
+                assistant__status=Assistant.Status.ACTIVE,
+                connection__tenant_id=F("assistant__tenant_id"),
+            )
+            .order_by()
+            .values_list("connection__plugin_key", "assistant_id")
+        )
+        adapters = (
+            AssistantMCP.objects.filter(
+                Q(mcp__tenant__isnull=True) | Q(mcp__tenant_id=F("assistant__tenant_id")),
+                assistant__tenant__isnull=False,
+                assistant__status=Assistant.Status.ACTIVE,
+                mcp__transport="plugin",
+                mcp__connection__tenant_id=F("assistant__tenant_id"),
+            )
+            .order_by()
+            .values_list("mcp__connection__plugin_key", "assistant_id")
+        )
+        for key, _assistant_id in direct.union(adapters).iterator():
+            result.setdefault(key, {"tenant_count": 0, "assistant_count": 0})["assistant_count"] += 1
+        response = Response(result)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     @action(detail=True, methods=["get"], url_path="tools")
     def tools(self, request, key=None):

@@ -1,8 +1,8 @@
 <script setup>
-import { Download, Eye, FileText } from '@lucide/vue'
+import { Download } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
-import { extensionOf, isPreviewable } from '@/utils/filePreview'
+import { isPreviewable } from '@/utils/filePreview'
 
 defineProps({
   files: { type: Array, default: () => [] },
@@ -19,64 +19,112 @@ function formatBytes(size) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function fileTypeLabel(file) {
-  const extension = extensionOf(file.filename).toUpperCase()
-  return [extension, formatBytes(file.byte_size)].filter(Boolean).join(' · ')
-}
-
 function open(file) {
   emit(isPreviewable(file) ? 'preview' : 'download', file)
 }
 </script>
 
 <template>
-  <div class="space-y-2" role="list" :aria-label="label">
+  <div class="flex flex-col gap-1.5" role="list" :aria-label="label">
     <div
       v-for="file in files"
       :key="file.uuid"
-      class="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2"
+      class="qa-file-row flex gap-2 rounded-md px-3"
       role="listitem"
     >
       <button
         type="button"
-        class="flex min-w-0 flex-1 items-center gap-3 text-left"
-        :aria-label="t('lens.qa.openFile', { name: file.filename })"
+        class="qa-file-open flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md py-[9px] text-left text-[12.5px]/[1.3] font-medium min-[821px]:min-h-0"
+        :aria-label="
+          t(
+            isPreviewable(file)
+              ? 'lens.qa.previewFile'
+              : 'lens.qa.downloadFile',
+            {
+              name: file.filename
+            }
+          )
+        "
+        :aria-description="formatBytes(file.byte_size) || undefined"
         @click="open(file)"
       >
-        <span
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-ink-500"
-        >
-          <FileText :size="19" aria-hidden="true" />
-        </span>
-        <span class="min-w-0">
-          <span
-            class="block break-words text-sm font-medium text-ink-800 sm:truncate"
+        <span class="flex size-3.5 shrink-0 items-center justify-center">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            {{ file.filename }}
-          </span>
-          <span class="block text-xs text-ink-400">
-            {{ fileTypeLabel(file) }}
-          </span>
+            <path d="M6 3h8l5 5v13H6zM14 3v5h5" />
+          </svg>
         </span>
+        <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          {{ file.filename }}
+        </span>
+        <span
+          v-if="file.byte_size"
+          class="qa-file-size shrink-0 text-[10.5px]/none font-normal"
+        >
+          {{ formatBytes(file.byte_size) }}
+        </span>
+        <Download
+          v-if="!isPreviewable(file)"
+          :size="16"
+          class="shrink-0"
+          aria-hidden="true"
+        />
       </button>
 
       <button
         v-if="isPreviewable(file)"
         type="button"
-        class="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-md p-2 text-ink-400 transition-colors hover:bg-surface-sunken hover:text-primary-600"
-        :aria-label="t('lens.qa.previewFile', { name: file.filename })"
-        @click="emit('preview', file)"
-      >
-        <Eye :size="18" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        class="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-md p-2 text-ink-400 transition-colors hover:bg-surface-sunken hover:text-primary-600"
+        class="qa-file-download inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center self-center rounded-md p-2 transition-colors hover:bg-surface hover:text-primary-600 min-[821px]:min-h-8 min-[821px]:min-w-8"
         :aria-label="t('lens.qa.downloadFile', { name: file.filename })"
         @click="emit('download', file)"
       >
-        <Download :size="18" aria-hidden="true" />
+        <Download :size="16" aria-hidden="true" />
       </button>
     </div>
   </div>
 </template>
+
+<style>
+.qa-file-row {
+  background: var(--qa-detail-chip);
+  color: var(--qa-detail-ink);
+}
+
+.qa-file-size,
+.qa-file-download:not(:hover) {
+  color: #676a73;
+}
+
+html[data-theme='dark'] :is(.qa-file-size, .qa-file-download:not(:hover)) {
+  color: var(--qa-detail-muted);
+}
+
+.qa-file-size {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.qa-file-row button:focus-visible {
+  outline: 2px solid var(--qa-detail-accent);
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  .qa-file-open,
+  .qa-file-download {
+    min-height: 44px;
+  }
+
+  .qa-file-download {
+    min-width: 44px;
+  }
+}
+</style>

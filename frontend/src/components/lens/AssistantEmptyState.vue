@@ -1,62 +1,105 @@
 <template>
   <div class="onboarding">
-    <!-- Admin: a three-step setup guide instead of a bare empty frame. -->
     <div
       v-if="variant === 'admin'"
       class="onboarding-card onboarding-card-wide"
     >
       <div class="onboarding-badge badge-admin">
-        <Sparkles :size="28" :stroke-width="1.75" aria-hidden="true" />
+        <svg
+          class="guide-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="5" y="8" width="14" height="11" rx="3" />
+          <path d="M12 4v4M9 13h.01M15 13h.01" />
+        </svg>
       </div>
       <h1 class="onboarding-title">{{ t('lens.onboarding.title') }}</h1>
       <p class="onboarding-subtitle">{{ t('lens.onboarding.subtitle') }}</p>
 
       <div class="steps">
-        <div class="step">
+        <button class="step" type="button" @click="goSources">
+          <span class="step-num">STEP 1</span>
           <div class="step-icon">
-            <Database :size="24" :stroke-width="1.75" aria-hidden="true" />
-            <span class="step-num">1</span>
+            <svg
+              class="step-svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <ellipse cx="12" cy="6" rx="7" ry="3" />
+              <path
+                d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"
+              />
+            </svg>
           </div>
           <div class="step-title">{{ t('lens.onboarding.step1Title') }}</div>
           <div class="step-desc">{{ t('lens.onboarding.step1Desc') }}</div>
-        </div>
+        </button>
 
-        <div class="step-arrow" aria-hidden="true">
-          <ArrowRight :size="18" :stroke-width="2" />
-        </div>
-
-        <div class="step">
+        <button class="step" type="button" @click="goConsole">
+          <span class="step-num">STEP 2</span>
           <div class="step-icon">
-            <Bot :size="24" :stroke-width="1.75" aria-hidden="true" />
-            <span class="step-num">2</span>
+            <svg
+              class="step-svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="5" y="8" width="14" height="11" rx="3" />
+              <path d="M12 4v4M9 13h.01M15 13h.01" />
+            </svg>
           </div>
           <div class="step-title">{{ t('lens.onboarding.step2Title') }}</div>
           <div class="step-desc">{{ t('lens.onboarding.step2Desc') }}</div>
-        </div>
+        </button>
 
-        <div class="step-arrow" aria-hidden="true">
-          <ArrowRight :size="18" :stroke-width="2" />
-        </div>
-
-        <div class="step">
+        <button class="step" type="button" @click="goChat">
+          <span class="step-num">STEP 3</span>
           <div class="step-icon">
-            <MessageSquare :size="24" :stroke-width="1.75" aria-hidden="true" />
-            <span class="step-num">3</span>
+            <svg
+              class="step-svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 5h16v11H9l-5 4z" />
+            </svg>
           </div>
           <div class="step-title">{{ t('lens.onboarding.step3Title') }}</div>
           <div class="step-desc">{{ t('lens.onboarding.step3Desc') }}</div>
-        </div>
+        </button>
       </div>
 
       <div class="onboarding-cta">
         <BaseButton variant="primary" size="lg" @click="goConsole">
+          <Plus :size="16" aria-hidden="true" />
           {{ t('lens.onboarding.enterConsole') }}
         </BaseButton>
       </div>
     </div>
 
-    <!-- Visitor / end-user: a simple no-assistant notice. -->
-    <div v-else class="onboarding-card">
+    <div
+      v-else-if="variant === 'visitor'"
+      class="onboarding-card visitor-empty"
+    >
       <div class="onboarding-badge badge-visitor">
         <BrandLogo
           variant="mark"
@@ -68,6 +111,27 @@
       <p class="onboarding-subtitle">
         {{ t('lens.onboarding.visitorSubtitle') }}
       </p>
+      <div v-if="refreshable" class="empty-actions">
+        <BaseButton variant="primary" @click="$emit('refresh')">
+          {{ t('lens.onboarding.refresh') }}
+        </BaseButton>
+      </div>
+    </div>
+
+    <div v-else class="onboarding-card error-empty">
+      <div class="onboarding-badge badge-error">
+        <TriangleAlert :size="22" :stroke-width="1.75" aria-hidden="true" />
+      </div>
+      <h1 class="onboarding-title">{{ t('lens.onboarding.errorTitle') }}</h1>
+      <p class="onboarding-subtitle">
+        {{ t('lens.onboarding.errorSubtitle') }}
+      </p>
+      <div class="empty-actions">
+        <BaseButton variant="primary" @click="$emit('refresh')">
+          <RefreshCw :size="16" aria-hidden="true" />
+          {{ t('lens.onboarding.retry') }}
+        </BaseButton>
+      </div>
     </div>
   </div>
 </template>
@@ -75,7 +139,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Bot, Database, MessageSquare, Sparkles } from '@lucide/vue'
+import { Plus, RefreshCw, TriangleAlert } from '@lucide/vue'
 
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -84,43 +148,223 @@ defineProps({
   variant: {
     type: String,
     default: 'visitor',
-    validator: (value) => ['admin', 'visitor'].includes(value)
-  }
+    validator: (value) => ['admin', 'visitor', 'error'].includes(value)
+  },
+  refreshable: Boolean
 })
+defineEmits(['refresh'])
 
 const router = useRouter()
 const { t } = useI18n()
 
 function goConsole() {
-  // Enter the Lens admin console at step one (data sources); creating an
-  // assistant before any source exists is not useful.
+  router.push('/management/lens/assistants')
+}
+
+function goSources() {
   router.push('/management/lens/datasources')
+}
+
+function goChat() {
+  router.push('/lens/chat')
 }
 </script>
 
 <style scoped>
 .onboarding {
-  @apply flex h-full w-full items-center justify-center px-6 py-12;
+  @apply flex min-h-full w-full justify-center px-6 py-12;
 }
 
 .onboarding-card {
   @apply flex w-full max-w-md flex-col items-center text-center;
+  margin-top: auto;
+  margin-bottom: auto;
 }
 
 .onboarding-card-wide {
-  @apply max-w-2xl;
+  max-width: 720px;
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    system-ui,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    sans-serif;
+}
+
+.onboarding-card-wide .badge-admin {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 14px;
+  border-radius: 22px;
+  background: #6384f4;
+}
+
+.guide-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.onboarding-card-wide .onboarding-title {
+  color: #17181c;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.onboarding-card-wide .onboarding-subtitle {
+  margin-top: 0;
+  color: #6b6e77;
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: 0.07px;
+}
+
+.onboarding-card-wide .steps {
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.onboarding-card-wide .step {
+  border-color: #e8e8ec;
+  background: #fff;
+}
+
+.onboarding-card-wide .step-num {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  padding: 0 10px;
+  color: #6384f4;
+  background: #eff3ff;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.onboarding-card-wide .step-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #4a68d8;
+  background: #eff3ff;
+}
+
+.step-svg {
+  width: 17px;
+  height: 17px;
+}
+
+.onboarding-card-wide .step-title {
+  color: #17181c;
+  font-weight: 700;
+}
+
+.onboarding-card-wide .step-desc {
+  color: #6b6e77;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@media (max-width: 820px) {
+  .onboarding-card-wide .onboarding-subtitle {
+    margin-top: 2px;
+    font-size: 12.5px;
+  }
+  .onboarding-card-wide .step {
+    padding: 12px;
+    border-radius: 18px;
+  }
+  .onboarding-card-wide .step-num {
+    height: 20px;
+    padding-inline: 9px;
+    font-size: 10.5px;
+  }
+  .onboarding-card-wide .step-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .onboarding-card-wide .step-svg {
+    width: 15px;
+    height: 15px;
+  }
+  .onboarding-card-wide .step-desc {
+    font-size: 12px;
+  }
+}
+
+.onboarding-card-wide .onboarding-cta {
+  margin-top: 18px;
+}
+
+.onboarding-card-wide .onboarding-cta :deep([data-ui-button]) {
+  height: 46px;
+  gap: 6px;
+  padding: 0 22px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+:global(:root[data-theme='dark'] .onboarding-card-wide .badge-admin) {
+  color: #0f1530;
+  background: #849df7;
+}
+
+:global(:root[data-theme='dark'] .onboarding-card-wide .onboarding-title),
+:global(:root[data-theme='dark'] .onboarding-card-wide .step-title) {
+  color: #ececef;
+}
+
+:global(:root[data-theme='dark'] .onboarding-card-wide .onboarding-subtitle),
+:global(:root[data-theme='dark'] .onboarding-card-wide .step-desc) {
+  color: #9c9fa9;
+}
+
+:global(:root[data-theme='dark'] .onboarding-card-wide .step) {
+  border-color: #2e3036;
+  background: #222328;
+}
+
+:global(:root[data-theme='dark'] .onboarding-card-wide .step-num) {
+  color: #849df7;
+  background: rgb(132 157 247 / 15%);
+}
+
+:global(:root[data-theme='dark'] .onboarding-card-wide .step-icon) {
+  color: #aebdfb;
+  background: rgb(132 157 247 / 15%);
+}
+
+:global(
+  :root[data-theme='dark']
+    .onboarding-card-wide
+    .onboarding-cta
+    [data-ui-button][data-variant='primary']
+) {
+  color: #0f1530;
+  background: #849df7;
 }
 
 .onboarding-badge {
-  @apply mb-6 flex h-16 w-16 items-center justify-center rounded-2xl;
+  @apply mb-3 flex h-12 w-12 items-center justify-center rounded-2xl;
 }
 
 .badge-admin {
-  @apply bg-primary-50 text-primary-600;
+  @apply text-white;
+  background: #6583f5;
 }
 
 .badge-visitor {
   @apply border border-line bg-surface-sunken;
+}
+
+.badge-error {
+  @apply bg-red-50 text-red-500;
 }
 
 .badge-logo {
@@ -132,27 +376,36 @@ function goConsole() {
 }
 
 .onboarding-title {
-  @apply text-2xl font-semibold text-ink-900;
+  @apply text-2xl font-bold text-ink-900;
 }
 
 .onboarding-subtitle {
-  @apply mt-3 text-sm leading-6 text-ink-500;
+  @apply mt-1 text-sm leading-5 text-ink-500;
 }
 
 .steps {
-  @apply mt-8 flex w-full flex-col items-stretch gap-3 sm:flex-row sm:items-center;
+  @apply mt-4 grid w-full gap-3;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
 .step {
-  @apply flex flex-1 flex-col items-center rounded-xl border border-line bg-surface px-4 py-5 text-center;
+  @apply flex flex-col items-start gap-2 rounded-xl border border-line bg-surface p-4 text-left;
+}
+
+button.step:hover {
+  @apply border-primary-400;
+}
+
+button.step:focus-visible {
+  @apply outline outline-2 outline-offset-2 outline-primary-500;
 }
 
 .step-icon {
-  @apply relative mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-50 text-primary-600;
+  @apply flex h-9 w-9 items-center justify-center rounded-lg bg-primary-50 text-primary-600;
 }
 
 .step-num {
-  @apply absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary-600 text-[11px] font-semibold text-white;
+  @apply rounded-full bg-primary-50 px-2 py-1 font-mono text-xs text-primary-600;
 }
 
 .step-title {
@@ -160,14 +413,201 @@ function goConsole() {
 }
 
 .step-desc {
-  @apply mt-1 text-xs leading-5 text-ink-500;
-}
-
-.step-arrow {
-  @apply hidden shrink-0 items-center justify-center text-ink-300 sm:flex;
+  @apply text-xs leading-5 text-ink-500;
 }
 
 .onboarding-cta {
-  @apply mt-8;
+  @apply mt-5;
+}
+
+.onboarding-cta :deep([data-ui-button]) {
+  @apply rounded-full;
+}
+
+.onboarding-cta :deep([data-ui-button][data-variant='primary']),
+.empty-actions :deep([data-ui-button][data-variant='primary']) {
+  border: 0;
+  background: linear-gradient(#7c99f8, #6384f4);
+}
+
+.empty-actions {
+  @apply mt-6 flex items-center justify-center gap-2;
+}
+
+.empty-actions :deep([data-ui-button]) {
+  @apply min-h-9 rounded-full px-4 text-xs;
+}
+
+.visitor-empty {
+  max-width: 403px;
+  gap: 11px;
+  padding: 56px 20px;
+}
+
+.visitor-empty .badge-visitor {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border: 0;
+  border-radius: 22px;
+  background: #ececf0;
+}
+
+.visitor-empty .badge-logo :deep(img) {
+  width: 22px;
+  height: 22px;
+}
+
+.visitor-empty .onboarding-title {
+  color: #17181c;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+
+.visitor-empty .onboarding-subtitle {
+  max-width: 46ch;
+  margin: 0;
+  color: #6b6e77;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.visitor-empty .empty-actions {
+  width: auto;
+  margin-top: 4px;
+}
+
+.visitor-empty .empty-actions :deep([data-ui-button]) {
+  width: auto;
+  padding-inline: 18px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+:global(:root[data-theme='dark'] .visitor-empty .badge-visitor) {
+  background: #2c2e35;
+}
+
+:global(:root[data-theme='dark'] .visitor-empty .onboarding-title) {
+  color: #ececef;
+}
+
+:global(:root[data-theme='dark'] .visitor-empty .onboarding-subtitle) {
+  color: #9c9fa9;
+}
+
+.error-empty {
+  max-width: 520px;
+  gap: 11px;
+  padding: 56px 20px;
+  border: 1px solid #e8e8ec;
+  border-radius: 16px;
+  background: #fff;
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    system-ui,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    sans-serif;
+}
+
+.error-empty .badge-error {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border-radius: 22px;
+  color: #d4503f;
+  background: #fdeceb;
+}
+
+.error-empty .onboarding-title {
+  color: #17181c;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+
+.error-empty .onboarding-subtitle {
+  max-width: 46ch;
+  margin: 0;
+  color: #6b6e77;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.error-empty .empty-actions {
+  width: auto;
+  margin-top: 4px;
+}
+
+.error-empty .empty-actions :deep([data-ui-button]) {
+  gap: 6px;
+  padding-inline: 18px;
+  width: auto;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+:global(:root[data-theme='dark'] .error-empty) {
+  border-color: #2e3036;
+  background: #222328;
+}
+
+:global(:root[data-theme='dark'] .error-empty .badge-error) {
+  color: #f2806f;
+  background: rgb(242 128 111 / 14%);
+}
+
+:global(:root[data-theme='dark'] .error-empty .onboarding-title) {
+  color: #ececef;
+}
+
+:global(:root[data-theme='dark'] .error-empty .onboarding-subtitle) {
+  color: #9c9fa9;
+}
+
+:global(:root[data-theme='dark'] .error-empty .empty-actions [data-ui-button]) {
+  color: #0f1530;
+  background: #849df7;
+}
+
+@media (max-width: 480px) {
+  .empty-actions {
+    @apply w-full flex-col;
+  }
+
+  .empty-actions :deep([data-ui-button]) {
+    @apply w-full;
+  }
+
+  .visitor-empty .empty-actions :deep([data-ui-button]) {
+    width: auto;
+  }
+}
+
+@media (max-width: 820px) {
+  .error-empty {
+    border-radius: 18px;
+  }
+  .error-empty,
+  .onboarding-card-wide .step {
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%),
+      0 4px 16px rgb(23 24 28 / 4%);
+  }
+  :global(:root[data-theme='dark'] .error-empty),
+  :global(:root[data-theme='dark'] .onboarding-card-wide .step) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%),
+      0 4px 16px rgb(0 0 0 / 18%);
+  }
 }
 </style>

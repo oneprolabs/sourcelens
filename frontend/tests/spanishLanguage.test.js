@@ -116,7 +116,7 @@ test('critical Spanish product copy is accurate and fully translated', () => {
   assert.equal(app.lens.chat.deleteSession, 'Eliminar sesión')
   assert.match(app.lens.chat.deleteSessionConfirm, /no se puede deshacer/i)
   assert.equal(app.settings.modal.allAssistants, 'Todos los asistentes')
-  assert.equal(admin.lensRuns.title, 'Centro de operaciones de ejecuciones')
+  assert.equal(admin.lensRuns.title, 'Historial de preguntas y respuestas')
   assert.equal(
     admin.lensAdmin.skills.boundAssistants,
     'Asistentes vinculados ({count})'
