@@ -17,13 +17,14 @@
         aria-modal="true"
         :aria-label="title"
         :aria-describedby="descriptionId"
+        :tabindex="confirmation ? -1 : undefined"
         @click="handleBackdropClick"
       >
         <div
           class="modal-position flex min-h-full items-center justify-center p-4"
         >
           <div
-            class="fixed inset-0 bg-ink-950/50 transition-opacity"
+            class="modal-scrim fixed inset-0 bg-ink-950/50 transition-opacity"
             aria-hidden="true"
           />
 
@@ -299,12 +300,36 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.modal-confirmation {
+  --confirmation-surface: #fff;
+  --confirmation-title: #17181c;
+  --confirmation-text: #43454c;
+  --confirmation-edge: #dcdce1;
+  --confirmation-divider: #e8e8ec;
+  --confirmation-scrim: rgb(23 24 28 / 38%);
+  --confirmation-shadow:
+    0 6px 20px rgb(23 24 28 / 10%), 0 18px 48px rgb(23 24 28 / 8%);
+}
+:global(:root[data-theme='dark'] .modal-confirmation) {
+  --confirmation-surface: #222328;
+  --confirmation-title: #ececef;
+  --confirmation-text: #c6c8cf;
+  --confirmation-edge: #3a3c44;
+  --confirmation-divider: #2e3036;
+  --confirmation-scrim: rgb(0 0 0 / 55%);
+  --confirmation-shadow:
+    0 8px 24px rgb(0 0 0 / 50%), 0 20px 48px rgb(0 0 0 / 40%);
+}
+.modal-confirmation .modal-scrim {
+  background: var(--confirmation-scrim);
+}
 .modal-confirmation [data-modal-panel] {
   max-width: 480px;
   margin: 0;
-  border: 1px solid var(--sl-border-default);
+  border: 1px solid var(--confirmation-edge);
   border-radius: 14px;
-  background: var(--sl-bg-surface);
+  background: var(--confirmation-surface);
+  box-shadow: var(--confirmation-shadow);
 }
 .modal-confirmation .modal-body {
   padding: 22px 24px 18px;
@@ -326,15 +351,40 @@ onBeforeUnmount(() => {
 }
 .modal-confirmation-title {
   margin: 0 0 7px;
-  color: var(--sl-text-primary);
+  color: var(--confirmation-title);
   font-size: 16px;
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.018em;
 }
+.modal-confirmation .modal-body :deep(.confirmation-description) {
+  color: var(--confirmation-text);
+  font-size: 13px;
+  line-height: 1.7;
+}
 .modal-confirmation .modal-footer {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 8px;
   padding: 12px 24px;
+  border-color: var(--confirmation-divider);
   background: transparent;
+}
+.modal-confirmation .modal-footer :deep([data-ui-button]) {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.modal-confirmation .modal-footer :deep([data-variant='outline']) {
+  border-color: var(--confirmation-edge);
+  background: var(--confirmation-surface);
+  color: var(--confirmation-text);
+}
+.modal-confirmation .modal-footer :deep([data-variant='outline']:hover) {
+  background: var(--sl-bg-hover);
 }
 @media (max-width: 820px) {
   .modal-confirmation .modal-position {
@@ -348,7 +398,13 @@ onBeforeUnmount(() => {
     padding: 18px 16px 14px;
   }
   .modal-confirmation .modal-footer {
+    flex-direction: column-reverse;
     padding: 10px 16px max(16px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .modal-confirmation .modal-footer :deep([data-ui-button]) {
+    min-height: 44px;
   }
 }
 @media (max-width: 767px), (hover: none), (pointer: coarse) {

@@ -317,24 +317,25 @@
       confirmation
       @close="cancelDelete"
     >
-      <p :id="deleteDescriptionId" class="history-confirm-description">
+      <p :id="deleteDescriptionId" class="confirmation-description">
         {{ t('lens.history.confirmDelete', { count: deleteTargets.length }) }}
       </p>
-      <template #footer
-        ><div class="history-confirm-actions">
-          <BaseButton
-            variant="outline"
-            :disabled="deleting"
-            @click="cancelDelete"
-            >{{ t('common.cancel') }}</BaseButton
-          ><BaseButton
-            variant="danger"
-            :loading="deleting"
-            @click="deleteSelected"
-            >{{ t('common.delete') }}</BaseButton
-          >
-        </div></template
-      >
+      <template #footer>
+        <BaseButton
+          variant="outline"
+          :disabled="deleting"
+          @click="cancelDelete"
+        >
+          {{ t('common.cancel') }}
+        </BaseButton>
+        <BaseButton
+          variant="danger"
+          :loading="deleting"
+          @click="deleteSelected"
+        >
+          {{ t('common.delete') }}
+        </BaseButton>
+      </template>
     </BaseModal>
   </div>
 </template>
@@ -580,34 +581,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.history-confirm-description {
-  color: var(--sl-text-secondary);
-  font-size: 13px;
-  line-height: 1.7;
-}
-.history-confirm-actions {
-  display: flex;
-  width: 100%;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.history-confirm-actions :deep([data-ui-button]) {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-@media (max-width: 820px) {
-  .history-confirm-actions {
-    flex-direction: column-reverse;
-  }
-}
-@media (max-width: 820px), (pointer: coarse) {
-  .history-confirm-actions :deep([data-ui-button]) {
-    min-height: 44px;
-  }
-}
 .history-panel {
   flex: 1;
   min-height: 0;

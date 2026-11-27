@@ -23,6 +23,7 @@ async function panel(rows, remove = async () => {}) {
   const user = vue.reactive({ userInfo: { id: 1, tenant: { uuid: 'tenant' } } })
   const context = vm.createContext({
     ...vue,
+    useId: () => 'test-id',
     Ban: {},
     Copy: {},
     ExternalLink: {},

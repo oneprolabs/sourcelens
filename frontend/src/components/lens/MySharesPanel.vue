@@ -337,7 +337,10 @@
                     <RowActionMenu
                       :label="`${t('common.actions')} · ${row.title}`"
                       :actions="rowActions(row)"
-                      @select="handleRowAction($event, row)"
+                      @select="
+                        (action, trigger) =>
+                          handleRowAction(action, row, trigger)
+                      "
                     />
                   </td>
                 </tr>
@@ -431,7 +434,9 @@
                   class="my-shares-mobile-actions"
                   :label="`${t('common.actions')} · ${row.title}`"
                   :actions="rowActions(row)"
-                  @select="handleRowAction($event, row)"
+                  @select="
+                    (action, trigger) => handleRowAction(action, row, trigger)
+                  "
                 />
               </div>
             </article>
@@ -589,50 +594,44 @@
       </template>
     </BaseDrawer>
 
-    <ConfirmDeleteModal
-      :show="Boolean(deleteTarget)"
-      :title="t('lens.qa.unshare')"
-      :name="deleteTarget?.title"
-      :message="t('lens.qa.unshareConfirm')"
-      :confirm-text="t('lens.qa.unshare')"
-      :loading="deleting"
-      @confirm="confirmRemove"
-      @cancel="deleteTarget = null"
-    />
     <BaseModal
-      :show="bulkConfirm"
-      :title="t('lens.qa.unshare')"
-      max-width="md"
-      :close-on-backdrop="!bulkLoading"
-      @close="closeBulkConfirm"
+      :show="Boolean(deleteTarget) || bulkConfirm"
+      :title="t(bulkConfirm ? 'lens.qa.unshare' : 'lens.qa.unshareTitle')"
+      :icon="Ban"
+      :description-id="unshareDescriptionId"
+      :close-on-backdrop="!deleting && !bulkLoading"
+      confirmation
+      @close="closeUnshareConfirm"
     >
-      <p class="text-sm text-ink-700">
-        {{ t('lens.qa.bulkUnshareConfirm', { count: selected.length }) }}
+      <p :id="unshareDescriptionId" class="confirmation-description">
+        {{
+          bulkConfirm
+            ? t('lens.qa.bulkUnshareConfirm', { count: selected.length })
+            : t('lens.qa.unshareConfirm')
+        }}
       </p>
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <BaseButton
-            variant="outline"
-            :disabled="bulkLoading"
-            @click="closeBulkConfirm"
-          >
-            {{ t('common.cancel') }}
-          </BaseButton>
-          <BaseButton
-            variant="danger"
-            :loading="bulkLoading"
-            @click="runBulkAction"
-          >
-            {{ t('lens.qa.unshare') }}
-          </BaseButton>
-        </div>
+        <BaseButton
+          variant="outline"
+          :disabled="deleting || bulkLoading"
+          @click="closeUnshareConfirm"
+        >
+          {{ t('common.cancel') }}
+        </BaseButton>
+        <BaseButton
+          variant="danger"
+          :loading="deleting || bulkLoading"
+          @click="bulkConfirm ? runBulkAction() : confirmRemove()"
+        >
+          {{ t('lens.qa.unshare') }}
+        </BaseButton>
       </template>
     </BaseModal>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertTriangle,
@@ -652,7 +651,6 @@ import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
-import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import { listMyShares, updateMyShare, deleteShare } from '@/api/lens'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -666,6 +664,7 @@ const { t } = useI18n()
 const { showSuccess, showError } = useToast()
 const userStore = useUserStore()
 const emit = defineEmits(['go-to-chat', 'share-updated', 'share-removed'])
+const unshareDescriptionId = useId()
 
 const shares = ref([])
 const loading = ref(true)
@@ -844,8 +843,10 @@ function togglePage() {
     : selectableShares.value.map((row) => row.uuid)
 }
 
-function closeBulkConfirm() {
-  if (!bulkLoading.value) bulkConfirm.value = false
+function closeUnshareConfirm() {
+  if (deleting.value || bulkLoading.value) return
+  bulkConfirm.value = false
+  deleteTarget.value = null
 }
 
 function bulkIdentity() {
@@ -942,14 +943,17 @@ function rowActions(row) {
   ]
 }
 
-function handleRowAction(action, row) {
+function handleRowAction(action, row, trigger) {
   if (row.status !== 'published') return
   if (action !== 'unshare' && !isShareAvailable(row)) return
   if (action === 'copy') copyLink(row)
   if (action === 'preview' && row.token) {
     window.open(qaShareUrl(row.token), '_blank', 'noopener,noreferrer')
   }
-  if (action === 'unshare') requestRemove(row)
+  if (action === 'unshare') {
+    trigger?.focus({ preventScroll: true })
+    requestRemove(row)
+  }
 }
 
 async function load() {
