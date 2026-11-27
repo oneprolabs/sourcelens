@@ -92,6 +92,34 @@ test('management tabs count all rows and model/node filters compose with attenti
   assert.equal(run('filteredAssistants.value.length'), 0)
 })
 
+test('expanding assistant cards appends matches without changing the table page', async () => {
+  const { run } = await setup('Assistants.vue')
+  run(`assistants.value = Array.from({ length: 27 }, (_, i) => ({
+    uuid: String(i + 1),
+    name: i < 25 ? 'Demo assistant' : 'Another match',
+    status: i < 26 ? 'active' : 'archived'
+  }))`)
+  run("searchQuery.value = 'demo'; currentPage.value = 2")
+  assert.equal(run('visibleCards.value.length'), 12)
+  assert.equal(run('remainingCardCount.value'), 13)
+  const firstTableRow = run('pagedAssistants.value[0].uuid')
+
+  await run('showAllCards()')
+  assert.equal(
+    run('visibleCards.value.map(row => row.uuid).join()'),
+    Array.from({ length: 25 }, (_, i) => i + 1).join()
+  )
+  assert.equal(run('remainingCardCount.value'), 0)
+  assert.equal(run('pagedAssistants.value[0].uuid'), firstTableRow)
+
+  run('clearFilters()')
+  assert.equal(run('visibleCards.value.length'), 12)
+  assert.equal(run('remainingCardCount.value'), 14)
+  run('switchArchiveView(true)')
+  assert.equal(run('visibleCards.value[0].uuid'), '27')
+  assert.equal(run('remainingCardCount.value'), 0)
+})
+
 test('out-of-order list responses cannot overwrite the newest rows or loading state', async () => {
   const pending = []
   const { run } = await setup('Assistants.vue', {

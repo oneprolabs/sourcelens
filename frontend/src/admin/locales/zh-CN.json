@@ -4056,6 +4056,7 @@
     },
     "assistantList": {
       "batchTable": "批量操作（表格）",
+      "showMoreCards": "显示更多（{count}）",
       "filters": "筛选",
       "cardView": "卡片视图",
       "tableView": "表格视图",

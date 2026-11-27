@@ -4056,6 +4056,7 @@
     },
     "assistantList": {
       "batchTable": "Bulk actions (table)",
+      "showMoreCards": "Show more ({count})",
       "filters": "Filters",
       "cardView": "Card view",
       "tableView": "Table view",

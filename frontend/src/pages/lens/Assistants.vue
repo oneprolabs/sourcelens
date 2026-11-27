@@ -351,22 +351,33 @@
             @clear="clearFilters"
           />
 
-          <div v-else-if="listView === 'cards'" class="assistant-summary-grid">
-            <AssistantSummaryCard
-              v-for="row in pagedAssistants"
-              :key="row.uuid"
-              :assistant="row"
-              :state="assistantState(row)"
-              :model-name="assistantModelName(row)"
-              :node-name="lensNodeName(row)"
-              :issue-label="
-                row.management_checks?.issues?.[0]
-                  ? checkIssueLabel(row.management_checks.issues[0])
-                  : ''
-              "
-              @open="openDetails"
-            />
-          </div>
+          <template v-else-if="listView === 'cards'">
+            <div ref="cardGrid" class="assistant-summary-grid">
+              <AssistantSummaryCard
+                v-for="row in visibleCards"
+                :key="row.uuid"
+                :assistant="row"
+                :state="assistantState(row)"
+                :model-name="assistantModelName(row)"
+                :node-name="lensNodeName(row)"
+                :issue-label="
+                  row.management_checks?.issues?.[0]
+                    ? checkIssueLabel(row.management_checks.issues[0])
+                    : ''
+                "
+                @open="openDetails"
+              />
+            </div>
+            <div v-if="remainingCardCount" class="assistant-card-continuation">
+              <BaseButton variant="outline" @click="showAllCards">
+                {{
+                  t('lensAdmin.assistantList.showMoreCards', {
+                    count: formatNumber(remainingCardCount)
+                  })
+                }}
+              </BaseButton>
+            </div>
+          </template>
           <div v-else class="assistants-table-wrap admin-list-panel">
             <table
               class="assistants-table w-full table-fixed divide-y divide-line"
@@ -557,7 +568,7 @@
           </div>
           <PaginationBar
             prototype
-            v-if="!loading && filteredAssistants.length"
+            v-if="listView === 'table' && !loading && filteredAssistants.length"
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="filteredAssistants.length"
@@ -706,7 +717,7 @@ import {
   Server,
   UsersRound
 } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import apiClient from '@/api/index'
@@ -816,6 +827,9 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const searchQuery = ref('')
 const listView = ref('cards')
+const initialCardCount = 12
+const cardGrid = ref(null)
+const cardsExpanded = ref(false)
 const showFilters = ref(false)
 const typeFilter = ref('')
 const visibilityFilter = ref('')
@@ -1058,6 +1072,14 @@ const filteredAssistants = computed(() => {
     )
   })
 })
+const visibleCards = computed(() =>
+  cardsExpanded.value
+    ? filteredAssistants.value
+    : filteredAssistants.value.slice(0, initialCardCount)
+)
+const remainingCardCount = computed(
+  () => filteredAssistants.value.length - visibleCards.value.length
+)
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(filteredAssistants.value.length / pageSize.value))
 )
@@ -1093,7 +1115,15 @@ async function modelReplacementFinished() {
 
 function resetPage() {
   currentPage.value = 1
+  cardsExpanded.value = false
   selectedAssistantUuids.value = []
+}
+
+async function showAllCards() {
+  if (!remainingCardCount.value) return
+  cardsExpanded.value = true
+  await nextTick()
+  cardGrid.value?.children[initialCardCount]?.focus()
 }
 
 function clearFilters() {
@@ -1870,6 +1900,44 @@ onBeforeUnmount(() => {
 }
 .assistants-page > .admin-page-heading {
   margin-bottom: 12px;
+}
+
+.assistant-list-body:has(.assistant-summary-grid) {
+  padding-bottom: 32px;
+}
+
+.assistant-card-continuation {
+  margin-top: 12px;
+  text-align: center;
+}
+
+.assistant-card-continuation button[data-ui-button] {
+  height: 36px;
+  padding: 0 18px;
+  border-color: var(--sl-border-strong);
+  border-radius: 999px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1;
+}
+
+.assistant-card-continuation button[data-ui-button]:hover {
+  background: var(--sl-bg-hover);
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .assistant-card-continuation button[data-ui-button] {
+    height: 44px;
+  }
+}
+
+@media (max-width: 820px) {
+  .assistant-list-body:has(.assistant-summary-grid) {
+    padding-bottom: 28px;
+  }
 }
 
 .assistant-empty {

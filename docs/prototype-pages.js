@@ -136,8 +136,8 @@ window.prototypePages = [
     "name": "助手",
     "group": "租户管理",
     "route": "/management/lens/assistants",
-    "current": "助手卡片、三语角色与代管边界已复测",
-    "evidence": "证据 §20、23–26、81、254、601–602、641",
+    "current": "卡片按原型显示 12 条并追加；三语角色与代管边界已复测",
+    "evidence": "证据 §20、23–26、81、254、601–602、641、727",
     "todo": "复核各配置状态、创建步骤、真机与读屏。",
     "priority": false,
     "new": true

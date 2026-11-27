@@ -4056,6 +4056,7 @@
     },
     "assistantList": {
       "batchTable": "Acciones en lote (tabla)",
+      "showMoreCards": "Mostrar más ({count})",
       "filters": "Filtros",
       "cardView": "Vista de tarjetas",
       "tableView": "Vista de tabla",
