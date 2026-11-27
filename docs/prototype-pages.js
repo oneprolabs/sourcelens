@@ -48,9 +48,9 @@ window.prototypePages = [
     "name": "助手对话",
     "group": "用户端",
     "route": "/lens/chat、/lens/assistants/:slug/chat",
-    "current": "桌面生成中的计划与回答已对齐，附件随问题发送及重连已实测",
-    "evidence": "证据 §134–135、293、453、603、605–611、644、692–697",
-    "todo": "验证实际 LensNode 与模型生成，继续对照窄屏长计划、配额、节点离线和异常状态。",
+    "current": "已对照生成与排队状态，实测附件发送、重连及键盘取消",
+    "evidence": "证据 §134–135、293、453、603、605–611、644、692–698",
+    "todo": "验证实际 LensNode 与模型生成，继续对照窄屏长计划、配额、节点故障转移和异常状态。",
     "priority": true,
     "new": true
   },

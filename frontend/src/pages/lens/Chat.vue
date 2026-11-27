@@ -1800,6 +1800,31 @@
                   </div>
                 </details>
 
+                <div v-else-if="isRunQueued" class="chat-queue-card">
+                  <div role="status">
+                    <div class="chat-queue-title">
+                      <LoaderCircle
+                        class="motion-safe:animate-spin"
+                        :size="12"
+                        aria-hidden="true"
+                      />
+                      <strong>{{ t('lens.chat.queuedTitle') }}</strong>
+                    </div>
+                    <p v-if="currentRun.datasource_waiting">
+                      {{ t('datasourceWaiting') }}
+                    </p>
+                    <p v-else>{{ liveStatusText }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="chat-queue-cancel"
+                    :disabled="isOffline"
+                    @click="cancel"
+                  >
+                    {{ t('common.cancel') }}
+                  </button>
+                </div>
+
                 <div
                   v-else-if="isRunActive"
                   class="live-status-card"
@@ -1818,6 +1843,7 @@
                 <div
                   v-if="
                     isRunActive &&
+                    !isRunQueued &&
                     !liveStructuredProgress.items.length &&
                     !delegatedTaskGroups(runtimeState).length &&
                     !partialAnswer &&
@@ -2161,18 +2187,22 @@
                 </div>
                 <button
                   class="composer-action-btn"
-                  :class="isRunActive ? 'composer-action-btn-stop' : ''"
+                  :class="canStopFromComposer ? 'composer-action-btn-stop' : ''"
                   type="button"
-                  :disabled="isOffline || (!canSubmit && !isRunActive)"
+                  :disabled="
+                    isOffline ||
+                    isRunQueued ||
+                    (!canSubmit && !canStopFromComposer)
+                  "
                   :aria-label="
-                    isRunActive
+                    canStopFromComposer
                       ? t('lens.chat.stopGeneration')
                       : t('common.submit')
                   "
                   @click="handlePrimaryAction"
                 >
                   <svg
-                    v-if="!isRunActive"
+                    v-if="!canStopFromComposer"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -3100,6 +3130,11 @@ async function saveRoutingScope() {
 
 const isRunActive = computed(() =>
   ['queued', 'running', 'streaming'].includes(currentRun.value?.status)
+)
+
+const isRunQueued = computed(() => currentRun.value?.status === 'queued')
+const canStopFromComposer = computed(
+  () => isRunActive.value && !isRunQueued.value
 )
 
 const showLiveAnswer = computed(
@@ -4926,7 +4961,8 @@ async function handlePrimaryAction() {
     selectAssistantMention(mentionCandidates.value[mentionActiveIndex.value])
     return
   }
-  if (isRunActive.value) {
+  if (isOffline.value || isRunQueued.value) return
+  if (canStopFromComposer.value) {
     await cancel()
     return
   }
@@ -7332,6 +7368,62 @@ onBeforeUnmount(() => {
   border: 1px solid #ebebee;
   background: #fcfcfc;
   color: var(--sl-text-secondary);
+}
+
+.chat-queue-card {
+  padding: 3px 5px;
+  border-radius: 10px;
+  color: var(--sl-text-secondary);
+}
+
+.chat-queue-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  color: var(--sl-text-primary);
+  font-size: 15px;
+}
+
+.chat-queue-title svg {
+  flex: none;
+  color: var(--chat-stream-accent, #6384f4);
+}
+
+.chat-queue-title strong {
+  font-weight: 600;
+}
+
+.chat-queue-card p {
+  margin: 6px 0 8px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chat-queue-cancel {
+  @apply rounded-full border px-3;
+  min-height: 30px;
+  background: var(--sl-bg-surface);
+  border-color: var(--sl-border-default);
+  color: var(--sl-text-primary);
+  font-size: 12px;
+}
+
+.chat-queue-cancel:hover:not(:disabled) {
+  background: var(--sl-bg-sunken);
+}
+
+.chat-queue-cancel:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 820px) {
+  .chat-queue-cancel {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .live-answer-skeleton {

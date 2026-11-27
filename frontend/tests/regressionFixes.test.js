@@ -12,7 +12,10 @@ test('active chat run exposes a localized stop action', async () => {
     source('locales/zh-CN.json').then(JSON.parse)
   ])
 
-  assert.match(chat, /isRunActive\s*\? t\('lens\.chat\.stopGeneration'\)/)
+  assert.match(
+    chat,
+    /canStopFromComposer\s*\? t\('lens\.chat\.stopGeneration'\)/
+  )
   assert.equal(english.lens.chat.stopGeneration, 'Stop generating')
   assert.equal(chinese.lens.chat.stopGeneration, '停止生成')
 })
