@@ -63,20 +63,26 @@
       <BaseInput
         v-model="form.slug"
         class="create-slug"
+        name="slug"
         :disabled="saving"
+        :error="fieldError.slug"
         :label="t('management.createTenant.slug')"
         :placeholder="t('management.createTenant.slugPlaceholder')"
         required
         :help="t('management.createTenant.slugHelp')"
+        @update:model-value="fieldError.slug = ''"
       />
       <BaseInput
         v-model="form.admin_email"
+        name="admin_email"
         :disabled="saving"
+        :error="fieldError.admin_email"
         type="email"
         :label="t('management.createTenant.email')"
         :placeholder="t('management.createTenant.emailPlaceholder')"
         required
         :help="t('management.createTenant.emailHelp')"
+        @update:model-value="fieldError.admin_email = ''"
       />
     </form>
     <div v-else-if="step === 2" class="create-nodes">
@@ -212,7 +218,7 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listLensNodes } from '@/api/lens'
 import { createPlatformTenant } from '@/api/platform'
@@ -225,6 +231,7 @@ const emit = defineEmits(['close', 'created'])
 const { t } = useI18n()
 const formRef = ref(null)
 const form = reactive({ name: '', slug: '', admin_email: '' })
+const fieldError = reactive({ slug: '', admin_email: '' })
 const step = ref(1)
 const setupMode = ref('proxy')
 const saving = ref(false)
@@ -244,6 +251,7 @@ watch(
       return
     }
     Object.assign(form, { name: '', slug: '', admin_email: '' })
+    Object.assign(fieldError, { slug: '', admin_email: '' })
     step.value = 1
     setupMode.value = 'proxy'
     error.value = ''
@@ -297,6 +305,12 @@ function nodeStatusLabel(status) {
   return t(`management.createTenant.nodeStatus.${known ? status : 'unknown'}`)
 }
 
+function showFieldError(field, message) {
+  fieldError[field] = message
+  step.value = 1
+  nextTick(() => formRef.value?.elements.namedItem(field)?.focus())
+}
+
 async function submit() {
   if (saving.value) return
   saving.value = true
@@ -316,15 +330,22 @@ async function submit() {
       error.value = t('management.createTenant.nodesChanged')
       return
     }
-    error.value = data?.slug
-      ? t('management.createTenant.slugError')
-      : data?.email || data?.admin_email
-        ? t('management.createTenant.emailError')
-        : t(
-            response
-              ? 'management.createTenant.failed'
-              : 'management.createTenant.uncertain'
-          )
+    if (data?.slug) {
+      const code = [data.slug].flat()[0]
+      const message =
+        code === 'TENANT_SLUG_UNAVAILABLE'
+          ? t('management.createTenant.slugUnavailable', { slug: form.slug })
+          : t('management.createTenant.slugError')
+      showFieldError('slug', message)
+    } else if (data?.email || data?.admin_email) {
+      showFieldError('admin_email', t('management.createTenant.emailError'))
+    } else {
+      error.value = t(
+        response
+          ? 'management.createTenant.failed'
+          : 'management.createTenant.uncertain'
+      )
+    }
   } finally {
     saving.value = false
   }

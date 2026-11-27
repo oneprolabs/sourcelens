@@ -302,7 +302,10 @@
                             ]
                           : [])
                       ]"
-                      @select="(action) => handleAction(action, tenant)"
+                      @select="
+                        (action, trigger) =>
+                          handleAction(action, tenant, trigger)
+                      "
                     />
                   </td>
                 </tr>
@@ -362,8 +365,15 @@
         @close="showCreate = false"
         @created="handleCreated"
       />
+      <TenantSuspendDialog
+        :show="confirmSuspensionByName"
+        :name="singleStatusTenant?.name"
+        :loading="bulkLoading"
+        @confirm="submitBulk"
+        @cancel="closeStatusConfirmation"
+      />
       <ConfirmDeleteModal
-        :show="!!bulkAction"
+        :show="!!bulkAction && !confirmSuspensionByName"
         :title="
           singleStatusTenant
             ? t('management.tenantBulk.singleTitle', {
@@ -431,6 +441,7 @@ import { formatRelativeTime } from '@/utils/timezone'
 import { useEnterTenant } from './useEnterTenant'
 import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 import TenantCreateDrawer from './TenantCreateDrawer.vue'
+import TenantSuspendDialog from './TenantSuspendDialog.vue'
 
 const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
@@ -455,16 +466,19 @@ const bulkAction = ref('')
 const bulkSelection = ref([])
 const bulkLoading = ref(false)
 const singleStatusTenant = ref(null)
+const confirmSuspensionByName = computed(
+  () => bulkAction.value === 'suspend' && !!singleStatusTenant.value
+)
 const bulkActionLabel = computed(() =>
   t(bulkAction.value === 'activate' ? 'catalog.enable' : 'catalog.disable')
 )
 const hasFilters = computed(
   () => !!searchInput.value.trim() || !!statusFilter.value
 )
-async function handleAction(action, tenant) {
+async function handleAction(action, tenant, trigger) {
   if (action === 'enter') return enterTenant(tenant.uuid)
   if (action === 'resend') return resendInvitation(tenant)
-  if (action === 'status') return openSingleStatus(tenant)
+  if (action === 'status') return openSingleStatus(tenant, trigger)
   if (action === 'summary') {
     await nextTick()
     selectedTenant.value = tenant
@@ -478,7 +492,7 @@ async function resendInvitation(tenant) {
     const result = await resendPlatformTenantInvitation(tenant.uuid)
     if (result.invitation_delivered)
       showSuccess(t('management.createTenant.sent'))
-    else showError(t('management.createTenant.deliveryFailed'))
+    else showError(t('management.createTenant.resendFailed'))
   } catch {
     showError(t('management.createTenant.resendFailed'))
   } finally {
@@ -551,8 +565,9 @@ function openBulk(action) {
   if (bulkSelection.value.length) bulkAction.value = action
 }
 
-function openSingleStatus(tenant) {
+function openSingleStatus(tenant, trigger) {
   if (!['active', 'suspended'].includes(tenant.status)) return
+  if (tenant.status === 'active') trigger?.focus({ preventScroll: true })
   singleStatusTenant.value = { uuid: tenant.uuid, name: tenant.name }
   bulkSelection.value = [
     { uuid: tenant.uuid, status: tenant.status, updated_at: tenant.updated_at }

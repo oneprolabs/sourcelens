@@ -125,20 +125,43 @@ test('unavailable selected nodes return to the selection step and preserve the f
   assert.deepEqual(Array.from(drawer.run('selectedNodes.value')), ['two'])
 })
 
-test('wrapped validation errors retain the draft for correction', async () => {
+test('a duplicate identifier returns to the field without losing the reviewed draft', async () => {
   const drawer = await createDrawer(async () => {
     throw {
       response: { data: { data: { slug: ['TENANT_SLUG_UNAVAILABLE'] } } }
     }
   })
-  drawer.run("form.slug = 'existing'")
+  drawer.run(
+    "form.slug = 'existing'; form.admin_email = 'admin@example.com'; step.value = 4; selectedNodes.value = ['one']; setupMode.value = 'self'"
+  )
   await drawer.run('submit()')
+  assert.equal(drawer.run('step.value'), 1)
   assert.equal(drawer.run('form.slug'), 'existing')
-  assert.equal(drawer.run('error.value'), 'management.createTenant.slugError')
-  assert.equal(drawer.events.length, 0)
-  drawer.run('back()')
+  assert.equal(drawer.run('form.admin_email'), 'admin@example.com')
+  assert.equal(drawer.run('setupMode.value'), 'self')
+  assert.deepEqual(Array.from(drawer.run('selectedNodes.value')), ['one'])
+  assert.equal(
+    drawer.run('fieldError.slug'),
+    'management.createTenant.slugUnavailable'
+  )
   assert.equal(drawer.run('error.value'), '')
-  assert.equal(drawer.run('form.slug'), 'existing')
+  assert.equal(drawer.events.length, 0)
+})
+
+test('a duplicate administrator email returns to the email field', async () => {
+  const drawer = await createDrawer(async () => {
+    throw { response: { data: { email: ['INVITATION_EMAIL_UNAVAILABLE'] } } }
+  })
+  drawer.run("form.slug = 'new-tenant'; step.value = 4")
+  await drawer.run('submit()')
+  assert.equal(drawer.run('step.value'), 1)
+  assert.equal(drawer.run('form.slug'), 'new-tenant')
+  assert.equal(drawer.run('fieldError.slug'), '')
+  assert.equal(
+    drawer.run('fieldError.admin_email'),
+    'management.createTenant.emailError'
+  )
+  assert.equal(drawer.events.length, 0)
 })
 
 test('an interrupted request warns that the tenant may already exist', async () => {
