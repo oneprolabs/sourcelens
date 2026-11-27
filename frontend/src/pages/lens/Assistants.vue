@@ -600,6 +600,7 @@
         assistants.find((row) => row.uuid === detailAssistant?.uuid)
           ?.management_checks?.models || {}
       "
+      :node-state="detailNodeState"
       :assistant-type="
         (detailAssistant?.mode || detailAssistant?.routing_mode) === 'smart'
           ? t('lensAdmin.routingModes.smart')
@@ -609,6 +610,8 @@
       @copy-share="copyShareUrl"
       @edit="startEditFromDetail"
       @restore="restore"
+      @runtime-updated="runtimeUpdated"
+      @enablement="openEnablement"
     />
 
     <AssistantDeletionModal
@@ -1482,6 +1485,24 @@ async function openDetails(row) {
 function closeDetails() {
   detailRequests.invalidate()
   detailAssistant.value = null
+}
+
+const detailNodeState = computed(() => {
+  if (!detailAssistant.value?.lensnode) return ''
+  const issues = assistants.value.find(
+    (row) => row.uuid === detailAssistant.value.uuid
+  )?.management_checks?.issues
+  if (!issues) return ''
+  return issues.some((issue) => issue.field === 'lensnode')
+    ? 'unavailable'
+    : 'online'
+})
+
+function runtimeUpdated(assistant, saved) {
+  if (detailAssistant.value?.uuid !== assistant.uuid) return
+  detailAssistant.value = assistant
+  if (saved) showSuccess(t('lensAdmin.messages.saveSuccess'))
+  load()
 }
 
 function assistantIdentity() {

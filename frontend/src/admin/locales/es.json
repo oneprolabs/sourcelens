@@ -3464,6 +3464,22 @@
       "createTitle": "Crear Asistente",
       "editTitle": "Editar Asistente"
     },
+    "assistantRuntime": {
+      "model": "Modelo",
+      "defaultModel": "Usar el predeterminado del espacio",
+      "thinking": "Modo de razonamiento predeterminado",
+      "standard": "Estándar",
+      "deep": "Profundo",
+      "max_agent_turns": "Máximo de turnos por ejecución",
+      "max_tokens": "Presupuesto de tokens",
+      "node": "Nodo de ejecución",
+      "online": "En línea",
+      "unavailable": "No disponible",
+      "otherSettings": "Otros ajustes de ejecución",
+      "modelsFailed": "No se pudieron cargar los modelos disponibles.",
+      "conflict": "El asistente ha cambiado. Actualiza para descartar el borrador y cargar los ajustes actuales.",
+      "reloadFailed": "No se pudieron cargar los ajustes actuales. Inténtalo de nuevo."
+    },
     "assistantUsage": {
       "title": "Uso",
       "questions": "Preguntas en 30 días",

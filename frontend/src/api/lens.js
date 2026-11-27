@@ -68,6 +68,12 @@ export async function updateAssistant(uuid, payload) {
   return unwrapResponse(response)
 }
 
+export async function updateAssistantRuntime(uuid, payload) {
+  return unwrapResponse(
+    await api.patch(`/lens/assistants/${uuid}/runtime/`, payload)
+  )
+}
+
 export async function replaceAssistantModels(payload) {
   const response = await api.post('/lens/assistants/replace-model/', payload)
   return unwrapResponse(response)

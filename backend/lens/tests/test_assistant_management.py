@@ -88,6 +88,90 @@ class AssistantManagementTests(TestCase):
         row = next(item for item in rows if item["uuid"] == str(self.rows[0].uuid))
         self.assertEqual(row["management_checks"]["issues"], [{"code": "model_missing", "field": "agent_model_ref"}])
 
+    def test_runtime_draft_updates_only_runtime_fields_and_rejects_stale_writes(self):
+        """Budget changes merge under the version lock and do not rewrite unrelated settings."""
+        row = self.rows[0]
+        row.settings = {
+            "pre_prompt": "Preserve this",
+            "execution_budget": {"max_tokens": 200000, "max_agent_turns": 24},
+        }
+        row.save(update_fields=["settings", "updated_at"])
+        url = f"/api/lens/assistants/{row.uuid}/runtime/"
+        version = row.updated_at.isoformat()
+        result = self.client.patch(
+            url, {"updated_at": version, "max_agent_turns": 31, "deep_thinking": True}, format="json"
+        )
+        self.assertEqual(result.status_code, 200, result.data)
+        row.refresh_from_db()
+        self.assertEqual(row.settings["pre_prompt"], "Preserve this")
+        self.assertEqual(row.settings["execution_budget"], {"max_tokens": 200000, "max_agent_turns": 31})
+        self.assertTrue(row.deep_thinking)
+        self.assertEqual(result.data["settings"]["execution_budget"], row.settings["execution_budget"])
+        self.assertEqual(
+            AuditLog.objects.get(action="assistant.runtime_updated", resource_id=str(row.uuid)).metadata,
+            {"fields": ["deep_thinking", "max_agent_turns"]},
+        )
+        self.assertEqual(
+            self.client.patch(url, {"updated_at": version, "max_tokens": 1}, format="json").status_code, 409
+        )
+        self.assertEqual(
+            self.client.patch(
+                url, {"updated_at": row.updated_at.isoformat(), "max_tokens": -1}, format="json"
+            ).status_code,
+            400,
+        )
+        row.refresh_from_db()
+        self.assertEqual(row.settings["execution_budget"]["max_tokens"], 200000)
+
+    def test_runtime_patch_rejects_wrong_scope_and_model(self):
+        """The quick edit cannot write hidden models or edit outside the managing tenant."""
+        row = self.rows[0]
+        url = f"/api/lens/assistants/{row.uuid}/runtime/"
+        foreign_model = LLMConfig.objects.create(
+            scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "foreign"}
+        )
+        LLMConfigScope.objects.create(config=foreign_model, tenant=self.foreign)
+        version = row.updated_at.isoformat()
+        self.assertEqual(
+            self.client.patch(
+                url,
+                {"updated_at": version, "agent_model_ref": str(foreign_model.uuid), "max_tokens": 50},
+                format="json",
+            ).status_code,
+            400,
+        )
+        self.client.force_authenticate(self.other)
+        self.assertEqual(
+            self.client.patch(url, {"updated_at": version, "max_tokens": 50}, format="json").status_code, 404
+        )
+        self.client.force_authenticate(self.peer)
+        self.assertEqual(
+            self.client.patch(url, {"updated_at": version, "max_tokens": 50}, format="json").status_code, 403
+        )
+        row.refresh_from_db()
+        self.assertEqual(row.agent_model_ref, self.model.uuid)
+        self.assertNotIn("execution_budget", row.settings)
+
+    def test_runtime_delegation_and_archived_assistant(self):
+        """Only operational delegation may change settings, and only for an active assistant."""
+        row = self.rows[0]
+        url = f"/api/lens/assistants/{row.uuid}/runtime/"
+        platform = get_user_model().objects.create_user(username="manage-runtime-platform")
+        Profile.objects.filter(user=platform).update(platform_role="super_admin")
+        self.client.force_authenticate(platform)
+        delegation = TenantDelegation.objects.create(
+            platform_user=platform, tenant=self.tenant, mode="readonly", expires_at=timezone.now() + timedelta(hours=1)
+        )
+        headers = {"HTTP_X_DELEGATION_ID": str(delegation.uuid)}
+        payload = {"updated_at": row.updated_at.isoformat(), "max_tokens": 42}
+        self.assertEqual(self.client.patch(url, payload, format="json", **headers).status_code, 403)
+        delegation.mode = "operational"
+        delegation.save(update_fields=["mode"])
+        self.assertEqual(self.client.patch(url, payload, format="json", **headers).status_code, 200)
+        self.assertEqual(AuditLog.objects.get(action="assistant.runtime_updated").delegation, delegation)
+        Assistant.objects.filter(pk=row.pk).update(status=Assistant.Status.ARCHIVED)
+        self.assertEqual(self.client.patch(url, payload, format="json", **headers).status_code, 404)
+
     def test_managed_question_counts_exclude_retries_children_evaluation_and_foreign_history(self):
         """Show real top-level questions without disclosing foreign or duplicate activity."""
         session = Session.objects.create(tenant=self.tenant, user=self.admin, assistant=self.rows[0])

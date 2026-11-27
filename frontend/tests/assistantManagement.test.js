@@ -798,9 +798,9 @@ test('assistant usage retries a failed read and ignores data from a previous ass
   assert.equal(pending[3].signal.aborted, true)
 })
 
-test('detail runtime shows real models and budgets separately from the overview and resets for a new target', async () => {
+test('standalone detail shows real runtime models and budgets and resets the tab for a new target', async () => {
   const props = vue.reactive({
-    embedded: true,
+    embedded: false,
     modelNames: { model: 'Real model' },
     assistant: {
       uuid: 'one',
@@ -835,4 +835,40 @@ test('detail runtime shows real models and budgets separately from the overview 
   run("activeTab.value='runtime'")
   html = await render()
   assert.doesNotMatch(html, /Real model|123456/)
+})
+
+test('drawer runtime saves only the dirty settings with their original version', async () => {
+  const props = vue.reactive({
+    assistant: {
+      uuid: 'a',
+      updated_at: 'v1',
+      agent_model_ref: 'old',
+      settings: { execution_budget: { max_tokens: 2 } }
+    },
+    editable: true
+  })
+  const requests = []
+  const updated = {
+    ...props.assistant,
+    updated_at: 'v3',
+    agent_model_ref: null,
+    deep_thinking: true
+  }
+  const { run, events } = await setup('AssistantRuntimePanel.vue', {
+    defineProps: () => props,
+    defineExpose() {},
+    updateAssistantRuntime: async (uuid, payload) => {
+      requests.push([uuid, JSON.parse(JSON.stringify(payload))])
+      return updated
+    }
+  })
+  run("draft.value.agent_model_ref = ''; draft.value.deep_thinking = 'deep'")
+  props.assistant = { ...props.assistant, updated_at: 'v2' }
+  await vue.nextTick()
+  await run('save()')
+  assert.deepEqual(requests, [
+    ['a', { updated_at: 'v1', agent_model_ref: null, deep_thinking: true }]
+  ])
+  assert.deepEqual(events, [['updated', updated, true]])
+  assert.equal(run('canSave.value'), false)
 })

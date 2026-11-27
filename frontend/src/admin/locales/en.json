@@ -3464,6 +3464,22 @@
       "createTitle": "Create Assistant",
       "editTitle": "Edit Assistant"
     },
+    "assistantRuntime": {
+      "model": "Model",
+      "defaultModel": "Use tenant default",
+      "thinking": "Default thinking mode",
+      "standard": "Standard",
+      "deep": "Deep",
+      "max_agent_turns": "Max turns per run",
+      "max_tokens": "Token budget",
+      "node": "Execution node",
+      "online": "Online",
+      "unavailable": "Unavailable",
+      "otherSettings": "Other runtime settings",
+      "modelsFailed": "Could not load available models.",
+      "conflict": "This assistant changed. Refresh to discard this draft and load the latest settings.",
+      "reloadFailed": "Could not load the latest settings. Try again."
+    },
     "assistantUsage": {
       "title": "Usage",
       "questions": "Questions in 30 days",

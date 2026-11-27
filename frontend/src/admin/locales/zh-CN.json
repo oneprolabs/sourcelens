@@ -3464,6 +3464,22 @@
       "createTitle": "创建助手",
       "editTitle": "编辑助手"
     },
+    "assistantRuntime": {
+      "model": "模型",
+      "defaultModel": "跟随租户默认模型",
+      "thinking": "默认思考模式",
+      "standard": "标准",
+      "deep": "深度",
+      "max_agent_turns": "单次最大轮次",
+      "max_tokens": "Token 预算",
+      "node": "执行节点",
+      "online": "在线",
+      "unavailable": "不可用",
+      "otherSettings": "其他运行设置",
+      "modelsFailed": "无法加载可选模型。",
+      "conflict": "助手配置已更改。请刷新以放弃此处的草稿并读取最新配置。",
+      "reloadFailed": "无法读取最新配置，请重试。"
+    },
     "assistantUsage": {
       "title": "使用情况",
       "questions": "近 30 天提问",

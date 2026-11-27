@@ -40,7 +40,7 @@
 |---|---|---|---|
 | overview 管理概览 | `/management/overview` | §17、358–359、584、588–590 | 局部 |
 | setup 配置向导 | `/management/setup` | §18–19、276–280、285–287、360–361、642、675–688 | 局部 |
-| assistants 助手 | `/management/lens/assistants` | §20、23–26、81、254、601–602、641、727–729 | 局部 |
+| assistants 助手 | `/management/lens/assistants` | §20、23–26、81、254、601–602、641、727–730 | 局部 |
 | runs 问答历史 | `/management/lens/runs` | §83、267–268、593、598–600、645 | 局部 |
 | shares QA 榜单审核 | `/management/lens/shares` | §95–96、264–265、594–597、604、633 | 局部 |
 | eval 评估数据集 | `/management/lens/evaluation` | §82、137、266、622 | 局部 |

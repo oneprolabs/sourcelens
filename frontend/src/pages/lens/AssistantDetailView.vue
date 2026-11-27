@@ -98,6 +98,21 @@
 
     <div class="assistant-detail-content">
       <main class="space-y-5">
+        <AssistantRuntimePanel
+          v-if="embedded"
+          v-show="activeTab === 'runtime'"
+          :key="assistant.uuid"
+          ref="runtimeForm"
+          :assistant="assistant"
+          :form-id="runtimeFormId"
+          :active="activeTab === 'runtime'"
+          :editable="runtimeEditable"
+          :lensnode-name="lensnodeName"
+          :node-state="nodeState"
+          :model-names="modelNames"
+          :other-settings="otherRuntimeSettings"
+          @updated="(...args) => $emit('runtime-updated', ...args)"
+        />
         <template v-if="activeTab === 'overview'">
           <section class="detail-panel detail-overview-panel">
             <div class="detail-panel-heading">
@@ -225,7 +240,7 @@
           </details>
         </template>
 
-        <template v-else-if="activeTab === 'runtime'">
+        <template v-else-if="activeTab === 'runtime' && !embedded">
           <section class="detail-panel">
             <div class="detail-panel-heading">
               <h2>{{ t('lensAdmin.assistantDetail.modelsAndBudget') }}</h2>
@@ -424,7 +439,7 @@
           </section>
         </template>
 
-        <template v-else>
+        <template v-else-if="activeTab === 'access'">
           <section class="detail-panel">
             <div class="detail-panel-heading">
               <h2>{{ t('lensAdmin.assistantDetail.access') }}</h2>
@@ -525,6 +540,7 @@ import { EMPTY_VALUE, formatAssistantType } from './adminHelpers'
 import { buildAssistantDetail } from './assistantDetails'
 import { useShortDateTime } from './useShortDateTime'
 import { useUserStore } from '@/store/user'
+import AssistantRuntimePanel from './AssistantRuntimePanel.vue'
 import AssistantUsagePanel from './AssistantUsagePanel.vue'
 
 const props = defineProps({
@@ -533,10 +549,13 @@ const props = defineProps({
   assistantType: { type: String, default: '' },
   restoring: { type: Boolean, default: false },
   embedded: { type: Boolean, default: false },
+  runtimeEditable: { type: Boolean, default: false },
+  runtimeFormId: { type: String, default: '' },
+  nodeState: { type: String, default: '' },
   modelNames: { type: Object, default: () => ({}) }
 })
 
-defineEmits(['back', 'copy-share', 'edit', 'restore'])
+defineEmits(['back', 'copy-share', 'edit', 'restore', 'runtime-updated'])
 
 const { t } = useI18n()
 
@@ -571,6 +590,27 @@ const userStore = useUserStore()
 const canViewMemberGrants = computed(() => !userStore.delegation)
 const formatDateTime = useShortDateTime()
 const activeTab = ref('overview')
+const runtimeForm = ref(null)
+const otherRuntimeSettings = computed(() => [
+  {
+    label: t('lensAdmin.fields.decisionModel'),
+    value: modelLabel(
+      props.assistant.decision_model_name,
+      props.assistant.decision_model_ref
+    )
+  },
+  {
+    label: t('lensAdmin.fields.multimodalModel'),
+    value: modelLabel(
+      props.assistant.multimodal_model_name,
+      props.assistant.multimodal_model_ref
+    )
+  },
+  {
+    label: t('lensAdmin.fields.maxConcurrency'),
+    value: props.assistant.max_concurrency ?? emptyValue
+  }
+])
 const detail = computed(() => buildAssistantDetail(props.assistant))
 const isSmart = computed(
   () => (props.assistant.mode || props.assistant.routing_mode) === 'smart'
@@ -633,7 +673,7 @@ watch(
     activeTab.value = 'overview'
   }
 )
-defineExpose({ activeTab, tabs })
+defineExpose({ activeTab, tabs, runtimeForm })
 
 function modelLabel(name, ref) {
   if (name || props.modelNames?.[ref]) return name || props.modelNames[ref]

@@ -5,7 +5,7 @@
     :subtitle="`${assistant?.slug || ''} · ${assistant?.status === 'archived' ? t('lensAdmin.pages.assistants.archived') : assistant?.is_enabled === false ? t('lensAdmin.enablement.disabled') : t('lensAdmin.enablement.enabled')}`"
     width="6xl"
     panel-class="assistant-drawer assistant-detail-drawer"
-    @close="$emit('close')"
+    @close="close"
   >
     <template #tabs>
       <nav
@@ -23,7 +23,7 @@
           :aria-selected="detailView.activeTab === tab.id"
           :aria-controls="tabId"
           :tabindex="detailView.activeTab === tab.id ? 0 : -1"
-          @click="detailView.activeTab = tab.id"
+          @click="selectTab(tab.id)"
           @keydown.left.prevent="focusTab(index - 1)"
           @keydown.right.prevent="focusTab(index + 1)"
           @keydown.home.prevent="focusTab(0)"
@@ -48,15 +48,27 @@
         :lensnode-name="lensnodeName"
         :model-names="modelNames"
         :assistant-type="assistantType"
+        :runtime-editable="runtimeEditable"
+        :runtime-form-id="runtimeFormId"
+        :node-state="nodeState"
         @copy-share="$emit('copy-share', $event)"
         @edit="$emit('edit', $event)"
         @restore="$emit('restore', $event)"
+        @runtime-updated="(...args) => $emit('runtime-updated', ...args)"
       />
     </div>
     <template #footer>
       <div class="assistant-detail-actions">
         <BaseButton
-          v-if="assistant?.status === 'active'"
+          v-if="runtimeActions"
+          type="submit"
+          :form="runtimeFormId"
+          :disabled="!runtimeForm?.canSave || busy"
+          :loading="runtimeForm?.saving"
+          >{{ t('common.save') }}</BaseButton
+        >
+        <BaseButton
+          v-else-if="assistant?.status === 'active'"
           :disabled="readonly || busy"
           @click="$emit('edit', assistant)"
           >{{ t('common.edit') }}</BaseButton
@@ -68,10 +80,39 @@
           @click="$emit('restore', assistant)"
           >{{ t('lensAdmin.pages.assistants.restore') }}</BaseButton
         >
-        <BaseButton variant="outline" @click="$emit('close')">{{
-          t('common.close')
-        }}</BaseButton>
         <BaseButton
+          variant="outline"
+          :disabled="runtimeForm?.saving"
+          @click="close"
+          >{{
+            t(runtimeActions ? 'common.cancel' : 'common.close')
+          }}</BaseButton
+        >
+        <BaseButton
+          v-if="runtimeActions"
+          class="assistant-detail-copy"
+          variant="outline"
+          :disabled="runtimeForm?.dirty || busy"
+          @click="
+            $emit('enablement', assistant.is_enabled === false, assistant)
+          "
+        >
+          <Play
+            v-if="assistant.is_enabled === false"
+            :size="14"
+            aria-hidden="true"
+          />
+          <Pause v-else :size="14" aria-hidden="true" />
+          {{
+            t(
+              assistant.is_enabled === false
+                ? 'catalog.enable'
+                : 'catalog.disable'
+            )
+          }}
+        </BaseButton>
+        <BaseButton
+          v-else
           class="assistant-detail-copy"
           variant="ghost"
           :disabled="
@@ -86,6 +127,7 @@
 </template>
 
 <script setup>
+import { Pause, Play } from '@lucide/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -95,25 +137,50 @@ import { useUserStore } from '@/store/user'
 
 import AssistantDetailView from './AssistantDetailView.vue'
 
-defineProps({
+const props = defineProps({
   show: { type: Boolean, default: false },
   assistant: { type: Object, default: null },
   lensnodeName: { type: String, default: '' },
   assistantType: { type: String, default: '' },
   busy: { type: Boolean, default: false },
+  nodeState: { type: String, default: '' },
   modelNames: { type: Object, default: () => ({}) }
 })
 
-defineEmits(['close', 'copy-share', 'edit', 'restore'])
+const emit = defineEmits([
+  'close',
+  'copy-share',
+  'edit',
+  'restore',
+  'runtime-updated',
+  'enablement'
+])
 
 const { t } = useI18n()
 const tabId = useId()
+const runtimeFormId = `${tabId}-runtime-form`
 const tabList = ref(null)
 const detailView = ref(null)
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
+const runtimeEditable = computed(
+  () => !readonly.value && props.assistant?.status === 'active'
+)
+const runtimeActions = computed(
+  () => runtimeEditable.value && detailView.value?.activeTab === 'runtime'
+)
+const runtimeForm = computed(() => detailView.value?.runtimeForm)
+
+function close() {
+  if (!runtimeForm.value?.saving) emit('close')
+}
+
+function selectTab(id) {
+  if (!runtimeForm.value?.saving) detailView.value.activeTab = id
+}
 
 function focusTab(index) {
+  if (runtimeForm.value?.saving) return
   const length = detailView.value.tabs.length
   const next = (index + length) % length
   detailView.value.activeTab = detailView.value.tabs[next].id

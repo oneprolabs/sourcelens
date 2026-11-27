@@ -30,6 +30,7 @@ from lens.assistant_management import (
     management_checks,
     management_tenant,
 )
+from lens.assistant_runtime import AssistantRuntimeUpdateSerializer
 from lens.assistant_usage import AssistantUsageSummarySerializer, assistant_usage_summary
 from lens.model_replacement import ModelReplacementSerializer, replace_assistant_models
 from lens.models import (
@@ -116,6 +117,20 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         tenant = management_tenant(request)
         assistant = get_object_or_404(Assistant.objects.only("id"), tenant=tenant, is_system=False, uuid=uuid)
         return Response(AssistantUsageSummarySerializer(assistant_usage_summary(tenant, assistant, request.user)).data)
+
+    @extend_schema(request=AssistantRuntimeUpdateSerializer, responses=AssistantSerializer)
+    @action(detail=True, methods=["patch"], url_path="runtime")
+    @transaction.atomic
+    def runtime(self, request, uuid=None):
+        """Update runtime options for an active assistant without editing its other configuration."""
+        tenant = management_tenant(request, write=True)
+        assistant = get_object_or_404(
+            Assistant.objects.select_for_update(),
+            tenant=tenant, is_system=False, status=Assistant.Status.ACTIVE, uuid=uuid,
+        )
+        serializer = AssistantRuntimeUpdateSerializer(assistant, data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        return Response(self.get_serializer(serializer.save()).data)
 
     @action(detail=False, methods=["post"], url_path="bulk-visibility")
     def bulk_visibility(self, request):
