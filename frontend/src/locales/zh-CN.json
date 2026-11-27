@@ -395,6 +395,8 @@
       "viewGuide": "查看引导",
       "visitorTitle": "还没有可用的助手",
       "visitorSubtitle": "请联系管理员开通助手，开通后刷新页面即可。",
+      "openingWorkspace": "正在进入工作台…",
+      "skipToWorkspace": "跳过，直接选择助手",
       "refresh": "刷新",
       "errorTitle": "加载失败",
       "errorSubtitle": "无法加载助手列表",

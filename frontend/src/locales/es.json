@@ -395,6 +395,8 @@
       "viewGuide": "Ver guía",
       "visitorTitle": "No hay asistentes disponibles",
       "visitorSubtitle": "Aún no hay asistentes para chatear. Por favor, contacte a su administrador.",
+      "openingWorkspace": "Abriendo el espacio de trabajo…",
+      "skipToWorkspace": "Omitir y elegir un asistente",
       "refresh": "Actualizar",
       "errorTitle": "Error al cargar",
       "errorSubtitle": "No se pudo cargar la lista de asistentes.",

@@ -15,12 +15,17 @@ async function home(options = {}) {
     .split('</script>')[0]
     .replace(/^import[^]*? from ['"][^'"]+['"]\n/gm, '')
   let mounted
+  let unmount
   const router = options.router || { replace() {}, push() {} }
   const state = {
     ...vue,
     onMounted: (callback) => {
       mounted = callback
     },
+    onBeforeUnmount: (callback) => {
+      unmount = callback
+    },
+    useI18n: () => ({ t: (key) => key }),
     useRouter: () => router,
     useUserStore: () => ({
       user: options.user || {},
@@ -29,13 +34,18 @@ async function home(options = {}) {
     listAssistants: options.listAssistants || (async () => []),
     readRecentChat: () => null,
     pickRecentAssistant: options.pickRecentAssistant || ((items) => items[0]),
-    setTimeout,
-    clearTimeout
+    setTimeout: options.setTimeout || setTimeout,
+    clearTimeout: options.clearTimeout || clearTimeout
   }
   const context = vm.createContext(state)
   vm.runInContext(script, context)
-  await mounted()
-  return { context, run: (code) => vm.runInContext(code, context) }
+  const pending = mounted()
+  if (options.waitForLoad !== false) await pending
+  return {
+    pending,
+    unmount: () => unmount(),
+    run: (code) => vm.runInContext(code, context)
+  }
 }
 
 test('home enters the recent assistant when the list has one', async () => {
@@ -69,6 +79,44 @@ test('home exposes a retryable error and clears it after a successful retry', as
   await run('loadAssistants()')
   assert.equal(run('state.value'), 'empty')
   assert.equal(calls, 2)
+})
+
+test('home offers the workbench after five seconds and ignores a late assistant result after skipping', async () => {
+  const routes = []
+  let finishRequest
+  let showSlowAction
+  const { run, pending } = await home({
+    waitForLoad: false,
+    listAssistants: () => new Promise((resolve) => (finishRequest = resolve)),
+    router: { replace: (path) => routes.push(path) },
+    setTimeout: (callback, delay) => {
+      assert.equal(delay, 5000)
+      showSlowAction = callback
+    },
+    clearTimeout: () => {}
+  })
+
+  assert.equal(run('showWorkspaceLink.value'), false)
+  showSlowAction()
+  assert.equal(run('showWorkspaceLink.value'), true)
+  await run('openWorkspace()')
+  finishRequest([{ slug: 'docs' }])
+  await pending
+  assert.deepEqual(routes, ['/lens/chat'])
+})
+
+test('home keeps a route change made before a delayed assistant list resolves', async () => {
+  const routes = []
+  let finishRequest
+  const { pending, unmount } = await home({
+    waitForLoad: false,
+    listAssistants: () => new Promise((resolve) => (finishRequest = resolve)),
+    router: { replace: (path) => routes.push(path) }
+  })
+  unmount()
+  finishRequest([{ slug: 'docs' }])
+  await pending
+  assert.deepEqual(routes, [])
 })
 
 test('home dark background applies to the home shell rather than the document root', async () => {

@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 15:21 CST</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-27 15:35 CST</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -69,9 +69,9 @@ window.prototypePages = [
     "name": "首页",
     "group": "用户端",
     "route": "/",
-    "current": "移动引导尺寸与引导、错误卡阴影已复测",
-    "evidence": "证据 §127、453–454、527、535–536、540–542、545–546、548、555、561",
-    "todo": "继续核对成员空态差距及慢请求、读屏和真实设备。",
+    "current": "加载图标、状态和跳过入口已对齐；慢请求可进入工作台选择真实助手",
+    "evidence": "证据 §127、453–454、527、535–536、540–542、545–546、548、555、561、705",
+    "todo": "继续核对成员空态及请求开通的产品范围，复验全服务不可用、真实设备和读屏。",
     "priority": true,
     "new": true
   },
@@ -923,23 +923,23 @@ window.prototypeAcceptanceChecks = [
   ["home", [
     {
       "done": true,
-      "evidence": "§454（208）在 1440px 实测管理员引导卡片、图标和按钮与原型尺寸；用临时空助手响应呈现引导，并在原型端修正残留网格列。"
+      "evidence": "§454（208）在 1440px 量测管理员引导；§705（375）校正原型残留网格列后，821/1440px 加载图标、状态行和按钮中心与原型位置相差不超过 0.01px。"
     },
     {
       "done": true,
-      "evidence": "§545、§548（227）复测 320/390/820px 中文管理员步骤卡均 136.8px、与原型一致；编号宽差 0.13px，成员空态 §540 仍低 12.62–20.63px。"
+      "evidence": "§545、§548（227）320/390/820px 中文管理员步骤卡同为 136.8px；§705（375）短屏加载入口保留 44px 高。成员空态 §540 仍低 12.62–20.63px。"
     },
     {
       "done": true,
-      "evidence": "§561（237）以真实空租户和 503 复核三语明暗的管理员引导卡与错误卡阴影，五档宽度与原型一致。"
+      "evidence": "§561（237）复测三语明暗的管理员引导卡与错误卡阴影；§705（375）加载态三语明暗六档视口 36 组，图标尺寸、状态行高和说明色与原型一致。"
     },
     {
       "done": true,
-      "evidence": "§540（227）操作管理员三步入口及成员刷新；§453（208）另验证空聊天返回引导。"
+      "evidence": "§540（227）操作管理员三步入口及成员刷新；§453（208）验证空聊天返回引导；§705（375）三语实际跳过慢加载并从工作台选择真实助手。"
     },
     {
       "done": true,
-      "evidence": "§540（227）隔离注入 503 后三语重试恢复并进入真实助手，核验键盘、鼠标及模拟触控。"
+      "evidence": "§540（227）隔离注入 503 后三语重试并进入真实助手；§705（375）延迟发送首页请求，跳过后旧请求实际返回 200，未抢回工作台路由。"
     },
     {
       "done": true,

@@ -1,7 +1,23 @@
 <template>
   <div class="home-shell">
     <div v-if="state === 'loading'" class="home-loading">
-      <BaseLoading />
+      <div class="home-loading-status" role="status">
+        <span
+          class="home-spinner motion-safe:animate-spin"
+          aria-hidden="true"
+        />
+        <p>{{ t('lens.onboarding.openingWorkspace') }}</p>
+      </div>
+      <div class="home-workspace-action">
+        <button
+          v-if="showWorkspaceLink"
+          type="button"
+          class="home-workspace-link"
+          @click="openWorkspace"
+        >
+          {{ t('lens.onboarding.skipToWorkspace') }}
+        </button>
+      </div>
     </div>
     <AssistantEmptyState
       v-else-if="state === 'empty'"
@@ -14,25 +30,39 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'
-import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { useUserStore } from '@/store/user'
 import { listAssistants } from '@/api/lens'
 import { readRecentChat, pickRecentAssistant } from '@/utils/recentChat'
 
 const router = useRouter()
 const userStore = useUserStore()
+const { t } = useI18n()
 
 const state = ref('loading')
 const variant = ref('visitor')
+const showWorkspaceLink = ref(false)
+let cancelLoad = () => {}
 
 const loadAssistants = async () => {
+  cancelLoad()
   state.value = 'loading'
+  showWorkspaceLink.value = false
+  let canceled = false
+  const timeout = setTimeout(() => {
+    showWorkspaceLink.value = true
+  }, 5000)
+  cancelLoad = () => {
+    canceled = true
+    clearTimeout(timeout)
+  }
   try {
     const assistants = await listAssistants()
+    if (canceled) return
     const target = pickRecentAssistant(
       assistants || [],
       readRecentChat(userStore.user)
@@ -46,24 +76,85 @@ const loadAssistants = async () => {
       : 'visitor'
     state.value = 'empty'
   } catch {
-    state.value = 'error'
+    if (!canceled) state.value = 'error'
+  } finally {
+    clearTimeout(timeout)
   }
 }
 
+function openWorkspace() {
+  cancelLoad()
+  return router.replace('/lens/chat')
+}
+
 onMounted(loadAssistants)
+onBeforeUnmount(() => cancelLoad())
 </script>
 
 <style scoped>
 .home-shell {
   @apply h-screen w-full overflow-y-auto;
+  --home-loading-text: #6b6e77;
+  --home-loading-accent: #6384f4;
+  --home-loading-link: #4a68d8;
+  --home-loading-soft: #eff3ff;
+  height: 100dvh;
   background: #f3f3f5;
 }
 
 :global(:root[data-theme='dark'] .home-shell) {
+  --home-loading-text: #9c9fa9;
+  --home-loading-accent: #849df7;
+  --home-loading-link: #aebdfb;
+  --home-loading-soft: rgb(132 157 247 / 15%);
   background: #1b1c20;
 }
 
+.home-loading,
+.home-loading-status {
+  @apply flex flex-col items-center justify-center gap-3.5;
+}
+
 .home-loading {
-  @apply flex h-full w-full items-center justify-center;
+  @apply min-h-full px-6 py-8 text-center;
+}
+
+.home-loading-status {
+  color: var(--home-loading-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.home-spinner {
+  @apply block size-[26px] shrink-0 rounded-full border-[3px];
+  border-color: var(--home-loading-soft);
+  border-top-color: var(--home-loading-accent);
+  animation-duration: 700ms;
+}
+
+.home-workspace-action {
+  @apply flex h-[30px] items-center justify-center;
+}
+
+.home-workspace-link {
+  @apply flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 font-semibold;
+  color: var(--home-loading-link);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.home-workspace-link:hover {
+  background: var(--home-loading-soft);
+}
+
+.home-workspace-link:focus-visible {
+  outline: 2px solid var(--home-loading-link);
+  outline-offset: 2px;
+}
+
+@media (min-width: 821px) {
+  .home-loading-status {
+    font-size: 13px;
+  }
 }
 </style>
