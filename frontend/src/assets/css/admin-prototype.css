@@ -6449,8 +6449,74 @@
   font-size: 12px;
   line-height: 1.6;
 }
+.evaluation-table {
+  container-type: inline-size;
+}
 .admin-list-panel .evaluation-table table {
-  min-width: 590px;
+  min-width: 0;
+}
+.evaluation-list-page .admin-list-toolbar {
+  reading-flow: flex-visual;
+}
+.evaluation-list-page .admin-filter-chip {
+  max-width: min(100%, 180px);
+}
+.evaluation-status-tabs {
+  min-width: min(215px, 100%);
+}
+.evaluation-status-tabs button {
+  flex: 1 0 auto;
+}
+.evaluation-status-column {
+  width: 90px;
+}
+.evaluation-cases-column {
+  width: 70px;
+}
+.evaluation-score-column {
+  width: 150px;
+}
+.evaluation-date-column {
+  width: 100px;
+}
+.evaluation-menu-column {
+  width: 44px;
+}
+.evaluation-dataset-date {
+  display: none;
+}
+@media (min-width: 821px) {
+  .evaluation-status-tabs {
+    order: -1;
+  }
+  .evaluation-list-page .admin-toolbar-search {
+    flex-basis: 200px;
+  }
+  .admin-list-panel .evaluation-table .evaluation-row-menu {
+    padding-inline: 0;
+    text-align: center;
+  }
+  @container (max-width: 640px) {
+    .evaluation-status-column {
+      width: 92px;
+    }
+    .evaluation-cases-column {
+      width: 56px;
+    }
+    .evaluation-score-column {
+      width: 106px;
+    }
+    .evaluation-menu-column {
+      width: 48px;
+    }
+    .evaluation-date-column,
+    .evaluation-table .evaluation-created-at {
+      display: none;
+    }
+    .evaluation-dataset-date {
+      display: block;
+    }
+  }
 }
 .evaluation-list-page .admin-page-heading {
   flex-wrap: wrap;
@@ -6744,31 +6810,24 @@
     width: 100%;
   }
   .evaluation-list-page .admin-list-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
     padding: 10px 12px;
   }
   .evaluation-status-tabs {
-    grid-column: 1 / -1;
-    justify-self: start;
-    max-width: 100%;
+    order: 0;
     flex-wrap: wrap;
   }
   .evaluation-status-tabs button {
-    padding-inline: 9px;
+    height: 28px;
+    padding-inline: 12px;
   }
   .evaluation-list-page .admin-toolbar-search {
     min-width: 0;
-    max-width: none;
+    height: 36px;
     order: 0;
   }
-  .evaluation-list-page .admin-filter-chip {
-    min-width: 0;
-    max-width: min(43vw, 180px);
-  }
-  .evaluation-list-page .admin-list-toolbar > [data-ui-button] {
-    grid-column: 1 / -1;
-    justify-self: start;
+  .evaluation-list-page .admin-filter-chip button[role='combobox'] {
+    height: 36px;
+    min-height: 36px;
   }
   .evaluation-table tbody > tr {
     display: grid;
@@ -6809,9 +6868,21 @@
     flex: 0 1 130px;
   }
 }
-@media (pointer: coarse) {
-  .evaluation-list-actions [data-ui-button] {
+@media (max-width: 820px) and (pointer: coarse) {
+  .evaluation-list-page .admin-toolbar-search,
+  .evaluation-list-page .admin-filter-chip button[role='combobox'],
+  .evaluation-list-page .admin-list-toolbar > [data-ui-button],
+  .evaluation-status-tabs button {
     min-height: 44px;
+  }
+}
+@media (pointer: coarse) {
+  .evaluation-list-actions [data-ui-button],
+  .evaluation-row-menu .row-action-trigger {
+    min-height: 44px;
+  }
+  .evaluation-row-menu .row-action-trigger {
+    min-width: 44px;
   }
 }
 .evaluation-create-drawer {

@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 15:16 </strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 15:43 </strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -201,9 +201,9 @@ window.prototypePages = [
     "name": "评估数据集",
     "group": "租户管理",
     "route": "/management/lens/evaluation",
-    "current": "三个演示租户有真实入库的评估样本；评估列表标题和面板起点在六档与原型同位",
-    "evidence": "证据 §82、137、266、622、757",
-    "todo": "复核删除、平台代管、读屏及窄桌面行高差距；评估执行见详情证据。",
+    "current": "三个演示租户有评估样本；移动筛选栏高度与原型一致，窄桌面无需横滚即可查看名称、得分和菜单",
+    "evidence": "证据 §82、137、266、622、757、759",
+    "todo": "复核已有批次的数据集删除保护、平台代管、真机和读屏；评估执行见详情证据。",
     "new": true,
     "priority": false
   },
@@ -1236,19 +1236,19 @@ window.prototypeAcceptanceChecks = [
   ["eval", [
     {
       "done": true,
-      "evidence": "§82（空间 52）、§266（53）有列表局部对照；§622（310）1440px 列表行高和抽屉宽度与原型一致，821px 样例行高仍有差距。§757（375）六档中文列表标题和面板起点同位。"
+      "evidence": "§82（52）、§266（53）、§622（310）对照桌面列表和抽屉；§757（375）六档中文列表标题和面板起点同位。§759（375）821/900px 列表无需横滑，1440px 仍为 56px 行高；821px 产品保留名称、分数和菜单，原型样例有溢出。"
     },
     {
       "done": true,
-      "evidence": "§622（空间 310）对照 390px 与 820px 的筛选栏、移动卡片和新建抽屉，首张卡片高度、全宽抽屉与原型一致；筛选栏仍高 6px。"
+      "evidence": "§622（310）复核移动卡片和全宽新建抽屉。§759（375）中文 320–820px 六档筛选栏高度与原型一致，搜索在第一行，首张 174px 卡片继续提供报告链接。"
     },
     {
       "done": true,
-      "evidence": "§266（空间 53）复核明暗列表，§622（310）在六档三语的明暗列表与新建抽屉共 36 组实测。"
+      "evidence": "§266（53）、§622（310）复核明暗列表和新建抽屉；§759（375）13 档三语明暗列表共 78 组，无页面或表格横向溢出。"
     },
     {
       "done": true,
-      "evidence": "§136（空间 6）、§266（53）从列表进入用例与批次；§622（310）从抽屉提交创建，刷新后可见，隔离数据库确认只有一条记录及一版修订。未发起评估任务。"
+      "evidence": "§136（6）、§266（53）从列表进入用例与批次；§622（310）复核创建。§759（375）实测搜索、助手与状态筛选、重置、键盘行菜单、得分打开报告，以及长名称样本的创建、取消删除和确认删除。"
     },
     {
       "done": true,

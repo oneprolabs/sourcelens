@@ -30,6 +30,14 @@
       </div>
       <section class="admin-list-panel">
         <form class="admin-list-toolbar" @submit.prevent="applyFilters">
+          <label class="admin-toolbar-search"
+            ><Search :size="14" aria-hidden="true" /><input
+              v-model="filters.q"
+              type="search"
+              :aria-label="t('common.search')"
+              :placeholder="t('evaluation.datasets.search')"
+              @input="queueSearch"
+          /></label>
           <div
             class="admin-status-tabs evaluation-status-tabs"
             :aria-label="t('evaluation.datasets.status')"
@@ -44,14 +52,6 @@
               {{ status ? statusLabel(status) : t('common.all') }}
             </button>
           </div>
-          <label class="admin-toolbar-search"
-            ><Search :size="14" aria-hidden="true" /><input
-              v-model="filters.q"
-              type="search"
-              :aria-label="t('common.search')"
-              :placeholder="t('evaluation.datasets.search')"
-              @input="queueSearch"
-          /></label>
           <BaseSelect
             v-model="filters.assistant_slug"
             class="admin-filter-chip"
@@ -110,11 +110,11 @@
           <table>
             <colgroup>
               <col />
-              <col style="width: 90px" />
-              <col style="width: 70px" />
-              <col style="width: 150px" />
-              <col style="width: 100px" />
-              <col style="width: 44px" />
+              <col class="evaluation-status-column" />
+              <col class="evaluation-cases-column" />
+              <col class="evaluation-score-column" />
+              <col class="evaluation-date-column" />
+              <col class="evaluation-menu-column" />
             </colgroup>
             <thead>
               <tr>
@@ -122,7 +122,9 @@
                 <th>{{ t('evaluation.datasets.status') }}</th>
                 <th>{{ t('evaluation.datasets.cases') }}</th>
                 <th>{{ t('evaluation.datasets.latestScore') }}</th>
-                <th>{{ t('evaluation.datasets.createdAt') }}</th>
+                <th class="evaluation-created-at">
+                  {{ t('evaluation.datasets.createdAt') }}
+                </th>
                 <th>
                   <span class="sr-only">{{ t('common.actions') }}</span>
                 </th>
@@ -138,10 +140,19 @@
                     <router-link
                       :to="`/management/lens/evaluation/datasets/${row.uuid}`"
                       class="evaluation-dataset-name"
+                      :title="row.name"
                       >{{ row.name }}</router-link
                     ><span class="evaluation-dataset-meta"
                       >{{ row.assistant_name }} · v{{ row.version }}</span
                     >
+                    <time
+                      class="evaluation-dataset-meta evaluation-dataset-date"
+                      :datetime="row.created_at"
+                      :title="formatDate(row.created_at)"
+                    >
+                      {{ t('evaluation.datasets.createdAt') }}:
+                      {{ formatRelativeTime(row.created_at, locale) }}
+                    </time>
                   </div>
                 </td>
                 <td class="evaluation-row-status">
@@ -200,8 +211,9 @@
                 </td>
                 <td class="evaluation-row-menu">
                   <RowActionMenu
-                    :actions="rowActions(row)"
+                    :actions="rowActions()"
                     :label="`${t('common.moreActions')}: ${row.name}`"
+                    touch-targets
                     @select="handleRowAction($event, row)"
                   />
                 </td>
@@ -393,10 +405,10 @@ function rowActions() {
       : [])
   ]
 }
-function handleRowAction(action, row) {
-  if (action.key === 'open')
+function handleRowAction(actionKey, row) {
+  if (actionKey === 'open')
     router.push(`/management/lens/evaluation/datasets/${row.uuid}`)
-  if (action.key === 'delete') askDelete(row)
+  if (actionKey === 'delete') askDelete(row)
 }
 function applyFilters() {
   clearTimeout(searchTimer)
