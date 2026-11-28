@@ -693,6 +693,7 @@
     "tenantNameRequired": "请填写租户名称",
     "memberSearchPlaceholder": "搜索姓名 / 邮箱",
     "memberGroups": "用户组",
+    "memberOtherGroups": "另有 {count} 个用户组",
     "tenantGroupTitle": "用户组",
     "tenantGroupSubtitle": "按组授予助手访问权限",
     "tenantGroupCount": "共 {count} 个用户组",

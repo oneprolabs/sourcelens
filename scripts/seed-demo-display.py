@@ -750,6 +750,16 @@ def seed():
                     if group_added:
                         group.user_set.add(*members[position::3])
                     groups.append(group)
+                if index == 0:
+                    group, group_added = ensure(Group, name=f"{slug}-group-long")
+                    link, _ = ensure(
+                        TenantGroup,
+                        {"tenant": tenant, "name": "跨区域客户交付、产品保障与知识库访问管理联合工作组"},
+                        auth_group=group,
+                    )
+                    ensure_owned(link, tenant)
+                    if group_added:
+                        group.user_set.add(members[0])
                 for source_name, state, health in SOURCES:
                     source, _ = ensure(
                         DataSource,

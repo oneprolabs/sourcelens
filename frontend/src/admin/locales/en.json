@@ -693,6 +693,7 @@
     "tenantNameRequired": "Tenant name is required",
     "memberSearchPlaceholder": "Search name / email",
     "memberGroups": "Groups",
+    "memberOtherGroups": "{count} more group | {count} more groups",
     "tenantGroupTitle": "User groups",
     "tenantGroupSubtitle": "Grant assistant access by group",
     "tenantGroupCount": "{count} groups",

@@ -693,6 +693,7 @@
     "tenantNameRequired": "El nombre es obligatorio",
     "memberSearchPlaceholder": "Buscar nombre / correo",
     "memberGroups": "Grupos",
+    "memberOtherGroups": "{count} grupo más | {count} grupos más",
     "tenantGroupTitle": "Grupos",
     "tenantGroupSubtitle": "Concede acceso a asistentes por grupo",
     "tenantGroupCount": "{count} grupos",

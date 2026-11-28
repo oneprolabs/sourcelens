@@ -21,7 +21,7 @@
         <div class="admin-list-panel">
           <form
             v-if="showToolbar"
-            class="admin-list-toolbar"
+            class="admin-list-toolbar member-list-toolbar"
             @submit.prevent="applyFilters"
           >
             <div
@@ -48,6 +48,7 @@
             <div class="admin-toolbar-search platform-list-search">
               <Search :size="14" aria-hidden="true" />
               <input
+                ref="searchField"
                 v-model="searchInput"
                 type="search"
                 :aria-label="t('common.search')"
@@ -67,13 +68,16 @@
             <BaseSelect
               v-model="roleFilter"
               class="admin-filter-chip"
+              :class="{ 'is-set': roleFilter }"
               :full-width="false"
+              :menu-min-width="164"
+              filter-menu
               :aria-label="t('management.roles')"
               @update:model-value="applyFilters"
             >
               <template #selected="{ option }"
                 ><span class="admin-filter-label"
-                  ><Plus :size="12" aria-hidden="true" />{{
+                  ><Plus v-if="!roleFilter" :size="12" aria-hidden="true" />{{
                     option?.label
                   }}</span
                 ></template
@@ -86,18 +90,31 @@
             </BaseSelect>
             <BaseSelect
               v-model="groupFilter"
-              class="admin-filter-chip"
+              class="admin-filter-chip member-group-filter"
+              :class="{ 'is-set': groupFilter }"
               :full-width="false"
-              :aria-label="t('management.memberGroups')"
+              :menu-min-width="264"
+              filter-menu
+              :aria-label="
+                selectedGroupName
+                  ? `${t('management.memberGroups')}: ${selectedGroupName}`
+                  : t('management.memberGroups')
+              "
               @update:model-value="applyFilters"
             >
               <template #selected="{ option }"
                 ><span class="admin-filter-label"
-                  ><Plus :size="12" aria-hidden="true" />{{
+                  ><Plus v-if="!groupFilter" :size="12" aria-hidden="true" />
+                  <span class="truncate" :title="option?.label">{{
                     option?.label
-                  }}</span
+                  }}</span></span
                 ></template
               >
+              <template #option="{ option }">
+                <span class="block py-1.5 [overflow-wrap:anywhere]">{{
+                  option.label
+                }}</span>
+              </template>
               <option value="">{{ t('management.memberGroups') }}</option>
               <option
                 v-for="group in groups"
@@ -371,9 +388,25 @@
                     </span>
                   </td>
                   <td class="px-4 py-3 text-sm text-ink-600">
-                    <span v-if="member.groups?.length">
-                      {{ member.groups.map((group) => group.name).join('、') }}
-                    </span>
+                    <div
+                      v-if="member.groups?.length"
+                      class="member-group-summary"
+                      :title="
+                        member.groups.map((group) => group.name).join('、')
+                      "
+                    >
+                      <span class="truncate">{{ member.groups[0].name }}</span>
+                      <template v-if="member.groups.length > 1">
+                        <span class="member-group-count" aria-hidden="true"
+                          >+{{ member.groups.length - 1 }}</span
+                        >
+                        <span class="sr-only">{{
+                          t('management.memberOtherGroups', {
+                            count: member.groups.length - 1
+                          })
+                        }}</span>
+                      </template>
+                    </div>
                     <span v-else class="text-ink-400">—</span>
                   </td>
                   <td class="px-4 py-3">
@@ -592,7 +625,7 @@
                 </span>
                 <div
                   v-if="groups.length"
-                  class="max-h-40 space-y-2 overflow-auto rounded-md border border-line bg-surface-sunken p-3"
+                  class="member-detail-groups max-h-40 space-y-2 overflow-y-auto rounded-md border border-line bg-surface-sunken p-3"
                 >
                   <label
                     v-for="group in groups"
@@ -603,9 +636,11 @@
                       v-model="detailForm.groupIds"
                       type="checkbox"
                       :value="group.id"
-                      class="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
+                      class="h-4 w-4 shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
                     />
-                    {{ group.name }}
+                    <span class="min-w-0 [overflow-wrap:anywhere]">{{
+                      group.name
+                    }}</span>
                   </label>
                 </div>
                 <p v-else class="text-sm text-ink-500">
@@ -914,6 +949,7 @@ function openInvitation(member = null) {
 const resendingMember = ref(null)
 const unlockingMember = ref(null)
 const resettingMember = ref(null)
+const searchField = ref(null)
 const searchInput = ref('')
 const search = ref('')
 const roleFilter = ref('')
@@ -941,6 +977,10 @@ function selectStatus(value) {
   applyFilters()
 }
 const groupFilter = ref('')
+const selectedGroupName = computed(
+  () =>
+    groups.value.find((group) => String(group.id) === groupFilter.value)?.name
+)
 
 const disableTarget = ref(null)
 const disableSaving = ref(false)
@@ -1266,12 +1306,13 @@ function applyFilters() {
   fetchMembers()
 }
 
-function clearSearch() {
+function clearSearch(event) {
   searchInput.value = ''
   applyFilters()
+  restoreSearchFocus(event)
 }
 
-function resetFilters() {
+function resetFilters(event) {
   clearTimeout(searchTimer)
   searchInput.value = ''
   search.value = ''
@@ -1280,6 +1321,13 @@ function resetFilters() {
   groupFilter.value = ''
   currentPage.value = 1
   fetchMembers()
+  restoreSearchFocus(event)
+}
+
+function restoreSearchFocus(event) {
+  if (event?.detail === 0) {
+    nextTick(() => searchField.value?.focus())
+  }
 }
 
 function goToPage(page) {
@@ -1498,6 +1546,28 @@ onMounted(() => {
   outline-offset: 3px;
 }
 
+.member-group-filter {
+  max-width: min(100%, 184px);
+}
+.member-group-filter .admin-filter-label {
+  display: flex;
+}
+.member-group-filter .admin-filter-label > svg {
+  flex-shrink: 0;
+}
+.member-group-summary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.member-group-count {
+  flex: none;
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .member-desktop-table tbody tr.is-selected td {
   background: var(--sl-brand-soft);
 }
@@ -1577,8 +1647,49 @@ onMounted(() => {
   }
 }
 @media (max-width: 820px) {
+  .member-list-toolbar .admin-toolbar-search {
+    height: 36px;
+  }
+  .member-list-toolbar .admin-status-tabs {
+    gap: 2px;
+  }
+  .member-list-toolbar .admin-status-tabs button {
+    height: 28px;
+    padding-inline: 11px;
+  }
+  .member-list-toolbar .admin-status-tabs button:focus-visible {
+    outline: 2px solid var(--sl-accent);
+    outline-offset: -2px;
+  }
+  .member-list-toolbar .admin-filter-chip :deep(button[role='combobox']) {
+    height: 36px;
+    min-height: 36px;
+  }
+  .member-list-toolbar .platform-list-search-clear {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
   .member-empty button {
     min-height: 44px;
+  }
+}
+@media (max-width: 560px) {
+  .member-group-filter {
+    max-width: min(52%, 168px);
+  }
+}
+@media (max-width: 820px) and (pointer: coarse) {
+  .member-list-toolbar .admin-toolbar-search,
+  .member-list-toolbar .admin-status-tabs button,
+  .member-list-toolbar .admin-filter-chip :deep(button[role='combobox']),
+  .member-detail-groups label {
+    min-height: 44px;
+  }
+  .member-list-toolbar .platform-list-search-clear {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
   }
 }
 
