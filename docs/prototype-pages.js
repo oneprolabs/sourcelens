@@ -420,9 +420,9 @@ window.prototypePages = [
     "name": "节点设置",
     "group": "平台控制台",
     "route": "/management/platform/node-settings",
-    "current": "设置与定时任务开关已真实保存并恢复",
-    "evidence": "证据 §61、128、330、364、419、574",
-    "todo": "核验其他字段、实际任务执行、设备和读屏，继续对照不同文案及 821px 布局。",
+    "current": "共享滚动区、34/42px 输入与贴底操作区已对照；设置和任务开关有实际保存证据",
+    "evidence": "证据 §61、128、330、364、419、574、814",
+    "todo": "复核窄桌面表单、字体和其余像素差异，以及实际任务执行、真机和读屏。",
     "priority": false
   },
   {

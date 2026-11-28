@@ -35,7 +35,15 @@
               :loading="loading"
               @click="refreshSettings"
             >
-              {{ t('common.refresh') }}
+              <RefreshCw
+                v-if="isNodeSettings && !loading"
+                class="node-settings-refresh-icon"
+                :size="16"
+                aria-hidden="true"
+              />
+              <span class="settings-refresh-text">{{
+                t('common.refresh')
+              }}</span>
             </BaseButton>
           </div>
         </div>
@@ -316,6 +324,7 @@
 </template>
 
 <script setup>
+import { RefreshCw } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
@@ -935,27 +944,53 @@ onBeforeRouteUpdate(confirmNavigation)
 <style scoped>
 .node-settings {
   --sl-form-bg: var(--sl-bg-surface);
+  height: auto;
   padding: 0;
 }
+:global(.admin-main:has(.node-settings)) {
+  padding-bottom: 12px;
+  scroll-padding-block-end: 118px;
+}
 .node-settings > section {
+  height: auto;
   overflow: visible;
   border: 0;
   background: transparent;
   box-shadow: none;
 }
-.node-settings > section > div:first-child {
+.node-settings .settings-page-header {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   padding: 0 0 6px;
   border: 0;
 }
+.node-settings .settings-page-header > div:first-child > div {
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.node-settings .settings-page-header > div:last-child {
+  flex: none;
+}
+.node-settings-refresh-icon {
+  display: none;
+}
 .node-settings h1 {
   font-size: 20px;
+  line-height: 1.3;
 }
 .node-settings-description {
   color: var(--sl-text-muted);
   font-size: 13px;
 }
-.node-settings > section > div:nth-child(2) {
-  padding: 0 0 12px;
+.node-settings .node-settings-description {
+  line-height: 1.5;
+}
+.node-settings .settings-page-content {
+  overflow: visible;
+  padding: 0;
+  container-type: inline-size;
 }
 .node-settings .node-settings-group-heading {
   display: flex;
@@ -1006,11 +1041,17 @@ onBeforeRouteUpdate(confirmNavigation)
   width: auto;
 }
 .node-settings .settings-input {
-  font-family: monospace;
+  font-family: var(--sl-font-mono, monospace);
   font-size: 12px;
   border-color: var(--sl-border-strong);
+  padding: 0 10px;
+  border-radius: 12px;
+  line-height: 1;
 }
 @media (min-width: 821px) {
+  .node-settings .settings-table {
+    table-layout: fixed;
+  }
   .node-settings .settings-table col:first-child {
     width: auto;
   }
@@ -1018,7 +1059,7 @@ onBeforeRouteUpdate(confirmNavigation)
     width: 180px;
   }
   .node-settings .settings-table-wide col:last-child {
-    width: min(420px, 46vw);
+    width: min(420px, 55cqw);
   }
   .node-settings .settings-table .table-cell:first-child {
     padding-right: 12px;
@@ -1031,14 +1072,54 @@ onBeforeRouteUpdate(confirmNavigation)
   }
   .node-settings .settings-input {
     height: 34px;
-    border-radius: 12px;
   }
 }
-.node-settings > section > div:nth-child(3) {
-  padding: 12px 16px;
+.node-settings .settings-page-footer {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, fit-content(35%));
+  gap: 10px;
+  margin-top: 12px;
+  padding: 16px;
   border: 1px solid var(--sl-border-default);
-  border-radius: 14px;
+  border-radius: 16px;
   box-shadow: 0 4px 18px rgb(17 24 39 / 0.1);
+}
+.node-settings .settings-save-error {
+  grid-column: 1 / -1;
+}
+.node-settings .settings-page-footer > [role='status'] {
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 18px;
+}
+.node-settings .settings-page-footer :deep(button[data-ui-button]) {
+  height: auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 16px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 16px;
+}
+.node-settings .settings-page-footer :deep(button[data-variant='secondary']) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.node-settings
+  .settings-page-footer
+  :deep(button[data-variant='secondary']:hover:not(:disabled)) {
+  background: var(--sl-bg-hover);
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .node-settings .settings-page-footer :deep(button[data-ui-button]) {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 8px;
+  }
 }
 .global-settings {
   padding: 0;
@@ -1347,10 +1428,8 @@ onBeforeRouteUpdate(confirmNavigation)
 
 @media (max-width: 820px) {
   .node-settings .settings-page-header {
-    flex-direction: row;
-    align-items: flex-start;
     gap: 8px;
-    padding-bottom: 12px;
+    padding-bottom: 11px;
   }
   .node-settings .settings-page-header > div:first-child {
     flex: 1;
@@ -1363,6 +1442,9 @@ onBeforeRouteUpdate(confirmNavigation)
   }
   .node-settings-description {
     margin-top: 3px;
+  }
+  .node-settings .node-settings-description {
+    font-size: 12.5px;
   }
   .node-settings .settings-table,
   .node-settings .settings-table tbody,
@@ -1393,8 +1475,38 @@ onBeforeRouteUpdate(confirmNavigation)
     width: 100%;
     max-width: none;
     height: 42px;
-    padding: 0 10px;
-    border-radius: 12px;
+  }
+  .node-settings .settings-page-footer {
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 18px;
+  }
+  .node-settings .settings-page-footer > [role='status'] {
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+@media (821px <= width <= 1100px) {
+  .node-settings .settings-page-header {
+    padding-bottom: 12px;
+  }
+  .node-settings .settings-page-header > div:first-child > div {
+    display: block;
+  }
+  .node-settings .node-settings-description {
+    margin-top: 4px;
+  }
+}
+@media (max-width: 359px) {
+  .node-settings .settings-page-header :deep(button[data-ui-button]) {
+    width: 44px;
+    padding: 0;
+  }
+  .node-settings-refresh-icon {
+    display: block;
+  }
+  .node-settings .settings-refresh-text {
+    @apply sr-only;
   }
 }
 </style>
