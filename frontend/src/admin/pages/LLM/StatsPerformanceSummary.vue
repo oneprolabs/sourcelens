@@ -12,7 +12,6 @@
           :full-width="false"
           class="performance-metric"
           size="sm"
-          mobile-touch
         >
           <option
             v-for="metric in metrics"

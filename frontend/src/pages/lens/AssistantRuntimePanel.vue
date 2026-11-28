@@ -16,7 +16,6 @@
           variant="unstyled"
           :label="t('lensAdmin.assistantRuntime.model')"
           :disabled="locked || !models"
-          mobile-touch
         >
           <option value="">{{ modelLabel(null) }}</option>
           <option
@@ -40,7 +39,6 @@
           variant="unstyled"
           :label="t('lensAdmin.assistantRuntime.thinking')"
           :disabled="locked"
-          mobile-touch
         >
           <option value="standard">
             {{ t('lensAdmin.assistantRuntime.standard') }}

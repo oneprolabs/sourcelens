@@ -334,7 +334,6 @@
                       compact
                       mobile-sheet
                       prototype-desktop
-                      touch-targets
                       :label="`${t('common.moreActions')} — ${key.name}`"
                       :actions="rowActions(key)"
                       @select="handleRowAction($event, key)"
@@ -439,7 +438,6 @@
                     compact
                     mobile-sheet
                     prototype-desktop
-                    touch-targets
                     :label="`${t('common.actions')} · ${key.name}`"
                     :actions="rowActions(key)"
                     @select="handleRowAction($event, key)"

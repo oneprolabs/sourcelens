@@ -27,7 +27,7 @@
 | reset 重置密码 | `/reset-password/:uid/:token`，找回密码由登录页进入 | §125、291、356、408、639、665、667 | 局部 |
 | 404 错误页 | `/404` | §126、357、440、575、664 | 局部 |
 | home 首页 | `/` | §127、453–454、527、535–536、540–542、545–546、548、555、561、705–707 | 局部 |
-| chat 助手对话 | `/lens/chat`、`/lens/assistants/:slug/chat` | §134–135、293、453、603、605–611、644、692–700、708–709、736 | 局部 |
+| chat 助手对话 | `/lens/chat`、`/lens/assistants/:slug/chat` | §134–135、293、453、603、605–611、644、692–700、708–709、736、789 | 局部 |
 | history 会话历史 | `/lens/assistants/:slug/history` | §133、170、183、185–188、562–564、701 | 局部 |
 | myshares 我的分享 | 对话工作台内 | §131、171–173、182–183、189–196、565–569、702–703 | 局部 |
 | settings 设置弹窗 | 用户菜单 | §132、255、423、636、704 | 局部 |
@@ -40,23 +40,23 @@
 |---|---|---|---|
 | overview 管理概览 | `/management/overview` | §17、358–359、584、588–590、740–743 | 局部 |
 | setup 配置向导 | `/management/setup` | §18–19、276–280、285–287、360–361、642、675–688 | 局部 |
-| assistants 助手 | `/management/lens/assistants` | §20、23–26、81、254、601–602、641、727–739 | 局部 |
+| assistants 助手 | `/management/lens/assistants` | §20、23–26、81、254、601–602、641、727–739、789 | 局部 |
 | runs 问答历史 | `/management/lens/runs` | §83、267–268、593、598–600、645、746–750、752–756 | 局部 |
 | shares QA 榜单审核 | `/management/lens/shares` | §95–96、264–265、594–597、604、633、743–745 | 局部 |
 | eval 评估数据集 | `/management/lens/evaluation` | §82、137、266、622、757、759 | 局部 |
 | eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758、760–762 | 局部 |
 | eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765 | 局部 |
 | envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766 | 局部 |
-| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770 | 局部 |
+| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789 | 局部 |
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771–774 | 局部 |
 | groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628、775 | 局部 |
 | tenantinfo 租户信息 | `/management/tenant` | §152、257、292、629、776 | 局部 |
 | apikeys API Key | `/management/api-keys` | §31–32、155–161、236、238、258、332、350、630–632、722–726 | 局部 |
 | llm-stats LLM 使用统计 | `/management/llm/stats` | §87、89、456、467、470、476、493、512、515–516、524、528–529、532、534、543、549、778–782 | 局部 |
-| llm-usage LLM 使用明细 | `/management/llm/usage` | §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787 | 局部 |
-| llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655、784–788 | 局部 |
+| llm-usage LLM 使用明细 | `/management/llm/usage` | §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787、789 | 局部 |
+| llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655、784–788、789 | 局部 |
 | n-channels 通知渠道 | `/management/notifier/channels` | §65、246、294–297、640 | 局部 |
-| a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627 | 局部 |
+| a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789 | 局部 |
 | a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640 | 局部 |
 | hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641 | 局部 |
 | connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641 | 局部 |

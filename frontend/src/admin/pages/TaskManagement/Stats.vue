@@ -18,7 +18,6 @@
             class="task-user-scope"
             :menu-min-width="224"
             size="sm"
-            mobile-touch
             @change="fetchStats"
           >
             <option value="">
@@ -73,7 +72,6 @@
                 v-model="selectedYear"
                 :aria-label="t('taskManagement.stats.selectYear')"
                 size="sm"
-                mobile-touch
                 @change="onMonthYearChange"
               >
                 <option v-for="y in yearOptions" :key="y" :value="y">
@@ -89,7 +87,6 @@
                 v-model="selectedMonth"
                 :aria-label="t('taskManagement.stats.selectYearMonth')"
                 size="sm"
-                mobile-touch
                 @change="onMonthYearChange"
               >
                 <option v-for="m in 12" :key="m" :value="m">
@@ -107,7 +104,6 @@
               v-model="selectedYear"
               :aria-label="t('taskManagement.stats.selectYear')"
               size="sm"
-              mobile-touch
               @change="onYearChange"
             >
               <option v-for="y in yearOptions" :key="y" :value="y">

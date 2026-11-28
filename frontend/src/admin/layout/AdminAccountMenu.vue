@@ -2,7 +2,7 @@
   <div ref="menuRef" class="admin-account">
     <button
       type="button"
-      class="admin-account-trigger"
+      class="admin-account-trigger sl-dropdown-trigger"
       :aria-expanded="open"
       @click="open = !open"
       @keydown.esc="closeOnEscape"
@@ -14,16 +14,28 @@
       </span>
       <MoreHorizontal :size="16" aria-hidden="true" />
     </button>
-    <div v-if="open" class="admin-account-menu" @keydown.esc="closeOnEscape">
+    <div
+      v-if="open"
+      class="admin-account-menu sl-dropdown-panel"
+      @keydown.esc="closeOnEscape"
+    >
       <div class="admin-account-menu-identity">
         <strong>{{ displayName }}</strong>
         <small>{{ userStore.userInfo?.email }}</small>
       </div>
-      <button type="button" @click="openSettings">
+      <button
+        type="button"
+        class="sl-dropdown-item sl-dropdown-list-item"
+        @click="openSettings"
+      >
         <Settings :size="18" aria-hidden="true" />{{ t('common.settings') }}
       </button>
       <div class="admin-account-language"><LanguageSwitcher /></div>
-      <button type="button" @click="logout">
+      <button
+        type="button"
+        class="sl-dropdown-item sl-dropdown-list-item"
+        @click="logout"
+      >
         <LogOut :size="18" aria-hidden="true" />{{ t('common.logout') }}
       </button>
     </div>

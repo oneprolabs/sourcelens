@@ -49,7 +49,7 @@ window.prototypePages = [
     "group": "用户端",
     "route": "/lens/chat、/lens/assistants/:slug/chat",
     "current": "助手级引用关闭后隐藏历史回答的证据入口，浏览器偏好继续保留",
-    "evidence": "证据 §134–135、293、453、603、605–611、644、692–700、708–709、736",
+    "evidence": "证据 §134–135、293、453、603、605–611、644、692–700、708–709、736、789",
     "todo": "核验文档工具读取与引用、外部模型、窄屏长计划和节点故障转移。每日提问额度仍待核对。",
     "priority": true,
     "new": true
@@ -137,7 +137,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/assistants",
     "current": "已对照创建步骤的插件、可见性与底栏；实测搜索、分页和指定成员授权保存",
-    "evidence": "证据 §20、23–26、81、254、601–602、641、727–739",
+    "evidence": "证据 §20、23–26、81、254、601–602、641、727–739、789",
     "todo": "继续核对实际内容和产品分享策略造成的差异，以及思考模式、真机和读屏。",
     "priority": false,
     "new": true
@@ -214,7 +214,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/datasources",
     "current": "文件行高对齐，长目录分页保留已加载记录并支持原位重试",
-    "evidence": "证据 §84–85、247–250、646、767–770",
+    "evidence": "证据 §84–85、247–250、646、767–770、789",
     "todo": "复核超大目录性能、移动表格密度、外部连接验证和实际同步执行。",
     "new": true,
     "priority": false
@@ -280,7 +280,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/llm/usage",
     "current": "调用详情宽度对齐原型，回拨前后显示不同 UTC 偏移；故障转移链路标注熔断跳过",
-    "evidence": "证据 §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787",
+    "evidence": "证据 §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787、789",
     "todo": "复核移动筛选栏余下 20px 差距、821px 西语页首、真机与读屏。",
     "priority": true,
     "new": true
@@ -291,7 +291,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/llm/config",
     "current": "备用抽屉补齐整链超时和额度错误立即停止重试；冷却、恢复、只读、保存回焦已实测",
-    "evidence": "证据 §87–88、144–145、472、642、647–655、784–788",
+    "evidence": "证据 §87–88、144–145、472、642、647–655、784–788、789",
     "todo": "继续核验真实厂商错误、其他数据状态、真机和实际读屏。",
     "priority": true,
     "new": true
@@ -313,7 +313,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/alerts/rules",
     "current": "移动列表、编辑抽屉和三语角色已复测",
-    "evidence": "证据 §66、116、298–303、627",
+    "evidence": "证据 §66、116、298–303、627、789",
     "todo": "复核保存失败与重试、删除、代管、真实外部投递及实际读屏。",
     "priority": false,
     "new": true

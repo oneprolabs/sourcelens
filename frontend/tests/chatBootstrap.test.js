@@ -235,7 +235,7 @@ test('shows only a direct share action for mobile answer tools', async () => {
 test('reduces secondary account information in the mobile drawer', async () => {
   const source = await userDockSource()
 
-  assert.match(source, /v-if="!isMobile" class="truncate text-xs/)
+  assert.match(source, /v-if="!isMobile"\s+class="truncate text-xs/)
   assert.match(source, /'dock-trigger-mobile': isMobile/)
 })
 

@@ -101,7 +101,6 @@
             class="fallback-picker"
             :aria-label="t('llm.config.fallbackSelect')"
             :disabled="saving || atLimit || !unselected.length"
-            mobile-touch
           >
             <option value="">{{ t('llm.config.fallbackSelect') }}</option>
             <option
@@ -225,7 +224,6 @@
               v-model="runtimeDraft.num_retries"
               class="fallback-runtime-select"
               variant="unstyled"
-              mobile-touch
               :disabled="readOnly || saving"
             >
               <option value="">
@@ -341,7 +339,6 @@
             v-model="previewCondition"
             class="fallback-picker"
             :aria-label="t('llm.config.fallbackPreviewCondition')"
-            mobile-touch
             @update:model-value="preview = false"
           >
             <option

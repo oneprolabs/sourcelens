@@ -80,7 +80,6 @@
         :title="numbered ? numberedSizeLabel : undefined"
         :menu-min-width="numbered ? 144 : undefined"
         :full-width="false"
-        mobile-touch
         size="sm"
         @update:model-value="updatePageSize"
       >
@@ -112,7 +111,6 @@
           :model-value="pageSize"
           class="min-w-[4.5rem]"
           :full-width="false"
-          mobile-touch
           size="sm"
           @update:model-value="updatePageSize"
         >
@@ -303,13 +301,6 @@ function updatePageSize(value) {
   .admin-pagination-numbered {
     padding-block: 12px;
     font-size: 13px;
-  }
-}
-@media (max-width: 820px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .admin-pagination-numbered
-    :deep(.admin-pagination-controls button[role='combobox']) {
-    min-height: 28px;
-    height: 28px;
   }
 }
 @media (max-width: 820px) and (any-pointer: coarse) {

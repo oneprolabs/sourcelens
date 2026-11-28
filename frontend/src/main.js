@@ -9,6 +9,7 @@ import { usePreferencesStore } from './store/preferences'
 import { requiresLightManagementTheme } from './utils/theme'
 import './assets/css/main.css'
 import './assets/css/admin-prototype.css'
+import './assets/css/dropdown.css'
 
 // Google Analytics (gtag.js) — loaded only when a measurement ID is set,
 // so dev builds without VITE_GA_ID never send traffic.

@@ -961,7 +961,7 @@
               <div class="relative" ref="modelDropdownRef">
                 <button
                   type="button"
-                  class="llm-config-model-trigger w-full flex items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-left text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  class="llm-config-model-trigger sl-dropdown-trigger w-full flex items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-left text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   :aria-expanded="modelDropdownOpen"
                   @click="modelDropdownOpen = !modelDropdownOpen"
                 >
@@ -984,13 +984,13 @@
                 </button>
                 <div
                   v-show="modelDropdownOpen"
-                  class="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+                  class="sl-dropdown-panel absolute z-10 mt-1 max-h-64 w-full overflow-auto p-1"
                 >
                   <button
                     v-for="m in selectableModels"
                     :key="m.id"
                     type="button"
-                    class="w-full px-3 py-2 text-left hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
+                    class="sl-dropdown-item sl-dropdown-list-item w-full px-3 text-left hover:bg-line-soft focus:bg-line-soft focus:outline-none"
                     :class="{ 'bg-primary-50': form.config.model === m.id }"
                     @click="selectModel(m.id)"
                   >
@@ -1018,7 +1018,7 @@
                   <div class="border-t border-gray-100" />
                   <button
                     type="button"
-                    class="w-full px-3 py-2 text-left font-medium text-gray-600 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
+                    class="sl-dropdown-item sl-dropdown-list-item w-full px-3 text-left font-medium text-theme-secondary hover:bg-line-soft focus:bg-line-soft focus:outline-none"
                     :class="{ 'bg-primary-50': isCustomModel }"
                     @click="selectModel('__custom__')"
                   >

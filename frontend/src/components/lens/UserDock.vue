@@ -13,7 +13,7 @@
 
   <div v-else ref="dockMenuRef" class="dock-menu-wrap">
     <button
-      class="dock-trigger"
+      class="dock-trigger sl-dropdown-trigger"
       :class="[
         dockMenuOpen ? 'dock-trigger-open' : '',
         collapsed ? 'dock-trigger-collapsed' : '',
@@ -26,10 +26,13 @@
         <span>{{ userInitials }}</span>
       </div>
       <div v-if="!collapsed || isMobile" class="min-w-0 flex-1 text-left">
-        <div class="truncate text-sm font-medium text-theme">
+        <div class="truncate text-sm font-medium leading-4 text-theme">
           {{ displayName }}
         </div>
-        <div v-if="!isMobile" class="truncate text-xs text-theme-muted">
+        <div
+          v-if="!isMobile"
+          class="truncate text-xs leading-3 text-theme-muted"
+        >
           {{ t('platforms.workspace') }}
         </div>
       </div>
@@ -57,7 +60,7 @@
     >
       <div
         v-if="dockMenuOpen"
-        class="dock-menu"
+        class="dock-menu sl-dropdown-panel"
         :class="{ 'dock-menu-collapsed': isCollapsed }"
       >
         <div
@@ -67,7 +70,7 @@
         >
           <router-link
             :to="getManagementEntry(userStore.userInfo)"
-            class="dock-link"
+            class="dock-link sl-dropdown-item sl-dropdown-list-item"
             :class="{ 'dock-link-collapsed': isCollapsed }"
             :aria-label="
               isCollapsed
@@ -111,7 +114,7 @@
         >
           <button
             type="button"
-            class="dock-link"
+            class="dock-link sl-dropdown-item sl-dropdown-list-item"
             :class="{ 'dock-link-collapsed': isCollapsed }"
             :aria-label="isCollapsed ? t('lens.qa.mineEntry') : undefined"
             :title="isCollapsed ? t('lens.qa.mineEntry') : undefined"
@@ -124,7 +127,7 @@
           </button>
           <button
             type="button"
-            class="dock-link"
+            class="dock-link sl-dropdown-item sl-dropdown-list-item"
             :class="{ 'dock-link-collapsed': isCollapsed }"
             :aria-label="isCollapsed ? t('common.settings') : undefined"
             :title="isCollapsed ? t('common.settings') : undefined"
@@ -146,7 +149,7 @@
           </button>
           <button
             type="button"
-            class="dock-link"
+            class="dock-link sl-dropdown-item sl-dropdown-list-item"
             :class="{ 'dock-link-collapsed': isCollapsed }"
             :aria-label="isCollapsed ? t('common.logout') : undefined"
             :title="isCollapsed ? t('common.logout') : undefined"
@@ -270,7 +273,7 @@ async function handleLogout() {
 }
 
 .dock-trigger {
-  @apply flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-left shadow-sm transition-colors;
+  @apply flex w-full items-center gap-3 rounded-lg border border-line bg-surface px-3 text-left shadow-sm transition-colors;
 }
 
 .dock-trigger:hover,
@@ -304,7 +307,7 @@ async function handleLogout() {
 }
 
 .dock-menu {
-  @apply absolute bottom-full left-0 z-40 mb-2 w-full overflow-visible rounded-2xl border border-line bg-surface shadow-xl;
+  @apply absolute bottom-full left-0 z-40 mb-2 w-full overflow-visible;
 }
 
 .dock-menu-collapsed {
@@ -320,7 +323,7 @@ async function handleLogout() {
 }
 
 .dock-link {
-  @apply flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-theme-secondary transition-colors;
+  @apply flex w-full items-center gap-3 px-3 text-theme-secondary transition-colors;
 }
 
 .dock-link-collapsed {

@@ -153,7 +153,6 @@
               :full-width="false"
               :menu-min-width="224"
               :disabled="!moduleOptions.length && !filterModule"
-              mobile-touch
               @change="onFilterChange"
             >
               <option value="">
@@ -183,7 +182,6 @@
               :full-width="false"
               :menu-min-width="224"
               :disabled="!taskNameOptions.length && !filterTaskName"
-              mobile-touch
               @change="onFilterChange"
             >
               <option value="">
@@ -210,7 +208,6 @@
               class="admin-filter-chip"
               :full-width="false"
               :menu-min-width="224"
-              mobile-touch
               @change="onFilterChange"
             >
               <option value="">

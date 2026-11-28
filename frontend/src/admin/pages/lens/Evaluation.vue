@@ -213,7 +213,6 @@
                   <RowActionMenu
                     :actions="rowActions()"
                     :label="`${t('common.moreActions')}: ${row.name}`"
-                    touch-targets
                     @select="handleRowAction($event, row)"
                   />
                 </td>

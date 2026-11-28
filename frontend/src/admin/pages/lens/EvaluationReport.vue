@@ -104,7 +104,6 @@
           <RowActionMenu
             class="evaluation-report-more"
             :actions="headerActions"
-            touch-targets
             @select="selectHeaderAction"
           />
           <BaseButton

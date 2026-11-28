@@ -621,6 +621,7 @@
           <div v-if="switchable" class="chat-assistant-disabled-action">
             <button
               type="button"
+              class="sl-dropdown-trigger"
               :aria-expanded="headerAssistantSwitcher?.isOpen || false"
               @click.stop="
                 headerAssistantSwitcher?.openFrom($event.currentTarget)
@@ -6777,11 +6778,11 @@ onBeforeUnmount(() => {
 }
 
 .chat-assistant-disabled-action {
-  @apply ml-auto flex h-[30px] flex-none items-center;
+  @apply ml-auto flex flex-none items-center;
 }
 
 .chat-assistant-disabled-action button {
-  @apply min-h-[30px] min-w-11 whitespace-nowrap rounded-full border px-[13px] font-semibold;
+  @apply min-w-11 whitespace-nowrap rounded-full border px-[13px] font-semibold;
   background: #fff;
   border-color: #dcdce1;
   color: #43454c;
@@ -6808,12 +6809,6 @@ onBeforeUnmount(() => {
   color: #c6c8cf;
   background: #222328;
   border-color: #3a3c44;
-}
-
-@media (max-width: 820px), (pointer: coarse) {
-  .chat-assistant-disabled-action button {
-    min-height: 44px;
-  }
 }
 
 .thread-scroll {
@@ -8967,12 +8962,6 @@ onBeforeUnmount(() => {
     line-height: 1.3;
   }
 
-  .chat-header-assistant :deep(.assistant-switcher-header-trigger) {
-    position: relative;
-    min-height: 22px;
-    padding: 0 8px;
-  }
-
   .chat-header-assistant :deep(.assistant-switcher-panel-down) {
     position: absolute;
     top: calc(100% + 16px);
@@ -8987,15 +8976,6 @@ onBeforeUnmount(() => {
     margin-top: 1px;
     font-size: 11px;
     line-height: 1.2;
-  }
-}
-
-@media (min-width: 821px) and (hover: none),
-  (min-width: 821px) and (pointer: coarse) {
-  .chat-header-assistant :deep(.assistant-switcher-header-trigger)::after {
-    position: absolute;
-    inset: -11px 0;
-    content: '';
   }
 }
 

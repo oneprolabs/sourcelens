@@ -744,9 +744,8 @@
   align-items: center;
   gap: 9px;
   width: 100%;
-  min-height: 48px;
-  padding: 6px;
-  border-radius: 14px;
+  padding-inline: 6px;
+  border-radius: 8px;
   text-align: left;
 }
 .admin-account-trigger:hover {
@@ -770,7 +769,8 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  gap: 3px;
+  gap: 2px;
+  line-height: 1.2;
 }
 .admin-account-identity strong {
   overflow: hidden;
@@ -796,25 +796,17 @@
   bottom: calc(100% + 8px);
   left: 12px;
   z-index: 80;
-  padding: 8px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 20px;
-  background: var(--sl-bg-surface);
-  box-shadow:
-    0 12px 40px rgba(23, 24, 28, 0.16),
-    0 2px 8px rgba(23, 24, 28, 0.06);
+  padding: 4px;
 }
-.admin-account-menu button {
+.admin-account-menu > button {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 42px;
-  padding: 0 12px;
-  border-radius: 12px;
+  padding-inline: 12px;
   text-align: left;
 }
-.admin-account-menu button:hover {
+.admin-account-menu > button:hover {
   background: var(--sl-bg-hover);
 }
 .admin-account-menu-identity {
@@ -830,8 +822,11 @@
   font-size: 12px;
   text-overflow: ellipsis;
 }
-.admin-account-language {
-  padding: 4px;
+.admin-account-language .sl-dropdown-panel {
+  bottom: 100%;
+  right: auto;
+  left: 0;
+  margin: 0 0 6px;
 }
 
 .admin-list-page {
@@ -1013,8 +1008,6 @@
   min-width: 90px;
 }
 .admin-filter-chip button[role='combobox'] {
-  height: 34px;
-  min-height: 34px;
   border: 1px dashed var(--sl-border-strong);
   border-radius: 8px;
   padding-left: 12px;
@@ -1228,10 +1221,6 @@
   .admin-status-tabs button {
     height: 32px;
     padding: 0 10px;
-  }
-  .admin-filter-chip button[role='combobox'] {
-    height: 38px;
-    min-height: 38px;
   }
   .admin-list-panel .member-desktop-table {
     display: none;
@@ -1476,8 +1465,6 @@
   gap: 8px;
 }
 .admin-pagination-controls button[role='combobox'] {
-  height: 28px;
-  min-height: 28px;
   font-size: 12px;
 }
 .admin-pagination-controls > button {
@@ -1494,7 +1481,6 @@
   .admin-prototype-pagination {
     justify-content: center;
   }
-  .admin-pagination-controls button[role='combobox'],
   .admin-pagination-controls > button {
     height: 44px;
     min-height: 44px;
@@ -6845,10 +6831,6 @@
     height: 36px;
     order: 0;
   }
-  .evaluation-list-page .admin-filter-chip button[role='combobox'] {
-    height: 36px;
-    min-height: 36px;
-  }
   .evaluation-table tbody > tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
@@ -6890,7 +6872,6 @@
 }
 @media (max-width: 820px) and (pointer: coarse) {
   .evaluation-list-page .admin-toolbar-search,
-  .evaluation-list-page .admin-filter-chip button[role='combobox'],
   .evaluation-list-page .admin-list-toolbar > [data-ui-button],
   .evaluation-status-tabs button {
     min-height: 44px;

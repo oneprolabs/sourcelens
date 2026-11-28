@@ -8,7 +8,7 @@
   >
     <button
       type="button"
-      class="assistant-switcher-flyout-trigger"
+      class="assistant-switcher-flyout-trigger sl-dropdown-trigger"
       :class="{ 'assistant-switcher-flyout-trigger-open': open }"
       :aria-label="t('settings.modal.allAssistants')"
       @click="toggleOpen"
@@ -36,7 +36,10 @@
       leave-from-class="transform opacity-100 translate-x-0 scale-100"
       leave-to-class="transform opacity-0 translate-x-1 scale-[0.98]"
     >
-      <div v-if="open" class="assistant-switcher-flyout-panel">
+      <div
+        v-if="open"
+        class="assistant-switcher-flyout-panel sl-dropdown-panel"
+      >
         <div class="assistant-switcher-flyout-panel-head">
           <div class="assistant-switcher-flyout-panel-title">
             {{ t('settings.modal.allAssistants') }}
@@ -59,7 +62,7 @@
             v-for="assistant in sortedAssistants"
             :key="assistant.uuid"
             type="button"
-            class="assistant-switcher-flyout-item"
+            class="assistant-switcher-flyout-item sl-dropdown-item sl-dropdown-list-item"
             :class="
               assistant.slug === currentAssistantSlug
                 ? 'assistant-switcher-flyout-item-active'
@@ -190,7 +193,7 @@
     <button
       v-if="mode === 'header'"
       type="button"
-      class="assistant-switcher-header-trigger"
+      class="assistant-switcher-header-trigger sl-dropdown-trigger"
       :class="open ? 'assistant-switcher-header-trigger-open' : ''"
       :aria-label="t('settings.modal.switchAssistantTitle')"
       :aria-expanded="open"
@@ -281,7 +284,7 @@
     >
       <div
         v-if="open"
-        class="assistant-switcher-panel"
+        class="assistant-switcher-panel sl-dropdown-panel"
         :class="mode === 'header' ? 'assistant-switcher-panel-down' : ''"
       >
         <div class="assistant-switcher-head">
@@ -316,7 +319,7 @@
           <div class="max-h-80 space-y-0.5 overflow-y-auto px-2 pb-2 pt-1">
             <button
               type="button"
-              class="assistant-switcher-item assistant-switcher-item-smart"
+              class="assistant-switcher-item assistant-switcher-item-smart sl-dropdown-item sl-dropdown-list-item"
               :class="
                 isSmartCollaboration ? 'assistant-switcher-item-active' : ''
               "
@@ -345,7 +348,7 @@
               v-for="assistant in filteredAssistants"
               :key="assistant.uuid"
               type="button"
-              class="assistant-switcher-item"
+              class="assistant-switcher-item sl-dropdown-item sl-dropdown-list-item"
               :class="
                 assistant.slug === currentAssistantSlug
                   ? 'assistant-switcher-item-active'
@@ -652,7 +655,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-header-trigger {
-  @apply flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition-colors;
+  @apply flex max-w-full items-center gap-1.5 rounded-lg px-2 text-left transition-colors;
 }
 
 .assistant-switcher-header-trigger:hover,
@@ -669,7 +672,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-panel {
-  @apply absolute bottom-full left-0 z-50 mb-2 w-[24rem] overflow-hidden rounded-2xl border border-line bg-surface shadow-xl;
+  @apply absolute bottom-full left-0 z-50 mb-2 w-[24rem] overflow-hidden;
 }
 
 .assistant-switcher-panel-down {
@@ -709,7 +712,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-item {
-  @apply flex w-full items-start gap-3 rounded-xl px-2.5 py-2 text-left text-sm text-theme-secondary transition-colors;
+  @apply flex w-full items-center gap-3 px-2.5 text-left text-theme-secondary transition-colors;
 }
 
 .assistant-switcher-item:hover {
@@ -721,7 +724,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-item-avatar {
-  @apply mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
+  @apply flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
 }
 
 .assistant-switcher-item-description {
@@ -736,10 +739,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1023px) {
-  .assistant-switcher-header-trigger {
-    min-height: 44px;
-  }
-
   .assistant-switcher-header-name {
     @apply text-sm;
   }
@@ -792,7 +791,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-flyout-trigger {
-  @apply flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-theme-secondary transition-colors;
+  @apply flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium text-theme-secondary transition-colors;
 }
 
 .assistant-switcher-flyout-trigger:hover,
@@ -809,7 +808,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-flyout-panel {
-  @apply absolute left-full top-0 z-50 ml-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-xl;
+  @apply absolute left-full top-0 z-50 ml-2 overflow-hidden;
   min-width: 24rem;
   max-width: min(44rem, calc(100vw - 24rem));
 }
@@ -832,7 +831,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-flyout-item {
-  @apply flex items-center gap-2 rounded-xl border border-transparent px-3 py-2 text-left text-theme-secondary transition-colors;
+  @apply flex items-center gap-2 border border-transparent px-3 text-left text-theme-secondary transition-colors;
 }
 
 .assistant-switcher-flyout-item:hover {
@@ -848,7 +847,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-flyout-avatar {
-  @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
+  @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
 }
 
 .assistant-tone-sky {

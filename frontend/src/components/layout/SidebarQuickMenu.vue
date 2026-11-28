@@ -2,7 +2,7 @@
   <div class="relative" ref="menuRef">
     <button
       type="button"
-      class="quick-menu-trigger"
+      class="quick-menu-trigger sl-dropdown-trigger"
       :class="open ? 'quick-menu-trigger-open' : ''"
       @click="toggleMenu"
     >
@@ -10,10 +10,10 @@
         <span>{{ userInitials }}</span>
       </div>
       <div class="min-w-0 flex-1">
-        <div class="truncate text-sm font-medium text-theme">
+        <div class="truncate text-sm font-medium leading-4 text-theme">
           {{ displayName }}
         </div>
-        <div class="truncate text-xs text-theme-muted">
+        <div class="truncate text-xs leading-3 text-theme-muted">
           {{ currentPlatformLabel }}
         </div>
       </div>
@@ -41,7 +41,7 @@
       leave-from-class="transform opacity-100 translate-y-0 scale-100"
       leave-to-class="transform opacity-0 translate-y-1 scale-95"
     >
-      <div v-if="open" class="quick-menu-panel">
+      <div v-if="open" class="quick-menu-panel sl-dropdown-panel">
         <div class="quick-menu-section">
           <div class="quick-menu-label">
             {{ t('platforms.switchPlatform') }}
@@ -51,7 +51,7 @@
               v-for="platform in platforms"
               :key="platform.key"
               :to="platform.defaultPath"
-              class="quick-menu-link"
+              class="quick-menu-link sl-dropdown-item sl-dropdown-list-item"
               @click="open = false"
             >
               <span class="truncate">{{ platform.label }}</span>
@@ -72,7 +72,7 @@
           >
             <router-link
               :to="getManagementEntry(userStore.userInfo)"
-              class="quick-menu-link"
+              class="quick-menu-link sl-dropdown-item sl-dropdown-list-item"
               @click="openAdminConsole"
             >
               <span class="truncate">{{
@@ -84,7 +84,11 @@
               }}</span>
             </router-link>
           </div>
-          <button type="button" class="quick-menu-link" @click="openSettings">
+          <button
+            type="button"
+            class="quick-menu-link sl-dropdown-item sl-dropdown-list-item"
+            @click="openSettings"
+          >
             <span class="truncate">{{ t('common.settings') }}</span>
             <span
               v-if="uiStore.hasUnreadReleaseNotes"
@@ -95,7 +99,11 @@
               </span>
             </span>
           </button>
-          <button type="button" class="quick-menu-link" @click="handleLogout">
+          <button
+            type="button"
+            class="quick-menu-link sl-dropdown-item sl-dropdown-list-item"
+            @click="handleLogout"
+          >
             <span class="truncate">{{ t('common.logout') }}</span>
           </button>
         </div>
@@ -209,7 +217,7 @@ onUnmounted(() => {
 
 <style scoped>
 .quick-menu-trigger {
-  @apply flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-left shadow-sm transition-colors;
+  @apply flex w-full items-center gap-3 rounded-lg border border-line bg-surface px-3 text-left shadow-sm transition-colors;
 }
 
 .quick-menu-trigger:hover,
@@ -222,7 +230,7 @@ onUnmounted(() => {
 }
 
 .quick-menu-panel {
-  @apply absolute bottom-full left-0 z-50 mb-2 w-[18rem] overflow-hidden rounded-2xl border border-line bg-surface shadow-xl;
+  @apply absolute bottom-full left-0 z-50 mb-2 w-[18rem] overflow-hidden;
 }
 
 .quick-menu-section {
@@ -234,7 +242,7 @@ onUnmounted(() => {
 }
 
 .quick-menu-link {
-  @apply flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-theme-secondary transition-colors;
+  @apply flex w-full items-center justify-between px-3 text-theme-secondary transition-colors;
 }
 
 .quick-menu-link:hover {

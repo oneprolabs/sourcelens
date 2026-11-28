@@ -6,7 +6,7 @@
     <button
       ref="triggerRef"
       type="button"
-      class="row-action-trigger inline-flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-ink-500 transition-colors hover:border-line hover:bg-line-soft hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 md:h-8 md:w-8"
+      class="row-action-trigger sl-dropdown-trigger sl-dropdown-icon-trigger inline-flex items-center justify-center rounded-lg border border-transparent text-ink-500 transition-colors hover:border-line hover:bg-line-soft hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
       :aria-label="label || t('common.moreActions')"
       aria-haspopup="menu"
       :aria-expanded="open"
@@ -25,12 +25,11 @@
         <div
           ref="menuRef"
           role="menu"
-          class="fixed z-50 max-h-[calc(100vh-1rem)] min-w-44 overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-lg"
+          class="sl-dropdown-panel fixed z-50 max-h-[calc(100vh-1rem)] min-w-44 overflow-y-auto p-1"
           :class="{
             'row-action-menu-compact': compact,
             'row-action-menu-mobile-sheet': mobileSheet,
-            'row-action-menu-prototype-sheet': mobileSheet && prototypeDesktop,
-            'row-action-menu-touch-targets': touchTargets
+            'row-action-menu-prototype-sheet': mobileSheet && prototypeDesktop
           }"
           :style="menuStyle"
           @keydown="handleMenuKeydown"
@@ -41,7 +40,7 @@
               v-else
               type="button"
               role="menuitem"
-              class="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-0"
+              class="sl-dropdown-item sl-dropdown-list-item flex w-full items-center gap-2 px-3 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               :class="[
                 action.variant === 'danger'
                   ? 'text-danger-600 hover:bg-danger-50'
@@ -105,10 +104,6 @@ const props = defineProps({
   prototypeDesktop: {
     type: Boolean,
     default: false
-  },
-  touchTargets: {
-    type: Boolean,
-    default: false
   }
 })
 
@@ -121,7 +116,7 @@ const open = ref(false)
 const triggerRef = ref(null)
 
 function closeMenu({ restoreFocus = false, type, target } = {}) {
-  if (props.mobileSheet && type === 'scroll' && target === menuRef.value) return
+  if (type === 'scroll' && target === menuRef.value) return
   open.value = false
   window.removeEventListener('scroll', closeMenu, true)
   window.removeEventListener('resize', closeMenu)
@@ -133,9 +128,7 @@ function focusAction(index = 0) {
     const items = [
       ...(menuRef.value?.querySelectorAll('[role="menuitem"]') || [])
     ].filter((item) => !item.disabled)
-    items[index]?.focus({
-      preventScroll: props.mobileSheet && window.innerWidth <= 820
-    })
+    items[index]?.focus({ preventScroll: true })
   })
 }
 
@@ -148,20 +141,12 @@ function openMenu(focusFirst = false) {
     window.innerWidth - 16
   )
   const menuGap = props.prototypeDesktop ? 8 : 4
-  const estimatedItemHeight =
-    (props.touchTargets && window.matchMedia('(pointer: coarse)').matches) ||
-    window.innerWidth < (props.compact ? 821 : 768)
-      ? 44
-      : props.compact
-        ? 32
-        : 40
   const estimatedHeight = props.actions.reduce((height, action) => {
-    const dividerHeight = action.divider ? 9 : 0
-    return height + estimatedItemHeight + dividerHeight
-  }, 8)
-  const opensUpward =
-    rect.bottom + estimatedHeight + (props.prototypeDesktop ? menuGap : 0) >
-    window.innerHeight
+    return height + (action.divider ? 9 : rect.height)
+  }, 10)
+  const below = window.innerHeight - rect.bottom - menuGap - 8
+  const above = rect.top - menuGap - 8
+  const opensUpward = estimatedHeight > below && above > below
   const rightPosition = rect.right + 4
   const leftPosition = rect.left - menuWidth - 4
   const preferredLeft =
@@ -186,7 +171,8 @@ function openMenu(focusFirst = false) {
           top: opensUpward ? undefined : `${rect.bottom + menuGap}px`,
           bottom: opensUpward
             ? `${window.innerHeight - rect.top + menuGap}px`
-            : undefined
+            : undefined,
+          maxHeight: `${Math.max(0, opensUpward ? above : below)}px`
         }
   open.value = true
   window.addEventListener('scroll', closeMenu, true)
@@ -243,29 +229,8 @@ onBeforeUnmount(() => closeMenu())
 </script>
 
 <style scoped>
-.row-action-menu-compact [role='menuitem'] {
-  min-height: 44px;
-}
-
-.row-action-menu-prototype-sheet {
-  padding-inline: 4px;
-  border-color: var(--sl-border-strong);
-  border-radius: 16px;
-  background: var(--sl-bg-raised);
-  box-shadow:
-    0 6px 20px rgb(23 24 28 / 10%),
-    0 18px 48px rgb(23 24 28 / 8%);
-}
-
-:global(:root[data-theme='dark'] .row-action-menu-prototype-sheet) {
-  box-shadow:
-    0 8px 24px rgb(0 0 0 / 50%),
-    0 20px 48px rgb(0 0 0 / 40%);
-}
-
 .row-action-menu-prototype-sheet [role='menuitem'] {
   gap: 9px;
-  border-radius: 5px;
 }
 
 .row-action-menu-prototype-sheet [role='menuitem'] > span:first-child {
@@ -280,13 +245,8 @@ onBeforeUnmount(() => closeMenu())
 
 @media (max-width: 820px) {
   .row-action-menu-mobile-sheet {
-    --row-action-sheet-item-height: 46px;
     min-width: 0;
     padding: 6px;
-    border-radius: 14px;
-  }
-  .row-action-menu-prototype-sheet {
-    border-radius: 16px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .row-action-menu-mobile-sheet {
@@ -294,10 +254,8 @@ onBeforeUnmount(() => closeMenu())
     }
   }
   .row-action-menu-mobile-sheet [role='menuitem'] {
-    min-height: var(--row-action-sheet-item-height);
     gap: 9px;
-    padding: 0 9px;
-    font-size: 14px;
+    padding-inline: 9px;
   }
   .row-action-menu-mobile-sheet [role='menuitem'] svg {
     width: 14px;
@@ -313,19 +271,8 @@ onBeforeUnmount(() => closeMenu())
 
 @media (min-width: 821px) {
   .row-action-menu-compact [role='menuitem'] {
-    min-height: 32px;
-    padding: 0 9px;
-    font-size: 12.5px;
+    padding-inline: 9px;
     font-weight: 500;
-  }
-  .row-action-menu-prototype-sheet [role='menuitem'] {
-    line-height: 1.2;
-  }
-}
-
-@media (pointer: coarse) {
-  .row-action-menu-touch-targets [role='menuitem'] {
-    min-height: var(--row-action-sheet-item-height, 44px);
   }
 }
 </style>

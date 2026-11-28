@@ -226,7 +226,7 @@
               @focusout="handleSearchFocusOut"
             >
               <div
-                class="knowledge-search-input flex max-h-20 min-w-0 flex-wrap items-center gap-2 overflow-y-auto rounded-md border border-line bg-surface px-3 py-1 shadow-sm transition focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20"
+                class="knowledge-search-input flex max-h-20 min-h-[var(--sl-dropdown-height)] min-w-0 flex-wrap items-center gap-2 overflow-y-auto rounded-md border border-line bg-surface px-3 py-1 shadow-sm transition focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20"
               >
                 <SearchIcon class="h-4 w-4 shrink-0 text-ink-400" />
                 <span
@@ -275,7 +275,7 @@
                   v-if="!searchKey"
                   ref="searchInputRef"
                   v-model="searchQuery"
-                  class="min-w-0 flex-1 border-0 bg-transparent py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-0"
+                  class="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-0"
                   :placeholder="searchInputPlaceholder"
                   type="search"
                   @keyup.enter.prevent="handleSearchEnter"
@@ -292,7 +292,7 @@
               </div>
               <div
                 v-if="searchPickerOpen"
-                class="knowledge-search-picker absolute left-0 right-0 top-full z-20 mt-2 rounded-lg border border-line bg-surface p-2 shadow-lg"
+                class="knowledge-search-picker sl-dropdown-panel absolute left-0 right-0 top-full z-20 mt-2 p-2"
               >
                 <div class="px-2 pb-2 text-xs font-medium text-ink-500">
                   {{ t('lensAdmin.datasourceSearch.fieldHint') }}
@@ -302,7 +302,7 @@
                     v-for="option in filteredSearchOptions"
                     :key="option.value"
                     type="button"
-                    class="rounded-md border px-2.5 py-1.5 text-xs font-medium transition"
+                    class="sl-dropdown-item sl-dropdown-list-item border px-2.5 font-medium transition"
                     :class="
                       searchKey === option.value
                         ? 'border-brand-200 bg-brand-50 text-brand-700'

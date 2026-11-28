@@ -3,9 +3,10 @@
     <legend>{{ t('alertManagement.unified.scopeSection') }}</legend>
     <label :for="inputId">{{ label }}</label>
     <div
+      ref="control"
       class="resource-scope-control"
       @focusout="onFocusOut"
-      @keydown.esc.stop="open = false"
+      @keydown.esc="onEscape"
     >
       <div class="resource-scope-input">
         <span
@@ -29,12 +30,21 @@
           v-model="search"
           :placeholder="t('alertManagement.unified.scopePlaceholder')"
           autocomplete="off"
-          @focus="open = true"
-          @click="open = true"
+          @focus="openOptions"
+          @click="openOptions"
         />
       </div>
-      <div v-if="open" class="resource-scope-options" @mousedown.prevent>
-        <label v-if="filtered.length" class="resource-scope-option">
+      <div
+        v-if="open"
+        class="resource-scope-options sl-dropdown-panel"
+        :class="{ 'resource-scope-options-above': opensAbove }"
+        :style="{ maxHeight: optionsMaxHeight }"
+        @mousedown.prevent
+      >
+        <label
+          v-if="filtered.length"
+          class="resource-scope-option sl-dropdown-item sl-dropdown-list-item"
+        >
           <BaseCheckbox
             :model-value="allSelected"
             :indeterminate="someSelected"
@@ -49,7 +59,7 @@
         <label
           v-for="item in filtered"
           :key="item.value"
-          class="resource-scope-option"
+          class="resource-scope-option sl-dropdown-item sl-dropdown-list-item"
         >
           <BaseCheckbox
             :model-value="modelValue.includes(item.value)"
@@ -67,7 +77,7 @@
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, ref } from 'vue'
+import { computed, getCurrentInstance, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import { setAlertSelection } from './alertOptions'
@@ -81,7 +91,10 @@ const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
 const inputId = `alert-scope-${getCurrentInstance().uid}`
 const search = ref('')
+const control = ref(null)
 const open = ref(false)
+const opensAbove = ref(false)
+const optionsMaxHeight = ref('200px')
 const selected = computed(() =>
   props.modelValue.map(
     (value) =>
@@ -125,6 +138,43 @@ function selectFiltered(checked) {
 function onFocusOut(event) {
   if (!event.currentTarget.contains(event.relatedTarget)) open.value = false
 }
+
+function onEscape(event) {
+  if (!open.value) return
+  event.stopPropagation()
+  open.value = false
+}
+
+function openOptions() {
+  updateOptionsPosition()
+  open.value = true
+}
+
+function updateOptionsPosition() {
+  const rect = control.value.getBoundingClientRect()
+  const body = control.value
+    .closest('[data-drawer-body]')
+    ?.getBoundingClientRect()
+  const gap = 4
+  const above = rect.top - Math.max(0, body?.top ?? 0) - gap
+  const below =
+    Math.min(window.innerHeight, body?.bottom ?? window.innerHeight) -
+    rect.bottom -
+    gap
+  opensAbove.value = below < 200 && above > below
+  optionsMaxHeight.value = `${Math.max(0, Math.min(200, opensAbove.value ? above : below))}px`
+}
+
+watch(open, (visible, _, onCleanup) => {
+  if (!visible) return
+  const body = control.value.closest('[data-drawer-body]')
+  body?.addEventListener('scroll', updateOptionsPosition)
+  window.addEventListener('resize', updateOptionsPosition)
+  onCleanup(() => {
+    body?.removeEventListener('scroll', updateOptionsPosition)
+    window.removeEventListener('resize', updateOptionsPosition)
+  })
+})
 </script>
 
 <style scoped>
@@ -149,7 +199,7 @@ function onFocusOut(event) {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  min-height: 34px;
+  min-height: var(--sl-dropdown-height);
   padding: 5px 7px;
   border: 1px solid var(--sl-border-default);
   border-radius: 6px;
@@ -194,24 +244,20 @@ function onFocusOut(event) {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  max-height: 200px;
   overflow-y: auto;
   padding: 4px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 6px;
-  background: var(--sl-bg-surface);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+.resource-scope-options-above {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 .resource-scope-option {
   display: flex;
-  min-height: 32px;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
-  border-radius: 4px;
+  padding-inline: 8px;
   cursor: pointer;
   color: var(--sl-text-primary);
-  font-size: 13px;
 }
 .resource-scope-option:hover {
   background: var(--sl-bg-hover);

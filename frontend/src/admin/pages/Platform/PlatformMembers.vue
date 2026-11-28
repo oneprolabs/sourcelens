@@ -235,7 +235,6 @@
                       compact
                       mobile-sheet
                       prototype-desktop
-                      touch-targets
                       @select="(action) => handleMemberAction(action, row)"
                     />
                   </td>

@@ -52,7 +52,6 @@
             v-else
             v-model.number="selectedYear"
             :aria-label="t('llm.stats.selectYear')"
-            mobile-touch
             size="sm"
             @change="fetchStats"
           >
@@ -65,7 +64,6 @@
           v-model="selectedUserId"
           :aria-label="t('llm.stats.filterByUser')"
           class="stats-user-select"
-          mobile-touch
           @change="fetchStats"
         >
           <option value="">{{ t('llm.stats.allUsers') }}</option>
@@ -275,7 +273,6 @@
                     :full-width="false"
                     class="stats-cost-currency"
                     size="sm"
-                    mobile-touch
                     @update:model-value="selectedCostCurrency = $event"
                   >
                     <option

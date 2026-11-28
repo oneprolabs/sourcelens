@@ -7,21 +7,26 @@ const source = (path) =>
   readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
 
 test('compact controls keep mobile touch targets at least 44 pixels', async () => {
-  const [button, rowAction, pagination, header, sidebar, styles] =
+  const [button, rowAction, pagination, header, sidebar, styles, dropdown] =
     await Promise.all([
       source('components/ui/BaseButton.vue'),
       source('components/ui/RowActionMenu.vue'),
       source('components/ui/PaginationBar.vue'),
       source('admin/layout/AdminHeader.vue'),
       source('admin/layout/AdminSidebar.vue'),
-      source('assets/css/admin-prototype.css')
+      source('assets/css/admin-prototype.css'),
+      source('assets/css/dropdown.css')
     ])
 
   assert.match(button, /sm: '[^']*h-11[^']*md:h-8/)
   assert.match(button, /md: '[^']*h-11[^']*md:h-9/)
   assert.match(button, /min-w-11[^']*md:min-w-0/)
-  assert.match(rowAction, /h-11 w-11[^"\n]*md:h-8 md:w-8/)
-  assert.match(rowAction, /min-h-11[^"\n]*md:min-h-0/)
+  assert.match(rowAction, /sl-dropdown-trigger sl-dropdown-icon-trigger/)
+  assert.match(rowAction, /sl-dropdown-item sl-dropdown-list-item/)
+  assert.match(
+    dropdown,
+    /@media \(max-width: 820px\), \(pointer: coarse\)\s*\{\s*:root\s*\{\s*--sl-dropdown-height: 44px/
+  )
   assert.match(pagination, /min-h-11[^"\n]*md:min-h-0/)
   assert.match(pagination, /grid-cols-\[2\.75rem_1fr_2\.75rem\]/)
   assert.match(header, /admin-navigation-toggle/)
@@ -43,20 +48,21 @@ test('row action menus open above the trigger when mobile items would overflow',
   const end = contents.indexOf('\nfunction toggleMenu()', start)
   assert.ok(start >= 0 && end > start)
 
-  for (const [width, compact, opensUpward] of [
-    [767, false, true],
-    [768, false, false],
-    [820, true, true],
-    [821, true, false]
+  for (const [width, triggerHeight, compact, opensUpward] of [
+    [767, 44, false, true],
+    [820, 44, true, true],
+    [821, 34, true, false],
+    [1440, 44, true, true]
   ]) {
     const context = vm.createContext({
       triggerRef: {
         value: {
           getBoundingClientRect: () => ({
             left: 150,
-            right: 182,
-            top: 340,
-            bottom: 355
+            right: 150 + triggerHeight,
+            top: 355 - triggerHeight,
+            bottom: 355,
+            height: triggerHeight
           })
         }
       },
@@ -74,6 +80,8 @@ test('row action menus open above the trigger when mobile items would overflow',
       opensUpward,
       `${width}px compact=${compact}`
     )
+    const maxHeight = parseInt(context.menuStyle.value.maxHeight, 10)
+    assert.ok(maxHeight >= 3 * triggerHeight + 10)
   }
 })
 
@@ -87,9 +95,10 @@ test('task mobile menu sits inside the viewport bottom while desktop remains anc
         value: {
           getBoundingClientRect: () => ({
             left: 150,
-            right: 182,
-            top: 340,
-            bottom: 355
+            right: width <= 820 ? 194 : 184,
+            top: width <= 820 ? 311 : 321,
+            bottom: 355,
+            height: width <= 820 ? 44 : 34
           })
         }
       },
@@ -125,18 +134,19 @@ test('task desktop menu uses prototype offset without leaving the viewport', asy
   const start = contents.indexOf('function openMenu(')
   const end = contents.indexOf('\nfunction toggleMenu()', start)
   for (const [width, top, expectedTop, expectedBottom] of [
-    [821, 340, '363px', undefined],
-    [1024, 465, undefined, '33px'],
-    [1440, 340, '363px', undefined]
+    [821, 321, '363px', undefined],
+    [1024, 446, undefined, '52px'],
+    [1440, 321, '363px', undefined]
   ]) {
     const context = vm.createContext({
       triggerRef: {
         value: {
           getBoundingClientRect: () => ({
-            left: width - 62,
+            left: width - 64,
             right: width - 30,
             top,
-            bottom: top + 15
+            bottom: top + 34,
+            height: 34
           })
         }
       },

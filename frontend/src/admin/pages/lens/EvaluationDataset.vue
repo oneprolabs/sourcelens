@@ -88,7 +88,6 @@
             <RowActionMenu
               class="evaluation-detail-more"
               :actions="headerActions"
-              touch-targets
               @select="handleHeaderAction"
             />
           </div>
@@ -276,7 +275,6 @@
                     <RowActionMenu
                       :actions="caseActions()"
                       :label="`${t('common.moreActions')}: ${row.input}`"
-                      touch-targets
                       @select="handleCaseAction($event, row)"
                     />
                   </td>

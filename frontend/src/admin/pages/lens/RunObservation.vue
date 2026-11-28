@@ -490,7 +490,6 @@
                     </td>
                     <td class="run-history-menu">
                       <RowActionMenu
-                        touch-targets
                         :actions="historyActions(r)"
                         :label="`${t('common.moreActions')}: ${r.question || r.uuid}`"
                         @select="
@@ -668,7 +667,6 @@
                         compact
                         mobile-sheet
                         prototype-desktop
-                        touch-targets
                         :actions="monitorActions(r)"
                         :label="`${t('common.moreActions')}: ${r.question || r.uuid}`"
                         @select="

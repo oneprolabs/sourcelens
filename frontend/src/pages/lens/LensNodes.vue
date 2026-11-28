@@ -1281,26 +1281,6 @@ onUnmounted(() => {
   color: var(--sl-text-muted);
   font-size: 13px;
 }
-:global(#lensnode-visibility-filter-listbox) {
-  padding: 5px;
-  border-radius: 16px;
-  box-shadow:
-    0 6px 20px rgb(23 24 28 / 10%),
-    0 18px 48px rgb(23 24 28 / 8%);
-}
-:global(#lensnode-visibility-filter-listbox [role='option']) {
-  min-height: 32px;
-  padding: 0 8px;
-  border-radius: 5px;
-  color: var(--sl-text-secondary);
-  font-size: 12.5px;
-  line-height: 1;
-}
-@media (max-width: 820px) {
-  :global(#lensnode-visibility-filter-listbox [role='option']) {
-    min-height: 44px;
-  }
-}
 .lensnode-visibility.is-whitelist {
   background: #eff3ff;
   color: #6384f4;

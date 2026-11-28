@@ -138,7 +138,6 @@
                 :class="{ 'is-set': filters.model }"
                 :menu-min-width="260"
                 :disabled="!modelOptions.length && !filters.model"
-                mobile-touch
                 @change="onFiltersChanged"
               >
                 <option value="">{{ t('llm.usage.all') }}</option>
@@ -180,7 +179,6 @@
                 class="admin-filter-chip"
                 :class="{ 'is-set': selectedUserId }"
                 :menu-min-width="260"
-                mobile-touch
                 @change="onUserFilterChanged"
               >
                 <option value="">{{ t('llm.usage.allUsers') }}</option>
@@ -1520,10 +1518,7 @@ onUnmounted(() => {
   .usage-toolbar .admin-status-tabs button {
     min-height: 44px;
   }
-  .usage-selects :deep(button[role='combobox']),
-  .usage-retry,
-  :global(#llm-usage-model-filter-listbox > [role='option']),
-  :global(#llm-usage-user-filter-listbox > [role='option']) {
+  .usage-retry {
     min-height: 44px;
   }
   .usage-dates :deep(label),

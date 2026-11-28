@@ -93,7 +93,7 @@
         :aria-labelledby="attrs['aria-labelledby'] || selectId"
         :style="menuStyle"
         :class="{ 'base-select-filter-menu': filterMenu }"
-        class="fixed z-[120] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-lg ring-1 ring-black/5"
+        class="sl-dropdown-panel fixed z-[120] overflow-y-auto p-1"
         @mousedown.prevent
       >
         <li
@@ -200,10 +200,6 @@ const props = defineProps({
     type: Boolean,
     default: true
   },
-  mobileTouch: {
-    type: Boolean,
-    default: false
-  },
   menuMinWidth: {
     type: Number,
     default: 96
@@ -290,9 +286,9 @@ const selectedValue = computed({
 
 const selectClasses = computed(() => {
   const sizeClasses = {
-    sm: 'px-2 py-1 pr-8 text-xs',
-    md: 'px-3 py-2 pr-10 text-sm',
-    lg: 'px-4 py-3 pr-12 text-base'
+    sm: 'px-2 pr-8 text-xs',
+    md: 'px-3 pr-10 text-sm',
+    lg: 'px-4 pr-12 text-base'
   }
   const variantClasses = {
     default: [
@@ -312,17 +308,14 @@ const selectClasses = computed(() => {
     ? 'border-danger-600 focus:border-danger-600 focus:ring-danger-600/20'
     : 'border-line'
   const spacingClasses =
-    props.variant === 'unstyled'
-      ? 'py-0 pl-0 pr-8 text-sm'
-      : sizeClasses[props.size]
+    props.variant === 'unstyled' ? 'pl-0 pr-8 text-sm' : sizeClasses[props.size]
 
   return [
-    'relative flex w-full appearance-none items-center text-left',
+    'sl-dropdown-trigger relative flex w-full appearance-none items-center text-left',
     'disabled:cursor-not-allowed',
     spacingClasses,
     variantClasses[props.variant],
-    props.variant === 'default' ? invalidClasses : '',
-    props.mobileTouch ? 'min-h-11 md:min-h-0' : ''
+    props.variant === 'default' ? invalidClasses : ''
   ]
     .filter(Boolean)
     .join(' ')
@@ -330,9 +323,9 @@ const selectClasses = computed(() => {
 
 const optionSizeClasses = computed(() => {
   const sizeClasses = {
-    sm: 'px-2 py-1.5 text-xs',
-    md: 'px-3 py-2 text-sm',
-    lg: 'px-4 py-2.5 text-base'
+    sm: 'px-2',
+    md: 'px-3',
+    lg: 'px-4'
   }
   return sizeClasses[props.size]
 })
@@ -347,9 +340,8 @@ function optionId(index) {
 
 function optionClasses(option, index) {
   return [
-    'relative flex select-none items-center gap-2 rounded-md outline-none',
+    'sl-dropdown-item sl-dropdown-list-item relative flex select-none items-center gap-2 outline-none',
     optionSizeClasses.value,
-    props.mobileTouch ? 'min-h-11 md:min-h-0' : '',
     option.disabled
       ? 'cursor-not-allowed text-theme-subtle opacity-60'
       : 'cursor-pointer text-theme',
@@ -619,25 +611,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .base-select-filter-menu {
   padding: 5px;
-  border-color: var(--sl-border-strong);
-  border-radius: 16px;
-  background: var(--sl-bg-raised, var(--sl-bg-surface));
-  box-shadow:
-    0 6px 20px rgb(23 24 28 / 10%),
-    0 18px 48px rgb(23 24 28 / 8%);
-}
-:global(:root[data-theme='dark'] .base-select-filter-menu) {
-  box-shadow:
-    0 8px 24px rgb(0 0 0 / 50%),
-    0 20px 48px rgb(0 0 0 / 40%);
 }
 .base-select-filter-menu [role='option'] {
-  min-height: 32px;
   padding: 0 8px;
-  border-radius: 5px;
   color: var(--sl-text-secondary);
-  font-size: 12.5px;
-  line-height: 1.4;
 }
 .base-select-filter-menu [aria-selected='true'] {
   color: var(--sl-text-primary);
@@ -653,10 +630,6 @@ onBeforeUnmount(() => {
     max-height: calc(52dvh + 2px);
     padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px));
     overscroll-behavior: contain;
-  }
-  .base-select-filter-menu [role='option'] {
-    min-height: 46px;
-    font-size: 14px;
   }
 }
 @media (max-width: 820px) and (prefers-reduced-motion: no-preference) {
