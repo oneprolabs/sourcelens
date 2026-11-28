@@ -38,6 +38,7 @@
           <template v-for="action in actions" :key="action.key">
             <div v-if="action.divider" class="my-1 border-t border-line" />
             <button
+              v-else
               type="button"
               role="menuitem"
               class="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-0"

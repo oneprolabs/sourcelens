@@ -337,9 +337,9 @@ test('operations center shows summary, node and model filters, and metrics', asy
   assert.match(contents, /data-testid="run-status-summary"/)
   assert.match(contents, /filters\.lensnode/)
   assert.match(contents, /filters\.model/)
-  assert.match(contents, /r\.tool_call_count/)
-  assert.match(contents, /r\.retry_count/)
-  assert.match(contents, /r\.budget_consumption/)
+  assert.match(contents, /formatOperationMetric\(r\.total_tokens\)/)
+  assert.match(contents, /detail\.tool_call_count/)
+  assert.match(contents, /detail\.retry_count/)
 })
 
 test('operations center distinguishes loading, empty, and error states', async () => {
@@ -373,9 +373,31 @@ test('summary cards do not turn unknown metrics into zero while loading', async 
 test('run actions use server-provided availability and confirmations', async () => {
   const contents = await source()
 
-  assert.match(contents, /r\.available_actions\?\.cancel/)
-  assert.match(contents, /r\.available_actions\?\.retry/)
-  assert.match(contents, /r\.available_actions\?\.resume/)
+  const start = contents.indexOf('function monitorActions(')
+  const end = contents.indexOf('\n}', start) + 2
+  assert.ok(start >= 0 && end > start)
+  const context = vm.createContext({
+    Activity: 'activity',
+    Eye: 'eye',
+    canOperateRuns: { value: true },
+    t: (key) => key,
+    runActionIcons: { retry: 'retry', resume: 'resume', cancel: 'cancel' }
+  })
+  vm.runInContext(contents.slice(start, end), context)
+  const run = {
+    available_actions: {
+      inspect_configuration: true,
+      retry: true,
+      resume: false,
+      cancel: false
+    }
+  }
+  const menuKeys = (row) =>
+    Array.from(context.monitorActions(row), (entry) => entry.key)
+  assert.deepEqual(menuKeys(run), ['overview', 'trace', 'operations', 'retry'])
+  context.canOperateRuns.value = false
+  assert.deepEqual(menuKeys(run), ['overview', 'trace'])
+  assert.deepEqual(menuKeys({}), ['overview'])
   assert.match(contents, /detail\.available_actions\?\.resume/)
   assert.match(contents, /description-id="run-action-description"/)
   assert.match(contents, /cancelAdminRun/)
@@ -422,7 +444,7 @@ test('secondary run filters are disclosed on demand', async () => {
 test('run statuses are localized consistently across list and detail', async () => {
   const contents = await source()
 
-  assert.match(contents, /statusText\(r\.status\)/)
+  assert.match(contents, /resultText\(r\)/)
   assert.match(
     contents,
     /statusText\(\s*detail\.executor_status\s*\|\|\s*detail\.status\s*\)/s

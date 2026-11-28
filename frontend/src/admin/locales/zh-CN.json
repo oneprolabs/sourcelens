@@ -245,6 +245,8 @@
     "colUser": "用户",
     "colAssistant": "助手",
     "colExecutor": "助手 / LensNode",
+    "colUserAssistant": "用户 / 助手",
+    "colTokens": "Token",
     "colQuestion": "问题",
     "colStatus": "状态",
     "executorStatus": "执行器状态",

@@ -19,7 +19,8 @@ test('run summary keeps the total while old APIs leave status counts unknown', (
     streaming: null,
     queued: null,
     failed: null,
-    done: null
+    done: null,
+    cancelled: null
   })
 })
 
@@ -32,7 +33,8 @@ test('run summary uses server-provided fleet-wide status counts', () => {
       streaming: 3,
       queued: 4,
       failed: 24,
-      done: 110
+      done: 110,
+      cancelled: 1
     },
     results: []
   })
@@ -41,6 +43,7 @@ test('run summary uses server-provided fleet-wide status counts', () => {
   assert.equal(summary.running, 2)
   assert.equal(summary.streaming, 3)
   assert.equal(summary.failed, 24)
+  assert.equal(summary.cancelled, 1)
 })
 
 test('fleet summary derives health but not missing workload from a complete page', () => {

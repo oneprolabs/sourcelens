@@ -245,6 +245,8 @@
     "colUser": "Usuario",
     "colAssistant": "Asistente",
     "colExecutor": "Asistente / Nodo de Lentes",
+    "colUserAssistant": "Usuario / asistente",
+    "colTokens": "Tokens",
     "colQuestion": "Pregunta",
     "colStatus": "Estado",
     "executorStatus": "Estado del ejecutor",
