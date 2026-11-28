@@ -474,8 +474,8 @@ window.prototypePages = [
     "name": "任务统计",
     "group": "平台控制台",
     "route": "/management/platform/tasks/stats",
-    "current": "筛选栏六档三语明暗与真实筛选已复测",
-    "evidence": "证据 §92、336–337、348–349、482、484、488、493、496、498、502、504、506–507",
+    "current": "560–820px 中文筛选栏对齐至 56px；用户、年、月下拉复用共享 34/44px",
+    "evidence": "证据 §92、336–337、348–349、482、484、488、493、496、498、502、504、506–507、820",
     "todo": "继续核对图表、真实设备和更多角色状态。",
     "priority": false,
     "new": true
@@ -496,8 +496,8 @@ window.prototypePages = [
     "name": "任务设置",
     "group": "平台控制台",
     "route": "/management/platform/tasks/settings",
-    "current": "移动布局、保存、键盘及真实任务历史清理已复测",
-    "evidence": "证据 §90、335、431、475、572、638",
+    "current": "手机面板头缩至 59px，窄屏和粗指针按钮及开关 44px；已有真实清理证据",
+    "evidence": "证据 §90、335、431、475、572、638、820",
     "todo": "复验实际定时派送、失败记录保留、重试执行及混版本。",
     "priority": true,
     "new": true

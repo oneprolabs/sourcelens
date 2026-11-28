@@ -77,11 +77,6 @@
                 <option v-for="y in yearOptions" :key="y" :value="y">
                   {{ y }}
                 </option>
-                <template #option="{ option }">
-                  <span class="task-stats-filter-option">{{
-                    option.label
-                  }}</span>
-                </template>
               </BaseSelect>
               <BaseSelect
                 v-model="selectedMonth"
@@ -92,11 +87,6 @@
                 <option v-for="m in 12" :key="m" :value="m">
                   {{ String(m).padStart(2, '0') }}
                 </option>
-                <template #option="{ option }">
-                  <span class="task-stats-filter-option">{{
-                    option.label
-                  }}</span>
-                </template>
               </BaseSelect>
             </div>
             <BaseSelect
@@ -109,9 +99,6 @@
               <option v-for="y in yearOptions" :key="y" :value="y">
                 {{ y }}
               </option>
-              <template #option="{ option }">
-                <span class="task-stats-filter-option">{{ option.label }}</span>
-              </template>
             </BaseSelect>
           </div>
         </div>
@@ -758,7 +745,6 @@ onMounted(() => {
 
 <style scoped>
 .task-stats-page .task-stats-toolbar {
-  --task-stats-filter-height: 34px;
   --task-stats-owner-column: 140px;
   display: grid;
   grid-template-columns:
@@ -766,6 +752,8 @@ onMounted(() => {
     max-content;
   align-items: center;
   gap: 6px;
+  margin-inline: 1px;
+  margin-bottom: 13px;
   padding-block: 11px;
 }
 .task-stats-filters {
@@ -789,8 +777,11 @@ onMounted(() => {
 .task-stats-period :deep(input) {
   min-width: 0;
   width: 100%;
-  min-height: var(--task-stats-filter-height);
-  height: var(--task-stats-filter-height);
+}
+.task-stats-period :deep(label),
+.task-stats-period :deep(input) {
+  min-height: var(--sl-dropdown-height);
+  height: var(--sl-dropdown-height);
 }
 .task-stats-toolbar :deep(.task-user-scope button),
 .task-stats-period :deep(button[role='combobox']),
@@ -806,8 +797,8 @@ onMounted(() => {
   padding: 2px;
 }
 .task-stats-page .task-stats-toolbar .task-granularity button {
-  min-width: var(--task-stats-filter-height);
-  height: calc(var(--task-stats-filter-height) - 4px);
+  min-width: var(--sl-dropdown-height);
+  height: calc(var(--sl-dropdown-height) - 4px);
   padding-inline: 7px;
 }
 .task-stats-toolbar .task-granularity button:focus-visible {
@@ -816,16 +807,18 @@ onMounted(() => {
 }
 .task-stats-page .task-stats-toolbar > .task-stats-refresh {
   width: auto;
-  min-width: var(--task-stats-filter-height);
-  height: var(--task-stats-filter-height);
+  min-width: var(--sl-dropdown-height);
+  height: var(--sl-dropdown-height);
   justify-self: end;
   white-space: nowrap;
 }
 .task-stats-filter-option {
-  display: grid;
-  min-width: 0;
-  align-content: center;
   overflow-wrap: anywhere;
+}
+@media (width > 820px) {
+  .task-stats-page .admin-page-heading {
+    margin-bottom: 13px;
+  }
 }
 @media (821px <= width <= 1000px) {
   .task-stats-page .task-stats-toolbar {
@@ -835,6 +828,10 @@ onMounted(() => {
   .task-stats-page .task-stats-toolbar .task-granularity button {
     padding-inline: 5px;
   }
+}
+@media (max-width: 360px),
+  (520px < width <= 620px),
+  (821px <= width <= 1000px) {
   .task-stats-page .task-stats-toolbar > .task-stats-refresh {
     padding-inline: 0;
   }
@@ -846,28 +843,32 @@ onMounted(() => {
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .task-stats-page .task-stats-toolbar {
-    --task-stats-filter-height: 44px;
-  }
   .task-stats-page .task-stats-toolbar .task-granularity {
     padding-block: 0;
   }
   .task-stats-page .task-stats-toolbar .task-granularity button {
-    height: var(--task-stats-filter-height);
-  }
-  .task-stats-filter-option {
-    min-height: 32px;
+    height: var(--sl-dropdown-height);
   }
 }
 @media (max-width: 820px) {
   .task-stats-page .task-stats-toolbar {
-    --task-stats-owner-column: 128px;
-    padding: 8px 10px;
+    --task-stats-owner-column: minmax(92px, 128px);
+    padding: 5px 10px;
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 520px) {
   .task-stats-page .task-stats-toolbar {
     grid-template-columns: minmax(0, 1fr) max-content;
+    row-gap: 4px;
+  }
+  .task-stats-period,
+  .task-stats-page .task-stats-toolbar > .task-stats-refresh {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+}
+@media (max-width: 360px) {
+  .task-stats-page .task-stats-toolbar .task-granularity button {
+    padding-inline: 4px;
   }
 }
 .task-metrics,

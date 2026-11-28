@@ -1200,11 +1200,11 @@ window.prototypeAcceptanceChecks = [
   ["task-stats", [
     {
       "done": true,
-      "evidence": "§336（120）在含 1440px 的对照中核验非空指标与图表；§348（133）桌面图例 x 均为 331px、绘图区约差 0.75px。"
+      "evidence": "§336（120）在含 1440px 的对照中核验非空指标与图表；§820（375）中文 1440px 工具栏与首指标同原型为 y=103/174px，图表仍有数据和布局差异。"
     },
     {
       "done": true,
-      "evidence": "§506（227）复测六档、三语及明暗主题；390px 筛选栏本地 112px、原型 94px，820px 为 62px／56px，仍有高度差。"
+      "evidence": "§820（375）560/620/621/768/820px 中文筛选栏与原型同为 56px；390px 从 112px 调至 104px，原型为 94px。"
     },
     {
       "done": true,
@@ -1212,7 +1212,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§496：五条隔离记录验证日、月、年统计与上海、UTC 日期分桶。"
+      "evidence": "§496：隔离记录核验日、月、年和时区分桶；§820（375）用历史数据复测日期、用户和月份筛选、跨断点焦点及 44 次下拉尺寸与关闭操作。"
     },
     {
       "done": true,
@@ -1256,7 +1256,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§572（248）对照 390/820px 中文布局，首行相差约 2px；输入保留 44px，原型 42px。"
+      "evidence": "§572（248）对照 390/820px；§820（375）390px 中文面板头从 69px 收至 59px，原型 58.64px。首输入保留 44px，原型 42px。"
     },
     {
       "done": true,
@@ -1268,7 +1268,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§90（52）验证读取失败后重试；§572（248）无效 Cron 保留草稿与焦点，不含清理／超时执行异常。"
+      "evidence": "§90（52）读取失败后重试；§572（248）无效 Cron 保留草稿与焦点；§820（375）四档核验 0 天被拦截并可重置，不含清理／超时执行异常。"
     },
     {
       "done": true,

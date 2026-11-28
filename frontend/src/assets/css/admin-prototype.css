@@ -7609,10 +7609,6 @@
 .task-stats-page .admin-filter-toolbar label {
   color: var(--sl-text-subtle);
 }
-.task-stats-page .task-user-scope button {
-  height: 34px;
-  font-size: 12px;
-}
 .task-stats-page .task-granularity {
   gap: 2px;
   padding: 3px;

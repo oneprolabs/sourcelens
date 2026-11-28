@@ -385,6 +385,34 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 .task-config-error button {
   margin-top: 12px;
 }
+@media (max-width: 820px), (pointer: coarse) {
+  .task-config-header {
+    padding-block: 7px;
+  }
+  .task-config-panel .task-config-actions > [data-ui-button] {
+    min-height: 44px;
+  }
+  .task-config-switch {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+  }
+  .task-config-switch input {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+  .task-config-switch input:disabled {
+    cursor: not-allowed;
+  }
+}
+@media (width > 820px) and (pointer: coarse) {
+  .task-config-row.is-switch {
+    padding-block: 6px;
+  }
+}
 @media (max-width: 820px) {
   .task-config-header {
     padding-inline: 12px;
@@ -404,10 +432,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
     min-height: 44px;
   }
   .task-config-switch {
-    display: flex;
-    width: 44px;
-    height: 44px;
-    align-items: center;
     margin: -12px 0;
   }
 }
