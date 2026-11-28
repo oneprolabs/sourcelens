@@ -1,6 +1,6 @@
 <template>
   <AdminLayout>
-    <div class="flex max-w-full flex-col gap-3">
+    <div class="evaluation-report-page flex max-w-full flex-col gap-3">
       <header
         class="evaluation-report-heading"
         :class="{ 'evaluation-report-heading-terminal': isTerminal }"

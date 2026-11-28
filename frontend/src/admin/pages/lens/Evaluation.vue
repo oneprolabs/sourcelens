@@ -11,8 +11,12 @@
           </h1>
           <p>{{ t('evaluation.datasets.subtitle') }}</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <BaseButton variant="ghost" size="sm" :loading="loading" @click="load"
+        <div class="evaluation-list-actions">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :loading="loading"
+            @click="load"
             ><RefreshCw :size="14" aria-hidden="true" />{{
               t('common.refresh')
             }}</BaseButton

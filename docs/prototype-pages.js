@@ -169,8 +169,8 @@ window.prototypePages = [
     "name": "评估数据集",
     "group": "租户管理",
     "route": "/management/lens/evaluation",
-    "current": "列表与新建抽屉完成三语明暗对照，真实创建及失败重试已复测",
-    "evidence": "证据 §82、137、266、622",
+    "current": "三个演示租户有真实入库的评估样本；评估列表标题和面板起点在六档与原型同位",
+    "evidence": "证据 §82、137、266、622、757",
     "todo": "复核删除、平台代管、读屏及窄桌面行高差距；评估执行见详情证据。",
     "new": true,
     "priority": false
@@ -180,8 +180,8 @@ window.prototypePages = [
     "name": "数据集详情",
     "group": "租户管理",
     "route": "/management/lens/evaluation/datasets/:uuid",
-    "current": "用例与批次布局复测，导入改为原型右侧抽屉并验证真实编辑、失败与导入",
-    "evidence": "证据 §136–137、142–143、266、623",
+    "current": "收紧移动详情页首，刷新与版本移入更多菜单；用样本复核用例搜索、历史批次和导入入口",
+    "evidence": "证据 §136–137、142–143、266、623、757",
     "todo": "复核删除、CSV 导入、平台代管和实际读屏，继续对齐标题与窄桌面批次行。",
     "new": true,
     "priority": false
@@ -191,8 +191,8 @@ window.prototypePages = [
     "name": "评估报告",
     "group": "租户管理",
     "route": "/management/lens/evaluation/runs/:uuid",
-    "current": "821px 三语运行中与已取消页首同原型高度，保留完整批次时间、取消和重跑入口",
-    "evidence": "证据 §136、138–141、266、624、658–663",
+    "current": "1440px 已完成报告摘要与原型同位，实测模拟批次对比和失败用例详情",
+    "evidence": "证据 §136、138–141、266、624、658–663、757",
     "todo": "900/1024px 已取消批次时间仍多一行，复核长结果和未完成用例判定，补重跑执行、校准、代管与实际读屏。",
     "new": true,
     "priority": false

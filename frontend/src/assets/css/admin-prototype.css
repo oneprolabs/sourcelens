@@ -1805,14 +1805,24 @@
   min-width: 0;
 }
 @supports selector(::-webkit-scrollbar) {
-  .layout-admin .admin-main:has(.tenant-overview-page, .run-history-page) {
+  .layout-admin
+    .admin-main:has(
+      .tenant-overview-page,
+      .run-history-page,
+      .evaluation-list-page,
+      .evaluation-detail-page,
+      .evaluation-report-page
+    ) {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
   .layout-admin
     .admin-main:has(
       .tenant-overview-page,
-      .run-history-page
+      .run-history-page,
+      .evaluation-list-page,
+      .evaluation-detail-page,
+      .evaluation-report-page
     )::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -1820,7 +1830,10 @@
   .layout-admin
     .admin-main:has(
       .tenant-overview-page,
-      .run-history-page.is-history-view
+      .run-history-page.is-history-view,
+      .evaluation-list-page,
+      .evaluation-detail-page,
+      .evaluation-report-page
     )::-webkit-scrollbar-thumb {
     border-radius: 4px;
     background: var(--sl-border-strong);
@@ -6439,6 +6452,35 @@
 .admin-list-panel .evaluation-table table {
   min-width: 590px;
 }
+.evaluation-list-page .admin-page-heading {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.evaluation-list-page .admin-heading-count {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+.evaluation-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.evaluation-list-actions [data-ui-button] {
+  height: 36px;
+  padding: 0 18px;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.evaluation-list-actions [data-variant='outline'] {
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+}
+.evaluation-list-actions [data-variant='outline']:hover {
+  background: var(--sl-bg-hover);
+}
 .evaluation-field-label {
   display: none;
 }
@@ -6680,6 +6722,27 @@
   }
 }
 @media (max-width: 820px) {
+  .evaluation-list-page .admin-page-heading {
+    gap: 10px;
+  }
+  .evaluation-list-page .admin-heading-copy {
+    row-gap: 0;
+  }
+  .evaluation-list-page .admin-heading-copy p {
+    margin-top: 2px;
+  }
+  .evaluation-list-actions {
+    width: 100%;
+  }
+  .evaluation-list-actions [data-ui-button] {
+    min-height: 40px;
+  }
+  .evaluation-list-actions [data-variant='primary'] {
+    flex: 1 0 auto;
+  }
+  .evaluation-list-actions [data-ui-button]:only-child {
+    width: 100%;
+  }
   .evaluation-list-page .admin-list-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto);
@@ -6744,6 +6807,11 @@
   }
   .evaluation-table .evaluation-score {
     flex: 0 1 130px;
+  }
+}
+@media (pointer: coarse) {
+  .evaluation-list-actions [data-ui-button] {
+    min-height: 44px;
   }
 }
 .evaluation-create-drawer {

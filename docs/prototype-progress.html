@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 14:48 </strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 15:04 </strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -201,8 +201,8 @@ window.prototypePages = [
     "name": "评估数据集",
     "group": "租户管理",
     "route": "/management/lens/evaluation",
-    "current": "列表与新建抽屉完成三语明暗对照，真实创建及失败重试已复测",
-    "evidence": "证据 §82、137、266、622",
+    "current": "三个演示租户有真实入库的评估样本；评估列表标题和面板起点在六档与原型同位",
+    "evidence": "证据 §82、137、266、622、757",
     "todo": "复核删除、平台代管、读屏及窄桌面行高差距；评估执行见详情证据。",
     "new": true,
     "priority": false
@@ -212,8 +212,8 @@ window.prototypePages = [
     "name": "数据集详情",
     "group": "租户管理",
     "route": "/management/lens/evaluation/datasets/:uuid",
-    "current": "用例与批次布局复测，导入改为原型右侧抽屉并验证真实编辑、失败与导入",
-    "evidence": "证据 §136–137、142–143、266、623",
+    "current": "收紧移动详情页首，刷新与版本移入更多菜单；用样本复核用例搜索、历史批次和导入入口",
+    "evidence": "证据 §136–137、142–143、266、623、757",
     "todo": "复核删除、CSV 导入、平台代管和实际读屏，继续对齐标题与窄桌面批次行。",
     "new": true,
     "priority": false
@@ -223,8 +223,8 @@ window.prototypePages = [
     "name": "评估报告",
     "group": "租户管理",
     "route": "/management/lens/evaluation/runs/:uuid",
-    "current": "821px 三语运行中与已取消页首同原型高度，保留完整批次时间、取消和重跑入口",
-    "evidence": "证据 §136、138–141、266、624、658–663",
+    "current": "1440px 已完成报告摘要与原型同位，实测模拟批次对比和失败用例详情",
+    "evidence": "证据 §136、138–141、266、624、658–663、757",
     "todo": "900/1024px 已取消批次时间仍多一行，复核长结果和未完成用例判定，补重跑执行、校准、代管与实际读屏。",
     "new": true,
     "priority": false
@@ -1236,7 +1236,7 @@ window.prototypeAcceptanceChecks = [
   ["eval", [
     {
       "done": true,
-      "evidence": "§82（空间 52）、§266（53）有列表局部对照；§622（310）1440px 列表行高和抽屉宽度与原型一致，821px 样例行高仍有差距。"
+      "evidence": "§82（空间 52）、§266（53）有列表局部对照；§622（310）1440px 列表行高和抽屉宽度与原型一致，821px 样例行高仍有差距。§757（375）六档中文列表标题和面板起点同位。"
     },
     {
       "done": true,
@@ -1256,7 +1256,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§622（空间 310）租户管理员三语实测，另租户管理员实际登录无本租户数据，普通成员被重定向；§136、§266 有代管正向入口，完整代管分支仍待复测。"
+      "evidence": "§622（空间 310）租户管理员三语实测，另租户管理员实际登录无本租户数据，普通成员被重定向；§136、§266 有代管正向入口，完整代管分支仍待复测。§757（375）复核四个租户的数据集数为 8/3/1/0，普通成员回首页。"
     }
   ]],
   ["eval-ds", [
@@ -1266,7 +1266,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§623（空间 311）对照 390/820px 的用例、批次、全宽导入抽屉；卡片保留真实标签、来源及 44px 按钮，仍有高度差。"
+      "evidence": "§623（空间 311）对照 390/820px 的用例、批次、全宽导入抽屉；卡片保留真实标签、来源及 44px 按钮，仍有高度差。§757（375）收紧移动页首，窄屏改用可键盘操作的刷新和版本菜单。"
     },
     {
       "done": true,
@@ -1288,7 +1288,7 @@ window.prototypeAcceptanceChecks = [
   ["eval-report", [
     {
       "done": true,
-      "evidence": "§138、§141（空间 7、10）与 §624（312）复测 1440px 结果、指标和 860px 抽屉；§658（344）1440px 中文摘要和指标行高与原型一致。§659（345）821/1024/1440px 短结果行 57/56/56px，原型 56px。§660（346）1120px 指标与聚类同为单列。§662–663（348–349）821px 运行中及已取消页首对齐至 45.5/93.5px，900/1024px 已取消仍多一行日期。"
+      "evidence": "§138、§141（空间 7、10）与 §624（312）复测 1440px 结果、指标和 860px 抽屉；§658（344）1440px 中文摘要和指标行高与原型一致。§659（345）821/1024/1440px 短结果行 57/56/56px，原型 56px。§660（346）1120px 指标与聚类同为单列。§662–663（348–349）821px 运行中及已取消页首对齐至 45.5/93.5px，900/1024px 已取消仍多一行日期。§757（375）1440px 中文已完成报告页首与摘要边框盒同位，并实测两批次对比与失败用例详情。"
     },
     {
       "done": true,

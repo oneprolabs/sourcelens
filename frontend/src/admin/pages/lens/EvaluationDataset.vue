@@ -26,7 +26,7 @@
                 {{ t(`evaluation.status.${dataset.status}`) }}
               </span>
             </div>
-            <p v-if="dataset" class="admin-page-subtitle">
+            <p v-if="dataset" class="evaluation-detail-subtitle">
               {{ dataset.assistant_name }} · {{ caseTotal }}
               {{ t('evaluation.cases.tab') }}
             </p>
@@ -36,12 +36,18 @@
           <BaseButton
             variant="outline"
             size="sm"
+            class="evaluation-detail-secondary"
             :loading="loading"
             @click="reload"
           >
             {{ t('common.refresh') }}
           </BaseButton>
-          <BaseButton variant="outline" size="sm" @click="openRevisions">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            class="evaluation-detail-secondary"
+            @click="openRevisions"
+          >
             {{ t('evaluation.revisions.title') }}
           </BaseButton>
           <div
@@ -67,6 +73,12 @@
             <Play :size="14" aria-hidden="true" />
             {{ t('evaluation.runs.launch') }}
           </BaseButton>
+          <RowActionMenu
+            class="evaluation-detail-more"
+            :actions="headerActions"
+            touch-targets
+            @select="handleHeaderAction"
+          />
         </div>
       </header>
 
@@ -523,9 +535,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowLeft,
+  History,
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   Upload
@@ -637,6 +651,21 @@ const tabs = computed(() => [
   { key: 'cases', label: t('evaluation.cases.tab') },
   { key: 'runs', label: t('evaluation.runs.tab') }
 ])
+
+const headerActions = computed(() => [
+  {
+    key: 'refresh',
+    label: t('common.refresh'),
+    icon: RefreshCw,
+    loading: loading.value
+  },
+  { key: 'revisions', label: t('evaluation.revisions.title'), icon: History }
+])
+
+function handleHeaderAction(action) {
+  if (action === 'refresh') reload()
+  if (action === 'revisions') openRevisions()
+}
 
 function caseActions() {
   return [
@@ -981,23 +1010,36 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .evaluation-detail-page {
-  @apply flex max-w-full flex-col py-4;
+  @apply flex max-w-full flex-col;
 }
 
 .evaluation-detail-heading {
-  @apply flex flex-wrap items-start justify-between gap-x-3 gap-y-2 pb-3;
+  @apply flex flex-wrap items-center gap-3 pb-3;
 }
 
 .evaluation-detail-actions {
-  @apply flex min-w-0 flex-wrap items-center gap-2;
+  @apply ml-auto flex min-w-0 flex-wrap items-center gap-2;
+}
+
+.evaluation-detail-actions :deep([data-ui-button]) {
+  gap: 6px;
+  height: 36px;
+  padding: 0 18px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.evaluation-detail-more {
+  display: none;
 }
 
 .evaluation-detail-identity {
-  @apply flex min-w-0 items-start gap-3;
+  @apply flex min-w-0 items-center gap-3;
 }
 
 .evaluation-detail-back {
-  @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-ink-500;
+  @apply inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[10px] border border-line bg-surface text-ink-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
 }
 
 .evaluation-detail-back:hover {
@@ -1009,7 +1051,12 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-detail-title h1 {
-  @apply min-w-0 break-words text-xl font-semibold text-ink-900;
+  @apply min-w-0 break-words text-xl font-semibold leading-[1.3] text-ink-900;
+}
+
+.evaluation-detail-subtitle {
+  @apply text-[13px] leading-[1.5] text-ink-500;
+  overflow-wrap: anywhere;
 }
 
 .evaluation-detail-version,
@@ -1043,7 +1090,8 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-case-search input {
-  @apply h-8 min-w-0 flex-1 border-0 bg-transparent text-[13px] text-ink-900 outline-none;
+  --sl-form-bg: transparent;
+  @apply h-8 min-w-0 flex-1 border-0 text-[13px] text-ink-900 outline-none;
 }
 
 .evaluation-detail-error {
@@ -1140,12 +1188,58 @@ onBeforeUnmount(() => {
   @apply h-1.5 w-1.5 shrink-0 rounded-full bg-current;
 }
 
+@media (width < 1200px) {
+  .evaluation-detail-more {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .evaluation-detail-actions :deep(.evaluation-detail-secondary) {
+    display: none;
+  }
+}
+
+@media (1024px <= width < 1200px) {
+  .evaluation-detail-identity {
+    flex: 1 1 270px;
+  }
+}
+
 @media (max-width: 820px) {
+  .evaluation-detail-heading {
+    gap: 10px;
+  }
+
+  .evaluation-detail-identity {
+    width: 100%;
+    gap: 10px;
+  }
+
+  .evaluation-detail-title h1 {
+    font-size: 17px;
+  }
+
+  .evaluation-detail-subtitle {
+    margin-top: 2px;
+    font-size: 12.5px;
+  }
+
+  .evaluation-detail-actions {
+    width: 100%;
+  }
+
+  .evaluation-detail-actions :deep([data-ui-button]) {
+    flex: 1 0 auto;
+    padding-inline: 10px;
+  }
+
   .evaluation-detail-actions :deep(button),
+  .evaluation-detail-more :deep(.row-action-trigger),
   .evaluation-detail-back {
     min-height: 44px;
   }
 
+  .evaluation-detail-more :deep(.row-action-trigger),
   .evaluation-detail-back {
     min-width: 44px;
   }
