@@ -6,7 +6,9 @@ import { computed, nextTick, ref } from 'vue'
 
 async function setup(file, extras = {}) {
   const source = await readFile(
-    new URL(`../src/admin/pages/Management/${file}`, import.meta.url),
+    file instanceof URL
+      ? file
+      : new URL(`../src/admin/pages/Management/${file}`, import.meta.url),
     'utf8'
   )
   const script = source
@@ -143,9 +145,12 @@ test('overview chart fits integer counts without losing quiet days', async () =>
     date: `2026-11-${20 + i}`,
     count
   }))
-  const run = await setup('TenantQuestionChart.vue', {
-    defineProps: () => ({ series })
-  })
+  const run = await setup(
+    new URL('../src/components/ui/QuestionTrendChart.vue', import.meta.url),
+    {
+      defineProps: () => ({ series })
+    }
+  )
   const ticks = JSON.parse(run('JSON.stringify(ticks.value)'))
   const bars = JSON.parse(run('JSON.stringify(bars.value)'))
   assert.deepEqual(
@@ -159,6 +164,31 @@ test('overview chart fits integer counts without losing quiet days', async () =>
   assert.equal(bars[0].y, 166)
   assert.equal(bars[3].y, 10)
   assert.ok(bars.every(({ x }) => x > 40 && x < 630))
+  assert.equal(run('labelInterval.value'), 1)
+  assert.equal(run('barWidth.value'), 28)
+})
+
+test('platform trend fits all thirty dates while spacing the visible labels', async () => {
+  const series = Array.from({ length: 30 }, (_, i) => ({
+    date: `2026-11-${String(i + 1).padStart(2, '0')}`,
+    count: i === 15 ? 19 : 0
+  }))
+  const run = await setup(
+    new URL('../src/components/ui/QuestionTrendChart.vue', import.meta.url),
+    { defineProps: () => ({ series }) }
+  )
+  const bars = JSON.parse(run('JSON.stringify(bars.value)'))
+  const tickValues = JSON.parse(
+    run('JSON.stringify(ticks.value.map(tick => tick.value))')
+  )
+  assert.deepEqual(
+    bars.map(({ date, count }) => ({ date, count })),
+    series
+  )
+  assert.equal(run('labelInterval.value'), 3)
+  assert.ok(bars[15].y > 10 && bars[15].y < 166)
+  assert.deepEqual(tickValues, [20, 15, 10, 5, 0])
+  assert.ok(run('barWidth.value < slotWidth.value'))
 })
 
 test('readonly delegation cannot open billable or mutating setup editors', async () => {

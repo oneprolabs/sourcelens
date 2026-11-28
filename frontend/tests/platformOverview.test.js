@@ -119,14 +119,9 @@ test('attention links preserve the exact server counting window and suppress zer
         }
       }
     }),
-    document: { documentElement: {} },
-    getComputedStyle: () => ({ getPropertyValue: () => 'blue' }),
     usePreferencesStore: () => ({ resolvedTheme: 'light' }),
     ChartJS: { register() {} },
     ArcElement: {},
-    BarElement: {},
-    CategoryScale: {},
-    LinearScale: {},
     Tooltip: {},
     WifiOff: {},
     Send: {},
@@ -151,24 +146,20 @@ test('attention links preserve the exact server counting window and suppress zer
   )
 })
 
-test('dashboard chart colors respond to theme changes', async () => {
+test('dashboard model chart colors respond to theme changes', async () => {
   const preferences = reactive({ resolvedTheme: 'light' })
   const run = await setup('Platform/PlatformOverviewActivity.vue', {
-    defineProps: () => ({ overview: {} }),
-    document: { documentElement: {} },
-    getComputedStyle: () => ({ getPropertyValue: () => 'blue' }),
+    defineProps: () => ({
+      overview: { model_usage_7d: [{ model: 'one', tokens: 8200 }] }
+    }),
     usePreferencesStore: () => preferences,
     ChartJS: { register() {} },
     ArcElement: {},
-    BarElement: {},
-    CategoryScale: {},
-    LinearScale: {},
     Tooltip: {}
   })
-  assert.equal(run('barOptions.value.scales.y.grid.color'), '#e8e8ec')
+  assert.equal(run('modelData.value.datasets[0].backgroundColor[0]'), '#6384f4')
   preferences.resolvedTheme = 'dark'
-  assert.equal(run('barOptions.value.scales.y.grid.color'), '#2e3036')
-  assert.equal(run('barOptions.value.scales.x.ticks.color'), '#9c9fa9')
+  assert.equal(run('modelData.value.datasets[0].backgroundColor[0]'), '#849df7')
 })
 
 test('overview dark styles compile to selectors that target the page elements', async () => {
@@ -274,14 +265,9 @@ test('model distribution totals match the visible segments and keep other models
         ]
       }
     }),
-    document: { documentElement: {} },
-    getComputedStyle: () => ({ getPropertyValue: () => '#6384f4' }),
     usePreferencesStore: () => ({ resolvedTheme: 'light' }),
     ChartJS: { register() {} },
     ArcElement: {},
-    BarElement: {},
-    CategoryScale: {},
-    LinearScale: {},
     Tooltip: {}
   })
   assert.equal(run('modelTotal.value'), 14500)
@@ -329,13 +315,8 @@ test('overview renders nonempty model usage and localized attention counts', asy
     computed,
     useI18n,
     usePreferencesStore: () => ({ resolvedTheme: 'light' }),
-    document: { documentElement: {} },
-    getComputedStyle: () => ({ getPropertyValue: () => '#6384f4' }),
     ChartJS: { register() {} },
     ArcElement: {},
-    BarElement: {},
-    CategoryScale: {},
-    LinearScale: {},
     Tooltip: {},
     ChevronRight: icon,
     ChartColumn: icon,
@@ -344,7 +325,7 @@ test('overview renders nonempty model usage and localized attention counts', asy
     Layers: icon,
     Send: icon,
     WifiOff: icon,
-    Bar: chart,
+    QuestionTrendChart: icon,
     Doughnut: chart,
     Intl,
     Date

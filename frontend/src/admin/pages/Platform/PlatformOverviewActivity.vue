@@ -1,6 +1,6 @@
 <template>
   <div class="overview-activity">
-    <section class="overview-panel">
+    <section class="overview-panel overview-trend-panel">
       <div class="overview-panel-heading">
         <div>
           <h2 class="text-sm font-semibold text-ink-900">
@@ -11,35 +11,11 @@
           </p>
         </div>
       </div>
-      <div v-if="hasQuestions" class="overview-chart">
-        <div class="overview-chart-plot">
-          <Bar
-            :data="questionData"
-            :options="barOptions"
-            :aria-label="t('platformOverview.questionsTitle')"
-            role="img"
-          />
-        </div>
-      </div>
-      <table v-if="hasQuestions" class="sr-only">
-        <caption>
-          {{
-            t('platformOverview.questionsTitle')
-          }}
-        </caption>
-        <thead>
-          <tr>
-            <th>{{ t('platformOverview.date') }}</th>
-            <th>{{ t('platformOverview.questionCount') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in questionSeries" :key="row.date">
-            <th>{{ row.date }}</th>
-            <td>{{ row.count }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <QuestionTrendChart
+        v-if="hasQuestions"
+        :series="questionSeries"
+        :label="t('platformOverview.questionsTitle')"
+      />
       <div v-if="!hasQuestions" class="overview-empty">
         <span class="overview-empty-icon"
           ><ChartColumn :size="22" aria-hidden="true"
@@ -51,7 +27,7 @@
       </div>
     </section>
 
-    <section class="overview-panel">
+    <section class="overview-panel overview-ranking-panel">
       <div class="overview-panel-heading">
         <div>
           <h2 class="text-sm font-semibold text-ink-900">
@@ -63,7 +39,7 @@
         </div>
         <router-link
           to="/management/platform/tenants"
-          class="overview-top-link text-brand-700 hover:underline"
+          class="overview-top-link hover:underline"
         >
           {{ t('platformOverview.allTenants') }}
         </router-link>
@@ -80,9 +56,9 @@
               formatNumber(tenant.run_count)
             }}</span>
           </div>
-          <div class="h-1.5 overflow-hidden rounded-full bg-surface-sunken">
+          <div class="overview-ranking-track">
             <div
-              class="h-full rounded-full bg-brand-500"
+              class="overview-ranking-fill"
               :style="{ width: `${(tenant.run_count / topCount) * 100}%` }"
             />
           </div>
@@ -216,36 +192,17 @@ import {
   Send,
   WifiOff
 } from '@lucide/vue'
-import { Bar, Doughnut } from 'vue-chartjs'
-import {
-  ArcElement,
-  BarElement,
-  CategoryScale,
-  Chart as ChartJS,
-  LinearScale,
-  Tooltip
-} from 'chart.js'
+import { Doughnut } from 'vue-chartjs'
+import { ArcElement, Chart as ChartJS, Tooltip } from 'chart.js'
+import QuestionTrendChart from '@/components/ui/QuestionTrendChart.vue'
 
-ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip)
+ChartJS.register(ArcElement, Tooltip)
 const props = defineProps({ overview: { type: Object, required: true } })
 const { t, locale } = useI18n()
 const preferencesStore = usePreferencesStore()
-const chartColors = computed(() => {
-  const dark = preferencesStore.resolvedTheme === 'dark'
-  const styles = getComputedStyle(document.documentElement)
-  return {
-    series: [
-      '--sl-accent',
-      '--sl-success',
-      '--sl-text-secondary',
-      '--sl-brand-strong',
-      '--sl-text-muted',
-      '--sl-text-subtle'
-    ].map((token) => styles.getPropertyValue(token).trim()),
-    text: dark ? '#9c9fa9' : '#6b6e77',
-    grid: dark ? '#2e3036' : '#e8e8ec'
-  }
-})
+const modelAccent = computed(() =>
+  preferencesStore.resolvedTheme === 'dark' ? '#849df7' : '#6384f4'
+)
 const questionSeries = computed(() => props.overview.question_series_30d || [])
 const hasQuestions = computed(() =>
   questionSeries.value.some((row) => row.count > 0)
@@ -260,25 +217,6 @@ const topCount = computed(() =>
     ...(props.overview.top_tenants_7d || []).map((row) => row.run_count)
   )
 )
-const questionData = computed(() => ({
-  labels: questionSeries.value.map((row) =>
-    new Intl.DateTimeFormat(locale.value, {
-      month: 'numeric',
-      day: 'numeric',
-      timeZone: 'UTC'
-    }).format(new Date(`${row.date}T00:00:00Z`))
-  ),
-  datasets: [
-    {
-      label: t('platformOverview.questionCount'),
-      data: questionSeries.value.map((row) => row.count),
-      backgroundColor: chartColors.value.series[0],
-      borderRadius: 2,
-      categoryPercentage: 0.62,
-      barPercentage: 1
-    }
-  ]
-}))
 const modelData = computed(() => ({
   labels: models.value.map(modelLabel),
   datasets: [
@@ -288,34 +226,6 @@ const modelData = computed(() => ({
       borderWidth: 0
     }
   ]
-}))
-const barOptions = computed(() => ({
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { display: false } },
-  scales: {
-    x: {
-      grid: { display: false },
-      ticks: {
-        maxTicksLimit: 8,
-        color: chartColors.value.text,
-        font: { size: 10 }
-      }
-    },
-    y: {
-      beginAtZero: true,
-      border: {
-        display: false,
-        dash: (context) => (context.tick?.value === 0 ? [] : [3, 4])
-      },
-      grid: { color: chartColors.value.grid, drawTicks: false },
-      ticks: {
-        precision: 0,
-        color: chartColors.value.text,
-        font: { size: 10 }
-      }
-    }
-  }
 }))
 const donutOptions = {
   responsive: true,
@@ -372,9 +282,7 @@ function compactNumber(value) {
 function modelColor(model, index) {
   return model.other
     ? '#8d9099'
-    : [chartColors.value.series[0], '#19b79e', '#f5a02e', '#a78bfa', '#ef7777'][
-        index % 5
-      ]
+    : [modelAccent.value, '#19b79e', '#f5a02e', '#a78bfa', '#ef7777'][index % 5]
 }
 function modelLabel(model) {
   return model.other
@@ -388,7 +296,7 @@ function modelLabel(model) {
   display: grid;
   min-width: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 14px;
+  gap: 14px;
 }
 .overview-panel {
   min-width: 0;
@@ -398,11 +306,8 @@ function modelLabel(model) {
   border-radius: 16px;
   background: var(--sl-bg-surface);
 }
-.overview-panel:nth-child(2),
-.overview-panel:first-child:not(:has(.overview-chart)) {
-  min-height: 264px;
-}
-.overview-panel:has(.overview-chart) {
+.overview-trend-panel:has(.question-trend-chart),
+.overview-ranking-panel:has(.overview-ranking) {
   min-height: 0;
 }
 .overview-panel-heading {
@@ -413,11 +318,21 @@ function modelLabel(model) {
   padding: 12px 16px;
   border-bottom: 1px solid var(--sl-border-default);
 }
+.overview-ranking-panel .overview-panel-heading {
+  flex-wrap: nowrap;
+}
+.overview-ranking-panel .overview-panel-heading > div {
+  min-width: 0;
+}
 .overview-top-link {
   display: inline-flex;
+  flex: none;
   align-items: center;
   min-height: 30px;
+  max-width: 50%;
   padding: 0 13px;
+  border-radius: 999px;
+  color: #4a68d8;
   font-size: 11.5px;
   font-weight: 600;
   line-height: 11.5px;
@@ -435,18 +350,22 @@ function modelLabel(model) {
   font-size: 11.5px;
   line-height: 1.4;
 }
-.overview-chart {
-  padding: 16px;
+:global([data-theme='dark'] .overview-top-link) {
+  color: #aebdfb;
 }
-.overview-chart-plot {
-  position: relative;
-  width: 100%;
-  min-height: 112px;
-  aspect-ratio: 640 / 190;
+.overview-ranking-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ececf0;
 }
-.overview-chart-plot :deep(canvas) {
-  position: absolute;
-  inset: 0;
+:global([data-theme='dark'] .overview-ranking-track) {
+  background: #2c2e35;
+}
+.overview-ranking-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sl-accent);
 }
 .overview-ranking {
   display: grid;
@@ -455,6 +374,7 @@ function modelLabel(model) {
   padding: 6px 16px 16px;
 }
 .overview-ranking-label {
+  min-height: 16.5px;
   margin-bottom: 5px;
   font-size: 12px;
   font-weight: 500;
@@ -600,16 +520,27 @@ function modelLabel(model) {
   }
 }
 @media (max-width: 820px) {
-  .overview-chart {
+  :is(.overview-trend-panel, .overview-ranking-panel) {
+    border-radius: 18px;
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%),
+      0 4px 16px rgb(23 24 28 / 4%);
+  }
+  :global([data-theme='dark'] .overview-trend-panel),
+  :global([data-theme='dark'] .overview-ranking-panel) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%),
+      0 4px 16px rgb(0 0 0 / 18%);
+  }
+  :is(.overview-trend-panel, .overview-ranking-panel) .overview-panel-heading {
     padding: 12px;
   }
-  .overview-top-link {
-    min-height: 44px;
-  }
 }
-@media (pointer: coarse) {
+@media (max-width: 820px), (pointer: coarse) {
   .overview-top-link {
     min-height: 44px;
+    min-width: 44px;
+    margin-block: -6px;
   }
 }
 </style>

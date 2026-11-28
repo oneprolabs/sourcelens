@@ -1,10 +1,10 @@
 <template>
-  <div class="tenant-question-chart">
+  <div class="question-trend-chart" @pointerleave="clearHover">
     <svg
-      class="tenant-question-plot"
+      class="question-trend-plot"
       viewBox="0 0 640 190"
       role="img"
-      :aria-label="t('tenantOverview.questions')"
+      :aria-label="label"
     >
       <g v-for="tick in ticks" :key="tick.value">
         <line
@@ -18,18 +18,27 @@
           {{ axisNumbers.format(tick.value) }}
         </text>
       </g>
-      <g v-for="bar in bars" :key="bar.date">
+      <g v-for="(bar, index) in bars" :key="bar.date">
         <rect
           v-if="bar.count > 0"
-          class="tenant-question-bar"
-          :x="bar.x - 14"
+          class="question-trend-bar"
+          :x="bar.x - barWidth / 2"
           :y="bar.y"
-          width="28"
+          :width="barWidth"
           :height="166 - bar.y"
           rx="2"
         />
-        <text :x="bar.x" y="184" text-anchor="middle">
-          {{ shortDate.format(new Date(bar.date)) }}
+        <text
+          v-if="index % labelInterval === 0"
+          :class="{
+            'question-trend-date-dense':
+              labelInterval > 1 && index % (labelInterval * 2) === 0
+          }"
+          :x="bar.x"
+          y="184"
+          text-anchor="middle"
+        >
+          {{ shortDate.format(new Date(`${bar.date}T00:00:00Z`)) }}
         </text>
         <rect
           :x="bar.x - slotWidth / 2"
@@ -37,15 +46,22 @@
           :width="slotWidth"
           height="156"
           fill="transparent"
-        >
-          <title>{{ bar.date }} · {{ numbers.format(bar.count) }}</title>
-        </rect>
+          @pointerenter="showHover($event, bar)"
+          @click="selected = bar"
+        />
       </g>
     </svg>
+    <div v-if="selected" class="question-trend-tooltip" aria-hidden="true">
+      <time :datetime="selected.date">{{ selected.date }}</time>
+      <div>
+        {{ t('platformOverview.questionCount') }}
+        <strong>{{ numbers.format(selected.count) }}</strong>
+      </div>
+    </div>
     <table class="sr-only">
       <caption>
         {{
-          t('tenantOverview.questions')
+          label
         }}
       </caption>
       <thead>
@@ -65,10 +81,14 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps({ series: { type: Array, required: true } })
+const props = defineProps({
+  series: { type: Array, required: true },
+  label: { type: String, required: true }
+})
+const selected = ref(null)
 const { t, locale } = useI18n()
 const numbers = computed(() => new Intl.NumberFormat(locale.value))
 const axisNumbers = computed(
@@ -82,7 +102,11 @@ const shortDate = computed(
       day: 'numeric'
     })
 )
-const slotWidth = computed(() => 590 / props.series.length)
+const slotWidth = computed(() => 590 / Math.max(1, props.series.length))
+const barWidth = computed(() => Math.min(slotWidth.value * 0.62, 28))
+const labelInterval = computed(() =>
+  Math.max(1, Math.ceil(props.series.length / 10))
+)
 const step = computed(() => {
   const maxCount = Math.max(...props.series.map((row) => row.count))
   const ideal = Math.max(1, maxCount / 4)
@@ -103,4 +127,11 @@ const bars = computed(() =>
     y: toY(row.count)
   }))
 )
+function showHover(event, bar) {
+  if (event.pointerType !== 'touch') selected.value = bar
+}
+
+function clearHover(event) {
+  if (event.pointerType !== 'touch') selected.value = null
+}
 </script>

@@ -196,9 +196,10 @@
                 </p>
               </div>
             </header>
-            <TenantQuestionChart
+            <QuestionTrendChart
               v-if="hasQuestions"
               :series="overview.question_series_7d"
+              :label="t('tenantOverview.questions')"
             />
             <div v-else class="tenant-overview-empty">
               <span class="tenant-empty-icon">
@@ -274,7 +275,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { useUserStore } from '@/store/user'
 import TenantOverviewMetricDefinitions from './TenantOverviewMetricDefinitions.vue'
-import TenantQuestionChart from './TenantQuestionChart.vue'
+import QuestionTrendChart from '@/components/ui/QuestionTrendChart.vue'
 
 const { t, locale } = useI18n()
 const userStore = useUserStore()
