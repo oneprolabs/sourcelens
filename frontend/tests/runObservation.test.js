@@ -700,6 +700,7 @@ test('delegated run requests exclude directory filters from bookmarked URLs', as
     statusSummary: ref(null),
     resultSummary: ref(null),
     monitorSummary: ref(null),
+    stalledRunCount: ref(0),
     historyView: ref('history'),
     isDelegated: ref(true),
     filters: ref({

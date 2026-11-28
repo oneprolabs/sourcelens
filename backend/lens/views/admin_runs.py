@@ -6,11 +6,12 @@ import hashlib
 import json
 import uuid as uuid_lib
 from contextlib import aclosing
+from datetime import timedelta
 
 from agentcore_metering.adapters.django.models import LLMUsage
 from asgiref.sync import sync_to_async
 from django.db import transaction
-from django.db.models import Case, Count, F, IntegerField, Max, Min, Q, TextField, Value, When, Window
+from django.db.models import Case, Count, Exists, F, IntegerField, Max, Min, OuterRef, Q, TextField, Value, When, Window
 from django.db.models.functions import Cast, RowNumber
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
@@ -33,7 +34,15 @@ from lens.document_attachments import (
     get_run_document_attachments,
 )
 from lens.evaluation.scope import evaluation_queryset
-from lens.models import EvaluationResult, LensNode, Run, RunExecution, RunTraceEvent, user_sees_all_assistants
+from lens.models import (
+    EvaluationResult,
+    LensNode,
+    ProtectedRunPreprocessing,
+    Run,
+    RunExecution,
+    RunTraceEvent,
+    user_sees_all_assistants,
+)
 from lens.run_access import (
     CanInspectTenantRuns,
     can_inspect_run_configuration,
@@ -67,6 +76,29 @@ TRAJECTORY_STREAM_BATCH_SIZE = 500
 TRAJECTORY_STREAM_POLL_INTERVAL_SECONDS = 0.3
 TRAJECTORY_STREAM_PING_INTERVAL_SECONDS = 15
 TRAJECTORY_STREAM_TERMINAL_QUIET_POLLS = 3
+MONITOR_RUN_IDLE_THRESHOLD = timedelta(minutes=10)
+
+
+def _monitor_stalled_runs(now, tenant_id):
+    """Find admitted runs with no recorded activity in the warning window."""
+
+    cutoff = now - MONITOR_RUN_IDLE_THRESHOLD
+    preprocessing = ProtectedRunPreprocessing.objects.filter(
+        run_id=OuterRef("pk"),
+        admission_id=OuterRef("admission_id"),
+        lensnode_id=OuterRef("lensnode_id"),
+        tenant_id=tenant_id,
+        deadline_at__gt=now,
+    )
+    return Q(
+        status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
+        last_activity_at__lt=cutoff,
+        resume_by__isnull=True,
+        execution__lensnode_id=F("lensnode_id"),
+        execution__status=RunExecution.Status.RUNNING,
+        execution__dispatch_id__isnull=False,
+        execution__admitted_at__lt=cutoff,
+    ) & ~Exists(preprocessing)
 
 
 def _admin_safe_int(value, default, *, minimum=1, maximum=None):
@@ -1289,10 +1321,14 @@ class AdminRunListView(APIView):
                 for key in (Run.Status.FAILED, Run.Status.QUEUED, Run.Status.CANCELLED, Run.Status.AWAITING_USER_INPUT)
             },
         }
+        # Use the same warning predicate for the per-row indicator and the unpaginated count.
+        stalled = _monitor_stalled_runs(timezone.now(), tenant_id)
+        qs = qs.annotate(_monitor_suspected_stalled=Case(When(stalled, then=True), default=False))
         # Count raw and displayed states together before applying either status filter.
         raw_statuses = Run.Status.values
         counts = qs.aggregate(
             total=Count("pk"),
+            monitor_stalled=Count("pk", filter=Q(_monitor_suspected_stalled=True)),
             **{key: Count("pk", filter=Q(status=key)) for key in raw_statuses},
             **{
                 f"monitor_{key}": Count("pk", filter=monitor_filters[key])
@@ -1445,6 +1481,7 @@ class AdminRunListView(APIView):
         rows = []
         for run in page_runs:
             row = _admin_run_row(run, request)
+            row["monitor_suspected_stalled"] = run._monitor_suspected_stalled
             output = run.output_message
             row["answer_preview"] = (
                 " ".join(output.content.split())[:240]
@@ -1461,6 +1498,7 @@ class AdminRunListView(APIView):
                 "summary": summary,
                 "result_summary": result_summary,
                 "monitor_summary": monitor_summary,
+                "monitor_stalled_count": counts["monitor_stalled"],
             }
         )
 

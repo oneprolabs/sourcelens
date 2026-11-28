@@ -589,6 +589,12 @@
       "MODEL_CALL_FAILED": "诊断模型调用失败。"
     },
     "monitorTitle": "运行监控",
+    "stallWarning": {
+      "message": "{lead}，可能已卡住。",
+      "lead": "{count} 个 Run 超过 10 分钟无活动",
+      "showRunning": "只看运行中",
+      "suspected": "疑似卡住"
+    },
     "allQuestions": "全部问答",
     "historySubtitle": "租户内所有提问与回答的历史，可按助手、用户查看；需要排障时去“运行监控”",
     "monitorSubtitle": "监控、检查并安全操作 Agent 运行；日常回看问答请切到“全部问答”",

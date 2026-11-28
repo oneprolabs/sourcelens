@@ -589,6 +589,12 @@
       "MODEL_CALL_FAILED": "La llamada al modelo de diagnóstico falló."
     },
     "monitorTitle": "Supervisión de ejecuciones",
+    "stallWarning": {
+      "message": "{lead}. Puede estar bloqueada. | {lead}. Pueden estar bloqueadas.",
+      "lead": "{count} ejecución sin actividad durante más de 10 minutos | {count} ejecuciones sin actividad durante más de 10 minutos",
+      "showRunning": "Ver solo en curso",
+      "suspected": "Posible bloqueo"
+    },
     "allQuestions": "Todas las preguntas",
     "historySubtitle": "Consulta las preguntas y respuestas del inquilino por asistente y usuario; abre Supervisión para investigar problemas.",
     "monitorSubtitle": "Inspecciona y gestiona ejecuciones; vuelve a Todas las preguntas para consultar conversaciones.",

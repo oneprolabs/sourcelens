@@ -60,6 +60,34 @@
           {{ t('lensRuns.monitorTitle') }}
         </button>
       </div>
+      <div
+        v-if="historyView === 'monitor' && stalledRunCount > 0 && !loadError"
+        class="run-monitor-warning"
+        data-testid="run-monitor-warning"
+      >
+        <Clock :size="16" aria-hidden="true" />
+        <i18n-t
+          keypath="lensRuns.stallWarning.message"
+          :plural="stalledRunCount"
+          tag="p"
+          role="status"
+        >
+          <template #lead>
+            <strong>{{
+              t(
+                'lensRuns.stallWarning.lead',
+                {
+                  count: formatOperationMetric(stalledRunCount)
+                },
+                stalledRunCount
+              )
+            }}</strong>
+          </template>
+        </i18n-t>
+        <button type="button" @click="showRunningFromWarning">
+          {{ t('lensRuns.stallWarning.showRunning') }}
+        </button>
+      </div>
       <section class="admin-list-panel">
         <div class="run-list-body">
           <div v-if="filters.api_key" class="run-key-filter">
@@ -588,9 +616,16 @@
                       >
                       <span
                         class="prototype-run-state"
+                        :class="{
+                          'run-monitor-stalled': r.monitor_suspected_stalled
+                        }"
                         :data-tone="resultTone(r)"
                       >
-                        <span>{{ resultText(r) }}</span>
+                        <span>{{
+                          r.monitor_suspected_stalled
+                            ? t('lensRuns.stallWarning.suspected')
+                            : resultText(r)
+                        }}</span>
                       </span>
                     </td>
                     <td class="run-monitor-tokens">
@@ -2181,6 +2216,7 @@ import { useDebounceFn } from '@vueuse/core'
 import {
   Activity,
   Bot,
+  Clock,
   Copy,
   Download,
   Eye,
@@ -2303,6 +2339,7 @@ const statusSummary = ref(null)
 const resultSummary = ref(null)
 const monitorSummary = ref(null)
 const monitorStatusGroup = ref(null)
+const stalledRunCount = ref(0)
 const historyView = ref('history')
 let listRequestVersion = 0
 
@@ -2811,6 +2848,15 @@ function setStatusFilter(status) {
   onFiltersChanged()
 }
 
+function showRunningFromWarning() {
+  setStatusFilter('running')
+  nextTick(() =>
+    monitorStatusGroup.value
+      ?.querySelector('button[aria-pressed="true"]')
+      ?.focus()
+  )
+}
+
 function onUsernameChanged() {
   filters.value.user_id = ''
   filters.value.group_id = ''
@@ -3022,6 +3068,7 @@ async function fetchRuns() {
     statusSummary.value = resolveRunSummary(data)
     resultSummary.value = data?.result_summary ?? null
     monitorSummary.value = data?.monitor_summary ?? null
+    stalledRunCount.value = data?.monitor_stalled_count ?? 0
     hasLoaded.value = true
   } catch (e) {
     if (requestVersion !== listRequestVersion) return
@@ -3264,6 +3311,67 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   outline: 2px solid var(--sl-accent);
   outline-offset: -2px;
 }
+.run-monitor-warning {
+  --run-warning-accent: #c27a0a;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--run-warning-accent) 22%, transparent);
+  border-radius: 14px;
+  background: #fff4de;
+  color: #8b5000;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+:global(:root[data-theme='dark'] .run-monitor-warning) {
+  --run-warning-accent: #efb04c;
+  background: rgb(239 176 76 / 14%);
+  color: var(--run-warning-accent);
+}
+.run-monitor-warning svg {
+  flex: none;
+  color: var(--run-warning-accent);
+}
+.run-monitor-warning p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.run-monitor-warning strong {
+  font-weight: 600;
+}
+.run-monitor-warning button {
+  min-height: 30px;
+  max-width: 45%;
+  padding: 3px 13px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 999px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.run-monitor-warning button:hover {
+  background: var(--sl-bg-hover);
+}
+.run-monitor-warning button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+.run-monitor-table .run-monitor-stalled {
+  color: var(--sl-text-secondary);
+}
+.run-monitor-stalled::before {
+  background: #c27a0a;
+}
+:global(:root[data-theme='dark'] .run-monitor-stalled::before) {
+  background: #efb04c;
+}
 .run-monitor-empty {
   display: flex;
   flex-direction: column;
@@ -3300,6 +3408,7 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 }
 @media (pointer: coarse) {
   .run-monitor-status-tabs button,
+  .run-monitor-warning button,
   .run-monitor-empty button {
     min-height: 44px;
     min-width: 44px;

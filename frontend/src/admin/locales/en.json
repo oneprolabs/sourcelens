@@ -589,6 +589,12 @@
       "MODEL_CALL_FAILED": "The diagnostic model call failed."
     },
     "monitorTitle": "Run monitoring",
+    "stallWarning": {
+      "message": "{lead}. It may be stalled. | {lead}. They may be stalled.",
+      "lead": "{count} run with no activity for over 10 minutes | {count} runs with no activity for over 10 minutes",
+      "showRunning": "Show running only",
+      "suspected": "Possibly stalled"
+    },
     "allQuestions": "All Q&A",
     "historySubtitle": "Review tenant questions and answers by assistant and caller; open Run monitoring to troubleshoot.",
     "monitorSubtitle": "Inspect and operate agent runs; switch to All Q&A to review conversations.",
