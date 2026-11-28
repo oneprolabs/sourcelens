@@ -80,7 +80,7 @@
               {{ t('catalog.clearAll') }}
             </button>
           </div>
-          <div
+          <label
             v-if="!loading && !catalogLoadError && filteredMcps.length"
             class="official-catalog-mobile-select"
           >
@@ -98,7 +98,7 @@
               @update:model-value="togglePage"
             />
             {{ t('catalog.publication.selectPage') }}
-          </div>
+          </label>
           <CatalogPublicationBar
             kind="mcp"
             :selected="selected"
