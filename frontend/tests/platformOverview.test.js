@@ -119,10 +119,6 @@ test('attention links preserve the exact server counting window and suppress zer
         }
       }
     }),
-    usePreferencesStore: () => ({ resolvedTheme: 'light' }),
-    ChartJS: { register() {} },
-    ArcElement: {},
-    Tooltip: {},
     WifiOff: {},
     Send: {},
     Clock: {}
@@ -144,22 +140,6 @@ test('attention links preserve the exact server counting window and suppress zer
     run("attention.value.find(item => item.key === 'tenants').to"),
     /status=pending/
   )
-})
-
-test('dashboard model chart colors respond to theme changes', async () => {
-  const preferences = reactive({ resolvedTheme: 'light' })
-  const run = await setup('Platform/PlatformOverviewActivity.vue', {
-    defineProps: () => ({
-      overview: { model_usage_7d: [{ model: 'one', tokens: 8200 }] }
-    }),
-    usePreferencesStore: () => preferences,
-    ChartJS: { register() {} },
-    ArcElement: {},
-    Tooltip: {}
-  })
-  assert.equal(run('modelData.value.datasets[0].backgroundColor[0]'), '#6384f4')
-  preferences.resolvedTheme = 'dark'
-  assert.equal(run('modelData.value.datasets[0].backgroundColor[0]'), '#849df7')
 })
 
 test('overview dark styles compile to selectors that target the page elements', async () => {
@@ -254,29 +234,33 @@ test('metric definitions only list scopes returned by the overview endpoint', as
   }
 })
 
-test('model distribution totals match the visible segments and keep other models gray', async () => {
+test('model usage segments partition the ring by the exact token counts', async () => {
   const run = await setup('Platform/PlatformOverviewActivity.vue', {
     defineProps: () => ({
       overview: {
         model_usage_7d: [
-          { model: 'one', tokens: 8200 },
-          { model: 'two', tokens: 5200 },
-          { model: '', tokens: 1100, other: true }
+          { model: 'one', tokens: 8100 },
+          { model: 'two', tokens: 1800 },
+          { model: '', tokens: 900, other: true },
+          { model: 'no-usage', tokens: 0 }
         ]
       }
-    }),
-    usePreferencesStore: () => ({ resolvedTheme: 'light' }),
-    ChartJS: { register() {} },
-    ArcElement: {},
-    Tooltip: {}
+    })
   })
-  assert.equal(run('modelTotal.value'), 14500)
-  assert.equal(run('compactNumber(modelTotal.value)'), '14.5K')
-  assert.equal(run('modelData.value.datasets[0].backgroundColor[2]'), '#8d9099')
-  assert.equal(
-    run('modelColor(models.value[1], 1)'),
-    run('modelData.value.datasets[0].backgroundColor[1]')
+  assert.equal(run('modelTotal.value'), 10800)
+  const segments = JSON.parse(run('JSON.stringify(modelSegments.value)'))
+  assert.deepEqual(
+    segments.map((row) => row.tokens),
+    [8100, 1800, 900]
   )
+  const circumference = 2 * Math.PI * 54
+  for (const [index, share] of [0.75, 1 / 6, 1 / 12].entries()) {
+    assert.ok(Math.abs(segments[index].length / circumference - share) < 1e-12)
+    const previousLengths = segments
+      .slice(0, index)
+      .reduce((sum, segment) => sum + segment.length, 0)
+    assert.ok(Math.abs(segments[index].offset + previousLengths) < 1e-12)
+  }
 })
 
 test('overview renders nonempty model usage and localized attention counts', async () => {
@@ -302,22 +286,12 @@ test('overview renders nonempty model usage and localized attention counts', asy
     .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"]\n/gm, '')
     .replace('export default', 'globalThis.component =')
   const icon = { render: () => null }
-  const chart = {
-    props: ['data'],
-    render() {
-      return vue.h('canvas', {
-        'data-colors': this.data.datasets[0].backgroundColor.join(',')
-      })
-    }
-  }
   const context = vm.createContext({
     ...helpers,
     computed,
+    ref,
+    watch: vue.watch,
     useI18n,
-    usePreferencesStore: () => ({ resolvedTheme: 'light' }),
-    ChartJS: { register() {} },
-    ArcElement: {},
-    Tooltip: {},
     ChevronRight: icon,
     ChartColumn: icon,
     CircleCheck: icon,
@@ -326,7 +300,6 @@ test('overview renders nonempty model usage and localized attention counts', asy
     Send: icon,
     WifiOff: icon,
     QuestionTrendChart: icon,
-    Doughnut: chart,
     Intl,
     Date
   })
@@ -363,9 +336,18 @@ test('overview renders nonempty model usage and localized attention counts', asy
     assert.match(html, /9\.3K/)
     assert.ok(html.includes(new Intl.NumberFormat(locale).format(9300)))
     assert.match(html, /alpha/)
-    assert.match(html, /data-colors="#6384f4,#8d9099"/)
-    assert.match(html, /style="background-color:#6384f4;/)
-    assert.match(html, /style="background-color:#8d9099;/)
+    assert.match(html, /<svg[^>]+viewBox="0 0 140 140"[^>]+role="img"/)
+    assert.equal((html.match(/stroke-dasharray=/g) || []).length, 2)
+    assert.match(html, /stroke="var\(--overview-model-other\)"/)
+    assert.ok(
+      html.includes(
+        new Intl.NumberFormat(locale, {
+          style: 'percent',
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1
+        }).format(1100 / 9300)
+      )
+    )
     assert.ok(html.includes(badge), `${locale}: ${badge}`)
   }
   const messages = JSON.parse(

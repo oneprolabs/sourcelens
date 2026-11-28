@@ -357,7 +357,7 @@ window.prototypePages = [
     "group": "平台控制台",
     "route": "/management/platform/overview",
     "current": "中文页头八档对齐；1440px 中文指标卡同高，多币种与租户状态按可用宽度换行",
-    "evidence": "证据 §57、101、122–123、325–327、579、715–716、799–803",
+    "evidence": "证据 §57、101、122–123、325–327、579、715–716、799–804",
     "todo": "复核空库、英西较长文案的剩余高度差、整页像素、真机和实际读屏。",
     "priority": false,
     "new": true

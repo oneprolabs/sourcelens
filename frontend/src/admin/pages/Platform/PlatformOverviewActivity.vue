@@ -123,7 +123,7 @@
       </div>
     </section>
 
-    <section class="overview-panel">
+    <section class="overview-panel overview-model-panel">
       <div class="overview-panel-heading">
         <div>
           <h2 class="text-sm font-semibold text-ink-900">
@@ -135,35 +135,87 @@
         </div>
       </div>
       <div v-if="models.length" class="overview-models">
-        <div class="overview-donut">
-          <Doughnut
-            :data="modelData"
-            :options="donutOptions"
-            :aria-label="t('platformOverview.modelsTitle')"
+        <div class="overview-donut" @pointerleave="clearModelTooltip">
+          <svg
+            viewBox="0 0 140 140"
+            width="140"
+            height="140"
             role="img"
-          />
-          <div class="overview-donut-total">
-            <strong aria-hidden="true">{{ compactNumber(modelTotal) }}</strong>
-            <strong class="sr-only">{{ formatNumber(modelTotal) }}</strong>
-            <span>{{ t('platformOverview.modelTotal') }}</span>
+            :aria-label="`${t('platformOverview.modelsTitle')}: ${t('platformOverview.modelTotal')} ${formatNumber(modelTotal)}`"
+          >
+            <circle
+              class="overview-donut-track"
+              cx="70"
+              cy="70"
+              r="54"
+              fill="none"
+              stroke-width="16"
+            />
+            <circle
+              v-for="(model, index) in modelSegments"
+              :key="index"
+              class="overview-donut-segment"
+              cx="70"
+              cy="70"
+              r="54"
+              fill="none"
+              :stroke="model.color"
+              stroke-width="16"
+              :stroke-dasharray="`${model.length} ${modelCircumference - model.length}`"
+              :stroke-dashoffset="model.offset"
+              transform="rotate(-90 70 70)"
+              @pointerenter="showModelTooltip($event, index)"
+              @click="
+                activeModelIndex = activeModelIndex === index ? null : index
+              "
+            />
+            <text
+              class="overview-donut-total"
+              x="70"
+              y="68"
+              text-anchor="middle"
+            >
+              {{ compactNumber(modelTotal) }}
+            </text>
+            <text
+              class="overview-donut-label"
+              x="70"
+              y="84"
+              text-anchor="middle"
+            >
+              {{ t('platformOverview.modelTotal') }}
+            </text>
+          </svg>
+          <div
+            v-if="activeModel"
+            class="overview-donut-tooltip"
+            aria-hidden="true"
+          >
+            {{ modelLabel(activeModel) }}
+            <strong>{{ formatNumber(activeModel.tokens) }}</strong>
+            · {{ modelPercent.format(activeModel.share) }}
           </div>
         </div>
         <ul class="overview-model-legend">
           <li
-            v-for="(model, index) in models"
+            v-for="(model, index) in modelSegments"
             :key="index"
-            class="flex min-w-0 items-center gap-2 text-xs"
+            class="text-xs"
           >
             <span
-              class="h-2 w-2 shrink-0 rounded-sm"
-              :style="{ backgroundColor: modelColor(model, index) }"
+              class="overview-model-swatch"
+              aria-hidden="true"
+              :style="{ backgroundColor: model.color }"
             />
-            <span class="min-w-0 flex-1 break-words text-ink-700">{{
+            <span class="overview-model-name text-ink-700">{{
               modelLabel(model)
             }}</span>
-            <span class="shrink-0 font-mono text-ink-900">{{
-              formatNumber(model.tokens)
-            }}</span>
+            <span class="overview-model-count font-mono text-ink-500">
+              {{ formatNumber(model.tokens) }}
+              <span class="sr-only">
+                ({{ modelPercent.format(model.share) }})</span
+              >
+            </span>
           </li>
         </ul>
       </div>
@@ -180,9 +232,8 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usePreferencesStore } from '@/store/preferences'
 import {
   ChartColumn,
   ChevronRight,
@@ -192,22 +243,17 @@ import {
   Send,
   WifiOff
 } from '@lucide/vue'
-import { Doughnut } from 'vue-chartjs'
-import { ArcElement, Chart as ChartJS, Tooltip } from 'chart.js'
 import QuestionTrendChart from '@/components/ui/QuestionTrendChart.vue'
 
-ChartJS.register(ArcElement, Tooltip)
 const props = defineProps({ overview: { type: Object, required: true } })
 const { t, locale } = useI18n()
-const preferencesStore = usePreferencesStore()
-const modelAccent = computed(() =>
-  preferencesStore.resolvedTheme === 'dark' ? '#849df7' : '#6384f4'
-)
 const questionSeries = computed(() => props.overview.question_series_30d || [])
 const hasQuestions = computed(() =>
   questionSeries.value.some((row) => row.count > 0)
 )
-const models = computed(() => props.overview.model_usage_7d || [])
+const models = computed(() =>
+  (props.overview.model_usage_7d || []).filter((model) => model.tokens > 0)
+)
 const modelTotal = computed(() =>
   models.value.reduce((total, model) => total + Number(model.tokens || 0), 0)
 )
@@ -217,22 +263,42 @@ const topCount = computed(() =>
     ...(props.overview.top_tenants_7d || []).map((row) => row.run_count)
   )
 )
-const modelData = computed(() => ({
-  labels: models.value.map(modelLabel),
-  datasets: [
-    {
-      data: models.value.map((model) => model.tokens),
-      backgroundColor: models.value.map(modelColor),
-      borderWidth: 0
+const modelCircumference = 2 * Math.PI * 54
+const modelSegments = computed(() => {
+  let offset = 0
+  return models.value.map((model, index) => {
+    const share = model.tokens / modelTotal.value
+    const length = modelCircumference * share
+    const segment = {
+      ...model,
+      share,
+      length,
+      offset,
+      color: modelColor(model, index)
     }
-  ]
-}))
-const donutOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  cutout: '74.2%',
-  layout: { padding: 8 },
-  plugins: { legend: { display: false } }
+    offset -= length
+    return segment
+  })
+})
+const modelPercent = computed(
+  () =>
+    new Intl.NumberFormat(locale.value, {
+      style: 'percent',
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    })
+)
+const activeModelIndex = ref(null)
+const activeModel = computed(() => modelSegments.value[activeModelIndex.value])
+watch(modelSegments, () => {
+  activeModelIndex.value = null
+})
+
+function showModelTooltip(event, index) {
+  if (event.pointerType !== 'touch') activeModelIndex.value = index
+}
+function clearModelTooltip(event) {
+  if (event.pointerType !== 'touch') activeModelIndex.value = null
 }
 const attention = computed(() => {
   const data = props.overview.attention || {}
@@ -281,8 +347,14 @@ function compactNumber(value) {
 }
 function modelColor(model, index) {
   return model.other
-    ? '#8d9099'
-    : [modelAccent.value, '#19b79e', '#f5a02e', '#a78bfa', '#ef7777'][index % 5]
+    ? 'var(--overview-model-other)'
+    : [
+        'var(--overview-model-first)',
+        '#19b5a0',
+        '#f2a33a',
+        '#e8639f',
+        '#3aa0f0'
+      ][index % 5]
 }
 function modelLabel(model) {
   return model.other
@@ -307,7 +379,8 @@ function modelLabel(model) {
   background: var(--sl-bg-surface);
 }
 .overview-trend-panel:has(.question-trend-chart),
-.overview-ranking-panel:has(.overview-ranking) {
+.overview-ranking-panel:has(.overview-ranking),
+.overview-model-panel:has(.overview-models) {
   min-height: 0;
 }
 .overview-panel-heading {
@@ -381,11 +454,17 @@ function modelLabel(model) {
   line-height: normal;
 }
 .overview-models {
+  --overview-model-first: #6384f4;
+  --overview-model-other: #8d9099;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 20px;
   padding: 16px;
+}
+:global([data-theme='dark'] .overview-models) {
+  --overview-model-first: #7893ff;
+  --overview-model-other: #98a0ad;
 }
 .overview-model-legend {
   display: grid;
@@ -395,8 +474,31 @@ function modelLabel(model) {
   gap: 9px;
 }
 .overview-model-legend li {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding-inline-start: 16px;
   font-weight: 500;
   line-height: normal;
+}
+.overview-model-swatch {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.overview-model-name {
+  flex: 1 1 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.overview-model-count {
+  margin-inline-start: auto;
 }
 .overview-empty {
   display: flex;
@@ -436,23 +538,36 @@ function modelLabel(model) {
   height: 140px;
   flex-shrink: 0;
 }
+.overview-donut-track {
+  stroke: rgb(var(--sl-bg-selected-rgb));
+}
 .overview-donut-total {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  pointer-events: none;
-}
-.overview-donut-total strong {
-  color: var(--sl-text-primary);
+  fill: var(--sl-text-primary);
   font-size: 20px;
-  line-height: 1.2;
+  font-weight: 700;
 }
-.overview-donut-total span {
-  color: var(--sl-text-subtle);
-  font-size: 10px;
+.overview-donut-label {
+  fill: var(--sl-text-subtle);
+  font:
+    400 10px 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+.overview-donut-tooltip {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: calc(100% - 8px);
+  inset-inline-start: 0;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 56px));
+  padding: 6px 9px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 .overview-attention-count {
   border-radius: 9999px;
@@ -520,19 +635,22 @@ function modelLabel(model) {
   }
 }
 @media (max-width: 820px) {
-  :is(.overview-trend-panel, .overview-ranking-panel) {
+  :is(.overview-trend-panel, .overview-ranking-panel, .overview-model-panel) {
     border-radius: 18px;
     box-shadow:
       0 1px 2px rgb(23 24 28 / 3%),
       0 4px 16px rgb(23 24 28 / 4%);
   }
   :global([data-theme='dark'] .overview-trend-panel),
-  :global([data-theme='dark'] .overview-ranking-panel) {
+  :global([data-theme='dark'] .overview-ranking-panel),
+  :global([data-theme='dark'] .overview-model-panel) {
     box-shadow:
       0 1px 2px rgb(0 0 0 / 30%),
       0 4px 16px rgb(0 0 0 / 18%);
   }
-  :is(.overview-trend-panel, .overview-ranking-panel) .overview-panel-heading {
+  :is(.overview-trend-panel, .overview-ranking-panel, .overview-model-panel)
+    .overview-panel-heading,
+  .overview-models {
     padding: 12px;
   }
 }
