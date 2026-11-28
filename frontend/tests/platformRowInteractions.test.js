@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import * as vue from 'vue'
 import { renderToString } from '@vue/server-renderer'
-import { Ban, Eye, Mail, Play, Shield } from '@lucide/vue'
+import { Ban, Eye, Mail, Pause, Play, Shield, Trash2 } from '@lucide/vue'
 
 function nodes(node) {
   if (!node || typeof node !== 'object') return []
@@ -498,6 +498,9 @@ test('platform key selection and menu do not open details; row and name do', asy
   }
   const { tree, menu } = await renderRow('PlatformApiKeys', 'row in rows', {
     rows: [rowData],
+    Eye,
+    Pause,
+    Trash2,
     selectedKeys: [],
     loading: false,
     mutating: false,

@@ -16,8 +16,11 @@
       </div>
 
       <div class="platform-api-keys-notice" role="note">
-        <Info :size="14" aria-hidden="true" />
-        {{ t('management.platformApiKeysNotice') }}
+        <Info :size="16" :stroke-width="1.8" aria-hidden="true" />
+        <p>
+          <strong>{{ t('management.platformTenantsDataLabel') }}</strong>
+          {{ t('management.platformApiKeysNotice') }}
+        </p>
       </div>
       <ApiKeyRiskSummary v-if="!error" :summary="summary" />
 
@@ -72,14 +75,20 @@
             class="admin-filter-chip platform-api-keys-select"
             :class="{ 'is-set': tenantFilter }"
             :full-width="false"
+            :menu-min-width="260"
             :aria-label="t('management.memberTenant')"
           >
             <template #selected="{ option }">
               <span class="admin-filter-label">
                 <Plus v-if="!tenantFilter" :size="12" aria-hidden="true" />
-                {{ t('management.memberTenant')
+                {{ t('management.platformTenant')
                 }}<template v-if="tenantFilter">：{{ option?.label }}</template>
               </span>
+            </template>
+            <template #option="{ option }">
+              <span class="platform-api-keys-tenant-option">{{
+                option.label
+              }}</span>
             </template>
             <option value="">{{ t('management.auditAllTenants') }}</option>
             <option
@@ -157,7 +166,7 @@
                 <col
                   class="platform-api-keys-date-col platform-api-keys-secondary"
                 />
-                <col class="platform-api-keys-date-col" />
+                <col class="platform-api-keys-last-used-col" />
                 <col class="platform-api-keys-calls-col" />
                 <col class="platform-api-keys-status-col" />
                 <col class="platform-api-keys-action-col" />
@@ -293,13 +302,21 @@
                   <td class="platform-api-keys-actions" @click.stop>
                     <RowActionMenu
                       :label="t('common.moreActions') + ' — ' + row.name"
+                      compact
+                      mobile-sheet
+                      prototype-desktop
                       :actions="[
-                        { key: 'detail', label: t('management.apiKeyDetail') },
+                        {
+                          key: 'detail',
+                          label: t('management.apiKeyDetail'),
+                          icon: Eye
+                        },
                         ...(row.raw_status === 'active'
                           ? [
                               {
                                 key: 'disable',
                                 label: t('management.apiKeyForceDisable'),
+                                icon: Pause,
                                 disabled: loading || mutating || !!bulkAction
                               }
                             ]
@@ -309,6 +326,8 @@
                               {
                                 key: 'revoke',
                                 label: t('management.apiKeyForceRevoke'),
+                                icon: Trash2,
+                                divider: true,
                                 variant: 'danger',
                                 disabled: loading || mutating || !!bulkAction
                               }
@@ -369,14 +388,14 @@
             <p>{{ t('management.platformApiKeysEmptyDescription') }}</p>
           </div>
           <PaginationBar
-            v-if="!loading && totalCount"
+            v-if="totalCount"
             prototype
+            numbered
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalCount"
             @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
+            @update:current-page="goToPage"
           />
         </template>
       </section>
@@ -499,7 +518,17 @@
 </template>
 
 <script setup>
-import { Info, KeyRound, Plus, Search, Shield, X } from '@lucide/vue'
+import {
+  Eye,
+  Info,
+  KeyRound,
+  Pause,
+  Plus,
+  Search,
+  Shield,
+  Trash2,
+  X
+} from '@lucide/vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -777,15 +806,9 @@ function resetFilters() {
   applyFilters()
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-  fetchKeys()
-}
-
-function goNextPage() {
-  if (currentPage.value * pageSize.value >= totalCount.value) return
-  currentPage.value += 1
+function goToPage(page) {
+  if (loading.value || page === currentPage.value) return
+  currentPage.value = page
   fetchKeys()
 }
 
@@ -882,6 +905,13 @@ onBeforeUnmount(() => {
 .platform-api-keys-page .admin-page-heading {
   min-height: 26px;
 }
+.platform-api-keys-page .admin-page-heading h1 {
+  display: block;
+}
+.platform-api-keys-page .admin-heading-count {
+  font-family: var(--sl-font-mono, monospace);
+  white-space: nowrap;
+}
 :global(
   [aria-describedby='platform-key-force-description'] .modal-confirmation-title
 ),
@@ -947,24 +977,68 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 10px;
   padding: 10px 14px;
-  border: 1px solid #f1d5a2;
-  border-radius: 12px;
-  background: #fdf4df;
-  color: #bd7b22;
-  font-size: 12px;
-  line-height: 1.5;
+  border: 1px solid rgb(194 122 10 / 22%);
+  border-radius: 14px;
+  background: #fff4de;
+  color: #9a6410;
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 .platform-api-keys-notice > svg {
   flex-shrink: 0;
-  margin-top: 1px;
+  margin-top: 2px;
+}
+.platform-api-keys-notice p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.platform-api-keys-notice strong {
+  font-weight: 600;
 }
 :global(:root[data-theme='dark'] .platform-api-keys-notice) {
-  border-color: rgba(239, 176, 76, 0.3);
-  background: rgba(239, 176, 76, 0.12);
-  color: #efb04c;
+  border-color: rgb(239 176 76 / 22%);
+  background: rgb(239 176 76 / 14%);
+  color: #edbd69;
+}
+.platform-api-keys-toolbar .admin-toolbar-search {
+  gap: 7px;
+  padding-inline: 14px;
+}
+.platform-api-keys-toolbar .admin-toolbar-search > svg {
+  flex: none;
+}
+.platform-api-keys-toolbar .admin-toolbar-search input[type='search'] {
+  padding-inline: 0;
+}
+.platform-api-keys-toolbar .admin-status-tabs {
+  gap: 2px;
+}
+.platform-api-keys-toolbar .admin-status-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.platform-api-keys-toolbar .admin-status-tabs small {
+  margin-left: 0;
+  color: var(--sl-text-subtle);
+  font: 500 10px / 1 var(--sl-font-mono, monospace);
+}
+.platform-api-keys-toolbar
+  .admin-status-tabs
+  button[aria-pressed='true']
+  small {
+  color: var(--sl-brand-strong);
 }
 .platform-api-keys-select {
   max-width: 100%;
+}
+.platform-api-keys-select:not(.is-set) :deep(button[role='combobox']) {
+  font-size: 12px;
+}
+.platform-api-keys-tenant-option {
+  overflow-wrap: anywhere;
 }
 .platform-api-keys-select-page {
   display: none;
@@ -979,11 +1053,12 @@ onBeforeUnmount(() => {
   border-collapse: collapse;
 }
 .platform-api-keys-table th {
-  height: 36px;
+  height: 40px;
   padding: 0 12px;
   color: var(--sl-text-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
   text-align: left;
 }
 .platform-api-keys-table td {
@@ -1020,7 +1095,8 @@ onBeforeUnmount(() => {
 .platform-api-keys-creator-col {
   width: 11%;
 }
-.platform-api-keys-date-col {
+.platform-api-keys-date-col,
+.platform-api-keys-last-used-col {
   width: 12%;
 }
 .platform-api-keys-calls-col {
@@ -1030,7 +1106,7 @@ onBeforeUnmount(() => {
   width: 10%;
 }
 .platform-api-keys-action-col {
-  width: 48px;
+  width: 56px;
 }
 .platform-api-keys-identity {
   display: flex;
@@ -1076,8 +1152,8 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .platform-api-keys-name small {
-  color: var(--sl-text-muted);
-  font: 10.5px/1.2 monospace;
+  color: var(--sl-text-subtle);
+  font: 10.5px / 1.2 var(--sl-font-mono, monospace);
 }
 .platform-api-keys-warning {
   display: inline-flex;
@@ -1152,6 +1228,9 @@ onBeforeUnmount(() => {
     width: 18px;
     height: 18px;
   }
+  .platform-api-keys-table :is(th, td):last-child {
+    padding-inline: 0 8px;
+  }
 }
 @media (min-width: 821px) and (max-width: 1150px) {
   .platform-api-keys-table .platform-api-keys-secondary {
@@ -1166,11 +1245,14 @@ onBeforeUnmount(() => {
   .platform-api-keys-tenant-col {
     width: 14%;
   }
-  .platform-api-keys-date-col {
+  .platform-api-keys-last-used-col {
     width: 17%;
   }
   .platform-api-keys-calls-col {
-    width: 10%;
+    width: 12%;
+  }
+  .platform-api-keys-table :is(th, td):nth-child(7) {
+    padding-inline: 4px;
   }
   .platform-api-keys-status-col {
     width: 14%;
@@ -1189,6 +1271,43 @@ onBeforeUnmount(() => {
   }
   .platform-api-keys-toolbar .admin-status-tabs button {
     padding-inline: 8px;
+  }
+}
+@media (min-width: 1360px) {
+  .platform-api-keys-table :is(th, td):not(:last-child) {
+    padding-inline: 16px 0;
+  }
+  .platform-api-keys-table td {
+    font-size: 14px;
+  }
+  .platform-api-keys-check-col {
+    width: 36px;
+  }
+  .platform-api-keys-tenant-col,
+  .platform-api-keys-date-col {
+    width: 136px;
+  }
+  .platform-api-keys-creator-col,
+  .platform-api-keys-calls-col {
+    width: 116px;
+  }
+  .platform-api-keys-last-used-col {
+    width: 166px;
+  }
+  .platform-api-keys-status-col {
+    width: 106px;
+  }
+  .platform-api-keys-identity {
+    gap: 12px;
+  }
+  .platform-api-keys-name {
+    gap: 3px;
+  }
+  .platform-api-keys-name button {
+    font-size: 14px;
+  }
+  .platform-api-keys-name small {
+    font-size: 12px;
   }
 }
 .platform-api-keys-load-error {
@@ -1244,7 +1363,7 @@ onBeforeUnmount(() => {
 }
 .platform-api-keys-creator-filter {
   display: inline-flex;
-  min-height: 34px;
+  min-height: var(--sl-dropdown-height);
   max-width: 100%;
   align-items: center;
   gap: 8px;
@@ -1262,15 +1381,16 @@ onBeforeUnmount(() => {
   flex: none;
 }
 @media (max-width: 820px) {
-  .platform-api-keys-toolbar {
-    padding-block: 7px;
-    row-gap: 6px;
+  .platform-api-keys-page .admin-page-heading p {
+    margin-top: 2px;
   }
-  .platform-api-keys-creator-filter {
-    min-height: 44px;
+  .platform-api-keys-toolbar {
+    padding-block: 8px;
+    row-gap: 4px;
   }
   .platform-api-keys-select-page {
     display: flex;
+    min-height: 44px;
     align-items: center;
     gap: 8px;
     padding: 10px 16px;
@@ -1283,8 +1403,12 @@ onBeforeUnmount(() => {
     accent-color: var(--sl-brand-strong);
   }
   .platform-api-keys-toolbar .admin-status-tabs {
-    max-width: 100%;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    column-gap: 1px;
+    overflow: visible;
+  }
+  .platform-api-keys-toolbar .admin-status-tabs button {
+    padding-inline: 6px;
   }
   .platform-api-keys-table colgroup,
   .platform-api-keys-table thead {
@@ -1320,8 +1444,11 @@ onBeforeUnmount(() => {
     width: 30px;
     height: 30px;
   }
+  .platform-api-keys-name button,
+  .platform-api-keys-name small,
   .platform-api-keys-cell-name {
     overflow: visible;
+    overflow-wrap: anywhere;
     white-space: normal;
   }
   .platform-api-keys-table td[data-label]::before {
@@ -1360,6 +1487,12 @@ onBeforeUnmount(() => {
   .platform-api-keys-table td.platform-api-keys-actions {
     justify-content: flex-end;
     padding-block: 0;
+  }
+}
+@media (max-width: 359px) {
+  .platform-api-keys-toolbar .admin-status-tabs button {
+    gap: 3px;
+    padding-inline: 4px;
   }
 }
 </style>
