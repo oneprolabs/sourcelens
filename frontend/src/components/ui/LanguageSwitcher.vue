@@ -1,6 +1,7 @@
 <template>
-  <div class="relative" ref="dropdownRef">
+  <div class="relative" ref="dropdownRef" @keydown.esc="closeOnEscape">
     <button
+      ref="triggerRef"
       type="button"
       @click="toggleDropdown"
       :class="[
@@ -90,6 +91,7 @@ const userStore = useUserStore()
 
 const showDropdown = ref(false)
 const dropdownRef = ref(null)
+const triggerRef = ref(null)
 
 const languages = computed(() => getUiLanguageOptions())
 
@@ -100,6 +102,14 @@ const currentLanguageDisplay = computed(() => {
 
 const toggleDropdown = () => {
   showDropdown.value = !showDropdown.value
+}
+
+function closeOnEscape(event) {
+  if (!showDropdown.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  showDropdown.value = false
+  triggerRef.value?.focus()
 }
 
 const selectLanguage = async (language) => {

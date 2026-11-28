@@ -843,6 +843,21 @@
   margin: 0 0 6px;
 }
 
+@media (max-height: 320px) {
+  .admin-account-menu {
+    max-height: calc(
+      100dvh - var(--sl-dropdown-height) - 32px - env(safe-area-inset-top) -
+        env(safe-area-inset-bottom)
+    );
+    overflow-y: auto;
+  }
+  .admin-account-language .sl-dropdown-panel {
+    position: static;
+    width: 100%;
+    margin: 0;
+  }
+}
+
 .admin-list-page {
   display: flex;
   min-width: 0;

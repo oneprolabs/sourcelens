@@ -11,14 +11,24 @@
     <span v-if="!collapsed || isMobile">{{ t('auth.signIn') }}</span>
   </button>
 
-  <div v-else ref="dockMenuRef" class="dock-menu-wrap">
+  <div
+    v-else
+    ref="dockMenuRef"
+    class="dock-menu-wrap"
+    @keydown.esc="closeOnEscape"
+  >
     <button
       class="dock-trigger sl-dropdown-trigger"
       :class="[
         dockMenuOpen ? 'dock-trigger-open' : '',
         collapsed ? 'dock-trigger-collapsed' : '',
-        { 'dock-trigger-mobile': isMobile }
+        {
+          'dock-trigger-mobile': isMobile,
+          'sl-dropdown-icon-trigger': isCollapsed
+        }
       ]"
+      :aria-expanded="dockMenuOpen"
+      :aria-label="isCollapsed ? displayName : undefined"
       type="button"
       @click="dockMenuOpen = !dockMenuOpen"
     >
@@ -239,6 +249,14 @@ const avatarBgColor = computed(() => {
   return colors[charCode % colors.length]
 })
 
+function closeOnEscape(event) {
+  if (!dockMenuOpen.value) return
+  event.stopPropagation()
+  event.preventDefault()
+  dockMenuOpen.value = false
+  dockMenuRef.value?.querySelector('.dock-trigger')?.focus()
+}
+
 function openMyShares() {
   emit('open-my-shares')
   dockMenuOpen.value = false
@@ -282,7 +300,7 @@ async function handleLogout() {
 }
 
 .dock-trigger-collapsed {
-  @apply justify-center px-0;
+  @apply mx-auto justify-center px-0;
 }
 
 .dock-trigger-mobile {
@@ -307,7 +325,11 @@ async function handleLogout() {
 }
 
 .dock-menu {
-  @apply absolute bottom-full left-0 z-40 mb-2 w-full overflow-visible;
+  @apply absolute bottom-full left-0 z-40 mb-2 w-full overflow-y-auto;
+  max-height: calc(
+    100dvh - var(--sl-dropdown-height) - 24px - env(safe-area-inset-bottom) -
+      env(safe-area-inset-top)
+  );
 }
 
 .dock-menu-collapsed {
