@@ -503,15 +503,18 @@
     "confirm": {
       "cancel": {
         "title": "取消此 Run？",
-        "message": "当前执行将停止，已捕获的证据仍会保留。"
+        "message": "运行将停止，已产生的 Token 仍会计量。",
+        "action": "取消 Run"
       },
       "retry": {
         "title": "重试此 Run？",
-        "message": "系统会基于原始输入和附件创建一个带审计信息的新 Run。"
+        "message": "用原问题新建 Run，可能再耗 Token；原记录保留。",
+        "action": "重试"
       },
       "resume": {
         "title": "恢复此 Run？",
-        "message": "SourceLens 将向分配的 LensNode 请求从检查点恢复执行。"
+        "message": "将向已分配的 LensNode 请求从检查点继续同一 Run。",
+        "action": "恢复"
       }
     },
     "closeDetail": "关闭 Run 详情",

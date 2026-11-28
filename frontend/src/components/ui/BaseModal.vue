@@ -88,7 +88,7 @@
                     <span
                       v-if="icon"
                       class="modal-confirmation-icon"
-                      :data-icon-type="iconType"
+                      :data-icon-type="iconType || 'error'"
                       aria-hidden="true"
                     >
                       <component :is="icon" :size="18" />
@@ -163,7 +163,6 @@ const props = defineProps({
   },
   iconType: {
     type: String,
-    default: 'info',
     validator: (value) =>
       ['info', 'success', 'warning', 'error'].includes(value)
   },
@@ -203,7 +202,7 @@ const iconClasses = computed(() => {
     error: 'bg-red-100 text-red-600'
   }
 
-  return typeClasses[props.iconType]
+  return typeClasses[props.iconType || 'info']
 })
 
 const MAX_WIDTH_CLASSES = {
@@ -302,6 +301,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .modal-confirmation {
+  --confirmation-warning: #c27a0a;
+  --confirmation-warning-bg: #fff4de;
   --confirmation-surface: #fff;
   --confirmation-title: #17181c;
   --confirmation-text: #43454c;
@@ -312,6 +313,8 @@ onBeforeUnmount(() => {
     0 6px 20px rgb(23 24 28 / 10%), 0 18px 48px rgb(23 24 28 / 8%);
 }
 :global(:root[data-theme='dark'] .modal-confirmation) {
+  --confirmation-warning: #efb04c;
+  --confirmation-warning-bg: rgb(239 176 76 / 14%);
   --confirmation-surface: #222328;
   --confirmation-title: #ececef;
   --confirmation-text: #c6c8cf;
@@ -350,9 +353,14 @@ onBeforeUnmount(() => {
   background: rgb(242 128 111 / 0.14);
   color: #f2806f;
 }
-.modal-confirmation-icon[data-icon-type='success'] {
+.modal-confirmation-icon[data-icon-type='success'],
+.modal-confirmation-icon[data-icon-type='info'] {
   background: var(--sl-brand-soft);
   color: var(--sl-brand-strong);
+}
+.modal-confirmation-icon[data-icon-type='warning'] {
+  background: var(--confirmation-warning-bg);
+  color: var(--confirmation-warning);
 }
 .modal-confirmation-title {
   margin: 0 0 7px;

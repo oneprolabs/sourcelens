@@ -275,7 +275,7 @@ test('run detail tabs stay single-line and scroll on narrow screens', async () =
 test('the Run action footer appears only for actions the viewer can use', async () => {
   const contents = await source()
   const start = contents.indexOf('const showDetailActions = computed(')
-  const end = contents.indexOf('\nconst detailWidth', start)
+  const end = contents.indexOf('\nconst advancedFiltersOpen', start)
   const state = {
     computed: (get) => get,
     detail: { value: null },
@@ -375,8 +375,9 @@ test('run actions use server-provided availability and confirmations', async () 
 
   assert.match(contents, /r\.available_actions\?\.cancel/)
   assert.match(contents, /r\.available_actions\?\.retry/)
+  assert.match(contents, /r\.available_actions\?\.resume/)
   assert.match(contents, /detail\.available_actions\?\.resume/)
-  assert.match(contents, /data-testid="run-action-confirm"/)
+  assert.match(contents, /description-id="run-action-description"/)
   assert.match(contents, /cancelAdminRun/)
   assert.match(contents, /retryAdminRun/)
   assert.match(contents, /resumeAdminRun/)

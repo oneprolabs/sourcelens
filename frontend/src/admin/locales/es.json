@@ -503,15 +503,18 @@
     "confirm": {
       "cancel": {
         "title": "¿Cancelar esta ejecución?",
-        "message": "La ejecución activa se detendrá. La evidencia ya capturada sigue estando disponible."
+        "message": "Esta ejecución se detendrá. Los tokens ya utilizados seguirán contando para el consumo.",
+        "action": "Cancelar ejecución"
       },
       "retry": {
         "title": "¿Reintentar esta ejecución?",
-        "message": "Se creará una nueva ejecución auditada a partir de la entrada y los archivos adjuntos originales."
+        "message": "Se creará otra ejecución con la pregunta original y se podrán consumir más tokens. Se conservará el registro original.",
+        "action": "Reintentar"
       },
       "resume": {
         "title": "¿Reanudar esta ejecución?",
-        "message": "SourceLens solicitará una reanudación basada en puntos de control en el LensNode asignado."
+        "message": "Se solicitará al LensNode asignado que continúe esta misma ejecución desde su punto de control.",
+        "action": "Reanudar"
       }
     },
     "closeDetail": "Cerrar detalles de la ejecución",

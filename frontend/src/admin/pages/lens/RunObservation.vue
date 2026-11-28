@@ -30,6 +30,7 @@
         </div>
         <div class="run-heading-actions flex flex-wrap items-center gap-2">
           <BaseButton
+            ref="runRefreshButton"
             :variant="historyView === 'history' ? 'outline' : 'ghost'"
             size="sm"
             :loading="loading"
@@ -662,6 +663,14 @@
                       </td>
                       <td class="td whitespace-nowrap" @click.stop>
                         <div class="flex items-center gap-1">
+                          <BaseButton
+                            v-if="canOperateRuns && r.available_actions?.resume"
+                            size="sm"
+                            variant="outline"
+                            @click="requestRunAction('resume', r)"
+                          >
+                            {{ t('lensRuns.resumeAction') }}
+                          </BaseButton>
                           <BaseButton
                             v-if="canOperateRuns && r.available_actions?.cancel"
                             size="sm"
@@ -2186,26 +2195,41 @@
       </BaseModal>
       <BaseModal
         :show="!!pendingAction"
-        data-testid="run-action-confirm"
-        :title="t(`lensRuns.confirm.${pendingAction?.type}.title`)"
-        @close="pendingAction = null"
+        :title="
+          pendingAction ? t(`lensRuns.confirm.${pendingAction.type}.title`) : ''
+        "
+        :icon="runActionIcons[pendingAction?.type]"
+        :icon-type="runActionTones[pendingAction?.type]"
+        :close-on-backdrop="!actionLoading"
+        description-id="run-action-description"
+        confirmation
+        @close="dismissRunAction"
       >
-        <p class="text-sm text-gray-600">
-          {{ t(`lensRuns.confirm.${pendingAction?.type}.message`) }}
+        <p
+          v-if="pendingAction"
+          id="run-action-description"
+          ref="actionDescription"
+          class="confirmation-description"
+        >
+          {{ t(`lensRuns.confirm.${pendingAction.type}.message`) }}
         </p>
         <template #footer>
-          <div class="flex flex-row-reverse gap-2">
-            <BaseButton
-              :variant="pendingAction?.type === 'cancel' ? 'danger' : 'primary'"
-              :loading="actionLoading"
-              @click="confirmRunAction"
-            >
-              {{ t('common.confirm') }}
-            </BaseButton>
-            <BaseButton variant="outline" @click="pendingAction = null">
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
+          <BaseButton
+            variant="outline"
+            :disabled="actionLoading"
+            @click="dismissRunAction"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
+          <BaseButton
+            v-if="pendingAction"
+            class="run-action-submit"
+            :variant="pendingAction.type === 'cancel' ? 'danger' : 'primary'"
+            :loading="actionLoading"
+            @click="confirmRunAction"
+          >
+            {{ t(`lensRuns.confirm.${pendingAction.type}.action`) }}
+          </BaseButton>
         </template>
       </BaseModal>
     </div>
@@ -2225,10 +2249,13 @@ import {
   Download,
   Eye,
   FileText,
+  Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   SlidersHorizontal,
+  Square,
   ThumbsDown,
   ThumbsUp,
   TriangleAlert
@@ -2270,6 +2297,9 @@ import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import AuthImage from '@/components/ui/AuthImage.vue'
 import { useUserStore } from '@/store/user'
+
+const runActionIcons = { cancel: Square, retry: RotateCcw, resume: Play }
+const runActionTones = { cancel: 'error', retry: 'warning', resume: 'info' }
 
 const { t, locale } = useI18n()
 const { showError, showSuccess } = useToast()
@@ -2366,6 +2396,8 @@ const advancedFiltersOpen = ref(false)
 const previewFile = ref(null)
 const pendingAction = ref(null)
 const actionLoading = ref(false)
+const actionDescription = ref(null)
+const runRefreshButton = ref(null)
 const questionTextRef = ref(null)
 const questionCanExpand = ref(false)
 const questionExpanded = ref(false)
@@ -2843,20 +2875,29 @@ function clearApiKeyFilter() {
 }
 
 function requestRunAction(type, run) {
-  if (!canOperateRuns.value) return
-  pendingAction.value = { type, run }
+  if (!canOperateRuns.value || actionLoading.value) return
+  const retryKey =
+    type === 'retry'
+      ? globalThis.crypto?.randomUUID?.() || String(Date.now())
+      : null
+  pendingAction.value = { type, run, retryKey }
+}
+
+function dismissRunAction() {
+  if (!actionLoading.value) pendingAction.value = null
 }
 
 async function confirmRunAction() {
   const action = pendingAction.value
   if (!action || actionLoading.value || !canOperateRuns.value) return
   actionLoading.value = true
+  const dialog = actionDescription.value?.closest('[role="alertdialog"]')
+  dialog?.focus()
   try {
     if (action.type === 'cancel') {
       await cancelAdminRun(action.run.uuid)
     } else if (action.type === 'retry') {
-      const key = globalThis.crypto?.randomUUID?.() || String(Date.now())
-      await retryAdminRun(action.run.uuid, key)
+      await retryAdminRun(action.run.uuid, action.retryKey)
     } else if (action.type === 'resume') {
       await resumeAdminRun(action.run.uuid)
     }
@@ -2864,12 +2905,21 @@ async function confirmRunAction() {
     showSuccess(t(`lensRuns.actionSuccess.${action.type}`))
     await fetchRuns()
     if (detailVisible.value && selectedUuid.value === action.run.uuid) {
-      await fetchDetail()
+      await fetchDetail(true)
+    }
+    await nextTick()
+    if (document.activeElement === document.body) {
+      if (detailVisible.value) detailCloseButton.value?.focus()
+      else runRefreshButton.value?.$el?.focus()
     }
   } catch (error) {
     showError(extractErrorMessage(error, t('lensRuns.actionFailed')))
   } finally {
     actionLoading.value = false
+    if (pendingAction.value === action && dialog?.isConnected) {
+      await nextTick()
+      dialog.querySelector('button[data-variant="outline"]')?.focus()
+    }
   }
 }
 
@@ -3112,6 +3162,31 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 </script>
 
 <style scoped>
+.run-action-submit[data-variant='primary'] {
+  border-color: transparent;
+  background: linear-gradient(#7c99f8, #6384f4);
+}
+:global(
+  :root:has(.layout-admin)
+    .run-action-submit[data-ui-button][data-variant='primary']
+) {
+  color: #0f1530;
+}
+.run-action-submit[data-variant='danger'] {
+  border-color: transparent;
+  background: #d4503f;
+  color: #1a0b09;
+}
+:global(:root[data-theme='dark'] .run-action-submit[data-variant='primary']) {
+  background: var(--sl-accent);
+}
+:global(:root[data-theme='dark'] .run-action-submit[data-variant='danger']) {
+  background: #f2806f;
+}
+.run-action-submit:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
 .is-history-view .run-page-heading {
   flex-wrap: wrap;
   justify-content: flex-start;

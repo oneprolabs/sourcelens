@@ -503,15 +503,18 @@
     "confirm": {
       "cancel": {
         "title": "Cancel this Run?",
-        "message": "The active execution will be stopped. Evidence already captured remains available."
+        "message": "This Run will stop. Tokens already used will still count toward usage.",
+        "action": "Cancel Run"
       },
       "retry": {
         "title": "Retry this Run?",
-        "message": "A new audited Run will be created from the original input and attachments."
+        "message": "This creates a new Run from the original question and may use more tokens. The original record is kept.",
+        "action": "Retry"
       },
       "resume": {
         "title": "Resume this Run?",
-        "message": "SourceLens will request a checkpoint-based resume on the assigned LensNode."
+        "message": "The assigned LensNode will be asked to continue this same Run from its checkpoint.",
+        "action": "Resume"
       }
     },
     "closeDetail": "Close Run details",

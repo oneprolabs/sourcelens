@@ -54,6 +54,8 @@ async function component(name, overrides = {}, props = {}) {
     ThumbsUp: {},
     Download: {},
     RefreshCw: {},
+    RotateCcw: {},
+    Square: {},
     apiKeyExpiryLabel,
     apiKeyLastUsedLabel,
     dateTimeLabel,
