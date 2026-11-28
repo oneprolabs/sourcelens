@@ -1636,15 +1636,19 @@
                 </div>
               </label>
             </div>
+            <p
+              v-if="form.visibility === 'public'"
+              role="status"
+              class="assistant-access-warning"
+            >
+              <TriangleAlert :size="16" aria-hidden="true" />
+              <span>
+                <strong>{{ t('lensAdmin.wizard.publicWarningTitle') }}</strong>
+                {{ t('lensAdmin.wizard.publicWarningDetail') }}
+              </span>
+            </p>
           </FormRow>
 
-          <p
-            v-if="form.visibility === 'public'"
-            role="status"
-            class="assistant-access-warning rounded-md border border-warning-200 bg-warning-50 p-3 text-sm text-warning-700"
-          >
-            {{ t('lensAdmin.visibility.publicWarning') }}
-          </p>
           <p
             v-if="form.visibility === 'private' && !canManageAccessGrants"
             class="text-sm text-ink-500"
@@ -1653,212 +1657,216 @@
           </p>
           <div
             v-if="form.visibility === 'private' && canManageAccessGrants"
-            class="space-y-4"
+            class="assistant-access-selectors"
           >
-            <div
-              class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700"
+            <section
+              class="assistant-access-selector"
+              data-testid="authorized-groups-selector"
             >
-              <LockIcon class="mt-0.5 h-4 w-4 flex-shrink-0" />
-              <span>{{ t('lensAdmin.access.hint') }}</span>
-            </div>
-            <div class="grid gap-4 md:grid-cols-2">
+              <h5 class="assistant-grant-heading">
+                {{ t('lensAdmin.wizard.grantGroups') }}
+                <span class="assistant-grant-tag">{{
+                  t('lensAdmin.wizard.toolOptional')
+                }}</span>
+                <span
+                  v-if="form.access_group_ids.length"
+                  data-testid="authorized-groups-count"
+                  class="assistant-grant-tag"
+                >
+                  {{
+                    t('lensAdmin.wizard.grantCount', {
+                      count: form.access_group_ids.length
+                    })
+                  }}
+                </span>
+              </h5>
               <div
-                class="overflow-hidden rounded-lg border border-line"
-                data-testid="authorized-groups-selector"
+                v-if="
+                  unfilteredGroupTotal > GROUP_SEARCH_THRESHOLD ||
+                  groupSearch ||
+                  groupFailed
+                "
+                class="assistant-grant-search"
               >
-                <div
-                  class="flex items-center justify-between border-b border-line bg-surface-sunken px-3 py-2"
+                <input
+                  v-model="groupSearch"
+                  type="search"
+                  class="form-input assistant-access-search"
+                  data-testid="authorized-group-search"
+                  :aria-label="t('lensAdmin.access.searchGroups')"
+                  :placeholder="t('lensAdmin.access.searchGroupsPlaceholder')"
+                />
+              </div>
+              <div
+                v-if="orderedGroups.length"
+                class="assistant-grant-list"
+                @scroll.passive="maybeLoadMoreGroups"
+              >
+                <label
+                  v-for="g in orderedGroups"
+                  :key="g.id"
+                  data-testid="authorized-group-option"
+                  class="assistant-grant-row"
                 >
-                  <div
-                    class="flex items-center gap-2 text-sm font-medium text-ink-700"
-                  >
-                    <UsersIcon class="h-4 w-4 text-ink-400" />
-                    {{ t('lensAdmin.access.groups') }}
-                  </div>
-                  <span
-                    data-testid="authorized-groups-count"
-                    class="rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-ink-500"
-                  >
-                    {{ form.access_group_ids.length }}
-                  </span>
-                </div>
-                <div class="border-b border-line p-2">
                   <input
-                    v-model="groupSearch"
-                    type="search"
-                    class="form-input"
-                    data-testid="authorized-group-search"
-                    :aria-label="t('lensAdmin.access.searchGroups')"
-                    :placeholder="t('lensAdmin.access.searchGroupsPlaceholder')"
+                    type="checkbox"
+                    :value="g.id"
+                    v-model="form.access_group_ids"
+                    class="assistant-grant-check"
                   />
-                </div>
-                <div
-                  v-if="orderedGroups.length"
-                  class="max-h-52 space-y-1 overflow-y-auto p-2"
-                  @scroll.passive="maybeLoadMoreGroups"
-                >
-                  <label
-                    v-for="g in orderedGroups"
-                    :key="g.id"
-                    data-testid="authorized-group-option"
-                    class="flex cursor-pointer items-center gap-2.5 rounded-md border px-2.5 py-2 text-sm transition-colors"
-                    :class="
-                      form.access_group_ids.includes(g.id)
-                        ? 'border-brand-300 bg-brand-50 text-ink-900'
-                        : 'border-transparent text-ink-700 hover:bg-surface-sunken'
-                    "
-                  >
-                    <input
-                      type="checkbox"
-                      :value="g.id"
-                      v-model="form.access_group_ids"
-                      class="h-4 w-4 flex-shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
-                    />
-                    <UsersIcon class="h-4 w-4 flex-shrink-0 text-ink-400" />
-                    <span class="truncate">{{ g.name }}</span>
-                  </label>
-                  <p
-                    v-if="groupLoading"
-                    class="px-3 py-2 text-center text-xs text-ink-400"
-                  >
-                    {{ t('lensAdmin.access.loadingGroups') }}
-                  </p>
-                </div>
+                  <span class="min-w-0 break-words">{{ g.name }}</span>
+                </label>
                 <p
-                  v-if="groupLoading && !orderedGroups.length"
-                  class="px-3 py-3 text-center text-xs text-ink-400"
+                  v-if="groupLoading"
+                  class="assistant-grant-message"
+                  role="status"
                 >
                   {{ t('lensAdmin.access.loadingGroups') }}
                 </p>
-                <p
-                  v-else-if="groupFailed"
-                  class="px-3 py-3 text-center text-xs text-danger-700"
+              </div>
+              <p
+                v-if="groupLoading && !orderedGroups.length"
+                class="assistant-grant-message"
+                role="status"
+              >
+                {{ t('lensAdmin.access.loadingGroups') }}
+              </p>
+              <p
+                v-else-if="groupFailed"
+                class="assistant-grant-message text-danger-700"
+                role="status"
+              >
+                {{ t('lensAdmin.access.groupsFailed') }}
+                <button
+                  type="button"
+                  class="assistant-grant-retry"
+                  @click="loadGroups()"
                 >
-                  {{ t('lensAdmin.access.groupsFailed') }}
-                  <button
-                    type="button"
-                    class="ml-1 font-medium underline"
-                    @click="loadGroups()"
-                  >
-                    {{ t('lensAdmin.access.retry') }}
-                  </button>
-                </p>
-                <p
-                  v-else-if="!orderedGroups.length"
-                  class="px-3 py-8 text-center text-xs text-ink-400"
+                  {{ t('lensAdmin.access.retry') }}
+                </button>
+              </p>
+              <p
+                v-else-if="!groupResults.length"
+                class="assistant-grant-message"
+                role="status"
+              >
+                {{
+                  groupSearch.trim()
+                    ? t('lensAdmin.access.noGroupResults')
+                    : t('lensAdmin.access.noGroups')
+                }}
+              </p>
+              <p class="assistant-grant-hint">
+                {{ t('lensAdmin.wizard.grantGroupsHint') }}
+              </p>
+            </section>
+            <section
+              class="assistant-access-selector assistant-access-users"
+              :class="{ 'assistant-access-browse': userSearch.trim() }"
+              data-testid="authorized-users-selector"
+            >
+              <h5 class="assistant-grant-heading">
+                {{ t('lensAdmin.wizard.grantUsers') }}
+                <span class="assistant-grant-tag">{{
+                  t('lensAdmin.wizard.toolOptional')
+                }}</span>
+                <span
+                  v-if="form.access_user_ids.length"
+                  data-testid="authorized-users-count"
+                  class="assistant-grant-tag"
                 >
                   {{
-                    groupSearch.trim()
-                      ? t('lensAdmin.access.noGroupResults')
-                      : t('lensAdmin.access.noGroups')
+                    t('lensAdmin.wizard.grantCount', {
+                      count: form.access_user_ids.length
+                    })
                   }}
-                </p>
+                </span>
+              </h5>
+              <div class="assistant-grant-search">
+                <input
+                  v-model="userSearch"
+                  type="search"
+                  class="form-input assistant-access-search"
+                  data-testid="authorized-user-search"
+                  :aria-label="t('lensAdmin.access.searchUsers')"
+                  :placeholder="t('lensAdmin.access.searchUsersPlaceholder')"
+                />
               </div>
-
               <div
-                class="overflow-hidden rounded-lg border border-line"
-                data-testid="authorized-users-selector"
+                v-if="orderedUsers.length"
+                class="assistant-grant-list"
+                @scroll.passive="maybeLoadMoreUsers"
               >
-                <div
-                  class="flex items-center justify-between border-b border-line bg-surface-sunken px-3 py-2"
+                <label
+                  v-for="u in orderedUsers"
+                  :key="u.id"
+                  data-testid="authorized-user-option"
+                  class="assistant-grant-row"
                 >
-                  <div
-                    class="flex items-center gap-2 text-sm font-medium text-ink-700"
-                  >
-                    <UserIcon class="h-4 w-4 text-ink-400" />
-                    {{ t('lensAdmin.access.users') }}
-                  </div>
-                  <span
-                    data-testid="authorized-users-count"
-                    class="rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-ink-500"
-                  >
-                    {{ form.access_user_ids.length }}
-                  </span>
-                </div>
-                <div class="border-b border-line p-2">
                   <input
-                    v-model="userSearch"
-                    type="search"
-                    class="form-input"
-                    data-testid="authorized-user-search"
-                    :aria-label="t('lensAdmin.access.searchUsers')"
-                    :placeholder="t('lensAdmin.access.searchUsersPlaceholder')"
+                    type="checkbox"
+                    :value="u.id"
+                    v-model="form.access_user_ids"
+                    class="assistant-grant-check"
                   />
-                </div>
-                <div
-                  v-if="orderedUsers.length"
-                  class="max-h-52 space-y-1 overflow-y-auto p-2"
-                  @scroll.passive="maybeLoadMoreUsers"
-                >
-                  <label
-                    v-for="u in orderedUsers"
-                    :key="u.id"
-                    data-testid="authorized-user-option"
-                    class="flex cursor-pointer items-center gap-2.5 rounded-md border px-2.5 py-2 text-sm transition-colors"
-                    :class="
-                      form.access_user_ids.includes(u.id)
-                        ? 'border-brand-300 bg-brand-50'
-                        : 'border-transparent hover:bg-surface-sunken'
-                    "
+                  <span
+                    class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700"
                   >
-                    <input
-                      type="checkbox"
-                      :value="u.id"
-                      v-model="form.access_user_ids"
-                      class="h-4 w-4 flex-shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
-                    />
-                    <span
-                      class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700"
-                    >
-                      {{ userInitial(u) }}
-                    </span>
-                    <div class="min-w-0 flex-1">
-                      <div class="truncate text-ink-900">
-                        {{ userLabel(u) }}
-                      </div>
-                      <div v-if="u.email" class="truncate text-xs text-ink-400">
-                        {{ u.email }}
-                      </div>
+                    {{ userInitial(u) }}
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="break-words text-ink-900">
+                      {{ userLabel(u) }}
                     </div>
-                  </label>
-                  <p
-                    v-if="userLoading"
-                    class="px-3 py-2 text-center text-xs text-ink-400"
-                  >
-                    {{ t('lensAdmin.access.loadingUsers') }}
-                  </p>
-                </div>
+                    <div v-if="u.email" class="break-all text-xs text-ink-500">
+                      {{ u.email }}
+                    </div>
+                  </div>
+                </label>
                 <p
-                  v-if="userLoading && !orderedUsers.length"
-                  class="px-3 py-3 text-center text-xs text-ink-400"
+                  v-if="userLoading"
+                  class="assistant-grant-message"
+                  role="status"
                 >
                   {{ t('lensAdmin.access.loadingUsers') }}
                 </p>
-                <p
-                  v-else-if="userFailed"
-                  class="px-3 py-3 text-center text-xs text-danger-700"
-                >
-                  {{ t('lensAdmin.access.usersFailed') }}
-                  <button
-                    type="button"
-                    class="ml-1 font-medium underline"
-                    @click="loadUsers()"
-                  >
-                    {{ t('lensAdmin.access.retry') }}
-                  </button>
-                </p>
-                <p
-                  v-else-if="!orderedUsers.length"
-                  class="px-3 py-8 text-center text-xs text-ink-400"
-                >
-                  {{
-                    userSearch.trim()
-                      ? t('lensAdmin.access.noUserResults')
-                      : t('lensAdmin.access.noUsers')
-                  }}
-                </p>
               </div>
-            </div>
+              <p
+                v-if="userLoading && !orderedUsers.length"
+                class="assistant-grant-message"
+                role="status"
+              >
+                {{ t('lensAdmin.access.loadingUsers') }}
+              </p>
+              <p
+                v-else-if="userFailed"
+                class="assistant-grant-message text-danger-700"
+                role="status"
+              >
+                {{ t('lensAdmin.access.usersFailed') }}
+                <button
+                  type="button"
+                  class="assistant-grant-retry"
+                  @click="loadUsers()"
+                >
+                  {{ t('lensAdmin.access.retry') }}
+                </button>
+              </p>
+              <p
+                v-else-if="!userResults.length"
+                class="assistant-grant-message"
+                role="status"
+              >
+                {{
+                  userSearch.trim()
+                    ? t('lensAdmin.access.noUserResults')
+                    : t('lensAdmin.access.noUsers')
+                }}
+              </p>
+              <p class="assistant-grant-hint">
+                {{ t('lensAdmin.wizard.grantUsersHint') }}
+              </p>
+            </section>
           </div>
           <section class="assistant-share-section">
             <h4 class="assistant-access-subsection">
@@ -2036,11 +2044,10 @@ import {
   Eye as EyeIcon,
   EyeOff as EyeOffIcon,
   KeyRound,
-  Lock as LockIcon,
   Plug,
   Search,
   Sparkles,
-  User as UserIcon,
+  TriangleAlert,
   Users as UsersIcon
 } from '@lucide/vue'
 import {
@@ -2164,6 +2171,7 @@ const missingSkillPluginRequirements = computed(() => {
 const emptyValue = EMPTY_VALUE
 const typePickerOpen = ref(false)
 const quickCreate = ref(false)
+const GROUP_SEARCH_THRESHOLD = 8
 const ACCESS_PAGE_SIZE = 20
 const SEARCH_DELAY_MS = 250
 const LOAD_MORE_THRESHOLD_PX = 96
@@ -2197,6 +2205,7 @@ function isVisionModelEligible(config) {
 }
 const groupPage = ref(1)
 const groupTotal = ref(0)
+const unfilteredGroupTotal = ref(0)
 const groupResults = ref([])
 const groupOptions = ref(new Map())
 const groupLoading = ref(false)
@@ -3153,6 +3162,7 @@ function initializeAccessSelectors() {
   resettingAccessSelectors = true
   groupPage.value = 1
   groupTotal.value = 0
+  unfilteredGroupTotal.value = 0
   groupResults.value = []
   groupFailed.value = false
   groupSearch.value = ''
@@ -3203,6 +3213,7 @@ async function loadGroups(page = groupPage.value) {
   const rows = payload?.results ?? []
   groupPage.value = page
   groupTotal.value = Number(payload?.count) || rows.length
+  if (!search) unfilteredGroupTotal.value = groupTotal.value
   groupResults.value =
     page === 1 ? rows : appendUniqueOptions(groupResults.value, rows)
   cacheOptions(groupOptions, rows)
