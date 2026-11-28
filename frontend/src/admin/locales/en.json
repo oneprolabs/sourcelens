@@ -1366,6 +1366,7 @@
       "chartByMonth": "By month",
       "chartByModelTokens": "Token trend (by model)",
       "chartByModelCost": "Cost trend (by model)",
+      "costCurrency": "Chart currency",
       "byModel": "By model",
       "model": "Model",
       "noData": "No data",

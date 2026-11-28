@@ -1366,6 +1366,7 @@
       "chartByMonth": "Por mes",
       "chartByModelTokens": "Tendencia del token (por modelo)",
       "chartByModelCost": "Tendencia de costos (por modelo)",
+      "costCurrency": "Moneda del gráfico",
       "byModel": "Por modelo",
       "model": "Modelo",
       "noData": "Sin datos",

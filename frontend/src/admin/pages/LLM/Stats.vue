@@ -217,8 +217,31 @@
               :class="{ 'stats-trend-card--wide': trendCharts.length === 1 }"
             >
               <div class="stats-trend-heading">
-                <h2>{{ chart.title }}</h2>
-                <p v-if="chart.subtitle">{{ chart.subtitle }}</p>
+                <div>
+                  <h2>{{ chart.title }}</h2>
+                  <p v-if="chart.subtitle">{{ chart.subtitle }}</p>
+                </div>
+                <BaseSelect
+                  v-if="
+                    chart.key === 'model-cost' &&
+                    modelCostTrend.currencies.length > 1
+                  "
+                  :model-value="modelCostTrend.currency"
+                  :aria-label="t('llm.stats.costCurrency')"
+                  :full-width="false"
+                  class="stats-cost-currency"
+                  size="sm"
+                  mobile-touch
+                  @update:model-value="selectedCostCurrency = $event"
+                >
+                  <option
+                    v-for="currency in modelCostTrend.currencies"
+                    :key="currency"
+                    :value="currency"
+                  >
+                    {{ currency }}
+                  </option>
+                </BaseSelect>
               </div>
               <div
                 v-if="chart.key !== 'total-tokens'"
@@ -250,7 +273,11 @@
                 <Line
                   v-else
                   :data="chart.data"
-                  :options="lineChartOptions"
+                  :options="
+                    chart.key === 'model-cost'
+                      ? costChartOptions
+                      : lineChartOptions
+                  "
                   :aria-label="chart.title"
                 />
               </div>
@@ -432,6 +459,7 @@ import { llmAdminApi } from '@/admin/api'
 import { usePreferencesStore } from '@/store/preferences'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import { resolveCostPresentation } from '@/admin/utils/llmCostPresentation'
+import { buildModelCostTrend } from '@/admin/utils/llmModelCostTrend'
 import {
   formatUsageBucket,
   usageCalendarDate
@@ -516,15 +544,13 @@ const hasUsageData = computed(() => {
       byModel.value.length
   )
 })
-const summaryCostPresentation = computed(() =>
-  resolveCostPresentation(statsData.value?.summary)
-)
 const loading = ref(false)
 const error = ref('')
 let statsRequestId = 0
 const isDarkTheme = computed(() => preferencesStore.resolvedTheme === 'dark')
 const userOptions = ref([])
 const selectedUserId = ref('')
+const selectedCostCurrency = ref('')
 const selectedDate = ref('')
 const selectedMonth = ref('')
 const selectedYear = ref(null)
@@ -691,12 +717,34 @@ const totalTokensChartData = computed(() => {
 const seriesByModelTokensChartData = computed(() =>
   buildSeriesByModelChartData('total_tokens', { bars: true })
 )
-const seriesByModelCostChartData = computed(() =>
-  summaryCostPresentation.value.status === 'priced' &&
-  statsData.value?.summary?.total_cost_currency !== 'MIXED'
-    ? buildSeriesByModelChartData('total_cost')
-    : null
+const modelCostTrend = computed(() =>
+  buildModelCostTrend(
+    seriesByModel.value,
+    expectedBuckets.value,
+    selectedCostCurrency.value
+  )
 )
+const seriesByModelCostChartData = computed(() => {
+  const { series } = modelCostTrend.value
+  if (!series.length) return null
+  const models = [...new Set(seriesByModel.value.map(({ model }) => model))]
+  const palette = MODEL_CHART_COLORS.value
+  return {
+    labels: expectedBuckets.value.map(formatBucketLabel),
+    datasets: series.map(({ model, values }) => {
+      const color = palette[models.indexOf(model) % palette.length]
+      return {
+        label: model || '-',
+        data: values,
+        borderColor: color,
+        backgroundColor: color,
+        pointRadius: 2,
+        spanGaps: false,
+        fill: false
+      }
+    })
+  }
+})
 const seriesByModelE2eChartData = computed(() =>
   buildSeriesByModelChartData('avg_e2e_latency_sec', {
     fill: false,
@@ -757,6 +805,32 @@ const barChartOptions = computed(() => ({
   }
 }))
 
+const costChartOptions = computed(() => {
+  const { currency } = modelCostTrend.value
+  const { scales, plugins } = lineChartOptions.value
+  const costLabel = (value) => formatCost(value, currency)
+  return {
+    ...lineChartOptions.value,
+    scales: {
+      ...scales,
+      y: {
+        ...scales.y,
+        ticks: { ...scales.y.ticks, callback: costLabel }
+      }
+    },
+    plugins: {
+      ...plugins,
+      tooltip: {
+        ...plugins.tooltip,
+        callbacks: {
+          label: ({ dataset, parsed }) =>
+            `${dataset.label}: ${costLabel(parsed.y)}`
+        }
+      }
+    }
+  }
+})
+
 const hiddenSeries = ref(new Set())
 
 function toggleSeries(chart, model) {
@@ -780,7 +854,14 @@ const trendCharts = computed(() =>
     {
       key: 'model-cost',
       title: t('llm.stats.chartByModelCost'),
-      subtitle: statsData.value?.summary?.total_cost_currency,
+      subtitle: [
+        modelCostTrend.value.currencies.length === 1
+          ? modelCostTrend.value.currency
+          : '',
+        costCoverageNote(statsData.value?.summary)
+      ]
+        .filter(Boolean)
+        .join(' · '),
       data: seriesByModelCostChartData.value
     },
     ...[
@@ -972,6 +1053,18 @@ watch(usageTimezone, fetchStats)
   color: var(--sl-text-muted);
   font-size: 11.5px;
   font-weight: 400;
+}
+
+.stats-trend-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stats-cost-currency {
+  width: 78px;
+  flex: none;
 }
 
 .stats-chart-legend {
@@ -1239,6 +1332,10 @@ watch(usageTimezone, fetchStats)
 }
 
 @media (max-width: 820px), (hover: none), (pointer: coarse) {
+  .stats-cost-currency :deep([role='combobox']) {
+    min-height: 44px;
+  }
+
   .stats-toolbar {
     --stats-control-height: 44px;
     padding: 8px 10px;

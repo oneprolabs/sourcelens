@@ -1366,6 +1366,7 @@
       "chartByMonth": "按月",
       "chartByModelTokens": "Token 趋势（按模型）",
       "chartByModelCost": "费用趋势（按模型）",
+      "costCurrency": "图表币种",
       "byModel": "按模型",
       "model": "模型",
       "noData": "暂无数据",
