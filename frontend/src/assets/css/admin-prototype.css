@@ -1809,6 +1809,7 @@
     .admin-main:has(
       .admin-tenant-page,
       .llm-usage-page,
+      .llm-stats-page,
       .tenant-overview-page,
       .run-history-page,
       .evaluation-list-page,
@@ -1822,6 +1823,7 @@
     .admin-main:has(
       .admin-tenant-page,
       .llm-usage-page,
+      .llm-stats-page,
       .tenant-overview-page,
       .run-history-page,
       .evaluation-list-page,
@@ -1835,6 +1837,7 @@
     .admin-main:has(
       .admin-tenant-page,
       .llm-usage-page,
+      .llm-stats-page,
       .tenant-overview-page,
       .run-history-page.is-history-view,
       .evaluation-list-page,

@@ -1,113 +1,100 @@
 <template>
   <AdminLayout>
     <div class="admin-stats-page llm-stats-page">
-      <div class="stats-heading">
-        <h1 class="admin-page-title">
-          {{ t('llm.stats.title') }}
-        </h1>
-        <p class="admin-page-subtitle">
-          {{ t('llm.stats.subtitle') }}
-        </p>
-      </div>
+      <header class="admin-page-heading stats-heading">
+        <div class="admin-heading-copy">
+          <h1>{{ t('llm.stats.title') }}</h1>
+          <p>{{ t('llm.stats.subtitle') }}</p>
+        </div>
+      </header>
 
-      <section class="admin-filter-toolbar stats-toolbar" aria-label="Filters">
-        <div
-          class="flex w-full flex-none flex-wrap items-end gap-2 sm:w-auto sm:min-w-0 sm:flex-1"
-        >
-          <div class="flex flex-col gap-1.5">
-            <div class="flex rounded-lg bg-gray-100 p-1">
-              <button
-                v-for="opt in granularityOptions"
-                :key="opt.value"
-                type="button"
-                :aria-pressed="granularity === opt.value"
-                :class="[
-                  'stats-granularity-btn px-3 py-1.5 text-xs font-semibold rounded-md transition-colors',
-                  granularity === opt.value
-                    ? 'bg-white text-primary-600 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                ]"
-                @click="selectGranularity(opt.value)"
-              >
-                {{ opt.label }}
-              </button>
-            </div>
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <template v-if="granularity === 'day'">
-              <BaseDateInput
-                v-model="selectedDate"
-                :aria-label="t('llm.stats.selectDay')"
-                :mobile-touch="false"
-                input-class="stats-filter-control !h-11 w-40 rounded-lg border-gray-200 focus:ring-2 focus:ring-primary-600 focus:border-primary-600"
-                @change="fetchStats"
-              />
-            </template>
-            <template v-else-if="granularity === 'month'">
-              <input
-                v-model="selectedMonth"
-                type="month"
-                :aria-label="t('llm.stats.selectYearMonth')"
-                :lang="toDocumentLang(locale)"
-                class="stats-filter-control rounded-lg border border-gray-200 px-3 py-2 text-sm w-40 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:border-primary-600 hover:border-gray-300 transition-colors"
-                @change="fetchStats"
-              />
-            </template>
-            <template v-else-if="granularity === 'year'">
-              <BaseSelect
-                v-model.number="selectedYear"
-                :aria-label="t('llm.stats.selectYear')"
-                class="stats-filter-control w-24"
-                :full-width="false"
-                mobile-touch
-                size="sm"
-                @change="fetchStats"
-              >
-                <option v-for="y in yearOptions" :key="y" :value="y">
-                  {{ y }}
-                </option>
-              </BaseSelect>
-            </template>
-          </div>
-          <div class="stats-user-filter flex flex-col gap-1.5">
-            <BaseSelect
-              v-model="selectedUserId"
-              :aria-label="t('llm.stats.filterByUser')"
-              class="stats-filter-control stats-user-select min-w-[140px]"
-              :full-width="false"
-              mobile-touch
-              @change="fetchStats"
-            >
-              <option value="">{{ t('llm.stats.allUsers') }}</option>
-              <option v-for="u in userOptions" :key="u.id" :value="u.id">
-                {{ u.label }}
-              </option>
-            </BaseSelect>
-          </div>
-        </div>
-        <div class="flex w-full shrink-0 items-end sm:w-auto">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            class="stats-refresh-btn flex items-center gap-2 px-4 py-2 bg-gray-50 text-gray-600 hover:bg-gray-100 border border-gray-200 rounded-lg text-sm font-medium"
-            @click="fetchStats"
+      <section
+        class="admin-filter-toolbar stats-toolbar"
+        :aria-label="t('llm.stats.title')"
+      >
+        <div class="stats-period flex rounded-lg bg-gray-100 p-1">
+          <button
+            v-for="opt in granularityOptions"
+            :key="opt.value"
+            type="button"
+            :aria-pressed="granularity === opt.value"
+            :class="[
+              'stats-granularity-btn text-xs font-semibold rounded-md transition-colors',
+              granularity === opt.value
+                ? 'bg-white text-primary-600 shadow-sm'
+                : 'text-gray-500 hover:text-gray-700'
+            ]"
+            @click="selectGranularity(opt.value)"
           >
-            <svg
-              class="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-              />
-            </svg>
-            {{ t('llm.stats.refreshData') }}
-          </BaseButton>
+            {{ opt.label }}
+          </button>
         </div>
+        <div class="stats-date-filter">
+          <BaseDateInput
+            v-if="granularity === 'day'"
+            v-model="selectedDate"
+            class="stats-date-input"
+            :aria-label="t('llm.stats.selectDay')"
+            :mobile-touch="false"
+            input-class="stats-filter-control rounded-lg border-gray-200 focus:ring-2 focus:ring-primary-600 focus:border-primary-600"
+            @change="fetchStats"
+          />
+          <input
+            v-else-if="granularity === 'month'"
+            v-model="selectedMonth"
+            type="month"
+            :aria-label="t('llm.stats.selectYearMonth')"
+            :lang="toDocumentLang(locale)"
+            class="stats-filter-control w-full rounded-lg border border-gray-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-600 focus:border-primary-600 hover:border-gray-300 transition-colors"
+            @change="fetchStats"
+          />
+          <BaseSelect
+            v-else
+            v-model.number="selectedYear"
+            :aria-label="t('llm.stats.selectYear')"
+            mobile-touch
+            size="sm"
+            @change="fetchStats"
+          >
+            <option v-for="y in yearOptions" :key="y" :value="y">
+              {{ y }}
+            </option>
+          </BaseSelect>
+        </div>
+        <BaseSelect
+          v-model="selectedUserId"
+          :aria-label="t('llm.stats.filterByUser')"
+          class="stats-user-select"
+          mobile-touch
+          @change="fetchStats"
+        >
+          <option value="">{{ t('llm.stats.allUsers') }}</option>
+          <option v-for="u in userOptions" :key="u.id" :value="u.id">
+            {{ u.label }}
+          </option>
+        </BaseSelect>
+        <BaseButton
+          variant="outline"
+          size="sm"
+          class="stats-refresh-btn"
+          @click="fetchStats"
+        >
+          <svg
+            class="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+            />
+          </svg>
+          {{ t('llm.stats.refreshData') }}
+        </BaseButton>
       </section>
 
       <div class="w-full">
@@ -242,13 +229,15 @@
                   :key="series.label"
                   type="button"
                   :aria-pressed="!series.hidden"
+                  :title="series.label"
                   @click="toggleSeries(chart.key, series.label)"
                 >
                   <span
+                    class="stats-legend-dot"
                     :style="{ backgroundColor: series.borderColor }"
                     aria-hidden="true"
                   />
-                  {{ series.label }}
+                  <span class="truncate">{{ series.label }}</span>
                 </button>
               </div>
               <div class="stats-trend-chart">
@@ -272,54 +261,77 @@
             <h2 class="stats-model-heading">
               {{ t('llm.stats.byModel') }}
             </h2>
-            <div class="stats-model-table">
-              <table class="min-w-full divide-y divide-gray-200">
-                <thead class="bg-gray-50">
-                  <tr>
+            <div
+              class="stats-model-table sl-scrollbar"
+              role="region"
+              :aria-label="t('llm.stats.byModel')"
+              tabindex="0"
+            >
+              <table class="min-w-full divide-y divide-gray-200" role="table">
+                <thead class="bg-gray-50" role="rowgroup">
+                  <tr role="row">
                     <th
+                      scope="col"
+                      role="columnheader"
                       class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
                     >
                       {{ t('llm.stats.model') }}
                     </th>
                     <th
+                      scope="col"
+                      role="columnheader"
                       class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
                     >
                       {{ t('llm.stats.totalTokens') }}
                     </th>
                     <th
-                      class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                    >
-                      {{ t('llm.stats.totalCostUsd') }}
-                    </th>
-                    <th
+                      scope="col"
+                      role="columnheader"
                       class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
                     >
                       {{ t('llm.stats.promptTokens') }}
                     </th>
                     <th
+                      scope="col"
+                      role="columnheader"
                       class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
                     >
                       {{ t('llm.stats.completionTokens') }}
                     </th>
                     <th
+                      scope="col"
+                      role="columnheader"
                       class="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
                     >
                       {{ t('llm.stats.totalCalls') }}
                     </th>
+                    <th
+                      scope="col"
+                      role="columnheader"
+                      class="stats-model-cost px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
+                    >
+                      {{ t('llm.stats.totalCostUsd') }}
+                    </th>
                   </tr>
                 </thead>
-                <tbody class="bg-white divide-y divide-gray-100">
+                <tbody
+                  class="bg-white divide-y divide-gray-100"
+                  role="rowgroup"
+                >
                   <tr
                     v-for="row in byModel"
+                    role="row"
                     :key="row.model || row.name"
                     class="hover:bg-gray-50 transition-colors duration-150"
                   >
                     <td
+                      role="cell"
                       class="stats-model-name px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900"
                     >
                       {{ row.model ?? row.name ?? '-' }}
                     </td>
                     <td
+                      role="cell"
                       class="px-4 py-3 whitespace-nowrap text-sm text-gray-500"
                     >
                       <span class="stats-mobile-label" aria-hidden="true">{{
@@ -328,7 +340,35 @@
                       {{ formatNum(row.total_tokens) }}
                     </td>
                     <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-amber-600 font-medium"
+                      role="cell"
+                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-500"
+                    >
+                      <span class="stats-mobile-label" aria-hidden="true">{{
+                        t('llm.stats.promptTokens')
+                      }}</span>
+                      {{ formatNum(row.total_prompt_tokens) }}
+                    </td>
+                    <td
+                      role="cell"
+                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-500"
+                    >
+                      <span class="stats-mobile-label" aria-hidden="true">{{
+                        t('llm.stats.completionTokens')
+                      }}</span>
+                      {{ formatNum(row.total_completion_tokens) }}
+                    </td>
+                    <td
+                      role="cell"
+                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-500"
+                    >
+                      <span class="stats-mobile-label" aria-hidden="true">{{
+                        t('llm.stats.totalCalls')
+                      }}</span>
+                      {{ formatNum(row.total_calls ?? row.count) }}
+                    </td>
+                    <td
+                      role="cell"
+                      class="stats-model-cost px-4 py-3 whitespace-nowrap text-sm text-amber-600 font-medium"
                     >
                       <span class="stats-mobile-label" aria-hidden="true">{{
                         t('llm.stats.totalCostUsd')
@@ -358,30 +398,6 @@
                           {{ costCoverageNote(row) }}
                         </div>
                       </div>
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-500"
-                    >
-                      <span class="stats-mobile-label" aria-hidden="true">{{
-                        t('llm.stats.promptTokens')
-                      }}</span>
-                      {{ formatNum(row.total_prompt_tokens) }}
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-500"
-                    >
-                      <span class="stats-mobile-label" aria-hidden="true">{{
-                        t('llm.stats.completionTokens')
-                      }}</span>
-                      {{ formatNum(row.total_completion_tokens) }}
-                    </td>
-                    <td
-                      class="px-4 py-3 whitespace-nowrap text-sm text-gray-500"
-                    >
-                      <span class="stats-mobile-label" aria-hidden="true">{{
-                        t('llm.stats.totalCalls')
-                      }}</span>
-                      {{ formatNum(row.total_calls ?? row.count) }}
                     </td>
                   </tr>
                 </tbody>
@@ -844,15 +860,84 @@ watch(usageTimezone, fetchStats)
 </script>
 
 <style scoped>
+.llm-stats-page {
+  min-width: 0;
+  padding: 0;
+  container-type: inline-size;
+}
+
+.stats-toolbar {
+  --stats-control-height: 34px;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 11px 16px;
+  border-radius: 16px;
+}
+
+.stats-period {
+  flex: none;
+  padding: 3px;
+}
+
+.stats-granularity-btn {
+  min-width: 44px;
+  height: calc(var(--stats-control-height) - 6px);
+  padding-inline: 8px;
+}
+
+.stats-date-filter {
+  flex: 0 0 144px;
+  min-width: 0;
+}
+
+.stats-date-filter:has(input[type='month']) {
+  flex-basis: 160px;
+}
+
+.stats-user-select {
+  flex: 0 1 144px;
+  min-width: 0;
+}
+
+.stats-toolbar :deep(.stats-date-input) {
+  width: 100%;
+}
+
+.stats-filter-control,
+.stats-toolbar :deep(.stats-date-input),
+.stats-toolbar :deep(.stats-filter-control),
+.stats-toolbar :deep([role='combobox']),
+.stats-toolbar :deep(.stats-refresh-btn) {
+  height: var(--stats-control-height);
+  min-height: var(--stats-control-height);
+  max-width: 100%;
+}
+
+.stats-toolbar :deep(.stats-refresh-btn) {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .stats-heading {
   margin-bottom: 12px;
 }
 
 .stats-trend-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  --stats-chart-height: clamp(164px, calc(31.25cqw + 82px), 334px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-bottom: 12px;
+}
+
+@container (min-width: 800px) {
+  .stats-trend-grid {
+    --stats-chart-height: calc(15.625cqw + 80px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .stats-trend-card,
@@ -865,7 +950,7 @@ watch(usageTimezone, fetchStats)
 
 .stats-trend-card {
   display: flex;
-  height: 250px;
+  height: var(--stats-chart-height);
   flex-direction: column;
 }
 
@@ -899,6 +984,7 @@ watch(usageTimezone, fetchStats)
 
 .stats-chart-legend button {
   display: inline-flex;
+  max-width: min(45%, 14rem);
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
@@ -917,9 +1003,10 @@ watch(usageTimezone, fetchStats)
   text-decoration: line-through;
 }
 
-.stats-chart-legend button span {
+.stats-chart-legend .stats-legend-dot {
   width: 7px;
   height: 7px;
+  flex: none;
   border-radius: 50%;
 }
 
@@ -928,6 +1015,7 @@ watch(usageTimezone, fetchStats)
   min-height: 0;
   flex: 1;
   margin: 8px 16px 12px;
+  overflow: hidden;
 }
 
 .stats-model-panel {
@@ -938,33 +1026,53 @@ watch(usageTimezone, fetchStats)
   overflow-x: auto;
 }
 
+.stats-model-table:focus-visible {
+  outline: 2px solid var(--sl-text-muted);
+  outline-offset: -2px;
+}
+
 .stats-mobile-label {
   display: none;
 }
 
+.stats-model-name {
+  font:
+    500 12px/1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  word-break: break-all;
+}
+
 @media (min-width: 821px) {
-  .llm-stats-page {
-    margin-inline: -12px;
+  .stats-heading {
+    min-height: 27px;
   }
 
   .stats-model-table table {
     width: 100%;
-    min-width: 720px;
-    table-layout: auto;
+    min-width: 740px;
+    table-layout: fixed;
   }
 
   .stats-model-table th,
   .stats-model-table td {
+    padding-inline: 12px;
     overflow-wrap: anywhere;
     white-space: normal;
   }
 
   .stats-model-table th:first-child {
-    width: 25%;
+    width: 32%;
   }
 
-  .stats-model-table th:nth-child(3) {
-    width: 20%;
+  .stats-model-table .stats-model-cost {
+    width: 26%;
+  }
+
+  .stats-model-table td {
+    height: 56px;
+    padding-block: 8px;
   }
 
   .stats-cost-amount {
@@ -975,16 +1083,12 @@ watch(usageTimezone, fetchStats)
 
 @media (max-width: 820px) {
   .stats-trend-grid {
+    --stats-chart-height: clamp(164px, calc(31.25cqw + 77px), 334px);
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .stats-trend-card {
-    height: 188px;
-  }
-
   .stats-model-table table,
-  .stats-model-table tbody,
-  .stats-model-table tr {
+  .stats-model-table tbody {
     display: block;
   }
 
@@ -998,26 +1102,32 @@ watch(usageTimezone, fetchStats)
   }
 
   .stats-model-table tr {
-    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 12px;
+    padding: 11px 14px;
   }
 
   .stats-model-table td {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    padding: 3px 0;
+    min-width: 0;
+    padding: 0;
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .stats-model-table .stats-model-name {
-    padding-bottom: 6px;
+  .stats-model-table :is(.stats-model-name, .stats-model-cost) {
+    grid-column: 1 / -1;
+  }
+
+  .stats-model-table .stats-model-cost {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
   }
 
   .stats-mobile-label {
-    display: block;
-    width: 76px;
-    flex: none;
+    display: inline;
+    margin-inline-end: 5px;
     color: var(--sl-text-muted);
     font-size: 11px;
     font-weight: 500;
@@ -1061,7 +1171,7 @@ watch(usageTimezone, fetchStats)
   margin-top: 8px;
   overflow-wrap: anywhere;
   color: var(--sl-text-primary);
-  font-size: 26px;
+  font-size: clamp(18px, 3.8cqw, 26px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
@@ -1128,56 +1238,45 @@ watch(usageTimezone, fetchStats)
   font-size: 13px;
 }
 
-@media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
   .stats-toolbar {
-    padding: 12px 16px;
+    --stats-control-height: 44px;
+    padding: 8px 10px;
   }
 
-  .stats-toolbar :deep(.stats-filter-control),
-  .stats-toolbar :deep(.stats-user-select button) {
-    height: 34px !important;
-    min-height: 34px;
-  }
-
-  .stats-toolbar :deep(.stats-refresh-btn) {
-    height: 30px;
-  }
-}
-
-@media (min-width: 768px) {
-  .stats-heading {
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
-  }
-
-  .stats-heading p {
-    margin-top: 0;
-  }
-}
-
-@media (max-width: 1024px), (hover: none), (pointer: coarse) {
-  .stats-user-filter,
-  .stats-user-select {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  :deep(.stats-user-select button) {
-    height: 44px !important;
-    min-height: 44px !important;
-  }
-
-  .stats-filter-control,
-  :deep(.stats-filter-control),
-  .stats-granularity-btn,
-  :deep(.stats-refresh-btn) {
-    min-height: 44px;
+  .stats-period {
+    padding-block: 0;
   }
 
   .stats-granularity-btn {
-    min-width: 44px;
+    height: var(--stats-control-height);
+    padding-inline: 7px;
+  }
+}
+
+@media (max-width: 380px) {
+  .stats-toolbar {
+    column-gap: 6px;
+  }
+
+  .stats-period {
+    padding-inline: 0;
+  }
+
+  .stats-granularity-btn {
+    padding-inline: 3px;
+  }
+
+  .stats-date-filter {
+    flex-basis: 128px;
+  }
+
+  .stats-user-select {
+    flex-basis: 136px;
+  }
+
+  .stats-toolbar :deep(.base-date-input) {
+    padding-right: 28px;
   }
 }
 </style>
