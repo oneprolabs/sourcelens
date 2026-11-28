@@ -1805,16 +1805,24 @@
   min-width: 0;
 }
 @supports selector(::-webkit-scrollbar) {
-  .layout-admin .admin-main:has(.tenant-overview-page) {
+  .layout-admin
+    .admin-main:has(.tenant-overview-page, .run-history-page.is-history-view) {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
-  .layout-admin .admin-main:has(.tenant-overview-page)::-webkit-scrollbar {
+  .layout-admin
+    .admin-main:has(
+      .tenant-overview-page,
+      .run-history-page.is-history-view
+    )::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   .layout-admin
-    .admin-main:has(.tenant-overview-page)::-webkit-scrollbar-thumb {
+    .admin-main:has(
+      .tenant-overview-page,
+      .run-history-page.is-history-view
+    )::-webkit-scrollbar-thumb {
     border-radius: 4px;
     background: var(--sl-border-strong);
   }

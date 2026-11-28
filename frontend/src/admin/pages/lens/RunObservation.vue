@@ -1,7 +1,10 @@
 <template>
   <AdminLayout>
-    <div class="admin-list-page run-history-page">
-      <div class="admin-page-heading">
+    <div
+      class="admin-list-page run-history-page"
+      :class="{ 'is-history-view': historyView === 'history' }"
+    >
+      <div class="admin-page-heading run-page-heading">
         <div class="admin-heading-copy">
           <h1>
             {{
@@ -25,9 +28,9 @@
             }}
           </p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="run-heading-actions flex flex-wrap items-center gap-2">
           <BaseButton
-            variant="ghost"
+            :variant="historyView === 'history' ? 'outline' : 'ghost'"
             size="sm"
             :loading="loading"
             @click="fetchRuns"
@@ -38,6 +41,7 @@
       </div>
       <div
         class="admin-status-tabs run-view-tabs"
+        role="group"
         :aria-label="t('lensRuns.title')"
       >
         <button
@@ -71,6 +75,8 @@
             <div
               v-if="historyView === 'history'"
               class="admin-status-tabs run-result-tabs"
+              role="group"
+              :aria-label="t('lensRuns.businessOutcome')"
             >
               <button
                 v-for="item in historyResultTabs"
@@ -120,9 +126,24 @@
             <BaseSelect
               v-model="filters.assistant"
               class="admin-filter-chip"
+              :class="{
+                'is-set': historyView === 'history' && filters.assistant
+              }"
               :aria-label="t('lensRuns.colAssistant')"
+              :full-width="historyView !== 'history'"
+              :filter-menu="historyView === 'history'"
               @change="onFiltersChanged"
             >
+              <template #selected="{ option }">
+                <span
+                  v-if="historyView === 'history' && !filters.assistant"
+                  class="admin-filter-label"
+                >
+                  <Plus :size="12" aria-hidden="true" />
+                  {{ t('lensRuns.colAssistant') }}
+                </span>
+                <template v-else>{{ option?.label }}</template>
+              </template>
               <option value="">{{ t('lensRuns.assistantAll') }}</option>
               <option v-for="a in assistants" :key="a.slug" :value="a.slug">
                 {{ a.name }}
@@ -133,20 +154,35 @@
               v-model="filters.username"
               type="search"
               class="run-user-filter"
+              :class="{ 'is-set': filters.username }"
               :aria-label="t('lensRuns.filterUsername')"
-              :placeholder="t('lensRuns.filterUsername')"
+              :placeholder="
+                t(
+                  historyView === 'history'
+                    ? 'lensRuns.colUser'
+                    : 'lensRuns.filterUsername'
+                )
+              "
               @input="onUsernameChanged"
             />
             <BaseButton
+              class="run-more-filters"
               data-testid="toggle-run-advanced-filters"
               variant="ghost"
               size="sm"
+              :aria-label="t('lensRuns.moreFilters')"
+              :title="t('lensRuns.moreFilters')"
               :aria-expanded="advancedFiltersOpen"
               aria-controls="run-advanced-filters"
               @click="advancedFiltersOpen = !advancedFiltersOpen"
             >
-              {{ t('lensRuns.moreFilters')
-              }}<small v-if="advancedFilterCount">{{
+              <SlidersHorizontal
+                v-if="historyView === 'history'"
+                :size="15"
+                aria-hidden="true"
+              />
+              <template v-else>{{ t('lensRuns.moreFilters') }}</template>
+              <small v-if="advancedFilterCount">{{
                 advancedFilterCount
               }}</small>
             </BaseButton>
@@ -2068,8 +2104,10 @@ import {
   Download,
   Eye,
   FileText,
+  Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   ThumbsDown,
   ThumbsUp
 } from '@lucide/vue'
@@ -2942,6 +2980,151 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 </script>
 
 <style scoped>
+.is-history-view .run-page-heading {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.is-history-view .run-heading-actions {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+.is-history-view .run-heading-actions button {
+  height: 36px;
+  padding: 0 18px;
+  gap: 6px;
+  background: var(--sl-bg-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.is-history-view .run-heading-actions button:hover {
+  background: var(--sl-bg-hover);
+}
+.is-history-view .run-view-tabs {
+  align-self: stretch;
+  width: auto;
+  margin-bottom: 12px;
+  gap: 2px;
+  border-radius: 999px;
+  order: 0;
+  overflow: visible;
+}
+.is-history-view .run-view-tabs button {
+  min-width: 0;
+  min-height: 30px;
+  height: auto;
+  padding-inline: 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.is-history-view .run-view-tabs button[aria-pressed='true'] {
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+  box-shadow: none;
+}
+.is-history-view .run-result-tabs {
+  width: auto;
+  gap: 2px;
+  scrollbar-width: none;
+}
+.is-history-view .run-result-tabs button {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding-inline: 12px;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.is-history-view .run-result-tabs small {
+  margin: 0;
+  font: 500 10px/1 var(--sl-font-mono, monospace);
+}
+.is-history-view .run-list-toolbar .admin-toolbar-search {
+  min-width: 0;
+  padding-inline: 14px;
+}
+.is-history-view .run-list-toolbar .admin-filter-chip {
+  max-width: min(100%, 200px);
+}
+.is-history-view .admin-filter-chip :deep(button[role='combobox']) {
+  height: 34px;
+  min-height: 34px;
+  font-size: 12px;
+}
+.is-history-view .run-user-filter {
+  flex: 0 0 90px;
+  width: 90px;
+  border-style: dashed;
+  background: transparent;
+}
+.is-history-view .run-user-filter.is-set {
+  flex-basis: 140px;
+  width: 140px;
+  border-style: solid;
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft);
+}
+.is-history-view .run-more-filters {
+  min-width: 34px;
+  height: 34px;
+  padding-inline: 8px;
+  gap: 4px;
+}
+.is-history-view .run-more-filters[aria-expanded='true'] {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.is-history-view .run-list-toolbar :is(button, .run-user-filter):focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+@media (max-width: 820px) {
+  .is-history-view .run-page-heading {
+    gap: 10px;
+  }
+  .is-history-view .run-page-heading p {
+    margin-top: 2px;
+  }
+  .is-history-view .run-heading-actions,
+  .is-history-view .run-heading-actions button {
+    width: 100%;
+  }
+  .is-history-view .run-heading-actions button {
+    height: 40px;
+    min-height: 40px;
+  }
+  .is-history-view .run-list-toolbar {
+    padding: 10px 12px;
+  }
+  .is-history-view .run-list-toolbar .admin-toolbar-search {
+    flex-basis: 100%;
+    height: 36px;
+  }
+  .is-history-view .admin-filter-chip :deep(button[role='combobox']),
+  .is-history-view .run-user-filter,
+  .is-history-view .run-more-filters {
+    height: 36px;
+    min-height: 36px;
+  }
+}
+@media (pointer: coarse) {
+  .is-history-view .run-heading-actions button,
+  .is-history-view .run-view-tabs button,
+  .is-history-view .run-result-tabs button,
+  .is-history-view .admin-toolbar-search,
+  .is-history-view .admin-filter-chip :deep(button[role='combobox']),
+  .is-history-view .run-user-filter,
+  .is-history-view .run-more-filters {
+    min-height: 44px;
+  }
+  .is-history-view .run-more-filters {
+    min-width: 44px;
+  }
+}
 .run-history-table table {
   min-width: 0;
 }
