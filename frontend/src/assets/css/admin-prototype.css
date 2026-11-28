@@ -1754,6 +1754,21 @@
   gap: 12px;
   min-width: 0;
 }
+@supports selector(::-webkit-scrollbar) {
+  .layout-admin .admin-main:has(.tenant-overview-page) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .layout-admin .admin-main:has(.tenant-overview-page)::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .layout-admin
+    .admin-main:has(.tenant-overview-page)::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: var(--sl-border-strong);
+  }
+}
 .admin-page-heading.tenant-summary-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -2123,7 +2138,8 @@
   padding: 4px 16px 12px;
 }
 .tenant-overview-activity li {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 9px 0;
@@ -2137,22 +2153,29 @@
 .tenant-overview-activity li > i {
   width: 7px;
   height: 7px;
-  flex: none;
   border-radius: 50%;
-  background: #6384f4;
+  background: #1fa56f;
 }
-.tenant-overview-activity i[data-kind='datasource_synced'] {
-  background: #4ca87c;
+.tenant-overview-activity i[data-kind='member_joined'] {
+  background: #3b78d8;
+}
+:root[data-theme='dark'] .tenant-overview-activity li > i {
+  background: #49d39a;
+}
+:root[data-theme='dark']
+  .tenant-overview-activity
+  i[data-kind='member_joined'] {
+  background: #7fb0f5;
 }
 .tenant-overview-activity p {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .tenant-overview-activity time {
-  flex: none;
-  margin-left: auto;
   color: var(--sl-text-subtle);
   font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 .admin-page-heading.tenant-setup-heading {
   display: grid;
@@ -2856,12 +2879,6 @@
   .tenant-source-icon {
     width: 30px;
     height: 30px;
-  }
-  .tenant-overview-activity li {
-    flex-wrap: wrap;
-  }
-  .tenant-overview-activity time {
-    margin-left: 17px;
   }
   .tenant-setup-summary {
     padding: 12px;

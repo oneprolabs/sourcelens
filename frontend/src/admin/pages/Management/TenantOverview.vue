@@ -228,7 +228,9 @@
                     })
                   }}
                 </p>
-                <time :datetime="event.at">{{ formatTime(event.at) }}</time>
+                <time :datetime="event.at" :title="formatTime(event.at)">
+                  {{ formatActivityTime(event.at) }}
+                </time>
               </li>
             </ol>
             <div v-else class="tenant-overview-empty">
@@ -370,11 +372,31 @@ const questionChange = computed(() => {
     arrow: change > 0 ? '▲' : change < 0 ? '▼' : ''
   }
 })
+const relativeTime = computed(
+  () => new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' })
+)
 function formatNumber(value) {
   return new Intl.NumberFormat(locale.value).format(value)
 }
 function formatTime(value) {
   return value ? new Date(value).toLocaleString(locale.value) : '—'
+}
+function formatActivityTime(value) {
+  const minutes = Math.floor(
+    (Date.parse(overview.value.generated_at) - Date.parse(value)) / 60_000
+  )
+  const format = relativeTime.value
+  if (minutes < 1) return format.format(0, 'second')
+  if (minutes < 60) return format.format(-minutes, 'minute')
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return format.format(-hours, 'hour')
+  const days = Math.floor(hours / 24)
+  if (days < 7) return format.format(-days, 'day')
+  return new Date(value).toLocaleDateString(locale.value, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  })
 }
 async function load() {
   if (loading.value) return false

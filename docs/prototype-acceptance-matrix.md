@@ -38,7 +38,7 @@
 
 | 原型 ID / 页面 | 本地入口 | 已有局部证据 | 状态 |
 |---|---|---|---|
-| overview 管理概览 | `/management/overview` | §17、358–359、584、588–590、740–741 | 局部 |
+| overview 管理概览 | `/management/overview` | §17、358–359、584、588–590、740–742 | 局部 |
 | setup 配置向导 | `/management/setup` | §18–19、276–280、285–287、360–361、642、675–688 | 局部 |
 | assistants 助手 | `/management/lens/assistants` | §20、23–26、81、254、601–602、641、727–739 | 局部 |
 | runs 问答历史 | `/management/lens/runs` | §83、267–268、593、598–600、645 | 局部 |
