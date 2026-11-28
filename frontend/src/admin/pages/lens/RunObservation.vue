@@ -816,7 +816,7 @@
             </div>
           </div>
 
-          <div class="flex-1 overflow-y-auto">
+          <div class="run-detail-scroll flex-1 overflow-y-auto">
             <BaseLoading v-if="detailLoading" class="m-6" />
             <div v-else-if="detailError" class="m-6 text-center" role="alert">
               <p class="text-sm text-danger-700">{{ detailError }}</p>
@@ -831,6 +831,7 @@
                 <button
                   v-if="isHistoryDetail"
                   class="detail-tab"
+                  data-detail-tab="results"
                   data-testid="run-results-tab"
                   :class="{
                     'detail-tab-active': activeDetailTab === 'results'
@@ -841,7 +842,9 @@
                   {{ t('lensRuns.historyDetailTab') }}
                 </button>
                 <button
+                  v-if="!isHistoryDetail"
                   class="detail-tab"
+                  data-detail-tab="overview"
                   :class="
                     activeDetailTab === 'overview' ? 'detail-tab-active' : ''
                   "
@@ -853,6 +856,7 @@
                 <button
                   v-if="canInspectConfiguration"
                   class="detail-tab"
+                  data-detail-tab="execution"
                   data-testid="run-execution-tab"
                   :class="
                     activeDetailTab === 'execution' ? 'detail-tab-active' : ''
@@ -860,14 +864,40 @@
                   :aria-pressed="activeDetailTab === 'execution'"
                   @click="activeDetailTab = 'execution'"
                 >
-                  {{ t('lensRuns.tabExecutionAnalysis') }}
-                  <span class="ml-1 text-xs text-gray-400">{{
+                  {{ t('lensRuns.tabTrace') }}
+                  <span class="detail-tab-count">{{
                     detail.trace_event_count ?? detail.event_count
                   }}</span>
                 </button>
                 <button
+                  v-if="canDiagnoseRun"
+                  class="detail-tab"
+                  data-detail-tab="diagnosis"
+                  data-testid="run-diagnosis-tab"
+                  :class="{
+                    'detail-tab-active': activeDetailTab === 'diagnosis'
+                  }"
+                  :aria-pressed="activeDetailTab === 'diagnosis'"
+                  @click="activeDetailTab = 'diagnosis'"
+                >
+                  {{ t('lensRuns.diagnosisSection') }}
+                </button>
+                <button
+                  v-if="isHistoryDetail"
+                  class="detail-tab"
+                  data-detail-tab="overview"
+                  :class="{
+                    'detail-tab-active': activeDetailTab === 'overview'
+                  }"
+                  :aria-pressed="activeDetailTab === 'overview'"
+                  @click="activeDetailTab = 'overview'"
+                >
+                  {{ t('lensRuns.tabOverview') }}
+                </button>
+                <button
                   v-if="!isHistoryDetail"
                   class="detail-tab"
+                  data-detail-tab="results"
                   data-testid="run-results-tab"
                   :class="
                     activeDetailTab === 'results' ? 'detail-tab-active' : ''
@@ -1648,77 +1678,33 @@
                 </div>
               </div>
 
-              <!-- Execution analysis tab -->
+              <!-- Trajectory and diagnosis -->
               <div
                 v-if="canInspectConfiguration"
-                v-show="activeDetailTab === 'execution'"
+                v-show="
+                  activeDetailTab === 'execution' ||
+                  activeDetailTab === 'diagnosis'
+                "
                 data-testid="run-execution-content"
-                class="run-execution-body space-y-4"
+                class="run-execution-body"
               >
-                <div
-                  class="execution-view-tabs"
-                  role="tablist"
-                  :aria-label="t('lensRuns.executionViews')"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    data-testid="run-execution-trace-view"
-                    class="execution-view-tab"
-                    :class="
-                      activeExecutionView === 'trace'
-                        ? 'execution-view-tab-active'
-                        : ''
-                    "
-                    :aria-selected="activeExecutionView === 'trace'"
-                    @click="activeExecutionView = 'trace'"
-                  >
-                    {{ t('lensRuns.tabTrace') }}
-                    <span class="text-xs text-gray-400">
-                      {{ detail.trace_event_count ?? detail.event_count }}
-                    </span>
-                  </button>
-                  <button
-                    v-if="canDiagnoseRun"
-                    type="button"
-                    role="tab"
-                    data-testid="run-execution-diagnosis-view"
-                    class="execution-view-tab"
-                    :class="
-                      activeExecutionView === 'diagnosis'
-                        ? 'execution-view-tab-active'
-                        : ''
-                    "
-                    :aria-selected="activeExecutionView === 'diagnosis'"
-                    @click="activeExecutionView = 'diagnosis'"
-                  >
-                    {{ t('lensRuns.diagnosisSection') }}
-                  </button>
-                </div>
-
                 <RunTrajectoryPanel
-                  v-show="activeExecutionView === 'trace'"
+                  v-show="activeDetailTab === 'execution'"
                   :run-uuid="selectedUuid"
                   :assistant-name="detail.assistant_name"
                   :run-status="detail.status"
                   :run-outcome="detail.outcome || ''"
                   :workspace-root="detail.lensnode_workspace_path || ''"
-                  :active="
-                    activeDetailTab === 'execution' &&
-                    activeExecutionView === 'trace'
-                  "
+                  :active="activeDetailTab === 'execution'"
                   @run-update="applyTrajectoryRunUpdate"
                 />
 
                 <RunDiagnosisPanel
                   v-if="canDiagnoseRun"
-                  v-show="activeExecutionView === 'diagnosis'"
+                  v-show="activeDetailTab === 'diagnosis'"
                   data-testid="run-execution-diagnosis"
                   :run-uuid="selectedUuid"
-                  :active="
-                    activeDetailTab === 'execution' &&
-                    activeExecutionView === 'diagnosis'
-                  "
+                  :active="activeDetailTab === 'diagnosis'"
                   :can-generate="canGenerateDiagnosis"
                   :readonly="!canOperateRuns"
                   @navigate="navigateFromEvidence"
@@ -2359,7 +2345,6 @@ const detail = ref(null)
 const selectedUuid = ref(null)
 let detailReturnFocus = null
 const activeDetailTab = ref('overview')
-const activeExecutionView = ref('trace')
 const isHistoryDetail = computed(() => historyView.value === 'history')
 const canInspectConfiguration = computed(
   () => detail.value?.available_actions?.inspect_configuration === true
@@ -2939,7 +2924,6 @@ function openDetail(uuid) {
   detailVisible.value = true
   detail.value = null
   activeDetailTab.value = 'overview'
-  activeExecutionView.value = 'trace'
   previewFile.value = null
   questionCanExpand.value = false
   questionExpanded.value = false
@@ -2950,7 +2934,6 @@ function closeDetail() {
   detailVisible.value = false
   selectedUuid.value = null
   detail.value = null
-  activeExecutionView.value = 'trace'
   previewFile.value = null
   questionCanExpand.value = false
   questionExpanded.value = false
@@ -2976,15 +2959,18 @@ async function measureQuestionOverflow() {
   }
 }
 
-function navigateFromEvidence(evidenceRef) {
+async function navigateFromEvidence(evidenceRef) {
   if (String(evidenceRef).startsWith('E-FILE-')) {
     activeDetailTab.value = 'results'
   } else if (evidenceRef === 'E-RUN') {
     activeDetailTab.value = 'overview'
   } else {
     activeDetailTab.value = 'execution'
-    activeExecutionView.value = 'trace'
   }
+  await nextTick()
+  const panel = detailPanelRef.value
+  panel?.querySelector(`[data-detail-tab="${activeDetailTab.value}"]`)?.focus()
+  panel?.querySelector('.run-detail-scroll')?.scrollTo({ top: 0 })
 }
 
 async function fetchRuns() {
@@ -3898,6 +3884,16 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 .detail-tab-active {
   @apply border-primary-500 text-primary-600;
 }
+.detail-tab-count {
+  margin-inline-start: 3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-muted);
+  font:
+    500 10px/1 ui-monospace,
+    monospace;
+}
 
 .run-execution-body {
   padding: 16px 18px;
@@ -3907,20 +3903,6 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   .run-execution-body {
     padding: 14px 12px;
   }
-}
-
-.execution-view-tabs {
-  @apply inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border
-    border-gray-200 bg-gray-100 p-1;
-}
-.execution-view-tab {
-  @apply min-h-11 shrink-0 whitespace-nowrap rounded-md px-3 text-xs
-    font-medium text-gray-600 transition-colors hover:bg-white
-    hover:text-gray-900 focus:outline-none focus:ring-2
-    focus:ring-primary-500/20 md:min-h-0 md:py-1.5;
-}
-.execution-view-tab-active {
-  @apply bg-white text-primary-700 shadow-sm ring-1 ring-gray-200;
 }
 
 .timeline {

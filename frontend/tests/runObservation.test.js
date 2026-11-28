@@ -35,7 +35,6 @@ test('closing a history detail restores focus to its originating control', async
     detailVisible: { value: true },
     selectedUuid: { value: 'run-a' },
     detail: { value: {} },
-    activeExecutionView: { value: '' },
     previewFile: { value: null },
     questionCanExpand: { value: false },
     questionExpanded: { value: false },
@@ -138,7 +137,6 @@ test('run overview owns resource consumption and uses a dashboard layout', async
   assert.match(contents, /function scheduleDetailRefresh\(\)/)
   assert.match(contents, /data-testid="run-token-summary"/)
   assert.doesNotMatch(contents, /data-testid="run-execution-usage-view"/)
-  assert.doesNotMatch(contents, /activeExecutionView === 'usage'/)
 })
 
 test('run resources use one ledger with configured and call counts', async () => {
@@ -210,13 +208,25 @@ test('run history presents Q&A first while monitoring presents overview first', 
   assert.ok(tabs)
   const render = new Function('Vue', compile(tabs).code)(vue)
 
-  for (const [isHistoryDetail, canInspectConfiguration, expected] of [
-    [true, true, ['historyDetailTab', 'tabOverview', 'tabExecutionAnalysis']],
-    [true, false, ['historyDetailTab', 'tabOverview']],
+  for (const [
+    isHistoryDetail,
+    canInspectConfiguration,
+    canDiagnoseRun,
+    expected
+  ] of [
+    [
+      true,
+      true,
+      true,
+      ['historyDetailTab', 'tabTrace', 'diagnosisSection', 'tabOverview']
+    ],
+    [true, true, false, ['historyDetailTab', 'tabTrace', 'tabOverview']],
+    [true, false, false, ['historyDetailTab', 'tabOverview']],
     [
       false,
       true,
-      ['tabOverview', 'tabExecutionAnalysis', 'tabResultsAndArtifacts']
+      true,
+      ['tabOverview', 'tabTrace', 'diagnosisSection', 'tabResultsAndArtifacts']
     ]
   ]) {
     const html = await renderToString(
@@ -224,6 +234,7 @@ test('run history presents Q&A first while monitoring presents overview first', 
         data: () => ({
           isHistoryDetail,
           canInspectConfiguration,
+          canDiagnoseRun,
           activeDetailTab: isHistoryDetail ? 'results' : 'overview',
           detail: { event_count: 0 },
           t: (key) => key
@@ -247,7 +258,6 @@ test('run history presents Q&A first while monitoring presents overview first', 
   assert.doesNotMatch(contents, /activeDetailTab = 'progress'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'evidence'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'files'/)
-  assert.doesNotMatch(contents, /activeDetailTab = 'diagnosis'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'trace'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'usage'/)
   assert.match(contents, /RunDiagnosisPanel/)
@@ -294,15 +304,15 @@ test('the Run action footer appears only for actions the viewer can use', async 
   assert.equal(visible(), false)
 })
 
-test('execution analysis groups diagnosis and trajectory', async () => {
+test('diagnosis and trajectory have separate drawer views', async () => {
   const contents = await source()
 
   assert.match(contents, /data-testid="run-execution-content"/)
-  assert.match(contents, /data-testid="run-execution-trace-view"/)
-  assert.match(contents, /data-testid="run-execution-diagnosis-view"/)
+  assert.match(contents, /data-testid="run-execution-tab"/)
+  assert.match(contents, /data-testid="run-diagnosis-tab"/)
   assert.match(contents, /data-testid="run-execution-diagnosis"/)
-  assert.match(contents, /activeExecutionView === 'trace'/)
-  assert.match(contents, /activeExecutionView === 'diagnosis'/)
+  assert.match(contents, /:active="activeDetailTab === 'execution'"/)
+  assert.match(contents, /:active="activeDetailTab === 'diagnosis'"/)
   assert.match(contents, /v-if="canDiagnoseRun"/)
   assert.match(contents, /:can-generate="canGenerateDiagnosis"/)
   assert.match(contents, /@navigate="navigateFromEvidence"/)
@@ -430,7 +440,6 @@ test('opening a run from a notification loads that run even when the drawer is a
     detailVisible: ref(true),
     detail: ref({ uuid: 'previous-run' }),
     activeDetailTab: ref('execution'),
-    activeExecutionView: ref('diagnosis'),
     previewFile: ref({}),
     questionCanExpand: ref(true),
     questionExpanded: ref(true),
@@ -606,7 +615,6 @@ test('provider execution panels are not mounted without configuration authority'
     defineProps(['canInspectConfiguration', 'detail', 'canDiagnoseRun'])
     const t = (key) => key
     const activeDetailTab = 'execution'
-    const activeExecutionView = 'trace'
     const selectedUuid = 'consumer-run'
     const canOperateRuns = false
     const canGenerateDiagnosis = false

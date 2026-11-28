@@ -5,27 +5,32 @@
 
       <div
         v-else-if="loadError"
-        class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        class="diagnosis-banner"
+        data-tone="danger"
         role="alert"
       >
-        {{ loadError }}
+        <AlertTriangle :size="16" aria-hidden="true" />
+        <div>
+          <p>{{ loadError }}</p>
+          <BaseButton class="mt-2" variant="outline" size="sm" @click="load()">
+            {{ t('lensRuns.retry') }}
+          </BaseButton>
+        </div>
       </div>
 
       <section
         v-else-if="!latest"
-        class="diagnosis-card flex flex-col gap-4 sm:flex-row sm:items-center"
+        class="diagnosis-empty"
         data-testid="diagnosis-empty"
       >
-        <span
-          class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600"
-        >
+        <span class="diagnosis-empty-icon">
           <Sparkles :size="18" aria-hidden="true" />
         </span>
-        <div data-testid="diagnosis-empty-content" class="min-w-0 flex-1">
-          <h3 class="text-sm font-semibold text-gray-900">
+        <div data-testid="diagnosis-empty-content">
+          <h3 class="diagnosis-empty-title">
             {{ t('lensRuns.diagnosisEmptyTitle') }}
           </h3>
-          <p class="mt-1 text-sm leading-6 text-gray-500">
+          <p class="diagnosis-empty-description">
             {{ t('lensRuns.diagnosisEmptyDescription') }}
           </p>
           <p
@@ -37,7 +42,6 @@
         </div>
         <BaseButton
           v-if="!readonly"
-          class="shrink-0"
           size="sm"
           :disabled="!canGenerate"
           :loading="generating"
@@ -128,38 +132,62 @@
         </section>
 
         <template v-else-if="latest.status === 'completed'">
-          <section class="diagnosis-card">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div class="min-w-0 flex-1">
-                <p
-                  class="text-xs font-medium uppercase tracking-wide text-gray-500"
-                >
-                  {{ t('lensRuns.diagnosisSummary') }}
-                </p>
-                <h3
-                  class="mt-2 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-gray-700"
-                >
-                  {{ latest.result.summary }}
-                </h3>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <span :class="severityClass(latest.result.severity)">
-                  {{ severityLabel(latest.result.severity) }}
-                </span>
-                <span
-                  class="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-600"
-                >
-                  {{ confidenceText(latest.result.confidence) }}
-                </span>
-              </div>
+          <section
+            class="diagnosis-banner"
+            data-testid="diagnosis-summary"
+            :data-tone="hasSevereFinding ? 'danger' : 'neutral'"
+          >
+            <AlertTriangle
+              v-if="hasSevereFinding"
+              :size="16"
+              aria-hidden="true"
+            />
+            <FileSearch v-else :size="16" aria-hidden="true" />
+            <div>
+              <h3>{{ t('lensRuns.diagnosisSummary') }}</h3>
+              <p>{{ latest.result.summary }}</p>
             </div>
-            <p class="mt-3 text-xs text-gray-500">
-              {{ t('lensRuns.evidenceSnapshot') }}
-              <span class="font-mono">{{
-                shortHash(latest.evidence_hash)
-              }}</span>
+          </section>
+          <section
+            v-if="latest.result.root_cause || latest.result.events?.length"
+            class="diagnosis-section"
+            data-testid="diagnosis-root-cause"
+          >
+            <h3 class="diagnosis-section-heading">
+              {{ t('lensRuns.diagnosisConclusion') }}
+            </h3>
+            <p v-if="latest.result.root_cause" class="diagnosis-conclusion">
+              <strong>{{ latest.result.root_cause.title }}</strong>
+              {{ ' ' + latest.result.root_cause.description }}
+            </p>
+            <p v-else class="diagnosis-conclusion">
+              <strong>{{ t('lensRuns.noRootCauseTitle') }}</strong>
+              {{ ' ' + t('lensRuns.noRootCauseDescription') }}
             </p>
           </section>
+          <section
+            v-if="latest.result.root_cause?.evidence_refs?.length"
+            class="diagnosis-section diagnosis-evidence"
+          >
+            <h3 class="diagnosis-section-heading">
+              {{ t('lensRuns.diagnosisEvidence') }}
+            </h3>
+            <EvidenceLinks
+              :refs="latest.result.root_cause.evidence_refs"
+              stacked
+              @navigate="navigateToEvidence"
+            />
+          </section>
+          <div class="diagnosis-metadata">
+            <span :class="severityClass(latest.result.severity)">
+              {{ severityLabel(latest.result.severity) }}
+            </span>
+            <span>{{ confidenceText(latest.result.confidence) }}</span>
+            <span>
+              {{ t('lensRuns.evidenceSnapshot') }}
+              <code>{{ shortHash(latest.evidence_hash) }}</code>
+            </span>
+          </div>
 
           <!-- Timeline: what happened during the Run -->
           <section v-if="latest.result.events?.length" class="diagnosis-card">
@@ -208,46 +236,6 @@
                 </div>
               </li>
             </ol>
-          </section>
-
-          <!-- Root cause: where the Run went wrong -->
-          <section
-            v-if="latest.result.root_cause"
-            class="rounded-xl border border-red-200 bg-red-50/60 p-5"
-            data-testid="diagnosis-root-cause"
-          >
-            <h3
-              class="flex items-center gap-2 text-sm font-semibold text-red-900"
-            >
-              <AlertTriangle :size="16" aria-hidden="true" />
-              {{ t('lensRuns.rootCauseTitle') }}
-            </h3>
-            <p class="mt-2 text-sm font-medium text-red-900">
-              {{ latest.result.root_cause.title }}
-            </p>
-            <p
-              class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-red-800"
-            >
-              {{ latest.result.root_cause.description }}
-            </p>
-            <EvidenceLinks
-              :refs="latest.result.root_cause.evidence_refs"
-              @navigate="navigateToEvidence"
-            />
-          </section>
-          <section
-            v-else-if="latest.result.events?.length"
-            class="rounded-xl border border-green-200 bg-green-50/60 p-5"
-          >
-            <h3
-              class="flex items-center gap-2 text-sm font-semibold text-green-900"
-            >
-              <CheckCircle2 :size="16" aria-hidden="true" />
-              {{ t('lensRuns.noRootCauseTitle') }}
-            </h3>
-            <p class="mt-1 text-sm text-green-800">
-              {{ t('lensRuns.noRootCauseDescription') }}
-            </p>
           </section>
 
           <!-- Fallback for diagnoses created before the timeline schema -->
@@ -421,6 +409,15 @@
       </template>
     </div>
 
+    <p
+      v-if="actionError"
+      class="diagnosis-banner"
+      data-tone="danger"
+      role="alert"
+    >
+      {{ actionError }}
+    </p>
+
     <form
       v-if="!readonly && canGenerate && latest?.status === 'completed'"
       class="diagnosis-card mt-4"
@@ -463,6 +460,7 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  FileSearch,
   HelpCircle,
   Send,
   Sparkles
@@ -495,11 +493,15 @@ const loading = ref(false)
 const generating = ref(false)
 const submitting = ref(false)
 const loadError = ref('')
+const actionError = ref('')
 const question = ref('')
 let pollTimer = null
 let requestVersion = 0
 
 const latest = computed(() => diagnostics.value[0] || null)
+const hasSevereFinding = computed(() =>
+  ['high', 'critical'].includes(latest.value?.result?.severity)
+)
 const isPending = computed(() =>
   ['queued', 'running'].includes(latest.value?.status)
 )
@@ -636,7 +638,7 @@ async function generate() {
     return
   const version = ++requestVersion
   generating.value = true
-  loadError.value = ''
+  actionError.value = ''
   try {
     const diagnostic = await generateAdminRunDiagnosis(props.runUuid)
     if (version === requestVersion) {
@@ -647,7 +649,7 @@ async function generate() {
     }
   } catch (error) {
     if (version === requestVersion) {
-      loadError.value = extractErrorMessage(error, t('common.error'))
+      actionError.value = extractErrorMessage(error, t('common.error'))
     }
   } finally {
     if (version === requestVersion) generating.value = false
@@ -667,6 +669,7 @@ async function submitFollowUp() {
     return
   const version = ++requestVersion
   submitting.value = true
+  actionError.value = ''
   try {
     const turn = await createAdminRunDiagnosticTurn(
       props.runUuid,
@@ -679,11 +682,10 @@ async function submitFollowUp() {
         turn
       ]
       question.value = ''
-      loadError.value = ''
     }
   } catch (error) {
     if (version === requestVersion) {
-      loadError.value = extractErrorMessage(error, t('common.error'))
+      actionError.value = extractErrorMessage(error, t('common.error'))
     }
   } finally {
     if (version === requestVersion) submitting.value = false
@@ -792,6 +794,7 @@ watch(
       diagnostics.value = []
       question.value = ''
       loadError.value = ''
+      actionError.value = ''
     }
     if (active && runUuid) load()
     else clearPoll()
@@ -818,10 +821,126 @@ defineExpose({ generate, load })
 
 <style scoped>
 .diagnosis-panel {
+  overflow-wrap: anywhere;
   @apply space-y-4;
 }
 .diagnosis-card {
   @apply rounded-lg border border-gray-200 bg-white p-4;
+}
+.diagnosis-banner {
+  --notice-color: var(--sl-text-secondary);
+  --notice-border: var(--sl-border-default);
+  --notice-bg: rgb(var(--sl-bg-selected-rgb));
+
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--notice-border);
+  border-radius: 8px;
+  color: var(--notice-color);
+  background: var(--notice-bg);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.diagnosis-banner[data-tone='danger'] {
+  --notice-color: #9e3327;
+  --notice-border: rgb(212 80 63 / 22%);
+  --notice-bg: #fdeceb;
+}
+:root[data-theme='dark'] .diagnosis-banner[data-tone='danger'] {
+  --notice-color: #f2806f;
+  --notice-border: rgb(242 128 111 / 22%);
+  --notice-bg: rgb(242 128 111 / 14%);
+}
+.diagnosis-banner > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.diagnosis-banner > div {
+  min-width: 0;
+}
+.diagnosis-banner h3 {
+  font-weight: 600;
+}
+.diagnosis-banner p {
+  white-space: pre-wrap;
+}
+.diagnosis-section {
+  display: grid;
+  gap: 10px;
+}
+.diagnosis-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-text-muted);
+  font:
+    600 10px/1 ui-monospace,
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.diagnosis-section-heading::after {
+  height: 1px;
+  flex: 1;
+  background: var(--sl-border-default);
+  content: '';
+}
+.diagnosis-conclusion {
+  padding: 12px 14px;
+  border-radius: 8px;
+  color: var(--sl-text-secondary);
+  background: rgb(var(--sl-bg-selected-rgb));
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+.diagnosis-conclusion strong {
+  color: var(--sl-text-primary);
+  font-weight: 600;
+}
+.diagnosis-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+}
+.diagnosis-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 16px;
+  color: var(--sl-text-primary);
+  text-align: center;
+}
+.diagnosis-empty-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--sl-brand-strong);
+  background: var(--sl-brand-soft);
+}
+.diagnosis-empty-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.diagnosis-empty-description {
+  margin-top: 4px;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+@media (pointer: coarse) {
+  .diagnosis-empty button,
+  .diagnosis-banner button {
+    min-height: 44px;
+  }
 }
 /* Mirrors the chat runtime-progress visual language from Chat.vue so the
    diagnosis progress stays consistent with the user Q&A experience. */
