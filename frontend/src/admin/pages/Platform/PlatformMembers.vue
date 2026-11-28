@@ -15,6 +15,14 @@
         </div>
       </div>
 
+      <div class="platform-members-data-note">
+        <Info :size="16" :stroke-width="1.8" aria-hidden="true" />
+        <p>
+          <strong>{{ t('management.platformTenantsDataLabel') }}</strong>
+          {{ t('management.platformMembersDataNote') }}
+        </p>
+      </div>
+
       <div v-if="error" class="platform-members-load-error">
         <ListResultState error :error-message="error" @retry="fetchMembers" />
       </div>
@@ -66,15 +74,21 @@
             class="admin-filter-chip platform-members-select"
             :class="{ 'is-set': tenantFilter }"
             :full-width="false"
+            :menu-min-width="260"
             :aria-label="t('management.memberTenant')"
             @update:model-value="applyFilters"
           >
             <template #selected="{ option }">
               <span class="admin-filter-label">
                 <Plus v-if="!tenantFilter" :size="12" aria-hidden="true" />
-                {{ t('management.memberTenant')
+                {{ t('management.platformTenant')
                 }}<template v-if="tenantFilter">：{{ option?.label }}</template>
               </span>
+            </template>
+            <template #option="{ option }">
+              <span class="platform-members-tenant-option">{{
+                option.label
+              }}</span>
             </template>
             <option value="">{{ t('management.auditAllTenants') }}</option>
             <option
@@ -90,6 +104,7 @@
             class="admin-filter-chip platform-members-select"
             :class="{ 'is-set': roleFilter }"
             :full-width="false"
+            :menu-min-width="260"
             :aria-label="t('management.memberRoleColumn')"
             @update:model-value="applyFilters"
           >
@@ -184,7 +199,9 @@
                     </button>
                   </td>
                   <td :data-label="t('management.memberTenant')">
-                    {{ row.tenant.name }}
+                    <span class="platform-members-tenant-name">{{
+                      row.tenant.name
+                    }}</span>
                   </td>
                   <td :data-label="t('management.memberRoleColumn')">
                     <span
@@ -366,6 +383,7 @@
 <script setup>
 import {
   Eye,
+  Info,
   KeyRound,
   LockKeyhole,
   Plus,
@@ -706,21 +724,102 @@ onBeforeUnmount(() => {
 .platform-members-page {
   min-width: 0;
 }
+.platform-members-page .admin-page-heading {
+  min-height: 0;
+}
+.platform-members-page .admin-page-heading h1 {
+  display: block;
+}
+.platform-members-page .admin-heading-count {
+  font-family: var(--sl-font-mono, monospace);
+  white-space: nowrap;
+}
+.platform-members-data-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid rgb(194 122 10 / 22%);
+  border-radius: 14px;
+  background: #fff4de;
+  color: #9a6410;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.platform-members-data-note > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.platform-members-data-note p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.platform-members-data-note strong {
+  font-weight: 600;
+}
+:global([data-theme='dark'] .platform-members-data-note) {
+  border-color: rgb(239 176 76 / 22%);
+  background: rgb(239 176 76 / 14%);
+  color: #edbd69;
+}
+.platform-members-toolbar .admin-toolbar-search {
+  gap: 7px;
+  padding-inline: 14px;
+}
+.platform-members-toolbar .admin-toolbar-search > svg {
+  flex: none;
+}
+.platform-members-toolbar .admin-toolbar-search input {
+  padding-inline: 0;
+}
+.platform-members-toolbar .admin-status-tabs {
+  gap: 2px;
+}
+.platform-members-toolbar .admin-status-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.platform-members-toolbar .admin-status-tabs small {
+  margin-left: 0;
+  color: var(--sl-text-subtle);
+  font: 500 10px / 1 var(--sl-font-mono, monospace);
+}
+.platform-members-toolbar .admin-status-tabs button[aria-pressed='true'] small {
+  color: var(--sl-brand-strong);
+}
 .platform-members-select {
   max-width: 100%;
+}
+.platform-members-select:not(.is-set) :deep(button[role='combobox']) {
+  width: 100%;
+  font-size: 12px;
+}
+.platform-members-tenant-option,
+.platform-members-tenant-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.platform-members-tenant-name {
+  color: var(--sl-text-primary);
+  font-weight: 600;
+  line-height: 1.3;
 }
 .platform-members-table-wrap {
   overflow-x: auto;
 }
 .platform-members-table {
   width: 100%;
-  min-width: 950px;
+  min-width: 910px;
   table-layout: fixed;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 .platform-members-table th {
   height: 40px;
-  padding: 0 16px;
+  padding: 0 0 0 16px;
   color: var(--sl-text-muted);
   font-size: 12px;
   font-weight: 500;
@@ -728,34 +827,34 @@ onBeforeUnmount(() => {
 }
 .platform-members-table td {
   height: 56px;
-  padding: 8px 16px;
+  padding: 8px 0 8px 16px;
   border-top: 1px solid var(--sl-border-default);
   color: var(--sl-text-secondary);
   font-size: 12.5px;
 }
-.platform-members-table tr:hover td {
+.platform-members-table tbody tr:hover {
   background: var(--sl-bg-hover);
 }
 .platform-members-table tbody tr {
   cursor: pointer;
 }
 .platform-members-tenant-col {
-  width: 150px;
+  width: 146px;
 }
 .platform-members-role-col {
   width: 116px;
 }
 .platform-members-status-col {
-  width: 105px;
+  width: 106px;
 }
 .platform-members-keys-col {
   width: 126px;
 }
 .platform-members-date-col {
-  width: 155px;
+  width: 116px;
 }
 .platform-members-actions-col {
-  width: 52px;
+  width: 76px;
 }
 .platform-members-identity {
   display: flex;
@@ -788,14 +887,16 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   place-items: center;
   border-radius: 50%;
-  background: var(--sl-brand-strong);
+  background: linear-gradient(135deg, #8aa5fa, #6384f4);
   color: white;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1;
 }
 .platform-members-name {
   display: grid;
   min-width: 0;
+  gap: 3px;
 }
 .platform-members-name strong,
 .platform-members-name small {
@@ -807,22 +908,24 @@ onBeforeUnmount(() => {
   color: var(--sl-text-primary);
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.3;
 }
 .platform-members-name small {
-  color: var(--sl-text-muted);
-  font: 11px/1.4 monospace;
+  color: var(--sl-text-subtle);
+  font: 12px / 1.2 var(--sl-font-mono, monospace);
 }
 .platform-members-role {
   display: inline-flex;
-  height: 22px;
+  min-height: 22px;
   align-items: center;
-  padding: 0 10px;
+  padding: 3px 10px;
   border-radius: 6px;
   background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
   font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 .platform-members-role.is-admin {
   background: var(--sl-brand-soft);
@@ -832,11 +935,14 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  white-space: nowrap;
+  font-weight: 500;
+  line-height: 1;
+  overflow-wrap: anywhere;
 }
 .platform-members-status::before {
   width: 7px;
   height: 7px;
+  flex: none;
   border-radius: 50%;
   background: var(--sl-success);
   content: '';
@@ -851,7 +957,7 @@ onBeforeUnmount(() => {
   font-family: monospace;
 }
 .platform-members-actions {
-  text-align: right;
+  text-align: center;
 }
 .platform-members-actions :deep(.row-action-trigger svg) {
   width: 15px;
@@ -871,15 +977,28 @@ onBeforeUnmount(() => {
   }
 }
 @media (min-width: 821px) {
+  .platform-members-table tr {
+    background-color: var(--sl-bg-surface);
+  }
+  .platform-members-table :is(th, td):is(:first-child, :last-child) {
+    position: sticky;
+    z-index: 1;
+    background-color: inherit;
+  }
+  .platform-members-table :is(th, td):first-child {
+    inset-inline-start: 0;
+  }
+  .platform-members-table :is(th, td):last-child {
+    inset-inline-end: 0;
+  }
   .platform-members-table td {
-    font-size: 14px;
+    font-size: 14.5px;
   }
   .platform-members-name strong {
     font-size: 14px;
   }
-  .platform-members-name small,
-  .platform-members-role {
-    font-size: 12px;
+  .platform-members-status {
+    font-size: 13.5px;
   }
 }
 .platform-members-load-error {
@@ -924,9 +1043,20 @@ onBeforeUnmount(() => {
   margin-top: 16px;
 }
 @media (max-width: 820px) {
+  .platform-members-page .admin-page-heading p {
+    margin-top: 2px;
+  }
+  .platform-members-toolbar {
+    row-gap: 4px;
+    padding-block: 8px;
+  }
   .platform-members-toolbar .admin-status-tabs {
-    max-width: 100%;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    column-gap: 1px;
+    overflow: visible;
+  }
+  .platform-members-toolbar .admin-status-tabs button {
+    padding-inline: 8px;
   }
   .platform-members-table {
     min-width: 0;
@@ -965,7 +1095,7 @@ onBeforeUnmount(() => {
   }
   .platform-members-table td:first-child {
     justify-content: flex-start;
-    padding-bottom: 6px;
+    padding-block: 2px 7px;
     text-align: left;
   }
   .platform-members-identity {
@@ -974,22 +1104,24 @@ onBeforeUnmount(() => {
   .platform-members-name {
     row-gap: 2px;
   }
-  .platform-members-name strong {
-    line-height: 1.3;
+  .platform-members-name strong,
+  .platform-members-name small {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
   .platform-members-name small {
-    font:
-      10.5px/1.2 'JetBrains Mono',
-      ui-monospace,
-      monospace;
+    font-size: 10.5px;
+  }
+  .platform-members-tenant-name {
+    font-size: 13px;
   }
   .platform-members-role {
-    height: 20px;
+    min-height: 20px;
     font-size: 11px;
   }
   .platform-members-status {
     font-size: 12px;
-    line-height: 1.1;
   }
   .platform-members-table td.platform-members-mobile-hidden {
     display: none;
@@ -1000,6 +1132,11 @@ onBeforeUnmount(() => {
   }
   .platform-members-actions :deep(.row-action-menu) {
     margin-block: -2px -5px;
+  }
+}
+@media (max-width: 359px) {
+  .platform-members-toolbar .admin-status-tabs button {
+    padding-inline: 4px;
   }
 }
 </style>
