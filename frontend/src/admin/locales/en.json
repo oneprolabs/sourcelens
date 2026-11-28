@@ -2245,7 +2245,7 @@
       "subtitle": "Notification module schedule and cleanup config (admin)",
       "scheduleSection": "Schedule and cleanup",
       "retentionTitle": "Record retention (days)",
-      "retentionDesc": "Keep notification records for this many days; cleanup task deletes older ones.",
+      "retentionDesc": "Scheduled cleanup deletes notification records after this many days.",
       "retentionDaysPlaceholder": "e.g. 180",
       "daysUnit": "days",
       "cleanupTitle": "Enable scheduled cleanup",

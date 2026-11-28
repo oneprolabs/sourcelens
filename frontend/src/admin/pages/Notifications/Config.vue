@@ -343,7 +343,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   background: var(--sl-bg-surface);
 }
 .config-panel-header {
-  min-height: 58px;
+  min-height: 59px;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -359,6 +359,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 }
 .config-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .config-actions :deep(button) {
@@ -430,6 +431,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   --sl-form-text: var(--sl-text-muted);
 }
 .config-row div.peer {
+  position: relative;
   width: 34px;
   height: 20px;
 }
@@ -446,12 +448,22 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
     flex-wrap: wrap;
   }
 }
+@media (max-width: 820px), (pointer: coarse) {
+  .config-panel-header {
+    padding-block: 7px;
+  }
+  .config-panel .config-actions > [data-ui-button] {
+    min-height: 44px;
+  }
+  .config-row label.relative {
+    width: 44px;
+    height: 44px;
+    margin-block: -12px;
+  }
+}
 @media (max-width: 820px) {
   .config-panel-header {
     padding-inline: 12px;
-  }
-  .config-actions :deep(button) {
-    height: 44px;
   }
   .config-row {
     flex-wrap: wrap;
@@ -468,14 +480,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   }
   .config-row input:not([type='checkbox']) {
     height: 44px;
-  }
-  .config-row label.relative {
-    width: 44px;
-    height: 44px;
-    margin-block: -12px;
-  }
-  .config-row div.peer::after {
-    top: 14px;
   }
 }
 </style>

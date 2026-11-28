@@ -25,127 +25,102 @@
         class="admin-filter-toolbar stats-filter"
         :aria-label="t('common.filter')"
       >
-        <div class="stats-filter-controls">
-          <div class="flex flex-col gap-1.5">
-            <div
-              class="stats-granularity flex rounded-lg p-1"
-              role="group"
-              :aria-label="t('notificationManagement.stats.granularity')"
-            >
-              <button
-                v-for="opt in granularityOptions"
-                :key="opt.value"
-                type="button"
-                :aria-pressed="granularity === opt.value"
-                :class="[
-                  'px-4 py-1.5 text-xs font-semibold rounded-md transition-colors',
-                  granularity === opt.value
-                    ? 'bg-white text-primary-600 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                ]"
-                @click="selectGranularity(opt.value)"
-              >
-                {{ opt.label }}
-              </button>
-            </div>
-          </div>
-          <div class="stats-date-filter flex flex-col gap-1.5">
-            <label class="sr-only">
-              {{
-                granularity === 'day'
-                  ? t('notificationManagement.stats.selectDay')
-                  : granularity === 'month'
-                    ? t('notificationManagement.stats.selectYearMonth')
-                    : t('notificationManagement.stats.selectYear')
-              }}
-            </label>
-            <div v-if="granularity === 'day'" class="flex items-center gap-2">
-              <BaseDateInput
-                v-model="selectedDay"
-                :aria-label="t('notificationManagement.stats.selectDay')"
-                :mobile-touch="false"
-                input-class="w-40 rounded-lg border-gray-200 focus:ring-2 focus:ring-primary-600 focus:border-primary-600"
-                @change="onDayChange"
-              />
-            </div>
-            <div
-              v-else-if="granularity === 'month'"
-              class="flex items-center gap-2"
-            >
-              <BaseSelect
-                v-model="selectedYear"
-                :aria-label="t('notificationManagement.stats.selectYear')"
-                class="w-24"
-                :full-width="false"
-                size="sm"
-                @change="onMonthYearChange"
-              >
-                <option v-for="y in yearOptions" :key="y" :value="y">
-                  {{ y }}
-                </option>
-              </BaseSelect>
-              <BaseSelect
-                v-model="selectedMonth"
-                :aria-label="t('notificationManagement.stats.selectYearMonth')"
-                class="w-28"
-                :full-width="false"
-                size="sm"
-                @change="onMonthYearChange"
-              >
-                <option v-for="m in 12" :key="m" :value="m">
-                  {{ String(m).padStart(2, '0') }}
-                </option>
-              </BaseSelect>
-            </div>
-            <div v-else class="flex items-center gap-2">
-              <BaseSelect
-                v-model="selectedYear"
-                :aria-label="t('notificationManagement.stats.selectYear')"
-                class="w-24"
-                :full-width="false"
-                size="sm"
-                @change="onYearChange"
-              >
-                <option v-for="y in yearOptions" :key="y" :value="y">
-                  {{ y }}
-                </option>
-              </BaseSelect>
-            </div>
-          </div>
-          <div class="stats-user-filter flex flex-col gap-1.5">
-            <label class="sr-only">
-              {{ t('notificationManagement.stats.userScope') }}
-            </label>
+        <div
+          class="stats-granularity"
+          role="group"
+          :aria-label="t('notificationManagement.stats.granularity')"
+        >
+          <button
+            v-for="opt in granularityOptions"
+            :key="opt.value"
+            type="button"
+            :aria-pressed="granularity === opt.value"
+            :class="[
+              'rounded-md text-xs font-semibold transition-colors',
+              granularity === opt.value
+                ? 'bg-white text-primary-600 shadow-sm'
+                : 'text-gray-500 hover:text-gray-700'
+            ]"
+            @click="selectGranularity(opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+        <div class="stats-date-filter">
+          <BaseDateInput
+            v-if="granularity === 'day'"
+            v-model="selectedDay"
+            :aria-label="t('notificationManagement.stats.selectDay')"
+            @change="onDayChange"
+          />
+          <div v-else-if="granularity === 'month'" class="stats-month">
             <BaseSelect
-              v-model="userScope"
-              class="stats-user-select min-w-[140px]"
-              :aria-label="t('notificationManagement.stats.userScope')"
-              :full-width="false"
-              @change="fetchStats"
+              v-model="selectedYear"
+              :aria-label="t('notificationManagement.stats.selectYear')"
+              size="sm"
+              @change="onMonthYearChange"
             >
-              <option value="">
-                {{ t('notificationManagement.stats.allUsers') }}
+              <option v-for="y in yearOptions" :key="y" :value="y">
+                {{ y }}
               </option>
-              <option
-                v-for="u in userOptions"
-                :key="u.user_id"
-                :value="String(u.user_id)"
-              >
-                {{ u.display }}
+            </BaseSelect>
+            <BaseSelect
+              v-model="selectedMonth"
+              :aria-label="t('notificationManagement.stats.selectYearMonth')"
+              size="sm"
+              @change="onMonthYearChange"
+            >
+              <option v-for="m in 12" :key="m" :value="m">
+                {{ String(m).padStart(2, '0') }}
               </option>
             </BaseSelect>
           </div>
+          <BaseSelect
+            v-else
+            v-model="selectedYear"
+            :aria-label="t('notificationManagement.stats.selectYear')"
+            size="sm"
+            @change="onYearChange"
+          >
+            <option v-for="y in yearOptions" :key="y" :value="y">
+              {{ y }}
+            </option>
+          </BaseSelect>
         </div>
+        <BaseSelect
+          v-model="userScope"
+          class="stats-user-filter"
+          :aria-label="t('notificationManagement.stats.userScope')"
+          :menu-min-width="224"
+          size="sm"
+          @change="fetchStats"
+        >
+          <option value="">
+            {{ t('notificationManagement.stats.allUsers') }}
+          </option>
+          <option
+            v-for="u in userOptions"
+            :key="u.user_id"
+            :value="String(u.user_id)"
+          >
+            {{ u.display }}
+          </option>
+          <template #option="{ option }">
+            <span class="stats-user-option">{{ option.label }}</span>
+          </template>
+        </BaseSelect>
         <div ref="statsRefresh" class="stats-refresh">
           <BaseButton
             variant="outline"
             size="sm"
             class="stats-refresh-button"
+            :title="t('notificationManagement.stats.refreshData')"
             :loading="loading"
             @click="fetchStats"
           >
             <svg
               v-if="!loading"
+              aria-hidden="true"
               class="w-4 h-4"
               fill="none"
               stroke="currentColor"
@@ -158,7 +133,9 @@
                 d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
               />
             </svg>
-            {{ t('notificationManagement.stats.refreshData') }}
+            <span class="stats-refresh-label">{{
+              t('notificationManagement.stats.refreshData')
+            }}</span>
           </BaseButton>
         </div>
       </section>
@@ -993,15 +970,23 @@ onBeforeUnmount(() => {
   }
 }
 .notification-stats-page {
+  container: notification-stats / inline-size;
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 12px;
 }
 .stats-filter {
-  margin: 0;
+  --stats-period-width: 140px;
+  --stats-user-min-width: 140px;
+
+  display: grid;
+  grid-template-columns:
+    max-content minmax(var(--stats-period-width), max-content)
+    minmax(var(--stats-user-min-width), 140px) minmax(max-content, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  margin: 0;
   padding: 12px 16px;
   border-radius: 16px;
   box-shadow: none;
@@ -1012,16 +997,18 @@ onBeforeUnmount(() => {
   box-shadow: none;
   color: var(--sl-text-secondary);
 }
-.stats-filter-controls {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 .stats-granularity {
+  display: flex;
+  justify-self: start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
   background: rgb(var(--sl-bg-selected-rgb));
+}
+.stats-granularity button {
+  min-width: var(--sl-dropdown-height);
+  height: calc(var(--sl-dropdown-height) - 6px);
+  padding-inline: 12px;
 }
 .stats-granularity button[aria-pressed='false'] {
   font-weight: 500;
@@ -1030,56 +1017,112 @@ onBeforeUnmount(() => {
   background: var(--sl-bg-raised, var(--sl-bg-surface)) !important;
   color: var(--sl-text-primary) !important;
 }
-.stats-refresh {
-  flex: none;
+.stats-granularity button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
 }
-.stats-refresh-button {
+.stats-date-filter,
+.stats-user-filter {
+  min-width: 0;
+}
+.stats-month {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: 6px;
+}
+.stats-date-filter :deep(label),
+.stats-date-filter :deep(input) {
+  width: 100%;
+  height: var(--sl-dropdown-height);
+}
+.stats-date-filter :deep(input) {
+  border-color: var(--sl-accent) !important;
+  border-radius: 8px;
+  background: var(--sl-brand-soft) !important;
+  color: var(--sl-brand-strong) !important;
+  font-size: 12px;
+}
+.stats-date-filter :deep([role='combobox']),
+.stats-user-filter :deep([role='combobox']),
+.stats-date-filter :deep(input) {
+  padding-inline: 8px 22px;
+}
+.stats-date-filter :deep(svg),
+.stats-user-filter :deep(svg) {
+  right: 5px;
+}
+.stats-user-option {
+  overflow-wrap: anywhere;
+}
+.stats-refresh {
+  justify-self: end;
+}
+.stats-filter .stats-refresh-button {
+  height: 30px;
+  gap: 6px;
+  padding: 0 13px;
+  border-color: var(--sl-border-strong);
   border-radius: 999px;
   color: var(--sl-text-secondary);
+  font-size: 11.5px;
+  white-space: nowrap;
 }
-@media (min-width: 768px) {
-  .stats-granularity {
-    gap: 2px;
-    padding: 3px;
-    border-radius: 8px;
+.stats-refresh-button svg {
+  width: 14px;
+  height: 14px;
+}
+@container notification-stats (width <= 660px) {
+  .stats-filter {
+    --stats-period-width: 124px;
+    --stats-user-min-width: 86px;
+
+    gap: 6px;
+    padding-inline: 12px;
   }
   .stats-granularity button {
-    height: 28px;
-    padding: 0 12px;
-    border-radius: 6px;
-    letter-spacing: 0;
-    line-height: 12px;
+    padding-inline: 4px;
   }
-  .stats-date-filter :deep(label),
-  .stats-date-filter :deep(input),
-  .stats-filter :deep(button[role='combobox']) {
-    height: 34px;
+  .stats-filter .stats-refresh-button {
+    width: var(--sl-dropdown-height);
+    min-width: var(--sl-dropdown-height);
+    padding-inline: 0;
   }
-  .stats-date-filter :deep(input) {
-    width: 140px;
-    padding-right: 30px;
-    border-color: var(--sl-accent) !important;
-    border-radius: 8px;
-    background: var(--sl-brand-soft) !important;
-    color: var(--sl-brand-strong) !important;
-    font-size: 12px;
+  .stats-refresh-label {
+    @apply sr-only;
   }
-  .stats-filter :deep(button[role='combobox']) {
-    padding-top: 0;
-    padding-bottom: 0;
-    border-radius: 8px;
-    font-size: 12px;
+  .stats-refresh-button :deep(.animate-spin) {
+    margin-inline: 0;
   }
-  .stats-refresh-button {
-    height: 30px;
-    gap: 6px;
-    padding: 0 13px;
-    border-color: var(--sl-border-strong);
-    font-size: 11.5px !important;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .notification-stats-page .admin-page-heading > [data-ui-button],
+  .stats-filter .stats-refresh > [data-ui-button] {
+    min-height: 44px;
   }
-  .stats-refresh-button svg {
-    width: 14px;
-    height: 14px;
+  .stats-granularity {
+    padding-block: 0;
+  }
+  .stats-granularity button {
+    height: var(--sl-dropdown-height);
+  }
+}
+@media (max-width: 820px) {
+  .notification-stats-page .admin-page-heading {
+    gap: 5px;
+  }
+  .stats-filter {
+    padding-block: 6px;
+  }
+}
+@media (max-width: 500px) {
+  .stats-filter {
+    --stats-period-track: minmax(var(--stats-period-width), 1fr);
+
+    grid-template-columns: var(--stats-period-track) minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .stats-granularity {
+    grid-column: 1 / -1;
   }
 }
 .stats-empty-state {
@@ -1430,22 +1473,6 @@ onBeforeUnmount(() => {
     font-size: 11px;
     font-weight: 500;
     line-height: 1.5;
-  }
-}
-@media (max-width: 767px) {
-  .stats-filter {
-    align-items: stretch;
-    padding: 12px;
-  }
-  .stats-filter-controls,
-  .stats-user-filter,
-  .stats-user-select,
-  .stats-refresh,
-  .stats-refresh-button {
-    width: 100%;
-  }
-  .stats-granularity button {
-    min-height: 38px;
   }
 }
 </style>

@@ -2245,7 +2245,7 @@
       "subtitle": "通知模块定时任务与清理配置（管理员）",
       "scheduleSection": "定时任务与清理",
       "retentionTitle": "记录保留天数",
-      "retentionDesc": "通知发送记录保留天数，超过将由定时清理任务删除。",
+      "retentionDesc": "定时清理会删除超过保留天数的通知记录。",
       "retentionDaysPlaceholder": "如 180",
       "daysUnit": "天",
       "cleanupTitle": "启用定时清理",

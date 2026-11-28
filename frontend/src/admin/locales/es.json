@@ -2245,7 +2245,7 @@
       "subtitle": "Configuración del programa y limpieza del módulo de notificaciones (administrador)",
       "scheduleSection": "Programar y limpiar",
       "retentionTitle": "Retención de registros (días)",
-      "retentionDesc": "Mantener los registros de notificaciones durante estos días; la tarea de limpieza elimina los más antiguos.",
+      "retentionDesc": "La limpieza programada elimina los registros que superan este plazo.",
       "retentionDaysPlaceholder": "p.ej. 180",
       "daysUnit": "días",
       "cleanupTitle": "Habilitar limpieza programada",

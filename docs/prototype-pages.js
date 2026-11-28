@@ -507,8 +507,8 @@ window.prototypePages = [
     "name": "通知发送统计",
     "group": "平台控制台",
     "route": "/management/platform/notifications/stats",
-    "current": "窄屏图例、返回焦点及基本角色边界已局部复测",
-    "evidence": "证据 §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578",
+    "current": "520–900px 多档筛选栏对齐；用户和期间下拉共用 34/44px，已复测 CSV 和返回焦点",
+    "evidence": "证据 §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821",
     "todo": "核验返回焦点的三语明暗、真实设备、读屏、代管及外部投递。",
     "priority": false,
     "new": true
@@ -529,8 +529,8 @@ window.prototypePages = [
     "name": "通知设置",
     "group": "平台控制台",
     "route": "/management/platform/notifications/settings",
-    "current": "移动布局、真实保存和已发送历史清理已复测",
-    "evidence": "证据 §71、98、314、573、638",
+    "current": "移动面板头 59px；窄屏和触屏操作区 44px，已有真实保存和清理证据",
+    "evidence": "证据 §71、98、314、573、638、821",
     "todo": "复验实际定时派送与其他清理状态；补齐缺失设置契约。",
     "priority": true,
     "new": true
