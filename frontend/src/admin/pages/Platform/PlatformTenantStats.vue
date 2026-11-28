@@ -1280,7 +1280,7 @@ onMounted(fetchStats)
   }
   @container (max-width: 720px) {
     .tenant-stats-list .tenant-stats-data {
-      min-width: calc(954px + var(--tenant-stats-action-width));
+      min-width: 998px;
     }
     .tenant-stats-wide-col {
       width: 86px;
@@ -1289,7 +1289,7 @@ onMounted(fetchStats)
       width: 68px;
     }
     .tenant-stats-table-wrap {
-      scroll-padding-inline-start: 188px;
+      scroll-padding-inline-start: 180px;
     }
   }
 }

@@ -668,6 +668,20 @@
 .admin-main {
   padding: 16px 32px 32px;
 }
+@supports selector(::-webkit-scrollbar) {
+  .layout-admin .admin-main {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .layout-admin .admin-main::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .layout-admin .admin-main::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: var(--sl-border-strong);
+  }
+}
 .admin-page-content {
   max-width: 1496px;
   margin-inline: auto;
@@ -1789,50 +1803,6 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-}
-@supports selector(::-webkit-scrollbar) {
-  .layout-admin
-    .admin-main:has(
-      .admin-tenant-page,
-      .llm-usage-page,
-      .llm-stats-page,
-      .tenant-overview-page,
-      .run-history-page,
-      .evaluation-list-page,
-      .evaluation-detail-page,
-      .evaluation-report-page
-    ) {
-    scrollbar-width: auto;
-    scrollbar-color: auto;
-  }
-  .layout-admin
-    .admin-main:has(
-      .admin-tenant-page,
-      .llm-usage-page,
-      .llm-stats-page,
-      .tenant-overview-page,
-      .run-history-page,
-      .evaluation-list-page,
-      .evaluation-detail-page,
-      .evaluation-report-page
-    )::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  .layout-admin
-    .admin-main:has(
-      .admin-tenant-page,
-      .llm-usage-page,
-      .llm-stats-page,
-      .tenant-overview-page,
-      .run-history-page.is-history-view,
-      .evaluation-list-page,
-      .evaluation-detail-page,
-      .evaluation-report-page
-    )::-webkit-scrollbar-thumb {
-    border-radius: 4px;
-    background: var(--sl-border-strong);
-  }
 }
 .admin-page-heading.tenant-summary-heading {
   display: grid;
