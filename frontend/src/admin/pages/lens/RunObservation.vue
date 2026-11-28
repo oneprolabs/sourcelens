@@ -302,8 +302,12 @@
                 <thead>
                   <tr>
                     <th>{{ t('lensRuns.questionAndAnswer') }}</th>
-                    <th v-if="!isDelegated">{{ t('lensRuns.colCaller') }}</th>
-                    <th>{{ t('lensRuns.colAssistant') }}</th>
+                    <th v-if="!isDelegated" class="run-history-caller">
+                      {{ t('lensRuns.colCaller') }}
+                    </th>
+                    <th class="run-history-assistant">
+                      {{ t('lensRuns.colAssistant') }}
+                    </th>
                     <th>{{ t('lensRuns.colStatus') }}</th>
                     <th>{{ t('lensRuns.colTime') }}</th>
                     <th>
@@ -326,6 +330,20 @@
                       <p class="run-history-answer">
                         {{ r.answer_preview || t('lensRuns.noAnswer') }}
                       </p>
+                      <div class="run-history-compact-meta">
+                        <span v-if="!isDelegated" :title="historyCaller(r)">
+                          <span class="sr-only"
+                            >{{ t('lensRuns.colCaller') }}:
+                          </span>
+                          {{ historyCaller(r) }}
+                        </span>
+                        <span :title="r.assistant_name">
+                          <span class="sr-only"
+                            >{{ t('lensRuns.colAssistant') }}:
+                          </span>
+                          {{ r.assistant_name || '—' }}
+                        </span>
+                      </div>
                       <span
                         v-if="r.source === 'evaluation'"
                         class="run-source-badge"
@@ -333,11 +351,7 @@
                       >
                     </td>
                     <td v-if="!isDelegated" class="run-history-caller">
-                      {{
-                        r.api_key
-                          ? `API Key · ${r.api_key.name}`
-                          : r.username || '—'
-                      }}
+                      {{ historyCaller(r) }}
                     </td>
                     <td class="run-history-assistant">
                       <span>{{ r.assistant_name || '—' }}</span>
@@ -356,10 +370,19 @@
                       class="run-history-time"
                       :data-label="t('lensRuns.colTime')"
                     >
-                      {{ formatDate(r.created_at) }}
+                      <time
+                        v-if="r.created_at"
+                        :datetime="r.created_at"
+                        :title="formatDate(r.created_at)"
+                        >{{
+                          formatRelativeTime(r.created_at, locale) || '—'
+                        }}</time
+                      >
+                      <span v-else>—</span>
                     </td>
                     <td class="run-history-menu">
                       <RowActionMenu
+                        touch-targets
                         :actions="historyActions(r)"
                         :label="`${t('common.moreActions')}: ${r.question || r.uuid}`"
                         @select="
@@ -2057,6 +2080,7 @@ import {
 } from '@/api/evaluation'
 import { extractErrorMessage } from '@/utils/api'
 import { fetchDeliverableBlob, isPreviewable } from '@/utils/filePreview'
+import { formatRelativeTime } from '@/utils/timezone'
 import {
   cancelAdminRun,
   getAdminRun,
@@ -2086,7 +2110,7 @@ import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import AuthImage from '@/components/ui/AuthImage.vue'
 import { useUserStore } from '@/store/user'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { showError, showSuccess } = useToast()
 const route = useRoute()
 const router = useRouter()
@@ -2324,6 +2348,10 @@ const historyResultTabs = computed(() => [
     count: resultSummary.value?.[key]
   }))
 ])
+function historyCaller(run) {
+  return run.api_key ? `API Key · ${run.api_key.name}` : run.username || '—'
+}
+
 function historyActions(run) {
   return [
     { key: 'answer', label: t('lensRuns.viewQuestionAnswer'), icon: Eye },
@@ -2899,8 +2927,13 @@ watch(
 
 watch(
   detailVisible,
-  (open) => {
-    if (open) detailCloseButton.value?.focus()
+  async (open) => {
+    if (!open) return
+    // The row menu restores its trigger after this render.
+    await nextTick()
+    if (detailVisible.value) {
+      detailCloseButton.value?.focus({ preventScroll: true })
+    }
   },
   { flush: 'post' }
 )
@@ -2909,6 +2942,16 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 </script>
 
 <style scoped>
+.run-history-table table {
+  min-width: 0;
+}
+.run-history-compact-meta {
+  display: none;
+}
+.run-history-result .prototype-run-state {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .run-column-caller {
   width: 110px;
 }
@@ -2925,9 +2968,6 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   width: 44px;
 }
 @media (821px <= width <= 1160px) {
-  .run-history-table table {
-    min-width: 668px;
-  }
   .run-column-caller {
     width: 100px;
   }
@@ -2938,7 +2978,51 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
     width: 106px;
   }
   .run-column-time {
-    width: 128px;
+    width: 112px;
+  }
+  .run-column-actions {
+    width: 52px;
+  }
+  .run-history-table .run-history-menu {
+    padding-inline: 0 8px;
+    text-align: right;
+  }
+}
+
+@media (821px <= width <= 1023px) {
+  .run-column-caller,
+  .run-column-assistant,
+  .run-history-caller,
+  .run-history-assistant {
+    display: none;
+  }
+  .run-history-table .run-history-question {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .run-history-compact-meta {
+    display: flex;
+    gap: 8px;
+    margin-top: 3px;
+    color: var(--sl-text-muted);
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .run-history-compact-meta > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (821px <= width <= 1160px) and (pointer: coarse) {
+  .run-history-menu :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
   }
 }
 
