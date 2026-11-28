@@ -10,7 +10,7 @@
           >
             <ArrowLeft :size="16" aria-hidden="true" />
           </router-link>
-          <div class="min-w-0">
+          <div class="evaluation-detail-copy min-w-0">
             <div class="evaluation-detail-title">
               <h1 ref="detailHeading" tabindex="-1">
                 {{ dataset?.name || t('evaluation.datasets.detailTitle') }}
@@ -26,13 +26,23 @@
                 {{ t(`evaluation.status.${dataset.status}`) }}
               </span>
             </div>
-            <p v-if="dataset" class="evaluation-detail-subtitle">
+            <p
+              v-if="dataset"
+              class="evaluation-detail-subtitle"
+              :title="dataset.assistant_name"
+            >
               {{ dataset.assistant_name }} · {{ caseTotal }}
               {{ t('evaluation.cases.tab') }}
             </p>
           </div>
         </div>
-        <div class="evaluation-detail-actions">
+        <div
+          class="evaluation-detail-actions"
+          :class="{
+            'evaluation-detail-case-actions':
+              canWriteEvaluations && activeTab === 'cases'
+          }"
+        >
           <BaseButton
             variant="outline"
             size="sm"
@@ -65,9 +75,10 @@
           </div>
           <BaseButton
             v-if="canWriteEvaluations"
+            class="evaluation-detail-launch"
             size="sm"
             :loading="launching"
-            :disabled="!caseTotal"
+            :disabled="!caseTotal || emptyCases"
             @click="launchRun"
           >
             <Play :size="14" aria-hidden="true" />
@@ -115,10 +126,14 @@
         :aria-labelledby="`evaluation-tab-${activeTab}`"
       >
         <div class="evaluation-detail-content">
-          <div v-if="activeTab === 'cases'" class="evaluation-case-toolbar">
+          <div
+            v-if="activeTab === 'cases' && !emptyCases"
+            class="evaluation-case-toolbar"
+          >
             <label class="evaluation-case-search">
               <Search :size="14" aria-hidden="true" />
               <input
+                ref="caseSearchInput"
                 v-model="caseSearch"
                 type="search"
                 :aria-label="t('evaluation.cases.search')"
@@ -140,29 +155,50 @@
               {{ t('lensRuns.retry') }}
             </BaseButton>
           </div>
-          <div
-            v-else-if="!rows.length"
-            class="bg-surface-sunken px-4 py-16 text-center"
-          >
-            <p class="text-sm font-medium text-ink-600">
-              {{
-                activeTab === 'cases' && caseSearch.trim()
-                  ? t('evaluation.cases.noResults')
-                  : activeTab === 'cases'
-                    ? t('evaluation.cases.empty')
-                    : t('evaluation.runs.empty')
-              }}
-            </p>
-            <p
-              v-if="activeTab !== 'cases' || !caseSearch.trim()"
-              class="mt-1 text-xs text-ink-500"
-            >
-              {{
-                activeTab === 'cases'
-                  ? t('evaluation.cases.emptyHint')
-                  : t('evaluation.runs.emptyHint')
-              }}
-            </p>
+          <div v-else-if="!rows.length" class="evaluation-detail-empty">
+            <div class="evaluation-detail-empty-icon" aria-hidden="true">
+              <Activity v-if="activeTab === 'runs'" :size="22" />
+              <FlaskConical v-else-if="emptyCases" :size="22" />
+              <Search v-else :size="22" />
+            </div>
+            <template v-if="emptyCases">
+              <h2>{{ t('evaluation.cases.empty') }}</h2>
+              <p v-if="canWriteEvaluations">
+                {{ t('evaluation.cases.emptyHint') }}
+              </p>
+              <div
+                v-if="canWriteEvaluations"
+                class="evaluation-detail-empty-actions"
+              >
+                <BaseButton size="sm" @click="openImport">
+                  <Upload :size="14" aria-hidden="true" />
+                  {{ t('evaluation.cases.importFormats') }}
+                </BaseButton>
+                <BaseButton variant="outline" size="sm" @click="openCaseForm()">
+                  <Plus :size="14" aria-hidden="true" />
+                  {{ t('evaluation.cases.add') }}
+                </BaseButton>
+              </div>
+            </template>
+            <template v-else-if="activeTab === 'cases'">
+              <h2>{{ t('evaluation.cases.noResults') }}</h2>
+              <div
+                v-if="caseSearch.trim()"
+                class="evaluation-detail-empty-actions"
+              >
+                <BaseButton
+                  variant="outline"
+                  size="sm"
+                  @click="clearCaseSearch"
+                >
+                  {{ t('evaluation.cases.clearSearch') }}
+                </BaseButton>
+              </div>
+            </template>
+            <template v-else>
+              <h2>{{ t('evaluation.runs.empty') }}</h2>
+              <p>{{ t('evaluation.runs.emptyHint') }}</p>
+            </template>
           </div>
 
           <div
@@ -557,7 +593,9 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
+  Activity,
   ArrowLeft,
+  FlaskConical,
   History,
   Pencil,
   Play,
@@ -639,12 +677,22 @@ async function loadRevision(revision) {
 const activeTab = ref('cases')
 const rows = ref([])
 const caseSearch = ref('')
+const caseSearchInput = ref(null)
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const loading = ref(true)
 const launching = ref(false)
 const caseTotal = ref(0)
+const emptyCases = computed(
+  () =>
+    activeTab.value === 'cases' &&
+    !loading.value &&
+    !rowLoadError.value &&
+    !caseSearch.value.trim() &&
+    rows.value.length === 0 &&
+    total.value === 0
+)
 let rowRequest = 0
 let searchTimer
 
@@ -818,6 +866,12 @@ function queueCaseSearch() {
     page.value = 1
     loadRows()
   }, 250)
+}
+
+function clearCaseSearch() {
+  caseSearch.value = ''
+  caseSearchInput.value?.focus()
+  queueCaseSearch()
 }
 
 async function reload() {
@@ -1122,6 +1176,30 @@ onBeforeUnmount(() => {
   @apply flex min-w-0 flex-wrap items-center gap-3 px-4 py-6 text-sm text-danger-700;
 }
 
+.evaluation-detail-empty {
+  @apply flex flex-col items-center gap-[11px] px-5 py-14 text-center;
+}
+
+.evaluation-detail-empty-icon {
+  @apply grid h-11 w-11 place-items-center rounded-xl bg-surface-sunken text-ink-500;
+}
+
+.evaluation-detail-empty h2 {
+  @apply text-[15px] font-bold leading-[1.4] tracking-[-0.015em] text-ink-900;
+}
+
+.evaluation-detail-empty p {
+  @apply max-w-[46ch] text-[12.5px] leading-[1.65] text-ink-600;
+}
+
+.evaluation-detail-empty-actions {
+  @apply mt-1 flex flex-wrap justify-center gap-2;
+}
+
+.evaluation-detail-empty-actions :deep([data-ui-button]) {
+  @apply h-9 gap-1.5 px-[18px] text-[12.5px] font-semibold leading-none;
+}
+
 .evaluation-import-form {
   @apply flex min-w-0 flex-col gap-3;
 }
@@ -1291,6 +1369,48 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (width <= 340px), (950px <= width < 1024px) {
+  .evaluation-detail-copy:has(.evaluation-detail-subtitle) {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 4px;
+  }
+
+  .evaluation-detail-copy:has(.evaluation-detail-subtitle)
+    .evaluation-detail-title {
+    display: contents;
+  }
+
+  .evaluation-detail-title h1 {
+    grid-column: 1 / -1;
+  }
+
+  .evaluation-detail-subtitle {
+    @apply truncate;
+    margin-top: 0;
+  }
+}
+
+@media (width <= 340px) {
+  .evaluation-detail-case-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr) 44px);
+  }
+
+  .evaluation-detail-case-actions
+    :deep([data-ui-button]:not(.evaluation-detail-secondary)) {
+    grid-column: span 2;
+    width: 100%;
+    white-space: normal;
+  }
+
+  .evaluation-detail-case-actions
+    :deep(.evaluation-detail-launch[data-ui-button]) {
+    grid-column: span 3;
+  }
+}
+
 @media (max-width: 820px) {
   .evaluation-detail-heading {
     gap: 10px;
@@ -1417,6 +1537,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px), (pointer: coarse) {
+  .evaluation-detail-empty-actions :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+
   .evaluation-case-action :deep(.row-action-trigger) {
     width: 44px;
     height: 44px;
