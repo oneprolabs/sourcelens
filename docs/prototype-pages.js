@@ -213,9 +213,9 @@ window.prototypePages = [
     "name": "知识库",
     "group": "租户管理",
     "route": "/management/lens/datasources",
-    "current": "同步时间线行高对齐，可整行展开并按页恢复进度刷新",
-    "evidence": "证据 §84–85、247–250、646、767–769",
-    "todo": "复核长目录分页、移动表格密度、外部连接验证和实际同步执行。",
+    "current": "文件行高对齐，长目录分页保留已加载记录并支持原位重试",
+    "evidence": "证据 §84–85、247–250、646、767–770",
+    "todo": "复核超大目录性能、移动表格密度、外部连接验证和实际同步执行。",
     "new": true,
     "priority": false
   },

@@ -1,12 +1,18 @@
 <template>
-  <li role="treeitem" :aria-expanded="isDirectory ? expanded : undefined">
+  <li
+    role="treeitem"
+    tabindex="-1"
+    class="group/file-entry focus-visible:outline-none"
+    :data-file-entry-path="node.path"
+    :aria-expanded="isDirectory ? expanded : undefined"
+  >
     <div
-      class="grid min-h-11 grid-cols-[minmax(0,1fr)] items-center px-2 min-[821px]:min-h-8 sm:grid-cols-[minmax(0,1fr)_56px_105px_110px] sm:gap-3"
+      class="grid min-h-11 grid-cols-[minmax(0,1fr)] items-center px-2 group-focus-visible/file-entry:bg-surface-sunken min-[821px]:min-h-[30px] sm:grid-cols-[minmax(0,1fr)_56px_105px_110px] sm:gap-3"
     >
       <button
         v-if="isDirectory"
         type="button"
-        class="flex min-h-11 min-w-0 items-center gap-1.5 rounded text-left text-xs font-medium text-ink-800 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 min-[821px]:min-h-8"
+        class="flex min-h-11 min-w-0 items-center gap-1.5 rounded text-left text-xs font-medium text-ink-800 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 min-[821px]:min-h-[30px]"
         :aria-expanded="expanded"
         :title="node.path"
         @click="toggle"
@@ -73,20 +79,22 @@
         :on-toggle="onToggle"
         :on-load-more="onLoadMore"
       />
-      <li v-if="node.loading" class="px-4 py-2 text-xs text-ink-500">
+      <li
+        v-if="node.loading && !node.loaded && !node.error"
+        class="px-4 py-2 text-xs text-ink-500"
+        role="status"
+      >
         {{ t('common.loading') }}
       </li>
-      <li v-else-if="node.error" class="px-4 py-2 text-xs text-danger-600">
-        {{ node.error }}
-      </li>
-      <li v-else-if="node.hasMore" class="px-4 py-2">
-        <button
-          type="button"
-          class="text-xs font-medium text-primary-700 hover:underline"
-          @click="onLoadMore?.(node)"
-        >
-          {{ t('common.loadMore') }}
-        </button>
+      <li v-else-if="node.count || node.error" role="none">
+        <DataSourceFilePagination
+          :loaded="(node.children || []).length"
+          :total="node.count"
+          :has-more="node.hasMore"
+          :loading="node.loading"
+          :error="node.error"
+          @load="onLoadMore?.(node, $event)"
+        />
       </li>
       <li
         v-else-if="node.loaded && !(node.children || []).length"
@@ -104,6 +112,7 @@ import { ChevronRight, FileText, Folder, FolderOpen } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import { EMPTY_VALUE as emptyValue } from '../adminHelpers'
+import DataSourceFilePagination from './DataSourceFilePagination.vue'
 
 const props = defineProps({
   node: { type: Object, required: true },

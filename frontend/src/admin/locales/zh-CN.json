@@ -3166,7 +3166,10 @@
         "conversionFailed": "转换失败",
         "conversionSkipped": "已跳过",
         "notConverted": "未转换",
-        "empty": "当前数据源没有可展示的文件。"
+        "empty": "当前数据源没有可展示的文件。",
+        "progress": "已加载 {loaded} / {total}",
+        "loadFailed": "文件清单加载失败。",
+        "retry": "重试"
       },
       "connection": "连接信息",
       "resourceAndTarget": "资源与目标",

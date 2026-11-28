@@ -3166,7 +3166,10 @@
         "conversionFailed": "Conversion failed",
         "conversionSkipped": "Skipped",
         "notConverted": "Not converted",
-        "empty": "No files are available for this data source."
+        "empty": "No files are available for this data source.",
+        "progress": "Loaded {loaded} of {total}",
+        "loadFailed": "Couldn't load the file list.",
+        "retry": "Retry"
       },
       "connection": "Connection",
       "resourceAndTarget": "Resource and target",

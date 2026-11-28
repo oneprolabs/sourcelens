@@ -631,7 +631,10 @@
             </option>
           </BaseSelect>
         </div>
-        <div class="overflow-hidden rounded-lg border border-line bg-surface">
+        <div
+          data-file-catalog
+          class="overflow-hidden rounded-lg border border-line bg-surface"
+        >
           <div
             class="hidden grid-cols-[minmax(0,1fr)_56px_105px_110px] gap-3 bg-surface-sunken px-2 py-2 text-xs font-semibold text-ink-600 sm:grid"
           >
@@ -642,48 +645,35 @@
               t('lensAdmin.datasourceDetail.files.conversionStatus')
             }}</span>
           </div>
+          <DataSourceFileTree
+            v-if="fileNodes.length"
+            :nodes="fileNodes"
+            :aria-label="t('lensAdmin.datasourceDetail.tabs.files')"
+            :on-toggle="loadFileNodePage"
+            :on-load-more="loadFileNodePage"
+          />
           <div
-            v-if="filesLoading && !fileNodes.length"
+            v-else-if="filesLoading && !filesError"
             class="px-4 py-8 text-center text-sm text-ink-500"
+            role="status"
           >
             {{ t('common.loading') }}
           </div>
           <div
-            v-else-if="filesError"
-            class="px-4 py-8 text-center text-sm text-danger-600"
-          >
-            {{ filesError }}
-          </div>
-          <div
-            v-else-if="!fileNodes.length"
+            v-else-if="!filesError"
             class="px-4 py-8 text-center text-sm text-ink-500"
           >
             {{ t('lensAdmin.datasourceDetail.files.empty') }}
           </div>
-          <template v-else>
-            <DataSourceFileTree
-              :nodes="fileNodes"
-              :aria-label="t('lensAdmin.datasourceDetail.tabs.files')"
-              :on-toggle="toggleFileNode"
-              :on-load-more="loadMoreFileNode"
-            />
-            <div v-if="filesHasMore" class="px-4 py-3 text-center">
-              <BaseButton
-                variant="outline"
-                size="sm"
-                :loading="filesLoading"
-                @click="loadMoreRootFiles"
-              >
-                {{ t('common.loadMore') }}
-              </BaseButton>
-            </div>
-          </template>
-        </div>
-        <div
-          v-if="fileNodes.length && !filesLoading && !filesHasMore"
-          class="text-center text-xs text-ink-500"
-        >
-          {{ filesCount ? `${fileNodes.length} / ${filesCount}` : '' }}
+          <DataSourceFilePagination
+            v-if="filesCount || filesError"
+            :loaded="filesLoadedCount"
+            :total="filesCount"
+            :has-more="filesHasMore"
+            :loading="filesLoading"
+            :error="filesError"
+            @load="loadFilePage"
+          />
         </div>
       </div>
     </div>
@@ -755,7 +745,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CheckIcon,
@@ -802,6 +792,7 @@ import {
   dataSourceTaskSummary
 } from './datasourceTimeline.js'
 import DataSourceFileTree from './components/DataSourceFileTree.vue'
+import DataSourceFilePagination from './components/DataSourceFilePagination.vue'
 import { buildDataSourceFileTree } from './dataSourceFileTree'
 import { useShortDateTime } from './useShortDateTime'
 
@@ -903,7 +894,7 @@ const uploadTasksRequestSeq = ref(0)
 const fileNodes = ref([])
 const searchFileEntries = ref([])
 const filesLoading = ref(false)
-const filesError = ref('')
+const filesError = ref(false)
 const filesCount = ref(0)
 const filePage = ref(1)
 const filesHasMore = ref(false)
@@ -911,6 +902,11 @@ const filesRootDirectory = ref('')
 const fileQuery = ref('')
 const fileSyncStatus = ref('')
 const fileConversionStatus = ref('')
+const activeFileFilters = ref({
+  query: '',
+  sync_status: '',
+  conversion_status: ''
+})
 const fileListContextKey = ref('')
 const fileRequestSeq = ref(0)
 
@@ -993,13 +989,17 @@ function resetFileList() {
   filePage.value = 1
   filesHasMore.value = false
   filesRootDirectory.value = ''
-  filesError.value = ''
+  filesError.value = false
+  filesLoading.value = false
 }
 
 const fileSearchActive = computed(() =>
-  Boolean(
-    fileQuery.value.trim() || fileSyncStatus.value || fileConversionStatus.value
-  )
+  Object.values(activeFileFilters.value).some(Boolean)
+)
+const filesLoadedCount = computed(() =>
+  fileSearchActive.value
+    ? searchFileEntries.value.length
+    : fileNodes.value.length
 )
 
 function mapFileNode(entry) {
@@ -1013,7 +1013,8 @@ function mapFileNode(entry) {
       loading: false,
       hasMore: false,
       page: 0,
-      error: ''
+      count: 0,
+      error: false
     }
   }
   return {
@@ -1031,9 +1032,7 @@ async function fetchFileEntries({ directory = '', page = 1 } = {}) {
       page,
       page_size: FILE_PAGE_SIZE,
       directory,
-      query: fileQuery.value,
-      sync_status: fileSyncStatus.value,
-      conversion_status: fileConversionStatus.value
+      ...activeFileFilters.value
     }
   })
   const data = extractResponseData(res) || {}
@@ -1043,7 +1042,8 @@ async function fetchFileEntries({ directory = '', page = 1 } = {}) {
   }
 }
 
-async function loadFiles() {
+async function loadFiles(trigger) {
+  if (filesLoading.value) return
   const requestSeq = fileRequestSeq.value + 1
   fileRequestSeq.value = requestSeq
   const uuid = props.datasource?.uuid
@@ -1052,7 +1052,6 @@ async function loadFiles() {
     return
   }
   filesLoading.value = true
-  filesError.value = ''
   try {
     const rootPage = await fetchFileEntries({ directory: '', page: 1 })
     if (
@@ -1094,15 +1093,16 @@ async function loadFiles() {
     filesCount.value = count
     filePage.value = 1
     filesHasMore.value = count > results.length
-  } catch (error) {
+    filesError.value = false
+    void focusFilePageStart(trigger, results[0])
+  } catch {
     if (
       requestSeq !== fileRequestSeq.value ||
       uuid !== props.datasource?.uuid
     ) {
       return
     }
-    resetFileList()
-    filesError.value = extractErrorMessage(error, t('common.error'))
+    filesError.value = true
   } finally {
     if (requestSeq === fileRequestSeq.value) {
       filesLoading.value = false
@@ -1111,16 +1111,20 @@ async function loadFiles() {
 }
 
 function searchFiles() {
-  fileRequestSeq.value += 1
+  activeFileFilters.value = {
+    query: fileQuery.value.trim(),
+    sync_status: fileSyncStatus.value,
+    conversion_status: fileConversionStatus.value
+  }
   resetFileList()
   loadFiles()
 }
 
-async function loadMoreRootFiles() {
-  if (filesLoading.value || !filesHasMore.value) return
+async function loadFilePage(trigger) {
+  if (filesLoading.value) return
+  if (!filesHasMore.value) return loadFiles(trigger)
   const requestSeq = fileRequestSeq.value
   filesLoading.value = true
-  filesError.value = ''
   const nextPage = filePage.value + 1
   try {
     const { results, count } = await fetchFileEntries({
@@ -1130,16 +1134,19 @@ async function loadMoreRootFiles() {
     if (requestSeq !== fileRequestSeq.value) return
     filePage.value = nextPage
     filesCount.value = count
+    filesError.value = false
     if (fileSearchActive.value) {
       searchFileEntries.value = [...searchFileEntries.value, ...results]
       fileNodes.value = buildDataSourceFileTree(searchFileEntries.value)
-      filesHasMore.value = searchFileEntries.value.length < count
-      return
+    } else {
+      fileNodes.value = [...fileNodes.value, ...results.map(mapFileNode)]
     }
-    fileNodes.value = [...fileNodes.value, ...results.map(mapFileNode)]
-    filesHasMore.value = fileNodes.value.length < count
-  } catch (error) {
-    filesError.value = extractErrorMessage(error, t('common.error'))
+    filesHasMore.value = filesLoadedCount.value < count
+    void focusFilePageStart(trigger, results[0])
+  } catch {
+    if (requestSeq === fileRequestSeq.value) {
+      filesError.value = true
+    }
   } finally {
     if (requestSeq === fileRequestSeq.value) {
       filesLoading.value = false
@@ -1147,31 +1154,10 @@ async function loadMoreRootFiles() {
   }
 }
 
-async function toggleFileNode(node) {
-  if (!node || node.loaded || node.loading) return
+async function loadFileNodePage(node, trigger) {
+  if (node.loading) return
   node.loading = true
-  node.error = ''
-  try {
-    const { results, count } = await fetchFileEntries({
-      directory: node.path,
-      page: 1
-    })
-    node.children = results.map(mapFileNode)
-    node.page = 1
-    node.loaded = true
-    node.hasMore = node.children.length < count
-  } catch (error) {
-    node.error = extractErrorMessage(error, t('common.error'))
-  } finally {
-    node.loading = false
-  }
-}
-
-async function loadMoreFileNode(node) {
-  if (!node || node.loading || !node.hasMore) return
-  node.loading = true
-  node.error = ''
-  const nextPage = (node.page || 1) + 1
+  const nextPage = node.page + 1
   try {
     const { results, count } = await fetchFileEntries({
       directory: node.path,
@@ -1180,10 +1166,43 @@ async function loadMoreFileNode(node) {
     node.page = nextPage
     node.children = [...(node.children || []), ...results.map(mapFileNode)]
     node.hasMore = node.children.length < count
-  } catch (error) {
-    node.error = extractErrorMessage(error, t('common.error'))
+    node.loaded = true
+    node.count = count
+    node.error = false
+    void focusFilePageStart(trigger, results[0])
+  } catch {
+    node.error = true
   } finally {
     node.loading = false
+  }
+}
+
+async function focusFilePageStart(trigger, entry) {
+  if (!trigger || document.activeElement !== trigger) return
+  const scope = trigger.closest('[role="group"], [data-file-catalog]')
+  if (!scope) return
+  await nextTick()
+  if (
+    !scope.isConnected ||
+    (document.activeElement !== trigger &&
+      (trigger.isConnected || document.activeElement !== document.body))
+  )
+    return
+
+  const parts = (entry?.path || '').split('/').filter(Boolean)
+  while (parts.length) {
+    const path = CSS.escape(parts.join('/'))
+    const row = scope.querySelector(`[data-file-entry-path="${path}"]`)
+    if (row) {
+      const label = row.firstElementChild
+      row.focus({ preventScroll: true })
+      label.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    parts.pop()
+  }
+  if (!trigger.isConnected) {
+    scope.parentElement.querySelector('button, input[type=search]')?.focus()
   }
 }
 
@@ -1481,6 +1500,7 @@ watch(
     const contextKey = `${uuid}:${tab}`
     if (fileListContextKey.value === contextKey) return
     fileListContextKey.value = contextKey
+    resetFileList()
     loadFiles()
   },
   { immediate: true }
@@ -1499,6 +1519,7 @@ watch(
 onBeforeUnmount(() => {
   expandedTaskSequence++
   taskRequestSeq.value++
+  fileRequestSeq.value++
   stopProcessingRefresh()
 })
 
