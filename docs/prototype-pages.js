@@ -246,9 +246,9 @@ window.prototypePages = [
     "name": "租户信息",
     "group": "租户管理",
     "route": "/management/tenant",
-    "current": "三语键盘保存、失败重试与真实代管已复测",
-    "evidence": "证据 §152、257、292、629",
-    "todo": "复核上传失败、真实读屏及物理触控；320px 西语底栏高于中文原型。",
+    "current": "桌面首卡及窄屏保存栏已对齐；Logo 失败后可重试并保留草稿",
+    "evidence": "证据 §152、257、292、629、776",
+    "todo": "移动首卡仍高 7.2px；复核实际读屏及真机触控。",
     "priority": false,
     "new": true
   },

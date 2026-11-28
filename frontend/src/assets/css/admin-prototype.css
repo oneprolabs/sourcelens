@@ -1807,6 +1807,7 @@
 @supports selector(::-webkit-scrollbar) {
   .layout-admin
     .admin-main:has(
+      .admin-tenant-page,
       .tenant-overview-page,
       .run-history-page,
       .evaluation-list-page,
@@ -1818,6 +1819,7 @@
   }
   .layout-admin
     .admin-main:has(
+      .admin-tenant-page,
       .tenant-overview-page,
       .run-history-page,
       .evaluation-list-page,
@@ -1829,6 +1831,7 @@
   }
   .layout-admin
     .admin-main:has(
+      .admin-tenant-page,
       .tenant-overview-page,
       .run-history-page.is-history-view,
       .evaluation-list-page,

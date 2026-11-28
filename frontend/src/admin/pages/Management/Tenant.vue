@@ -110,7 +110,7 @@
                     </p>
                   </div>
                   <div
-                    class="admin-tenant-logo-control flex items-center gap-3"
+                    class="admin-tenant-logo-control flex flex-wrap items-center gap-3"
                   >
                     <span
                       v-if="logoPreview"
@@ -130,14 +130,26 @@
                       @change="onLogoChange"
                     />
                     <BaseButton
+                      ref="logoButton"
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       :loading="logoUploading"
+                      :aria-describedby="
+                        logoError ? 'tenant-logo-error' : undefined
+                      "
                       @click="logoInput?.click()"
                     >
                       {{ t('management.uploadLogo') }}
                     </BaseButton>
+                    <p
+                      v-if="logoError"
+                      id="tenant-logo-error"
+                      class="tenant-logo-error"
+                      role="alert"
+                    >
+                      {{ logoError }}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -256,7 +268,7 @@
             </section>
 
             <div class="admin-settings-save">
-              <span class="flex-1 text-sm text-ink-500">
+              <span class="flex-1 text-sm text-ink-500" role="status">
                 <span
                   v-if="dirty"
                   class="mr-2 inline-block h-2 w-2 rounded-full bg-warning align-middle"
@@ -323,12 +335,14 @@ const tenant = ref(null)
 const loading = ref(true)
 const saving = ref(false)
 const logoUploading = ref(false)
+const logoError = ref('')
 const error = ref('')
 const nameError = ref('')
 const nameInput = ref(null)
 const retryButton = ref(null)
 const saveButton = ref(null)
 const logoInput = ref(null)
+const logoButton = ref(null)
 const adminLayout = ref(null)
 const logoPreview = ref('')
 let logoRequest = 0
@@ -475,7 +489,10 @@ function reset() {
 async function onLogoChange(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
-  if (!file) return
+  if (!file || logoUploading.value) return
+  const button = logoButton.value?.$el
+  const restoreFocus = button && document.activeElement === button
+  logoError.value = ''
   logoUploading.value = true
   try {
     const data = await uploadTenantLogo(file)
@@ -485,15 +502,22 @@ async function onLogoChange(event) {
     adminLayout.value?.refreshTenantLogo()
     showSuccess(t('management.logoUploaded'))
   } catch (err) {
-    const code = err?.response?.data?.logo
-    const message =
-      {
-        LOGO_TOO_LARGE: t('management.logoTooLarge'),
-        LOGO_UNSUPPORTED_TYPE: t('management.logoUnsupported')
-      }[code] || t('management.logoUploadFailed')
-    showError(message)
+    if (disposed) return
+    const response = err?.response?.data
+    const code = (response?.data ?? response)?.logo
+    if (code === 'LOGO_TOO_LARGE' || err?.response?.status === 413) {
+      logoError.value = t('management.logoTooLarge')
+    } else if (code === 'LOGO_UNSUPPORTED_TYPE') {
+      logoError.value = t('management.logoUnsupported')
+    } else {
+      logoError.value = t('management.logoUploadFailed')
+    }
   } finally {
     logoUploading.value = false
+    if (restoreFocus && !disposed) {
+      await nextTick()
+      if (!disposed && document.activeElement === document.body) button.focus()
+    }
   }
 }
 
@@ -555,8 +579,23 @@ onBeforeUnmount(() => {
 }
 
 .admin-tenant-logo-control :deep([data-ui-button]) {
-  min-height: 30px;
+  height: 30px;
   border-radius: 999px;
+  padding-block: 0;
+  font-size: 12px;
+}
+
+.tenant-logo-error {
+  flex-basis: 100%;
+  color: var(--sl-danger, #cb4c43);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.admin-tenant-logo-control:has(.tenant-logo-error) {
+  max-inline-size: min(260px, 100%);
+  row-gap: 4px;
 }
 
 .tenant-status-body {
@@ -636,6 +675,12 @@ onBeforeUnmount(() => {
   border-radius: 16px;
 }
 
+@media (min-width: 821px) {
+  .admin-page-heading {
+    min-height: 0;
+  }
+}
+
 @media (max-width: 820px) {
   .admin-settings-panel {
     border-radius: 18px;
@@ -647,6 +692,10 @@ onBeforeUnmount(() => {
 
   .admin-setting-row {
     gap: 10px;
+  }
+
+  .admin-settings-rows {
+    padding-inline: 12px;
   }
 
   .admin-setting-row :is(input.form-input, textarea.form-input),
@@ -676,6 +725,7 @@ onBeforeUnmount(() => {
   }
 
   .admin-settings-save > span {
+    line-height: 1.45;
     overflow-wrap: anywhere;
   }
 
