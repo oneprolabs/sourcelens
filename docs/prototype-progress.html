@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 00:41</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 00:54</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -300,9 +300,9 @@ window.prototypePages = [
     "name": "LLM 使用统计",
     "group": "租户管理",
     "route": "/management/llm/stats",
-    "current": "费用按币种绘制，性能显示按模型 P50；Token 峰值以横幅和红点提示，可按时段下钻",
-    "evidence": "证据 §87、89、456、467、470、476、493、512、515–516、524、528–529、532、534、543、549、778–782",
-    "todo": "复核移动长模型与多语计价换行、夏令时跳时场景、真机和实际读屏。",
+    "current": "六档中文日视图筛选栏边框对齐原型；四类下拉统一高度，西语全部用户标签完整可见",
+    "evidence": "证据 §87、89、456、467、470、476、493、512、515–516、524、528–529、532、534、543、549、778–782、791",
+    "todo": "复核 320–390px 筛选栏及移动长模型、多语计价换行、夏令时跳时、真机和实际读屏。",
     "priority": true,
     "new": true
   },
@@ -1470,23 +1470,23 @@ window.prototypeAcceptanceChecks = [
   ["llm-stats", [
     {
       "done": true,
-      "evidence": "§778（375）1440px 筛选栏同为 58px，Token 首卡 249.7 / 249.8px，常规模型行 56px；821/1024px 仅表格内部横滑；§779–780 对齐费用和 P50 卡；§781 峰值横幅 1440px 同高 52px，顶部差 1px。"
+      "evidence": "§778（375）1440px 筛选栏同为 58px，Token 首卡 249.7 / 249.8px，常规模型行 56px；821/1024px 仅表格内部横滑；§779–780 对齐费用和 P50 卡；§781 峰值横幅 1440px 同高 52px，顶部差 1px。§791（375）821/900px 中文日筛选栏同位同高 96px，1024/1440px 同位同高 58px。"
     },
     {
       "done": true,
-      "evidence": "§778（375）390px 筛选栏 114 / 100px、长模型行 167.2 / 117.6px；§779–780 对齐费用和 P50 卡；§781 峰值横幅 390px 多一行，320–820px 入口高 44px。"
+      "evidence": "§778（375）390px 长模型行 167.2 / 117.6px；§779–780 对齐费用和 P50 卡；§781 峰值横幅 390px 多一行。§791（375）640/820px 中文日筛选栏同位同高 56px，360/390px 高 106 / 100px，移动操作区为 44px。"
     },
     {
       "done": true,
-      "evidence": "§778（375）六档视口三语明暗 36 组，其中 12 组配对；§87（52）另检明暗空时段和非空年度。"
+      "evidence": "§778（375）六档视口三语明暗 36 组，其中 12 组配对；§87（52）另检明暗空时段和非空年度。§791（375）九档三语明暗与日/月/年共 162 组，18 组中文日视图配对，西语全部用户名称无截断。"
     },
     {
       "done": true,
-      "evidence": "§778（375）实测粒度、筛选和图例；§779–780 核对费用与 P50；§781–782 验证真实峰值、键盘下钻，以及只读代管下 01:00 回拨时段的两次调用。"
+      "evidence": "§778（375）实测粒度、筛选和图例；§779–780 核对费用与 P50；§781–782 验证真实峰值、键盘下钻，以及只读代管下 01:00 回拨时段的两次调用。§791（375）四类下拉触发器和单行选项实测 34/44px，Escape 回焦，用户筛选跨断点保留。"
     },
     {
       "done": true,
-      "evidence": "§778（375）阻断统计请求，错误提示出现，键盘重试恢复 36 条调用；§524（227）另测两类管理员失败恢复。"
+      "evidence": "§778（375）阻断统计请求，错误提示出现，键盘重试恢复 36 条调用；§524（227）另测两类管理员失败恢复。§791（375）键盘重试恢复 40 条年度调用。"
     },
     {
       "done": true,

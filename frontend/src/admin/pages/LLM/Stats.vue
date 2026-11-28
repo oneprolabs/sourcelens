@@ -64,6 +64,7 @@
           v-model="selectedUserId"
           :aria-label="t('llm.stats.filterByUser')"
           class="stats-user-select"
+          size="sm"
           @change="fetchStats"
         >
           <option value="">{{ t('llm.stats.allUsers') }}</option>
@@ -1123,29 +1124,33 @@ watch(usageTimezone, fetchStats)
 }
 
 .stats-toolbar {
-  --stats-control-height: 34px;
+  --stats-refresh-height: 30px;
+  width: auto;
   flex-flow: row wrap;
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  margin-bottom: 12px;
-  padding: 11px 16px;
+  margin: 0 1px 12px;
+  padding: 11px 15px;
   border-radius: 16px;
 }
 
 .stats-period {
   flex: none;
+  gap: 2px;
   padding: 3px;
+  border-radius: 8px;
 }
 
 .stats-granularity-btn {
-  min-width: 44px;
-  height: calc(var(--stats-control-height) - 6px);
+  min-width: 48px;
+  height: calc(var(--sl-dropdown-height) - 6px);
   padding-inline: 8px;
+  border-radius: 6px;
 }
 
 .stats-date-filter {
-  flex: 0 0 144px;
+  flex: 0 0 116px;
   min-width: 0;
 }
 
@@ -1154,8 +1159,16 @@ watch(usageTimezone, fetchStats)
 }
 
 .stats-user-select {
-  flex: 0 1 144px;
+  flex: 0 1 126px;
   min-width: 0;
+}
+
+.stats-user-select:lang(es) {
+  flex-basis: 147px;
+}
+
+.stats-user-select :deep(.sl-dropdown-trigger) {
+  padding-inline-end: 28px;
 }
 
 .stats-toolbar :deep(.stats-date-input) {
@@ -1164,17 +1177,28 @@ watch(usageTimezone, fetchStats)
 
 .stats-filter-control,
 .stats-toolbar :deep(.stats-date-input),
-.stats-toolbar :deep(.stats-filter-control),
-.stats-toolbar :deep([role='combobox']),
-.stats-toolbar :deep(.stats-refresh-btn) {
-  height: var(--stats-control-height);
-  min-height: var(--stats-control-height);
+.stats-toolbar :deep(.stats-filter-control) {
+  height: var(--sl-dropdown-height);
   max-width: 100%;
+  font-size: 12px;
+}
+
+.stats-toolbar :deep(.base-date-input) {
+  padding-right: 28px;
+}
+
+.stats-toolbar::before {
+  order: 1;
+  flex: 1 1 0;
+  content: '';
 }
 
 .stats-toolbar :deep(.stats-refresh-btn) {
+  order: 2;
+  height: var(--stats-refresh-height);
   flex: none;
-  margin-inline-start: auto;
+  gap: 6px;
+  font-size: 11.5px;
 }
 
 .stats-heading {
@@ -1525,14 +1549,11 @@ watch(usageTimezone, fetchStats)
   font-size: 13px;
 }
 
-@media (max-width: 820px), (hover: none), (pointer: coarse) {
-  .stats-cost-currency :deep([role='combobox']) {
-    min-height: 44px;
-  }
-
+@media (max-width: 820px), (pointer: coarse) {
   .stats-toolbar {
-    --stats-control-height: 44px;
-    padding: 8px 10px;
+    --stats-refresh-height: var(--sl-dropdown-height);
+    row-gap: 6px;
+    padding: 5px 11px;
   }
 
   .stats-period {
@@ -1540,34 +1561,29 @@ watch(usageTimezone, fetchStats)
   }
 
   .stats-granularity-btn {
-    height: var(--stats-control-height);
+    height: var(--sl-dropdown-height);
     padding-inline: 7px;
+  }
+
+  .stats-date-filter:has(input[type='date']) {
+    flex-basis: 128px;
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 340px) {
   .stats-toolbar {
     column-gap: 6px;
+    padding-inline: 9px;
   }
 
   .stats-period {
+    gap: 0;
     padding-inline: 0;
   }
 
   .stats-granularity-btn {
+    min-width: 44px;
     padding-inline: 3px;
-  }
-
-  .stats-date-filter {
-    flex-basis: 128px;
-  }
-
-  .stats-user-select {
-    flex-basis: 136px;
-  }
-
-  .stats-toolbar :deep(.base-date-input) {
-    padding-right: 28px;
   }
 }
 </style>
