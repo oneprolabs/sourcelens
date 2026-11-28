@@ -14,9 +14,12 @@
                   : 'lensRuns.monitorTitle'
               )
             }}
-            <span v-if="hasLoaded" class="admin-heading-count">{{
-              formatOperationMetric(statusSummary?.total)
-            }}</span>
+            <template v-if="hasLoaded">
+              {{ ' '
+              }}<span class="admin-heading-count">{{
+                formatOperationMetric(statusSummary?.total)
+              }}</span>
+            </template>
           </h1>
           <p>
             {{
@@ -31,7 +34,7 @@
         <div class="run-heading-actions flex flex-wrap items-center gap-2">
           <BaseButton
             ref="runRefreshButton"
-            :variant="historyView === 'history' ? 'outline' : 'ghost'"
+            variant="outline"
             size="sm"
             :loading="loading"
             @click="fetchRuns"
@@ -57,7 +60,13 @@
           :aria-pressed="historyView === 'monitor'"
           @click="setHistoryView('monitor')"
         >
-          {{ t('lensRuns.monitorTitle') }}
+          <span>{{ t('lensRuns.monitorTitle') }}</span>
+          <small v-if="stalledRunCount > 0 && !loadError">
+            {{ formatOperationMetric(stalledRunCount) }}
+            <span class="sr-only">{{
+              t('lensRuns.stallWarning.suspected')
+            }}</span>
+          </small>
         </button>
       </div>
       <div
@@ -3216,27 +3225,35 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   filter: brightness(1.08);
 }
 
-.is-history-view .run-page-heading {
+.run-page-heading {
   flex-wrap: wrap;
   justify-content: flex-start;
 }
-.is-history-view .run-heading-actions {
+.run-page-heading h1 {
+  display: block;
+}
+.run-page-heading .admin-heading-count {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  white-space: nowrap;
+}
+.run-heading-actions {
   flex-shrink: 0;
   margin-inline-start: auto;
 }
-.is-history-view .run-heading-actions button {
+.run-heading-actions button {
   height: 36px;
   padding: 0 18px;
   gap: 6px;
+  border-color: var(--sl-border-strong);
   background: var(--sl-bg-surface);
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
 }
-.is-history-view .run-heading-actions button:hover {
+.run-heading-actions button:hover {
   background: var(--sl-bg-hover);
 }
-.is-history-view .run-view-tabs {
+.run-view-tabs {
   align-self: stretch;
   width: auto;
   margin-bottom: 12px;
@@ -3245,7 +3262,13 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   order: 0;
   overflow: visible;
 }
-.is-history-view .run-view-tabs button {
+:global(:root[data-theme='dark'] .admin-status-tabs.run-view-tabs) {
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+.run-view-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
   min-height: 30px;
   height: auto;
@@ -3256,10 +3279,22 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.is-history-view .run-view-tabs button[aria-pressed='true'] {
-  background: var(--sl-accent);
-  color: var(--sl-on-accent);
+.run-view-tabs button[aria-pressed='true'] {
+  background: linear-gradient(180deg, #7c99f8, var(--sl-accent));
+  color: #0f1530;
   box-shadow: none;
+}
+:global(:root[data-theme='dark'] .run-view-tabs button[aria-pressed='true']) {
+  background: var(--sl-accent);
+}
+.run-view-tabs small {
+  margin: 0;
+  color: inherit;
+  font: 500 10px/1 var(--sl-font-mono, monospace);
+}
+.run-view-tabs button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
 .is-history-view .run-result-tabs {
   width: auto;
@@ -3454,17 +3489,17 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   outline-offset: -2px;
 }
 @media (max-width: 820px) {
-  .is-history-view .run-page-heading {
+  .run-page-heading {
     gap: 10px;
   }
-  .is-history-view .run-page-heading p {
+  .run-page-heading p {
     margin-top: 2px;
   }
-  .is-history-view .run-heading-actions,
-  .is-history-view .run-heading-actions button {
+  .run-heading-actions,
+  .run-heading-actions button {
     width: 100%;
   }
-  .is-history-view .run-heading-actions button {
+  .run-heading-actions button {
     height: 40px;
     min-height: 40px;
   }
@@ -3483,8 +3518,8 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   }
 }
 @media (pointer: coarse) {
-  .is-history-view .run-heading-actions button,
-  .is-history-view .run-view-tabs button,
+  .run-heading-actions button,
+  .run-view-tabs button,
   .is-history-view .run-result-tabs button,
   .is-history-view .admin-toolbar-search,
   .is-history-view .admin-filter-chip :deep(button[role='combobox']),

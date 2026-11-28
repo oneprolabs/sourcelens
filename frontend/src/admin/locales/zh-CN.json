@@ -597,7 +597,7 @@
     },
     "allQuestions": "全部问答",
     "historySubtitle": "租户内所有提问与回答的历史，可按助手、用户查看；需要排障时去“运行监控”",
-    "monitorSubtitle": "监控、检查并安全操作 Agent 运行；日常回看问答请切到“全部问答”",
+    "monitorSubtitle": "监控、检查并安全操作 Agent 运行（排障用；日常回看问答请切到“全部问答”）",
     "historySearch": "搜索问题 / 回答…",
     "historyDetailTab": "问答",
     "historyDetailInfo": "基本信息",

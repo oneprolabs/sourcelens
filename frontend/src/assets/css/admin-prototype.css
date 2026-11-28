@@ -1805,15 +1805,14 @@
   min-width: 0;
 }
 @supports selector(::-webkit-scrollbar) {
-  .layout-admin
-    .admin-main:has(.tenant-overview-page, .run-history-page.is-history-view) {
+  .layout-admin .admin-main:has(.tenant-overview-page, .run-history-page) {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
   .layout-admin
     .admin-main:has(
       .tenant-overview-page,
-      .run-history-page.is-history-view
+      .run-history-page
     )::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -6283,10 +6282,6 @@
 }
 
 /* Q&A history and evaluation lists follow pages-ops.js. */
-.run-view-tabs {
-  align-self: flex-start;
-  width: fit-content;
-}
 .run-list-body {
   min-width: 0;
 }
