@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 04:24</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 04:36</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -399,9 +399,9 @@ window.prototypePages = [
     "name": "租户与代管",
     "group": "平台控制台",
     "route": "/management/platform/tenants",
-    "current": "停用框桌面间距对齐；已复测短屏汇总、真实停用、创建冲突和邀请重发",
-    "evidence": "证据 §55、100、251–253、318–319、362–363、422、442–443、447–448、643、656–657、710–714",
-    "todo": "复核短屏停用框细节、真机、读屏和外部邮件服务。",
+    "current": "窄桌面横滚保留租户名和行操作；移动状态可换行，列表下拉遵循共享 34/44px 高度",
+    "evidence": "证据 §55、100、251–253、318–319、362–363、422、442–443、447–448、643、656–657、710–714、807",
+    "todo": "复核列表整页剩余差距、短屏停用框、真机、读屏和外部邮件服务。",
     "priority": false,
     "new": true
   },
@@ -768,11 +768,11 @@ window.prototypeAcceptanceChecks = [
   ["tenants", [
     {
       "done": true,
-      "evidence": "§643（329）821/1024px 表格内容宽从 1000px 调至 808px；1440px 表宽 1092px、短名行 56px。§656（342）三档桌面页脚与原型同为 53px。§711–714（375）核对汇总抽屉、双行长名、创建向导错误输入框与停用框；三语明暗桌面停用框与同文案原型的位置和尺寸在 0.01px 量测精度下一致。"
+      "evidence": "§643（329）821/1024px 表格内容宽从 1000px 调至 808px；1440px 表宽 1092px、短名行 56px。§656（342）三档桌面页脚与原型同为 53px。§711–714（375）核对汇总抽屉、双行长名、创建向导错误输入框与停用框；三语明暗桌面停用框与同文案原型的位置和尺寸在 0.01px 量测精度下一致。§807（375）821px 表内横滚 343px 前后，复选框、租户名和行菜单均留在可视区。"
     },
     {
       "done": true,
-      "evidence": "§643（329）320/390/820px 中文首行 193.70px，原型 192.99px。§363（149）另有四步向导对照。§656–657（342、343）390/820px 页脚与原型同为 49px，保留真实每页条数选择。§711、713（375）复测短屏汇总、390×350px 停用框和 55px 向导底栏，按钮保留 44px 高。"
+      "evidence": "§643（329）320/390/820px 中文首行 193.70px，原型 192.99px。§363（149）另有四步向导对照。§656–657（342、343）390/820px 页脚与原型同为 49px，保留真实每页条数选择。§711、713（375）复测短屏汇总、390×350px 停用框和 55px 向导底栏，按钮保留 44px 高。§807（375）320px 西语四项筛选完整显示；行菜单和分页在小屏或模拟粗指针下均保留 44px。"
     },
     {
       "done": true,
@@ -780,7 +780,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§643（329）三语按实际管理员邮箱筛选、打开汇总并进入和退出真实代管；§656–657（342、343）核验键盘分页、每页条数和跨断点保焦。§710–713（375）演示记录分页 20 + 6、短屏触控进入和退出代管、键盘确认停用及恢复、真实创建和本地邮件重发激活。"
+      "evidence": "§643（329）三语按实际管理员邮箱筛选、打开汇总并进入和退出真实代管；§656–657（342、343）核验键盘分页、每页条数和跨断点保焦。§710–713（375）演示记录分页 20 + 6、短屏触控进入和退出代管、键盘确认停用及恢复、真实创建和本地邮件重发激活。§807（375）实测横滚末端勾选和打开真实汇总、移动状态筛选、演示数据 20 + 6 分页和 Esc 回焦。"
     },
     {
       "done": true,

@@ -768,6 +768,8 @@ onMounted(fetchTenants)
 }
 
 .tenant-table {
+  --tenant-check-width: 44px;
+
   width: 100%;
   min-width: 1000px;
   table-layout: fixed;
@@ -785,7 +787,7 @@ onMounted(fetchTenants)
   padding-left: 16px;
 }
 .tenant-check-col {
-  width: 44px;
+  width: var(--tenant-check-width);
 }
 .tenant-check input,
 .tenant-table th input {
@@ -964,6 +966,27 @@ onMounted(fetchTenants)
   justify-content: center;
 }
 @media (min-width: 821px) {
+  .tenant-table-wrap {
+    container: tenant-table / inline-size;
+  }
+  .tenant-table thead tr,
+  .tenant-table tbody tr {
+    background-color: var(--sl-bg-surface);
+  }
+  .tenant-table :is(th, td):is(:first-child, :nth-child(2), :last-child) {
+    position: sticky;
+    z-index: 1;
+    background-color: inherit;
+  }
+  .tenant-table :is(th, td):first-child {
+    inset-inline-start: 0;
+  }
+  .tenant-table :is(th, td):nth-child(2) {
+    inset-inline-start: var(--tenant-check-width);
+  }
+  .tenant-table :is(th, td):last-child {
+    inset-inline-end: 0;
+  }
   .tenant-table td {
     font-size: 14px;
   }
@@ -999,15 +1022,25 @@ onMounted(fetchTenants)
   }
 }
 
+@container tenant-table (width < 808px) {
+  .tenant-table :is(th, td):nth-child(2) {
+    box-shadow: 1px 0 var(--sl-border-soft);
+  }
+  .tenant-table :is(th, td):last-child {
+    box-shadow: -1px 0 var(--sl-border-soft);
+  }
+  .tenant-actions :deep(.row-action-menu) {
+    opacity: 1;
+  }
+}
+
 @media (min-width: 821px) and (max-width: 1350px) {
   .tenant-table {
     /* The 808px table fits at 1156px with the sidebar open. */
     --tenant-column-growth: clamp(0px, calc((100vw - 1156px) / 194), 1px);
+    --tenant-check-width: calc(40px + 4 * var(--tenant-column-growth));
 
     min-width: 808px;
-  }
-  .tenant-check-col {
-    width: calc(40px + 4 * var(--tenant-column-growth));
   }
   .tenant-status-col,
   .tenant-node-col,
@@ -1024,7 +1057,10 @@ onMounted(fetchTenants)
     width: calc(100px + 26 * var(--tenant-column-growth));
   }
   .tenant-action-col {
-    width: calc(48px + 12 * var(--tenant-column-growth));
+    width: max(
+      calc(48px + 12 * var(--tenant-column-growth)),
+      calc(var(--sl-dropdown-height) + 14px)
+    );
   }
   .tenant-table th,
   .tenant-table td {
@@ -1066,6 +1102,13 @@ onMounted(fetchTenants)
 }
 
 @media (max-width: 820px) {
+  .tenant-toolbar .admin-status-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .tenant-toolbar .admin-status-tabs button {
+    padding-inline: 9px;
+  }
   .tenant-check {
     position: absolute;
     top: 16px;
