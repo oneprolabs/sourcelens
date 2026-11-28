@@ -66,10 +66,12 @@ test('timeline shows supplied metrics including zero and never fabricates missin
     dataSourceTaskSummary(
       {
         module: 'lens_datasource_conversion',
-        metadata: { conversion_summary: { skipped: 3, failed: 0 } }
+        metadata: {
+          conversion_summary: { converted: 5, skipped: 3, failed: 0 }
+        }
       },
       t
     ),
-    'skipped:3 · failedCount:0'
+    'converted:5 · skipped:3 · failedCount:0'
   )
 })

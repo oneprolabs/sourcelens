@@ -117,6 +117,7 @@ def seed():
     import django
 
     django.setup()
+    from agentcore_task.adapters.django.models import TaskExecution
     from django.conf import settings
     from django.contrib.auth import get_user_model
     from django.contrib.auth.hashers import make_password
@@ -195,6 +196,43 @@ def seed():
             "items": [{"local_path": path, "status": sync} for path, sync, _ in files],
         }))
         ensure(DataSourceItem, {"name": "演示手册", "source_type": "upload"}, datasource=source, storage_key=key)
+
+    def create_file_catalog_history(source, owner):
+        """Add terminal history without dispatching tasks or emitting alerts."""
+        if source.source_type != "upload" or source.lensnode_id is not None:
+            return
+        prefix = f"{PREFIX}handbook-conversion-{source.uuid}-"
+        existing = set(TaskExecution.objects.filter(task_id__startswith=prefix).values_list("task_id", flat=True))
+        examples = (
+            ("SUCCESS", {"conversion_summary": {"converted": 15, "failed": 0}}),
+            ("FAILURE", {"error": "DEMO_DOCUMENT_PARSE_FAILED"}),
+            ("SUCCESS", {"conversion_summary": {"converted": 7, "failed": 2, "skipped": 1}}),
+            ("REVOKED", {}),
+            *(("SUCCESS", {"conversion_summary": {"converted": count}}) for count in range(4, 12)),
+        )
+        rows = []
+        for index, (status, details) in enumerate(examples):
+            task_id = f"{prefix}{index:02d}"
+            if task_id in existing:
+                continue
+            started = now - timedelta(days=index + 2)
+            rows.append(TaskExecution(
+                task_id=task_id,
+                task_name=f"datasource_convert:{source.name}",
+                module="lens_datasource_conversion",
+                status=status,
+                started_at=started,
+                finished_at=started + timedelta(seconds=42),
+                created_by=owner,
+                metadata={"datasource_uuid": str(source.uuid), "trigger": "manual", **details},
+            ))
+        if rows:
+            TaskExecution.objects.bulk_create(rows)
+            for row in rows:
+                row.created_at = row.started_at
+            TaskExecution.objects.bulk_update(rows, ["created_at"])
+            changes.extend("TaskExecution" for _ in rows)
+        counts["handbook_conversion_tasks"] = len(existing) + len(rows)
 
     def create_evaluation_samples(tenant, owner, assistants, team_index):
         """Seed saved evaluations without submitting any work for dispatch."""
@@ -728,6 +766,7 @@ def seed():
                     sources.append(source)
                     if key == "nebula" and source_name == "产品手册":
                         create_file_catalog(source)
+                        create_file_catalog_history(source, members[0])
 
             assistants = []
             for number in range(assistant_count):

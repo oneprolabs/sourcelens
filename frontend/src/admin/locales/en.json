@@ -3235,7 +3235,8 @@
         "changed": "Changed {count}",
         "deleted": "Deleted {count}",
         "skipped": "Skipped {count}",
-        "failedCount": "Failed {count}"
+        "failedCount": "Failed {count}",
+        "converted": "Converted {count}"
       }
     },
     "actions": {

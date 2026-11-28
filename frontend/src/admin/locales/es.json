@@ -3235,7 +3235,8 @@
         "changed": "Modificados {count}",
         "deleted": "Eliminados {count}",
         "skipped": "Omitidos {count}",
-        "failedCount": "Fallidos {count}"
+        "failedCount": "Fallidos {count}",
+        "converted": "Convertidos {count}"
       }
     },
     "actions": {

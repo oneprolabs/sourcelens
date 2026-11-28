@@ -428,84 +428,88 @@
                 :aria-controls="`datasource-task-${task.id}`"
                 @click="toggleTaskExpand(task)"
               >
-                <b
-                  >{{ taskTypeLabel(task) }} ·
-                  {{
-                    t(
-                      `lensAdmin.datasourceDetail.timeline.${dataSourceTaskOutcome(task)}`
-                    )
-                  }}</b
+                <span class="knowledge-timeline-heading">
+                  <b>
+                    {{ taskTypeLabel(task) }} ·
+                    {{
+                      t(
+                        `lensAdmin.datasourceDetail.timeline.${dataSourceTaskOutcome(task)}`
+                      )
+                    }}
+                  </b>
+                  <ChevronRightIcon
+                    :size="13"
+                    :class="{
+                      'knowledge-timeline-expanded': expandedTaskId === task.id
+                    }"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span
+                  v-if="task.metadata?.filename"
+                  class="knowledge-timeline-summary"
                 >
-                <ChevronRightIcon
-                  :size="13"
-                  :class="{
-                    'knowledge-timeline-expanded': expandedTaskId === task.id
-                  }"
-                  aria-hidden="true"
-                />
+                  {{ task.metadata.filename }}
+                </span>
+                <span
+                  v-if="dataSourceTaskSummary(task, t)"
+                  class="knowledge-timeline-summary"
+                >
+                  {{ dataSourceTaskSummary(task, t) }}
+                </span>
+                <span class="knowledge-timeline-meta">
+                  <time :datetime="task.started_at || task.created_at">{{
+                    formatHistoryDate(task.started_at || task.created_at)
+                  }}</time>
+                  <span>{{ formatTrigger(task) }}</span>
+                  <span v-if="task.duration != null">
+                    {{ t('lensAdmin.datasourceDetail.details.colDuration') }}
+                    {{ formatDuration(task.duration) }}
+                  </span>
+                </span>
               </button>
-              <p
-                v-if="task.metadata?.filename"
-                class="knowledge-timeline-summary"
-              >
-                {{ task.metadata.filename }}
-              </p>
-              <p
-                v-if="dataSourceTaskSummary(task, t)"
-                class="knowledge-timeline-summary"
-              >
-                {{ dataSourceTaskSummary(task, t) }}
-              </p>
-              <p class="knowledge-timeline-meta">
-                <time :datetime="task.started_at || task.created_at">{{
-                  formatHistoryDate(task.started_at || task.created_at)
-                }}</time>
-                <span>{{ formatTrigger(task) }}</span>
-                <span v-if="task.duration != null"
-                  >{{ t('lensAdmin.datasourceDetail.details.colDuration') }}
-                  {{ formatDuration(task.duration) }}</span
-                >
-              </p>
               <div
-                v-if="expandedTaskId === task.id"
                 :id="`datasource-task-${task.id}`"
+                v-show="expandedTaskId === task.id"
                 class="knowledge-timeline-detail"
               >
-                <p v-if="expandedTaskDetailLoading" role="status">
-                  {{ t('common.loading') }}
-                </p>
-                <p
-                  v-else-if="expandedTaskError"
-                  role="alert"
-                  class="knowledge-settings-error"
-                >
-                  {{ expandedTaskError }}
-                </p>
-                <template v-else>
-                  <dl class="knowledge-detail-kv">
-                    <div>
-                      <dt>{{ t('taskManagement.list.taskId') }}</dt>
-                      <dd class="font-mono">
-                        {{ expandedTask?.task_id || emptyValue }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{{ t('taskManagement.list.finishedAt') }}</dt>
-                      <dd>
-                        {{ formatHistoryDate(expandedTask?.finished_at) }}
-                      </dd>
-                    </div>
-                  </dl>
-                  <TaskSummaryCard
-                    v-if="
-                      expandedTask?.metadata?.progress_message ||
-                      expandedTask?.metadata?.error ||
-                      expandedTask?.metadata?.progress_percent != null
-                    "
-                    :task="expandedTask"
-                    :show-status="false"
-                    :show-stats="false"
-                  />
+                <template v-if="expandedTaskId === task.id">
+                  <p v-if="expandedTaskDetailLoading" role="status">
+                    {{ t('common.loading') }}
+                  </p>
+                  <p
+                    v-else-if="expandedTaskError"
+                    role="alert"
+                    class="knowledge-settings-error"
+                  >
+                    {{ expandedTaskError }}
+                  </p>
+                  <template v-else>
+                    <dl class="knowledge-detail-kv">
+                      <div>
+                        <dt>{{ t('taskManagement.list.taskId') }}</dt>
+                        <dd class="font-mono">
+                          {{ expandedTask?.task_id || emptyValue }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ t('taskManagement.list.finishedAt') }}</dt>
+                        <dd>
+                          {{ formatHistoryDate(expandedTask?.finished_at) }}
+                        </dd>
+                      </div>
+                    </dl>
+                    <TaskSummaryCard
+                      v-if="
+                        expandedTask?.metadata?.progress_message ||
+                        expandedTask?.metadata?.error ||
+                        expandedTask?.metadata?.progress_percent != null
+                      "
+                      :task="expandedTask"
+                      :show-status="false"
+                      :show-stats="false"
+                    />
+                  </template>
                 </template>
               </div>
             </div>
@@ -523,7 +527,7 @@
             <BaseButton
               variant="outline"
               size="sm"
-              :disabled="tasksLoading || currentPage <= 1"
+              :disabled="tasksLoadInFlight || currentPage <= 1"
               :title="t('common.pagination.previous')"
               @click="goPrevPage"
             >
@@ -545,7 +549,7 @@
             <BaseButton
               variant="outline"
               size="sm"
-              :disabled="tasksLoading || currentPage >= totalPages"
+              :disabled="tasksLoadInFlight || currentPage >= totalPages"
               :title="t('common.pagination.next')"
               @click="goNextPage"
             >
@@ -1241,12 +1245,18 @@ async function loadTasks(options = {}) {
     const total = Number.isFinite(Number(serverTotal))
       ? Number(serverTotal)
       : list.length
-    if (requestSeq !== taskRequestSeq.value) {
+    if (
+      requestSeq !== taskRequestSeq.value ||
+      !props.show ||
+      activeTab.value !== 'details'
+    ) {
       return
     }
     tasks.value = list
     totalCount.value = total
     totalPages.value = total > 0 ? Math.ceil(total / pageSize) : 1
+    if (hasProcessingTasks()) startProcessingRefresh()
+    else stopProcessingRefresh()
     return true
   } catch (e) {
     if (requestSeq !== taskRequestSeq.value) {
@@ -1254,6 +1264,7 @@ async function loadTasks(options = {}) {
     }
     if (!options.silent) {
       resetTaskList()
+      stopProcessingRefresh()
     }
     tasksError.value = extractErrorMessage(e, t('common.error'))
     return false
@@ -1329,13 +1340,13 @@ function stopProcessingRefresh() {
 }
 
 function goPrevPage() {
-  if (tasksLoading.value || currentPage.value <= 1) return
+  if (tasksLoadInFlight.value || currentPage.value <= 1) return
   currentPage.value -= 1
   loadTasks()
 }
 
 function goNextPage() {
-  if (tasksLoading.value || currentPage.value >= totalPages.value) return
+  if (tasksLoadInFlight.value || currentPage.value >= totalPages.value) return
   currentPage.value += 1
   loadTasks()
 }
@@ -1443,11 +1454,7 @@ watch(
         !hasProcessingTasks() &&
         !tasksLoadInFlight.value
       ) {
-        loadTasks({ silent: true }).then((loaded) => {
-          if (loaded && hasProcessingTasks()) {
-            startProcessingRefresh()
-          }
-        })
+        loadTasks({ silent: true })
       }
       return
     }
@@ -1457,14 +1464,7 @@ watch(
     taskRequestSeq.value += 1
     currentPage.value = 1
     resetTaskList()
-    loadTasks().then((loaded) => {
-      if (!loaded) return
-      if (hasProcessingTasks()) {
-        startProcessingRefresh()
-      } else {
-        stopProcessingRefresh()
-      }
-    })
+    loadTasks()
   },
   { immediate: true }
 )

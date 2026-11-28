@@ -3235,7 +3235,8 @@
         "changed": "变更 {count}",
         "deleted": "删除 {count}",
         "skipped": "跳过 {count}",
-        "failedCount": "失败 {count}"
+        "failedCount": "失败 {count}",
+        "converted": "已转换 {count}"
       }
     },
     "actions": {

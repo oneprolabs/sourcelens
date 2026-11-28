@@ -23,7 +23,7 @@ export function dataSourceTaskSummary(task, t) {
     task?.module === 'lens_datasource_conversion'
       ? metadata.conversion_summary || {}
       : metadata.sync_summary || {}
-  const counts = ['changed', 'deleted', 'skipped', 'failed']
+  const counts = ['changed', 'deleted', 'converted', 'skipped', 'failed']
     .filter(
       (key) =>
         summary[key] != null &&

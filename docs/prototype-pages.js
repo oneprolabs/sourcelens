@@ -213,9 +213,9 @@ window.prototypePages = [
     "name": "知识库",
     "group": "租户管理",
     "route": "/management/lens/datasources",
-    "current": "文件清单和连接选择已复测，停用连接可见但不可选",
-    "evidence": "证据 §84–85、247–250、646、767–768",
-    "todo": "复核长目录分页、移动表格密度、外部连接验证和真实同步状态。",
+    "current": "同步时间线行高对齐，可整行展开并按页恢复进度刷新",
+    "evidence": "证据 §84–85、247–250、646、767–769",
+    "todo": "复核长目录分页、移动表格密度、外部连接验证和实际同步执行。",
     "new": true,
     "priority": false
   },
