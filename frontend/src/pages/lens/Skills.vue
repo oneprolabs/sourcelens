@@ -5,7 +5,7 @@
       :class="{ 'official-catalogs': officialCatalog }"
     >
       <template v-if="officialCatalog">
-        <header class="admin-page-heading">
+        <header class="admin-page-heading official-skills-heading">
           <div class="admin-heading-copy">
             <h1>
               {{ t('catalog.officialSkills') }}

@@ -5,6 +5,19 @@
       :class="{ 'official-catalogs': connectorOnly }"
     >
       <header class="admin-page-heading">
+        <div class="catalog-header-actions">
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            :loading="loading"
+            :disabled="!!saving"
+            :title="t('common.refresh')"
+            @click="load"
+            ><RefreshCw :size="15" aria-hidden="true" /><span class="sr-only">{{
+              t('common.refresh')
+            }}</span></BaseButton
+          >
+        </div>
         <div class="admin-heading-copy">
           <h1>
             {{
@@ -29,19 +42,6 @@
               )
             }}
           </p>
-        </div>
-        <div class="catalog-header-actions">
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            :loading="loading"
-            :disabled="!!saving"
-            :title="t('common.refresh')"
-            @click="load"
-            ><RefreshCw :size="15" aria-hidden="true" /><span class="sr-only">{{
-              t('common.refresh')
-            }}</span></BaseButton
-          >
         </div>
       </header>
       <section v-if="!connectorOnly" class="catalog-capability-bar">
@@ -1342,6 +1342,16 @@ onBeforeUnmount(() => {
 }
 .connector-table th:nth-child(6) {
   width: clamp(124px, 17cqw, 184px);
+}
+@media (min-width: 821px) {
+  @container (max-width: 720px) {
+    .connector-table th:nth-child(2) {
+      width: 72px;
+    }
+    .connector-table tbody td:first-child {
+      padding-inline-end: 8px;
+    }
+  }
 }
 @media (max-width: 820px) {
   .connector-table {

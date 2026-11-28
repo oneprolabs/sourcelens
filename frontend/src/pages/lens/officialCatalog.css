@@ -35,6 +35,20 @@
   width: 150px;
 }
 @media (min-width: 821px) {
+  @container official-catalog (679px <= width < 900px) {
+    .official-skills-heading .admin-heading-copy {
+      flex: 1 1 400px;
+      align-items: center;
+    }
+    .official-skills-heading h1,
+    .official-skills-heading .official-catalog-heading-actions {
+      flex: none;
+    }
+    .official-skills-heading p {
+      flex: 1 1 256px;
+      line-height: 18px;
+    }
+  }
   @container official-catalog (min-width: 900px) {
     .official-catalogs
       .admin-page-heading:has(.official-catalog-heading-actions) {
@@ -80,6 +94,9 @@
       width: 150px;
     }
   }
+}
+.marketplace-page .catalog-header-actions {
+  order: 1;
 }
 @media (pointer: coarse) {
   .official-catalog-toolbar .admin-toolbar-search {
@@ -332,26 +349,15 @@ button.official-catalog-name:hover {
     flex: 1;
   }
   .official-catalogs.marketplace-page > .admin-page-heading {
-    display: grid;
-    grid-template-areas: 'title actions' 'description description';
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    row-gap: 3px;
-  }
-  .official-catalogs.marketplace-page .admin-heading-copy {
-    display: contents;
+    display: flow-root;
   }
   .official-catalogs.marketplace-page .admin-heading-copy h1 {
-    grid-area: title;
     padding-inline-end: 0;
-  }
-  .official-catalogs.marketplace-page .admin-heading-copy p {
-    grid-area: description;
-    margin: 0;
   }
   .official-catalogs .catalog-header-actions {
     position: static;
-    grid-area: actions;
+    float: inline-end;
+    margin-inline-start: 12px;
   }
   .official-catalog-toolbar {
     display: grid;

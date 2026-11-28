@@ -430,8 +430,8 @@ window.prototypePages = [
     "name": "技能",
     "group": "平台控制台",
     "route": "/management/platform/catalog/skills",
-    "current": "技能来源与搜索同排；821/900/1024px 表头对齐，清空回焦",
-    "evidence": "证据 §62、146、150、239–240、331、432、434、436–439、637、815–817",
+    "current": "技能来源与搜索同排；1033/1040/1080px 中文表头起点对齐，清空回焦",
+    "evidence": "证据 §62、146、150、239–240、331、432、434、436–439、637、815–818",
     "todo": "复核批量选择 100 项边界、主题和各断点交互。",
     "priority": false,
     "new": true
@@ -452,8 +452,8 @@ window.prototypePages = [
     "name": "连接器",
     "group": "平台控制台",
     "route": "/management/platform/catalog/connectors",
-    "current": "连接器 1440px 表头对齐；320px 可刷新，清空回焦",
-    "evidence": "证据 §64、110–111、245、333–334、432、434、438、441、637、815–817",
+    "current": "连接器 1440px 表头对齐；窄桌面名称栏加宽，320px 可刷新",
+    "evidence": "证据 §64、110–111、245、333–334、432、434、438、441、637、815–818",
     "todo": "补齐发布、草稿、下架与批量生命周期。",
     "priority": true,
     "new": true
