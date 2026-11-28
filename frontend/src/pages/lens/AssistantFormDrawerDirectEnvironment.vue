@@ -176,7 +176,6 @@
         </p>
         <p>{{ t('lensAdmin.creation.quickDefaults') }}</p>
       </div>
-      <p v-if="formError" class="text-sm text-danger-700">{{ formError }}</p>
     </fieldset>
     <fieldset v-else :disabled="saving" class="assistant-wizard-layout min-w-0">
       <aside class="assistant-wizard-sidebar">
@@ -248,7 +247,14 @@
         <header class="assistant-wizard-heading">
           <div>
             <h3 ref="flowHeading" :tabindex="useSetupLayout ? -1 : undefined">
-              {{ wizardStepsMeta[wizardStep - 1]?.title }}
+              {{
+                useSetupLayout
+                  ? t('lensAdmin.creation.stepHeading', {
+                      step: wizardStep,
+                      title: wizardStepsMeta[wizardStep - 1]?.title
+                    })
+                  : wizardStepsMeta[wizardStep - 1]?.title
+              }}
             </h3>
             <p>{{ wizardStepDescription }}</p>
           </div>
@@ -1597,17 +1603,17 @@
         <!-- Wizard Step 4 — Authorization -->
         <div
           v-else-if="activeStepKey === 'access'"
-          class="assistant-access-fields space-y-5"
+          class="assistant-access-fields"
         >
           <h4 class="assistant-access-subsection">
             {{ t('lensAdmin.wizard.assistantAudience') }}
             <small>{{ t('lensAdmin.wizard.assistantAudienceHint') }}</small>
           </h4>
-          <FormRow :label="t('lensAdmin.fields.visibility')">
+          <FormRow :label="t('lensAdmin.wizard.assistantVisibilityLabel')">
             <div
               class="assistant-visibility-options grid"
               role="radiogroup"
-              :aria-label="t('lensAdmin.fields.visibility')"
+              :aria-label="t('lensAdmin.wizard.assistantVisibilityLabel')"
             >
               <label
                 v-for="opt in ['public', 'tenant', 'private']"
@@ -1630,9 +1636,6 @@
                 </div>
               </label>
             </div>
-            <p class="mt-2 text-xs text-ink-500">
-              {{ t('lensAdmin.wizard.visibilityHint') }}
-            </p>
           </FormRow>
 
           <p
@@ -1921,27 +1924,45 @@
         >
           {{ t('lensAdmin.creation.validationHint') }}
         </p>
-        <p v-if="formError" class="mt-4 text-sm text-danger-700">
-          {{ formError }}
-        </p>
       </section>
     </fieldset>
 
     <template #footer>
+      <p
+        v-if="formError"
+        class="mb-2 break-words text-sm text-danger-700"
+        role="alert"
+      >
+        {{ formError }}
+      </p>
       <div
         class="assistant-form-actions flex flex-wrap items-center justify-between gap-3"
+        :class="{
+          'assistant-form-step-actions':
+            mode === 'create' &&
+            !embedded &&
+            !typePickerOpen &&
+            !quickCreate &&
+            wizardStep > 1
+        }"
       >
         <BaseButton
-          variant="outline"
+          :variant="mode === 'create' && !embedded ? 'ghost' : 'outline'"
           :disabled="saving"
           @click="
-            !typePickerOpen && !quickCreate && wizardStep > 1
+            (mode !== 'create' || embedded) &&
+            !typePickerOpen &&
+            !quickCreate &&
+            wizardStep > 1
               ? prevWizardStep()
               : $emit('close')
           "
         >
           {{
-            !typePickerOpen && !quickCreate && wizardStep > 1
+            (mode !== 'create' || embedded) &&
+            !typePickerOpen &&
+            !quickCreate &&
+            wizardStep > 1
               ? t('lensAdmin.wizard.back')
               : t('common.cancel')
           }}
@@ -1962,6 +1983,14 @@
             class="text-xs text-ink-400"
             >{{ wizardStep }} / {{ wizardStepCount }}</span
           >
+          <BaseButton
+            v-else-if="wizardStep > 1"
+            variant="ghost"
+            :disabled="saving"
+            @click="prevWizardStep"
+          >
+            {{ t('lensAdmin.wizard.back') }}
+          </BaseButton>
           <BaseButton
             v-if="
               !typePickerOpen && !quickCreate && wizardStep < wizardStepCount
@@ -2454,7 +2483,7 @@ const activeStepKey = computed(
   () => wizardStepsMeta.value[wizardStep.value - 1]?.key
 )
 const wizardStepDescription = computed(() => {
-  if (useSetupLayout.value && activeStepKey.value === 'access')
+  if (activeStepKey.value === 'access')
     return t('lensAdmin.wizard.setupAccessDescription')
   return wizardStepsMeta.value[wizardStep.value - 1]?.description
 })

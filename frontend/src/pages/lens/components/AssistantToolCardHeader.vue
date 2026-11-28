@@ -1,7 +1,7 @@
 <template>
   <div class="tool-card-heading">
     <span class="tool-card-icon" aria-hidden="true">
-      <component :is="icon" :size="16" />
+      <component :is="icon" :size="15" />
     </span>
     <div class="tool-card-copy">
       <h4>{{ title }}</h4>
@@ -16,14 +16,15 @@
     </div>
     <BaseButton
       size="sm"
-      variant="outline"
+      class="tool-card-action"
+      variant="ghost"
       :aria-expanded="expanded"
       :aria-label="
         t('lensAdmin.wizard.toolCatalogAction', { category: title, action })
       "
       @click="$emit('toggle')"
     >
-      <Plus v-if="!expanded" :size="14" aria-hidden="true" />
+      <Plus v-if="!expanded" :size="12" aria-hidden="true" />
       {{ action }}
     </BaseButton>
   </div>
@@ -64,7 +65,7 @@ const action = computed(() =>
   flex: none;
   place-items: center;
   border-radius: 8px;
-  background: var(--sl-bg-sunken);
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
 }
 
@@ -72,13 +73,13 @@ const action = computed(() =>
   min-width: 0;
   flex: 1;
   overflow-wrap: anywhere;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
 .tool-card-copy h4 {
   display: inline;
-  margin-inline-end: 6px;
+  margin-inline-end: 4px;
   font-weight: 600;
 }
 
@@ -87,9 +88,9 @@ const action = computed(() =>
   height: 20px;
   align-items: center;
   margin-inline-end: 4px;
-  padding-inline: 7px;
+  padding-inline: 9px;
   border-radius: 4px;
-  background: var(--sl-bg-sunken);
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
   font-size: 11px;
   font-weight: 500;
@@ -99,21 +100,25 @@ const action = computed(() =>
 
 .tool-card-copy small {
   color: var(--sl-text-muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
-:global(:root:has(.layout-admin)) .tool-card-heading [data-ui-button] {
-  min-height: 28px;
-  height: auto;
-  flex-shrink: 0;
-  padding-inline: 9px;
-}
-
-@media (max-width: 820px), (pointer: coarse) {
-  :global(:root:has(.layout-admin)) .tool-card-heading [data-ui-button] {
-    min-width: 44px;
-    min-height: 44px;
+@media (min-width: 821px) {
+  .tool-card-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .tool-card-icon svg {
+    width: 17px;
+    height: 17px;
+  }
+  .tool-card-badge {
+    height: 22px;
+    font-size: 12px;
+  }
+  .tool-card-copy small {
+    font-size: 13px;
   }
 }
 </style>

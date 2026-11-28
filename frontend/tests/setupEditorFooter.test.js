@@ -8,6 +8,7 @@ import { renderToString } from '@vue/server-renderer'
 import * as vue from 'vue'
 
 async function renderFooter(file, values) {
+  values = { formError: '', ...values }
   const source = await readFile(
     new URL(`../src/pages/lens/${file}`, import.meta.url),
     'utf8'
@@ -111,7 +112,14 @@ for (const file of [
       continueLabel: ''
     })
     assert.doesNotMatch(standalone, /Save and continue/)
-    assert.equal((standalone.match(/<button/g) || []).length, 2)
+    if (file === 'AssistantFormDrawerDirectEnvironment.vue') {
+      assert.match(
+        standalone,
+        /common\.cancel[\s\S]+lensAdmin\.wizard\.back[\s\S]+lensAdmin\.creation\.create/
+      )
+    } else {
+      assert.equal((standalone.match(/<button/g) || []).length, 2)
+    }
     const saving = await renderFooter(file, {
       ...defaults,
       wizardStep: 4,
