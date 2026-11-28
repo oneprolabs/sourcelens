@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 22:53</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 23:11</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -322,9 +322,9 @@ window.prototypePages = [
     "name": "大模型配置",
     "group": "租户管理",
     "route": "/management/llm/config",
-    "current": "九档中文页首及触屏样本行对齐；已有配置保存、失败重试与键盘回焦实测通过",
-    "evidence": "证据 §87–88、144–145、472、642、647–655",
-    "todo": "复核真实厂商、高级字段、其他数据状态、实体触屏与实际读屏。",
+    "current": "备用配置支持顺序和六种切换条件；条件预览、保存、刷新、冲突及只读代管已实测",
+    "evidence": "证据 §87–88、144–145、472、642、647–655、784–785",
+    "todo": "继续对照超时与自动恢复、真实厂商与其他数据状态；复核实体触屏和读屏。",
     "priority": true,
     "new": true
   },
@@ -638,27 +638,27 @@ window.prototypeAcceptanceChecks = [
   ["llm-config", [
     {
       "done": true,
-      "evidence": "§655（341）桌面五档中文页首、操作换行及列表起点对齐；§784（375）备用配置桌面抽屉同为 860px，备用项同高 46px，操作按钮同为 28px。"
+      "evidence": "§655（341）桌面五档中文页首、操作换行及列表起点对齐；§784（375）备用配置桌面抽屉同为 860px，备用项同高 46px，操作按钮同为 28px。§785（375）六项条件双列同高 89.5px。"
     },
     {
       "done": true,
-      "evidence": "§655（341）移动四档中文页首同高；§784（375）备用抽屉 320–820px 全宽，390/820px 样本行 46px，排序与移除各有 44px 触区。"
+      "evidence": "§655（341）移动四档中文页首同高；§784（375）备用抽屉 320–820px 全宽，390/820px 样本行 46px，排序与移除各有 44px 触区。§785（375）390px 条件单列，选项高 44px。"
     },
     {
       "done": true,
-      "evidence": "§651–655（337–341）核验空态、筛选、选项面板、页首及触控行；§784（375）备用抽屉六档三语明暗 36 组，12 组和中文原型配对。"
+      "evidence": "§651–655（337–341）核验空态、筛选、选项面板、页首及触控行；§784（375）备用抽屉六档三语明暗 36 组，12 组和中文原型配对。§785（375）用同一矩阵核验条件区。"
     },
     {
       "done": true,
-      "evidence": "§642（328）隔离连接测试与新增保存；§655（341）已有配置取消、保存与刷新读回；§784（375）备用排序、预览、增删、清除、取消、保存及关闭回焦。"
+      "evidence": "§642（328）隔离连接测试与新增保存；§655（341）已有配置取消、保存与刷新读回；§784（375）备用排序、预览、增删、清除、取消、保存及关闭回焦。§785（375）条件预览、取消、全关保存、刷新和恢复默认。"
     },
     {
       "done": true,
-      "evidence": "§144–145（13、14）URL 与密钥校验；§655（341）503 后保留编辑草稿；§784（375）两次更新产生 409，旧草稿未覆盖已保存顺序，读取最新顺序后回焦选择器。"
+      "evidence": "§144–145（13、14）URL 与密钥校验；§655（341）503 后保留编辑草稿；§784（375）两次更新产生 409，旧草稿未覆盖已保存顺序，读取最新顺序后回焦选择器。§785（375）条件冲突返回 409，旧草稿未覆盖。"
     },
     {
       "done": true,
-      "evidence": "§642（328）核验七种身份；§654（340）只读代管不显示写入及测试；§784（375）备用候选排除外租户，390/1440px 只读代管可查看顺序，真实写入返回 403。"
+      "evidence": "§642（328）核验七种身份；§654（340）只读代管不显示写入及测试；§784（375）备用候选排除外租户，390/1440px 只读代管可查看顺序，真实写入返回 403。§785（375）两档只读可开抽屉查看条件，提交条件亦返回 403。"
     }
   ]],
   ["lenset", [

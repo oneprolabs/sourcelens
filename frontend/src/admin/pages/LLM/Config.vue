@@ -263,20 +263,17 @@
                       <dt>{{ t('llm.config.fallbackColumn') }}</dt>
                       <dd>
                         <button
-                          v-if="canManageModels"
                           type="button"
                           class="llm-fallback"
                           :title="fallbackLabel(row)"
                           @click="openFallbackDrawer(row, $event.currentTarget)"
                         >
-                          {{ fallbackSummary(row) }}
+                          {{
+                            canManageModels
+                              ? fallbackSummary(row)
+                              : fallbackLabel(row)
+                          }}
                         </button>
-                        <span
-                          v-else
-                          class="llm-fallback"
-                          :title="fallbackLabel(row)"
-                          >{{ fallbackLabel(row) }}</span
-                        >
                       </dd>
                     </div>
                     <div>
@@ -553,20 +550,18 @@
                       </td>
                       <td>
                         <button
-                          v-if="row.model_type === 'llm' && canManageModels"
+                          v-if="row.model_type === 'llm'"
                           type="button"
                           class="llm-fallback"
                           :title="fallbackLabel(row)"
                           @click="openFallbackDrawer(row, $event.currentTarget)"
                         >
-                          {{ fallbackSummary(row) }}
+                          {{
+                            canManageModels
+                              ? fallbackSummary(row)
+                              : fallbackLabel(row)
+                          }}
                         </button>
-                        <span
-                          v-else-if="row.model_type === 'llm'"
-                          class="llm-fallback"
-                          :title="fallbackLabel(row)"
-                          >{{ fallbackLabel(row) }}</span
-                        >
                         <span v-else>–</span>
                       </td>
                       <td>
@@ -855,11 +850,12 @@
       </BaseModal>
 
       <ModelFallbackDrawer
-        v-if="canManageModels && fallbackTarget"
+        v-if="fallbackTarget"
         :model="fallbackTarget"
         :models="configList"
         :provider-label="providerLabel"
         :catalog-has-vision="catalogHasVision"
+        :read-only="!canManageModels"
         @close="closeFallbackDrawer"
         @saved="onFallbackSaved"
       />
@@ -1602,7 +1598,7 @@ function fallbackSummary(row) {
 }
 
 function openFallbackDrawer(row, trigger) {
-  if (!canManageModels.value || row.model_type !== 'llm') return
+  if (row.model_type !== 'llm') return
   fallbackTrigger = trigger
   fallbackTarget.value = row
 }
@@ -3295,9 +3291,6 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-span.llm-fallback {
-  color: var(--sl-text-secondary);
 }
 .llm-config-table .llm-mono {
   color: var(--sl-text-muted);

@@ -55,6 +55,7 @@
               </p>
             </div>
             <div
+              v-if="!readOnly"
               :ref="(el) => (rowControls[index] = el)"
               class="fallback-row-actions"
             >
@@ -92,7 +93,7 @@
           </li>
         </ol>
         <p v-else class="fallback-empty">{{ t('llm.config.fallbackEmpty') }}</p>
-        <div class="fallback-add">
+        <div v-if="!readOnly" class="fallback-add">
           <BaseSelect
             id="model-fallback-picker"
             ref="picker"
@@ -124,23 +125,92 @@
             {{ t('common.add') }}
           </button>
         </div>
-        <p class="fallback-hint">{{ t('llm.config.fallbackModelsHint') }}</p>
+        <p v-if="!readOnly" class="fallback-hint">
+          {{ t('llm.config.fallbackModelsHint') }}
+        </p>
+      </section>
+
+      <section
+        class="fallback-group"
+        aria-labelledby="fallback-conditions-label"
+      >
+        <h3 id="fallback-conditions-label">
+          {{ t('llm.config.fallbackConditions') }}
+        </h3>
+        <div class="fallback-condition-grid">
+          <label
+            v-for="condition in CONDITIONS"
+            :key="condition"
+            class="fallback-condition"
+          >
+            <input
+              type="checkbox"
+              :value="condition"
+              :checked="activeConditions.includes(condition)"
+              :disabled="readOnly || saving"
+              @change="setCondition(condition, $event.target.checked)"
+            />
+            <span class="fallback-check" aria-hidden="true"
+              ><Check :size="11"
+            /></span>
+            {{ t(`llm.config.fallbackCondition.${condition}`) }}
+          </label>
+        </div>
+        <p class="fallback-hint">
+          {{ t('llm.config.fallbackConditionsHint') }}
+        </p>
+        <p v-if="conditions === null" class="fallback-hint">
+          {{ t('llm.config.fallbackSystemConditions') }}
+        </p>
+        <button
+          v-else-if="!readOnly"
+          type="button"
+          class="fallback-button fallback-reset"
+          :disabled="saving"
+          @click="resetConditions"
+        >
+          {{ t('llm.config.fallbackResetConditions') }}
+        </button>
       </section>
 
       <section class="fallback-group">
         <h3>{{ t('llm.config.fallbackPreview') }}</h3>
         <p class="fallback-hint">{{ t('llm.config.fallbackPreviewHint') }}</p>
-        <button
-          ref="previewButton"
-          type="button"
-          class="fallback-button"
-          :aria-expanded="preview"
-          @click="preview = !preview"
-        >
-          {{ t('llm.config.fallbackPreview') }}
-        </button>
+        <div class="fallback-add">
+          <BaseSelect
+            id="model-fallback-preview"
+            v-model="previewCondition"
+            class="fallback-picker"
+            :aria-label="t('llm.config.fallbackPreviewCondition')"
+            mobile-touch
+            @update:model-value="preview = false"
+          >
+            <option
+              v-for="condition in CONDITIONS"
+              :key="condition"
+              :value="condition"
+            >
+              {{ t(`llm.config.fallbackCondition.${condition}`) }}
+            </option>
+          </BaseSelect>
+          <button
+            ref="previewButton"
+            type="button"
+            class="fallback-button"
+            :aria-expanded="preview"
+            @click="preview = !preview"
+          >
+            {{ t('llm.config.fallbackPreview') }}
+          </button>
+        </div>
         <p v-if="preview" class="fallback-preview" role="status">
-          {{ [modelName(current), ...draft.map(nameFor)].join(' → ') }}
+          {{
+            !activeConditions.includes(previewCondition)
+              ? t('llm.config.fallbackPreviewDisabled')
+              : !draft.length
+                ? t('llm.config.fallbackEmpty')
+                : [modelName(current), ...draft.map(nameFor)].join(' → ')
+          }}
         </p>
       </section>
     </div>
@@ -150,6 +220,7 @@
       </p>
       <div class="fallback-footer">
         <button
+          v-if="!readOnly"
           type="button"
           class="fallback-button fallback-clear"
           :disabled="saving || loading || !draft.length"
@@ -172,9 +243,10 @@
           :disabled="saving"
           @click="emit('close')"
         >
-          {{ t('common.cancel') }}
+          {{ t(readOnly ? 'common.close' : 'common.cancel') }}
         </button>
         <button
+          v-if="!readOnly"
           type="button"
           class="fallback-button fallback-save"
           :disabled="!canSave"
@@ -188,7 +260,7 @@
 </template>
 
 <script setup>
-import { ArrowDown, ArrowUp, X } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Check, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -207,13 +279,26 @@ const props = defineProps({
   model: { type: Object, required: true },
   models: { type: Array, required: true },
   providerLabel: { type: Function, required: true },
-  catalogHasVision: { type: Function, required: true }
+  catalogHasVision: { type: Function, required: true },
+  readOnly: Boolean
 })
 const emit = defineEmits(['close', 'saved'])
 const { t } = useI18n()
 const current = ref(null)
 const initial = ref([])
 const draft = ref([])
+const CONDITIONS = [
+  'timeout',
+  'rate_limited',
+  'server_error',
+  'connection_error',
+  'quota_exhausted',
+  'empty_response'
+]
+const initialConditions = ref(null)
+const conditions = ref(null)
+const activeConditions = computed(() => conditions.value ?? CONDITIONS)
+const previewCondition = ref(CONDITIONS[0])
 const chosen = ref('')
 const loading = ref(false)
 const saving = ref(false)
@@ -236,17 +321,29 @@ const unselected = computed(() =>
   eligible.value.filter((item) => !draft.value.includes(item.uuid))
 )
 const atLimit = computed(() => draft.value.length >= MAX_FALLBACK_MODELS)
+const orderChanged = computed(
+  () =>
+    draft.value.length !== initial.value.length ||
+    draft.value.some((id, index) => id !== initial.value[index])
+)
+const conditionsChanged = computed(() =>
+  conditions.value === null || initialConditions.value === null
+    ? conditions.value !== initialConditions.value
+    : conditions.value.length !== initialConditions.value.length ||
+      conditions.value.some((value) => !initialConditions.value.includes(value))
+)
 const canSave = computed(
   () =>
     current.value &&
+    !props.readOnly &&
     !saving.value &&
     !loading.value &&
     !conflicted.value &&
-    draft.value.length <= MAX_FALLBACK_MODELS &&
-    new Set(draft.value).size === draft.value.length &&
-    draft.value.every((id) => eligibleIds.value.has(id)) &&
-    (draft.value.length !== initial.value.length ||
-      draft.value.some((id, index) => id !== initial.value[index]))
+    (!orderChanged.value ||
+      (draft.value.length <= MAX_FALLBACK_MODELS &&
+        new Set(draft.value).size === draft.value.length &&
+        draft.value.every((id) => eligibleIds.value.has(id)))) &&
+    (orderChanged.value || conditionsChanged.value)
 )
 
 function modelName(row) {
@@ -268,6 +365,8 @@ async function loadOrder(event) {
     current.value = row
     initial.value = refs
     draft.value = [...refs]
+    initialConditions.value = row.config?.fallback_conditions ?? null
+    conditions.value = initialConditions.value
     chosen.value = ''
     conflicted.value = false
     preview.value = false
@@ -329,6 +428,20 @@ function clear() {
   focusPicker()
 }
 
+function setCondition(condition, checked) {
+  const active = new Set(activeConditions.value)
+  if (checked) active.add(condition)
+  else active.delete(condition)
+  conditions.value = CONDITIONS.filter((value) => active.has(value))
+}
+
+async function resetConditions(event) {
+  const group = event.currentTarget.closest('section')
+  conditions.value = null
+  await nextTick()
+  group?.querySelector('input')?.focus()
+}
+
 async function save() {
   if (!canSave.value) return
   saving.value = true
@@ -336,7 +449,13 @@ async function save() {
   try {
     const row = await llmAdminApi.putLLMConfigDetail(current.value.uuid, {
       expected_fallback_model_uuids: initial.value,
-      config: { fallback_model_uuids: draft.value }
+      expected_fallback_conditions: initialConditions.value,
+      config: {
+        ...(orderChanged.value && { fallback_model_uuids: draft.value }),
+        ...(conditionsChanged.value && {
+          fallback_conditions: conditions.value
+        })
+      }
     })
     emit('saved', row)
   } catch (err) {
@@ -405,6 +524,49 @@ onMounted(loadOrder)
 .fallback-model p {
   color: var(--sl-text-secondary);
   font-size: 11.5px;
+}
+.fallback-condition-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.fallback-condition {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 3px;
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  line-height: 18.5px;
+  cursor: pointer;
+}
+.fallback-condition:has(input:disabled) {
+  cursor: default;
+}
+.fallback-condition input {
+  position: absolute;
+  opacity: 0;
+}
+.fallback-check {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid var(--sl-border-strong);
+  border-radius: 5px;
+  background: var(--sl-bg-surface);
+  color: transparent;
+}
+input:checked + .fallback-check {
+  border-color: var(--sl-accent);
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+}
+input:focus-visible + .fallback-check {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
 }
 .fallback-primary,
 .fallback-row,
@@ -553,10 +715,21 @@ onMounted(loadOrder)
   .fallback-row {
     padding-block: 0;
   }
+  .fallback-condition {
+    min-height: 44px;
+  }
+  .fallback-check {
+    border-radius: 4px;
+  }
   .fallback-footer > button {
     flex: 1 1 0;
     margin-inline-start: 0;
     border-color: var(--sl-border-default);
+  }
+}
+@media (max-width: 520px) {
+  .fallback-condition-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

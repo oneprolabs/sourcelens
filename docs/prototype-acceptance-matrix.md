@@ -54,7 +54,7 @@
 | apikeys API Key | `/management/api-keys` | §31–32、155–161、236、238、258、332、350、630–632、722–726 | 局部 |
 | llm-stats LLM 使用统计 | `/management/llm/stats` | §87、89、456、467、470、476、493、512、515–516、524、528–529、532、534、543、549、778–782 | 局部 |
 | llm-usage LLM 使用明细 | `/management/llm/usage` | §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783 | 局部 |
-| llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655、784 | 局部 |
+| llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655、784–785 | 局部 |
 | n-channels 通知渠道 | `/management/notifier/channels` | §65、246、294–297、640 | 局部 |
 | a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627 | 局部 |
 | a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640 | 局部 |

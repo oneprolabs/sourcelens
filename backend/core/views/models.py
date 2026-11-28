@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 from accounts.audit import record_audit
 from accounts.delegation import get_active_delegation
 from accounts.models import Tenant
+from lens.llm_resilience import FALLBACK_CONDITIONS, FALLBACK_CONDITIONS_KEY
 from lens.model_scope import HasModelAccess, model_call_scope, model_queryset, model_tenant
 from lens.models import LLMConfigScope
 
@@ -37,6 +38,24 @@ class FallbackOrderConflict(APIException):
     status_code = 409
     default_detail = "The fallback order changed. Reload it before saving."
     default_code = "fallback_order_changed"
+
+
+class FallbackConditionsConflict(FallbackOrderConflict):
+    """The drawer must reopen the latest conditions before saving."""
+
+    default_detail = "The fallback conditions changed. Reload them before saving."
+    default_code = "fallback_conditions_changed"
+
+
+def valid_fallback_conditions(value):
+    """Validate a list of distinct, recognized condition codes or system defaults."""
+
+    return value is None or (
+        isinstance(value, list)
+        and len(value) <= len(FALLBACK_CONDITIONS)
+        and all(isinstance(item, str) and item in FALLBACK_CONDITIONS for item in value)
+        and len(set(value)) == len(value)
+    )
 
 
 def configured_fallbacks(config):
@@ -188,18 +207,32 @@ def write_config(request, instance=None):
             raise serializers.ValidationError({"expected_fallback_model_uuids": "Provide the current model order."})
         if expected != configured_fallbacks(instance.config or {}):
             raise FallbackOrderConflict()
-    if instance and isinstance(payload.get("config"), dict):
-        payload["config"] = preserve_secrets(instance.config, payload["config"])
-    elif isinstance(payload.get("config"), dict):
-        payload["config"] = preserve_secrets({}, payload["config"])
+    if "expected_fallback_conditions" in payload:
+        expected = payload.pop("expected_fallback_conditions")
+        if not instance or not valid_fallback_conditions(expected):
+            raise serializers.ValidationError({"expected_fallback_conditions": "Provide the current conditions."})
+        if expected != (instance.config or {}).get(FALLBACK_CONDITIONS_KEY):
+            raise FallbackConditionsConflict()
+    incoming_config = payload.get("config")
+    conditions_only = False
+    if isinstance(incoming_config, dict):
+        conditions_only = instance is not None and set(payload) == {"config"} and set(incoming_config) == {
+            FALLBACK_CONDITIONS_KEY,
+        }
+        payload["config"] = preserve_secrets(instance.config if instance else {}, incoming_config)
     serializer = ScopedConfigWriteSerializer(data=payload, partial=instance is not None, context={"instance": instance})
     serializer.is_valid(raise_exception=True)
     values = {key: value for key, value in serializer.validated_data.items() if key not in {"config_uuid", "config_id"}}
     if "config" in values:
         previous = instance.config if instance else {}
-        values["config"] = validate_fallbacks(
-            preserve_secrets(previous, values["config"]), tenant, instance, values["model_type"]
-        )
+        values["config"] = preserve_secrets(previous, values["config"])
+        if not conditions_only:
+            values["config"] = validate_fallbacks(values["config"], tenant, instance, values["model_type"])
+        conditions = values["config"].get(FALLBACK_CONDITIONS_KEY)
+        if conditions is None:
+            values["config"].pop(FALLBACK_CONDITIONS_KEY, None)
+        elif values["model_type"] != "llm" or not valid_fallback_conditions(conditions):
+            raise serializers.ValidationError({"config": "Choose supported, unique fallback conditions."})
         if instance:
             values["config"] = reset_model_info_on_change(
                 instance.provider, instance.config, values.get("provider", instance.provider), values["config"]
@@ -213,7 +246,7 @@ def write_config(request, instance=None):
         for key, value in values.items():
             setattr(instance, key, value)
         instance.save()
-    if instance.model_type == "llm" and instance.is_active and "config" in values:
+    if instance.model_type == "llm" and instance.is_active and "config" in values and not conditions_only:
         from lens.vision_capabilities import resolve_model_capability
 
         refs = instance.config.get("fallback_model_uuids", [])

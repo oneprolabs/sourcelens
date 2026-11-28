@@ -3,6 +3,7 @@
 import logging
 from uuid import UUID, uuid4
 
+import httpx
 from agentcore_metering.adapters.django.services.litellm_retry import (
     is_retryable_exception,
 )
@@ -12,6 +13,11 @@ MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
 MODEL_STREAM_ERROR = "MODEL_STREAM_ERROR"
 MAX_FALLBACKS = 3
 EMPTY_RESPONSE_PREFIX = "LLM returned empty response"
+FALLBACK_CONDITIONS_KEY = "fallback_conditions"
+FALLBACK_CONDITIONS = frozenset({
+    "timeout", "rate_limited", "server_error", "connection_error", "quota_exhausted", "empty_response",
+})
+QUOTA_CODES = ("insufficient_quota", "insufficient_balance", "billing_hard_limit_reached")
 
 
 def is_empty_response_error(error):
@@ -20,10 +26,49 @@ def is_empty_response_error(error):
     return isinstance(error, ValueError) and str(error).startswith(EMPTY_RESPONSE_PREFIX)
 
 
-def is_retryable_failover_error(error):
-    """Return whether a failed attempt may safely move to another model."""
+def _is_quota_error(error):
+    """Recognize explicit provider codes on rate-limit errors, never message text."""
 
-    return is_transient_provider_error(error) or is_empty_response_error(error)
+    if getattr(error, "code", None) in QUOTA_CODES:
+        return True
+    body = getattr(error, "body", None)
+    response = getattr(error, "response", None)
+    if not isinstance(body, dict) and isinstance(response, httpx.Response):
+        try:
+            body = response.json()
+        except (ValueError, httpx.ResponseNotRead):
+            return False
+    if not isinstance(body, dict):
+        return False
+    detail = body.get("error", body)
+    return isinstance(detail, dict) and detail.get("code") in QUOTA_CODES
+
+
+def _provider_condition(error):
+    """Classify an error already accepted by the provider retry policy."""
+
+    name = type(error).__name__
+    if isinstance(error, httpx.TimeoutException) or name in {"Timeout", "APITimeoutError", "TimeoutError"}:
+        return "timeout"
+    if isinstance(error, (httpx.NetworkError, httpx.RemoteProtocolError)) or name == "APIConnectionError":
+        return "connection_error"
+    status = getattr(error, "status_code", None)
+    if status is None:
+        status = getattr(getattr(error, "response", None), "status_code", None)
+    try:
+        status = int(status) if status is not None else None
+    except (ValueError, TypeError):
+        return None
+    if status == 408:
+        return "timeout"
+    if status == 429 or (status is None and name == "RateLimitError"):
+        return "quota_exhausted" if _is_quota_error(error) else "rate_limited"
+    if (status is not None and 500 <= status < 600) or name in {"InternalServerError", "ServiceUnavailableError"}:
+        return "server_error"
+    cause = error.__cause__
+    if status is None and cause is not None and cause is not error:
+        return _provider_condition(cause)
+    return None
 
 
 def _is_empty_stream_result(emitted, terminal):
@@ -51,6 +96,21 @@ def transient_error_code(error):
     """Return the public code when an exception is provider-transient."""
 
     return MODEL_UNAVAILABLE if is_transient_provider_error(error) else ""
+
+
+def _primary_fallback_conditions(model_ref, tenant):
+    """Read the primary model policy from its authorized credential scope."""
+
+    from .model_scope import model_queryset
+
+    try:
+        ref = UUID(str(model_ref))
+    except (ValueError, TypeError):
+        return None
+    config = model_queryset(tenant).filter(uuid=ref, model_type="llm", is_active=True).values_list(
+        "config", flat=True
+    ).first()
+    return config.get(FALLBACK_CONDITIONS_KEY) if isinstance(config, dict) else None
 
 
 def fallback_model_refs(model_ref, user_id=None, messages=(), *, tenant=None):
@@ -135,11 +195,25 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
     selected = primary
     attempt = 0
     fallback_reason = None
+    conditions_loaded = False
+    conditions = None
 
-    def advance_fallback(code, reason, *, log_reason=None):
+    def advance_fallback(code, *, error=None, finish_reason=None):
         """Move to the next configured model; return False when exhausted."""
 
-        nonlocal candidates, selected, attempt, fallback_reason
+        nonlocal candidates, selected, attempt, fallback_reason, conditions_loaded, conditions
+        empty = error is None or is_empty_response_error(error)
+        if not empty and not is_transient_provider_error(error):
+            return False
+        if not conditions_loaded:
+            conditions = _primary_fallback_conditions(primary, credential_tenant)
+            conditions_loaded = True
+        if conditions is not None:
+            if empty and finish_reason not in (None, "stop"):
+                return False
+            condition = "empty_response" if empty else _provider_condition(error)
+            if not isinstance(conditions, list) or condition not in conditions:
+                return False
         if candidates is None:
             candidates = iter(
                 fallback_model_refs(primary, messages=kwargs.get("messages", ()), tenant=credential_tenant)
@@ -148,14 +222,14 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
         if selected is None:
             return False
         attempt += 1
-        fallback_reason = reason
+        fallback_reason = "empty_response" if empty else "provider_error"
         LOGGER.warning(
             "Model failover call=%s primary=%s selected=%s attempt=%d " "reason=%s",
             call_id,
             primary,
             selected,
             attempt,
-            log_reason or reason,
+            type(error).__name__ if error is not None else fallback_reason,
         )
         if on_retry is not None:
             on_retry({"code": code, "attempt": attempt})
@@ -189,15 +263,16 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
             except StopIteration as done:
                 terminal = done.value
                 if _is_empty_stream_result(emitted, terminal):
-                    if advance_fallback(MODEL_STREAM_ERROR, "empty_response"):
+                    if advance_fallback(MODEL_STREAM_ERROR):
                         continue
                 return terminal
             finally:
                 with model_call_scope(tenant):
                     result.close()
         except Exception as error:
-            if emitted or not is_retryable_failover_error(error):
-                raise
-            reason = "empty_response" if is_empty_response_error(error) else "provider_error"
-            if not advance_fallback(MODEL_UNAVAILABLE, reason, log_reason=type(error).__name__):
+            diagnostics = attempt_state["metadata"].get("empty_response_diagnostics")
+            finish_reason = diagnostics.get("finish_reason") if isinstance(diagnostics, dict) else None
+            if emitted or not advance_fallback(
+                MODEL_UNAVAILABLE, error=error, finish_reason=finish_reason
+            ):
                 raise

@@ -238,6 +238,57 @@ class ModelTenancyTests(TestCase):
         self.assertTrue(self.ca.is_default)
         self.assertTrue(embedding.is_default)
 
+    def test_fallback_conditions_are_validated_and_compared_before_saving(self):
+        backup = self.model(self.a)
+        order = [str(backup.uuid)]
+        self.ca.config["fallback_model_uuids"] = order
+        self.ca.save(update_fields=["config"])
+        url = ROOT + f"llm-config/{self.ca.uuid}/"
+
+        def update(expected, conditions):
+            return self.client.put(
+                url,
+                {"expected_fallback_conditions": expected, "config": {"fallback_conditions": conditions}},
+                format="json",
+            )
+
+        for invalid in ("timeout", ["unknown"], ["timeout", "timeout"], [{}]):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(update(None, invalid).status_code, 400)
+        saved = update(None, ["timeout", "empty_response"])
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(update(None, []).status_code, 409)
+        self.assertEqual(update(["timeout", "empty_response"], []).data["config"]["fallback_conditions"], [])
+        self.ca.refresh_from_db()
+        self.assertEqual(self.ca.config["fallback_model_uuids"], order)
+        self.assertEqual(self.ca.config["api_key"], "private-provider-key")
+        self.assertNotIn("fallback_conditions", update([], None).data["config"])
+        backup.is_active = False
+        backup.save(update_fields=["is_active"])
+        self.assertEqual(update(None, []).data["config"]["fallback_model_uuids"], order)
+
+    def test_runtime_uses_the_primary_credential_scopes_fallback_conditions(self):
+        from lens.llm_resilience import call_and_track_with_fallback
+
+        for primary, tenant, platform_model in ((self.ca, self.a, False), (self.cp, None, True)):
+            backup = self.model(tenant)
+            primary.config.update(fallback_model_uuids=[str(backup.uuid)], fallback_conditions=[])
+            primary.save(update_fields=["config"])
+            error = type("Busy", (Exception,), {"status_code": 503})()
+            state = {"user_id": self.admin.pk, "_platform_model": platform_model}
+            kwargs = {"model_uuid": str(primary.uuid), "messages": [], "state": state}
+            with patch("agentcore_metering.adapters.django.LLMTracker.call_and_track", side_effect=error) as provider:
+                with self.assertRaises(type(error)):
+                    call_and_track_with_fallback(**kwargs)
+                self.assertEqual(provider.call_count, 1)
+            primary.config["fallback_conditions"] = ["server_error"]
+            primary.save(update_fields=["config"])
+            with patch(
+                "agentcore_metering.adapters.django.LLMTracker.call_and_track", side_effect=[error, ("ok", {})]
+            ) as provider:
+                self.assertEqual(call_and_track_with_fallback(**kwargs), ("ok", {}))
+                self.assertEqual(provider.call_args.kwargs["model_uuid"], str(backup.uuid))
+
     def test_fallbacks_reject_foreign_duplicate_and_cycles(self):
         local = self.model(self.a)
         for refs in ([str(self.cb.uuid)], [str(local.uuid), str(local.uuid)], [str(self.ca.uuid)]):
