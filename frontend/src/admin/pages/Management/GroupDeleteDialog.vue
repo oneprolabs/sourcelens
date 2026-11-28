@@ -1,82 +1,118 @@
 <template>
   <BaseModal
     :show="targets.length > 0"
-    :title="t('management.groupDelete')"
+    :title="title"
+    :icon="result ? undefined : Trash2"
+    description-id="group-delete-description"
+    confirmation
+    :close-on-backdrop="!saving"
     @close="close"
   >
-    <div class="space-y-4">
-      <p class="text-sm text-ink-600">{{ t('management.groupDeleteScope') }}</p>
-      <BaseLoading v-if="loading" />
-      <p v-if="error" role="alert" class="text-sm text-danger-700">
-        {{ error }}
+    <div id="group-delete-description">
+      <p v-if="result" class="confirmation-description" role="status">
+        {{ t('management.groupDeleteResult', result) }}
       </p>
-      <template v-if="review && !result">
-        <article
-          v-for="group in review.groups"
-          :key="group.uuid"
-          class="space-y-2 border-b border-line py-3"
+      <i18n-t
+        v-else-if="single && !single.skip_reason"
+        keypath="management.groupDeleteSingleImpact"
+        tag="p"
+        scope="global"
+        class="confirmation-description"
+      >
+        <template #members
+          ><strong>{{ single.member_count }}</strong></template
         >
-          <h3 class="break-words text-sm font-semibold text-ink-900">
-            {{ group.name }}
-          </h3>
-          <p v-if="group.skip_reason" class="text-sm text-warning-700">
-            {{ t('management.groupForeignAssociations') }}
+        <template #assistants
+          ><strong>{{ single.assistant_count }}</strong></template
+        >
+      </i18n-t>
+      <p v-else class="confirmation-description">
+        {{ t('management.groupDeleteScope') }}
+      </p>
+    </div>
+    <BaseLoading v-if="loading" />
+    <p
+      v-if="error"
+      ref="errorNote"
+      role="alert"
+      tabindex="-1"
+      class="mt-2 text-sm text-danger-700"
+    >
+      {{ error }}
+    </p>
+    <ul v-if="result?.skipped_items?.length" class="group-delete-list">
+      <li v-for="item in result.skipped_items" :key="item.uuid">
+        <strong>{{
+          snapshot.find((group) => group.uuid === item.uuid)?.name
+        }}</strong>
+        <p>{{ t('management.groupForeignAssociations') }}</p>
+      </li>
+    </ul>
+    <ul
+      v-else-if="
+        review &&
+        !result &&
+        (!single || single.skip_reason || single.assistants.length)
+      "
+      class="group-delete-list"
+    >
+      <li v-for="group in review.groups" :key="group.uuid">
+        <strong v-if="!single">{{ group.name }}</strong>
+        <p v-if="group.skip_reason" class="text-warning-700">
+          {{ t('management.groupForeignAssociations') }}
+        </p>
+        <template v-else>
+          <p v-if="!single">
+            {{
+              t('management.groupDeleteHint', {
+                members: group.member_count,
+                assistants: group.assistant_count
+              })
+            }}
           </p>
-          <template v-else>
-            <p class="text-sm text-ink-600">
-              {{
-                t('management.groupDeleteHint', {
-                  members: group.member_count,
-                  assistants: group.assistant_count
-                })
-              }}
-            </p>
-            <ul class="space-y-1 text-sm text-ink-700">
-              <li
-                v-for="assistant in group.assistants"
-                :key="assistant.uuid"
-                class="break-words"
-              >
+          <details
+            v-if="group.assistants.length"
+            class="group-delete-assistants"
+          >
+            <summary>{{ t('management.groupDeleteSeeAssistants') }}</summary>
+            <ul>
+              <li v-for="assistant in group.assistants" :key="assistant.uuid">
                 {{ assistant.name }}
               </li>
             </ul>
-          </template>
-        </article>
-      </template>
-      <div v-if="result" role="status" class="space-y-2 text-sm">
-        <p>{{ t('management.groupDeleteResult', result) }}</p>
-        <p v-for="item in result.skipped_items" :key="item.uuid">
-          {{ snapshot.find((group) => group.uuid === item.uuid)?.name }} ·
-          {{ t('management.groupForeignAssociations') }}
-        </p>
-      </div>
-    </div>
+          </details>
+        </template>
+      </li>
+    </ul>
     <template #footer>
-      <div class="flex flex-wrap justify-end gap-2">
-        <BaseButton variant="outline" :disabled="saving" @click="close">{{
-          t(result ? 'common.close' : 'common.cancel')
-        }}</BaseButton>
-        <BaseButton
-          v-if="!result && (!review || conflict)"
-          :disabled="loading || saving"
-          @click="load(true)"
-          >{{ t('management.groupReviewAgain') }}</BaseButton
-        >
-        <BaseButton
-          v-if="review && !result && !conflict"
-          variant="danger"
-          :disabled="!canDelete"
-          :loading="saving"
-          @click="submit"
-          >{{ t('management.groupConfirmDelete') }}</BaseButton
-        >
-      </div>
+      <BaseButton
+        ref="cancelButton"
+        variant="outline"
+        :disabled="saving"
+        @click="close"
+        >{{ t(result ? 'common.close' : 'common.cancel') }}</BaseButton
+      >
+      <BaseButton
+        v-if="!result && !loading && (!review || conflict)"
+        :disabled="saving"
+        @click="load(true)"
+        >{{ t('management.groupReviewAgain') }}</BaseButton
+      >
+      <BaseButton
+        v-if="review && !result && !conflict"
+        variant="danger"
+        :disabled="!canDelete"
+        :loading="saving"
+        @click="submit"
+        >{{ t('common.delete') }}</BaseButton
+      >
     </template>
   </BaseModal>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Trash2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
@@ -93,7 +129,20 @@ const loading = ref(false)
 const saving = ref(false)
 const conflict = ref(false)
 const error = ref('')
+const cancelButton = ref(null)
+const errorNote = ref(null)
 let generation = 0
+const single = computed(() =>
+  snapshot.value.length === 1 ? review.value?.groups[0] : null
+)
+const title = computed(() => {
+  if (result.value) return t('management.groupDeleteResultTitle')
+  if (snapshot.value.length === 1)
+    return t('management.groupDeleteSingleTitle', {
+      name: single.value?.name || snapshot.value[0].name
+    })
+  return t('management.groupDeleteManyTitle', { count: snapshot.value.length })
+})
 const canDelete = computed(
   () =>
     !loading.value &&
@@ -101,12 +150,14 @@ const canDelete = computed(
     !conflict.value &&
     review.value?.groups.some((group) => !group.skip_reason)
 )
-function fail(err) {
+function fail(err, preview = false) {
   conflict.value = [403, 404, 409].includes(err?.response?.status)
   error.value = t(
     conflict.value
       ? 'management.groupSelectionChanged'
-      : 'management.groupSaveFailed'
+      : preview
+        ? 'management.groupLoadFailed'
+        : 'management.groupSaveFailed'
   )
 }
 async function load(refresh = false) {
@@ -134,10 +185,11 @@ async function load(refresh = false) {
     review.value = response
     conflict.value = false
   } catch (err) {
-    if (current === generation) fail(err)
+    if (current === generation) fail(err, true)
   } finally {
     if (current === generation) loading.value = false
   }
+  if (refresh) await focusFeedback(current)
 }
 async function submit() {
   if (!canDelete.value || result.value) return
@@ -159,9 +211,15 @@ async function submit() {
   } finally {
     if (current === generation) saving.value = false
   }
+  await focusFeedback(current)
+}
+async function focusFeedback(current) {
+  await nextTick()
+  if (current !== generation) return
+  ;(errorNote.value || cancelButton.value?.$el)?.focus()
 }
 function close() {
-  if (!saving.value) emit('close')
+  if (!saving.value) emit('close', conflict.value)
 }
 watch(
   () => props.targets,
@@ -179,3 +237,39 @@ watch(
   { immediate: true }
 )
 </script>
+
+<style scoped>
+:global(
+  [aria-describedby='group-delete-description'] .modal-confirmation-title
+) {
+  overflow-wrap: anywhere;
+}
+.group-delete-list {
+  color: var(--sl-text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.group-delete-list > li:not(:empty) {
+  margin-top: 10px;
+}
+.group-delete-list > li + li {
+  border-top: 1px solid var(--sl-border-default);
+  padding-top: 10px;
+}
+.group-delete-assistants summary {
+  display: list-item;
+  min-height: 28px;
+  align-content: center;
+  color: var(--sl-brand-strong);
+  cursor: pointer;
+}
+.group-delete-assistants ul {
+  list-style: disc;
+  padding-inline-start: 20px;
+}
+@media (max-width: 820px) and (any-pointer: coarse) {
+  .group-delete-assistants summary {
+    min-height: 44px;
+  }
+}
+</style>

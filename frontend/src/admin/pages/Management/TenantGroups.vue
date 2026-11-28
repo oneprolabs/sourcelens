@@ -1,7 +1,7 @@
 <template>
   <AdminLayout>
     <div class="admin-list-page tenant-groups-page">
-      <section class="admin-list-surface">
+      <section ref="groupsSurface" class="admin-list-surface">
         <div class="admin-page-heading">
           <div class="admin-heading-copy">
             <h1>
@@ -61,7 +61,7 @@
               variant="danger-outline"
               size="sm"
               :disabled="loading"
-              @click="openDelete(selectedGroups)"
+              @click="openDelete(selectedGroups, $event.currentTarget)"
               >{{ t('management.groupBulkDelete') }}</BaseButton
             >
             <BaseButton
@@ -388,7 +388,7 @@
 
       <GroupDeleteDialog
         :targets="deleteTargets"
-        @close="deleteTargets = []"
+        @close="closeDelete"
         @applied="groupsDeleted"
       />
       <BaseDrawer
@@ -712,7 +712,13 @@
               variant="danger-outline"
               size="sm"
               :disabled="detailSaving"
-              @click="openDelete([detailGroup])"
+              @click="
+                openDelete(
+                  [detailGroup],
+                  $event.currentTarget,
+                  detailGroup.uuid
+                )
+              "
             >
               {{ t('management.groupDelete') }}
             </BaseButton>
@@ -766,7 +772,16 @@ import {
 } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { AlertTriangle, Layers, Plus, Search, X } from '@lucide/vue'
+import {
+  AlertTriangle,
+  Layers,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+  X
+} from '@lucide/vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import GroupDeleteDialog from './GroupDeleteDialog.vue'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -815,6 +830,8 @@ const searchInput = ref('')
 const appliedSearch = ref('')
 const selectedGroups = ref([])
 const deleteTargets = ref([])
+const groupsSurface = ref(null)
+let deleteReturnTarget = null
 let listRequest = 0
 let detailRequest = 0
 let searchTimer
@@ -827,13 +844,14 @@ const allGroupsSelected = computed(
     )
 )
 const groupActions = computed(() => [
-  { key: 'members', label: t('management.groupManageMembers') },
-  { key: 'rename', label: t('management.groupRename') },
+  { key: 'members', label: t('management.groupManageMembers'), icon: Users },
+  { key: 'rename', label: t('management.groupRename'), icon: Pencil },
+  { key: 'delete-divider', divider: true },
   {
     key: 'delete',
-    label: t('management.groupDelete'),
+    label: t('common.delete'),
     variant: 'danger',
-    divider: true
+    icon: Trash2
   }
 ])
 function changeGroupPageSize(value) {
@@ -869,16 +887,41 @@ function toggleAll() {
       : pagedGroups.value.map((group) => ({ ...group }))
 }
 function handleGroupAction(action, group, trigger) {
-  if (action === 'delete') openDelete([group])
+  if (action === 'delete') openDelete([group], trigger, group.uuid)
   else openDetail(group, action === 'rename' ? 'settings' : 'members', trigger)
 }
-function openDelete(targets) {
-  if (!loading.value && !detailSaving.value && !detailLoading.value)
-    deleteTargets.value = targets.map((row) => ({ ...row }))
+function openDelete(targets, trigger, uuid) {
+  if (loading.value || detailSaving.value || detailLoading.value) return
+  deleteReturnTarget = { trigger, uuid }
+  deleteTargets.value = targets.map((row) => ({ ...row }))
+}
+async function closeDelete(refresh = false) {
+  const { trigger, uuid, pending } = deleteReturnTarget || {}
+  deleteReturnTarget = null
+  deleteTargets.value = []
+  if (refresh) await fetchGroups()
+  else if (pending) await pending
+  await nextTick()
+  await nextTick()
+  if (deleteTargets.value.length) return
+  if (trigger?.isConnected && trigger.getClientRects().length) {
+    trigger.focus()
+    return
+  }
+  const row = [
+    ...(groupsSurface.value?.querySelectorAll('[data-group-uuid]') || [])
+  ].find(
+    (item) => item.dataset.groupUuid === uuid && item.getClientRects().length
+  )
+  const fallback =
+    groupsSurface.value?.querySelector('.admin-list-toolbar input') ||
+    groupsSurface.value?.querySelector('.admin-page-heading button')
+  ;(row?.querySelector('.row-action-trigger') || fallback)?.focus()
 }
 function groupsDeleted(result) {
   if (result.deleted_uuids.includes(detailGroup.value?.uuid)) closeDetail()
-  fetchGroups()
+  const pending = fetchGroups()
+  if (deleteReturnTarget) deleteReturnTarget.pending = pending
 }
 
 watch([currentPage, pageSize], () => {
