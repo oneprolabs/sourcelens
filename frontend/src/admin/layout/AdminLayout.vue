@@ -1,53 +1,67 @@
 <template>
   <div
     ref="layout"
-    class="layout-admin fixed inset-0 flex w-full overflow-hidden"
+    class="layout-admin fixed inset-0 flex w-full flex-col overflow-hidden"
     :class="{
       'platform-console': isPlatformConsole,
       'admin-sidebar-collapsed': desktopSidebarCollapsed
     }"
     @keydown="handleNavigationKeydown"
   >
-    <component
-      :is="isPlatformConsole ? PlatformSidebar : AdminSidebar"
-      :show-mobile-menu="showMobileMenu"
-      :logo-version="logoVersion"
-      @close="closeMobileNavigation"
-    />
-    <div class="admin-main-column flex-1 flex min-w-0 flex-col overflow-hidden">
-      <AdminHeader
-        :show-mobile-menu="isMobile ? showMobileMenu : !desktopSidebarCollapsed"
-        @open-menu="toggleNavigation"
-      />
-      <div
-        v-if="userStore.delegation"
-        class="flex flex-wrap items-center gap-3 bg-danger-600 px-4 py-2 text-sm text-white"
-      >
-        <span class="flex-1">
+    <div v-if="userStore.delegation" class="admin-delegation-bar">
+      <Shield :size="15" aria-hidden="true" />
+      <p>
+        <strong>{{
+          t(
+            isReadonlyDelegation
+              ? 'management.readonlyDelegationMode'
+              : 'management.delegationMode'
+          )
+        }}</strong>
+        <span>
+          ·
           {{
-            t('management.delegationBanner', {
-              tenant: userStore.delegation.tenant?.name || ''
-            })
+            t(
+              isReadonlyDelegation
+                ? 'management.readonlyDelegationBanner'
+                : 'management.delegationBanner',
+              { tenant: userStore.delegation.tenant?.name || '' }
+            )
           }}
         </span>
-        <button
-          type="button"
-          class="rounded-md border border-white/40 px-3 py-1 text-xs font-medium hover:bg-white/10"
-          @click="exitDelegation"
-        >
-          {{ t('management.exitDelegation') }}
-        </button>
+      </p>
+      <button type="button" @click="exitDelegation">
+        {{ t('management.exitDelegation') }}
+      </button>
+    </div>
+    <div class="admin-shell relative flex min-h-0 flex-1 overflow-hidden">
+      <component
+        :is="isPlatformConsole ? PlatformSidebar : AdminSidebar"
+        :show-mobile-menu="showMobileMenu"
+        :logo-version="logoVersion"
+        @close="closeMobileNavigation"
+      />
+      <div
+        class="admin-main-column flex min-w-0 flex-1 flex-col overflow-hidden"
+      >
+        <AdminHeader
+          :show-mobile-menu="
+            isMobile ? showMobileMenu : !desktopSidebarCollapsed
+          "
+          @open-menu="toggleNavigation"
+        />
+        <main class="admin-main flex-1 min-w-0 overflow-y-auto">
+          <div :key="route.path" class="admin-page-content h-full min-h-0">
+            <slot />
+          </div>
+        </main>
       </div>
-      <main class="admin-main flex-1 min-w-0 overflow-y-auto">
-        <div :key="route.path" class="admin-page-content h-full min-h-0">
-          <slot />
-        </div>
-      </main>
     </div>
   </div>
 </template>
 
 <script setup>
+import { Shield } from '@lucide/vue'
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -129,6 +143,9 @@ const router = useRouter()
 const { t } = useI18n()
 const userStore = useUserStore()
 const isPlatformConsole = computed(() => route.meta.console === 'platform')
+const isReadonlyDelegation = computed(
+  () => userStore.delegation?.mode === 'readonly'
+)
 
 async function exitDelegation() {
   const delegationId = userStore.delegation?.delegation_id

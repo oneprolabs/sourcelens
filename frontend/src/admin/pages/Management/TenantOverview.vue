@@ -97,7 +97,10 @@
               <router-link
                 v-for="item in attentionItems"
                 :key="item.label"
-                :to="`/management/lens/${item.to}`"
+                :to="{
+                  path: `/management/lens/${item.to}`,
+                  query: item.to === 'shares' ? { tab: 'pending' } : undefined
+                }"
                 class="tenant-overview-todo"
               >
                 <span

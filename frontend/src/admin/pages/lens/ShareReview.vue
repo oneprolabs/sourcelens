@@ -489,8 +489,9 @@
 
 <script setup>
 import { Bot, Info, Search, Share2, X } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -513,12 +514,23 @@ import { applyShareReviewBatch } from './shareReviewBatch'
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
 
+const TAB_PARAMS = {
+  all: {},
+  pending: { listed: 'false', status: 'published' },
+  listed: { listed: 'true', status: 'published' },
+  hidden: { status: 'hidden' }
+}
+const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const rows = ref([])
 const totalCount = ref(0)
 const loading = ref(true)
-const activeTab = ref('all')
+const activeTab = computed(() => {
+  const tab = route.query.tab
+  return typeof tab === 'string' && Object.hasOwn(TAB_PARAMS, tab) ? tab : 'all'
+})
 const searchQuery = ref('')
 const assistantFilter = ref('')
 const assistants = ref([])
@@ -615,13 +627,6 @@ function goNextPage() {
   load()
 }
 
-const TAB_PARAMS = {
-  all: {},
-  pending: { listed: 'false', status: 'published' },
-  listed: { listed: 'true', status: 'published' },
-  hidden: { status: 'hidden' }
-}
-
 function extractRows(data) {
   if (Array.isArray(data)) {
     return data
@@ -661,10 +666,16 @@ async function load() {
 }
 
 function setTab(key) {
-  activeTab.value = key
+  if (key === activeTab.value) return
+  return router.replace({
+    query: { ...route.query, tab: key === 'all' ? undefined : key }
+  })
+}
+
+watch(activeTab, () => {
   currentPage.value = 1
   load()
-}
+})
 
 function scheduleSearch() {
   clearTimeout(searchTimer)
@@ -692,7 +703,7 @@ function clearSearch() {
 function resetFilters() {
   searchQuery.value = ''
   assistantFilter.value = ''
-  activeTab.value = 'all'
+  if (activeTab.value !== 'all') return setTab('all')
   currentPage.value = 1
   load()
 }

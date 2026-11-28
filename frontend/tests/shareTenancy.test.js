@@ -18,6 +18,7 @@ async function setup(file, overrides = {}) {
     question: 'Question'
   })
   const events = []
+  const route = vue.reactive({ query: overrides.initialQuery ?? {} })
   const context = vm.createContext({
     ...vue,
     onMounted() {},
@@ -27,6 +28,14 @@ async function setup(file, overrides = {}) {
       (...args) =>
         events.push(args),
     useI18n: () => ({ t: (key) => key }),
+    useRoute: () => route,
+    useRouter: () => ({
+      async replace({ query }) {
+        route.query = Object.fromEntries(
+          Object.entries(query).filter(([, value]) => value !== undefined)
+        )
+      }
+    }),
     useUserStore: () => ({ delegation: null }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
     useTableSelection,
@@ -162,15 +171,16 @@ test('the review empty state distinguishes an empty tenant from a filtered resul
   assert.equal(run('hasNoShares.value'), true)
   run("searchQuery.value = 'missing'")
   assert.equal(run('hasNoShares.value'), false)
-  run("searchQuery.value = ''; activeTab.value = 'listed'")
+  run("searchQuery.value = ''; route.query.tab = 'listed'")
   assert.equal(run('hasNoShares.value'), false)
-  run("activeTab.value = 'all'; loadError.value = true")
+  run("route.query.tab = 'all'; loadError.value = true")
   assert.equal(run('hasNoShares.value'), false)
 })
 
 test('review search clearing keeps other filters and reset clears them', async () => {
   const requests = []
   const { run } = await setup(review, {
+    initialQuery: { tab: 'listed' },
     listAdminShares: async (params) => {
       requests.push(params)
       return {
@@ -180,9 +190,7 @@ test('review search clearing keeps other filters and reset clears them', async (
       }
     }
   })
-  run(
-    "activeTab.value = 'listed'; assistantFilter.value = 'assistant'; searchQuery.value = 'missing'"
-  )
+  run("assistantFilter.value = 'assistant'; searchQuery.value = 'missing'")
   await run('load()')
   assert.equal(run('statusCounts.value.all'), 3)
   assert.equal(run('hasNoShares.value'), false)
@@ -190,10 +198,34 @@ test('review search clearing keeps other filters and reset clears them', async (
   assert.equal(requests.at(-1).search, '')
   assert.equal(requests.at(-1).assistant, 'assistant')
   assert.equal(requests.at(-1).listed, 'true')
-  run('resetFilters()')
+  await run('resetFilters()')
   assert.equal(requests.at(-1).assistant, '')
   assert.equal(requests.at(-1).search, '')
   assert.equal(requests.at(-1).listed, undefined)
+})
+
+test('the pending review link filters the first request and follows tab changes', async () => {
+  const requests = []
+  const { run } = await setup(review, {
+    initialQuery: { tab: 'pending' },
+    listAdminShares: async (params) => {
+      requests.push([params.status, params.listed, params.page])
+      return { results: [], count: 0 }
+    }
+  })
+  await run('load()')
+  assert.deepEqual(requests, [['published', 'false', 1]])
+  assert.equal(run('activeTab.value'), 'pending')
+
+  run('currentPage.value = 2')
+  await run("setTab('listed')")
+  assert.equal(run('route.query.tab'), 'listed')
+  assert.deepEqual(requests.at(-1), ['published', 'true', 1])
+
+  run("route.query.tab = ['pending', 'listed']")
+  await vue.nextTick()
+  assert.equal(run('activeTab.value'), 'all')
+  assert.deepEqual(requests.at(-1), [undefined, undefined, 1])
 })
 
 test('review ignores list and detail responses superseded by a different tab or selection', async () => {
@@ -204,9 +236,9 @@ test('review ignores list and detail responses superseded by a different tab or 
     getAdminShare: () => new Promise((resolve) => details.push(resolve))
   })
   const firstList = run('load()')
-  const secondList = run("activeTab.value = 'hidden'; load()")
+  await run("setTab('hidden')")
   lists[1]({ results: [{ uuid: 'hidden' }], count: 1 })
-  await secondList
+  await vue.nextTick()
   lists[0]({ results: [{ uuid: 'pending' }], count: 1 })
   await firstList
   assert.equal(run('rows.value[0].uuid'), 'hidden')
