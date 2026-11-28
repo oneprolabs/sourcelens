@@ -368,7 +368,7 @@
                                 aria-hidden="true"
                                 ><span
                                   :style="{
-                                    width: `${Math.max(0, Math.min(1, Number(metric.mean_score) || 0)) * 100}%`
+                                    width: scoreTrackWidth(metric.mean_score)
                                   }"
                               /></span>
                               <span>{{ formatScore(metric.mean_score) }}</span>
@@ -876,30 +876,107 @@
           {{ t('lensRuns.retry') }}
         </BaseButton>
       </div>
-      <div v-else-if="detail" class="flex flex-col gap-4">
-        <section>
-          <h3
-            ref="detailHeading"
-            tabindex="-1"
-            class="text-xs font-semibold uppercase tracking-wide text-ink-500"
-          >
-            {{ t('evaluation.report.case') }}
+      <div v-else-if="detail" class="evaluation-result-content">
+        <section class="evaluation-result-section">
+          <h3 ref="detailHeading" tabindex="-1">
+            {{ t('evaluation.cases.input') }}
           </h3>
           <p class="evaluation-result-input">{{ detail.case_input }}</p>
         </section>
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="eval-status" :class="verdictClass(detail.passed)">
-            {{ verdictLabel(detail.passed) }}
-          </span>
-          <span class="text-xs text-ink-500">
-            {{ t('evaluation.report.tokens') }}:
-            {{ detail.execution_metrics?.total_tokens ?? '—' }}
-          </span>
-          <span class="text-xs text-ink-500">
-            {{ t('evaluation.report.duration') }}:
-            {{ formatDuration(detail.execution_metrics?.duration_seconds) }}
-          </span>
-        </div>
+
+        <section class="evaluation-result-section">
+          <h3>{{ t('evaluation.report.output') }}</h3>
+          <pre class="evaluation-result-output">{{
+            detail.output_snapshot || '—'
+          }}</pre>
+        </section>
+
+        <section class="evaluation-result-section">
+          <h3>{{ t('evaluation.report.verdict') }}</h3>
+          <div class="evaluation-result-verdict-items">
+            <span class="eval-status" :class="verdictClass(detail.passed)">
+              {{ verdictLabel(detail.passed) }}
+            </span>
+            <ul
+              v-if="detail.issues?.length"
+              :aria-label="t('evaluation.report.issues')"
+              class="evaluation-result-issues"
+            >
+              <li
+                v-for="issue in detail.issues"
+                :key="issue.code"
+                :title="issue.code"
+                class="eval-status bg-warning-50 text-warning-700"
+              >
+                {{ clusterLabel(issue.code) }}
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="evaluation-result-section">
+          <h3>{{ t('evaluation.report.scores') }}</h3>
+          <dl v-if="detailScores.length" class="evaluation-result-scores">
+            <div
+              v-for="[name, score] in detailScores"
+              :key="name"
+              class="evaluation-result-score-row"
+            >
+              <dt>{{ clusterLabel(name) }}</dt>
+              <dd class="contents">
+                <span>{{ formatScore(score?.score) }}</span>
+                <span
+                  v-if="score?.score != null && score.score !== ''"
+                  class="evaluation-score-track"
+                  :data-failed="score.passed === false"
+                  aria-hidden="true"
+                >
+                  <span :style="{ width: scoreTrackWidth(score.score) }" />
+                </span>
+              </dd>
+            </div>
+          </dl>
+          <details class="evaluation-result-raw">
+            <summary>{{ t('evaluation.report.rawData') }}</summary>
+            <pre>{{ prettyJson(detail.scores) }}</pre>
+          </details>
+        </section>
+
+        <section class="evaluation-result-section">
+          <h3>{{ t('evaluation.report.executionMetrics') }}</h3>
+          <dl class="evaluation-result-metrics">
+            <dt>{{ t('evaluation.report.tokens') }}</dt>
+            <dd>{{ detail.execution_metrics?.total_tokens ?? '—' }}</dd>
+            <dt>{{ t('evaluation.report.duration') }}</dt>
+            <dd>
+              {{ formatDuration(detail.execution_metrics?.duration_seconds) }}
+            </dd>
+            <dt>{{ t('evaluation.report.toolCalls') }}</dt>
+            <dd>{{ detail.execution_metrics?.tool_calls ?? '—' }}</dd>
+          </dl>
+          <details class="evaluation-result-raw">
+            <summary>{{ t('evaluation.report.rawData') }}</summary>
+            <pre>{{ prettyJson(detail.execution_metrics) }}</pre>
+          </details>
+        </section>
+
+        <section v-if="detail.citations_snapshot?.length">
+          <h3 class="text-sm font-semibold text-ink-900">
+            {{ t('evaluation.report.citations') }}
+          </h3>
+          <ul class="mt-2 space-y-1 text-xs text-ink-700">
+            <li
+              v-for="(citation, index) in detail.citations_snapshot"
+              :key="index"
+              class="break-all font-mono"
+            >
+              {{ citation.path }}
+              <span v-if="citation.start_line" class="text-ink-500">
+                :{{ citation.start_line }}-{{ citation.end_line }}
+              </span>
+            </li>
+          </ul>
+        </section>
 
         <section v-if="detail.baseline">
           <h3 class="text-sm font-semibold text-ink-900">
@@ -921,15 +998,6 @@
           <p class="mt-1 text-xs text-ink-500">
             {{ t('evaluation.baseline.manualComparison') }}
           </p>
-        </section>
-
-        <section>
-          <h3 class="text-sm font-semibold text-ink-900">
-            {{ t('evaluation.report.output') }}
-          </h3>
-          <pre class="evaluation-result-output">{{
-            detail.output_snapshot || '—'
-          }}</pre>
         </section>
 
         <section v-if="detail.judge_evidence">
@@ -1044,107 +1112,6 @@
             <p class="mt-1 whitespace-pre-wrap">{{ row.explanation }}</p>
           </div>
         </section>
-
-        <section v-if="detail.issues?.length">
-          <h3 class="text-sm font-semibold text-ink-900">
-            {{ t('evaluation.report.issues') }}
-          </h3>
-          <ul class="mt-2 space-y-2">
-            <li
-              v-for="issue in detail.issues"
-              :key="issue.code"
-              class="rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700"
-            >
-              <span class="font-mono font-medium">{{ issue.code }}</span>
-              <span class="ml-2">{{ issue.metric }}</span>
-            </li>
-          </ul>
-        </section>
-
-        <section>
-          <h3 class="text-sm font-semibold text-ink-900">
-            {{ t('evaluation.report.scores') }}
-          </h3>
-          <dl
-            v-if="Object.keys(detail.scores || {}).length"
-            class="mt-2 divide-y divide-line rounded-lg border border-line"
-          >
-            <div
-              v-for="(score, name) in detail.scores || {}"
-              :key="name"
-              class="flex items-center justify-between gap-3 px-3 py-2 text-sm"
-            >
-              <dt class="min-w-0 break-all text-ink-700">{{ name }}</dt>
-              <dd class="tabular-nums text-ink-900">
-                {{ formatScore(score?.score) }}
-              </dd>
-            </div>
-          </dl>
-          <details class="mt-2 text-xs text-ink-500">
-            <summary>{{ t('evaluation.report.rawData') }}</summary>
-            <pre
-              class="mt-2 max-h-72 overflow-auto rounded-lg bg-surface-sunken p-3 text-ink-700"
-              >{{ prettyJson(detail.scores) }}</pre
-            >
-          </details>
-        </section>
-
-        <section>
-          <h3 class="text-sm font-semibold text-ink-900">
-            {{ t('evaluation.report.executionMetrics') }}
-          </h3>
-          <dl
-            class="mt-2 divide-y divide-line rounded-lg border border-line text-sm"
-          >
-            <div class="flex justify-between gap-3 px-3 py-2">
-              <dt class="text-ink-500">{{ t('evaluation.report.tokens') }}</dt>
-              <dd class="tabular-nums">
-                {{ detail.execution_metrics?.total_tokens ?? '—' }}
-              </dd>
-            </div>
-            <div class="flex justify-between gap-3 px-3 py-2">
-              <dt class="text-ink-500">
-                {{ t('evaluation.report.duration') }}
-              </dt>
-              <dd class="tabular-nums">
-                {{ formatDuration(detail.execution_metrics?.duration_seconds) }}
-              </dd>
-            </div>
-            <div class="flex justify-between gap-3 px-3 py-2">
-              <dt class="text-ink-500">
-                {{ t('evaluation.report.toolCalls') }}
-              </dt>
-              <dd class="tabular-nums">
-                {{ detail.execution_metrics?.tool_calls ?? '—' }}
-              </dd>
-            </div>
-          </dl>
-          <details class="mt-2 text-xs text-ink-500">
-            <summary>{{ t('evaluation.report.rawData') }}</summary>
-            <pre
-              class="mt-2 max-h-64 overflow-auto rounded-lg bg-surface-sunken p-3 text-ink-700"
-              >{{ prettyJson(detail.execution_metrics) }}</pre
-            >
-          </details>
-        </section>
-
-        <section v-if="detail.citations_snapshot?.length">
-          <h3 class="text-sm font-semibold text-ink-900">
-            {{ t('evaluation.report.citations') }}
-          </h3>
-          <ul class="mt-2 space-y-1 text-xs text-ink-700">
-            <li
-              v-for="(citation, index) in detail.citations_snapshot"
-              :key="index"
-              class="break-all font-mono"
-            >
-              {{ citation.path }}
-              <span v-if="citation.start_line" class="text-ink-500">
-                :{{ citation.start_line }}-{{ citation.end_line }}
-              </span>
-            </li>
-          </ul>
-        </section>
       </div>
       <template #footer>
         <BaseButton variant="outline" size="sm" @click="closeResult">
@@ -1220,6 +1187,15 @@ const pageSize = ref(20)
 const verdictFilter = ref('all')
 const detailOpen = ref(false)
 const detail = ref(null)
+const detailScores = computed(() => {
+  const isQuality = (score) =>
+    ['correctness', 'groundedness'].includes(score?.category)
+  const weight = (score) => Number(score?.weight) || 0
+  return Object.entries(detail.value?.scores || {}).sort(
+    ([, a], [, b]) =>
+      Number(isQuality(b)) - Number(isQuality(a)) || weight(b) - weight(a)
+  )
+})
 const detailResultUuid = ref(null)
 const detailHeading = ref(null)
 const detailErrorPanel = ref(null)
@@ -1509,6 +1485,10 @@ function shortUuid(value) {
 function formatScore(value) {
   if (value === null || value === undefined || value === '') return '—'
   return Number(value).toFixed(3)
+}
+
+function scoreTrackWidth(value) {
+  return `${Math.max(0, Math.min(1, Number(value) || 0)) * 100}%`
 }
 
 function formatPercent(value) {
@@ -2130,14 +2110,74 @@ onBeforeUnmount(() => {
   @apply flex min-w-0 flex-wrap items-center gap-3 px-4 py-6 text-sm text-danger-700;
 }
 
-.evaluation-result-input {
-  @apply mt-2 rounded-lg border border-line bg-surface-sunken px-3 py-2.5 text-[12.5px] text-ink-900;
+.evaluation-result-content {
+  @apply flex min-w-0 flex-col gap-4;
   overflow-wrap: anywhere;
 }
 
+.evaluation-result-section {
+  @apply flex min-w-0 flex-col gap-2.5;
+}
+
+.evaluation-result-section > h3 {
+  @apply flex items-center gap-2 font-mono text-[10px] font-semibold uppercase leading-none tracking-[0.09em] text-ink-500;
+}
+
+.evaluation-result-section > h3::after {
+  content: '';
+  @apply h-px flex-1 bg-line;
+}
+
+.evaluation-result-input {
+  @apply rounded-lg px-3.5 py-3 text-[12.5px] leading-[1.65] text-ink-700;
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+
 .evaluation-result-output {
-  @apply mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken px-3 py-2.5 font-sans text-[13.5px] text-ink-700;
-  overflow-wrap: anywhere;
+  @apply whitespace-pre-wrap rounded-[10px] border border-line bg-surface px-3.5 py-2.5 font-sans text-[13.5px] leading-[1.8] text-ink-700;
+}
+
+.evaluation-result-verdict-items,
+.evaluation-result-issues {
+  @apply flex min-w-0 flex-wrap items-center gap-2;
+}
+
+.evaluation-result-scores {
+  @apply grid gap-[11px];
+}
+
+.evaluation-result-score-row {
+  @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-[5px] text-xs font-medium text-ink-700;
+}
+
+.evaluation-result-score-row dd > span:first-child {
+  @apply font-mono tabular-nums text-ink-500;
+}
+
+.evaluation-result-score-row .evaluation-score-track {
+  @apply col-span-2;
+}
+
+.evaluation-result-score-row
+  .evaluation-score-track[data-failed='true']
+  > span {
+  @apply bg-danger;
+}
+
+.evaluation-result-metrics {
+  @apply grid grid-cols-[110px_minmax(0,1fr)] items-baseline gap-x-3 gap-y-[9px] text-xs text-ink-500;
+}
+
+.evaluation-result-metrics dd {
+  @apply text-[12.5px] tabular-nums text-ink-900;
+}
+
+.evaluation-result-raw {
+  @apply text-xs text-ink-500;
+}
+
+.evaluation-result-raw pre {
+  @apply mt-2 max-h-72 overflow-auto rounded-lg bg-surface-sunken p-3 text-ink-700;
 }
 
 .evaluation-score-cell {
@@ -2486,7 +2526,11 @@ details[open] > .evaluation-cluster-line > span:first-child::before {
   }
 
   .evaluation-result-output {
-    font-size: 14px;
+    @apply px-3 py-[9px] text-sm leading-[1.8];
+  }
+
+  .evaluation-result-metrics {
+    grid-template-columns: 88px minmax(0, 1fr);
   }
 }
 
