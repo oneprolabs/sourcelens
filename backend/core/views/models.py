@@ -30,6 +30,7 @@ from lens.model_scope import HasModelAccess, model_call_scope, model_queryset, m
 from lens.models import LLMConfigScope
 
 SECRET_FIELDS = {"api_key", "key", "token", "secret", "password"}
+FALLBACK_RUNTIME_FIELDS = {"request_timeout_seconds", "num_retries"}
 
 
 class FallbackOrderConflict(APIException):
@@ -45,6 +46,34 @@ class FallbackConditionsConflict(FallbackOrderConflict):
 
     default_detail = "The fallback conditions changed. Reload them before saving."
     default_code = "fallback_conditions_changed"
+
+
+class FallbackRuntimeConflict(FallbackOrderConflict):
+    """A newer timeout or retry setting must be read before saving."""
+
+    default_detail = "The model timeout or retry settings changed. Reload them before saving."
+    default_code = "fallback_runtime_changed"
+
+
+def validate_fallback_runtime(config):
+    """Validate only explicitly edited values and preserve the existing runtime limits."""
+
+    for key in FALLBACK_RUNTIME_FIELDS.intersection(config):
+        value = config[key]
+        if value is None or value == "":
+            continue
+        if isinstance(value, str):
+            digits = value.strip()
+            if digits.isascii() and digits.isdecimal():
+                digits = digits.lstrip("0") or "0"
+                if len(digits) <= 16:
+                    config[key] = value = int(digits)
+        valid = type(value) is int and (
+            1 <= value <= 9007199254740991 if key == "request_timeout_seconds" else 0 <= value <= 10
+        )
+        if not valid:
+            detail = "Enter a positive whole number." if key == "request_timeout_seconds" else "Enter 0 to 10 retries."
+            raise serializers.ValidationError({key: detail})
 
 
 def valid_fallback_conditions(value):
@@ -213,12 +242,18 @@ def write_config(request, instance=None):
             raise serializers.ValidationError({"expected_fallback_conditions": "Provide the current conditions."})
         if expected != (instance.config or {}).get(FALLBACK_CONDITIONS_KEY):
             raise FallbackConditionsConflict()
+    if "expected_fallback_runtime" in payload:
+        expected = payload.pop("expected_fallback_runtime")
+        if not instance or not isinstance(expected, dict) or set(expected) != FALLBACK_RUNTIME_FIELDS:
+            raise serializers.ValidationError({"expected_fallback_runtime": "Provide the current timeout and retries."})
+        if expected != {key: (instance.config or {}).get(key) for key in FALLBACK_RUNTIME_FIELDS}:
+            raise FallbackRuntimeConflict()
     incoming_config = payload.get("config")
-    conditions_only = False
+    policy_only = False
     if isinstance(incoming_config, dict):
-        conditions_only = instance is not None and set(payload) == {"config"} and set(incoming_config) == {
-            FALLBACK_CONDITIONS_KEY,
-        }
+        policy_only = instance is not None and set(payload) == {"config"} and bool(incoming_config) and (
+            set(incoming_config) <= FALLBACK_RUNTIME_FIELDS | {FALLBACK_CONDITIONS_KEY}
+        )
         payload["config"] = preserve_secrets(instance.config if instance else {}, incoming_config)
     serializer = ScopedConfigWriteSerializer(data=payload, partial=instance is not None, context={"instance": instance})
     serializer.is_valid(raise_exception=True)
@@ -226,7 +261,11 @@ def write_config(request, instance=None):
     if "config" in values:
         previous = instance.config if instance else {}
         values["config"] = preserve_secrets(previous, values["config"])
-        if not conditions_only:
+        if values["model_type"] == "llm" and isinstance(incoming_config, dict):
+            runtime = {key: incoming_config[key] for key in FALLBACK_RUNTIME_FIELDS.intersection(incoming_config)}
+            validate_fallback_runtime(runtime)
+            values["config"].update(runtime)
+        if not policy_only:
             values["config"] = validate_fallbacks(values["config"], tenant, instance, values["model_type"])
         conditions = values["config"].get(FALLBACK_CONDITIONS_KEY)
         if conditions is None:
@@ -246,7 +285,7 @@ def write_config(request, instance=None):
         for key, value in values.items():
             setattr(instance, key, value)
         instance.save()
-    if instance.model_type == "llm" and instance.is_active and "config" in values and not conditions_only:
+    if instance.model_type == "llm" and instance.is_active and "config" in values and not policy_only:
         from lens.vision_capabilities import resolve_model_capability
 
         refs = instance.config.get("fallback_model_uuids", [])

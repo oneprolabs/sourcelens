@@ -289,6 +289,49 @@ class ModelTenancyTests(TestCase):
                 self.assertEqual(call_and_track_with_fallback(**kwargs), ("ok", {}))
                 self.assertEqual(provider.call_args.kwargs["model_uuid"], str(backup.uuid))
 
+    def test_fallback_runtime_partial_update_validates_and_guards_saved_provider_settings(self):
+        from agentcore_metering.adapters.django.services.litellm_params import build_litellm_params_from_config
+
+        from lens.llm_resilience import call_and_track_with_fallback
+
+        url = ROOT + f"llm-config/{self.ca.uuid}/"
+        default = {"request_timeout_seconds": None, "num_retries": None}
+
+        def update(expected, **config):
+            return self.client.put(url, {"expected_fallback_runtime": expected, "config": config}, format="json")
+
+        for invalid in (
+            {"request_timeout_seconds": 0},
+            {"request_timeout_seconds": 3.5},
+            {"num_retries": 11},
+            {"num_retries": True},
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(update(default, **invalid).status_code, 400)
+        self.assertEqual(update(default, request_timeout_seconds=47, num_retries=0).status_code, 200)
+        self.assertEqual(update(default, num_retries=2).status_code, 409)
+        self.ca.refresh_from_db()
+        resolved = build_litellm_params_from_config(self.ca.provider, self.ca.config)
+        self.assertEqual((resolved["timeout"], resolved["num_retries"]), (47, 0))
+        self.assertEqual(self.ca.config["api_key"], "private-provider-key")
+        error = type("Busy", (Exception,), {"status_code": 503})()
+        with patch("litellm.completion", side_effect=error) as completion:
+            with self.assertRaises(type(error)):
+                call_and_track_with_fallback(
+                    model_uuid=str(self.ca.uuid),
+                    messages=[{"role": "user", "content": "offline test"}],
+                    state={"user_id": self.admin.pk},
+                )
+        completion.assert_called_once()
+        self.assertGreater(completion.call_args.kwargs["timeout"], 46)
+        self.assertLessEqual(completion.call_args.kwargs["timeout"], 47)
+        self.assertEqual(
+            update({"request_timeout_seconds": 47, "num_retries": 0}, num_retries=None).status_code, 200
+        )
+        self.ca.refresh_from_db()
+        self.assertEqual(self.ca.config["request_timeout_seconds"], 47)
+        self.assertIsNone(self.ca.config["num_retries"])
+
     def test_fallbacks_reject_foreign_duplicate_and_cycles(self):
         local = self.model(self.a)
         for refs in ([str(self.cb.uuid)], [str(local.uuid), str(local.uuid)], [str(self.ca.uuid)]):

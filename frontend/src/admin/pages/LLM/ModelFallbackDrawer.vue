@@ -173,6 +173,83 @@
         </button>
       </section>
 
+      <section class="fallback-group" aria-labelledby="fallback-runtime-label">
+        <h3 id="fallback-runtime-label">
+          {{ t('llm.config.fallbackRuntime') }}
+        </h3>
+        <div class="fallback-runtime-grid">
+          <div class="fallback-runtime-field">
+            <label for="fallback-timeout">{{
+              t('llm.config.fallbackTimeout')
+            }}</label>
+            <input
+              id="fallback-timeout"
+              ref="timeoutInput"
+              v-model="runtimeDraft.request_timeout_seconds"
+              type="number"
+              min="1"
+              step="1"
+              :max="Number.MAX_SAFE_INTEGER"
+              :placeholder="String(DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS)"
+              :disabled="readOnly || saving"
+              :aria-invalid="timeoutInvalid || undefined"
+              :aria-describedby="
+                timeoutInvalid
+                  ? 'fallback-timeout-error'
+                  : 'fallback-timeout-hint'
+              "
+              @input="timeoutBadInput = $event.target.validity.badInput"
+            />
+            <p id="fallback-timeout-hint" class="fallback-hint">
+              {{
+                t('llm.config.fallbackTimeoutHint', {
+                  seconds: DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS
+                })
+              }}
+            </p>
+            <p
+              v-if="timeoutInvalid"
+              id="fallback-timeout-error"
+              class="fallback-runtime-error"
+              role="alert"
+            >
+              {{ t('llm.config.fallbackTimeoutInvalid') }}
+            </p>
+          </div>
+          <div class="fallback-runtime-field">
+            <label for="fallback-retries">{{
+              t('llm.config.fallbackRetries')
+            }}</label>
+            <BaseSelect
+              id="fallback-retries"
+              v-model="runtimeDraft.num_retries"
+              class="fallback-runtime-select"
+              variant="unstyled"
+              mobile-touch
+              :disabled="readOnly || saving"
+            >
+              <option value="">
+                {{
+                  defaultRetries == null
+                    ? t('llm.config.fallbackRuntimeDefault')
+                    : t('llm.config.fallbackRetriesDefault', {
+                        count: defaultRetries
+                      })
+                }}
+              </option>
+              <option v-for="count in 11" :key="count - 1" :value="count - 1">
+                {{
+                  count === 1
+                    ? t('llm.config.fallbackNoRetry')
+                    : t('llm.config.fallbackRetryCount', { count: count - 1 })
+                }}
+              </option>
+            </BaseSelect>
+          </div>
+        </div>
+        <p class="fallback-hint">{{ t('llm.config.fallbackRuntimeHint') }}</p>
+      </section>
+
       <section class="fallback-group">
         <h3>{{ t('llm.config.fallbackPreview') }}</h3>
         <p class="fallback-hint">{{ t('llm.config.fallbackPreviewHint') }}</p>
@@ -265,6 +342,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { llmAdminApi } from '@/admin/api'
+import { DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS } from '@/admin/api/llmTimeout'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { extractErrorMessage } from '@/utils/api'
@@ -280,6 +358,7 @@ const props = defineProps({
   models: { type: Array, required: true },
   providerLabel: { type: Function, required: true },
   catalogHasVision: { type: Function, required: true },
+  defaultRetries: { type: Number, default: null },
   readOnly: Boolean
 })
 const emit = defineEmits(['close', 'saved'])
@@ -299,6 +378,11 @@ const initialConditions = ref(null)
 const conditions = ref(null)
 const activeConditions = computed(() => conditions.value ?? CONDITIONS)
 const previewCondition = ref(CONDITIONS[0])
+const RUNTIME_FIELDS = ['request_timeout_seconds', 'num_retries']
+const initialRuntime = ref({})
+const runtimeDraft = ref({})
+const timeoutInput = ref(null)
+const timeoutBadInput = ref(false)
 const chosen = ref('')
 const loading = ref(false)
 const saving = ref(false)
@@ -339,11 +423,35 @@ const canSave = computed(
     !saving.value &&
     !loading.value &&
     !conflicted.value &&
+    !timeoutInvalid.value &&
     (!orderChanged.value ||
       (draft.value.length <= MAX_FALLBACK_MODELS &&
         new Set(draft.value).size === draft.value.length &&
         draft.value.every((id) => eligibleIds.value.has(id)))) &&
-    (orderChanged.value || conditionsChanged.value)
+    (orderChanged.value ||
+      conditionsChanged.value ||
+      Object.keys(runtimeChanges.value).length)
+)
+
+const timeoutInvalid = computed(() => {
+  const value = runtimeDraft.value.request_timeout_seconds
+  return (
+    timeoutBadInput.value ||
+    (value !== '' &&
+      (!Number.isSafeInteger(Number(value)) || Number(value) < 1))
+  )
+})
+const runtimeChanges = computed(() =>
+  Object.fromEntries(
+    RUNTIME_FIELDS.filter(
+      (key) =>
+        String(runtimeDraft.value[key] ?? '') !==
+        String(initialRuntime.value[key] ?? '')
+    ).map((key) => [
+      key,
+      runtimeDraft.value[key] === '' ? null : Number(runtimeDraft.value[key])
+    ])
+  )
 )
 
 function modelName(row) {
@@ -367,6 +475,13 @@ async function loadOrder(event) {
     draft.value = [...refs]
     initialConditions.value = row.config?.fallback_conditions ?? null
     conditions.value = initialConditions.value
+    initialRuntime.value = Object.fromEntries(
+      RUNTIME_FIELDS.map((key) => [key, row.config?.[key] ?? null])
+    )
+    runtimeDraft.value = Object.fromEntries(
+      RUNTIME_FIELDS.map((key) => [key, initialRuntime.value[key] ?? ''])
+    )
+    timeoutBadInput.value = false
     chosen.value = ''
     conflicted.value = false
     preview.value = false
@@ -443,18 +558,20 @@ async function resetConditions(event) {
 }
 
 async function save() {
-  if (!canSave.value) return
+  if (!canSave.value || !timeoutInput.value?.reportValidity()) return
   saving.value = true
   error.value = ''
   try {
     const row = await llmAdminApi.putLLMConfigDetail(current.value.uuid, {
       expected_fallback_model_uuids: initial.value,
       expected_fallback_conditions: initialConditions.value,
+      expected_fallback_runtime: initialRuntime.value,
       config: {
         ...(orderChanged.value && { fallback_model_uuids: draft.value }),
         ...(conditionsChanged.value && {
           fallback_conditions: conditions.value
-        })
+        }),
+        ...runtimeChanges.value
       }
     })
     emit('saved', row)
@@ -529,6 +646,47 @@ onMounted(loadOrder)
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px 16px;
+}
+.fallback-runtime-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.fallback-runtime-field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+.fallback-runtime-field label {
+  color: var(--sl-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.fallback-runtime-field input,
+.fallback-runtime-select :deep(button) {
+  width: 100%;
+  min-height: 34px;
+  padding-inline: 10px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  font-size: 13px;
+}
+.fallback-runtime-field input {
+  font-family: ui-monospace, monospace;
+}
+.fallback-runtime-field input::placeholder {
+  color: var(--sl-text-muted);
+}
+.fallback-runtime-select :deep(button) {
+  padding-inline-end: 30px;
+}
+.fallback-runtime-error {
+  color: var(--sl-text-primary);
+  font-size: 12px;
 }
 .fallback-condition {
   position: relative;
@@ -667,7 +825,7 @@ input:focus-visible + .fallback-check {
 .fallback-row-actions button:hover:not(:disabled) {
   background: var(--sl-bg-hover);
 }
-.fallback-content :is(button, select):focus-visible,
+.fallback-content :is(button, input, select):focus-visible,
 .fallback-footer button:focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: 1px;
@@ -716,6 +874,13 @@ input:focus-visible + .fallback-check {
     padding-block: 0;
   }
   .fallback-condition {
+    min-height: 44px;
+  }
+  .fallback-runtime-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fallback-runtime-field input,
+  .fallback-runtime-select :deep(button) {
     min-height: 44px;
   }
   .fallback-check {

@@ -856,6 +856,9 @@
         :provider-label="providerLabel"
         :catalog-has-vision="catalogHasVision"
         :read-only="!canManageModels"
+        :default-retries="
+          getParameterDefault(fallbackTarget.provider, 'num_retries', 'llm')
+        "
         @close="closeFallbackDrawer"
         @saved="onFallbackSaved"
       />
@@ -1264,7 +1267,7 @@
           </div>
 
           <div
-            v-if="form.model_type === 'llm'"
+            v-if="form.model_type === 'llm' && !managedInFallbackDrawer"
             class="rounded-xl border border-gray-200 p-4"
           >
             <h3 class="text-sm font-semibold text-gray-700">
@@ -1696,12 +1699,20 @@ const currentProviderSchema = computed(() =>
   modelParamSchema(providerSchemas.value, form.provider, form.model_type)
 )
 
+const managedInFallbackDrawer = computed(
+  () => !props.embedded && Boolean(editingId.value) && form.model_type === 'llm'
+)
+const fallbackRuntimeFields = new Set([
+  'request_timeout_seconds',
+  'num_retries'
+])
 const advancedEditableParams = computed(() =>
   getProviderEditableParams(form.provider).filter(
     (parameter) =>
       !CORE_CONFIG_PARAMS.has(parameter) &&
       parameter !== 'vision' &&
-      parameter !== 'account_id'
+      parameter !== 'account_id' &&
+      !(managedInFallbackDrawer.value && fallbackRuntimeFields.has(parameter))
   )
 )
 
@@ -2430,10 +2441,12 @@ function stopTestCallStream() {
 
 function buildFormConfigPayload(includeEmpty = false) {
   const payload = {}
-  if (form.model_type === 'llm') {
+  const preserveFallbackDrawer = includeEmpty && managedInFallbackDrawer.value
+  if (form.model_type === 'llm' && !preserveFallbackDrawer) {
     payload.fallback_model_uuids = fallbackRefs.value.filter(Boolean)
   }
   for (const parameter of getProviderEditableParams(form.provider)) {
+    if (preserveFallbackDrawer && fallbackRuntimeFields.has(parameter)) continue
     const value = form.config[parameter]
     if (value !== null && value !== undefined && value !== '') {
       payload[parameter] = value
