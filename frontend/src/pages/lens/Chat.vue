@@ -2092,41 +2092,46 @@
                 @save="saveRoutingScope"
                 @toggle-all="toggleAllRoutingAssistants"
               />
-              <div
-                v-if="showMentionPicker"
-                class="absolute bottom-full left-0 z-20 mb-3 w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
-              >
-                <div
-                  class="border-b border-line px-3 py-2 text-xs text-ink-500"
-                >
-                  {{ t('lens.chat.mentionAssistantHint') }}
-                </div>
-                <button
-                  v-for="(assistant, index) in mentionCandidates"
-                  :key="assistant.uuid"
-                  type="button"
-                  class="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-surface-sunken"
-                  :class="{ 'bg-surface-sunken': index === mentionActiveIndex }"
-                  @mousedown.prevent
-                  @click="selectAssistantMention(assistant)"
-                >
-                  <span
-                    class="min-w-0 flex-1 truncate text-sm font-medium text-ink-800"
-                  >
-                    {{ assistant.name }}
-                  </span>
-                  <span class="shrink-0 text-xs text-ink-500">
-                    {{ assistantCapabilityLabel(assistant.capability) }}
-                  </span>
-                </button>
-                <p
-                  v-if="!mentionCandidates.length"
-                  class="px-3 py-3 text-sm text-ink-500"
-                >
-                  {{ t('lens.chat.mentionAssistantEmpty') }}
-                </p>
-              </div>
               <div class="composer" :class="{ 'composer-offline': isOffline }">
+                <div
+                  v-if="showMentionPicker"
+                  class="sl-dropdown-panel absolute bottom-full left-0 z-20 mb-3 flex max-h-[min(20rem,35dvh)] w-full max-w-md flex-col overflow-hidden"
+                >
+                  <div
+                    class="shrink-0 border-b border-line px-3 py-2 text-xs text-ink-500"
+                  >
+                    {{ t('lens.chat.mentionAssistantHint') }}
+                  </div>
+                  <div
+                    v-if="mentionCandidates.length"
+                    ref="mentionListRef"
+                    class="min-h-0 overflow-y-auto overscroll-contain p-1"
+                  >
+                    <button
+                      v-for="(assistant, index) in mentionCandidates"
+                      :key="assistant.uuid"
+                      type="button"
+                      class="sl-dropdown-item sl-dropdown-list-item flex w-full items-center gap-3 px-3 text-left hover:bg-surface-sunken"
+                      :class="{
+                        'bg-surface-selected': index === mentionActiveIndex
+                      }"
+                      @mousedown.prevent
+                      @click="selectAssistantMention(assistant)"
+                    >
+                      <span
+                        class="min-w-0 flex-1 truncate font-medium text-ink-800"
+                      >
+                        {{ assistant.name }}
+                      </span>
+                      <span class="shrink-0 text-xs text-ink-500">
+                        {{ assistantCapabilityLabel(assistant.capability) }}
+                      </span>
+                    </button>
+                  </div>
+                  <p v-else class="px-3 py-3 text-sm text-ink-500">
+                    {{ t('lens.chat.mentionAssistantEmpty') }}
+                  </p>
+                </div>
                 <input
                   ref="fileInput"
                   type="file"
@@ -2782,6 +2787,7 @@ const routingScopeSnapshot = ref([])
 const routingScopeQuery = ref('')
 const mentionedAssistantUuids = ref([])
 const mentionActiveIndex = ref(0)
+const mentionListRef = ref(null)
 const isSmartCollaborationRoute = computed(() => route.name === 'LensSmartChat')
 const isFixedSmartAssistant = computed(
   () =>
@@ -3152,7 +3158,10 @@ function removeAssistantMention(uuid) {
 }
 
 function handleComposerInput(event) {
-  if (mentionToken.value) mentionActiveIndex.value = 0
+  if (mentionToken.value) {
+    mentionActiveIndex.value = 0
+    if (mentionListRef.value) mentionListRef.value.scrollTop = 0
+  }
   autoResizeTextarea(event)
 }
 
@@ -3161,6 +3170,15 @@ function moveMentionSelection(direction) {
   const count = mentionCandidates.value.length
   mentionActiveIndex.value =
     (mentionActiveIndex.value + direction + count) % count
+  const list = mentionListRef.value
+  const active = list?.children[mentionActiveIndex.value]
+  if (!active) return
+
+  const listBox = list.getBoundingClientRect()
+  const itemBox = active.getBoundingClientRect()
+  list.scrollTop +=
+    Math.min(0, itemBox.top - listBox.top) +
+    Math.max(0, itemBox.bottom - listBox.bottom)
 }
 
 async function handleComposerKeydown(event) {
@@ -7957,6 +7975,7 @@ onBeforeUnmount(() => {
 
 .composer {
   @apply grid items-center gap-x-3 gap-y-1 rounded-xl border px-4 py-2.5;
+  position: relative;
   grid-template-columns: minmax(0, 1fr) auto;
   --composer-max-height: 200px;
   background: var(--chat-composer-surface, var(--sl-bg-surface));

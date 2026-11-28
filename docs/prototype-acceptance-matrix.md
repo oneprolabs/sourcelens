@@ -27,7 +27,7 @@
 | reset 重置密码 | `/reset-password/:uid/:token`，找回密码由登录页进入 | §125、291、356、408、639、665、667 | 局部 |
 | 404 错误页 | `/404` | §126、357、440、575、664 | 局部 |
 | home 首页 | `/` | §127、453–454、527、535–536、540–542、545–546、548、555、561、705–707 | 局部 |
-| chat 助手对话 | `/lens/chat`、`/lens/assistants/:slug/chat` | §134–135、293、453、603、605–611、644、692–700、708–709、736、789 | 局部 |
+| chat 助手对话 | `/lens/chat`、`/lens/assistants/:slug/chat` | §134–135、293、453、603、605–611、644、692–700、708–709、736、789、797 | 局部 |
 | history 会话历史 | `/lens/assistants/:slug/history` | §133、170、183、185–188、562–564、701 | 局部 |
 | myshares 我的分享 | 对话工作台内 | §131、171–173、182–183、189–196、565–569、702–703 | 局部 |
 | settings 设置弹窗 | 用户菜单 | §132、255、423、636、704 | 局部 |
@@ -47,7 +47,7 @@
 | eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758、760–762 | 局部 |
 | eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765 | 局部 |
 | envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766、792–793 | 局部 |
-| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789 | 局部 |
+| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797 | 局部 |
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771–774 | 局部 |
 | groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628、775、793 | 局部 |
 | tenantinfo 租户信息 | `/management/tenant` | §152、257、292、629、776 | 局部 |

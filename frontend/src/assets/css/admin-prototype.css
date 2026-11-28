@@ -7410,7 +7410,6 @@
   background: #151619;
 }
 :root[data-theme='dark'] .knowledge-page .knowledge-search-input,
-:root[data-theme='dark'] .knowledge-page .knowledge-search-picker,
 :root[data-theme='dark']
   .knowledge-page
   .knowledge-plugin-select

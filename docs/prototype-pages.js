@@ -48,8 +48,8 @@ window.prototypePages = [
     "name": "助手对话",
     "group": "用户端",
     "route": "/lens/chat、/lens/assistants/:slug/chat",
-    "current": "助手级引用关闭后隐藏历史回答的证据入口，浏览器偏好继续保留",
-    "evidence": "证据 §134–135、293、453、603、605–611、644、692–700、708–709、736、789",
+    "current": "助手点名候选沿用 34/44px；短屏可滚到末项，键盘选中回到输入框",
+    "evidence": "证据 §134–135、293、453、603、605–611、644、692–700、708–709、736、789、797",
     "todo": "核验文档工具读取与引用、外部模型、窄屏长计划和节点故障转移。每日提问额度仍待核对。",
     "priority": true,
     "new": true
@@ -214,7 +214,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/datasources",
     "current": "文件行高对齐，长目录分页保留已加载记录并支持原位重试",
-    "evidence": "证据 §84–85、247–250、646、767–770、789",
+    "evidence": "证据 §84–85、247–250、646、767–770、789、797",
     "todo": "复核超大目录性能、移动表格密度、外部连接验证和实际同步执行。",
     "new": true,
     "priority": false
