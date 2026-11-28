@@ -132,6 +132,7 @@ def seed():
         DataSource,
         Message,
         Run,
+        RunStep,
         RunTraceEvent,
         Session,
         SharedQA,
@@ -331,6 +332,8 @@ def seed():
         question_text = f"在哪里可以找到最新的{topic}？"
         answer_text = f"这是用于界面展示的示例回答。请在团队知识库查看「{topic}」，并核对文档的更新日期和适用范围。"
         status, outcome, error = Run.Status.DONE, Run.Outcome.COMPLETED, ""
+        duration = timedelta(seconds=14)
+        usage = None
         if result == "failed":
             status, outcome, error = Run.Status.FAILED, "", "演示：未能检索到所需资料。"
             question_text, answer_text = f"今年的{topic}在哪里归档？", ""
@@ -342,6 +345,24 @@ def seed():
             status, outcome = Run.Status.AWAITING_USER_INPUT, ""
             question_text = f"请列出{topic}的变更。"
             answer_text = "请补充要对比的版本号或日期范围。"
+        elif result == "cancelled":
+            status, outcome = Run.Status.CANCELLED, ""
+            question_text = f"请汇总{topic}最近三个版本的变更，并按负责人整理。"
+            answer_text = ""
+            duration = timedelta(seconds=76 + number * 5)
+            usage = {
+                "total_tokens": 12560 + number * 480,
+                "prompt_tokens": 12000 + number * 480,
+                "completion_tokens": 560,
+            }
+        elif result == "blocked":
+            outcome = Run.Outcome.BLOCKED
+            question_text = (
+                f"请把{topic}里不同团队维护的章节按适用部门整理成一份索引，列出每个版本的更新时间、"
+                "适用范围、负责人、可访问的目录和待确认事项，并标记哪些条目需要在下次交接前重新核对。"
+            )
+            answer_text = ""
+            duration = timedelta(seconds=1)
 
         timestamp = now - timedelta(days=days, minutes=30 + number * 7)
         session, added = ensure(
@@ -381,11 +402,25 @@ def seed():
                     input_message=question,
                     output_message=answer,
                     started_at=timestamp,
-                    finished_at=timestamp + timedelta(seconds=14),
+                    finished_at=timestamp + duration,
                 )
             ]
         )[0]
         Run.objects.filter(pk=run.pk).update(created_at=timestamp)
+        if usage:
+            step = RunStep.objects.bulk_create(
+                [
+                    RunStep(
+                        run=run,
+                        step_type=RunStep.StepType.GENERAL_CHAT,
+                        sequence=1,
+                        status=RunStep.Status.DONE,
+                        detail={"events": [{"agent_event": "llm.response", **usage}]},
+                    )
+                ]
+            )[0]
+            RunStep.objects.filter(pk=step.pk).update(created_at=timestamp, updated_at=run.finished_at)
+            changes.append("RunStep")
         Message.objects.filter(pk=question.pk).update(created_at=timestamp)
         if answer:
             Message.objects.filter(pk=answer.pk).update(run=run, created_at=run.finished_at)
@@ -581,6 +616,10 @@ def seed():
                     )
 
             if index < 3:
+                for offset, result in enumerate(("cancelled", "blocked")):
+                    create_history(
+                        tenant, members[3 + offset], assistants[3 + offset], 0, 3 + 2 * index + offset, result
+                    )
                 periods = (2, 5, 1, 7, 4, 6, 3, 0, 2, 0, 0, 2)
                 for days, size in enumerate(periods):
                     for number in range(max(size - index * 2, 0)):
