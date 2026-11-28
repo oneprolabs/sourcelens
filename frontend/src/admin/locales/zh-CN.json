@@ -1410,7 +1410,7 @@
       "searchPlaceholder": "搜索用户 / 模型",
       "exportFailed": "导出失败，请重试。",
       "exportCsv": "导出 CSV",
-      "detailTitle": "使用明细详情",
+      "detailTitle": "调用详情",
       "basicInfo": "基本信息",
       "filterByUser": "用户",
       "allUsers": "全部用户",

@@ -1625,7 +1625,8 @@
     "usage": {
       "title": "Registro de uso",
       "subtitle": "Uso y costo por llamada",
-      "detailTitle": "Detalle de uso",
+      "detailTitle": "Detalles de la llamada",
+      "usageMetrics": "Uso",
       "basicInfo": "Información básica",
       "filterByUser": "Usuario",
       "allUsers": "Todos los usuarios",

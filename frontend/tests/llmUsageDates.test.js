@@ -5,6 +5,7 @@ import test from 'node:test'
 import {
   defaultUsageDateRange,
   formatUsageBucket,
+  formatUsageOffset,
   formatUsageTimestamp,
   readUsageBucketFilter,
   usageCalendarDate
@@ -121,4 +122,19 @@ test('list and drawer timestamps display in the preferred time zone', () => {
     formatUsageTimestamp(value, 'en-US', 'America/New_York'),
     /11\/22\/2026/
   )
+})
+
+test('the offset disambiguates repeated wall time across the supported locales', () => {
+  const zone = 'America/New_York'
+  const early = '2026-11-01T05:30:00+00:00'
+  const late = '2026-11-01T06:30:00+00:00'
+  for (const locale of ['zh-CN', 'en', 'es']) {
+    assert.equal(
+      formatUsageTimestamp(early, locale, zone),
+      formatUsageTimestamp(late, locale, zone)
+    )
+    assert.match(formatUsageOffset(early, locale, zone), /-4$/)
+    assert.match(formatUsageOffset(late, locale, zone), /-5$/)
+    assert.equal(formatUsageOffset(null, locale, zone), '')
+  }
 })

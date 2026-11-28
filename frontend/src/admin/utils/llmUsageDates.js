@@ -15,6 +15,15 @@ export function formatUsageTimestamp(value, locale, timeZone) {
   return value ? new Date(value).toLocaleString(locale, { timeZone }) : '-'
 }
 
+export function formatUsageOffset(value, locale, timeZone) {
+  if (!value) return ''
+  return (
+    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'shortOffset' })
+      .formatToParts(new Date(value))
+      .find((part) => part.type === 'timeZoneName')?.value || ''
+  )
+}
+
 export function formatUsageBucket(bucket, granularity, locale) {
   if (!bucket) return ''
 

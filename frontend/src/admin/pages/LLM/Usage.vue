@@ -325,7 +325,12 @@
                 </span>
                 <span class="usage-mobile-field">
                   <span>{{ t('llm.usage.time') }}</span>
-                  <span class="usage-time">{{ formatDate(u.created_at) }}</span>
+                  <UsageTimestamp
+                    class="usage-time"
+                    :value="u.created_at"
+                    :time-zone="usageTimezone"
+                    :show-offset="bucketFilter?.granularity === 'day'"
+                  />
                 </span>
               </button>
             </div>
@@ -399,7 +404,13 @@
                         }}</span
                       >
                     </td>
-                    <td class="usage-time">{{ formatDate(u.created_at) }}</td>
+                    <td class="usage-time">
+                      <UsageTimestamp
+                        :value="u.created_at"
+                        :time-zone="usageTimezone"
+                        :show-offset="bucketFilter?.granularity === 'day'"
+                      />
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -444,21 +455,22 @@
       >
         <div
           v-if="detailVisible"
-          class="llm-usage-detail fixed inset-y-0 right-0 w-full max-w-2xl bg-white shadow-xl z-50 flex flex-col"
+          class="llm-usage-detail fixed inset-y-0 right-0 w-full shadow-xl z-50 flex flex-col"
           role="dialog"
           aria-modal="true"
           :aria-label="t('llm.usage.detailTitle')"
         >
-          <div
-            class="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-gray-50 to-gray-100 flex-shrink-0"
-          >
-            <h2 class="text-lg font-semibold text-gray-900">
-              {{ t('llm.usage.detailTitle') }}
-            </h2>
+          <div class="usage-detail-header">
+            <div class="min-w-0">
+              <h2>{{ t('llm.usage.detailTitle') }}</h2>
+              <p v-if="selectedDetail?.id" class="usage-detail-id">
+                {{ selectedDetail.id }}
+              </p>
+            </div>
             <button
               ref="detailCloseButton"
               type="button"
-              class="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              class="usage-detail-close"
               :aria-label="t('common.close')"
               @click="closeDetail"
             >
@@ -479,167 +491,65 @@
           </div>
           <div
             v-if="selectedDetail"
-            class="flex-1 overflow-y-auto p-6 space-y-6"
+            ref="detailBody"
+            class="usage-detail-body space-y-4"
+            tabindex="0"
           >
-            <div>
-              <h3 class="text-sm font-semibold text-gray-900 mb-4">
+            <section>
+              <h3 class="usage-detail-section-title">
                 {{ t('llm.usage.basicInfo') }}
               </h3>
-              <dl class="grid grid-cols-1 gap-4">
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.time') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatDate(selectedDetail.created_at) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.startedAt') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{
-                      selectedDetail.started_at
-                        ? formatDate(selectedDetail.started_at)
-                        : '–'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.user') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{
-                      selectedDetail.username || selectedDetail.user_id || '–'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.configModel') }}
-                  </dt>
-                  <dd
-                    class="usage-detail-model text-sm font-medium text-gray-900"
-                  >
-                    {{ selectedDetail.model || '–' }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.responseModel') }}
-                  </dt>
-                  <dd
-                    class="usage-detail-model text-sm font-medium text-gray-900"
-                  >
-                    {{
-                      selectedDetail.metadata &&
-                      selectedDetail.metadata.response_model
-                        ? selectedDetail.metadata.response_model
-                        : '–'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.promptTokens') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatNum(selectedDetail.prompt_tokens) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.completionTokens') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatNum(selectedDetail.completion_tokens) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.totalTokens') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatNum(selectedDetail.total_tokens) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.e2eLatency') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatE2eLatency(selectedDetail.e2e_latency_sec) }}
-                  </dd>
-                </div>
-                <div v-if="selectedDetail.ttft_sec != null">
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.ttftSec') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatTtft(selectedDetail.ttft_sec) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.outputTps') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatOutputTps(selectedDetail.output_tps) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.costUsd') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{
-                      formatCost(
-                        selectedDetail.cost,
-                        selectedDetail.cost_currency
-                      )
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('llm.usage.success') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{
-                      selectedDetail.success ? t('common.yes') : t('common.no')
-                    }}
-                  </dd>
-                </div>
+              <dl class="usage-detail-values">
+                <dt>{{ t('llm.usage.time') }}</dt>
+                <dd>
+                  <UsageTimestamp
+                    :value="selectedDetail.created_at"
+                    :time-zone="usageTimezone"
+                    show-offset
+                  />
+                </dd>
+                <dt>{{ t('llm.usage.startedAt') }}</dt>
+                <dd>
+                  <UsageTimestamp
+                    :value="selectedDetail.started_at"
+                    :time-zone="usageTimezone"
+                    show-offset
+                  />
+                </dd>
+                <dt>{{ t('llm.usage.user') }}</dt>
+                <dd>
+                  {{ selectedDetail.username || selectedDetail.user_id || '–' }}
+                </dd>
+                <dt>{{ t('llm.usage.configModel') }}</dt>
+                <dd class="usage-detail-model">
+                  {{ selectedDetail.model || '–' }}
+                </dd>
+                <dt>{{ t('llm.usage.responseModel') }}</dt>
+                <dd class="usage-detail-model">
+                  {{ selectedDetail.metadata?.response_model || '–' }}
+                </dd>
+                <dt>{{ t('llm.usage.success') }}</dt>
+                <dd>
+                  {{
+                    selectedDetail.success ? t('common.yes') : t('common.no')
+                  }}
+                </dd>
               </dl>
-            </div>
+            </section>
+            <section>
+              <h3 class="usage-detail-section-title">
+                {{ t('llm.usage.usageMetrics') }}
+              </h3>
+              <dl class="usage-detail-values">
+                <template
+                  v-for="[metric, value] in detailMetrics"
+                  :key="metric"
+                >
+                  <dt>{{ t(metric) }}</dt>
+                  <dd>{{ value }}</dd>
+                </template>
+              </dl>
+            </section>
             <div
               v-if="selectedDetail.error"
               class="border-t border-gray-200 pt-6"
@@ -676,6 +586,16 @@
               </div>
             </div>
           </div>
+          <footer class="usage-detail-footer">
+            <BaseButton
+              ref="detailFooterButton"
+              size="sm"
+              variant="outline"
+              @click="closeDetail"
+            >
+              {{ t('common.close') }}
+            </BaseButton>
+          </footer>
         </div>
       </Transition>
     </div>
@@ -702,10 +622,10 @@ import { extractErrorMessage } from '@/utils/api'
 import { formatNumLocale, formatCostLocale } from '@/utils/formatting'
 import { llmAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import UsageTimestamp from './UsageTimestamp.vue'
 import {
   defaultUsageDateRange,
   formatUsageBucket,
-  formatUsageTimestamp,
   readUsageBucketFilter,
   usageCalendarDate
 } from '@/admin/utils/llmUsageDates'
@@ -760,10 +680,6 @@ function formatNum(value) {
 
 function formatCost(value, currency = 'USD') {
   return formatCostLocale(value, currency, locale.value)
-}
-
-function formatDate(iso) {
-  return formatUsageTimestamp(iso, locale.value, usageTimezone.value)
 }
 
 function formatE2eLatency(sec) {
@@ -839,6 +755,26 @@ const detailVisible = ref(false)
 const selectedDetail = ref(null)
 const lastDetailTrigger = ref(null)
 const detailCloseButton = ref(null)
+const detailBody = ref(null)
+const detailFooterButton = ref(null)
+const detailMetrics = computed(() => {
+  const row = selectedDetail.value
+  if (!row) return []
+  return [
+    ['llm.usage.promptTokens', formatNum(row.prompt_tokens)],
+    ['llm.usage.completionTokens', formatNum(row.completion_tokens)],
+    ['llm.usage.totalTokens', formatNum(row.total_tokens)],
+    ...(row.cached_tokens == null
+      ? []
+      : [['llm.stats.cachedTokens', formatNum(row.cached_tokens)]]),
+    ['llm.usage.costUsd', formatCost(row.cost, row.cost_currency)],
+    ['llm.usage.e2eLatency', formatE2eLatency(row.e2e_latency_sec)],
+    ...(row.ttft_sec == null
+      ? []
+      : [['llm.usage.ttftSec', formatTtft(row.ttft_sec)]]),
+    ['llm.usage.outputTps', formatOutputTps(row.output_tps)]
+  ]
+})
 
 function openDetail(record) {
   lastDetailTrigger.value = document.activeElement
@@ -856,10 +792,20 @@ function closeDetail() {
 
 function onDetailKeydown(event) {
   if (event.key === 'Escape' && detailVisible.value) closeDetail()
-  if (event.key === 'Tab' && detailVisible.value && detailCloseButton.value) {
-    event.preventDefault()
-    detailCloseButton.value.focus()
-  }
+  if (event.key !== 'Tab' || !detailVisible.value) return
+  const stops = [
+    detailCloseButton.value,
+    detailBody.value,
+    detailFooterButton.value?.$el
+  ].filter(Boolean)
+  if (!stops.length) return
+  const from = stops.indexOf(document.activeElement)
+  const next =
+    from < 0
+      ? 0
+      : (from + (event.shiftKey ? -1 : 1) + stops.length) % stops.length
+  event.preventDefault()
+  stops[next].focus()
 }
 
 function toUserLabel(u) {
@@ -1122,6 +1068,151 @@ onUnmounted(() => {
 <style scoped>
 .llm-usage-page {
   padding: 0;
+}
+
+.llm-usage-detail {
+  max-width: 860px;
+  border-inline-start: 1px solid var(--sl-border-default);
+  background: var(--sl-bg-surface);
+}
+
+.usage-detail-header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+
+.usage-detail-header h2 {
+  color: var(--sl-text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.usage-detail-id {
+  margin-top: 4px;
+  color: var(--sl-text-muted);
+  overflow-wrap: anywhere;
+  font:
+    11px/1.3 ui-monospace,
+    monospace;
+}
+
+.usage-detail-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  color: var(--sl-text-muted);
+}
+
+.usage-detail-close:hover {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-primary);
+}
+
+.usage-detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px;
+}
+
+.usage-detail-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--sl-text-muted);
+  font:
+    600 10px/1 ui-monospace,
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.usage-detail-section-title::after {
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+  content: '';
+}
+
+.usage-detail-values {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px 12px;
+}
+
+.usage-detail-values dt {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.usage-detail-values dd {
+  color: var(--sl-text-primary);
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.usage-detail-footer {
+  display: flex;
+  flex: none;
+  padding: 12px 18px;
+  border-top: 1px solid var(--sl-border-default);
+}
+
+.usage-detail-footer button {
+  border-radius: 8px;
+}
+
+.usage-detail-close:focus-visible,
+.usage-detail-body:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (max-width: 820px) {
+  .llm-usage-detail {
+    border-inline-start: none;
+  }
+
+  .usage-detail-header {
+    padding: 12px;
+  }
+
+  .usage-detail-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .usage-detail-body {
+    padding: 14px 12px;
+  }
+
+  .usage-detail-values {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
+  .usage-detail-footer {
+    padding: 10px 12px;
+  }
+
+  .usage-detail-footer button {
+    flex: 1;
+    min-height: 44px;
+  }
 }
 
 .usage-bucket-filter {
@@ -1595,15 +1686,6 @@ onUnmounted(() => {
   .llm-usage-page
   :is(.hover\:bg-gray-50:hover, .hover\:bg-gray-100:hover) {
   background-color: var(--sl-bg-hover);
-}
-
-:root[data-theme='dark'] .llm-usage-page :is(.from-gray-50, .to-gray-100) {
-  --tw-gradient-from: var(--sl-bg-hover);
-  --tw-gradient-to: var(--sl-bg-hover);
-}
-
-:root[data-theme='dark'] .llm-usage-detail {
-  background-color: var(--sl-bg-surface);
 }
 
 :root[data-theme='dark'] .llm-usage-detail-backdrop {

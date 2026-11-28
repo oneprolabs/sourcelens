@@ -1410,7 +1410,7 @@
       "searchPlaceholder": "Buscar usuarios / modelos",
       "exportFailed": "No se pudo exportar. Inténtalo de nuevo.",
       "exportCsv": "Exportar CSV",
-      "detailTitle": "Detalle de uso",
+      "detailTitle": "Detalles de la llamada",
       "basicInfo": "Información básica",
       "filterByUser": "Usuario",
       "allUsers": "Todos los usuarios",

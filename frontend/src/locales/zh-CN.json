@@ -1625,7 +1625,8 @@
     "usage": {
       "title": "使用明细",
       "subtitle": "单次调用的 Token 与费用",
-      "detailTitle": "使用明细详情",
+      "detailTitle": "调用详情",
+      "usageMetrics": "用量",
       "basicInfo": "基本信息",
       "filterByUser": "用户",
       "allUsers": "全部用户",

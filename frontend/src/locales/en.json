@@ -1625,7 +1625,8 @@
     "usage": {
       "title": "Usage Log",
       "subtitle": "Per-call usage and cost",
-      "detailTitle": "Usage detail",
+      "detailTitle": "Call details",
+      "usageMetrics": "Usage",
       "basicInfo": "Basic info",
       "filterByUser": "User",
       "allUsers": "All users",
