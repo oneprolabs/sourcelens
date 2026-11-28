@@ -29,6 +29,8 @@
       "template": "Download template",
       "csvHint": "CSV columns: email, role, groups. Use member / tenant_admin; separate group names with {'|'}. Blank settings use the defaults below.",
       "checking": "Checking existing members…",
+      "parsed": "Parsed emails: {count}",
+      "validationDetails": "View validation by address",
       "confirm": "Review these settings. Invitations will be sent only to {count} valid new addresses.",
       "emptyRow": "Empty email",
       "review": "Review invitations",

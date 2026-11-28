@@ -6,29 +6,35 @@
     :panel-class="
       setupInvite
         ? 'tenant-invitation-drawer setup-invitation-drawer setup-form-drawer'
-        : 'tenant-invitation-drawer'
+        : 'tenant-invitation-drawer member-invitation-drawer'
     "
     @close="close"
   >
+    <template v-if="!setupInvite" #title>
+      <span class="member-invitation-title">
+        <Mail :size="14" aria-hidden="true" />{{ t('invitations.title') }}
+      </span>
+    </template>
     <form
       id="tenant-invitation-form"
       ref="formElement"
       @submit.prevent="submit"
     >
-      <div :class="setupInvite ? 'setup-invitation-content' : 'space-y-5'">
+      <div
+        :class="
+          setupInvite ? 'setup-invitation-content' : 'member-invitation-fields'
+        "
+      >
         <header v-if="setupInvite" class="invite-setup-lead">
           <h3>{{ t('invitations.setup.lead') }}</h3>
           <p>{{ t('invitations.hint') }}</p>
         </header>
-        <p v-else class="text-sm text-ink-500">
-          {{
-            t(reinvite ? 'invitations.bulk.reinviteHint' : 'invitations.hint')
-          }}
-        </p>
         <fieldset
           v-if="!review && !result"
           :disabled="saving"
-          :class="setupInvite ? 'setup-invite-fields' : 'space-y-5'"
+          :class="
+            setupInvite ? 'setup-invite-fields' : 'member-invitation-fields'
+          "
         >
           <template v-if="setupInvite">
             <div class="setup-invite-field">
@@ -146,18 +152,21 @@
                 t(reinvite ? 'invitations.email' : 'invitations.bulk.emails')
               }}
               <textarea
+                ref="memberEmails"
                 v-model="form.email"
                 :readonly="!!reinvite"
                 @input="importError = ''"
                 required
                 maxlength="30000"
                 rows="5"
-                class="form-input mt-1"
+                class="form-input mt-1 member-invitation-emails"
                 :placeholder="t('invitations.bulk.placeholder')"
               />
             </label>
             <p
               v-else
+              ref="importedFile"
+              tabindex="-1"
               class="flex flex-wrap items-center gap-2 text-sm text-ink-700"
             >
               {{ t('invitations.bulk.imported', { name: csvName }) }}
@@ -165,75 +174,112 @@
                 t('invitations.bulk.clearImport')
               }}</BaseButton>
             </p>
-            <div
-              v-if="!reinvite"
-              class="flex flex-wrap items-center gap-3 text-sm"
-            >
-              <label class="cursor-pointer text-brand-700 underline">
-                {{ t('invitations.bulk.importCsv') }}
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  class="sr-only"
-                  :disabled="
-                    groupsLoading || groupsError || saving || importing
-                  "
-                  @change="importCsv"
-                />
-              </label>
+            <div v-if="!reinvite" class="member-invitation-csv">
               <button
                 type="button"
-                class="text-brand-700 underline"
+                class="member-invitation-link text-brand-700 underline"
+                :disabled="groupsLoading || groupsError || saving || importing"
+                @click="csvInput?.click()"
+              >
+                {{ t('invitations.bulk.importCsv') }}
+              </button>
+              <input
+                ref="csvInput"
+                type="file"
+                accept=".csv,text/csv"
+                hidden
+                @change="importCsv"
+              />
+              <button
+                type="button"
+                class="member-invitation-link text-brand-700 underline"
                 @click="downloadTemplate"
               >
                 {{ t('invitations.bulk.template') }}
               </button>
-              <p class="text-xs text-ink-500">
+              <span class="text-xs text-ink-500">
                 {{ t('invitations.bulk.csvHint') }}
-              </p>
+              </span>
             </div>
-            <label class="block text-sm font-medium text-ink-700">
-              {{ t('management.roles') }}
-              <BaseSelect v-model="form.role" class="mt-1">
+            <div
+              v-if="displayItems.length && !reinvite"
+              class="member-invitation-summary"
+              role="status"
+            >
+              <strong>{{
+                t('invitations.bulk.parsed', { count: displayItems.length })
+              }}</strong>
+              <span
+                v-for="category in validationCategories"
+                :key="category.status"
+                :class="`invite-count-${category.status}`"
+              >
+                {{
+                  t(`invitations.bulk.categories.${category.status}`, {
+                    count: category.items.length
+                  })
+                }}
+              </span>
+            </div>
+            <div class="tenant-invitation-defaults">
+              <BaseSelect
+                v-model="form.role"
+                :label="t('management.roles')"
+                class="member-invitation-role"
+              >
                 <option value="member">{{ t('management.memberRole') }}</option>
                 <option value="tenant_admin">
                   {{ t('management.tenantAdminRole') }}
                 </option>
               </BaseSelect>
-            </label>
-            <div class="space-y-2">
-              <p class="text-sm font-medium text-ink-700">
-                {{ t('management.memberGroups') }}
-              </p>
-              <p v-if="groupsLoading" class="text-xs text-ink-500">
-                {{ t('common.loading') }}
-              </p>
-              <p v-else-if="groupsError" class="text-sm text-danger-700">
-                {{ t('invitations.groupsFailed') }}
-                <button
-                  type="button"
-                  class="text-brand-700 underline"
-                  @click="loadGroups"
+              <fieldset>
+                <legend class="text-sm font-medium text-ink-700">
+                  {{ t('management.memberGroups') }}
+                </legend>
+                <p
+                  v-if="groupsLoading"
+                  class="text-xs text-ink-500"
+                  role="status"
                 >
-                  {{ t('common.tryAgain') }}
-                </button>
-              </p>
-              <label
-                v-for="group in groups"
-                :key="group.id"
-                class="flex items-center gap-2 text-sm text-ink-700"
-              >
-                <input
-                  v-model="form.group_ids"
-                  type="checkbox"
-                  :value="group.id"
-                  class="rounded border-line"
-                />
-                {{ group.name }}
-              </label>
+                  {{ t('common.loading') }}
+                </p>
+                <p v-else-if="groupsError" class="text-sm text-danger-700">
+                  {{ t('invitations.groupsFailed') }}
+                  <button
+                    type="button"
+                    class="member-invitation-link text-brand-700 underline"
+                    @click="loadGroups"
+                  >
+                    {{ t('common.tryAgain') }}
+                  </button>
+                </p>
+                <div v-else-if="groups.length" class="member-invitation-groups">
+                  <label
+                    v-for="group in groups"
+                    :key="group.id"
+                    class="text-sm text-ink-700"
+                  >
+                    <input
+                      v-model="form.group_ids"
+                      type="checkbox"
+                      :value="group.id"
+                      class="rounded border-line"
+                    />
+                    <span>{{ group.name }}</span>
+                  </label>
+                </div>
+                <p v-else class="text-xs text-ink-500">
+                  {{ t('management.noGroups') }}
+                </p>
+              </fieldset>
             </div>
           </template>
         </fieldset>
+        <p v-if="!setupInvite && !result" class="text-xs text-ink-500">
+          {{
+            t(reinvite ? 'invitations.bulk.reinviteHint' : 'invitations.hint')
+          }}
+        </p>
         <p
           v-if="parsingError || importError"
           role="alert"
@@ -244,57 +290,50 @@
         <p v-if="checking" class="text-sm text-ink-500" role="status">
           {{ t('invitations.bulk.checking') }}
         </p>
-        <div
+        <component
           v-if="!reinvite && !result && displayItems.length"
+          :is="setupInvite || review ? 'div' : 'details'"
           class="space-y-3"
         >
+          <summary
+            v-if="!setupInvite && !review"
+            class="member-invitation-link text-sm text-brand-700"
+          >
+            {{ t('invitations.bulk.validationDetails') }}
+          </summary>
           <h3
             v-if="review"
             ref="reviewHeading"
-            :tabindex="setupInvite ? -1 : undefined"
+            tabindex="-1"
             class="text-sm font-medium text-ink-700"
           >
             {{ t('invitations.bulk.confirm', { count: validCount }) }}
           </h3>
-          <div
-            v-for="status in ['valid', 'invalid', 'existing', 'duplicate']"
-            :key="status"
-          >
-            <template
-              v-if="displayItems.some((item) => item.status === status)"
+          <div v-for="{ status, items } in validationCategories" :key="status">
+            <h3 class="text-sm font-medium text-ink-700">
+              {{
+                t(`invitations.bulk.categories.${status}`, {
+                  count: items.length
+                })
+              }}
+            </h3>
+            <ul
+              class="mt-1 max-h-40 space-y-1 overflow-auto text-sm text-ink-500"
             >
-              <h3 class="text-sm font-medium text-ink-700">
-                {{
-                  t(`invitations.bulk.categories.${status}`, {
-                    count: displayItems.filter((item) => item.status === status)
-                      .length
-                  })
-                }}
-              </h3>
-              <ul
-                class="mt-1 max-h-40 space-y-1 overflow-auto text-sm text-ink-500"
-              >
-                <li
-                  v-for="item in displayItems.filter(
-                    (item) => item.status === status
-                  )"
-                  :key="item.index"
-                  class="break-words"
+              <li v-for="item in items" :key="item.index" class="break-words">
+                {{ item.email || t('invitations.bulk.emptyRow') }}
+                <span v-if="item.reason">
+                  · {{ reasonLabel(item.reason) }}</span
                 >
-                  {{ item.email || t('invitations.bulk.emptyRow') }}
-                  <span v-if="item.reason">
-                    · {{ reasonLabel(item.reason) }}</span
-                  >
-                  <span v-else> · {{ configurationLabel(item.index) }}</span>
-                </li>
-              </ul>
-            </template>
+                <span v-else> · {{ configurationLabel(item.index) }}</span>
+              </li>
+            </ul>
           </div>
-        </div>
+        </component>
         <div v-if="result" class="space-y-3" role="status">
           <h3
             ref="resultHeading"
-            :tabindex="setupInvite ? -1 : undefined"
+            tabindex="-1"
             class="text-sm font-medium text-ink-900"
           >
             {{ t('invitations.bulk.result', result) }}
@@ -330,7 +369,7 @@
     <template #footer>
       <div class="invite-drawer-actions flex flex-wrap justify-end gap-3">
         <BaseButton variant="outline" :disabled="saving" @click="close">{{
-          t(setupInvite && !result ? 'common.cancel' : 'common.close')
+          t(result ? 'common.close' : 'common.cancel')
         }}</BaseButton>
         <BaseButton
           v-if="review && !result"
@@ -341,6 +380,7 @@
         >
         <BaseButton
           v-if="!result"
+          class="invite-drawer-submit"
           type="submit"
           form="tenant-invitation-form"
           :loading="saving"
@@ -360,6 +400,7 @@
 </template>
 
 <script setup>
+import { Mail } from '@lucide/vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -388,6 +429,9 @@ const { t } = useI18n()
 const form = reactive({ email: '', role: 'member', group_ids: [] })
 const formElement = ref(null)
 const setupEmail = ref(null)
+const memberEmails = ref(null)
+const importedFile = ref(null)
+const csvInput = ref(null)
 const reviewHeading = ref(null)
 const resultHeading = ref(null)
 const groups = ref([])
@@ -438,6 +482,14 @@ const displayItems = computed(
 )
 const validCount = computed(
   () => displayItems.value.filter((item) => item.status === 'valid').length
+)
+const validationCategories = computed(() =>
+  ['valid', 'invalid', 'existing', 'duplicate']
+    .map((status) => ({
+      status,
+      items: displayItems.value.filter((item) => item.status === status)
+    }))
+    .filter(({ items }) => items.length)
 )
 const canSubmit = computed(
   () =>
@@ -681,10 +733,11 @@ function configurationLabel(index) {
 watch(
   [review, result],
   ([nextReview, nextResult], [previousReview]) => {
-    if (!props.setupInvite || !props.show) return
+    if (!props.show) return
     if (nextResult) resultHeading.value?.focus()
     else if (nextReview) reviewHeading.value?.focus()
-    else if (previousReview) setupEmail.value?.focus()
+    else if (previousReview)
+      (setupEmail.value || memberEmails.value || importedFile.value)?.focus()
   },
   { flush: 'post' }
 )
@@ -757,5 +810,188 @@ onBeforeUnmount(() => {
   :root[data-theme='dark'] .tenant-invitation-drawer button[role='combobox']
 ) {
   border-color: var(--sl-border-strong);
+}
+
+:global(.member-invitation-drawer[data-drawer-panel]) {
+  border-inline-start: 1px solid var(--sl-border-default);
+}
+:global(.member-invitation-drawer [data-drawer-header]) {
+  padding: 16px 20px;
+}
+:global(.member-invitation-drawer [data-drawer-header] h2) {
+  font-size: 15px;
+  font-weight: 700;
+}
+:global(.member-invitation-drawer [data-drawer-header] button) {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+}
+:global(.member-invitation-drawer [data-drawer-header] button svg) {
+  width: 16px;
+  height: 16px;
+}
+:global(.member-invitation-drawer [data-drawer-body]) {
+  padding: 18px 20px 20px;
+}
+:global(.member-invitation-drawer [data-drawer-footer]) {
+  padding: 14px 20px;
+  background: var(--sl-bg-surface);
+}
+
+.member-invitation-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.member-invitation-fields {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.member-invitation-emails {
+  display: block;
+  min-height: 110px;
+  height: 110px;
+  border-radius: 8px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+}
+.member-invitation-csv {
+  margin-top: -6px;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.member-invitation-csv button {
+  margin-inline-end: 8px;
+}
+.member-invitation-link {
+  cursor: pointer;
+}
+.member-invitation-link:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.member-invitation-link:focus-within {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+.member-invitation-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.invite-count-valid {
+  @apply text-success-700;
+}
+.invite-count-invalid {
+  @apply text-danger-700;
+}
+.invite-count-existing {
+  @apply text-warning-700;
+}
+.tenant-invitation-defaults {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.tenant-invitation-defaults > fieldset {
+  min-width: 0;
+}
+.member-invitation-role :deep(button[role='combobox']) {
+  height: 34px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.member-invitation-groups {
+  display: grid;
+  max-height: 160px;
+  overflow: auto;
+  margin-top: 4px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  padding: 0 10px;
+}
+.member-invitation-groups label {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+}
+.member-invitation-groups input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.member-invitation-drawer .invite-drawer-actions {
+  gap: 8px;
+}
+.member-invitation-drawer .invite-drawer-actions :deep([data-ui-button]) {
+  min-height: 34px;
+  height: 34px;
+  border-radius: 8px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+
+@media (max-width: 820px) {
+  :global(
+    :root:has(.layout-admin) .member-invitation-drawer[data-drawer-panel]
+  ) {
+    max-width: 100%;
+    border-inline-start: 0;
+  }
+  :global(.member-invitation-drawer [data-drawer-footer]) {
+    padding-block: 4px;
+  }
+  .tenant-invitation-defaults {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .member-invitation-drawer .invite-drawer-actions {
+    reading-flow: flex-visual;
+  }
+  .member-invitation-role :deep(button[role='combobox']) {
+    height: 42px;
+  }
+  .member-invitation-drawer .invite-drawer-actions :deep([data-ui-button]) {
+    min-height: 44px;
+    height: auto;
+    flex: 1 1 0;
+  }
+  .member-invitation-drawer
+    .invite-drawer-actions
+    :deep(.invite-drawer-submit) {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 820px) and (any-pointer: coarse) {
+  :global(.member-invitation-drawer [data-drawer-header]) {
+    padding-block: 9px;
+  }
+  :global(.member-invitation-drawer [data-drawer-header] button) {
+    width: 44px;
+    height: 44px;
+  }
+  .member-invitation-groups label,
+  .member-invitation-csv .member-invitation-link,
+  .member-invitation-role :deep(button) {
+    min-height: 44px;
+  }
+  .member-invitation-csv .member-invitation-link {
+    display: inline-flex;
+    align-items: center;
+  }
 }
 </style>

@@ -29,6 +29,8 @@
       "template": "Descargar plantilla",
       "csvHint": "Columnas CSV: email, role, groups. Use member / tenant_admin y {'|'} entre nombres de grupos. Los campos vacíos usan los valores predeterminados.",
       "checking": "Comprobando miembros existentes…",
+      "parsed": "Correos analizados: {count}",
+      "validationDetails": "Ver la validación por correo",
       "confirm": "Revise la configuración. Se invitará solo a {count} correos nuevos válidos.",
       "emptyRow": "Correo vacío",
       "review": "Revisar invitaciones",

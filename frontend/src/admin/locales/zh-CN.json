@@ -29,6 +29,8 @@
       "template": "下载模板",
       "csvHint": "CSV 三列：邮箱、角色、用户组。角色可填 member / tenant_admin，多个组名用 {'|'} 分隔；空白配置使用下方默认值。",
       "checking": "正在核对现有成员…",
+      "parsed": "已解析 {count} 个邮箱",
+      "validationDetails": "查看逐项校验",
       "confirm": "请核对以下配置，仅向 {count} 个有效的新邮箱发送邀请。",
       "emptyRow": "空邮箱",
       "review": "核对邀请",
