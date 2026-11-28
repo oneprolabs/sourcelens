@@ -245,6 +245,7 @@
       "shareAgentTitle": "Share an interactive AI Agent answer",
       "shareAgentDescription": "Recipients can read this complete answer from “{name}” and continue asking the Agent questions.",
       "shareWarning": "This shares the full turn: the question, submitted attachments, the answer, and every generated file. Make sure it contains nothing sensitive.",
+      "reviewQuestionColumn": "Q&A",
       "shareTitleLabel": "Title",
       "shareAccessConfigured": "Link access: {mode} (decided by the {source} policy)",
       "shareAccessByAssistant": "assistant",

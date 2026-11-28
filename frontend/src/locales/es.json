@@ -245,6 +245,7 @@
       "shareAgentTitle": "Compartir la respuesta de un agente de IA interactivo",
       "shareAgentDescription": "Los destinatarios pueden leer esta respuesta completa de “{name}” y seguir haciendo preguntas al Agente.",
       "shareWarning": "Se comparte la ronda completa: la pregunta, los adjuntos enviados, la respuesta y todos los archivos generados. Asegúrate de que no contiene información sensible.",
+      "reviewQuestionColumn": "Preguntas y respuestas",
       "shareTitleLabel": "Título",
       "shareAccessConfigured": "Acceso al enlace: {mode} (decidido por la política {source})",
       "shareAccessByAssistant": "del asistente",

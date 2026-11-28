@@ -1,7 +1,7 @@
 <template>
   <AdminLayout>
     <div class="share-review-page flex max-w-full flex-col">
-      <div class="admin-page-heading">
+      <div class="admin-page-heading share-review-heading">
         <div class="admin-heading-copy">
           <h1 class="admin-page-title">
             {{ t('lens.qa.adminTitle') }}
@@ -13,25 +13,26 @@
           </h1>
           <p class="admin-page-subtitle">{{ t('lens.qa.adminSubtitle') }}</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :loading="loading"
-            @click="load"
-          >
-            {{ t('common.refresh') }}
-          </BaseButton>
-        </div>
+        <button
+          class="share-review-refresh"
+          data-variant="ghost"
+          type="button"
+          :aria-label="t('common.refresh')"
+          :title="t('common.refresh')"
+          :aria-disabled="loading"
+          @click="!loading && load()"
+        >
+          <RefreshCw :size="15" aria-hidden="true" />
+        </button>
       </div>
       <div class="share-review-notice" role="note">
-        <Info :size="14" aria-hidden="true" />
+        <Info :size="16" aria-hidden="true" />
         <div>
           <strong>{{ t('lens.qa.noticeTitle') }}</strong>
           {{ t('lens.qa.noticeDescription') }}
         </div>
       </div>
-      <section class="admin-data-panel overflow-hidden">
+      <section class="admin-list-panel">
         <div v-if="!hasNoShares" class="admin-list-toolbar">
           <div
             class="admin-status-tabs"
@@ -73,11 +74,19 @@
           <BaseSelect
             v-model="assistantFilter"
             class="admin-filter-chip"
+            :class="{ 'is-set': assistantFilter }"
             :aria-label="t('lens.qa.assistant')"
             :full-width="false"
-            mobile-touch
+            filter-menu
             @change="filterAssistant"
           >
+            <template #selected="{ option }">
+              <span v-if="!assistantFilter" class="admin-filter-label">
+                <Plus :size="12" aria-hidden="true" />
+                {{ t('lens.qa.assistant') }}
+              </span>
+              <template v-else>{{ option?.label }}</template>
+            </template>
             <option value="">{{ t('lens.qa.allAssistants') }}</option>
             <option
               v-for="assistant in assistants"
@@ -160,10 +169,7 @@
             </template>
           </div>
 
-          <div
-            v-else
-            class="share-review-table-wrap overflow-x-auto bg-surface"
-          >
+          <div v-else class="share-review-table-wrap bg-surface">
             <div class="share-review-mobile-list">
               <article
                 v-for="row in rows"
@@ -209,9 +215,13 @@
                   </div>
                   <div>
                     <span>{{ t('lens.qa.publishedAt') }}</span>
-                    <span>{{
-                      formatDate(row.published_at, 'yyyy-MM-dd')
-                    }}</span>
+                    <time
+                      :datetime="row.published_at"
+                      :title="formatDate(row.published_at, 'yyyy-MM-dd HH:mm')"
+                      >{{
+                        formatRelativeTime(row.published_at, locale) || '—'
+                      }}</time
+                    >
                   </div>
                 </div>
                 <div class="share-review-mobile-actions">
@@ -223,20 +233,18 @@
                 </div>
               </article>
             </div>
-            <table
-              class="min-w-[56rem] w-full table-fixed divide-y divide-line md:min-w-0"
-            >
+            <table class="w-full table-fixed">
               <colgroup>
-                <col style="width: 4%" />
-                <col style="width: 33%" />
-                <col style="width: 18%" />
-                <col style="width: 10%" />
-                <col style="width: 10%" />
-                <col style="width: 7%" />
-                <col style="width: 14%" />
-                <col style="width: 4%" />
+                <col class="share-review-check-col" />
+                <col class="share-review-title-col" />
+                <col class="share-review-assistant" />
+                <col class="share-review-publisher" />
+                <col class="share-review-status-col" />
+                <col class="share-review-views" />
+                <col class="share-review-date-col" />
+                <col class="share-review-action-col" />
               </colgroup>
-              <thead class="bg-surface-sunken">
+              <thead>
                 <tr>
                   <th class="table-head share-review-checkbox">
                     <input
@@ -250,19 +258,25 @@
                     />
                   </th>
                   <th class="table-head">
-                    {{ t('lens.qa.shareTitleLabel') }}
+                    {{ t('lens.qa.reviewQuestionColumn') }}
                   </th>
-                  <th class="table-head">{{ t('lens.qa.assistant') }}</th>
-                  <th class="table-head">{{ t('lens.qa.publishedBy') }}</th>
+                  <th class="table-head share-review-assistant">
+                    {{ t('lens.qa.assistant') }}
+                  </th>
+                  <th class="table-head share-review-publisher">
+                    {{ t('lens.qa.publishedBy') }}
+                  </th>
                   <th class="table-head">{{ t('lens.qa.status') }}</th>
-                  <th class="table-head">{{ t('lens.qa.views') }}</th>
+                  <th class="table-head share-review-views">
+                    {{ t('lens.qa.views') }}
+                  </th>
                   <th class="table-head">{{ t('lens.qa.publishedAt') }}</th>
                   <th class="table-head text-right">
                     <span class="sr-only">{{ t('common.actions') }}</span>
                   </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-line bg-surface">
+              <tbody class="bg-surface">
                 <tr
                   v-for="row in rows"
                   :key="row.uuid"
@@ -302,10 +316,8 @@
                       </div>
                     </div>
                   </td>
-                  <td
-                    class="table-cell share-review-assistant-cell text-ink-600"
-                  >
-                    <div class="flex min-w-0 items-center gap-2">
+                  <td class="table-cell share-review-assistant text-ink-600">
+                    <div class="share-review-assistant-copy">
                       <span
                         class="share-review-visibility"
                         :data-visibility="row.assistant_visibility || 'private'"
@@ -329,9 +341,7 @@
                       </span>
                     </div>
                   </td>
-                  <td
-                    class="table-cell share-review-publisher-cell text-ink-600"
-                  >
+                  <td class="table-cell share-review-publisher text-ink-600">
                     <span
                       class="share-review-truncate"
                       :title="row.published_by"
@@ -346,9 +356,17 @@
                       >{{ t(`lens.qa.tab${reviewStatus(row)}`) }}</span
                     >
                   </td>
-                  <td class="table-cell text-ink-500">{{ row.view_count }}</td>
-                  <td class="table-cell whitespace-nowrap text-ink-500">
-                    {{ formatDate(row.published_at, 'yyyy-MM-dd HH:mm') }}
+                  <td class="table-cell share-review-views text-ink-500">
+                    {{ row.view_count }}
+                  </td>
+                  <td class="table-cell text-ink-500">
+                    <time
+                      :datetime="row.published_at"
+                      :title="formatDate(row.published_at, 'yyyy-MM-dd HH:mm')"
+                      >{{
+                        formatRelativeTime(row.published_at, locale) || '—'
+                      }}</time
+                    >
                   </td>
                   <td class="table-cell share-review-actions-cell" @click.stop>
                     <RowActionMenu
@@ -488,7 +506,7 @@
 </template>
 
 <script setup>
-import { Bot, Info, Search, Share2, X } from '@lucide/vue'
+import { Bot, Info, Plus, RefreshCw, Search, Share2, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -505,13 +523,14 @@ import TableBulkActions from '@/components/ui/TableBulkActions.vue'
 import { getAdminShare, listAdminShares, updateAdminShare } from '@/api/lens'
 import { formatDate } from '@/utils/formatting'
 import { qaShareUrl } from '@/utils/lens'
+import { formatRelativeTime } from '@/utils/timezone'
 import { useUserStore } from '@/store/user'
 import { useToast } from '@/composables/useToast'
 import { useTableSelection } from '@/composables/useTableSelection'
 
 import { applyShareReviewBatch } from './shareReviewBatch'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
 
 const TAB_PARAMS = {
@@ -896,16 +915,37 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.table-head {
-  @apply border-b border-line px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500;
+.share-review-heading {
+  position: relative;
+  min-height: 0;
+  margin-bottom: 12px;
+  padding-right: 40px;
 }
 
-.table-cell {
-  @apply px-4 py-3 align-top text-sm text-ink-700;
+.share-review-heading .admin-page-subtitle {
+  margin: 0;
 }
 
-.share-review-page .admin-page-subtitle {
-  margin-top: 0;
+.share-review-refresh {
+  position: absolute;
+  inset: 0 0 auto auto;
+  display: grid;
+  width: 32px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--sl-text-muted);
+}
+
+.share-review-refresh:hover,
+.share-review-refresh:focus-visible {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-primary);
+}
+
+.share-review-refresh[aria-disabled='true'] {
+  opacity: 0.55;
 }
 
 .share-review-notice {
@@ -917,18 +957,44 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(59, 120, 216, 0.22);
   border-radius: 14px;
   background: #e8f0fd;
-  color: #3b78d8;
-  font-size: 12px;
-  line-height: 1.5;
+  color: #275da9;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.share-review-notice strong {
+  font-weight: 600;
 }
 
 .share-review-notice svg {
-  flex: 0 0 14px;
+  flex: 0 0 16px;
   margin-top: 2px;
 }
 
 .share-review-page .admin-toolbar-search {
+  flex-basis: 200px;
   margin: 0;
+}
+
+.share-review-page .admin-status-tabs {
+  gap: 2px;
+}
+
+.share-review-page .admin-status-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.share-review-page .admin-status-tabs small {
+  margin: 0;
+  font-family: var(--sl-font-mono, monospace);
+}
+
+.share-review-page .admin-filter-chip {
+  max-width: 100%;
 }
 
 :global(.share-review-drawer[data-drawer-panel]) {
@@ -1126,23 +1192,75 @@ onBeforeUnmount(() => {
   display: none;
 }
 .share-review-table-wrap table {
-  min-width: 800px;
+  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 0;
 }
-.share-review-table-wrap .table-head {
+
+.share-review-check-col {
+  width: 52px;
+}
+
+.share-review-title-col {
+  width: 33.8%;
+}
+
+col.share-review-publisher {
+  width: 9.7%;
+}
+
+.share-review-status-col,
+.share-review-date-col {
+  width: 10.6%;
+}
+
+col.share-review-views {
+  width: 7.3%;
+}
+
+.share-review-action-col {
+  width: 60px;
+}
+
+.table-head,
+.table-cell {
+  padding-inline: 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.table-head {
   height: 40px;
-  padding: 0 16px;
+  border-bottom: 1px solid var(--sl-border-default);
+  color: var(--sl-text-muted);
+  font-size: 13px;
   font-weight: 500;
+  text-align: left;
 }
-.share-review-table-wrap .table-cell {
+
+.table-cell {
   height: 56px;
-  padding: 8px 16px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--sl-border-soft);
+  font-size: 13px;
   vertical-align: middle;
 }
-.share-review-table-wrap .share-review-actions-cell {
-  padding: 4px;
+
+tbody tr:last-child .table-cell {
+  border-bottom: 0;
 }
-.share-review-table-wrap .share-review-checkbox {
-  padding: 0 8px 0 16px;
+
+:is(.table-head, .table-cell).share-review-views {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.table-cell.share-review-actions-cell {
+  padding-right: 16px;
+  text-align: right;
+}
+
+.share-review-checkbox {
+  padding-left: 16px;
 }
 .share-review-select {
   width: 16px;
@@ -1158,6 +1276,12 @@ onBeforeUnmount(() => {
   gap: 12px;
   min-width: 0;
 }
+
+.share-review-title-content button {
+  max-width: 100%;
+  text-align: left;
+}
+
 .share-review-icon {
   display: inline-flex;
   width: 34px;
@@ -1213,12 +1337,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   color: var(--sl-text-secondary);
-  white-space: nowrap;
 }
 
 .share-review-status::before {
   width: 6px;
   height: 6px;
+  flex: 0 0 6px;
   border-radius: 999px;
   background: var(--sl-text-muted);
   content: '';
@@ -1234,11 +1358,27 @@ onBeforeUnmount(() => {
   background: #8d94a3;
 }
 
-.share-review-title-cell,
-.share-review-assistant-cell,
-.share-review-publisher-cell {
+.table-cell:is(
+  .share-review-title-cell,
+  .share-review-assistant,
+  .share-review-publisher
+) {
   max-width: 0;
+}
+
+.share-review-assistant-copy {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.share-review-assistant-copy .share-review-visibility {
+  display: block;
+  max-width: 100%;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .share-review-truncate {
@@ -1267,7 +1407,66 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (821px <= width <= 1100px) {
+  .share-review-status-col,
+  .share-review-date-col {
+    width: 116px;
+  }
+
+  .share-review-title-col {
+    width: 25%;
+  }
+
+  .share-review-publisher,
+  .share-review-views {
+    display: none;
+  }
+
+  .share-review-title-content button {
+    display: -webkit-box;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+@media (821px <= width <= 950px) {
+  .share-review-title-col {
+    width: auto;
+  }
+
+  .share-review-assistant {
+    display: none;
+  }
+}
+
 @media (max-width: 820px) {
+  .share-review-heading {
+    padding-right: 0;
+  }
+
+  .share-review-heading h1 {
+    width: 100%;
+    padding-right: 48px;
+  }
+
+  .share-review-heading .admin-heading-copy {
+    display: flex;
+    width: 100%;
+    row-gap: 2px;
+  }
+
+  .share-review-heading .admin-page-subtitle {
+    min-width: 0;
+  }
+
+  .share-review-refresh {
+    top: -14px;
+    width: 40px;
+    height: 40px;
+  }
+
   .share-review-table-wrap table {
     display: none;
   }
@@ -1285,8 +1484,14 @@ onBeforeUnmount(() => {
   .share-review-mobile-heading {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     padding-right: 44px;
+  }
+
+  .share-review-mobile-heading .share-review-icon {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
   }
 
   .share-review-mobile-select {
@@ -1344,6 +1549,12 @@ onBeforeUnmount(() => {
     gap: 10px;
   }
 
+  .share-review-mobile-meta > div > :first-child {
+    flex: 0 0 76px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
   .share-review-mobile-meta > div:last-child {
     min-height: 44px;
     align-items: center;
@@ -1359,20 +1570,47 @@ onBeforeUnmount(() => {
   }
 
   .share-review-page .admin-status-tabs {
-    width: 100%;
-    overflow-x: auto;
+    scrollbar-width: none;
   }
 
+  .share-review-page .admin-status-tabs button {
+    height: 28px;
+    padding-inline: 12px;
+  }
+
+  .share-review-page .admin-toolbar-search {
+    flex-basis: 100%;
+    height: 36px;
+  }
+
+  .share-review-page .platform-list-search-clear {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+
+  .share-review-page .admin-filter-chip :deep(button[role='combobox']) {
+    height: 36px;
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 820px) and (pointer: coarse) {
+  .share-review-heading .admin-page-subtitle {
+    padding-right: 44px;
+  }
+
+  .share-review-refresh,
   .share-review-page .admin-toolbar-search,
-  .share-review-page .admin-filter-chip {
-    width: 100%;
-    max-width: none;
-    margin: 0;
+  .share-review-page .platform-list-search-clear,
+  .share-review-page .admin-status-tabs button,
+  .share-review-page .admin-filter-chip :deep(button[role='combobox']) {
+    min-height: 44px;
   }
 
-  .share-review-notice {
-    flex-direction: column;
-    gap: 2px;
+  .share-review-refresh,
+  .share-review-page .platform-list-search-clear {
+    min-width: 44px;
   }
 }
 </style>
