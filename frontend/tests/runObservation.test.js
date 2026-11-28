@@ -186,18 +186,64 @@ test('run overview separates executor status from business outcome', async () =>
   assert.match(contents, /lensRuns\.businessOutcome/)
 })
 
-test('run detail exposes three task-oriented tabs in order', async () => {
+test('run history presents Q&A first while monitoring presents overview first', async () => {
+  const vue = await import('vue')
+  const { compile, parse } = await import('@vue/compiler-dom')
+  const { parse: parseSfc } = await import('@vue/compiler-sfc')
+  const { renderToString } = await import('@vue/server-renderer')
   const contents = await source()
-  const overviewIndex = contents.indexOf("activeDetailTab = 'overview'")
-  const executionIndex = contents.indexOf("activeDetailTab = 'execution'")
-  const resultsIndex = contents.indexOf("activeDetailTab = 'results'")
+  const { descriptor } = parseSfc(contents)
+  let tabs
+  function visit(node) {
+    if (
+      node.props?.some(
+        (prop) =>
+          prop.name === 'class' &&
+          prop.value?.content.startsWith('run-detail-tabs ')
+      )
+    ) {
+      tabs = node.loc.source
+    }
+    node.children?.forEach(visit)
+  }
+  visit(parse(descriptor.template.content))
+  assert.ok(tabs)
+  const render = new Function('Vue', compile(tabs).code)(vue)
+
+  for (const [isHistoryDetail, canInspectConfiguration, expected] of [
+    [true, true, ['historyDetailTab', 'tabOverview', 'tabExecutionAnalysis']],
+    [true, false, ['historyDetailTab', 'tabOverview']],
+    [
+      false,
+      true,
+      ['tabOverview', 'tabExecutionAnalysis', 'tabResultsAndArtifacts']
+    ]
+  ]) {
+    const html = await renderToString(
+      vue.createSSRApp({
+        data: () => ({
+          isHistoryDetail,
+          canInspectConfiguration,
+          activeDetailTab: isHistoryDetail ? 'results' : 'overview',
+          detail: { event_count: 0 },
+          t: (key) => key
+        }),
+        render
+      })
+    )
+    const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)]
+    assert.deepEqual(
+      buttons.map((button) => button[1].match(/lensRuns\.(\w+)/)?.[1]),
+      expected
+    )
+    assert.equal(
+      buttons.filter(([tag]) => tag.includes('aria-pressed="true"')).length,
+      1
+    )
+    assert.match(buttons[0][0], /aria-pressed="true"/)
+  }
 
   assert.match(contents, /data-testid="close-run-detail"/)
-  assert.match(contents, /data-testid="run-execution-tab"/)
-  assert.match(contents, /data-testid="run-results-tab"/)
-  assert.ok(overviewIndex >= 0)
-  assert.ok(executionIndex > overviewIndex)
-  assert.ok(resultsIndex > executionIndex)
   assert.doesNotMatch(contents, /activeDetailTab = 'progress'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'evidence'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'files'/)

@@ -732,7 +732,10 @@
           v-if="detailVisible"
           ref="detailPanelRef"
           class="run-detail-panel fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-white shadow-xl"
-          :class="{ 'run-detail-resizing': detailResizing }"
+          :class="{
+            'run-detail-resizing': detailResizing,
+            'is-history-detail': isHistoryDetail
+          }"
           :style="detailPanelStyle"
           role="dialog"
           aria-modal="true"
@@ -754,8 +757,15 @@
             class="run-detail-header flex shrink-0 items-center gap-2 border-b border-gray-200 bg-surface"
           >
             <div class="min-w-0 flex-1">
-              <h2 id="run-detail-heading" class="text-theme">
-                {{ t('lensRuns.detailTitle') }}
+              <h2
+                id="run-detail-heading"
+                class="text-theme"
+                :title="isHistoryDetail ? detail?.question : undefined"
+              >
+                {{
+                  (isHistoryDetail && detail?.question) ||
+                  t('lensRuns.detailTitle')
+                }}
               </h2>
               <p
                 v-if="selectedUuid"
@@ -763,7 +773,14 @@
                 class="run-detail-id"
                 :title="selectedUuid"
               >
-                {{ selectedUuid }}
+                {{ selectedUuid
+                }}<template v-if="isHistoryDetail && detail">
+                  ·
+                  <template v-if="!isDelegated">
+                    {{ historyCaller(detail) }} ·
+                  </template>
+                  {{ detail.assistant_name || '—' }}
+                </template>
               </p>
             </div>
             <div class="run-detail-controls flex shrink-0 items-center gap-1">
@@ -812,10 +829,23 @@
                 class="run-detail-tabs sticky top-0 z-10 flex overflow-x-auto border-b border-gray-200 bg-white"
               >
                 <button
+                  v-if="isHistoryDetail"
+                  class="detail-tab"
+                  data-testid="run-results-tab"
+                  :class="{
+                    'detail-tab-active': activeDetailTab === 'results'
+                  }"
+                  :aria-pressed="activeDetailTab === 'results'"
+                  @click="activeDetailTab = 'results'"
+                >
+                  {{ t('lensRuns.historyDetailTab') }}
+                </button>
+                <button
                   class="detail-tab"
                   :class="
                     activeDetailTab === 'overview' ? 'detail-tab-active' : ''
                   "
+                  :aria-pressed="activeDetailTab === 'overview'"
                   @click="activeDetailTab = 'overview'"
                 >
                   {{ t('lensRuns.tabOverview') }}
@@ -827,6 +857,7 @@
                   :class="
                     activeDetailTab === 'execution' ? 'detail-tab-active' : ''
                   "
+                  :aria-pressed="activeDetailTab === 'execution'"
                   @click="activeDetailTab = 'execution'"
                 >
                   {{ t('lensRuns.tabExecutionAnalysis') }}
@@ -835,11 +866,13 @@
                   }}</span>
                 </button>
                 <button
+                  v-if="!isHistoryDetail"
                   class="detail-tab"
                   data-testid="run-results-tab"
                   :class="
                     activeDetailTab === 'results' ? 'detail-tab-active' : ''
                   "
+                  :aria-pressed="activeDetailTab === 'results'"
                   @click="activeDetailTab = 'results'"
                 >
                   {{ t('lensRuns.tabResultsAndArtifacts') }}
@@ -1695,23 +1728,104 @@
               <div
                 v-show="activeDetailTab === 'results'"
                 data-testid="run-results-content"
-                class="space-y-4 px-6 py-5"
+                :class="
+                  isHistoryDetail
+                    ? 'run-results-history'
+                    : 'space-y-4 px-6 py-5'
+                "
               >
-                <section class="overview-section">
-                  <h3 class="overview-title">{{ t('lensRuns.question') }}</h3>
+                <section
+                  :class="
+                    isHistoryDetail
+                      ? 'run-results-question-row'
+                      : 'overview-section'
+                  "
+                >
+                  <h3 :class="isHistoryDetail ? 'sr-only' : 'overview-title'">
+                    {{ t('lensRuns.question') }}
+                  </h3>
                   <p
-                    class="mt-3 whitespace-pre-wrap break-words text-sm text-ink-700"
+                    :class="
+                      isHistoryDetail
+                        ? 'run-results-question'
+                        : 'mt-3 whitespace-pre-wrap break-words text-sm text-ink-700'
+                    "
                   >
                     {{ detail.question || '—' }}
                   </p>
                 </section>
-                <section v-if="detail.answer" class="overview-section">
-                  <h3 class="overview-title">{{ t('lensRuns.answer') }}</h3>
+                <section
+                  v-if="detail.answer"
+                  :class="
+                    isHistoryDetail
+                      ? 'run-results-answer-row'
+                      : 'overview-section'
+                  "
+                >
+                  <h3 :class="isHistoryDetail ? 'sr-only' : 'overview-title'">
+                    {{ t('lensRuns.answer') }}
+                  </h3>
+                  <span v-if="isHistoryDetail" class="run-results-avatar">
+                    <Bot :size="15" aria-hidden="true" />
+                  </span>
                   <div
-                    class="mt-3 rounded-md border border-gray-200 bg-white p-3"
+                    :class="
+                      isHistoryDetail
+                        ? 'run-results-answer'
+                        : 'mt-3 rounded-md border border-gray-200 bg-white p-3'
+                    "
                   >
                     <MarkdownRenderer :content="detail.answer" />
                   </div>
+                </section>
+                <p
+                  v-else-if="isHistoryDetail"
+                  class="run-results-no-answer"
+                  :class="{
+                    'run-results-failed': resultTone(detail) === 'bad'
+                  }"
+                >
+                  <TriangleAlert
+                    v-if="resultTone(detail) === 'bad'"
+                    :size="16"
+                    aria-hidden="true"
+                  />
+                  {{
+                    t(
+                      resultTone(detail) === 'bad'
+                        ? 'lensRuns.historyFailure'
+                        : 'lensRuns.noAnswer'
+                    )
+                  }}
+                </p>
+
+                <section v-if="isHistoryDetail" class="run-results-metadata">
+                  <h3>{{ t('lensRuns.historyDetailInfo') }}</h3>
+                  <dl>
+                    <dt>{{ t('lensRuns.colStatus') }}</dt>
+                    <dd>
+                      <span
+                        class="prototype-run-state"
+                        :data-tone="resultTone(detail)"
+                      >
+                        <i aria-hidden="true" />{{ resultText(detail) }}
+                      </span>
+                    </dd>
+                    <template v-if="!isDelegated">
+                      <dt>{{ t('lensRuns.colCaller') }}</dt>
+                      <dd>{{ historyCaller(detail) }}</dd>
+                    </template>
+                    <dt>{{ t('lensRuns.colAssistant') }}</dt>
+                    <dd>{{ detail.assistant_name || '—' }}</dd>
+                    <template v-if="canInspectConfiguration">
+                      <dt>{{ t('lensRuns.lensnode') }}</dt>
+                      <dd>{{ detail.lensnode_name || '—' }}</dd>
+                      <dt>{{ t('lensRuns.modelsUsed') }}</dt>
+                      <dd>{{ detail.models_used?.join(', ') || '—' }}</dd>
+                    </template>
+                    <dt>{{ t('lensRuns.historyStartedAt') }}</dt>
+                    <dd>{{ formatDateTime(detail.started_at) }}</dd>
+                  </dl>
                 </section>
 
                 <section class="overview-section">
@@ -1942,7 +2056,7 @@
             </div>
           </div>
           <div
-            v-if="showDetailActions"
+            v-if="isHistoryDetail || showDetailActions"
             class="run-detail-footer"
             data-testid="run-detail-primary-actions"
           >
@@ -1995,6 +2109,24 @@
             >
               {{ t('lensRuns.openEvaluation') }}
             </router-link>
+            <BaseButton
+              v-if="isHistoryDetail"
+              size="sm"
+              variant="outline"
+              @click="closeDetail"
+            >
+              {{ t('common.close') }}
+            </BaseButton>
+            <BaseButton
+              v-if="isHistoryDetail && selectedUuid"
+              class="run-copy-id"
+              size="sm"
+              variant="outline"
+              @click="copyRunId"
+            >
+              <Copy :size="14" aria-hidden="true" />
+              {{ t('lensRuns.copyRunId') }}
+            </BaseButton>
           </div>
         </div>
       </Transition>
@@ -2101,6 +2233,8 @@ import { format } from 'date-fns'
 import { useDebounceFn } from '@vueuse/core'
 import {
   Activity,
+  Bot,
+  Copy,
   Download,
   Eye,
   FileText,
@@ -2109,7 +2243,8 @@ import {
   Search,
   SlidersHorizontal,
   ThumbsDown,
-  ThumbsUp
+  ThumbsUp,
+  TriangleAlert
 } from '@lucide/vue'
 import { useToast } from '@/composables/useToast'
 import {
@@ -2117,6 +2252,7 @@ import {
   listEvaluationDatasets
 } from '@/api/evaluation'
 import { extractErrorMessage } from '@/utils/api'
+import { copyToClipboard } from '@/utils/clipboard'
 import { fetchDeliverableBlob, isPreviewable } from '@/utils/filePreview'
 import { formatRelativeTime } from '@/utils/timezone'
 import {
@@ -2223,6 +2359,7 @@ const selectedUuid = ref(null)
 let detailReturnFocus = null
 const activeDetailTab = ref('overview')
 const activeExecutionView = ref('trace')
+const isHistoryDetail = computed(() => historyView.value === 'history')
 const canInspectConfiguration = computed(
   () => detail.value?.available_actions?.inspect_configuration === true
 )
@@ -2388,6 +2525,14 @@ const historyResultTabs = computed(() => [
 ])
 function historyCaller(run) {
   return run.api_key ? `API Key · ${run.api_key.name}` : run.username || '—'
+}
+
+async function copyRunId() {
+  if (await copyToClipboard(selectedUuid.value)) {
+    showSuccess(t('common.copied'))
+  } else {
+    showError(t('lensRuns.copyRunIdFailed'))
+  }
 }
 
 function historyActions(run) {
@@ -3256,6 +3401,149 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   min-height: 59px;
   padding: 9px 18px;
 }
+.is-history-detail .run-detail-header {
+  align-items: flex-start;
+  gap: 10px;
+}
+.is-history-detail .run-detail-header h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.is-history-detail .run-detail-tabs {
+  scrollbar-width: none;
+}
+.is-history-detail .detail-tab {
+  min-height: 37px;
+  line-height: 1;
+}
+.is-history-detail .detail-tab-active {
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+}
+.is-history-detail .run-detail-footer {
+  justify-content: flex-start;
+}
+.is-history-detail .run-detail-footer :deep(button) {
+  min-height: 34px;
+  border-radius: 8px;
+}
+.is-history-detail .run-copy-id {
+  margin-inline-start: auto;
+}
+.run-results-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 18px;
+}
+.run-results-question-row,
+.run-results-answer-row {
+  display: flex;
+  min-width: 0;
+  gap: 11px;
+}
+.run-results-question-row {
+  justify-content: flex-end;
+}
+.run-results-question {
+  max-width: 80%;
+  border: 1px solid transparent;
+  border-radius: 20px 20px 6px 20px;
+  padding: 10px 14px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-text-primary);
+  font-size: 13.5px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.run-results-avatar {
+  display: grid;
+  flex: 0 0 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--sl-accent);
+  color: var(--sl-on-accent, #fff);
+}
+.run-results-answer {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 3px 5px;
+}
+.run-results-answer :deep(.markdown-content) {
+  font-size: 15px;
+  line-height: 1.9;
+}
+.run-results-answer :deep(.markdown-content > p) {
+  line-height: inherit;
+}
+.run-results-answer :deep(.markdown-content > :last-child) {
+  margin-bottom: 0;
+}
+.run-results-no-answer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.run-results-no-answer svg {
+  flex: 0 0 16px;
+  margin-top: 2px;
+}
+.run-results-failed {
+  border-color: rgba(212, 80, 63, 0.22);
+  background: #fdeceb;
+  color: #a8382a;
+}
+:global(:root[data-theme='dark']) .run-results-failed {
+  border-color: rgba(242, 128, 111, 0.22);
+  background: rgba(242, 128, 111, 0.14);
+  color: #ffac9e;
+}
+.run-results-metadata h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--sl-text-muted);
+  font: 600 10px/1 var(--sl-font-mono, monospace);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.run-results-metadata h3::after {
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+  content: '';
+}
+.run-results-metadata dl {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px 12px;
+  overflow-wrap: anywhere;
+}
+.run-results-metadata dt {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.run-results-metadata dd {
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
 .run-detail-resize-handle {
   display: none;
   position: absolute;
@@ -3314,6 +3602,43 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   }
   .run-detail-footer :deep(button),
   .run-detail-footer > a {
+    min-height: 44px;
+  }
+  .is-history-detail .run-detail-header {
+    padding: 12px;
+  }
+  .is-history-detail .run-detail-close,
+  .is-history-detail .run-detail-controls :deep(.row-action-trigger) {
+    width: 32px;
+    height: 32px;
+  }
+  .is-history-detail .run-detail-footer :deep(button) {
+    flex: 1;
+  }
+  .run-results-history {
+    padding: 14px 12px;
+  }
+  .run-results-question {
+    max-width: 92%;
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+  .run-results-avatar {
+    flex-basis: 24px;
+    height: 24px;
+  }
+  .run-results-metadata dl {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+}
+@media (pointer: coarse) {
+  .is-history-detail .run-detail-close,
+  .is-history-detail .run-detail-controls :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
+  .is-history-detail .detail-tab,
+  .is-history-detail .run-detail-footer :deep(button) {
     min-height: 44px;
   }
 }
