@@ -56,6 +56,7 @@
       <section
         class="admin-list-panel"
         :class="{ 'lensnode-error-panel': loadError }"
+        :aria-busy="loading"
       >
         <form
           v-if="
@@ -124,6 +125,9 @@
                 >
               </span>
             </template>
+            <template #option="{ option }">
+              <span class="lensnode-filter-option">{{ option.label }}</span>
+            </template>
             <option value="">
               {{ t('lensAdmin.pages.lensnodes.visibilityAll') }}
             </option>
@@ -158,7 +162,7 @@
             {{ t('catalog.clearAll') }}
           </button>
         </form>
-        <BaseLoading v-if="loading" />
+        <BaseLoading v-if="loading && !lensnodes.length" />
         <ListResultState
           v-else-if="loadError"
           error
@@ -469,7 +473,7 @@
                   </td>
                   <td
                     :data-label="t('lensAdmin.columns.version')"
-                    class="whitespace-nowrap text-ink-600"
+                    class="lensnode-version-cell whitespace-nowrap text-ink-600"
                   >
                     <div class="lensnode-version-values">
                       <span
@@ -493,6 +497,8 @@
                   <td class="lensnode-actions" @click.stop>
                     <RowActionMenu
                       compact
+                      mobile-sheet
+                      prototype-desktop
                       :label="t('common.moreActions') + ' — ' + row.name"
                       :actions="[
                         {
@@ -555,14 +561,14 @@
             </table>
           </div>
           <PaginationBar
-            v-if="!loading && totalLensNodes"
+            v-if="totalLensNodes"
             prototype
+            numbered
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalLensNodes"
             @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
+            @update:current-page="goToPage"
           />
         </template>
       </section>
@@ -645,7 +651,7 @@ import {
   X,
   XCircle
 } from '@lucide/vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import {
@@ -778,7 +784,8 @@ function resetFilters() {
   load()
 }
 
-function handleRowAction(row, action) {
+async function handleRowAction(row, action) {
+  await nextTick()
   if (action === 'detail') openDetail(row)
   else if (action === 'visibility') openDetail(row, 'visibility')
   else if (action === 'edit') startEdit(row)
@@ -834,24 +841,14 @@ const sharedUnhealthyAssistants = computed(() =>
   formatOperationMetric(fleetSummaryData.value.shared_unhealthy_assistants)
 )
 
-const totalPages = computed(() =>
-  Math.max(1, Math.ceil(totalLensNodes.value / pageSize.value))
-)
-
 function handlePageSizeChange() {
   currentPage.value = 1
   load()
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-  load()
-}
-
-function goNextPage() {
-  if (currentPage.value >= totalPages.value) return
-  currentPage.value += 1
+function goToPage(page) {
+  if (loading.value || page === currentPage.value) return
+  currentPage.value = page
   load()
 }
 
@@ -1070,11 +1067,22 @@ onUnmounted(() => {
 .lensnode-page {
   min-width: 0;
 }
+.lensnode-heading {
+  flex-wrap: wrap;
+}
+.lensnode-heading h1 {
+  display: block;
+}
+.lensnode-heading .admin-heading-count {
+  font-family: var(--sl-font-mono, monospace);
+  white-space: nowrap;
+}
 .lensnode-heading-actions {
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
   gap: 8px;
+  margin-inline-start: auto;
 }
 .lensnode-health-alert {
   --node-alert-color: #d4503f;
@@ -1120,7 +1128,9 @@ onUnmounted(() => {
   font-weight: 600;
 }
 .lensnode-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
+  container-type: inline-size;
 }
 .lensnode-table {
   width: 100%;
@@ -1152,25 +1162,25 @@ onUnmounted(() => {
   cursor: pointer;
 }
 .lensnode-status-col {
-  width: 124px;
+  width: 142px;
 }
 .lensnode-visibility-col {
-  width: 170px;
+  width: 186px;
 }
 .lensnode-assistant-col {
-  width: 110px;
+  width: 126px;
 }
 .lensnode-workload-col {
-  width: 110px;
+  width: 126px;
 }
 .lensnode-concurrency-col {
-  width: 110px;
+  width: 116px;
 }
 .lensnode-version-col {
-  width: 124px;
+  width: 106px;
 }
 .lensnode-action-col {
-  width: 48px;
+  width: 60px;
 }
 .lensnode-identity {
   display: flex;
@@ -1221,7 +1231,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  white-space: nowrap;
+  font-size: 13.5px;
+  line-height: 1.25;
 }
 .lensnode-status-cell {
   display: flex;
@@ -1234,6 +1245,7 @@ onUnmounted(() => {
   line-height: 1.4;
 }
 .lensnode-status::before {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1309,8 +1321,24 @@ onUnmounted(() => {
   background: var(--sl-brand-soft);
   color: var(--sl-brand-strong);
 }
+.lensnode-toolbar .admin-status-tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 2px;
+  overflow: visible;
+}
+.lensnode-toolbar .admin-status-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+  font-size: 12px;
+  line-height: 1;
+}
 .lensnode-toolbar .admin-status-tabs small {
+  margin: 0;
   color: var(--sl-text-muted);
+  font: 500 10px / 1 var(--sl-font-mono, monospace);
 }
 .lensnode-toolbar .admin-status-tabs button[aria-pressed='true'] small {
   color: var(--sl-brand-strong);
@@ -1325,11 +1353,18 @@ onUnmounted(() => {
   opacity: 0.6;
 }
 .lensnode-toolbar .admin-toolbar-search input[type='search'] {
-  padding: 0 2px;
+  padding-inline: 0;
   line-height: 1;
 }
 .lensnode-toolbar .admin-toolbar-search input::placeholder {
   color: var(--sl-text-subtle);
+}
+.lensnode-toolbar .admin-filter-chip {
+  min-width: 0;
+  max-width: 100%;
+}
+.lensnode-filter-option {
+  overflow-wrap: anywhere;
 }
 .lensnode-filter-empty :deep(.catalog-list-state-icon) {
   background: rgb(var(--sl-bg-selected-rgb));
@@ -1356,24 +1391,59 @@ onUnmounted(() => {
 .lensnode-actions {
   text-align: right;
 }
+.lensnode-actions :deep(.row-action-menu) {
+  vertical-align: middle;
+}
+.lensnode-actions :deep(.row-action-trigger > svg) {
+  width: 15px;
+  height: 15px;
+  transform: rotate(90deg);
+}
 @media (min-width: 821px) {
-  .lensnode-table th,
-  .lensnode-table td {
-    padding-inline: 12px;
-  }
-  .lensnode-status {
-    font-size: 13px;
-    white-space: normal;
-  }
-  .lensnode-status::before {
-    flex-shrink: 0;
+  .lensnode-table :is(th, td) {
+    overflow-wrap: anywhere;
   }
   .lensnode-version {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .lensnode-table td.lensnode-actions {
-    padding-inline: 8px;
+  .lensnode-table :is(thead, tbody) tr {
+    background: var(--sl-bg-surface);
+  }
+  .lensnode-table tbody tr:hover {
+    background: var(--sl-bg-hover);
+  }
+  .lensnode-table :is(th, td):is(:first-child, :last-child) {
+    position: sticky;
+    z-index: 1;
+    background: inherit;
+  }
+  .lensnode-table :is(th, td):first-child {
+    inset-inline-start: 0;
+  }
+  .lensnode-table :is(th, td):last-child {
+    inset-inline-end: 0;
+    padding-inline: 0 8px;
+  }
+  @container (width < 960px) {
+    .lensnode-table {
+      min-width: 820px;
+    }
+    .lensnode-table :is(th, td) {
+      padding-inline: 8px;
+    }
+    .lensnode-status-col,
+    .lensnode-assistant-col,
+    .lensnode-workload-col,
+    .lensnode-concurrency-col {
+      width: 98px;
+    }
+    .lensnode-visibility-col {
+      width: 138px;
+    }
+    .lensnode-version-col {
+      width: 90px;
+    }
   }
 }
 .lensnode-clear-filters {
@@ -1426,15 +1496,30 @@ onUnmounted(() => {
   margin-top: 4px;
 }
 @media (max-width: 820px) {
+  .lensnode-heading {
+    gap: 10px;
+  }
+  .lensnode-heading p {
+    margin-top: 2px;
+  }
   .lensnode-filter-empty :deep(button[data-variant='outline']) {
     min-height: 44px;
   }
   .lensnode-heading-actions {
     width: 100%;
   }
+  .lensnode-heading-actions > button[data-variant='primary'] {
+    flex: 1 1 auto;
+  }
+  .lensnode-toolbar {
+    gap: 4px 8px;
+    padding-block: 8px;
+  }
   .lensnode-toolbar .admin-status-tabs {
-    max-width: 100%;
-    overflow-x: auto;
+    flex: 0 1 auto;
+  }
+  .lensnode-toolbar .admin-status-tabs button {
+    padding-inline: 6px;
   }
   .lensnode-health-alert {
     align-items: flex-start;
@@ -1456,18 +1541,21 @@ onUnmounted(() => {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: 8px;
-    padding: 12px 16px;
+    padding: 11px 14px;
     border-top: 1px solid var(--sl-border-default);
   }
   .lensnode-table td {
     display: flex;
-    min-height: 28px;
+    min-width: 0;
     height: auto;
     grid-column: 1 / -1;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    padding: 4px 0;
+    gap: 8px;
+    padding: 3px 0;
     border: 0;
+    font-size: 12.5px;
+    line-height: 1.35;
     text-align: right;
   }
   .lensnode-table td.lensnode-metric {
@@ -1477,15 +1565,26 @@ onUnmounted(() => {
     grid-template-rows: subgrid;
     grid-row: span 2;
     justify-content: stretch;
-    gap: 2px;
+    gap: 0 2px;
     text-align: left;
     overflow-wrap: anywhere;
+  }
+  .lensnode-table td[data-label]:not(.lensnode-metric, .lensnode-version-cell) {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    column-gap: 10px;
+    text-align: left;
   }
   .lensnode-table td.whitespace-nowrap {
     white-space: normal;
   }
   .lensnode-version-values {
     min-width: 0;
+  }
+  .lensnode-table td.lensnode-version-cell {
+    display: block;
+    grid-column: 1 / 3;
+    text-align: left;
   }
   .lensnode-table .lensnode-version {
     overflow-wrap: anywhere;
@@ -1501,17 +1600,19 @@ onUnmounted(() => {
   }
   .lensnode-table td:first-child {
     justify-content: flex-start;
-    padding-bottom: 8px;
+    padding-bottom: 5px;
     text-align: left;
   }
-  .lensnode-workload {
-    text-align: right;
+  .lensnode-name,
+  .lensnode-owner {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
-  .lensnode-status-cell {
-    align-items: flex-end;
-  }
-  .lensnode-actions {
-    justify-content: flex-end !important;
+  .lensnode-table td.lensnode-actions {
+    grid-column: 3;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0;
   }
 }
 </style>

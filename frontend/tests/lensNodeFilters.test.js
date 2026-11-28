@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import {
   formatOperationMetric,
@@ -25,6 +25,7 @@ async function createPage(
   let unmount
   const context = vm.createContext({
     computed,
+    nextTick,
     ref,
     setTimeout,
     clearTimeout,
@@ -208,7 +209,7 @@ test('a late invalid-page error cannot reset a newer filter request', async () =
 
 test('visibility action opens the selected node at its visibility tab', async () => {
   const context = await createPage(async () => ({ count: 0, results: [] }))
-  vm.runInContext(
+  await vm.runInContext(
     "handleRowAction({ uuid: 'node-a', enrollment_status: 'approved', visibility: { kind: 'shared' } }, 'visibility')",
     context
   )
