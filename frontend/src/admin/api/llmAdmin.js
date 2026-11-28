@@ -39,6 +39,12 @@ export const llmAdminApi = {
     return apiClient.get('/v1/admin/llm-usage/', { params }).then(extractData)
   },
 
+  getUsageAttempts(id) {
+    return apiClient
+      .get(`/v1/admin/llm-usage/${id}/attempts/`)
+      .then(extractData)
+  },
+
   getUsageModels() {
     return apiClient.get('/v1/admin/llm-usage/models/').then(extractData)
   },

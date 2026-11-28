@@ -166,6 +166,15 @@ def seed():
         if instance.tenant_id != tenant.pk:
             raise ValueError(f"Display fixture identity belongs to a different tenant: {instance!s}")
 
+    def record_demo_usage(tenant, key, timestamp, values):
+        """Preserve the timestamps and immutable scope of previously seeded rows."""
+        usage, added = ensure(LLMUsage, values, id=uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/{key}"))
+        if added:
+            LLMUsage.objects.filter(pk=usage.pk).update(created_at=timestamp)
+            ensure(LLMUsageScope, tenant=tenant, usage=usage)
+        elif not LLMUsageScope.objects.filter(usage=usage, tenant=tenant).exists():
+            raise ValueError(f"Display fixture metering identity is already in use: {usage.pk}")
+
     def create_model_usage(tenant, members, size):
         """Record fictional, tenant-scoped metering without calling a model."""
         models = (
@@ -179,8 +188,10 @@ def seed():
             completion = 170 + index * 13 if index % 4 else 0
             streaming = bool(completion and index % 2)
             started = timestamp - timedelta(milliseconds=840 + index * 115)
-            usage, added = ensure(
-                LLMUsage,
+            record_demo_usage(
+                tenant,
+                f"model-usage/{index + 1}",
+                timestamp,
                 {
                     "user": members[index % min(4, len(members))],
                     "model": models[(index + 2) % len(models)],
@@ -194,13 +205,35 @@ def seed():
                     "is_streaming": streaming,
                     "first_chunk_at": started + timedelta(milliseconds=320) if streaming else None,
                 },
-                id=uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/model-usage/{index + 1}"),
             )
-            if added:
-                LLMUsage.objects.filter(pk=usage.pk).update(created_at=timestamp)
-                ensure(LLMUsageScope, tenant=tenant, usage=usage)
-            elif not LLMUsageScope.objects.filter(usage=usage, tenant=tenant).exists():
-                raise ValueError(f"Display fixture metering identity is already in use: {usage.pk}")
+
+    def create_model_failover(tenant, member, examples):
+        """Write offline samples with the same metadata as recorded failovers."""
+        names = ("demo-failover-primary", "demo-failover-backup")
+        refs = [str(uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/{name}")) for name in names]
+        for scenario, (reason, recovered) in enumerate(examples):
+            prefix = f"model-failover/{scenario}"
+            call_id = uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/{prefix}").hex
+            for index, name in enumerate(names):
+                timestamp = now - timedelta(minutes=20 + scenario * 8, seconds=8 * (1 - index))
+                success = recovered if index else reason == "empty_response"
+                duration = 6.4 if index else 3.2
+                record_demo_usage(tenant, f"{prefix}/{index}", timestamp, {
+                    "user": member,
+                    "model": name,
+                    "success": success,
+                    "prompt_tokens": 480,
+                    "completion_tokens": 120 if index and success else 0,
+                    "total_tokens": 600 if index and success else 480,
+                    "started_at": timestamp - timedelta(seconds=duration),
+                    "metadata": {
+                        "model_call_id": call_id,
+                        "primary_model_ref": refs[0],
+                        "selected_model_ref": refs[index],
+                        "fallback_attempt": index,
+                        "fallback_reason": reason if index else None,
+                    },
+                })
 
     def create_file_catalog(source):
         """Seed a local manifest so the demo exercises the real file catalog API."""
@@ -777,6 +810,10 @@ def seed():
 
             if index < 3:
                 create_model_usage(tenant, members, (36, 10, 4)[index])
+            if key == "nebula":
+                create_model_failover(tenant, members[0], (("empty_response", True), ("provider_error", False)))
+            if key == "harbor":
+                create_model_failover(tenant, members[0], (("provider_error", True),))
 
             groups = []
             sources = []

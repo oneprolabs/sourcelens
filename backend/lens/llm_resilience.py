@@ -134,11 +134,12 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
     candidates = None
     selected = primary
     attempt = 0
+    fallback_reason = None
 
-    def advance_fallback(code, reason):
+    def advance_fallback(code, reason, *, log_reason=None):
         """Move to the next configured model; return False when exhausted."""
 
-        nonlocal candidates, selected, attempt
+        nonlocal candidates, selected, attempt, fallback_reason
         if candidates is None:
             candidates = iter(
                 fallback_model_refs(primary, messages=kwargs.get("messages", ()), tenant=credential_tenant)
@@ -147,13 +148,14 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
         if selected is None:
             return False
         attempt += 1
+        fallback_reason = reason
         LOGGER.warning(
             "Model failover call=%s primary=%s selected=%s attempt=%d " "reason=%s",
             call_id,
             primary,
             selected,
             attempt,
-            reason,
+            log_reason or reason,
         )
         if on_retry is not None:
             on_retry({"code": code, "attempt": attempt})
@@ -169,6 +171,7 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
                 "primary_model_ref": str(primary or ""),
                 "selected_model_ref": str(selected or ""),
                 "fallback_attempt": attempt,
+                "fallback_reason": fallback_reason,
             },
         }
         try:
@@ -195,5 +198,6 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
         except Exception as error:
             if emitted or not is_retryable_failover_error(error):
                 raise
-            if not advance_fallback(MODEL_UNAVAILABLE, type(error).__name__):
+            reason = "empty_response" if is_empty_response_error(error) else "provider_error"
+            if not advance_fallback(MODEL_UNAVAILABLE, reason, log_reason=type(error).__name__):
                 raise

@@ -13,7 +13,7 @@ from agentcore_metering.adapters.django.services.usage_aggregation import (
     _parse_date,
     _parse_end_date,
 )
-from django.db.models import Count, F, FloatField, Q, Sum, Value, Window
+from django.db.models import BooleanField, Case, Count, F, FloatField, Q, Sum, Value, When, Window
 from django.db.models.functions import (
     Cast,
     Coalesce,
@@ -25,13 +25,17 @@ from django.db.models.functions import (
     TruncMonth,
 )
 from django.http import StreamingHttpResponse
+from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from lens.llm_resilience import MAX_FALLBACKS
 from lens.model_scope import HasModelAccess, model_tenant
 
 TOKEN_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens", "reasoning_tokens")
+MODEL_REF = "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+ATTEMPT_LIMIT = 40
 
 
 def usage_window(params):
@@ -68,6 +72,29 @@ def scoped_usage(request):
     """Select only records with explicit ownership in the active billing scope."""
 
     return LLMUsage.objects.filter(ownership__isnull=False, ownership__tenant=model_tenant(request))
+
+
+def backup_attempt():
+    """Require runtime correlation fields and a selected model distinct from the primary."""
+
+    return Q(
+        metadata__model_call_id__regex="^[0-9a-f]{32}$",
+        metadata__primary_model_ref__regex=MODEL_REF,
+        metadata__selected_model_ref__regex=MODEL_REF,
+        metadata__fallback_attempt__in=list(range(1, MAX_FALLBACKS + 1)),
+    ) & ~Q(metadata__primary_model_ref=F("metadata__selected_model_ref"))
+
+
+def with_backup_attempt(query):
+    """Share the same classification between serialization and collection filters."""
+
+    return query.annotate(is_backup=Case(When(backup_attempt(), then=True), default=False, output_field=BooleanField()))
+
+
+def usage_result(usage):
+    """Describe the recorded metering result without changing its accounting."""
+
+    return "failed" if not usage.success else "transferred" if usage.is_backup else "succeeded"
 
 
 def filter_usage_date(query, value, zone, *, is_end):
@@ -142,6 +169,14 @@ def usage_queryset(request, zone, start, end):
         query = query.filter(Q(model__icontains=params["search"]) | Q(user__username__icontains=params["search"]))
     if params.get("success") in {"true", "false"}:
         query = query.filter(success=params["success"] == "true")
+    result = params.get("result")
+    if result:
+        if result not in {"succeeded", "failed", "transferred"}:
+            raise serializers.ValidationError({"result": "Use succeeded, failed or transferred."})
+        if result == "failed":
+            query = query.filter(success=False)
+        else:
+            query = with_backup_attempt(query).filter(success=True, is_backup=result == "transferred")
     if "bucket" in params or "bucket_granularity" in params:
         query = filter_usage_bucket(query, params.get("bucket", ""), params.get("bucket_granularity"), zone)
     return query
@@ -313,7 +348,7 @@ class ModelUsageView(APIView):
         """Do not expose raw provider errors, prompts or arbitrary tracker metadata."""
 
         query = usage_queryset(request, *usage_window(request.query_params)).select_related("user")
-        query = query.order_by("-created_at", "pk")
+        query = with_backup_attempt(query).order_by("-created_at", "pk")
         try:
             page = max(1, int(request.query_params.get("page", 1)))
             size = min(100, max(1, int(request.query_params.get("page_size", 20))))
@@ -323,7 +358,7 @@ class ModelUsageView(APIView):
         offset = (page - 1) * size
         for usage in query[offset : offset + size]:
             latency = max(0, (usage.created_at - usage.started_at).total_seconds()) if usage.started_at else None
-            metadata = usage.metadata or {}
+            metadata = usage.metadata if isinstance(usage.metadata, dict) else {}
             safe_keys = {
                 "run_uuid",
                 "datasource_uuid",
@@ -343,6 +378,8 @@ class ModelUsageView(APIView):
                 "cost": float(usage.cost) if usage.cost is not None else None,
                 "cost_currency": usage.cost_currency or "USD",
                 "success": usage.success,
+                "result": usage_result(usage),
+                "has_fallback": usage.is_backup,
                 "error": "" if usage.success else "Model call failed.",
                 "created_at": usage.created_at.isoformat(),
                 "started_at": usage.started_at.isoformat() if usage.started_at else None,
@@ -355,6 +392,68 @@ class ModelUsageView(APIView):
                 item["ttft_sec"] = max(0, (usage.first_chunk_at - usage.started_at).total_seconds())
             items.append(item)
         return Response({"results": items, "total": query.count(), "page": page, "page_size": size})
+
+
+class ModelUsageAttemptsView(APIView):
+    """Read recorded attempts for a backup row within its current billing scope."""
+
+    permission_classes = [HasModelAccess]
+
+    def get(self, request, usage_id):
+        """Do not resolve current model configuration or expose raw tracker errors."""
+
+        scope = scoped_usage(request)
+        selected = get_object_or_404(scope.filter(backup_attempt()), pk=usage_id)
+        metadata = selected.metadata
+        chain = scope.filter(
+            user_id=selected.user_id,
+            metadata__model_call_id=metadata["model_call_id"],
+            metadata__primary_model_ref=metadata["primary_model_ref"],
+        ).filter(
+            backup_attempt()
+            | Q(metadata__fallback_attempt=0, metadata__selected_model_ref=metadata["primary_model_ref"])
+        )
+        other_rows = list(
+            chain.exclude(pk=selected.pk).order_by("metadata__fallback_attempt", "created_at", "pk")[:ATTEMPT_LIMIT]
+        )
+        incomplete = len(other_rows) >= ATTEMPT_LIMIT
+        rows = sorted(
+            [*other_rows[: ATTEMPT_LIMIT - 1], selected],
+            key=lambda row: (row.metadata["fallback_attempt"], row.created_at, row.pk),
+        )
+        terminal_rows = {
+            row.metadata["fallback_attempt"]: row.pk for row in rows if row.metadata.get("retry_attempt") is not True
+        }
+        empty_rows = {
+            terminal_rows.get(int(row.metadata["fallback_attempt"]) - 1)
+            for row in rows
+            if row.metadata.get("fallback_reason") == "empty_response" and row.metadata["fallback_attempt"] > 0
+        }
+        attempts = []
+        for row in rows:
+            index = int(row.metadata["fallback_attempt"])
+            reason = row.metadata.get("fallback_reason")
+            attempts.append(
+                {
+                    "id": str(row.pk),
+                    "model": row.model,
+                    "index": index,
+                    "success": row.success,
+                    "empty_response": row.pk in empty_rows,
+                    "retry": row.metadata.get("retry_attempt") is True,
+                    "reason": reason if index and reason in ("empty_response", "provider_error") else None,
+                    "latency_sec": (
+                        max(0, (row.created_at - row.started_at).total_seconds()) if row.started_at else None
+                    ),
+                }
+            )
+        return Response(
+            {
+                "attempts": attempts,
+                "incomplete": incomplete
+                or not set(range(int(metadata["fallback_attempt"]) + 1)) <= terminal_rows.keys(),
+            }
+        )
 
 
 class _CsvBuffer:
@@ -384,7 +483,8 @@ class ModelUsageExportView(APIView):
         """Stream safe usage fields without provider errors or metadata."""
 
         zone, start, end = usage_window(request.query_params)
-        query = usage_queryset(request, zone, start, end).select_related("user").order_by("-created_at", "pk")
+        query = with_backup_attempt(usage_queryset(request, zone, start, end))
+        query = query.select_related("user").order_by("-created_at", "pk")
         writer = csv.writer(_CsvBuffer())
 
         def rows():
@@ -402,6 +502,7 @@ class ModelUsageExportView(APIView):
                     "cost",
                     "currency",
                     "success",
+                    "result",
                 ]
             )
             for usage in query.iterator(chunk_size=2000):
@@ -419,6 +520,7 @@ class ModelUsageExportView(APIView):
                         usage.cost,
                         _safe_csv_text(usage.cost_currency or "USD"),
                         str(usage.success).lower(),
+                        usage_result(usage),
                     ]
                 )
 

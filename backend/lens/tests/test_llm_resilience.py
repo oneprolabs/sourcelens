@@ -98,9 +98,11 @@ class LLMResilienceTests(TestCase):
 
     def test_stream_empty_response_falls_back_before_output(self):
         calls = []
+        metadata = []
 
         def tracked_call(**kwargs):
             calls.append(kwargs["model_uuid"])
+            metadata.append(kwargs["state"]["metadata"])
             if len(calls) == 1:
                 def empty_stream():
                     if False:
@@ -134,6 +136,9 @@ class LLMResilienceTests(TestCase):
             self.assertEqual(next(generator), ("content", "recovered"))
 
         self.assertEqual(calls, ["primary", "fallback"])
+        self.assertEqual([item["fallback_attempt"] for item in metadata], [0, 1])
+        self.assertEqual([item["fallback_reason"] for item in metadata], [None, "empty_response"])
+        self.assertEqual(metadata[0]["model_call_id"], metadata[1]["model_call_id"])
 
     def test_stream_empty_response_without_fallback_is_unchanged(self):
         def tracked_call(**_kwargs):

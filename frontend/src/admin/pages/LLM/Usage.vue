@@ -82,11 +82,11 @@
                 v-for="tab in resultTabs"
                 :key="tab.value"
                 type="button"
-                :aria-pressed="filters.success === tab.value"
+                :aria-pressed="filters.result === tab.value"
                 @click="selectResult(tab.value)"
               >
                 {{ tab.label }}
-                <small v-if="tab.value === '' && !filters.success && total">{{
+                <small v-if="tab.value === '' && !filters.result && total">{{
                   total
                 }}</small>
               </button>
@@ -312,15 +312,8 @@
                 </span>
                 <span class="usage-mobile-field">
                   <span>{{ t('llm.usage.result') }}</span>
-                  <span
-                    class="usage-result"
-                    :class="u.success ? 'is-success' : 'is-failure'"
-                  >
-                    {{
-                      u.success
-                        ? t('llm.usage.succeeded')
-                        : t('llm.usage.failed')
-                    }}
+                  <span class="usage-result" :class="usageResult(u)">
+                    {{ t(`llm.usage.${usageResult(u)}`) }}
                   </span>
                 </span>
                 <span class="usage-mobile-field">
@@ -394,15 +387,9 @@
                       {{ formatE2eLatency(u.e2e_latency_sec) }}
                     </td>
                     <td>
-                      <span
-                        class="usage-result"
-                        :class="u.success ? 'is-success' : 'is-failure'"
-                        >{{
-                          u.success
-                            ? t('llm.usage.succeeded')
-                            : t('llm.usage.failed')
-                        }}</span
-                      >
+                      <span class="usage-result" :class="usageResult(u)">{{
+                        t(`llm.usage.${usageResult(u)}`)
+                      }}</span>
                     </td>
                     <td class="usage-time">
                       <UsageTimestamp
@@ -495,11 +482,17 @@
             class="usage-detail-body space-y-4"
             tabindex="0"
           >
-            <section>
+            <UsageAttemptHistory
+              v-if="selectedDetail.has_fallback"
+              :key="selectedDetail.id"
+              :record="selectedDetail"
+              :format-latency="formatE2eLatency"
+            />
+            <section v-for="group in detailGroups" :key="group">
               <h3 class="usage-detail-section-title">
-                {{ t('llm.usage.basicInfo') }}
+                {{ t(`llm.usage.${group}`) }}
               </h3>
-              <dl class="usage-detail-values">
+              <dl v-if="group === 'basicInfo'" class="usage-detail-values">
                 <dt>{{ t('llm.usage.time') }}</dt>
                 <dd>
                   <UsageTimestamp
@@ -528,19 +521,10 @@
                 <dd class="usage-detail-model">
                   {{ selectedDetail.metadata?.response_model || '–' }}
                 </dd>
-                <dt>{{ t('llm.usage.success') }}</dt>
-                <dd>
-                  {{
-                    selectedDetail.success ? t('common.yes') : t('common.no')
-                  }}
-                </dd>
+                <dt>{{ t('llm.usage.result') }}</dt>
+                <dd>{{ t(`llm.usage.${usageResult(selectedDetail)}`) }}</dd>
               </dl>
-            </section>
-            <section>
-              <h3 class="usage-detail-section-title">
-                {{ t('llm.usage.usageMetrics') }}
-              </h3>
-              <dl class="usage-detail-values">
+              <dl v-else class="usage-detail-values">
                 <template
                   v-for="[metric, value] in detailMetrics"
                   :key="metric"
@@ -622,6 +606,7 @@ import { extractErrorMessage } from '@/utils/api'
 import { formatNumLocale, formatCostLocale } from '@/utils/formatting'
 import { llmAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import UsageAttemptHistory from './UsageAttemptHistory.vue'
 import UsageTimestamp from './UsageTimestamp.vue'
 import {
   defaultUsageDateRange,
@@ -718,7 +703,7 @@ let exportRequestId = 0
 const filters = reactive({
   search: '',
   model: '',
-  success: '',
+  result: '',
   startDate: '',
   endDate: ''
 })
@@ -757,6 +742,11 @@ const lastDetailTrigger = ref(null)
 const detailCloseButton = ref(null)
 const detailBody = ref(null)
 const detailFooterButton = ref(null)
+const detailGroups = computed(() =>
+  selectedDetail.value?.has_fallback
+    ? ['usageMetrics', 'basicInfo']
+    : ['basicInfo', 'usageMetrics']
+)
 const detailMetrics = computed(() => {
   const row = selectedDetail.value
   if (!row) return []
@@ -887,12 +877,18 @@ async function retryModelOptions(event) {
 
 const resultTabs = computed(() => [
   { value: '', label: t('llm.usage.all') },
-  { value: 'true', label: t('llm.usage.succeeded') },
-  { value: 'false', label: t('llm.usage.failed') }
+  { value: 'succeeded', label: t('llm.usage.succeeded') },
+  { value: 'transferred', label: t('llm.usage.transferred') },
+  { value: 'failed', label: t('llm.usage.failed') }
 ])
 
+function usageResult(record) {
+  if (!record.success) return 'failed'
+  return record.result === 'transferred' ? 'transferred' : 'succeeded'
+}
+
 function selectResult(value) {
-  filters.success = value
+  filters.result = value
   onFiltersChanged()
 }
 
@@ -975,7 +971,7 @@ function usageRequestFilters() {
   if (selectedUserId.value) params.user_id = selectedUserId.value
   if (filters.search) params.search = filters.search
   if (filters.model) params.model_exact = filters.model
-  if (filters.success) params.success = filters.success
+  if (filters.result) params.result = filters.result
   if (filters.startDate) params.start_date = filters.startDate
   if (filters.endDate) params.end_date = filters.endDate
   return params
@@ -1439,8 +1435,11 @@ onUnmounted(() => {
   border-radius: 50%;
   background: #d0574c;
 }
-.usage-result.is-success::before {
+.usage-result.succeeded::before {
   background: #4ba67c;
+}
+.usage-result.transferred::before {
+  background: #c27a0a;
 }
 .usage-mobile-list {
   display: none;
@@ -1571,7 +1570,7 @@ onUnmounted(() => {
   @container (width < 750px) {
     .usage-toolbar {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+      grid-template-columns: minmax(0, 1fr) minmax(max-content, 1.25fr);
       padding-block: 12px;
     }
     .usage-search {
@@ -1596,7 +1595,7 @@ onUnmounted(() => {
     --usage-cell-padding: 8px;
     --usage-io-width: 104px;
     --usage-latency-width: 72px;
-    --usage-result-width: 88px;
+    --usage-result-width: 100px;
     --usage-time-width: 104px;
   }
 }

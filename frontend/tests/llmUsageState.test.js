@@ -31,7 +31,7 @@ test('usage filters retain the newest result and failed requests can be retried'
     usageTimezone: ref('Asia/Shanghai'),
     bucketFilter: ref(null),
     selectedUserId: ref(''),
-    filters: { search: 'old', success: '', startDate: '', endDate: '' },
+    filters: { search: 'old', result: '', startDate: '', endDate: '' },
     items: ref([]),
     total: ref(0),
     t: () => 'Load failed',
@@ -48,6 +48,7 @@ test('usage filters retain the newest result and failed requests can be retried'
   const oldRequest = vm.runInContext('fetchList()', context)
   context.filters.search = 'new'
   context.filters.model = 'history'
+  context.filters.result = 'transferred'
   const newRequest = vm.runInContext('fetchList()', context)
   requests[1].resolve({ results: [{ id: 'new' }], total: 1 })
   await newRequest
@@ -59,6 +60,7 @@ test('usage filters retain the newest result and failed requests can be retried'
   assert.equal(context.loading.value, false)
   assert.equal(requests[1].params.search, 'new')
   assert.equal(requests[1].params.model_exact, 'history')
+  assert.equal(requests[1].params.result, 'transferred')
   assert.equal(requests[1].params.timezone, 'Asia/Shanghai')
 
   const failedRequest = vm.runInContext('fetchList()', context)
@@ -243,7 +245,7 @@ test('export uses selected filters, reports failures, and ignores completion aft
     filters: {
       search: 'model',
       model: 'history',
-      success: 'false',
+      result: 'transferred',
       startDate: '2026-01-01',
       endDate: '2026-01-31'
     },
@@ -270,7 +272,7 @@ test('export uses selected filters, reports failures, and ignores completion aft
       user_id: '12',
       search: 'model',
       model_exact: 'history',
-      success: 'false',
+      result: 'transferred',
       start_date: '2026-01-01',
       end_date: '2026-01-31'
     }
