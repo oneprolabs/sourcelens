@@ -70,6 +70,10 @@ function designPagesPlugin() {
 
 export default defineConfig({
   plugins: [vue(), designPagesPlugin()],
+  optimizeDeps: {
+    // Keep lazy chart routes on the same Vue runtime and Chart.js registry.
+    include: ['vue', 'chart.js', 'vue-chartjs']
+  },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src')
