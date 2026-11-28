@@ -1003,7 +1003,7 @@
     "platformOverviewLoadFailed": "No se pudo cargar la visión global",
     "platformOverviewRetryHint": "El servicio no está disponible temporalmente. Vuelve a intentarlo.",
     "platformAuditTitle": "Registro de auditoría",
-    "platformAuditSubtitle": "Delegaciones, arrendatarios, miembros y claves API gestionados por la plataforma (solo lectura)",
+    "platformAuditSubtitle": "Registro de delegaciones, acciones forzadas y cambios de configuración de la plataforma (solo lectura)",
     "platformAuditCount": "{count} registros",
     "platformAuditLoadFailed": "No se pudo cargar la auditoría",
     "auditTime": "Hora",

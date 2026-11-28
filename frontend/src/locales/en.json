@@ -1363,7 +1363,7 @@
     "apiKeyForceFailed": "Action failed",
     "platformOverviewLoadFailed": "Failed to load overview",
     "platformAuditTitle": "Audit log",
-    "platformAuditSubtitle": "Delegation, tenant, member, and API key operations by platform admins (read-only)",
+    "platformAuditSubtitle": "Read-only records of platform admin delegation, forced actions, and configuration changes",
     "platformAuditCount": "{count} records",
     "platformAuditLoadFailed": "Failed to load audit log",
     "auditTime": "Time",

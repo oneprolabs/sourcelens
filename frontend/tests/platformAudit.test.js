@@ -103,7 +103,7 @@ test('audit export keeps its download when the administrator changes pages or pa
     context
   )
   const request = vm.runInContext('exportCsv()', context)
-  vm.runInContext('goNextPage()', context)
+  vm.runInContext('goToPage(2)', context)
   assert.equal(vm.runInContext('currentPage.value', context), 2)
   assert.equal(vm.runInContext('exporting.value', context), true)
   vm.runInContext('pageSize.value = 10; handlePageSizeChange()', context)

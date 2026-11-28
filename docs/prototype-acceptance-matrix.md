@@ -84,7 +84,7 @@
 | n-set 通知设置 | `/management/platform/notifications/settings` | §71、98、314、573、638 | 局部 |
 | a-msgs 消息发布 | `/management/platform/notifications/messages` | §68、117、121、309–310、370、640 | 局部 |
 | lenset 全局配置 | `/management/platform/settings` | §94、153、472、489、510、520、522、530–531、538、577 | 局部 |
-| p-audit 审计日志 | `/management/platform/audit` | §72–73、108–109、261、323、365、478–480、483、635 | 局部 |
+| p-audit 审计日志 | `/management/platform/audit` | §72–73、108–109、261、323、365、478–480、483、635、812 | 局部 |
 
 ## 横向验收与主要未闭合项
 

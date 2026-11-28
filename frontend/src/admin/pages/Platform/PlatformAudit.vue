@@ -58,6 +58,7 @@
             class="admin-filter-chip platform-audit-select"
             :class="{ 'is-set': actionFilter }"
             :full-width="false"
+            :menu-min-width="260"
             :aria-label="t('management.auditType')"
             @update:model-value="applyFilters"
           >
@@ -67,6 +68,9 @@
                 {{ t('management.auditType')
                 }}<template v-if="actionFilter">：{{ option?.label }}</template>
               </span>
+            </template>
+            <template #option="{ option }">
+              <span class="audit-option-label">{{ option.label }}</span>
             </template>
             <option value="">{{ t('management.auditAllTypes') }}</option>
             <option value="delegation">
@@ -121,7 +125,11 @@
             class="admin-filter-chip platform-audit-select"
             :class="{ 'is-set': tenantFilter }"
             :full-width="false"
+            :menu-min-width="260"
             :aria-label="t('management.platformTenant')"
+            :title="
+              tenants.find((tenant) => tenant.uuid === tenantFilter)?.name
+            "
             @update:model-value="applyFilters"
           >
             <template #selected="{ option }">
@@ -130,6 +138,9 @@
                 {{ t('management.platformTenant')
                 }}<template v-if="tenantFilter">：{{ option?.label }}</template>
               </span>
+            </template>
+            <template #option="{ option }">
+              <span class="audit-option-label">{{ option.label }}</span>
             </template>
             <option value="">{{ t('management.auditAllTenants') }}</option>
             <option
@@ -145,6 +156,7 @@
             class="admin-filter-chip platform-audit-select"
             :class="{ 'is-set': resultFilter }"
             :full-width="false"
+            :menu-min-width="152"
             :aria-label="t('management.auditResult')"
             @update:model-value="applyFilters"
           >
@@ -273,6 +285,9 @@
                   </td>
                   <td class="audit-actions" @click.stop>
                     <RowActionMenu
+                      compact
+                      mobile-sheet
+                      prototype-desktop
                       :label="
                         t('common.moreActions') +
                         ' — ' +
@@ -283,7 +298,8 @@
                       :actions="[
                         {
                           key: 'detail',
-                          label: t('management.auditViewDetail')
+                          label: t('management.auditViewDetail'),
+                          icon: Eye
                         }
                       ]"
                       @select="openDetail(row)"
@@ -323,12 +339,12 @@
           <PaginationBar
             v-if="totalCount"
             prototype
+            numbered
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalCount"
             @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
+            @update:current-page="goToPage"
           />
         </template>
       </section>
@@ -393,7 +409,7 @@
 
 <script setup>
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { Download, List, Plus, Search, X } from '@lucide/vue'
+import { Download, Eye, List, Plus, Search, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -595,15 +611,9 @@ function resetFilters() {
   fetchAudit()
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-  fetchAudit()
-}
-
-function goNextPage() {
-  if (currentPage.value * pageSize.value >= totalCount.value) return
-  currentPage.value += 1
+function goToPage(page) {
+  if (loading.value || page === currentPage.value) return
+  currentPage.value = page
   fetchAudit()
 }
 
@@ -648,6 +658,35 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.platform-audit-page .admin-page-heading {
+  flex-wrap: wrap;
+}
+.platform-audit-page .admin-page-heading h1 {
+  display: block;
+}
+.platform-audit-page .admin-heading-count {
+  font-family: var(--sl-font-mono, monospace);
+  white-space: nowrap;
+}
+.platform-audit-page .admin-page-heading > button {
+  flex: none;
+  gap: 6px;
+  margin-inline-start: auto;
+  line-height: 1;
+}
+.platform-audit-toolbar .admin-toolbar-search {
+  gap: 7px;
+  padding-inline: 14px;
+}
+.platform-audit-toolbar .admin-toolbar-search > svg {
+  flex: none;
+}
+.platform-audit-toolbar .admin-toolbar-search input {
+  padding-inline: 0;
+}
+.audit-option-label {
+  overflow-wrap: anywhere;
+}
 .platform-audit-select {
   max-width: 100%;
 }
@@ -699,7 +738,7 @@ onBeforeUnmount(() => {
   width: 96px;
 }
 .audit-actions-column {
-  width: 60px;
+  width: 76px;
 }
 .platform-audit-table th {
   height: 40px;
@@ -724,6 +763,9 @@ onBeforeUnmount(() => {
     color: var(--sl-text-muted);
     font-size: 13px;
     line-height: 20.3px;
+  }
+  .platform-audit-table :is(th, td):last-child {
+    padding-inline: 0 13px;
   }
 }
 .platform-audit-table td.audit-actor {
@@ -779,6 +821,16 @@ onBeforeUnmount(() => {
   font-weight: 400;
   overflow-wrap: anywhere;
 }
+@media (min-width: 821px) {
+  .audit-detail-button {
+    line-height: 1.3;
+  }
+  .platform-audit-table .audit-resource {
+    margin-top: 3px;
+    font-family: var(--sl-font-mono, monospace);
+    line-height: 1.2;
+  }
+}
 .audit-type {
   display: -webkit-inline-box;
   overflow: hidden;
@@ -806,6 +858,9 @@ onBeforeUnmount(() => {
 }
 .audit-actions {
   text-align: right;
+}
+.audit-actions :deep(.row-action-menu) {
+  vertical-align: middle;
 }
 @media (hover: hover) and (min-width: 821px) {
   .audit-actions :deep(.row-action-menu) {
@@ -857,12 +912,15 @@ onBeforeUnmount(() => {
   max-width: 100%;
   align-items: center;
   gap: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
 }
 .audit-result::before {
   content: '';
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--sl-text-muted);
 }
@@ -963,6 +1021,14 @@ onBeforeUnmount(() => {
 .platform-audit-empty button {
   margin-top: 16px;
 }
+@media (min-width: 1151px) {
+  .platform-audit-table td {
+    padding-block: 7px;
+  }
+  .platform-audit-table td:first-child {
+    padding-inline-end: 0;
+  }
+}
 @media (min-width: 821px) and (max-width: 1150px) {
   .platform-audit-table :is(th, td) {
     padding-inline: 8px;
@@ -981,13 +1047,16 @@ onBeforeUnmount(() => {
     width: 12%;
   }
   .audit-actions-column {
-    width: 48px;
+    width: 56px;
+  }
+  .platform-audit-table :is(th, td):last-child {
+    padding-inline-end: 8px;
   }
   .audit-type {
     padding-inline: 5px;
   }
   .platform-audit-toolbar .admin-toolbar-search {
-    flex: 1 1 144px;
+    flex: 1 1 132px;
     min-width: 0;
   }
   .platform-audit-select {
@@ -1000,6 +1069,12 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-width: 820px) {
+  .platform-audit-page .admin-page-heading {
+    gap: 10px;
+  }
+  .platform-audit-page .admin-page-heading p {
+    margin-top: 2px;
+  }
   :global(.platform-audit-drawer [data-drawer-header]) {
     min-height: 64px;
     padding: 9px 12px;
@@ -1021,8 +1096,8 @@ onBeforeUnmount(() => {
   .platform-audit-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: 6px;
-    padding-block: 7px;
+    gap: 4px 6px;
+    padding-block: 8px;
   }
   .platform-audit-toolbar .admin-toolbar-search,
   .platform-audit-toolbar > [data-ui-button] {
@@ -1036,13 +1111,14 @@ onBeforeUnmount(() => {
     min-width: 0;
   }
   .platform-audit-select :deep(button[role='combobox']) {
-    min-height: 44px;
-    height: auto;
-    padding: 4px 22px 4px 7px;
+    padding-inline: 7px 22px;
   }
   .platform-audit-select :deep(button[role='combobox'] > span) {
+    display: -webkit-box;
     white-space: normal;
     overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
   .platform-audit-select :deep(button[role='combobox'] > svg) {
     right: 5px;
@@ -1105,14 +1181,13 @@ onBeforeUnmount(() => {
     grid-column: 1;
     align-items: center;
   }
+  .audit-result {
+    font-size: 12px;
+  }
   .platform-audit-table td.audit-actions {
     grid-column: 2;
     justify-content: flex-end;
     padding: 0;
-  }
-  .platform-audit-table td.audit-actions :deep(.row-action-trigger) {
-    width: 44px;
-    height: 44px;
   }
 }
 </style>

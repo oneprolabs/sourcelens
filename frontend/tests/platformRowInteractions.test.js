@@ -459,6 +459,7 @@ test('audit row and action button open details while the menu stays separate', a
   }
   const { tree, menu } = await renderRow('PlatformAudit', 'row in rows', {
     rows: [rowData],
+    Eye,
     t: (key) => key,
     formatDate: () => 'Date',
     formatAuditTableDate: () => 'Date',

@@ -1363,7 +1363,7 @@
     "apiKeyForceFailed": "操作失败",
     "platformOverviewLoadFailed": "加载全局概览失败",
     "platformAuditTitle": "审计日志",
-    "platformAuditSubtitle": "平台管理员的代管、租户管理、成员与 API Key 操作记录（只读）",
+    "platformAuditSubtitle": "平台管理员的代管、强制操作与配置变更记录（只读）",
     "platformAuditCount": "共 {count} 条",
     "platformAuditLoadFailed": "加载审计日志失败",
     "auditTime": "时间",
