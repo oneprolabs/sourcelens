@@ -4346,8 +4346,36 @@
     },
     "pendingShares": "{count} shares awaiting review",
     "attentionHint": "Items requiring your attention; select to manage",
+    "attentionCount": "{count} item | {count} items",
+    "failedSourcesHint": "Review sync status, connections, and settings.",
+    "pendingSharesHint": "Review shares that aren’t publicly listed.",
+    "assistantAttentionHint": "Check the models and nodes these assistants use.",
     "sourceHealthHint": "Synchronization status across knowledge sources",
-    "activityHint": "Key events in this tenant"
+    "sourceCount": "{count} / {total}",
+    "activityHint": "Key events in this tenant",
+    "metrics": {
+      "subtitle": "How the metrics in this tenant overview are calculated.",
+      "members": {
+        "definition": "All memberships in this tenant, regardless of status.",
+        "source": "Tenant membership records"
+      },
+      "assistants": {
+        "definition": "Assistants in this tenant that aren’t archived, excluding system assistants.",
+        "source": "Assistant records"
+      },
+      "sources": {
+        "definition": "All knowledge sources in this tenant, including disabled sources.",
+        "source": "Knowledge source records"
+      },
+      "questions": {
+        "definition": "User questions over the past 7 days, compared with the preceding 7 days. The chart uses today and the previous 6 UTC calendar days.",
+        "source": "User question records"
+      },
+      "sourceHealth": {
+        "definition": "Each knowledge source is synced, syncing, failed, waiting, or disabled based on its state and latest sync.",
+        "source": "Knowledge source and sync task records"
+      }
+    }
   },
   "tenantSetup": {
     "nodeSelection": {

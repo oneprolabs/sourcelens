@@ -88,7 +88,9 @@
               <span
                 v-if="attentionItems.length"
                 class="tenant-attention-count"
-                >{{ attentionItems.length }}</span
+                >{{
+                  t('tenantOverview.attentionCount', attentionItems.length)
+                }}</span
               >
             </header>
             <div v-if="attentionItems.length" class="tenant-overview-todos">
@@ -103,9 +105,14 @@
                   :data-tone="item.to === 'shares' ? 'info' : 'warning'"
                   ><component :is="item.icon" :size="17" aria-hidden="true"
                 /></span>
-                <strong>{{
-                  t(`tenantOverview.${item.label}`, { count: item.count })
-                }}</strong>
+                <span class="tenant-todo-copy">
+                  <strong>{{
+                    t(`tenantOverview.${item.label}`, {
+                      count: formatNumber(item.count)
+                    })
+                  }}</strong>
+                  <small>{{ t(`tenantOverview.${item.label}Hint`) }}</small>
+                </span>
                 <ChevronRight :size="14" aria-hidden="true" />
               </router-link>
             </div>
@@ -138,10 +145,12 @@
                 /></span>
                 <span class="tenant-source-label"
                   ><b>{{ t(`tenantOverview.sourceStates.${row.state}`) }}</b
-                  ><small
-                    >{{ formatNumber(row.count) }} /
-                    {{ formatNumber(overview.datasource_count) }}</small
-                  ></span
+                  ><small>{{
+                    t('tenantOverview.sourceCount', {
+                      count: formatNumber(row.count),
+                      total: formatNumber(overview.datasource_count)
+                    })
+                  }}</small></span
                 >
                 <span class="tenant-source-bar"
                   ><i
@@ -231,6 +240,7 @@
             </div>
           </section>
         </div>
+        <TenantOverviewMetricDefinitions />
       </template>
     </div>
   </AdminLayout>
@@ -258,6 +268,7 @@ import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { useUserStore } from '@/store/user'
+import TenantOverviewMetricDefinitions from './TenantOverviewMetricDefinitions.vue'
 import TenantQuestionChart from './TenantQuestionChart.vue'
 
 const { t, locale } = useI18n()

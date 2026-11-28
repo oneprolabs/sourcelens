@@ -4346,8 +4346,36 @@
     },
     "pendingShares": "{count} enlaces pendientes de revisión",
     "attentionHint": "Elementos que requieren atención; selecciona para gestionar",
+    "attentionCount": "{count} tarea | {count} tareas",
+    "failedSourcesHint": "Revisa el estado de sincronización, la conexión y la configuración.",
+    "pendingSharesHint": "Revisa los enlaces que aún no figuran en la lista pública.",
+    "assistantAttentionHint": "Comprueba los modelos y nodos que usan estos asistentes.",
     "sourceHealthHint": "Estado de sincronización de las fuentes",
-    "activityHint": "Eventos importantes de este tenant"
+    "sourceCount": "{count} / {total}",
+    "activityHint": "Eventos importantes de este tenant",
+    "metrics": {
+      "subtitle": "Cómo se calculan las métricas de este resumen del tenant.",
+      "members": {
+        "definition": "Todas las membresías de este tenant, independientemente de su estado.",
+        "source": "Registros de membresía del tenant"
+      },
+      "assistants": {
+        "definition": "Asistentes sin archivar de este tenant, excluidos los del sistema.",
+        "source": "Registros de asistentes"
+      },
+      "sources": {
+        "definition": "Todas las fuentes de conocimiento de este tenant, incluidas las desactivadas.",
+        "source": "Registros de fuentes de conocimiento"
+      },
+      "questions": {
+        "definition": "Preguntas de usuarios en los últimos 7 días, en comparación con los 7 días anteriores. El gráfico abarca hoy y los 6 días naturales previos en UTC.",
+        "source": "Registros de preguntas de usuarios"
+      },
+      "sourceHealth": {
+        "definition": "Cada fuente se clasifica como sincronizada, en curso, con error, en espera o desactivada según su estado y su última sincronización.",
+        "source": "Registros de fuentes y tareas de sincronización"
+      }
+    }
   },
   "tenantSetup": {
     "nodeSelection": {

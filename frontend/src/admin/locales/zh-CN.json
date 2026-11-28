@@ -4346,8 +4346,36 @@
     },
     "pendingShares": "{count} 条分享待审核",
     "attentionHint": "需要你处理的事项，点击直达",
+    "attentionCount": "{count} 项",
+    "failedSourcesHint": "查看同步状态，检查连接与配置。",
+    "pendingSharesHint": "查看尚未公开列出的分享。",
+    "assistantAttentionHint": "检查助手使用的模型和节点。",
     "sourceHealthHint": "各知识库的同步情况",
-    "activityHint": "本租户内的关键事件"
+    "sourceCount": "{count} / {total} 个",
+    "activityHint": "本租户内的关键事件",
+    "metrics": {
+      "subtitle": "本租户概览使用的统计口径和数据来源。",
+      "members": {
+        "definition": "本租户的全部成员记录，包含所有成员状态。",
+        "source": "租户成员记录"
+      },
+      "assistants": {
+        "definition": "本租户内未归档的助手，不含系统助手。",
+        "source": "助手记录"
+      },
+      "sources": {
+        "definition": "本租户的所有知识库，包括已停用的知识库。",
+        "source": "知识库记录"
+      },
+      "questions": {
+        "definition": "统计最近 7 天的用户提问，环比前 7 天。趋势按 UTC 统计当天及之前 6 个自然日。",
+        "source": "用户提问记录"
+      },
+      "sourceHealth": {
+        "definition": "按知识库和最近同步状态归类：已同步、同步中、同步异常、等待同步或已停用。",
+        "source": "知识库与同步任务记录"
+      }
+    }
   },
   "tenantSetup": {
     "nodeSelection": {
