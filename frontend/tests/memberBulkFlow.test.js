@@ -20,7 +20,11 @@ async function component(file, values = {}) {
     Eye: {},
     Play: {},
     Ban: {},
+    Info: {},
     KeyRound: {},
+    Layers: {},
+    Mail: {},
+    Shield: {},
     Trash2: {},
     onMounted() {},
     onBeforeUnmount() {},
@@ -497,6 +501,38 @@ test('unlock failures preserve the detail and allow an explicit retry', async ()
   assert.equal(run('detailMember.value.status'), 'active')
 })
 
+test('bulk changes explain server member protections from the JSON response', async () => {
+  const { props, events, run } = await component('MemberBulkDialog', {
+    bulkUpdateTenantMembers: async ({ action }) => {
+      throw {
+        response: {
+          status: 400,
+          data: {
+            code: 400,
+            message: 'failed',
+            data:
+              action === 'role'
+                ? { role: 'LAST_TENANT_ADMIN_REQUIRED' }
+                : { status: 'CANNOT_DISABLE_SELF' }
+          }
+        }
+      }
+    }
+  })
+  props.targets = [{ id: 4, version: 'v1' }]
+  props.action = 'role'
+  await vue.nextTick()
+  await run('submit()')
+  assert.equal(run('error.value'), 'management.lastAdminRequired')
+
+  props.action = 'disable'
+  await vue.nextTick()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(run('error.value'), 'management.cannotDisableSelf')
+  assert.equal(run('canSubmit.value'), false)
+  assert.deepEqual(events, [])
+})
+
 test('disable preview response cannot populate a subsequently opened action', async () => {
   let release
   const { props, run } = await component('MemberBulkDialog', {
@@ -739,10 +775,16 @@ test('rendered bulk results show member names, skipped reasons and failures', as
     }
   }
   Object.assign(context, {
-    BaseModal: wrapper,
+    BaseDrawer: wrapper,
     BaseButton: button,
-    BaseSelect: wrapper,
-    BaseLoading: wrapper
+    BaseLoading: wrapper,
+    Ban: wrapper,
+    Info: wrapper,
+    KeyRound: wrapper,
+    Layers: wrapper,
+    Mail: wrapper,
+    Play: wrapper,
+    Shield: wrapper
   })
   script = script.replace('export default', 'globalThis.component =')
   script = script.replace(

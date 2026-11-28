@@ -1269,6 +1269,28 @@
         "resend": "Reenviar invitaciones"
       },
       "selectPage": "Seleccionar miembros de esta página",
+      "toolbar": {
+        "role": "Cambiar rol",
+        "groups": "Añadir a grupos",
+        "enable": "Activar",
+        "disable": "Desactivar",
+        "resend": "Reenviar invitación"
+      },
+      "title": "{action} · {count} miembros",
+      "disableCount": "Desactivar a {count} miembros",
+      "applyRole": "Aplicar a {count} miembros",
+      "selectedMembers": "Ver miembros seleccionados",
+      "roleDetails": {
+        "member": "Usar asistentes y gestionar sus propios enlaces compartidos",
+        "tenant_admin": "Gestionar los recursos y la configuración de la organización, incluidas las bases de conocimiento, los asistentes, los miembros y las claves API"
+      },
+      "promotionWarning": "Los administradores pueden gestionar todos los recursos, miembros y claves API. Confirma que los miembros seleccionados necesitan este acceso.",
+      "lastAdminHint": "La selección incluye administradores. Debe quedar al menos un administrador.",
+      "disableImpact": "Los miembros desactivados no pueden iniciar sesión. Se conservan sus asistentes y enlaces compartidos.",
+      "keysStayActive": "Si solo desactivas a los miembros, sus claves activas seguirán funcionando.",
+      "noAffectedKeys": "Los miembros que se van a desactivar no han creado claves API.",
+      "confirmDisable": "Desactivar miembros",
+      "disabledKeys": "Se desactivaron {count} claves API asociadas.",
       "skipHint": "Se omitirán los miembros no aptos. Se mostrará cada resultado.",
       "noGroups": "No hay grupos disponibles.",
       "keySummary": "Los miembros crearon {total} claves API; {active} están vigentes, con {calls_7d} llamadas en los últimos 7 días.",

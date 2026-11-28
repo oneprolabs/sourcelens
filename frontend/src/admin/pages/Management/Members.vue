@@ -134,28 +134,42 @@
             </BaseButton>
           </form>
 
-          <div v-if="selectedMembers.length" class="admin-bulk-toolbar">
-            <span class="mr-2 text-sm font-medium text-ink-700">{{
-              t('common.selectedCount', { count: selectedMembers.length })
-            }}</span>
+          <div
+            v-if="selectedMembers.length"
+            class="admin-bulk-toolbar member-bulk-toolbar"
+          >
+            <div class="member-bulk-count">
+              <BaseButton
+                variant="ghost"
+                class="member-bulk-clear"
+                :aria-label="t('common.clearSelection')"
+                :title="t('common.clearSelection')"
+                @click="clearBulkSelection"
+              >
+                <X :size="14" aria-hidden="true" />
+              </BaseButton>
+              <span role="status">{{
+                t('common.selectedCount', { count: selectedMembers.length })
+              }}</span>
+            </div>
+            <span class="member-bulk-separator" aria-hidden="true" />
             <BaseButton
-              v-for="action in bulkActions"
+              v-for="(icon, action) in bulkActions"
               :key="action"
               variant="outline"
               :disabled="loading"
               @click="openBulk(action)"
             >
-              {{ t(`management.memberBulk.actions.${action}`) }}
+              <component :is="icon" :size="13" aria-hidden="true" />
+              {{ t(`management.memberBulk.toolbar.${action}`) }}
             </BaseButton>
-            <BaseButton variant="ghost" @click="selectedMembers = []">{{
-              t('common.clearSelection')
-            }}</BaseButton>
             <BaseButton
-              variant="outline"
+              variant="danger-outline"
               :disabled="loading"
               @click="openDelete(selectedMembers)"
             >
-              {{ t('management.memberDelete.title') }}
+              <Trash2 :size="13" aria-hidden="true" />
+              {{ t('common.delete') }}
             </BaseButton>
           </div>
 
@@ -803,9 +817,12 @@ import {
   Ban,
   Eye,
   KeyRound,
+  Layers,
+  Mail,
   Play,
   Plus,
   Search,
+  Shield,
   Trash2,
   Users,
   X
@@ -848,7 +865,13 @@ import { useToast } from '@/composables/useToast'
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
 
-const bulkActions = ['role', 'groups', 'enable', 'disable', 'resend']
+const bulkActions = {
+  role: Shield,
+  groups: Layers,
+  enable: Play,
+  disable: Ban,
+  resend: Mail
+}
 const selectedMembers = ref([])
 const bulkAction = ref('')
 const bulkTargets = ref([])
@@ -890,7 +913,8 @@ function toggleSelection(member) {
       version: member.version,
       email: member.email,
       label: member.display_name || member.username || member.email,
-      is_self: member.is_self
+      is_self: member.is_self,
+      role: member.role
     })
 }
 
@@ -909,9 +933,19 @@ function openBulk(action) {
   bulkAction.value = action
 }
 
-function closeBulk(refresh = false) {
+async function clearBulkSelection() {
+  selectedMembers.value = []
+  await nextTick()
+  searchField.value?.focus()
+}
+
+async function closeBulk(refresh = false) {
   bulkAction.value = ''
   if (refresh) fetchMembers()
+  if (!selectedMembers.value.length) {
+    await nextTick()
+    searchField.value?.focus()
+  }
 }
 
 async function bulkApplied({ action, role, targets, result }) {
@@ -1703,6 +1737,59 @@ onMounted(() => {
   .member-desktop-table tbody tr:focus-within :deep(.row-action-menu),
   .member-row-actions :deep(.row-action-menu-open) {
     opacity: 1;
+  }
+}
+.member-bulk-toolbar {
+  gap: 10px;
+  padding: 8px 14px;
+}
+.member-bulk-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-brand-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.member-bulk-separator {
+  width: 1px;
+  height: 18px;
+  flex: none;
+  background: var(--sl-accent);
+  opacity: 0.25;
+}
+.member-bulk-toolbar :deep([data-ui-button]) {
+  min-height: 28px;
+  height: auto;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.member-bulk-toolbar :deep(.member-bulk-clear) {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+.member-bulk-toolbar :deep([data-variant='outline']) {
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+}
+.member-bulk-toolbar :deep([data-variant='outline']:hover) {
+  background: var(--sl-bg-hover);
+}
+@media (max-width: 640px) {
+  .member-bulk-toolbar {
+    padding: 10px 16px;
+  }
+}
+@media (max-width: 820px) and (any-pointer: coarse) {
+  .member-bulk-toolbar :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+  .member-bulk-toolbar :deep(.member-bulk-clear) {
+    width: 44px;
   }
 }
 @media (max-width: 820px) {

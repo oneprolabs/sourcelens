@@ -1269,6 +1269,28 @@
         "resend": "重发邀请"
       },
       "selectPage": "选择本页成员",
+      "toolbar": {
+        "role": "改角色",
+        "groups": "加入用户组",
+        "enable": "启用",
+        "disable": "停用",
+        "resend": "重发邀请"
+      },
+      "title": "{action} · {count} 位成员",
+      "disableCount": "停用 {count} 位成员",
+      "applyRole": "应用到 {count} 位成员",
+      "selectedMembers": "查看所选成员",
+      "roleDetails": {
+        "member": "只使用助手、管理自己的分享",
+        "tenant_admin": "管理本租户的资源与配置，包括知识库、助手、成员与 API Key"
+      },
+      "promotionWarning": "租户管理员可以管理全部资源、成员和 API Key，请确认所选成员需要这些权限。",
+      "lastAdminHint": "所选成员中有租户管理员。系统会保证至少保留一位管理员。",
+      "disableImpact": "停用后，受影响的成员无法登录；他们创建的助手和分享保留。",
+      "keysStayActive": "仅停用成员时，已有的有效 Key 仍可调用。",
+      "noAffectedKeys": "本次停用不涉及成员创建的 API Key。",
+      "confirmDisable": "确认停用",
+      "disabledKeys": "已停用 {count} 个关联 API Key。",
       "skipHint": "不适用的成员将跳过；执行后逐项展示结果。",
       "noGroups": "暂无可加入的用户组。",
       "keySummary": "本次将停用的成员共创建 {total} 个 API Key，其中 {active} 个有效，近 7 天调用 {calls_7d} 次。",

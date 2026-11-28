@@ -1269,6 +1269,28 @@
         "resend": "Resend invitations"
       },
       "selectPage": "Select members on this page",
+      "toolbar": {
+        "role": "Change role",
+        "groups": "Add to groups",
+        "enable": "Enable",
+        "disable": "Disable",
+        "resend": "Resend invite"
+      },
+      "title": "{action} · {count} members",
+      "disableCount": "Disable {count} members",
+      "applyRole": "Apply to {count} members",
+      "selectedMembers": "View selected members",
+      "roleDetails": {
+        "member": "Use assistants and manage their own shares",
+        "tenant_admin": "Manage tenant resources and settings, including knowledge bases, assistants, members and API keys"
+      },
+      "promotionWarning": "Tenant administrators can manage all resources, members and API keys. Confirm that the selected members need this access.",
+      "lastAdminHint": "The selection includes tenant administrators. At least one administrator must remain.",
+      "disableImpact": "Disabled members cannot sign in. Their assistants and shares are kept.",
+      "keysStayActive": "If you only disable members, their active keys remain usable.",
+      "noAffectedKeys": "The members being disabled have not created API keys.",
+      "confirmDisable": "Disable members",
+      "disabledKeys": "Disabled {count} associated API keys.",
       "skipHint": "Ineligible members will be skipped. Each result is shown after applying.",
       "noGroups": "No groups are available.",
       "keySummary": "Selected members created {total} API keys; {active} are effective, with {calls_7d} calls in the last 7 days.",
