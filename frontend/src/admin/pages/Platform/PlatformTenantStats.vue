@@ -398,47 +398,51 @@
             />
           </div>
 
-          <section
-            class="tenant-stats-metrics rounded-lg border border-line bg-surface"
-          >
-            <div class="border-b border-line px-5 py-3">
-              <h2 class="text-sm font-semibold text-ink-900">
+          <section class="tenant-stats-metrics">
+            <header>
+              <h2 id="tenant-stats-metrics-title">
                 {{ t('management.statsMetricsTitle') }}
               </h2>
-              <p class="mt-1 text-xs text-ink-500">
-                {{ t('management.statsMetricsHint') }}
+              <p>
+                {{
+                  t('management.statsMetricsHint', {
+                    count: pendingMetricCount
+                  })
+                }}
               </p>
-            </div>
-            <table class="w-full divide-y divide-line">
-              <thead class="bg-surface-sunken">
-                <tr>
-                  <th class="table-head">{{ t('management.statsMetric') }}</th>
-                  <th class="table-head">
+            </header>
+            <table role="table" aria-labelledby="tenant-stats-metrics-title">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">
+                    {{ t('management.statsMetric') }}
+                  </th>
+                  <th scope="col" role="columnheader">
                     {{ t('management.statsDefinition') }}
                   </th>
-                  <th class="table-head">{{ t('management.statsSource') }}</th>
-                  <th class="table-head">{{ t('management.statsStatus') }}</th>
+                  <th scope="col" role="columnheader">
+                    {{ t('management.statsSource') }}
+                  </th>
+                  <th scope="col" role="columnheader">
+                    {{ t('management.statsStatus') }}
+                  </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-line">
-                <tr v-for="metric in metrics" :key="metric.key">
-                  <td class="px-4 py-3 text-sm font-medium text-ink-800">
+              <tbody role="rowgroup">
+                <tr v-for="metric in metrics" :key="metric.key" role="row">
+                  <th scope="row" role="rowheader">
                     {{ t(metric.name) }}
-                  </td>
-                  <td class="px-4 py-3 text-sm text-ink-600">
+                  </th>
+                  <td role="cell">
                     {{ t(metric.definition) }}
                   </td>
-                  <td class="px-4 py-3 font-mono text-xs text-ink-500">
+                  <td class="tenant-stats-metric-source" role="cell">
                     {{ metric.source }}
                   </td>
-                  <td class="px-4 py-3">
+                  <td role="cell">
                     <span
-                      class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
-                      :class="
-                        metric.ready
-                          ? 'bg-success-50 text-success-700'
-                          : 'bg-warning-50 text-warning-700'
-                      "
+                      class="tenant-stats-metric-status"
+                      :class="{ 'is-pending': !metric.ready }"
                     >
                       {{
                         metric.ready
@@ -608,6 +612,7 @@ const metrics = [
     ready: true
   }
 ]
+const pendingMetricCount = metrics.filter((metric) => !metric.ready).length
 
 const cards = computed(() => {
   const activeTenants = rows.value.filter(
@@ -852,14 +857,15 @@ onMounted(fetchStats)
 .tenant-stats-heading {
   flex-wrap: wrap;
 }
-.tenant-stats-heading > button {
+.tenant-stats-heading > button[data-variant='outline'] {
   flex: none;
+  gap: 6px;
   margin-inline-start: auto;
-  border: 1px solid var(--sl-border-strong) !important;
-  background: var(--sl-bg-surface) !important;
-  color: var(--sl-text-secondary) !important;
-  box-shadow: none !important;
+  background: var(--sl-bg-surface);
   white-space: nowrap;
+}
+.tenant-stats-heading > button[data-variant='outline']:hover {
+  background: var(--sl-bg-hover);
 }
 .tenant-stats-kpis {
   display: grid;
@@ -1030,8 +1036,7 @@ onMounted(fetchStats)
 :global(:root[data-theme='dark'] .tenant-stats-warning) {
   border-color: rgba(242, 128, 111, 0.22);
 }
-.tenant-stats-table-wrap,
-.tenant-stats-metrics {
+.tenant-stats-table-wrap {
   overflow-x: auto;
 }
 .tenant-stats-mobile-details {
@@ -1109,8 +1114,81 @@ onMounted(fetchStats)
   margin-inline-start: 4px;
   font-size: 10px;
 }
+.tenant-stats-metrics {
+  min-width: 0;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.tenant-stats-metrics header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.tenant-stats-metrics h2 {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+.tenant-stats-metrics header p {
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
 .tenant-stats-metrics table {
-  min-width: 700px;
+  margin: 4px 16px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: start;
+}
+.tenant-stats-metrics :is(table, thead, tbody) {
+  display: block;
+}
+.tenant-stats-metrics tr {
+  display: grid;
+  grid-template-columns: 1.3fr 1.8fr 1.6fr 110px;
+  align-items: center;
+  gap: 14px;
+  padding-block: 9px;
+}
+.tenant-stats-metrics :is(th, td) {
+  min-width: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.tenant-stats-metrics thead th {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.375;
+}
+.tenant-stats-metrics tbody tr {
+  border-top: 1px solid var(--sl-border-default);
+}
+.tenant-stats-metrics tbody th {
+  font-weight: 600;
+}
+.tenant-stats-metric-source {
+  color: var(--sl-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.tenant-stats-metric-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tenant-stats-metric-status::before {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--sl-success);
+  content: '';
+}
+.tenant-stats-metric-status.is-pending::before {
+  background: var(--sl-danger);
 }
 @media (min-width: 821px) {
   .tenant-stats-list {
@@ -1231,6 +1309,37 @@ onMounted(fetchStats)
   }
 }
 @media (max-width: 820px) {
+  .tenant-stats-heading {
+    gap: 10px;
+  }
+  .tenant-stats-heading p {
+    margin-top: 2px;
+  }
+  .tenant-stats-metrics {
+    border-radius: 18px;
+  }
+  .tenant-stats-metrics header {
+    padding-inline: 12px;
+  }
+  .tenant-stats-metrics thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tenant-stats-metrics thead tr {
+    display: block;
+    padding: 0;
+  }
+  .tenant-stats-metrics tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .tenant-stats-metric-source {
+    font-size: 12px;
+  }
   .tenant-stats-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
