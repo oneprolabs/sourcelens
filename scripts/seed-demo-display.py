@@ -191,6 +191,64 @@ def seed():
                 for mount, source in sources:
                     ensure(AssistantDataSourceBinding, assistant=assistant, datasource=source, mount_name=mount)
 
+    def create_assistant_directory_samples(tenant, members, assistants):
+        """Cover directory filters and direct member grants with fictional records."""
+
+        children = [
+            assistant
+            for assistant in assistants
+            if assistant.status == Assistant.Status.ACTIVE
+            and assistant.is_enabled
+            and not assistant.is_system
+            and assistant.routing_mode == Assistant.Mode.DIRECT
+            and assistant.visibility == Assistant.Visibility.TENANT
+        ][:2]
+        samples = [
+            (
+                "directory-public",
+                "公开服务指引助手",
+                Assistant.Visibility.PUBLIC,
+                Assistant.Mode.DIRECT,
+                False,
+            ),
+            (
+                "directory-private",
+                "指定成员工作台助手",
+                Assistant.Visibility.PRIVATE,
+                Assistant.Mode.DIRECT,
+                True,
+            ),
+        ]
+        if children:
+            samples.append(
+                (
+                    "directory-smart",
+                    "跨资料协作助手",
+                    Assistant.Visibility.TENANT,
+                    Assistant.Mode.SMART,
+                    True,
+                )
+            )
+        for key, label, visibility, mode, enabled in samples:
+            assistant, added = ensure(
+                Assistant,
+                {
+                    "tenant": tenant,
+                    "owner_user": members[1],
+                    "name": MARK + label,
+                    "description": "用于验证助手目录、访问范围和详情界面的虚构助手。",
+                    "visibility": visibility,
+                    "routing_mode": mode,
+                    "is_enabled": enabled,
+                },
+                slug=f"{tenant.slug}-{key}",
+            )
+            ensure_owned(assistant, tenant)
+            if added and visibility == Assistant.Visibility.PRIVATE:
+                AssistantAccess.objects.create(assistant=assistant, user=members[2], granted_by=members[0])
+            if added and mode == Assistant.Mode.SMART:
+                assistant.collaboration_members.add(*children)
+
     def create_history_trace(session, status, outcome, question_text):
         """Fill an untouched original demo Run with a deterministic, closed trace."""
 
@@ -509,6 +567,7 @@ def seed():
                 create_data_access_samples(tenant, members[0])
 
             if key in {"nebula", "harbor"}:
+                create_assistant_directory_samples(tenant, members, assistants)
                 create_share_review_samples(tenant, members, assistants, TOPICS[index])
                 for number, result in enumerate(("failed", "partial", "awaiting_user_input")):
                     create_history(
