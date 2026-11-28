@@ -125,6 +125,9 @@ def seed():
     from django.utils import timezone
 
     from accounts.models import Profile, Tenant, TenantGroup, TenantMembership
+    from lens.evaluation.models import EvaluationCase, EvaluationDataset, EvaluationResult, EvaluationRun
+    from lens.evaluation.revisions import record_dataset_revision
+    from lens.evaluation.scoring import DEFAULT_METRICS, EVALUATION_SCORING_VERSION, aggregate_results
     from lens.models import (
         Assistant,
         AssistantAccess,
@@ -157,6 +160,125 @@ def seed():
     def ensure_owned(instance, tenant):
         if instance.tenant_id != tenant.pk:
             raise ValueError(f"Display fixture identity belongs to a different tenant: {instance!s}")
+
+    def create_evaluation_samples(tenant, owner, assistants, team_index):
+        """Seed saved evaluations without submitting any work for dispatch."""
+        samples = (
+            ("知识库问答回归集", "active", 12, (4, 1)),
+            ("交付验收准确率", "active", 8, (3,)),
+            ("客服常见问题核对", "active", 6, (3,)),
+            ("移动端发布排障", "draft", 0, ()),
+            ("内部流程与权限口径", "active", 5, ()),
+            ("旧版产品手册回归", "archived", 4, ()),
+            ("跨语言客户支持与例外场景覆盖", "active", 3, ()),
+            ("新成员培训文档问答", "active", 2, ()),
+        )
+        for index, (name, status, size, batch_failures) in enumerate(samples[: (8, 3, 1)[team_index]]):
+            assistant = assistants[index % 3]
+            key = f"{DOMAIN}/{tenant.slug}/evaluation/{index + 1}"
+            dataset, added = ensure(
+                EvaluationDataset,
+                {
+                    "assistant": assistant,
+                    "name": MARK + name,
+                    "status": status,
+                    "created_by": owner,
+                    "config_snapshot": {"display_demo": True},
+                },
+                uuid=uuid5(NAMESPACE_URL, key),
+            )
+            ensure_owned(dataset, tenant)
+            if dataset.config_snapshot.get("display_demo") is not True or dataset.assistant_id != assistant.pk:
+                raise ValueError(f"Display fixture dataset identity is already in use: {dataset.pk}")
+            if not added:
+                continue
+            EvaluationDataset.objects.filter(pk=dataset.pk).update(created_at=now - timedelta(days=4 + index))
+            cases = []
+            for n in range(size):
+                topic = TOPICS[(n + index + team_index) % len(TOPICS)]
+                case, _ = ensure(
+                    EvaluationCase,
+                    {
+                        "dataset": dataset,
+                        "input": f"新同事在哪里查看{topic}，如何核对适用范围和最新维护日期？",
+                        "expected_answer": f"打开团队知识库的「{topic}」，查看页首的适用范围和维护日期。",
+                        "expected_facts": ["团队知识库", "适用范围", "维护日期"],
+                        "tags": ["知识库", "常见问题" if n % 2 else "回归"],
+                    },
+                    uuid=uuid5(NAMESPACE_URL, f"{key}/case/{n}"),
+                )
+                if case.dataset_id != dataset.pk:
+                    raise ValueError(f"Display fixture case identity is already in use: {case.pk}")
+                cases.append(case)
+            revision = record_dataset_revision(dataset)
+            for n, failures in enumerate(batch_failures):
+                timestamp = now - timedelta(days=3 - n, minutes=index * 6)
+                batch, added = ensure(
+                    EvaluationRun,
+                    {
+                        "dataset": dataset,
+                        "requested_by": owner,
+                        "status": EvaluationRun.Status.COMPLETED,
+                        "total_cases": size,
+                        "completed_cases": size,
+                        "started_at": timestamp,
+                        "finished_at": timestamp + timedelta(minutes=2),
+                        "config_snapshot": {
+                            "label": f"{MARK}{'第二轮回归' if n else '首轮基线'}",
+                            "dataset": {"name": dataset.name, "version": dataset.version, "revision": revision.revision},
+                            "metrics": list(DEFAULT_METRICS),
+                            "scoring_version": EVALUATION_SCORING_VERSION,
+                            "platform_version": "display-demo",
+                            "case_expectations": {case["uuid"]: case for case in revision.cases},
+                        },
+                    },
+                    uuid=uuid5(NAMESPACE_URL, f"{key}/batch/{n}"),
+                )
+                if not added:
+                    raise ValueError(f"Display fixture batch identity is already in use: {batch.pk}")
+                results = []
+                for position, case in enumerate(cases):
+                    passed = position >= failures
+                    failed_metrics = set() if passed else {"answer_correctness", "evidence_verified"}
+                    scores = {}
+                    issues = []
+                    for metric in DEFAULT_METRICS:
+                        name = metric["name"]
+                        metric_passed = name not in failed_metrics
+                        scores[name] = {
+                            "score": float(metric_passed),
+                            "passed": metric_passed,
+                            "category": metric["category"],
+                            "weight": metric["weight"],
+                            "threshold": metric["threshold"],
+                        }
+                        if not metric_passed:
+                            issues.append({"code": f"{name}_below_threshold", "metric": name})
+                    result, _ = ensure(
+                        EvaluationResult,
+                        {
+                            "output_snapshot": (
+                                case.expected_answer if passed else "请联系维护团队，演示回答未找到对应知识库条目。"
+                            ),
+                            "scores": scores,
+                            "passed": passed,
+                            "issues": issues,
+                            "judge_evidence": {"status": "not_configured"},
+                            "evidence_restricted": False,
+                        },
+                        evaluation_run=batch,
+                        case=case,
+                    )
+                    results.append(result)
+                summary = aggregate_results(results, DEFAULT_METRICS)
+                EvaluationRun.objects.filter(pk=batch.pk).update(
+                    created_at=timestamp,
+                    updated_at=batch.finished_at,
+                    aggregate_score=summary["aggregate_score"],
+                    coverage=summary["coverage"],
+                    passed_cases=summary["passed_cases"],
+                    failed_cases=summary["failed_cases"],
+                )
 
     def create_data_access_samples(tenant, owner):
         """Provide populated and empty knowledge access views in the same tenant."""
@@ -616,6 +738,7 @@ def seed():
                     )
 
             if index < 3:
+                create_evaluation_samples(tenant, members[0], assistants, index)
                 for offset, result in enumerate(("cancelled", "blocked")):
                     create_history(
                         tenant, members[3 + offset], assistants[3 + offset], 0, 3 + 2 * index + offset, result
@@ -639,8 +762,11 @@ def seed():
             ("groups", TenantGroup),
             ("data_sources", DataSource),
             ("past_questions", Run),
+            ("evaluation_datasets", EvaluationDataset),
+            ("evaluation_batches", EvaluationRun),
         ):
             counts[label] = model.objects.filter(tenant__in=tenants).count()
+        counts["evaluation_cases"] = EvaluationCase.objects.filter(dataset__tenant__in=tenants).count()
         counts["tenants"] = tenants.count()
         counts["review_shares"] = SharedQA.objects.filter(uuid__in=share_ids).count()
         counts["records_created"] = len(changes)
