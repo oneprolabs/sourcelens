@@ -886,7 +886,6 @@
     "platformOverviewTitle": "Visión global",
     "platformOverviewSubtitle": "Resumen de la plataforma y los arrendatarios · sin conversaciones ni datos de miembros",
     "platformTenantCount": "Arrendatarios",
-    "platformTenantBreakdown": "Activos {active} · Pendientes {pending} · Suspendidos {suspended}",
     "platformMemberCount": "Miembros",
     "platformAssistantCount": "Asistentes",
     "platformDatasourceCount": "Bases de conocimiento",
@@ -4391,9 +4390,14 @@
     "modelTotal": "Total",
     "otherModels": "Otros",
     "unknownModel": "Modelo desconocido",
-    "modelCosts": "Costes de modelos · 7 días",
+    "tenantBreakdown": {
+      "active": "Activos {count}",
+      "pending": "Pendientes {count}",
+      "suspended": "Suspendidos {count}"
+    },
+    "modelCosts": "Coste de modelos (7 d)",
     "costsHint": "Se muestran por separado según la moneda",
-    "unpricedCalls": "Hay {count} llamadas adicionales sin precio",
+    "unpricedCalls": "{count} llamadas sin precio",
     "dataNote": "Las tendencias de preguntas usan días UTC. Las tarjetas de preguntas, tokens y costes y la actividad de los inquilinos abarcan los últimos 7 días; los nodos muestran su estado actual.",
     "metrics": {
       "title": "Definición y fuentes de métricas",

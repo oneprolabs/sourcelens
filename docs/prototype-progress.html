@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 03:04</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 03:13</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -388,9 +388,9 @@ window.prototypePages = [
     "name": "全局概览",
     "group": "平台控制台",
     "route": "/management/platform/overview",
-    "current": "中文页头八档和宽屏指标卡起点已对齐；保留实际生成时间与刷新，口径表窄屏纵排",
-    "evidence": "证据 §57、101、122–123、325–327、579、715–716、799–800",
-    "todo": "复核空库、真实文案下的卡片密度、整页像素、真机和实际读屏。",
+    "current": "中文页头八档对齐；1440px 中文指标卡同高，多币种与租户状态按可用宽度换行",
+    "evidence": "证据 §57、101、122–123、325–327、579、715–716、799–801",
+    "todo": "复核空库、英西较长文案的剩余高度差、整页像素、真机和实际读屏。",
     "priority": false,
     "new": true
   },
@@ -1600,11 +1600,11 @@ window.prototypeAcceptanceChecks = [
   ["p-overview", [
     {
       "done": true,
-      "evidence": "§197（23）在 1440px 浅色对照整页结构；§715（375）核验 1100/1101px 断点及 1024px 三列；§716（375）复测 140×140px 环图、双币种及三类待办。§799（375）同文案核对指标口径面板在三档桌面上的四列布局。§800（375）中文页头及说明框起点八档对齐，1101/1440px 指标卡起点一致。"
+      "evidence": "§197（23）在 1440px 浅色对照整页结构；§715（375）核验 1100/1101px 断点及 1024px 三列；§716（375）复测 140×140px 环图、双币种及三类待办。§799（375）同文案核对指标口径面板在三档桌面上的四列布局。§800（375）中文页头及说明框起点八档对齐，1101/1440px 指标卡起点一致。§801（375）中文 1440px 指标卡实测与原型同高 110.54px；多币种、未计价次数和状态使用实际数据。"
     },
     {
       "done": true,
-      "evidence": "§327（111）检查窄屏骨架；§715（375）对齐指标卡断点并修复趋势裁切。§716（375）对齐环图和图例的 347/348px 排布切换。§799（375）指标口径面板在 820px 及以下纵排，390px 的 Chromium 无障碍树保留四列标题与七个行标题。"
+      "evidence": "§327（111）检查窄屏骨架；§715（375）对齐指标卡断点并修复趋势裁切。§716（375）对齐环图和图例的 347/348px 排布切换。§799（375）指标口径面板在 820px 及以下纵排，390px 的 Chromium 无障碍树保留四列标题与七个行标题。§801（375）核验 820px 及以下卡片阴影和窄屏多币种换行。"
     },
     {
       "done": true,

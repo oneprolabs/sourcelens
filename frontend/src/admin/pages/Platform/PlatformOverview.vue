@@ -92,19 +92,40 @@
               :class="{ 'is-multiple': card.amounts?.length > 1 }"
             >
               <template v-if="card.amounts?.length">
-                <span v-for="amount in card.amounts" :key="amount">
+                <span v-for="(amount, index) in card.amounts" :key="index">
                   {{ amount }}
                 </span>
               </template>
               <template v-else>{{ card.value }}</template>
             </p>
+            <ul
+              v-if="card.breakdown"
+              class="platform-overview-kpi-meta platform-overview-kpi-breakdown"
+            >
+              <li v-for="status in card.breakdown" :key="status">
+                {{ status }}
+              </li>
+            </ul>
             <p v-if="card.hint" class="platform-overview-kpi-meta">
               {{ card.hint }}
             </p>
-            <p v-if="card.change != null" class="platform-overview-kpi-meta">
-              {{ card.change > 0 ? '↑ +' : card.change < 0 ? '↓ ' : ''
-              }}{{ card.change }}%
-              {{ t('platformOverview.previousWeek') }}
+            <p
+              v-if="card.change != null"
+              class="platform-overview-kpi-meta platform-overview-kpi-trend"
+            >
+              <span
+                class="font-mono font-medium"
+                :class="{
+                  'text-success-700': card.change > 0,
+                  'text-danger-700': card.change < 0
+                }"
+              >
+                <span v-if="Number(card.change)" aria-hidden="true">
+                  {{ card.change > 0 ? '▲' : '▼' }}
+                </span>
+                {{ card.change > 0 ? '+' : '' }}{{ card.change }}%
+              </span>
+              <span>{{ t('platformOverview.previousWeek') }}</span>
             </p>
           </article>
         </div>
@@ -223,11 +244,11 @@ const cards = computed(() => {
       key: 'tenants',
       label: t('management.platformTenantCount'),
       value: data.tenant_count ?? 0,
-      hint: t('management.platformTenantBreakdown', {
-        active: data.active_tenant_count ?? 0,
-        pending: data.pending_tenant_count ?? 0,
-        suspended: data.suspended_tenant_count ?? 0
-      })
+      breakdown: ['active', 'pending', 'suspended'].map((state) =>
+        t(`platformOverview.tenantBreakdown.${state}`, {
+          count: data[`${state}_tenant_count`] ?? 0
+        })
+      )
     },
     {
       key: 'runs',
@@ -382,17 +403,31 @@ onMounted(fetchOverview)
   container-type: inline-size;
 }
 .platform-overview-kpi-value.is-multiple {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  font-size: clamp(12px, 11cqi, 16px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: clamp(12px, 9cqi, 16px);
   line-height: 1.2;
+}
+.platform-overview-kpi-value.is-multiple > span {
+  max-width: 100%;
 }
 .platform-overview-kpi-meta {
   color: var(--sl-text-muted);
   font-size: 11.5px;
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+.platform-overview-kpi-breakdown,
+.platform-overview-kpi-trend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+}
+.platform-overview-kpi-breakdown > li,
+.platform-overview-kpi-trend > span {
+  max-width: 100%;
 }
 .platform-overview-data-note {
   display: flex;
@@ -530,6 +565,15 @@ onMounted(fetchOverview)
   .overview-loading-card {
     padding: 12px;
     border-radius: 18px;
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%),
+      0 4px 16px rgb(23 24 28 / 4%);
+  }
+  :global([data-theme='dark'] .platform-overview-kpi),
+  :global([data-theme='dark'] .overview-loading-card) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%),
+      0 4px 16px rgb(0 0 0 / 18%);
   }
   .platform-overview-kpi-value {
     font-size: 21px;

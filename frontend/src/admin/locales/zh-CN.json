@@ -886,7 +886,6 @@
     "platformOverviewTitle": "全局概览",
     "platformOverviewSubtitle": "平台与各租户的汇总统计 · 不含任何租户的对话与成员明细",
     "platformTenantCount": "租户",
-    "platformTenantBreakdown": "正常 {active} · 待激活 {pending} · 停用 {suspended}",
     "platformMemberCount": "成员",
     "platformAssistantCount": "助手",
     "platformDatasourceCount": "知识库",
@@ -4391,9 +4390,14 @@
     "modelTotal": "合计",
     "otherModels": "其他",
     "unknownModel": "未知模型",
+    "tenantBreakdown": {
+      "active": "正常 {count}",
+      "pending": "待激活 {count}",
+      "suspended": "停用 {count}"
+    },
     "modelCosts": "近 7 天模型费用",
     "costsHint": "按币种分别统计",
-    "unpricedCalls": "另有 {count} 次调用尚未计价",
+    "unpricedCalls": "{count} 次调用未计价",
     "dataNote": "提问趋势按 UTC 日期汇总；提问、Token 和费用的指标卡及租户活跃度统计最近 7 天，节点显示当前状态。",
     "metrics": {
       "title": "指标口径与数据来源",
