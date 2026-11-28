@@ -190,9 +190,24 @@ def seed():
                 for mount, source in sources:
                     ensure(AssistantDataSourceBinding, assistant=assistant, datasource=source, mount_name=mount)
 
-    def create_history(tenant, user, assistant, days, number):
-        session_id = uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/{days}/{number}")
+    def create_history(tenant, user, assistant, days, number, result="completed"):
+        key = f"{DOMAIN}/{tenant.slug}/{days}/{number}"
         topic = TOPICS[(days + number) % len(TOPICS)]
+        question_text = f"在哪里可以找到最新的{topic}？"
+        answer_text = f"这是用于界面展示的示例回答。请在团队知识库查看「{topic}」，并核对文档的更新日期和适用范围。"
+        status, outcome, error = Run.Status.DONE, Run.Outcome.COMPLETED, ""
+        if result == "failed":
+            status, outcome, error = Run.Status.FAILED, "", "演示：未能检索到所需资料。"
+            question_text, answer_text = f"今年的{topic}在哪里归档？", ""
+        elif result == "partial":
+            outcome = Run.Outcome.PARTIAL
+            question_text = f"{topic}的提交步骤和审批周期分别是什么？"
+            answer_text = f"请先在团队知识库提交「{topic}」申请。演示资料中没有找到审批周期。"
+        elif result == "awaiting_user_input":
+            status, outcome = Run.Status.AWAITING_USER_INPUT, ""
+            question_text = f"请列出{topic}的变更。"
+            answer_text = "请补充要对比的版本号或日期范围。"
+
         timestamp = now - timedelta(days=days, minutes=30 + number * 7)
         session, added = ensure(
             Session,
@@ -203,7 +218,7 @@ def seed():
                 "title": f"示例问答：{topic}",
                 "title_manually_edited": True,
             },
-            uuid=session_id,
+            uuid=uuid5(NAMESPACE_URL, key if result == "completed" else f"{key}/{result}"),
         )
         ensure_owned(session, tenant)
         if not added:
@@ -212,22 +227,20 @@ def seed():
             session=session,
             role="user",
             sequence=1,
-            content=f"在哪里可以找到最新的{topic}？",
+            content=question_text,
         )
-        answer = Message.objects.create(
-            session=session,
-            role="assistant",
-            sequence=2,
-            content=f"这是用于界面展示的示例回答。请在团队知识库查看「{topic}」，并核对文档的更新日期和适用范围。",
-        )
+        answer = None
+        if answer_text:
+            answer = Message.objects.create(session=session, role="assistant", sequence=2, content=answer_text)
         # Historical display runs must not emit application alerts or start background work.
         run = Run.objects.bulk_create(
             [
                 Run(
                     tenant=tenant,
                     session=session,
-                    status="done",
-                    outcome="completed",
+                    status=status,
+                    outcome=outcome,
+                    error=error,
                     input_message=question,
                     output_message=answer,
                     started_at=timestamp,
@@ -237,7 +250,8 @@ def seed():
         )[0]
         Run.objects.filter(pk=run.pk).update(created_at=timestamp)
         Message.objects.filter(pk=question.pk).update(created_at=timestamp)
-        Message.objects.filter(pk=answer.pk).update(run=run, created_at=run.finished_at)
+        if answer:
+            Message.objects.filter(pk=answer.pk).update(run=run, created_at=run.finished_at)
         Session.objects.filter(pk=session.pk).update(created_at=timestamp, updated_at=run.finished_at)
 
     def create_share_review_samples(tenant, members, assistants, topic):
@@ -415,6 +429,8 @@ def seed():
 
             if key in {"nebula", "harbor"}:
                 create_share_review_samples(tenant, members, assistants, TOPICS[index])
+                for number, result in enumerate(("failed", "partial", "awaiting_user_input")):
+                    create_history(tenant, members[number], assistants[number + 1], 0, number, result=result)
 
             if index < 3:
                 periods = (2, 5, 1, 7, 4, 6, 3, 0, 2, 0, 0, 2)
