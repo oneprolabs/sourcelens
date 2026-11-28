@@ -34,33 +34,22 @@
                   run.config_snapshot?.dataset?.version || run.dataset_version
                 }}
               </span>
-              <span v-if="run.config_snapshot?.dataset?.revision">
-                {{ t('evaluation.revisions.title') }} #{{
-                  run.config_snapshot.dataset.revision
-                }}
-              </span>
-              <span class="font-mono" :title="run.uuid">{{
-                shortUuid(run.uuid)
-              }}</span>
-              <span v-for="time in reportTimes" :key="time.key">
-                {{ t(`evaluation.report.${time.key}`) }}
-                <time :datetime="time.value" :title="time.full">
-                  <span class="evaluation-report-regular" aria-hidden="true">{{
-                    time.regular
+              <span
+                class="evaluation-report-times"
+                :class="{ 'evaluation-report-time-range': sameReportDay }"
+              >
+                <span v-for="(time, index) in reportTimes" :key="time.key">
+                  <span v-if="sameReportDay && index" aria-hidden="true"
+                    >–</span
+                  >
+                  <span :class="{ 'sr-only': sameReportDay }">{{
+                    t(`evaluation.report.${time.key}`) + ' '
                   }}</span>
-                  <span class="evaluation-report-compact" aria-hidden="true">{{
-                    time.compact
-                  }}</span>
-                  <span class="sr-only">{{ time.full }}</span>
-                </time>
-              </span>
-              <span v-if="platformVersion">
-                {{ t('evaluation.report.platformVersion') }}:
-                {{ platformVersion }}
-              </span>
-              <span v-if="lensnodeVersion">
-                {{ t('evaluation.report.lensnodeVersion') }}:
-                {{ lensnodeVersion }}
+                  <time :datetime="time.value" :title="time.full">
+                    <span aria-hidden="true">{{ time.compact }}</span>
+                    <span class="sr-only">{{ time.full }}</span>
+                  </time>
+                </span>
               </span>
             </p>
           </div>
@@ -680,6 +669,43 @@
               </div>
             </div>
 
+            <section
+              v-if="run"
+              class="mt-3 rounded-lg border border-line px-4 py-3"
+              aria-labelledby="evaluation-batch-heading"
+            >
+              <h2
+                id="evaluation-batch-heading"
+                class="text-sm font-semibold text-ink-900"
+              >
+                {{ t('evaluation.report.batchInfo') }}
+              </h2>
+              <dl class="evaluation-batch-info mt-2 text-xs">
+                <div>
+                  <dt>{{ t('evaluation.report.batchId') }}</dt>
+                  <dd class="font-mono">{{ run.uuid }}</dd>
+                </div>
+                <div v-if="run.config_snapshot?.dataset?.revision">
+                  <dt>{{ t('evaluation.revisions.title') }}</dt>
+                  <dd>#{{ run.config_snapshot.dataset.revision }}</dd>
+                </div>
+                <div v-for="time in reportTimes" :key="time.key">
+                  <dt>{{ t(`evaluation.report.${time.key}`) }}</dt>
+                  <dd>
+                    <time :datetime="time.value">{{ time.full }}</time>
+                  </dd>
+                </div>
+                <div v-if="platformVersion">
+                  <dt>{{ t('evaluation.report.platformVersion') }}</dt>
+                  <dd>{{ platformVersion }}</dd>
+                </div>
+                <div v-if="lensnodeVersion">
+                  <dt>{{ t('evaluation.report.lensnodeVersion') }}</dt>
+                  <dd>{{ lensnodeVersion }}</dd>
+                </div>
+              </dl>
+            </section>
+
             <div class="mt-3 grid gap-3 lg:grid-cols-2">
               <div class="rounded-lg border border-line px-4 py-3">
                 <h2 class="text-sm font-semibold text-ink-900">
@@ -1298,13 +1324,16 @@ async function selectHeaderAction(key) {
 }
 
 const summary = computed(() => report.value?.summary || {})
-const reportTimes = computed(() => {
+const sameReportDay = computed(() => {
   const { started_at: start, finished_at: end } = run.value || {}
-  const sameDay = Boolean(
+  return Boolean(
     start &&
       end &&
       formatDate(start, 'yyyy-MM-dd') === formatDate(end, 'yyyy-MM-dd')
   )
+})
+const reportTimes = computed(() => {
+  const { started_at: start, finished_at: end } = run.value || {}
   const nowYear = formatDate(new Date(), 'yyyy')
   const allCurrentYear = [start, end]
     .filter(Boolean)
@@ -1315,14 +1344,13 @@ const reportTimes = computed(() => {
   ]
     .filter(({ value }) => value)
     .map(({ key, value }) => {
-      const repeatedDate = sameDay && key === 'finishedAt'
+      const repeatedDate = sameReportDay.value && key === 'finishedAt'
       const shortDate = repeatedDate ? 'HH:mm' : 'MM-dd HH:mm'
       const full = formatDate(value)
       return {
         key,
         value,
         full,
-        regular: sameDay ? formatDate(value, shortDate) : full,
         compact:
           allCurrentYear || repeatedDate ? formatDate(value, shortDate) : full
       }
@@ -1833,6 +1861,31 @@ onBeforeUnmount(() => {
 
 .evaluation-report-subtitle time {
   white-space: nowrap;
+}
+
+.evaluation-report-times {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: inherit;
+}
+
+.evaluation-report-time-range {
+  column-gap: 0;
+}
+
+.evaluation-batch-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px 16px;
+}
+
+.evaluation-batch-info dt {
+  color: var(--sl-text-muted);
+}
+
+.evaluation-batch-info dd {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 
 .evaluation-report-actions {

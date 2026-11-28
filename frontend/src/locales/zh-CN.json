@@ -2373,6 +2373,8 @@
     },
     "report": {
       "title": "评估报告",
+      "batchInfo": "批次信息",
+      "batchId": "批次 ID",
       "backToDataset": "返回数据集",
       "startedAt": "开始",
       "finishedAt": "结束",

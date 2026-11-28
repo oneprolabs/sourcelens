@@ -180,8 +180,8 @@ window.prototypePages = [
     "name": "数据集详情",
     "group": "租户管理",
     "route": "/management/lens/evaluation/datasets/:uuid",
-    "current": "收紧移动详情页首，刷新与版本移入更多菜单；用样本复核用例搜索、历史批次和导入入口",
-    "evidence": "证据 §136–137、142–143、266、623、757",
+    "current": "紧凑排列窄桌面的导入、新增和发起入口；360/390px 用例页签起点接近原型",
+    "evidence": "证据 §136–137、142–143、266、623、757–758",
     "todo": "复核删除、CSV 导入、平台代管和实际读屏，继续对齐标题与窄桌面批次行。",
     "new": true,
     "priority": false
@@ -191,8 +191,8 @@ window.prototypePages = [
     "name": "评估报告",
     "group": "租户管理",
     "route": "/management/lens/evaluation/runs/:uuid",
-    "current": "1440px 已完成报告摘要与原型同位，实测模拟批次对比和失败用例详情",
-    "evidence": "证据 §136、138–141、266、624、658–663、757",
+    "current": "已完成报告 821/900/960/1024/1120/1280/1440px 摘要起点同位；同日时间合并并保留完整批次信息",
+    "evidence": "证据 §136、138–141、266、624、658–663、757–758",
     "todo": "900/1024px 已取消批次时间仍多一行，复核长结果和未完成用例判定，补重跑执行、校准、代管与实际读屏。",
     "new": true,
     "priority": false

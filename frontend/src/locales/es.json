@@ -2373,6 +2373,8 @@
     },
     "report": {
       "title": "Informe de evaluación",
+      "batchInfo": "Detalles del lote",
+      "batchId": "ID del lote",
       "backToDataset": "Volver al conjunto",
       "startedAt": "Inicio",
       "finishedAt": "Fin",

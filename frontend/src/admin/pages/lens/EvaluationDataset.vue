@@ -1199,9 +1199,19 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (1024px <= width < 1200px) {
+@media (950px <= width < 1200px) {
   .evaluation-detail-identity {
     flex: 1 1 270px;
+  }
+}
+
+@media (950px <= width < 1120px) {
+  .evaluation-detail-title {
+    column-gap: 4px;
+  }
+
+  .evaluation-detail-actions :deep([data-ui-button]) {
+    padding-inline: 8px;
   }
 }
 
@@ -1234,13 +1244,11 @@ onBeforeUnmount(() => {
   }
 
   .evaluation-detail-actions :deep(button),
-  .evaluation-detail-more :deep(.row-action-trigger),
-  .evaluation-detail-back {
+  .evaluation-detail-more :deep(.row-action-trigger) {
     min-height: 44px;
   }
 
-  .evaluation-detail-more :deep(.row-action-trigger),
-  .evaluation-detail-back {
+  .evaluation-detail-more :deep(.row-action-trigger) {
     min-width: 44px;
   }
 
@@ -1323,8 +1331,15 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (pointer: coarse) {
+  .evaluation-detail-back {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .qa-tab {
-  @apply h-10 shrink-0 whitespace-nowrap border-b-2 border-transparent text-[13px] font-medium text-ink-500 transition-colors;
+  @apply h-[39px] shrink-0 whitespace-nowrap border-b-2 border-transparent text-[13px] font-medium text-ink-500 transition-colors;
 }
 
 .qa-tab:hover {

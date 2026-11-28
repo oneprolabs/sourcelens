@@ -2373,6 +2373,8 @@
     },
     "report": {
       "title": "Evaluation report",
+      "batchInfo": "Batch details",
+      "batchId": "Batch ID",
       "backToDataset": "Back to dataset",
       "startedAt": "Started",
       "finishedAt": "Finished",

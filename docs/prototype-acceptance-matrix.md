@@ -44,8 +44,8 @@
 | runs 问答历史 | `/management/lens/runs` | §83、267–268、593、598–600、645、746–750、752–756 | 局部 |
 | shares QA 榜单审核 | `/management/lens/shares` | §95–96、264–265、594–597、604、633、743–745 | 局部 |
 | eval 评估数据集 | `/management/lens/evaluation` | §82、137、266、622、757 | 局部 |
-| eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757 | 局部 |
-| eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757 | 局部 |
+| eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758 | 局部 |
+| eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758 | 局部 |
 | envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625 | 局部 |
 | datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646 | 局部 |
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657 | 局部 |
