@@ -174,11 +174,14 @@
             >
               <colgroup>
                 <col />
-                <col style="width: 20%" />
-                <col style="width: 25%" />
-                <col v-if="canWriteEvaluations" style="width: 4rem" />
+                <col class="evaluation-case-tags-column" />
+                <col class="evaluation-case-sources-column" />
+                <col
+                  v-if="canWriteEvaluations"
+                  class="evaluation-case-menu-column"
+                />
               </colgroup>
-              <thead class="bg-surface-sunken">
+              <thead class="bg-surface">
                 <tr>
                   <th class="table-head">{{ t('evaluation.cases.input') }}</th>
                   <th class="table-head">{{ t('evaluation.cases.tags') }}</th>
@@ -197,7 +200,9 @@
                   class="hover:bg-surface-hover"
                 >
                   <td class="table-cell evaluation-case-input">
-                    <p class="line-clamp-2 text-ink-900">{{ row.input }}</p>
+                    <p class="line-clamp-2 text-ink-900" :title="row.input">
+                      {{ row.input }}
+                    </p>
                     <p
                       v-if="row.expected_answer"
                       class="mt-1 line-clamp-1 text-xs text-ink-500"
@@ -233,6 +238,7 @@
                     <RowActionMenu
                       :actions="caseActions()"
                       :label="`${t('common.moreActions')}: ${row.input}`"
+                      touch-targets
                       @select="handleCaseAction($event, row)"
                     />
                   </td>
@@ -255,44 +261,61 @@
                     t('evaluation.runs.batchLabel', { id: shortUuid(row.uuid) })
                   }}
                 </span>
-                <span class="text-xs text-ink-500">{{
-                  formatDate(row.created_at)
+                <div class="evaluation-run-meta">
+                  <time
+                    :datetime="row.created_at"
+                    :title="formatDate(row.created_at)"
+                  >
+                    {{ formatRelativeTime(row.created_at, locale) }}
+                  </time>
+                  <span>
+                    {{
+                      row.legacy_overall
+                        ? t('evaluation.report.legacyScore')
+                        : t('evaluation.runs.score')
+                    }}:
+                    {{ formatScore(row.aggregate_score) }}
+                  </span>
+                </div>
+              </div>
+              <div class="evaluation-run-field">
+                <span class="evaluation-run-label">{{
+                  t('evaluation.runs.progress')
                 }}</span>
-                <span class="text-xs text-ink-500">
-                  {{
-                    row.legacy_overall
-                      ? t('evaluation.report.legacyScore')
-                      : t('evaluation.runs.score')
-                  }}:
-                  {{ formatScore(row.aggregate_score) }}
+                <div class="evaluation-run-progress">
+                  <div class="evaluation-run-track" aria-hidden="true">
+                    <span :style="{ width: `${row.progress}%` }" />
+                  </div>
+                  <span class="tabular-nums text-xs text-ink-500"
+                    >{{ row.progress }}%</span
+                  >
+                </div>
+              </div>
+              <div class="evaluation-run-field">
+                <span class="evaluation-run-label">{{
+                  t('evaluation.runs.verdicts')
+                }}</span>
+                <span
+                  class="evaluation-run-verdicts text-xs tabular-nums text-ink-600"
+                >
+                  <span class="text-success-700">{{ row.passed_cases }}</span>
+                  /
+                  <span class="text-danger-600">{{ row.failed_cases }}</span> /
+                  {{ row.total_cases }}
                 </span>
               </div>
-              <div
-                class="evaluation-run-progress"
-                :aria-label="`${t('evaluation.runs.progress')}: ${row.progress}%`"
-              >
-                <div class="evaluation-run-track">
-                  <span :style="{ width: `${row.progress}%` }" />
-                </div>
-                <span class="tabular-nums text-xs text-ink-500"
-                  >{{ row.progress }}%</span
+              <div class="evaluation-run-field">
+                <span class="evaluation-run-label">{{
+                  t('evaluation.datasets.status')
+                }}</span>
+                <span
+                  class="evaluation-run-status"
+                  :class="runStatusClass(row.status)"
                 >
+                  <span class="evaluation-run-status-dot" aria-hidden="true" />
+                  {{ t(`evaluation.runStatus.${row.status}`) }}
+                </span>
               </div>
-              <span
-                class="evaluation-run-verdicts text-xs tabular-nums text-ink-600"
-                :aria-label="`${t('evaluation.runs.verdicts')}: ${row.passed_cases} / ${row.failed_cases} / ${row.total_cases}`"
-              >
-                <span class="text-success-700">{{ row.passed_cases }}</span>
-                / <span class="text-danger-600">{{ row.failed_cases }}</span> /
-                {{ row.total_cases }}
-              </span>
-              <span
-                class="evaluation-run-status"
-                :class="runStatusClass(row.status)"
-              >
-                <span class="evaluation-run-status-dot" aria-hidden="true" />
-                {{ t(`evaluation.runStatus.${row.status}`) }}
-              </span>
             </router-link>
           </div>
 
@@ -569,10 +592,11 @@ import {
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import { formatDate } from '@/utils/formatting'
+import { formatRelativeTime } from '@/utils/timezone'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
 const userStore = useUserStore()
 const canWriteEvaluations = computed(
@@ -1082,11 +1106,11 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-case-toolbar {
-  @apply border-b border-line px-3 py-2;
+  @apply border-b border-line px-4 py-3;
 }
 
 .evaluation-case-search {
-  @apply flex max-w-[280px] items-center gap-2 rounded-[10px] border border-line bg-surface-sunken px-3 text-ink-500 focus-within:border-primary-500;
+  @apply flex max-w-[280px] items-center gap-2 rounded-lg border border-line bg-surface-sunken px-3 text-ink-500 focus-within:border-primary-500;
 }
 
 .evaluation-case-search input {
@@ -1124,11 +1148,27 @@ onBeforeUnmount(() => {
 }
 
 .table-head {
-  @apply border-b border-line px-3.5 py-2.5 text-left text-xs font-semibold text-ink-500;
+  @apply h-10 border-b border-line px-4 text-left text-[13px] font-medium text-ink-500;
 }
 
 .table-cell {
-  @apply h-14 px-3.5 py-2 align-middle text-[13px] text-ink-700;
+  @apply h-14 px-4 py-2 align-middle text-[13px] text-ink-700;
+}
+
+.evaluation-case-scroll {
+  container-type: inline-size;
+}
+
+.evaluation-case-tags-column {
+  width: 150px;
+}
+
+.evaluation-case-sources-column {
+  width: 150px;
+}
+
+.evaluation-case-menu-column {
+  width: 52px;
 }
 
 .evaluation-case-input p {
@@ -1145,19 +1185,37 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-case-action {
-  @apply text-right;
+  @apply px-1 text-center;
+}
+
+.evaluation-run-list {
+  container-type: inline-size;
 }
 
 .evaluation-run-row {
-  @apply grid min-h-14 items-center gap-3 border-b border-line px-3.5 py-2 text-[13px] transition-colors last:border-b-0 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
-  grid-template-columns:
-    minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(68px, 0.65fr)
-    minmax(65px, max-content);
+  @apply grid min-h-14 items-center gap-4 border-b border-line px-4 py-2 text-sm transition-colors last:border-b-0 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+  outline-offset: -2px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(68px, 1.6fr) 120px minmax(
+      90px,
+      max-content
+    );
 }
 
 .evaluation-run-name {
-  @apply flex min-w-0 flex-col;
+  @apply flex min-w-0 flex-col gap-[3px] leading-[1.3];
   overflow-wrap: anywhere;
+}
+
+.evaluation-run-meta {
+  @apply flex flex-wrap items-baseline gap-x-2 gap-y-0 text-xs text-ink-500;
+}
+
+.evaluation-run-meta time {
+  white-space: nowrap;
+}
+
+.evaluation-run-label {
+  @apply sr-only;
 }
 
 .evaluation-run-progress {
@@ -1186,6 +1244,24 @@ onBeforeUnmount(() => {
 
 .evaluation-run-status-dot {
   @apply h-1.5 w-1.5 shrink-0 rounded-full bg-current;
+}
+
+@media (min-width: 821px) {
+  @container (max-width: 680px) {
+    .evaluation-case-tags-column {
+      width: 110px;
+    }
+
+    .evaluation-case-sources-column {
+      width: 105px;
+    }
+
+    .evaluation-run-row {
+      grid-template-columns:
+        minmax(144px, 1.2fr) minmax(68px, 1.6fr) minmax(76px, 17%)
+        minmax(90px, max-content);
+    }
+  }
 }
 
 @media (width < 1200px) {
@@ -1252,32 +1328,37 @@ onBeforeUnmount(() => {
     min-width: 44px;
   }
 
+  .evaluation-case-toolbar {
+    @apply px-3 py-2.5;
+  }
+
   .evaluation-case-search {
     max-width: none;
   }
 
   .evaluation-case-search input {
-    height: 42px;
+    height: 34px;
   }
 
   .evaluation-run-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 12px 14px;
   }
 
-  .evaluation-run-progress {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .evaluation-run-field {
+    display: grid;
+    grid-template-columns: clamp(104px, 32%, 120px) minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+
+  .evaluation-run-label {
+    @apply not-sr-only text-[11px] text-ink-500;
   }
 
   .evaluation-run-status {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .evaluation-run-verdicts {
-    grid-column: 1 / -1;
-    grid-row: 3;
+    justify-self: start;
   }
 
   .evaluation-case-table,
@@ -1310,7 +1391,12 @@ onBeforeUnmount(() => {
 
   .evaluation-case-table td[data-label]::before {
     content: attr(data-label);
-    @apply shrink-0 text-xs text-ink-500;
+    @apply flex-none text-[11px] text-ink-500;
+    width: clamp(68px, 26%, 104px);
+  }
+
+  .evaluation-case-table td[data-label] {
+    justify-content: flex-start;
   }
 
   .evaluation-case-table .evaluation-case-input {
@@ -1324,7 +1410,13 @@ onBeforeUnmount(() => {
     grid-row: 1;
     justify-content: flex-end;
   }
+}
 
+.evaluation-case-action :deep(.row-action-trigger) {
+  vertical-align: middle;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
   .evaluation-case-action :deep(.row-action-trigger) {
     width: 44px;
     height: 44px;
@@ -1332,6 +1424,10 @@ onBeforeUnmount(() => {
 }
 
 @media (pointer: coarse) {
+  .evaluation-case-search input {
+    min-height: 42px;
+  }
+
   .evaluation-detail-back {
     min-width: 44px;
     min-height: 44px;

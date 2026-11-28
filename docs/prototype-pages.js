@@ -180,9 +180,9 @@ window.prototypePages = [
     "name": "数据集详情",
     "group": "租户管理",
     "route": "/management/lens/evaluation/datasets/:uuid",
-    "current": "紧凑排列窄桌面的导入、新增和发起入口；360/390px 用例页签起点接近原型",
-    "evidence": "证据 §136–137、142–143、266、623、757–758",
-    "todo": "复核删除、CSV 导入、平台代管和实际读屏，继续对齐标题与窄桌面批次行。",
+    "current": "用例搜索与表头尺寸对齐；中文桌面批次行同为 56px，手机保留进度、质量分和实际用例数据",
+    "evidence": "证据 §136–137、142–143、266、623、757–758、760",
+    "todo": "复核平台代管、真实批次执行和读屏；320px 用例列表起点与原型仍有差距。",
     "new": true,
     "priority": false
   },
