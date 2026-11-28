@@ -1279,28 +1279,53 @@ class AdminRunListView(APIView):
         end_date = parse_date((params.get("end_date") or "").strip())
         if end_date:
             qs = qs.filter(created_at__date__lte=end_date)
-        summary_rows = qs.order_by().values("status").annotate(count=Count("pk"))
-        status_counts = {item["status"]: item["count"] for item in summary_rows}
-        summary = {
-            "total": sum(status_counts.values()),
+        monitor_filters = {
+            "done": Q(status=Run.Status.DONE) & ~Q(outcome__in=[Run.Outcome.PARTIAL, Run.Outcome.BLOCKED]),
+            "partial": Q(status=Run.Status.DONE, outcome=Run.Outcome.PARTIAL),
+            "blocked": Q(status=Run.Status.DONE, outcome=Run.Outcome.BLOCKED),
+            "running": Q(status__in=[Run.Status.RUNNING, Run.Status.STREAMING]),
             **{
-                status_value: status_counts.get(status_value, 0)
-                for status_value, _label in Run.Status.choices
+                key: Q(status=key)
+                for key in (Run.Status.FAILED, Run.Status.QUEUED, Run.Status.CANCELLED, Run.Status.AWAITING_USER_INPUT)
             },
         }
-        result_filters = {
-            "completed": Q(status=Run.Status.DONE) & ~Q(outcome__in=[Run.Outcome.PARTIAL, Run.Outcome.BLOCKED]),
-            "partial": Q(status=Run.Status.DONE, outcome=Run.Outcome.PARTIAL),
-            "failed": Q(status=Run.Status.FAILED) | Q(status=Run.Status.DONE, outcome=Run.Outcome.BLOCKED),
-            "awaiting_user_input": Q(status=Run.Status.AWAITING_USER_INPUT),
+        # Count raw and displayed states together before applying either status filter.
+        raw_statuses = Run.Status.values
+        counts = qs.aggregate(
+            total=Count("pk"),
+            **{key: Count("pk", filter=Q(status=key)) for key in raw_statuses},
+            **{
+                f"monitor_{key}": Count("pk", filter=monitor_filters[key])
+                for key in ("done", "partial", "blocked")
+            },
+        )
+        summary = {"total": counts["total"], **{key: counts[key] for key in raw_statuses}}
+        monitor_summary = {
+            **{key: counts[f"monitor_{key}"] for key in ("done", "partial", "blocked")},
+            "running": summary["running"] + summary["streaming"],
+            **{key: summary[key] for key in ("failed", "queued", "cancelled", "awaiting_user_input")},
         }
-        result_summary = qs.aggregate(**{key: Count("pk", filter=value) for key, value in result_filters.items()})
+        result_filters = {
+            "completed": monitor_filters["done"],
+            "partial": monitor_filters["partial"],
+            "failed": monitor_filters["failed"] | monitor_filters["blocked"],
+            "awaiting_user_input": monitor_filters["awaiting_user_input"],
+        }
+        result_summary = {
+            "completed": monitor_summary["done"],
+            "partial": monitor_summary["partial"],
+            "failed": monitor_summary["failed"] + monitor_summary["blocked"],
+            "awaiting_user_input": monitor_summary["awaiting_user_input"],
+        }
         result = (params.get("result") or "").strip()
         if result in result_filters:
             qs = qs.filter(result_filters[result])
+        monitor_status = (params.get("monitor_status") or "").strip()
+        if monitor_status in monitor_filters:
+            qs = qs.filter(monitor_filters[monitor_status])
         if run_status:
             if run_status == "active":
-                qs = qs.filter(status__in=[Run.Status.RUNNING, Run.Status.STREAMING])
+                qs = qs.filter(monitor_filters["running"])
             else:
                 qs = qs.filter(status=run_status)
 
@@ -1435,6 +1460,7 @@ class AdminRunListView(APIView):
                 "page_size": page_size,
                 "summary": summary,
                 "result_summary": result_summary,
+                "monitor_summary": monitor_summary,
             }
         )
 

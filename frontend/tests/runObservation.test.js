@@ -699,6 +699,8 @@ test('delegated run requests exclude directory filters from bookmarked URLs', as
     total: ref(0),
     statusSummary: ref(null),
     resultSummary: ref(null),
+    monitorSummary: ref(null),
+    historyView: ref('history'),
     isDelegated: ref(true),
     filters: ref({
       username: 'private-member',
@@ -727,4 +729,14 @@ test('delegated run requests exclude directory filters from bookmarked URLs', as
   assert.equal(requests[1].username, 'private-member')
   assert.equal(requests[1].user_id, '17')
   assert.equal(context.runs.value[0].uuid, 'run')
+  context.historyView.value = 'monitor'
+  context.filters.value.status = 'blocked'
+  await context.fetchRuns()
+  assert.equal(requests[2].monitor_status, 'blocked')
+  assert.equal(requests[2].status, undefined)
+  context.historyView.value = 'history'
+  context.filters.value.status = 'done'
+  await context.fetchRuns()
+  assert.equal(requests[3].status, 'done')
+  assert.equal(requests[3].monitor_status, undefined)
 })

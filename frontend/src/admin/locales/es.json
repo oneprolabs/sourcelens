@@ -240,6 +240,13 @@
     "loadErrorTitle": "No se pueden cargar las operaciones de ejecución",
     "retry": "Reintentar",
     "noRuns": "No se encontraron ejecuciones",
+    "monitorEmpty": {
+      "title": "Aún no hay ejecuciones",
+      "description": "Cuando un usuario hace una pregunta a un asistente, la ejecución aparece aquí para su revisión y auditoría.",
+      "filtered": "No hay resultados que coincidan",
+      "filteredDescription": "Ninguna ejecución coincide con los filtros actuales.",
+      "clear": "Borrar todos los filtros"
+    },
     "colTime": "Tiempo",
     "colCaller": "Solicitante",
     "colUser": "Usuario",

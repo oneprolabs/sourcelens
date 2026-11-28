@@ -94,8 +94,11 @@
             </div>
             <div
               v-else
+              ref="monitorStatusGroup"
               data-testid="run-status-summary"
-              class="admin-status-tabs run-result-tabs"
+              class="admin-status-tabs run-result-tabs run-monitor-status-tabs"
+              role="group"
+              :aria-label="t('lensRuns.colStatus')"
             >
               <button
                 v-for="item in statusSummaryCards"
@@ -208,14 +211,7 @@
             >
               <option value="">{{ t('lensRuns.statusAll') }}</option>
               <option
-                v-for="status in [
-                  'done',
-                  'failed',
-                  'active',
-                  'queued',
-                  'cancelled',
-                  'awaiting_user_input'
-                ]"
+                v-for="status in statusFilterOptions"
                 :key="status"
                 :value="status"
               >
@@ -316,9 +312,47 @@
             <div
               v-else-if="hasLoaded && !loadError && runs.length === 0"
               data-testid="run-empty-state"
-              class="rounded-lg border border-line bg-surface-sunken py-16 text-center"
+              :class="
+                historyView === 'monitor'
+                  ? 'run-monitor-empty'
+                  : 'rounded-lg border border-line bg-surface-sunken py-16 text-center'
+              "
             >
-              <p class="text-sm font-medium text-ink-600">
+              <template v-if="historyView === 'monitor'">
+                <span class="run-monitor-empty-icon" aria-hidden="true">
+                  <component
+                    :is="hasActiveFilters ? Search : Activity"
+                    :size="22"
+                  />
+                </span>
+                <p class="run-monitor-empty-title" role="status">
+                  {{
+                    t(
+                      hasActiveFilters
+                        ? 'lensRuns.monitorEmpty.filtered'
+                        : 'lensRuns.monitorEmpty.title'
+                    )
+                  }}
+                </p>
+                <p class="run-monitor-empty-description">
+                  {{
+                    t(
+                      hasActiveFilters
+                        ? 'lensRuns.monitorEmpty.filteredDescription'
+                        : 'lensRuns.monitorEmpty.description'
+                    )
+                  }}
+                </p>
+                <BaseButton
+                  v-if="hasActiveFilters"
+                  variant="ghost"
+                  size="sm"
+                  @click="resetFilters"
+                >
+                  {{ t('lensRuns.monitorEmpty.clear') }}
+                </BaseButton>
+              </template>
+              <p v-else class="text-sm font-medium text-ink-600">
                 {{ t('lensRuns.noRuns') }}
               </p>
             </div>
@@ -2267,6 +2301,8 @@ const pageSize = ref(20)
 const assistants = ref([])
 const statusSummary = ref(null)
 const resultSummary = ref(null)
+const monitorSummary = ref(null)
+const monitorStatusGroup = ref(null)
 const historyView = ref('history')
 let listRequestVersion = 0
 
@@ -2542,50 +2578,42 @@ function resultText(run) {
   return statusText(run.status)
 }
 
+const monitorQuickStatuses = [
+  'done',
+  'failed',
+  'running',
+  'queued',
+  'cancelled',
+  'blocked'
+]
+const statusFilterOptions = computed(() =>
+  historyView.value === 'monitor'
+    ? [...monitorQuickStatuses, 'partial', 'awaiting_user_input']
+    : ['done', 'failed', 'active', 'queued', 'cancelled', 'awaiting_user_input']
+)
 const advancedFilterCount = computed(
   () =>
-    ['lensnode', 'model', 'start_date', 'end_date', 'source', 'status'].filter(
+    ['lensnode', 'model', 'start_date', 'end_date', 'source'].filter(
       (key) => filters.value[key]
-    ).length
+    ).length +
+    Number(
+      Boolean(filters.value.status) &&
+        (historyView.value === 'history' ||
+          !monitorQuickStatuses.includes(filters.value.status))
+    )
 )
 
 const statusSummaryCards = computed(() => [
   {
     status: '',
-    label: t('lensRuns.summaryTotal'),
+    label: t('common.all'),
     count: statusSummary.value?.total
   },
-  {
-    status: 'active',
-    label: t('lensRuns.statusRunning'),
-    count:
-      statusSummary.value?.running === null ||
-      statusSummary.value?.streaming === null ||
-      statusSummary.value?.running === undefined ||
-      statusSummary.value?.streaming === undefined
-        ? null
-        : statusSummary.value.running + statusSummary.value.streaming
-  },
-  {
-    status: 'queued',
-    label: t('lensRuns.statusQueued'),
-    count: statusSummary.value?.queued
-  },
-  {
-    status: 'failed',
-    label: t('lensRuns.statusFailed'),
-    count: statusSummary.value?.failed
-  },
-  {
-    status: 'done',
-    label: t('lensRuns.statusDone'),
-    count: statusSummary.value?.done
-  },
-  {
-    status: 'cancelled',
-    label: t('lensRuns.statusCancelled'),
-    count: statusSummary.value?.cancelled
-  }
+  ...monitorQuickStatuses.map((status) => ({
+    status,
+    label: statusText(status),
+    count: monitorSummary.value?.[status]
+  }))
 ])
 
 const totalPages = computed(() =>
@@ -2778,7 +2806,8 @@ function onFiltersChanged() {
 }
 
 function setStatusFilter(status) {
-  filters.value.status = filters.value.status === status ? '' : status
+  if (filters.value.status === status) return
+  filters.value.status = status
   onFiltersChanged()
 }
 
@@ -2810,6 +2839,9 @@ function resetFilters() {
   page.value = 1
   router.replace({ path: route.path })
   fetchRuns()
+  if (historyView.value === 'monitor') {
+    nextTick(() => monitorStatusGroup.value?.querySelector('button')?.focus())
+  }
 }
 
 function clearApiKeyFilter() {
@@ -2976,7 +3008,12 @@ async function fetchRuns() {
     for (const [k, v] of Object.entries(filters.value)) {
       if (isDelegated.value && ['username', 'user_id', 'group_id'].includes(k))
         continue
-      if (v) params[k] = v
+      if (v)
+        params[
+          k === 'status' && historyView.value === 'monitor'
+            ? 'monitor_status'
+            : k
+        ] = v
     }
     const data = await getAdminRuns(params)
     if (requestVersion !== listRequestVersion) return
@@ -2984,6 +3021,7 @@ async function fetchRuns() {
     total.value = data?.total ?? 0
     statusSummary.value = resolveRunSummary(data)
     resultSummary.value = data?.result_summary ?? null
+    monitorSummary.value = data?.monitor_summary ?? null
     hasLoaded.value = true
   } catch (e) {
     if (requestVersion !== listRequestVersion) return
@@ -3193,6 +3231,79 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 .is-history-view .run-result-tabs small {
   margin: 0;
   font: 500 10px/1 var(--sl-font-mono, monospace);
+}
+.run-list-toolbar .admin-status-tabs.run-monitor-status-tabs {
+  gap: 2px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  scrollbar-width: none;
+}
+.run-monitor-status-tabs button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 12px;
+  font-size: 12px;
+  line-height: 1;
+}
+.run-monitor-status-tabs small {
+  margin: 0;
+  color: var(--sl-text-subtle);
+  font: 500 10px/1 var(--sl-font-mono, monospace);
+}
+.run-monitor-status-tabs button[aria-pressed='true'] small {
+  color: var(--sl-brand-strong);
+}
+:global(
+  :root[data-theme='dark'] .run-monitor-status-tabs button[aria-pressed='true']
+) {
+  background: var(--sl-bg-raised);
+  box-shadow: none;
+}
+.run-monitor-status-tabs button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+.run-monitor-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 56px 20px;
+  text-align: center;
+}
+.run-monitor-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
+}
+.run-monitor-empty-title {
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+.run-monitor-empty-description {
+  max-width: 46ch;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.run-monitor-empty button {
+  min-height: 32px;
+  margin-top: 4px;
+}
+@media (pointer: coarse) {
+  .run-monitor-status-tabs button,
+  .run-monitor-empty button {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 .is-history-view .run-list-toolbar .admin-toolbar-search {
   min-width: 0;

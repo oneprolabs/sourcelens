@@ -240,6 +240,13 @@
     "loadErrorTitle": "Unable to load Run operations",
     "retry": "Retry",
     "noRuns": "No runs found",
+    "monitorEmpty": {
+      "title": "No runs yet",
+      "description": "When users ask an assistant a question, the run appears here for troubleshooting and auditing.",
+      "filtered": "No matching results",
+      "filteredDescription": "No runs match the current filters.",
+      "clear": "Clear all filters"
+    },
     "colTime": "Time",
     "colCaller": "Caller",
     "colUser": "User",
