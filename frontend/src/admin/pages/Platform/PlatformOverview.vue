@@ -6,30 +6,34 @@
           <h1>{{ t('management.platformOverviewTitle') }}</h1>
           <p>{{ t('management.platformOverviewSubtitle') }}</p>
         </div>
-        <BaseButton
-          class="platform-overview-refresh"
-          variant="outline"
-          size="sm"
-          :loading="loading"
-          @click="fetchOverview"
-        >
-          {{ t('common.refresh') }}
-        </BaseButton>
       </header>
 
       <div class="platform-overview-data-note">
         <Info :size="16" aria-hidden="true" />
         <div class="platform-overview-note-copy">
-          <p>{{ t('platformOverview.dataNote') }}</p>
-          <p
-            v-if="!loading && !error && overview?.generated_at"
-            class="platform-overview-generated"
-          >
-            {{ t('platformOverview.generatedAt') }}
-            <time :datetime="overview.generated_at">{{
-              formatDate(overview.generated_at)
-            }}</time>
+          <p class="platform-overview-note-description">
+            {{ t('platformOverview.dataNote') }}
           </p>
+          <div class="platform-overview-note-controls">
+            <p
+              v-if="!loading && !error && overview?.generated_at"
+              class="platform-overview-generated"
+            >
+              {{ t('platformOverview.generatedAt') }}
+              <time :datetime="overview.generated_at">{{
+                formatDate(overview.generated_at)
+              }}</time>
+            </p>
+            <BaseButton
+              class="platform-overview-refresh"
+              variant="outline"
+              size="sm"
+              :loading="loading"
+              @click="refreshOverview"
+            >
+              {{ t('common.refresh') }}
+            </BaseButton>
+          </div>
         </div>
       </div>
 
@@ -189,7 +193,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   BarChart3,
@@ -300,6 +304,17 @@ async function fetchOverview() {
   }
 }
 
+async function refreshOverview(event) {
+  const button = event.currentTarget
+  const wasFocused = button === document.activeElement
+  await fetchOverview()
+  if (!wasFocused) return
+  await nextTick()
+  if (document.activeElement === document.body) {
+    button.focus({ preventScroll: true })
+  }
+}
+
 onMounted(fetchOverview)
 </script>
 
@@ -312,10 +327,14 @@ onMounted(fetchOverview)
   gap: 12px;
 }
 .platform-overview-heading {
-  min-height: 30px;
+  min-height: 0;
 }
-.platform-overview-heading > .platform-overview-refresh {
+.platform-overview-heading h1 {
+  letter-spacing: normal;
+}
+.platform-overview-refresh {
   flex-shrink: 0;
+  margin-inline-start: auto;
   width: auto;
   height: 30px;
   padding: 0 13px;
@@ -335,7 +354,7 @@ onMounted(fetchOverview)
   gap: 8px;
   padding: 18px 20px;
   border: 1px solid var(--sl-border-default);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--sl-bg-surface);
 }
 .platform-overview-kpi-label {
@@ -379,29 +398,44 @@ onMounted(fetchOverview)
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  min-height: calc(2lh + 22px);
   padding: 10px 14px;
-  border: 1px solid #f0d39a;
+  border: 1px solid rgb(194 122 10 / 22%);
   border-radius: 14px;
-  background: #fff8e8;
+  background: #fff4de;
   color: #9a6410;
   font-size: 12.5px;
   line-height: 1.55;
 }
-.platform-overview-data-note svg {
+.platform-overview-data-note > svg {
   flex: none;
   margin-top: 2px;
 }
 .platform-overview-note-copy {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.platform-overview-note-description {
+  flex: 1 1 25rem;
+}
+.platform-overview-note-controls {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 .platform-overview-generated {
-  margin-top: 3px;
   color: var(--sl-text-secondary);
   font-size: 11.5px;
 }
 :global([data-theme='dark'] .platform-overview-data-note) {
-  border-color: #66502b;
-  background: #332b1d;
+  border-color: rgb(239 176 76 / 22%);
+  background: rgb(239 176 76 / 14%);
   color: #edbd69;
 }
 .platform-overview-audit {
@@ -485,8 +519,8 @@ onMounted(fetchOverview)
   }
 }
 @media (max-width: 820px) {
-  .platform-overview-heading > .platform-overview-refresh {
-    height: 44px;
+  .platform-overview-heading p {
+    margin-top: 2px;
   }
   .platform-overview-kpis,
   .overview-loading-cards {
@@ -495,37 +529,16 @@ onMounted(fetchOverview)
   .platform-overview-kpi,
   .overview-loading-card {
     padding: 12px;
+    border-radius: 18px;
   }
   .platform-overview-kpi-value {
     font-size: 21px;
   }
 }
-@media (max-width: 680px) {
-  .platform-overview-heading {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'title refresh'
-      'description description';
-    gap: 0 10px;
-  }
-  .platform-overview-heading .admin-heading-copy {
-    display: contents;
-  }
-  .platform-overview-heading h1 {
-    grid-area: title;
-  }
-  .platform-overview-heading .admin-heading-copy p {
-    grid-area: description;
-    margin-top: 0;
-  }
-  .platform-overview-heading > .platform-overview-refresh {
-    grid-area: refresh;
-  }
-}
-@media (pointer: coarse) {
-  .platform-overview-heading > .platform-overview-refresh {
-    min-height: 44px;
+@media (max-width: 820px), (pointer: coarse) {
+  .platform-overview-refresh {
+    min-width: 44px;
+    height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
