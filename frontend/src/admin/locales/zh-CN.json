@@ -863,6 +863,8 @@
     "tenantNoResultsSearch": "没有找到包含「{query}」的租户。试试更短的关键词，或清除筛选。",
     "tenantNoResultsDescription": "没有找到符合当前筛选条件的租户。",
     "platformTenantsSubtitle": "各租户的汇总信息；点击「进入租户」可代管它",
+    "platformTenantsDataLabel": "数据说明：",
+    "platformTenantsDataNote": "成员、助手和知识库按租户统计；近 7 天提问仅统计用户发起的问答，最近活跃以最后一次提问为准。列表可查管理员邮箱；如需协助配置，请进入租户代管，代管操作会记入审计日志。",
     "platformTenantSearch": "搜索租户名称 / 标识 / 管理员邮箱",
     "platformTenant": "租户",
     "platformAssistants": "助手",

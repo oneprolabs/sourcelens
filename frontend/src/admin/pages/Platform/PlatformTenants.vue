@@ -1,7 +1,7 @@
 <template>
   <AdminLayout>
     <div class="admin-list-page tenant-page">
-      <div class="admin-page-heading">
+      <header class="admin-page-heading tenant-page-heading">
         <div class="admin-heading-copy">
           <h1>
             {{ t('management.platformTenantsTitle') }}
@@ -13,11 +13,19 @@
           </h1>
           <p>{{ t('management.platformTenantsSubtitle') }}</p>
         </div>
-        <BaseButton @click="showCreate = true"
+        <BaseButton class="tenant-create-button" @click="showCreate = true"
           ><Plus :size="14" aria-hidden="true" />{{
             t('management.createTenant.title')
           }}</BaseButton
         >
+      </header>
+
+      <div class="tenant-list-data-note">
+        <Info :size="16" :stroke-width="1.8" aria-hidden="true" />
+        <p class="tenant-list-note-copy">
+          <strong>{{ t('management.platformTenantsDataLabel') }}</strong>
+          {{ t('management.platformTenantsDataNote') }}
+        </p>
       </div>
 
       <section class="admin-list-panel" :class="{ 'tenant-load-error': error }">
@@ -412,6 +420,7 @@
 import {
   Ban,
   Eye,
+  Info,
   Layers,
   Mail,
   Play,
@@ -672,8 +681,64 @@ onMounted(fetchTenants)
 </script>
 
 <style scoped>
+.tenant-page-heading {
+  flex-wrap: wrap;
+}
+.tenant-page-heading h1 {
+  display: block;
+}
+.tenant-page-heading .admin-heading-count {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  white-space: nowrap;
+}
+.tenant-page-heading > .tenant-create-button {
+  flex: none;
+  gap: 6px;
+  margin-inline-start: auto;
+  border: 1px solid transparent;
+  line-height: 1;
+}
+.tenant-list-data-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid rgb(194 122 10 / 22%);
+  border-radius: 14px;
+  background: #fff4de;
+  color: #9a6410;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.tenant-list-data-note > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.tenant-list-note-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tenant-list-note-copy strong {
+  font-weight: 600;
+}
+:global([data-theme='dark'] .tenant-list-data-note) {
+  border-color: rgb(239 176 76 / 22%);
+  background: rgb(239 176 76 / 14%);
+  color: #edbd69;
+}
 .tenant-toolbar {
   gap: 8px;
+}
+.tenant-toolbar .admin-toolbar-search {
+  gap: 7px;
+  padding-inline: 14px;
+}
+.tenant-toolbar .admin-toolbar-search > svg {
+  flex: none;
+}
+.tenant-toolbar .admin-toolbar-search input[type='search'] {
+  padding-inline: 0;
 }
 .tenant-toolbar .admin-status-tabs {
   gap: 2px;
@@ -1102,12 +1167,29 @@ onMounted(fetchTenants)
 }
 
 @media (max-width: 820px) {
+  .tenant-page-heading {
+    gap: 10px;
+  }
+  .tenant-page-heading p {
+    margin-top: 2px;
+  }
+  .tenant-page > .admin-list-panel {
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%),
+      0 4px 16px rgb(23 24 28 / 4%);
+  }
+  :global([data-theme='dark'] .tenant-page > .admin-list-panel) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%),
+      0 4px 16px rgb(0 0 0 / 18%);
+  }
   .tenant-toolbar .admin-status-tabs {
     flex-wrap: wrap;
+    column-gap: 1px;
     overflow: visible;
   }
   .tenant-toolbar .admin-status-tabs button {
-    padding-inline: 9px;
+    padding-inline: 8px;
   }
   .tenant-check {
     position: absolute;
