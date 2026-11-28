@@ -1,6 +1,9 @@
 <template>
   <AdminLayout>
-    <div class="marketplace-page">
+    <div
+      class="marketplace-page"
+      :class="{ 'official-catalogs': connectorOnly }"
+    >
       <header class="admin-page-heading">
         <div class="admin-heading-copy">
           <h1>
@@ -179,7 +182,7 @@
             v-if="connectorSearch"
             type="button"
             class="official-catalog-clear"
-            @click="connectorSearch = ''"
+            @click="clearConnectorSearch"
           >
             {{ t('catalog.clearAll') }}
           </button>
@@ -195,7 +198,7 @@
         <ListResultState
           v-else-if="!filteredConnectors.length"
           :query="connectorSearch"
-          @clear="connectorSearch = ''"
+          @clear="clearConnectorSearch"
         />
         <template v-else>
           <div

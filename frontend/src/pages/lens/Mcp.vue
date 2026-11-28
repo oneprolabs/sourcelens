@@ -17,7 +17,7 @@
             </h1>
             <p>{{ t('catalog.officialCatalogDescription') }}</p>
           </div>
-          <div class="flex flex-wrap gap-2">
+          <div class="official-catalog-heading-actions">
             <BaseButton
               variant="outline"
               size="sm"
@@ -849,6 +849,7 @@ function clearCatalogFilters() {
   searchQuery.value = ''
   statusFilter.value = 'all'
   currentPage.value = 1
+  catalogSearchInput.value?.focus()
 }
 
 function clearCatalogSearch() {
