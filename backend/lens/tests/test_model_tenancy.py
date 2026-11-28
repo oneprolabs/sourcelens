@@ -332,6 +332,155 @@ class ModelTenancyTests(TestCase):
         self.assertEqual(self.ca.config["request_timeout_seconds"], 47)
         self.assertIsNone(self.ca.config["num_retries"])
 
+    def test_configured_cooldown_skips_the_primary_then_recovers_on_live_traffic(self):
+        from lens.llm_resilience import call_and_track_with_fallback
+
+        backup = self.model(self.a)
+        self.ca.config.update(
+            fallback_model_uuids=[str(backup.uuid)], fallback_cooldown_seconds=10, fallback_auto_recover=True
+        )
+        self.ca.save(update_fields=["config"])
+        error = type("Busy", (Exception,), {"status_code": 503})()
+        primary_ref, backup_ref = str(self.ca.uuid), str(backup.uuid)
+        state = {"user_id": self.admin.pk}
+        t0 = timezone.now()
+        kwargs = {"model_uuid": primary_ref, "messages": [{"role": "user", "content": "offline"}], "state": state}
+        attempts = []
+
+        def provider(**call):
+            attempts.append(call)
+            if len(attempts) == 1:
+                raise error
+            if len(attempts) == 4:
+                self.assertEqual(call_and_track_with_fallback(**kwargs), ("backup", {}))
+            return ("primary" if call["model_uuid"] == primary_ref else "backup"), {}
+
+        with (
+            patch("django.utils.timezone.now", return_value=t0) as clock,
+            patch("agentcore_metering.adapters.django.LLMTracker.call_and_track", side_effect=provider),
+        ):
+            self.assertEqual(call_and_track_with_fallback(**kwargs), ("backup", {}))
+            self.assertEqual(call_and_track_with_fallback(**kwargs), ("backup", {}))
+            clock.return_value = t0 + timedelta(seconds=10)
+            self.assertEqual(call_and_track_with_fallback(**kwargs), ("primary", {}))
+            self.assertEqual(call_and_track_with_fallback(**kwargs), ("primary", {}))
+            self.assertEqual(
+                [call["model_uuid"] for call in attempts],
+                [primary_ref, backup_ref, backup_ref, primary_ref, backup_ref, primary_ref],
+            )
+            self.assertEqual(attempts[2]["state"]["metadata"]["fallback_reason"], "circuit_open")
+
+    def test_manual_circuit_reset_rejects_foreign_scope_and_invalidates_older_calls(self):
+        from lens.model_circuit import ModelCircuit
+
+        url = ROOT + f"llm-config/{self.ca.uuid}/"
+        reset = url + "fallback-reset/"
+        baseline = {"fallback_cooldown_seconds": None, "fallback_auto_recover": None}
+        for invalid in ({"fallback_cooldown_seconds": 3601}, {"fallback_auto_recover": "false"}):
+            self.assertEqual(self.client.put(url, {"config": invalid}, format="json").status_code, 400)
+        self.assertEqual(
+            self.client.put(
+                url,
+                {"expected_fallback_recovery": baseline, "config": {"fallback_cooldown_seconds": 10}},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.put(
+                url,
+                {"expected_fallback_recovery": baseline, "config": {"fallback_auto_recover": False}},
+                format="json",
+            ).status_code,
+            409,
+        )
+        circuit = ModelCircuit.for_call(self.ca.uuid, self.a, self.a)
+        circuit.open()
+        self.assertTrue(self.client.get(url).data["fallback_circuit_open"])
+        self.assertEqual(
+            self.client.put(url, {"config": {"fallback_auto_recover": False}}, format="json").status_code, 200
+        )
+        self.assertTrue(self.client.get(url).data["fallback_circuit_open"])
+        circuit = ModelCircuit.for_call(self.ca.uuid, self.a, self.a)
+        with patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(hours=1)):
+            self.assertIsNone(circuit.admit_probe())
+        self.assertEqual(self.client.post(ROOT + f"llm-config/{self.cb.uuid}/fallback-reset/").status_code, 404)
+        self.assertEqual(self.client.post(reset).status_code, 204)
+        circuit.open()
+        self.assertFalse(self.client.get(url).data["fallback_circuit_open"])
+
+    def test_platform_circuit_isolated_by_billing_tenant_and_skips_are_not_missing_attempts(self):
+        from lens.llm_resilience import call_and_track_with_fallback
+
+        backup = self.model(None)
+        self.cp.config.update(
+            fallback_model_uuids=[str(backup.uuid)], fallback_cooldown_seconds=60, fallback_auto_recover=False
+        )
+        self.cp.save(update_fields=["config"])
+        error = type("Busy", (Exception,), {"status_code": 503})()
+        calls = []
+
+        def provider(**kwargs):
+            calls.append(kwargs["model_uuid"])
+            if len(calls) == 1:
+                raise error
+            metadata = kwargs["state"]["metadata"]
+            LLMUsage.objects.create(user=self.admin, model="offline", metadata=metadata, success=True)
+            return "ok", {}
+
+        with patch("agentcore_metering.adapters.django.LLMTracker.call_and_track", side_effect=provider):
+            for tenant in (self.a, self.b, self.a):
+                call_and_track_with_fallback(
+                    model_uuid=str(self.cp.uuid),
+                    messages=[{"role": "user", "content": "offline"}],
+                    state={"_model_scope": (tenant,), "_platform_model": True},
+                )
+        self.assertEqual(calls, [str(self.cp.uuid), str(backup.uuid), str(self.cp.uuid), str(backup.uuid)])
+        usage = LLMUsage.objects.get(metadata__fallback_reason="circuit_open")
+        self.assertEqual(usage.ownership.tenant, self.a)
+        history = self.client.get(ROOT + f"llm-usage/{usage.pk}/attempts/")
+        self.assertEqual(history.status_code, 200, history.data)
+        self.assertTrue(history.data["primary_skipped"])
+        self.assertFalse(history.data["incomplete"])
+        self.assertEqual(len(history.data["attempts"]), 1)
+        self.assertEqual(history.data["attempts"][0]["reason"], "circuit_open")
+
+    def test_stream_recovery_failure_after_output_reopens_without_replay(self):
+        from lens.llm_resilience import call_and_track_with_fallback
+        from lens.model_circuit import ModelCircuit
+
+        backup = self.model(self.a)
+        self.ca.config.update(fallback_model_uuids=[str(backup.uuid)], fallback_cooldown_seconds=10)
+        self.ca.save(update_fields=["config"])
+        circuit = ModelCircuit.for_call(self.ca.uuid, self.a, self.a)
+        circuit.open()
+        t1 = timezone.now() + timedelta(seconds=11)
+        error = type("Busy", (Exception,), {"status_code": 503})()
+
+        def fails_after_output():
+            yield "content", "partial"
+            raise error
+
+        with (
+            patch("django.utils.timezone.now", return_value=t1),
+            patch(
+                "agentcore_metering.adapters.django.LLMTracker.call_and_track", return_value=fails_after_output()
+            ) as provider,
+        ):
+            stream = call_and_track_with_fallback(
+                model_uuid=str(self.ca.uuid),
+                messages=[{"role": "user", "content": "offline"}],
+                state={"user_id": self.admin.pk},
+                stream=True,
+            )
+            self.assertEqual(next(stream), ("content", "partial"))
+            with self.assertRaises(type(error)):
+                next(stream)
+            provider.assert_called_once()
+        state = circuit.states().get()
+        self.assertEqual(state.open_until, t1 + timedelta(seconds=10))
+        self.assertIsNone(state.probe_token)
+
     def test_fallbacks_reject_foreign_duplicate_and_cycles(self):
         local = self.model(self.a)
         for refs in ([str(self.cb.uuid)], [str(local.uuid), str(local.uuid)], [str(self.ca.uuid)]):

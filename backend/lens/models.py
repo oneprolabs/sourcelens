@@ -2864,6 +2864,22 @@ class LLMUsageScope(models.Model):
     tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
 
 
+class ModelFailoverState(models.Model):
+    """Track an open circuit separately for each model and billing tenant."""
+
+    config = models.ForeignKey("agentcore_metering.LLMConfig", on_delete=models.CASCADE)
+    billing_scope = models.CharField(max_length=36)
+    config_revision = models.DateTimeField()
+    open_until = models.DateTimeField()
+    probe_token = models.UUIDField(null=True, blank=True)
+    probe_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("config", "billing_scope"), name="lens_model_failover_scope_uniq"),
+        ]
+
+
 class NotificationChannelScope(models.Model):
     """SourceLens ownership for channels stored by the notifier dependency."""
 

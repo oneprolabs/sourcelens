@@ -26,11 +26,13 @@ from accounts.audit import record_audit
 from accounts.delegation import get_active_delegation
 from accounts.models import Tenant
 from lens.llm_resilience import FALLBACK_CONDITIONS, FALLBACK_CONDITIONS_KEY
+from lens.model_circuit import AUTO_RECOVER_FIELD, COOLDOWN_FIELD, MAX_COOLDOWN_SECONDS
 from lens.model_scope import HasModelAccess, model_call_scope, model_queryset, model_tenant
-from lens.models import LLMConfigScope
+from lens.models import LLMConfigScope, ModelFailoverState
 
 SECRET_FIELDS = {"api_key", "key", "token", "secret", "password"}
 FALLBACK_RUNTIME_FIELDS = {"request_timeout_seconds", "num_retries"}
+FALLBACK_RECOVERY_FIELDS = {AUTO_RECOVER_FIELD, COOLDOWN_FIELD}
 
 
 class FallbackOrderConflict(APIException):
@@ -53,6 +55,29 @@ class FallbackRuntimeConflict(FallbackOrderConflict):
 
     default_detail = "The model timeout or retry settings changed. Reload them before saving."
     default_code = "fallback_runtime_changed"
+
+
+class FallbackRecoveryConflict(FallbackOrderConflict):
+    """A newer recovery policy must be read before saving."""
+
+    default_detail = "The model recovery settings changed. Reload them before saving."
+    default_code = "fallback_recovery_changed"
+
+
+def validate_fallback_recovery(config, model_type):
+    """Validate explicit circuit settings without enabling existing models by default."""
+
+    fields = FALLBACK_RECOVERY_FIELDS.intersection(config)
+    if fields and model_type != "llm":
+        raise serializers.ValidationError({"config": "Only chat models support circuit recovery settings."})
+    if COOLDOWN_FIELD in fields:
+        value = config[COOLDOWN_FIELD]
+        if type(value) is not int or not 0 <= value <= MAX_COOLDOWN_SECONDS:
+            raise serializers.ValidationError({COOLDOWN_FIELD: "Enter a cooldown from 0 to 3600 seconds."})
+    if AUTO_RECOVER_FIELD in fields and type(config[AUTO_RECOVER_FIELD]) is not bool:
+        raise serializers.ValidationError(
+            {AUTO_RECOVER_FIELD: "Choose whether the model should recover automatically."}
+        )
 
 
 def validate_fallback_runtime(config):
@@ -248,11 +273,20 @@ def write_config(request, instance=None):
             raise serializers.ValidationError({"expected_fallback_runtime": "Provide the current timeout and retries."})
         if expected != {key: (instance.config or {}).get(key) for key in FALLBACK_RUNTIME_FIELDS}:
             raise FallbackRuntimeConflict()
+    if "expected_fallback_recovery" in payload:
+        expected = payload.pop("expected_fallback_recovery")
+        if not instance or not isinstance(expected, dict) or set(expected) != FALLBACK_RECOVERY_FIELDS:
+            raise serializers.ValidationError({"expected_fallback_recovery": "Provide the current recovery settings."})
+        if expected != {key: (instance.config or {}).get(key) for key in FALLBACK_RECOVERY_FIELDS}:
+            raise FallbackRecoveryConflict()
     incoming_config = payload.get("config")
     policy_only = False
     if isinstance(incoming_config, dict):
-        policy_only = instance is not None and set(payload) == {"config"} and bool(incoming_config) and (
-            set(incoming_config) <= FALLBACK_RUNTIME_FIELDS | {FALLBACK_CONDITIONS_KEY}
+        policy_only = (
+            instance is not None
+            and set(payload) == {"config"}
+            and bool(incoming_config)
+            and (set(incoming_config) <= FALLBACK_RUNTIME_FIELDS | FALLBACK_RECOVERY_FIELDS | {FALLBACK_CONDITIONS_KEY})
         )
         payload["config"] = preserve_secrets(instance.config if instance else {}, incoming_config)
     serializer = ScopedConfigWriteSerializer(data=payload, partial=instance is not None, context={"instance": instance})
@@ -261,6 +295,8 @@ def write_config(request, instance=None):
     if "config" in values:
         previous = instance.config if instance else {}
         values["config"] = preserve_secrets(previous, values["config"])
+        if isinstance(incoming_config, dict):
+            validate_fallback_recovery(incoming_config, values["model_type"])
         if values["model_type"] == "llm" and isinstance(incoming_config, dict):
             runtime = {key: incoming_config[key] for key in FALLBACK_RUNTIME_FIELDS.intersection(incoming_config)}
             validate_fallback_runtime(runtime)
@@ -282,9 +318,15 @@ def write_config(request, instance=None):
         instance = LLMConfig.objects.create(scope="global", user=None, **values)
         LLMConfigScope.objects.create(config=instance, tenant=tenant)
     else:
+        previous_revision = instance.updated_at
         for key, value in values.items():
             setattr(instance, key, value)
         instance.save()
+        cooldown = (instance.config or {}).get(COOLDOWN_FIELD)
+        if policy_only and set(incoming_config) <= FALLBACK_RECOVERY_FIELDS and type(cooldown) is int and cooldown > 0:
+            ModelFailoverState.objects.filter(config=instance, config_revision=previous_revision).update(
+                config_revision=instance.updated_at, probe_token=None, probe_until=None
+            )
     if instance.model_type == "llm" and instance.is_active and "config" in values and not policy_only:
         from lens.vision_capabilities import resolve_model_capability
 
@@ -329,7 +371,13 @@ class ModelDetailView(APIView):
     def get(self, request, config_ref):
         """Read one local model with credentials masked."""
 
-        return Response(config_dict(scoped_config(request, config_ref)))
+        config = scoped_config(request, config_ref)
+        data = config_dict(config)
+        data["fallback_circuit_open"] = (
+            config.model_type == "llm"
+            and ModelFailoverState.objects.filter(config=config, config_revision=config.updated_at).exists()
+        )
+        return Response(data)
 
     @transaction.atomic
     def put(self, request, config_ref):
@@ -344,6 +392,25 @@ class ModelDetailView(APIView):
         config = scoped_config(request, config_ref)
         model_audit(request, "llm_config.delete", config.uuid)
         config.delete()
+        return Response(status=204)
+
+
+class ModelCircuitResetView(APIView):
+    """Reset circuit state for an authorized model without sending a provider request."""
+
+    permission_classes = [HasModelAccess]
+
+    @transaction.atomic
+    def post(self, request, config_ref):
+        """Invalidate outstanding probes as well as all currently open billing scopes."""
+
+        model = scoped_config(request, config_ref)
+        model = LLMConfig.objects.select_for_update().get(pk=model.pk)
+        if model.model_type != "llm":
+            raise serializers.ValidationError({"config": "Only chat models have a failover circuit."})
+        model.save(update_fields=["updated_at"])
+        ModelFailoverState.objects.filter(config=model).delete()
+        model_audit(request, "llm_config.reset_fallback_circuit", model.uuid)
         return Response(status=204)
 
 

@@ -429,6 +429,10 @@ class ModelUsageAttemptsView(APIView):
             for row in rows
             if row.metadata.get("fallback_reason") == "empty_response" and row.metadata["fallback_attempt"] > 0
         }
+        primary_skipped = any(
+            row.metadata["fallback_attempt"] == 1 and row.metadata.get("fallback_reason") == "circuit_open"
+            for row in rows
+        )
         attempts = []
         for row in rows:
             index = int(row.metadata["fallback_attempt"])
@@ -441,7 +445,9 @@ class ModelUsageAttemptsView(APIView):
                     "success": row.success,
                     "empty_response": row.pk in empty_rows,
                     "retry": row.metadata.get("retry_attempt") is True,
-                    "reason": reason if index and reason in ("empty_response", "provider_error") else None,
+                    "reason": (
+                        reason if index and reason in ("empty_response", "provider_error", "circuit_open") else None
+                    ),
                     "latency_sec": (
                         max(0, (row.created_at - row.started_at).total_seconds()) if row.started_at else None
                     ),
@@ -450,8 +456,9 @@ class ModelUsageAttemptsView(APIView):
         return Response(
             {
                 "attempts": attempts,
+                "primary_skipped": primary_skipped,
                 "incomplete": incomplete
-                or not set(range(int(metadata["fallback_attempt"]) + 1)) <= terminal_rows.keys(),
+                or not set(range(int(primary_skipped), int(metadata["fallback_attempt"]) + 1)) <= terminal_rows.keys(),
             }
         )
 

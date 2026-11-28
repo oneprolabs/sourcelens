@@ -246,6 +246,86 @@
               </option>
             </BaseSelect>
           </div>
+          <div class="fallback-runtime-field">
+            <label for="fallback-cooldown">{{
+              t('llm.config.fallbackCooldown')
+            }}</label>
+            <input
+              id="fallback-cooldown"
+              ref="cooldownInput"
+              v-model="recoveryDraft.fallback_cooldown_seconds"
+              type="number"
+              min="0"
+              max="3600"
+              step="1"
+              :disabled="readOnly || saving"
+              :aria-invalid="cooldownInvalid || undefined"
+              :aria-describedby="
+                cooldownInvalid
+                  ? 'fallback-cooldown-error'
+                  : 'fallback-cooldown-hint'
+              "
+              @input="cooldownBadInput = $event.target.validity.badInput"
+            />
+            <p id="fallback-cooldown-hint" class="fallback-hint">
+              {{ t('llm.config.fallbackCooldownHint') }}
+            </p>
+            <p
+              v-if="cooldownInvalid"
+              id="fallback-cooldown-error"
+              class="fallback-runtime-error"
+              role="alert"
+            >
+              {{ t('llm.config.fallbackCooldownInvalid') }}
+            </p>
+          </div>
+        </div>
+        <div class="fallback-recovery-row">
+          <div>
+            <h4 id="fallback-auto-label">
+              {{ t('llm.config.fallbackAutoRecover') }}
+            </h4>
+            <p id="fallback-auto-hint" class="fallback-hint">
+              {{ t('llm.config.fallbackAutoRecoverHint') }}
+            </p>
+          </div>
+          <button
+            ref="autoSwitch"
+            class="fallback-recovery-switch"
+            type="button"
+            role="switch"
+            aria-labelledby="fallback-auto-label"
+            aria-describedby="fallback-auto-hint"
+            :aria-checked="Boolean(recoveryDraft.fallback_auto_recover)"
+            :disabled="
+              readOnly ||
+              saving ||
+              Number(recoveryDraft.fallback_cooldown_seconds) === 0
+            "
+            @click="
+              recoveryDraft.fallback_auto_recover =
+                !recoveryDraft.fallback_auto_recover
+            "
+          >
+            <span aria-hidden="true" />
+          </button>
+        </div>
+        <div
+          v-if="current.fallback_circuit_open"
+          class="fallback-recovery-state"
+        >
+          <p class="fallback-hint" role="status">
+            {{ t('llm.config.fallbackCircuitOpen') }}
+          </p>
+          <button
+            v-if="!readOnly"
+            type="button"
+            class="fallback-button fallback-circuit-reset"
+            :disabled="saving"
+            @click="resetCircuit"
+          >
+            {{ t('llm.config.fallbackCircuitReset') }}
+          </button>
         </div>
         <p class="fallback-hint">{{ t('llm.config.fallbackRuntimeHint') }}</p>
       </section>
@@ -381,8 +461,14 @@ const previewCondition = ref(CONDITIONS[0])
 const RUNTIME_FIELDS = ['request_timeout_seconds', 'num_retries']
 const initialRuntime = ref({})
 const runtimeDraft = ref({})
+const RECOVERY_FIELDS = ['fallback_cooldown_seconds', 'fallback_auto_recover']
+const initialRecovery = ref({})
+const recoveryDraft = ref({})
 const timeoutInput = ref(null)
 const timeoutBadInput = ref(false)
+const cooldownInput = ref(null)
+const cooldownBadInput = ref(false)
+const autoSwitch = ref(null)
 const chosen = ref('')
 const loading = ref(false)
 const saving = ref(false)
@@ -424,13 +510,15 @@ const canSave = computed(
     !loading.value &&
     !conflicted.value &&
     !timeoutInvalid.value &&
+    !cooldownInvalid.value &&
     (!orderChanged.value ||
       (draft.value.length <= MAX_FALLBACK_MODELS &&
         new Set(draft.value).size === draft.value.length &&
         draft.value.every((id) => eligibleIds.value.has(id)))) &&
     (orderChanged.value ||
       conditionsChanged.value ||
-      Object.keys(runtimeChanges.value).length)
+      Object.keys(runtimeChanges.value).length ||
+      Object.keys(recoveryChanges.value).length)
 )
 
 const timeoutInvalid = computed(() => {
@@ -453,6 +541,31 @@ const runtimeChanges = computed(() =>
     ])
   )
 )
+const cooldownInvalid = computed(() => {
+  const seconds = Number(recoveryDraft.value.fallback_cooldown_seconds ?? 0)
+  return (
+    cooldownBadInput.value ||
+    !Number.isInteger(seconds) ||
+    seconds < 0 ||
+    seconds > 3600
+  )
+})
+const recoveryChanges = computed(() => {
+  const values = {
+    fallback_cooldown_seconds: Number(
+      recoveryDraft.value.fallback_cooldown_seconds
+    ),
+    fallback_auto_recover: recoveryDraft.value.fallback_auto_recover
+  }
+  return Object.fromEntries(
+    RECOVERY_FIELDS.filter(
+      (key) =>
+        values[key] !==
+        (initialRecovery.value[key] ??
+          (key === 'fallback_auto_recover' ? true : 0))
+    ).map((key) => [key, values[key]])
+  )
+})
 
 function modelName(row) {
   return row.config?.model || row.uuid
@@ -482,6 +595,15 @@ async function loadOrder(event) {
       RUNTIME_FIELDS.map((key) => [key, initialRuntime.value[key] ?? ''])
     )
     timeoutBadInput.value = false
+    initialRecovery.value = Object.fromEntries(
+      RECOVERY_FIELDS.map((key) => [key, row.config?.[key] ?? null])
+    )
+    recoveryDraft.value = {
+      fallback_cooldown_seconds:
+        initialRecovery.value.fallback_cooldown_seconds ?? 0,
+      fallback_auto_recover: initialRecovery.value.fallback_auto_recover ?? true
+    }
+    cooldownBadInput.value = false
     chosen.value = ''
     conflicted.value = false
     preview.value = false
@@ -558,7 +680,12 @@ async function resetConditions(event) {
 }
 
 async function save() {
-  if (!canSave.value || !timeoutInput.value?.reportValidity()) return
+  if (
+    !canSave.value ||
+    !timeoutInput.value?.reportValidity() ||
+    !cooldownInput.value?.reportValidity()
+  )
+    return
   saving.value = true
   error.value = ''
   try {
@@ -566,12 +693,14 @@ async function save() {
       expected_fallback_model_uuids: initial.value,
       expected_fallback_conditions: initialConditions.value,
       expected_fallback_runtime: initialRuntime.value,
+      expected_fallback_recovery: initialRecovery.value,
       config: {
         ...(orderChanged.value && { fallback_model_uuids: draft.value }),
         ...(conditionsChanged.value && {
           fallback_conditions: conditions.value
         }),
-        ...runtimeChanges.value
+        ...runtimeChanges.value,
+        ...recoveryChanges.value
       }
     })
     emit('saved', row)
@@ -582,6 +711,29 @@ async function save() {
       : extractErrorMessage(err, t('llm.config.saveError'))
   } finally {
     saving.value = false
+  }
+}
+
+async function resetCircuit() {
+  if (!current.value?.fallback_circuit_open || saving.value || props.readOnly)
+    return
+  saving.value = true
+  error.value = ''
+  try {
+    await llmAdminApi.resetFallbackCircuit(current.value.uuid)
+    current.value = { ...current.value, fallback_circuit_open: false }
+  } catch (err) {
+    error.value = extractErrorMessage(
+      err,
+      t('llm.config.fallbackCircuitResetError')
+    )
+  } finally {
+    saving.value = false
+  }
+  if (!error.value) {
+    await nextTick()
+    if (autoSwitch.value?.disabled) cooldownInput.value?.focus()
+    else autoSwitch.value?.focus()
   }
 }
 
@@ -687,6 +839,61 @@ onMounted(loadOrder)
 .fallback-runtime-error {
   color: var(--sl-text-primary);
   font-size: 12px;
+}
+.fallback-recovery-row,
+.fallback-recovery-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.fallback-recovery-row {
+  min-height: 65px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.fallback-recovery-row h4 {
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.fallback-recovery-switch {
+  display: grid;
+  width: 34px;
+  min-height: 24px;
+  flex: none;
+  place-items: center;
+}
+.fallback-recovery-switch span {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 20px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 10px;
+  background: var(--sl-bg-hover);
+}
+.fallback-recovery-switch span::after {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sl-text-muted);
+  content: '';
+}
+.fallback-recovery-switch[aria-checked='true'] span {
+  border-color: var(--sl-accent);
+  background: var(--sl-accent);
+}
+.fallback-recovery-switch[aria-checked='true'] span::after {
+  inset-inline-start: 16px;
+  background: var(--sl-on-accent);
+}
+.fallback-recovery-state {
+  flex-wrap: wrap;
 }
 .fallback-condition {
   position: relative;
@@ -881,6 +1088,10 @@ input:focus-visible + .fallback-check {
   }
   .fallback-runtime-field input,
   .fallback-runtime-select :deep(button) {
+    min-height: 44px;
+  }
+  .fallback-recovery-switch {
+    width: 44px;
     min-height: 44px;
   }
   .fallback-check {

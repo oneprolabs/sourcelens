@@ -21,6 +21,9 @@
     </div>
 
     <h3 class="usage-attempt-heading">{{ t('llm.usage.attemptChain') }}</h3>
+    <p v-if="history?.primary_skipped" class="usage-attempt-note">
+      {{ t('llm.usage.primarySkipped') }}
+    </p>
     <p
       v-if="loading || failed || history?.incomplete"
       class="usage-attempt-note"

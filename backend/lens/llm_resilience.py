@@ -18,6 +18,7 @@ FALLBACK_CONDITIONS = frozenset({
     "timeout", "rate_limited", "server_error", "connection_error", "quota_exhausted", "empty_response",
 })
 QUOTA_CODES = ("insufficient_quota", "insufficient_balance", "billing_hard_limit_reached")
+CIRCUIT_OPEN = "circuit_open"
 
 
 def is_empty_response_error(error):
@@ -184,6 +185,7 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
     """Try the primary and its bounded fallback list once each."""
 
     from agentcore_metering.adapters.django import LLMTracker
+    from .model_circuit import ModelCircuit
     from .model_scope import authorized_model_ref, model_call_scope, runtime_model_tenant
 
     state = kwargs.get("state") or {}
@@ -197,11 +199,55 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
     fallback_reason = None
     conditions_loaded = False
     conditions = None
+    circuit = ModelCircuit.for_call(primary, credential_tenant, tenant)
+    probe = None
+
+    def fallback_refs():
+        """Resolve the same message-compatible candidates for this call."""
+
+        return fallback_model_refs(primary, messages=kwargs.get("messages", ()), tenant=credential_tenant)
+
+    def finish_probe(recovered=False):
+        """Resolve the reservation before continuing to a backup."""
+
+        nonlocal probe
+        if probe is not None:
+            if recovered:
+                circuit.recovered(probe)
+            else:
+                circuit.open(probe)
+            probe = None
+
+    def next_model(code, reason, *, error=None):
+        """Use the next backup without metering a primary that was skipped."""
+
+        nonlocal candidates, selected, attempt, fallback_reason, probe
+        if candidates is None:
+            candidates = iter(fallback_refs())
+        selected = next(candidates, None)
+        if selected is None:
+            return False
+        if circuit is not None and attempt == 0 and reason != CIRCUIT_OPEN:
+            circuit.open(probe)
+            probe = None
+        attempt += 1
+        fallback_reason = reason
+        LOGGER.warning(
+            "Model failover call=%s primary=%s selected=%s attempt=%d reason=%s",
+            call_id,
+            primary,
+            selected,
+            attempt,
+            type(error).__name__ if error is not None else reason,
+        )
+        if on_retry is not None:
+            on_retry({"code": code, "attempt": attempt})
+        return True
 
     def advance_fallback(code, *, error=None, finish_reason=None):
         """Move to the next configured model; return False when exhausted."""
 
-        nonlocal candidates, selected, attempt, fallback_reason, conditions_loaded, conditions
+        nonlocal conditions_loaded, conditions
         empty = error is None or is_empty_response_error(error)
         if not empty and not is_transient_provider_error(error):
             return False
@@ -214,26 +260,13 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
             condition = "empty_response" if empty else _provider_condition(error)
             if not isinstance(conditions, list) or condition not in conditions:
                 return False
-        if candidates is None:
-            candidates = iter(
-                fallback_model_refs(primary, messages=kwargs.get("messages", ()), tenant=credential_tenant)
-            )
-        selected = next(candidates, None)
-        if selected is None:
-            return False
-        attempt += 1
-        fallback_reason = "empty_response" if empty else "provider_error"
-        LOGGER.warning(
-            "Model failover call=%s primary=%s selected=%s attempt=%d " "reason=%s",
-            call_id,
-            primary,
-            selected,
-            attempt,
-            type(error).__name__ if error is not None else fallback_reason,
-        )
-        if on_retry is not None:
-            on_retry({"code": code, "attempt": attempt})
-        return True
+        return next_model(code, "empty_response" if empty else "provider_error", error=error)
+
+    if circuit is not None and circuit.states().exists() and (eligible := fallback_refs()):
+        candidates = iter(eligible)
+        probe = circuit.admit_probe()
+        if probe is None:
+            next_model(MODEL_UNAVAILABLE, CIRCUIT_OPEN)
 
     while True:
         emitted = False
@@ -253,6 +286,7 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
             with model_call_scope(tenant):
                 result = LLMTracker.call_and_track(**{**kwargs, "model_uuid": selected, "state": attempt_state})
             if not kwargs.get("stream"):
+                finish_probe(recovered=True)
                 return result
             try:
                 while True:
@@ -262,9 +296,10 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
                     yield chunk
             except StopIteration as done:
                 terminal = done.value
-                if _is_empty_stream_result(emitted, terminal):
-                    if advance_fallback(MODEL_STREAM_ERROR):
-                        continue
+                empty = _is_empty_stream_result(emitted, terminal)
+                if empty and advance_fallback(MODEL_STREAM_ERROR):
+                    continue
+                finish_probe(recovered=not empty)
                 return terminal
             finally:
                 with model_call_scope(tenant):
@@ -272,7 +307,9 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
         except Exception as error:
             diagnostics = attempt_state["metadata"].get("empty_response_diagnostics")
             finish_reason = diagnostics.get("finish_reason") if isinstance(diagnostics, dict) else None
-            if emitted or not advance_fallback(
-                MODEL_UNAVAILABLE, error=error, finish_reason=finish_reason
-            ):
+            if emitted or not advance_fallback(MODEL_UNAVAILABLE, error=error, finish_reason=finish_reason):
+                finish_probe()
                 raise
+        finally:
+            if probe is not None:
+                circuit.release(probe)

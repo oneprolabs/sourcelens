@@ -83,6 +83,11 @@ export const llmAdminApi = {
       .put(`/v1/admin/llm-config/${encodeURIComponent(configUuid)}/`, body)
       .then(extractData)
   },
+  resetFallbackCircuit(configUuid) {
+    return apiClient.post(
+      `/v1/admin/llm-config/${encodeURIComponent(configUuid)}/fallback-reset/`
+    )
+  },
   deleteLLMConfigDetail(configUuid) {
     return apiClient.delete(
       `/v1/admin/llm-config/${encodeURIComponent(configUuid)}/`

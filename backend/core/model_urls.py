@@ -18,6 +18,7 @@ from core.views.model_usage import (
 from core.views.models import (
     ModelBulkView,
     ModelCatalogView,
+    ModelCircuitResetView,
     ModelDecisionTestView,
     ModelDetailView,
     ModelListView,
@@ -68,6 +69,7 @@ urlpatterns = [
     path("llm-config/decision-test", ModelDecisionTestView.as_view()),
     path("llm-config/users/", RetiredUserModelsView.as_view()),
     path("llm-config/users/<int:user_id>/", RetiredUserModelsView.as_view()),
+    path("llm-config/<uuid:config_ref>/fallback-reset/", ModelCircuitResetView.as_view()),
     path("llm-config/<uuid:config_ref>/", ModelDetailView.as_view()),
     path("llm-config/<int:config_ref>/", ModelDetailView.as_view()),
 ]
