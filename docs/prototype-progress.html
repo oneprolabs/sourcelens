@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 01:26</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 01:39</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -421,9 +421,9 @@ window.prototypePages = [
     "name": "租户统计",
     "group": "平台控制台",
     "route": "/management/platform/tenant-stats",
-    "current": "统计卡及基本角色边界已复测",
-    "evidence": "证据 §56、77–78、165–168、217–219、320、581–583",
-    "todo": "复核代管、日期边界、真实设备与读屏，跟踪窄桌面长值折行。",
+    "current": "多币种卡片收紧，320px 状态可见，已实测筛选导出、分页和代管",
+    "evidence": "证据 §56、77–78、165–168、217–219、320、581–583、794",
+    "todo": "复核滚动七天日期边界、真实设备与读屏，继续对照桌面表格与页头。",
     "priority": false
   },
   {
@@ -1652,11 +1652,11 @@ window.prototypeAcceptanceChecks = [
   ["p-tstats", [
     {
       "done": true,
-      "evidence": "§217（23）在 1440px 用平台管理员真实列表对照列宽；§165（23）对照桌面汇总抽屉；§582（259）补窄桌面卡片对照与三语长文。"
+      "evidence": "§217（23）在 1440px 用平台管理员真实列表对照列宽；§165（23）对照汇总抽屉；§794（375）缩短多币种汇总，四档中文桌面筛选栏与原型同高。"
     },
     {
       "done": true,
-      "evidence": "§581（258）用真实租户在 320–820px 三语明暗核验移动卡片，390px 对照原型；保留额外指标与 44px 操作区，仍有尺寸差异。"
+      "evidence": "§581（258）在 320–820px 三语明暗核验移动卡片；§794（375）复测四个状态筛选在 320px 完整可见，并验证 44px 的下拉触发器及选项。"
     },
     {
       "done": true,
@@ -1664,7 +1664,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§78（52）用 12 个隔离租户翻至第二页并下载 CSV，核实包含全部 12 条；§165（23）用键盘打开真实汇总。"
+      "evidence": "§78（52）用 12 个隔离租户验证跨页导出；§794（375）复测真实筛选结果的 CSV、翻页、排序、移动指标和汇总。"
     },
     {
       "done": true,
@@ -1672,7 +1672,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§583（260）平台管理员三语查看真实数据；租户管理员和普通成员三语直访跳转首页，接口均 403；原型显示无权限提示。代管未验。"
+      "evidence": "§583（260）租户管理员和成员三语直访跳转首页，接口均 403，原型显示无权限提示；§794（375）实测平台管理员进入和退出星云研发中心代管。"
     }
   ]],
   ["p-members", [

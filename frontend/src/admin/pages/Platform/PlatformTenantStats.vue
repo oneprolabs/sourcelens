@@ -52,7 +52,20 @@
                 <component :is="card.icon" :size="13" aria-hidden="true" />
                 <span>{{ card.label }}</span>
               </p>
-              <p class="tenant-stats-kpi-value">
+              <p
+                v-if="card.amounts?.length"
+                class="tenant-stats-kpi-value tenant-stats-kpi-costs"
+              >
+                <span
+                  v-for="[currency, amount] in card.amounts"
+                  :key="currency"
+                  class="tenant-stats-kpi-cost"
+                >
+                  <span class="tenant-stats-kpi-currency">{{ currency }}</span>
+                  <span>{{ amount.toFixed(2) }}</span>
+                </span>
+              </p>
+              <p v-else class="tenant-stats-kpi-value">
                 {{ card.value }}
               </p>
             </article>
@@ -84,7 +97,8 @@
                   :aria-pressed="statusFilter === segment.value"
                   @click="setStatusFilter(segment.value)"
                 >
-                  {{ segment.label }} <small>{{ segment.count }}</small>
+                  <span>{{ segment.label }}</span>
+                  <small>{{ segment.count }}</small>
                 </button>
               </div>
               <div class="admin-toolbar-search platform-list-search">
@@ -603,7 +617,6 @@ const cards = computed(() => {
   ).length
   const runs = rows.value.reduce((total, row) => total + row.run_count, 0)
   const tokens = rows.value.reduce((total, row) => total + row.tokens, 0)
-  const costs = sumTenantCosts(rows.value)
   return [
     {
       key: 'tenants',
@@ -627,7 +640,8 @@ const cards = computed(() => {
       key: 'costs',
       icon: Coins,
       label: t('platformOverview.modelCosts'),
-      value: formatCosts(costs)
+      amounts: Object.entries(sumTenantCosts(rows.value)),
+      value: '—'
     }
   ]
 })
@@ -833,11 +847,17 @@ onMounted(fetchStats)
 .tenant-stats-surface {
   display: contents;
 }
+.tenant-stats-heading {
+  flex-wrap: wrap;
+}
 .tenant-stats-heading > button {
+  flex: none;
+  margin-inline-start: auto;
   border: 1px solid var(--sl-border-strong) !important;
   background: var(--sl-bg-surface) !important;
   color: var(--sl-text-secondary) !important;
   box-shadow: none !important;
+  white-space: nowrap;
 }
 .tenant-stats-kpis {
   display: grid;
@@ -874,8 +894,54 @@ onMounted(fetchStats)
   color: var(--sl-text-primary);
   font-size: 26px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1;
+}
+.tenant-stats-kpi-costs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.tenant-stats-kpi-cost {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 4px;
+}
+.tenant-stats-kpi-cost > span {
+  min-width: 0;
+}
+.tenant-stats-kpi-currency {
+  font-size: 0.5em;
+  letter-spacing: 0;
+}
+.tenant-stats-list .admin-status-tabs {
+  gap: 2px;
+}
+.tenant-stats-list .admin-status-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.tenant-stats-list .admin-status-tabs small {
+  margin-left: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tenant-stats-list .admin-toolbar-search {
+  gap: 7px;
+  min-width: 0;
+  padding-inline: 14px;
+}
+.tenant-stats-list .admin-toolbar-search > svg {
+  flex: none;
+}
+.tenant-stats-list .admin-toolbar-search input {
+  padding: 0;
 }
 .tenant-stats-warning {
   padding: 10px 14px;
@@ -1068,7 +1134,17 @@ onMounted(fetchStats)
 }
 @media (min-width: 821px) and (max-width: 1023px) {
   .tenant-stats-kpi {
-    padding-inline: 12px;
+    padding-inline: 10px;
+  }
+  .tenant-stats-kpi-costs {
+    font-size: 24px;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .tenant-stats-list .admin-toolbar-search,
+  .tenant-stats-list .admin-status-tabs button,
+  .tenant-stats-list .admin-list-toolbar > button {
+    min-height: 44px;
   }
 }
 @media (max-width: 820px) {
@@ -1081,6 +1157,15 @@ onMounted(fetchStats)
   }
   .tenant-stats-kpi-value {
     font-size: 21px;
+  }
+  .tenant-stats-list .admin-status-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .tenant-stats-list .admin-status-tabs button {
+    flex: 1 0 auto;
+    min-width: 44px;
+    padding-inline: 6px;
   }
   .tenant-stats-list table,
   .tenant-stats-list tbody,
@@ -1149,6 +1234,12 @@ onMounted(fetchStats)
     align-self: start;
     padding-top: 4px;
     text-align: right;
+  }
+}
+@media (max-width: 480px) {
+  .tenant-stats-list .admin-status-tabs button {
+    flex-direction: column;
+    gap: 3px;
   }
 }
 </style>
