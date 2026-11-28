@@ -182,16 +182,18 @@
                   @click="handleAction('summary', tenant)"
                 >
                   <td class="tenant-check" @click.stop>
-                    <input
-                      v-model="selectedIds"
-                      type="checkbox"
-                      :value="tenant.uuid"
-                      :aria-label="
-                        t('management.tenantBulk.selectTenant', {
-                          name: tenant.name
-                        })
-                      "
-                    />
+                    <label>
+                      <input
+                        v-model="selectedIds"
+                        type="checkbox"
+                        :value="tenant.uuid"
+                        :aria-label="
+                          t('management.tenantBulk.selectTenant', {
+                            name: tenant.name
+                          })
+                        "
+                      />
+                    </label>
                   </td>
                   <td data-label="">
                     <button
@@ -856,8 +858,8 @@ onMounted(fetchTenants)
 }
 .tenant-check input,
 .tenant-table th input {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   accent-color: var(--sl-brand-strong);
 }
 .tenant-bulk-limit {
@@ -964,9 +966,12 @@ onMounted(fetchTenants)
 }
 
 .tenant-name strong {
+  overflow-wrap: anywhere;
   color: var(--sl-text-primary);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.3;
+  white-space: normal;
 }
 
 .tenant-name small,
@@ -1055,20 +1060,12 @@ onMounted(fetchTenants)
   .tenant-table td {
     font-size: 14px;
   }
-  .tenant-check input,
-  .tenant-table th input {
-    width: 18px;
-    height: 18px;
-  }
   .tenant-name {
     gap: 3px;
   }
   .tenant-name strong {
     display: -webkit-box;
     font-size: 14px;
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-    white-space: normal;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
@@ -1183,6 +1180,10 @@ onMounted(fetchTenants)
       0 1px 2px rgb(0 0 0 / 30%),
       0 4px 16px rgb(0 0 0 / 18%);
   }
+  .tenant-toolbar {
+    row-gap: 4px;
+    padding-block: 8px;
+  }
   .tenant-toolbar .admin-status-tabs {
     flex-wrap: wrap;
     column-gap: 1px;
@@ -1193,16 +1194,37 @@ onMounted(fetchTenants)
   }
   .tenant-check {
     position: absolute;
-    top: 16px;
-    right: 14px;
+    inset-block-start: 1px;
+    inset-inline-end: 14px;
     z-index: 1;
   }
+  .tenant-check label {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: flex-end;
+    cursor: pointer;
+  }
   .tenant-identity-button {
-    padding-right: 32px;
+    width: calc(100% - 44px);
+  }
+  .tenant-identity {
+    gap: 10px;
   }
   .tenant-avatar {
     height: 30px;
     flex-basis: 30px;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: normal;
+  }
+  .tenant-name {
+    gap: 2px;
+  }
+  .tenant-name small {
+    font-size: 10.5px;
+    line-height: 1.2;
   }
   .tenant-table {
     display: block;
@@ -1222,8 +1244,12 @@ onMounted(fetchTenants)
 
   .tenant-table tr {
     position: relative;
-    padding: 12px 14px 49px;
-    border-bottom: 1px solid var(--sl-border-soft);
+    padding: 12px 14px 5px;
+    border-bottom: 1px solid var(--sl-border-default);
+  }
+  .tenant-table tbody tr.is-selected {
+    background: var(--sl-brand-soft);
+    box-shadow: inset 2px 0 var(--sl-accent);
   }
 
   .tenant-table td,
@@ -1232,32 +1258,53 @@ onMounted(fetchTenants)
     padding: 3px 0;
     border: 0;
   }
+  .tenant-table td.tenant-check {
+    padding: 0;
+  }
+  .tenant-table td[data-label=''] {
+    padding-bottom: 6px;
+  }
 
   .tenant-table td[data-label]:not([data-label=''], .tenant-mobile-hidden) {
     display: flex;
     min-height: 22.5px;
-    align-items: center;
+    align-items: baseline;
+    gap: 10px;
     line-height: 16.5px;
+  }
+  .tenant-table td.tenant-last-active {
+    min-height: 23px;
+    font-family: inherit;
+    font-size: 12px;
+  }
+  .tenant-table td.tenant-number {
+    font-size: 11.5px;
+  }
+  .tenant-status {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .tenant-status::before {
+    flex: none;
   }
 
   .tenant-table td[data-label]:not([data-label=''])::before {
     min-width: 76px;
     max-width: 50%;
     flex-shrink: 0;
-    padding-right: 6px;
     color: var(--sl-text-subtle);
     content: attr(data-label);
-    font:
-      500 11px / 1.5 system-ui,
-      sans-serif;
+    font-family: var(--admin-font-family);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.5;
     overflow-wrap: anywhere;
   }
 
   .tenant-table .tenant-actions {
-    position: absolute;
-    right: 14px;
-    bottom: 7px;
     display: flex;
+    justify-content: flex-end;
     padding: 0;
   }
   .tenant-table .tenant-mobile-hidden {
