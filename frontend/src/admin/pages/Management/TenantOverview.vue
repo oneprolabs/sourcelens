@@ -6,24 +6,39 @@
           <h1>{{ t('tenantOverview.title') }}</h1>
           <p>{{ overviewSubtitle }}</p>
         </div>
-        <div class="tenant-summary-refresh">
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            :loading="loading"
-            @click="load"
-          >
-            <RefreshCw :size="14" aria-hidden="true" />{{ t('common.refresh') }}
-          </BaseButton>
-          <p v-if="overview">
-            {{ t('platformOverview.generatedAt') }}
-            {{ formatTime(overview.generated_at) }}
-          </p>
-        </div>
+        <p v-if="overview" class="tenant-overview-stamp">
+          {{ t('platformOverview.generatedAt') }}
+          <time :datetime="overview.generated_at">{{
+            formatTime(overview.generated_at)
+          }}</time>
+        </p>
+        <BaseButton
+          ref="refreshButton"
+          class="tenant-summary-refresh"
+          variant="ghost"
+          size="sm"
+          :aria-label="t('common.refresh')"
+          :title="t('common.refresh')"
+          :aria-disabled="loading"
+          :aria-busy="loading"
+          @click="load"
+        >
+          <RefreshCw
+            :size="14"
+            :class="{ 'motion-safe:animate-spin': loading }"
+            aria-hidden="true"
+          />
+          <span>{{ t('common.refresh') }}</span>
+        </BaseButton>
       </header>
       <div v-if="error" role="alert" class="tenant-summary-error">
         {{ error }}
-        <button class="ml-3 underline" @click="load">
+        <button
+          type="button"
+          class="tenant-summary-retry"
+          :aria-disabled="loading"
+          @click="retry"
+        >
           {{ t('common.tryAgain') }}
         </button>
       </div>
@@ -44,20 +59,23 @@
             class="tenant-overview-kpi"
           >
             <dt>
-              <component :is="card.icon" :size="14" aria-hidden="true" />{{
-                t(card.label)
-              }}
+              <component :is="card.icon" :size="14" aria-hidden="true" />
+              <span>{{ t(card.label) }}</span>
             </dt>
-            <dd>{{ formatNumber(card.value) }}</dd>
-            <p
-              v-if="card.key === 'runs' && overview.run_change_percent !== null"
+            <dd class="tenant-kpi-value">{{ formatNumber(card.value) }}</dd>
+            <dd
+              v-if="card.key === 'runs' && questionChange"
               class="tenant-kpi-change"
-              :data-direction="overview.run_change_percent >= 0 ? 'up' : 'down'"
+              :data-direction="questionChange.direction"
             >
-              {{ overview.run_change_percent > 0 ? '+' : ''
-              }}{{ overview.run_change_percent }}%
-              {{ t('platformOverview.previousWeek') }}
-            </p>
+              <span v-if="questionChange.arrow" aria-hidden="true">{{
+                questionChange.arrow
+              }}</span>
+              <span>{{ questionChange.value }}</span>
+              <span class="sr-only">{{
+                t('platformOverview.previousWeek')
+              }}</span>
+            </dd>
           </div>
         </dl>
         <div class="tenant-overview-grid">
@@ -155,38 +173,21 @@
             <header class="tenant-panel-heading">
               <div>
                 <h2>{{ t('tenantOverview.questions') }}</h2>
-                <p>{{ t('tenantOverview.questionsHint') }}</p>
+                <p>
+                  {{
+                    t(
+                      questionChange
+                        ? 'tenantOverview.questionsWithComparisonHint'
+                        : 'tenantOverview.questionsHint'
+                    )
+                  }}
+                </p>
               </div>
             </header>
-            <div v-if="hasQuestions" class="tenant-question-chart">
-              <div class="tenant-question-canvas">
-                <Bar
-                  :data="questionData"
-                  :options="chartOptions"
-                  role="img"
-                  :aria-label="t('tenantOverview.questions')"
-                />
-              </div>
-            </div>
-            <table v-if="hasQuestions" class="sr-only">
-              <caption>
-                {{
-                  t('tenantOverview.questions')
-                }}
-              </caption>
-              <thead>
-                <tr>
-                  <th>{{ t('platformOverview.date') }}</th>
-                  <th>{{ t('platformOverview.questionCount') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in overview.question_series_7d" :key="row.date">
-                  <th>{{ row.date }}</th>
-                  <td>{{ row.count }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <TenantQuestionChart
+              v-if="hasQuestions"
+              :series="overview.question_series_7d"
+            />
             <div v-else class="tenant-overview-empty">
               <span class="tenant-empty-icon">
                 <ChartColumn :size="22" aria-hidden="true" />
@@ -250,27 +251,18 @@ import {
   Users,
   Zap
 } from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Bar } from 'vue-chartjs'
-import {
-  Chart as ChartJS,
-  BarElement,
-  CategoryScale,
-  LinearScale,
-  Tooltip
-} from 'chart.js'
 import { getTenantOverview } from '@/api/tenant'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { useUserStore } from '@/store/user'
-import { usePreferencesStore } from '@/store/preferences'
+import TenantQuestionChart from './TenantQuestionChart.vue'
 
-ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip)
 const { t, locale } = useI18n()
 const userStore = useUserStore()
-const preferencesStore = usePreferencesStore()
+const refreshButton = ref(null)
 const overview = ref(null)
 const loading = ref(false)
 const error = ref('')
@@ -354,41 +346,19 @@ const attentionItems = computed(() => {
 const hasQuestions = computed(() =>
   overview.value?.question_series_7d?.some((row) => row.count > 0)
 )
-const questionData = computed(() => ({
-  labels:
-    overview.value?.question_series_7d?.map((row) => row.date.slice(5)) || [],
-  datasets: [
-    {
-      data: overview.value?.question_series_7d?.map((row) => row.count) || [],
-      backgroundColor:
-        preferencesStore.resolvedTheme === 'dark' ? '#849df7' : '#6384f4',
-      borderRadius: 3
-    }
-  ]
-}))
-const chartOptions = computed(() => ({
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { display: false } },
-  scales: {
-    y: {
-      beginAtZero: true,
-      grid: {
-        color: preferencesStore.resolvedTheme === 'dark' ? '#2e3036' : '#e8e8ec'
-      },
-      ticks: {
-        precision: 0,
-        color: preferencesStore.resolvedTheme === 'dark' ? '#9c9fa9' : '#6b6e77'
-      }
-    },
-    x: {
-      grid: { display: false },
-      ticks: {
-        color: preferencesStore.resolvedTheme === 'dark' ? '#9c9fa9' : '#6b6e77'
-      }
-    }
+const questionChange = computed(() => {
+  const change = overview.value?.run_change_percent
+  if (change == null) return null
+  return {
+    value: new Intl.NumberFormat(locale.value, {
+      style: 'percent',
+      signDisplay: 'exceptZero',
+      maximumFractionDigits: 1
+    }).format(change / 100),
+    direction: change > 0 ? 'up' : change < 0 ? 'down' : 'flat',
+    arrow: change > 0 ? '▲' : change < 0 ? '▼' : ''
   }
-}))
+})
 function formatNumber(value) {
   return new Intl.NumberFormat(locale.value).format(value)
 }
@@ -396,16 +366,25 @@ function formatTime(value) {
   return value ? new Date(value).toLocaleString(locale.value) : '—'
 }
 async function load() {
+  if (loading.value) return false
   loading.value = true
   try {
     overview.value = await getTenantOverview()
     error.value = ''
+    return true
   } catch (e) {
     error.value =
       e?.response?.data?.detail || e?.message || t('tenantOverview.loadFailed')
+    return false
   } finally {
     loading.value = false
   }
+}
+async function retry(event) {
+  const retryWasFocused = event.currentTarget === document.activeElement
+  if (!(await load()) || !retryWasFocused) return
+  await nextTick()
+  if (document.activeElement === document.body) refreshButton.value?.$el.focus()
 }
 onMounted(load)
 </script>

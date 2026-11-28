@@ -4325,6 +4325,7 @@
     "noSourcesTitle": "No knowledge sources yet",
     "questions": "Questions in the last 7 days",
     "questionsHint": "User questions by UTC day, excluding evaluations",
+    "questionsWithComparisonHint": "User questions by UTC day, excluding evaluations. Change is compared with the previous 7 days.",
     "noQuestions": "The trend will appear after someone asks a question.",
     "noQuestionsTitle": "No data yet",
     "activity": "Recent activity",

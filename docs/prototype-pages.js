@@ -114,9 +114,9 @@ window.prototypePages = [
     "name": "管理概览",
     "group": "租户管理",
     "route": "/management/overview",
-    "current": "非空状态、趋势图及角色边界已局部对照",
-    "evidence": "证据 §17、358–359、584、588–590",
-    "todo": "复核 821px 卡片差异、代管及加载错误状态。",
+    "current": "821px 中文统计卡高度对齐；趋势图绘制真实七日数据，断网重试已验",
+    "evidence": "证据 §17、358–359、584、588–590、740",
+    "todo": "复核代管、指标口径表、真机及实际读屏。",
     "priority": false,
     "new": true
   },

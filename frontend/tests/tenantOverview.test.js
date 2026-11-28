@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 async function setup(file, extras = {}) {
   const source = await readFile(
@@ -26,7 +26,6 @@ async function setup(file, extras = {}) {
     document: { getElementById: () => null },
     useI18n: () => ({ t: (key) => key, locale: ref('en') }),
     useUserStore: () => ({ delegation: null }),
-    usePreferencesStore: () => ({ resolvedTheme: 'light' }),
     ...extras
   })
   vm.runInContext(script, context)
@@ -112,11 +111,6 @@ test('setup displays only recognized knowledge source health states', async () =
 
 test('overview preserves waiting and disabled sources without treating them as healthy', async () => {
   const run = await setup('TenantOverview.vue', {
-    ChartJS: { register() {} },
-    BarElement: {},
-    CategoryScale: {},
-    LinearScale: {},
-    Tooltip: {},
     CircleCheck: 'check',
     TriangleAlert: 'warning',
     RefreshCw: 'refresh'
@@ -144,21 +138,27 @@ test('overview preserves waiting and disabled sources without treating them as h
   assert.equal(run('sourceHealthRows.value.length'), 3)
 })
 
-test('overview chart responds to theme changes', async () => {
-  const preferences = reactive({ resolvedTheme: 'light' })
-  const run = await setup('TenantOverview.vue', {
-    ChartJS: { register() {} },
-    BarElement: {},
-    CategoryScale: {},
-    LinearScale: {},
-    Tooltip: {},
-    usePreferencesStore: () => preferences
+test('overview chart fits integer counts without losing quiet days', async () => {
+  const series = [0, 1, 0, 4, 3, 0, 2].map((count, i) => ({
+    date: `2026-11-${20 + i}`,
+    count
+  }))
+  const run = await setup('TenantQuestionChart.vue', {
+    defineProps: () => ({ series })
   })
-  assert.equal(run('questionData.value.datasets[0].backgroundColor'), '#6384f4')
-  assert.equal(run('chartOptions.value.scales.y.grid.color'), '#e8e8ec')
-  preferences.resolvedTheme = 'dark'
-  assert.equal(run('questionData.value.datasets[0].backgroundColor'), '#849df7')
-  assert.equal(run('chartOptions.value.scales.y.grid.color'), '#2e3036')
+  const ticks = JSON.parse(run('JSON.stringify(ticks.value)'))
+  const bars = JSON.parse(run('JSON.stringify(bars.value)'))
+  assert.deepEqual(
+    bars.map(({ date, count }) => ({ date, count })),
+    series
+  )
+  assert.deepEqual(
+    ticks.map(({ value }) => value),
+    [4, 3, 2, 1, 0]
+  )
+  assert.equal(bars[0].y, 166)
+  assert.equal(bars[3].y, 10)
+  assert.ok(bars.every(({ x }) => x > 40 && x < 630))
 })
 
 test('readonly delegation cannot open billable or mutating setup editors', async () => {

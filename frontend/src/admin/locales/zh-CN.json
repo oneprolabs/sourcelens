@@ -4325,6 +4325,7 @@
     "noSourcesTitle": "还没有知识库",
     "questions": "近 7 天提问",
     "questionsHint": "按 UTC 自然日统计用户提问，不含评估运行",
+    "questionsWithComparisonHint": "按 UTC 自然日统计用户提问，不含评估运行；变化与前 7 天相比",
     "noQuestions": "有人提问后，这里会显示趋势。",
     "noQuestionsTitle": "暂无数据",
     "activity": "最近动态",

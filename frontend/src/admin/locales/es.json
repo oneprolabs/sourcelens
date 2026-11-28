@@ -4325,6 +4325,7 @@
     "noSourcesTitle": "Aún no hay fuentes de conocimiento",
     "questions": "Preguntas de los últimos 7 días",
     "questionsHint": "Preguntas por día UTC, sin evaluaciones",
+    "questionsWithComparisonHint": "Preguntas por día UTC, sin evaluaciones. El cambio se compara con los 7 días anteriores.",
     "noQuestions": "La tendencia aparecerá cuando haya preguntas.",
     "noQuestionsTitle": "Aún no hay datos",
     "activity": "Actividad reciente",
