@@ -35,9 +35,13 @@
           @keydown="handleMenuKeydown"
         >
           <template v-for="action in actions" :key="action.key">
-            <div v-if="action.divider" class="my-1 border-t border-line" />
+            <div
+              v-if="action.divider"
+              role="separator"
+              class="my-1 border-t border-line"
+            />
             <button
-              v-else
+              v-if="!action.divider || action.label"
               type="button"
               role="menuitem"
               class="sl-dropdown-item sl-dropdown-list-item flex w-full items-center gap-2 px-3 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:opacity-50"
@@ -142,7 +146,9 @@ function openMenu(focusFirst = false) {
   )
   const menuGap = props.prototypeDesktop ? 8 : 4
   const estimatedHeight = props.actions.reduce((height, action) => {
-    return height + (action.divider ? 9 : rect.height)
+    const dividerHeight = action.divider ? 9 : 0
+    const itemHeight = !action.divider || action.label ? rect.height : 0
+    return height + dividerHeight + itemHeight
   }, 10)
   const below = window.innerHeight - rect.bottom - menuGap - 8
   const above = rect.top - menuGap - 8
