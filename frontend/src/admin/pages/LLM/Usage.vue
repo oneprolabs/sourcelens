@@ -30,11 +30,15 @@
 
       <div class="flex min-h-0 flex-col min-[821px]:overflow-hidden">
         <div class="usage-panel flex min-h-0 flex-col">
-          <div class="usage-toolbar flex shrink-0 flex-wrap items-center gap-2">
+          <div
+            class="usage-toolbar flex shrink-0 flex-wrap items-center gap-2"
+            :data-filters-expanded="moreFiltersOpen"
+          >
             <div class="usage-search">
               <label class="admin-toolbar-search">
                 <Search :size="14" aria-hidden="true" />
                 <input
+                  ref="searchInput"
                   v-model="filters.search"
                   type="search"
                   :aria-label="t('common.search')"
@@ -87,7 +91,40 @@
                 }}</small>
               </button>
             </div>
-            <div class="usage-selects">
+            <BaseButton
+              v-if="isMobile"
+              ref="moreFiltersButton"
+              class="usage-more"
+              variant="outline"
+              size="sm"
+              :aria-expanded="moreFiltersOpen"
+              aria-controls="llm-usage-filter-selects llm-usage-filter-dates"
+              @click="moreFiltersOpen = !moreFiltersOpen"
+            >
+              <ListFilter :size="14" aria-hidden="true" />
+              <span class="max-[360px]:sr-only">
+                {{ t('lensAdmin.assistantList.filters') }}
+              </span>
+              <span
+                v-if="extraFilterCount"
+                class="usage-filter-count"
+                aria-hidden="true"
+              >
+                {{ extraFilterCount }}
+              </span>
+              <span v-if="extraFilterCount" class="sr-only">
+                {{
+                  t('lensAdmin.datasourceSearch.filterCount', {
+                    count: extraFilterCount
+                  })
+                }}
+              </span>
+            </BaseButton>
+            <div
+              id="llm-usage-filter-selects"
+              class="usage-selects"
+              @focusin="moreFiltersOpen = true"
+            >
               <BaseSelect
                 id="llm-usage-model-filter"
                 v-model="filters.model"
@@ -148,10 +185,12 @@
               </BaseSelect>
             </div>
             <div
+              id="llm-usage-filter-dates"
               class="usage-dates"
               role="group"
               :aria-label="t('llm.usage.dateRange')"
               data-testid="usage-date-range"
+              @focusin="moreFiltersOpen = true"
             >
               <BaseDateInput
                 v-model="filters.startDate"
@@ -173,7 +212,7 @@
             </div>
             <div
               v-if="modelOptionsError"
-              class="flex w-full flex-wrap items-center gap-2 text-sm"
+              class="usage-options-error flex w-full flex-wrap items-center gap-2 text-sm"
             >
               <span role="status" class="text-danger-700">
                 {{ t('llm.usage.filterModel') }}: {{ t('common.loadFailed') }}
@@ -617,7 +656,7 @@
 </template>
 
 <script setup>
-import { Download, Plus, Search } from '@lucide/vue'
+import { Download, ListFilter, Plus, Search } from '@lucide/vue'
 import {
   ref,
   reactive,
@@ -629,6 +668,7 @@ import {
 } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDebounce } from '@/composables/useDebounce'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { useToast } from '@/composables/useToast'
 import { extractErrorMessage } from '@/utils/api'
 import { formatNumLocale, formatCostLocale } from '@/utils/formatting'
@@ -650,6 +690,10 @@ const { t, locale } = useI18n()
 const { showError } = useToast()
 const preferencesStore = usePreferencesStore()
 const usageTimezone = computed(() => preferencesStore.currentTimezone || 'UTC')
+const { isMobile } = useIsMobile(821)
+const searchInput = ref(null)
+const moreFiltersButton = ref(null)
+const moreFiltersOpen = ref(false)
 
 function formatNum(value) {
   return formatNumLocale(value, locale.value)
@@ -705,6 +749,18 @@ const filters = reactive({
 })
 const userOptions = ref([])
 const selectedUserId = ref('')
+const initialDates = ref(null)
+const extraFilterCount = computed(() => {
+  const dates = initialDates.value
+  const customDates =
+    dates &&
+    (filters.startDate !== dates.startDate || filters.endDate !== dates.endDate)
+  return (
+    Number(!!filters.model) +
+    Number(!!selectedUserId.value) +
+    Number(!!customDates)
+  )
+})
 const selectedUserLabel = computed(
   () =>
     userOptions.value.find((user) => user.id === selectedUserId.value)?.label
@@ -807,6 +863,10 @@ async function retryModelOptions(event) {
     filter && !filter.disabled
       ? filter
       : document.getElementById('llm-usage-refresh')
+  if (target === filter && filter && isMobile.value && !moreFiltersOpen.value) {
+    moreFiltersOpen.value = true
+    await nextTick()
+  }
   target?.focus()
 }
 
@@ -929,12 +989,19 @@ function refreshUsage() {
 
 onMounted(() => {
   document.addEventListener('keydown', onDetailKeydown)
-  Object.assign(filters, defaultUsageDateRange(usageTimezone.value))
+  initialDates.value = defaultUsageDateRange(usageTimezone.value)
+  Object.assign(filters, initialDates.value)
   fetchUserOptions()
   refreshUsage()
 })
 
 watch(usageTimezone, onFiltersChanged)
+watch(isMobile, async (mobile) => {
+  if (!mobile && document.activeElement === moreFiltersButton.value?.$el) {
+    await nextTick()
+    if (document.activeElement === document.body) searchInput.value?.focus()
+  }
+})
 
 onUnmounted(() => {
   document.removeEventListener('keydown', onDetailKeydown)
@@ -947,8 +1014,7 @@ onUnmounted(() => {
 
 <style scoped>
 .llm-usage-page {
-  margin-right: -12px;
-  margin-left: -12px;
+  padding: 0;
 }
 .usage-table .usage-col-user {
   width: var(--usage-user-width);
@@ -968,7 +1034,8 @@ onUnmounted(() => {
 .usage-table .usage-col-time {
   width: var(--usage-time-width);
 }
-.usage-table .usage-model {
+.usage-table .usage-model,
+.usage-mobile-model {
   display: block;
   overflow: hidden;
   font:
@@ -993,6 +1060,7 @@ onUnmounted(() => {
   box-shadow: none;
 }
 .usage-panel {
+  container-type: inline-size;
   overflow: hidden;
   border: 1px solid var(--sl-border-default);
   border-radius: 8px;
@@ -1027,6 +1095,18 @@ onUnmounted(() => {
 }
 .usage-toolbar .admin-status-tabs {
   max-width: 100%;
+}
+.usage-more {
+  min-height: 44px;
+  margin-inline-start: auto;
+}
+.usage-filter-count {
+  min-width: 17px;
+  padding-inline: 3px;
+  border-radius: 999px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-primary);
+  text-align: center;
 }
 .usage-selects {
   flex: 0 1 16rem;
@@ -1181,12 +1261,6 @@ onUnmounted(() => {
   font-size: 11px;
   font-weight: 500;
 }
-.usage-mobile-model {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 .usage-detail-model {
   overflow-wrap: anywhere;
 }
@@ -1199,6 +1273,10 @@ onUnmounted(() => {
   }
   .usage-toolbar {
     padding: 10px 12px;
+  }
+  .usage-toolbar[data-filters-expanded='false']
+    :is(.usage-selects, .usage-dates) {
+    display: none;
   }
   .usage-search,
   .usage-selects,
@@ -1216,6 +1294,8 @@ onUnmounted(() => {
     height: 44px;
   }
   .usage-toolbar .admin-status-tabs {
+    flex: 0 1 auto;
+    min-width: 0;
     order: 0;
     padding: 2px;
   }
@@ -1242,12 +1322,23 @@ onUnmounted(() => {
     justify-content: center;
   }
 }
-@media (max-width: 767px) {
-  .llm-usage-page {
-    margin-inline: 0;
+@media (max-width: 360px) {
+  .usage-toolbar .admin-status-tabs button {
+    min-width: 44px;
+    padding-inline: 8px;
+  }
+  .usage-more {
+    min-width: 44px;
+    gap: 4px;
+    padding-inline: 6px;
   }
 }
 @media (min-width: 821px) {
+  .llm-usage-page {
+    width: auto;
+    margin-inline-end: 8px;
+  }
+
   .usage-heading {
     display: flex;
     align-items: baseline;
@@ -1256,6 +1347,29 @@ onUnmounted(() => {
 
   .usage-heading p {
     margin-top: 0;
+  }
+
+  @container (width < 750px) {
+    .usage-toolbar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+      padding-block: 12px;
+    }
+    .usage-search {
+      max-width: none;
+    }
+    .usage-dates :deep(.base-date-input) {
+      padding-right: 1.25rem;
+    }
+    .usage-dates :deep(label > svg) {
+      right: 4px;
+    }
+    .usage-dates :deep(label > span) {
+      right: 1.25rem;
+    }
+    .usage-options-error {
+      grid-column: 1 / -1;
+    }
   }
 }
 @container (width < 860px) {

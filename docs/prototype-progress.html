@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 20:37</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 20:51</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -311,9 +311,9 @@ window.prototypePages = [
     "name": "LLM 使用明细",
     "group": "租户管理",
     "route": "/management/llm/usage",
-    "current": "筛选、长模型行与日期占位已复测",
-    "evidence": "证据 §87、89、467、470、473、476、493、501、511、513、524、526、532",
-    "todo": "继续缩小移动筛选栏与长模型行的差距；核验真实设备、读屏及已转移状态契约。",
+    "current": "移动筛选栏由 225px 收至 121px，长模型行约 142px",
+    "evidence": "证据 §87、89、467、470、473、476、493、501、511、513、524、526、532、777",
+    "todo": "复核移动筛选栏余下 20px 差距、821px 西语页首、真机、读屏及已转移状态契约。",
     "priority": true,
     "new": true
   },
@@ -1496,23 +1496,23 @@ window.prototypeAcceptanceChecks = [
   ["llm-usage", [
     {
       "done": true,
-      "evidence": "§524（227）两类管理员以真实历史对照 1440px，筛选栏本地和原型均为 59px；平台原型无对应明细视图。"
+      "evidence": "§777（375）1440px 筛选栏双方同为 59px、首行 56px，开始位置一致；§524（227）另核验两类管理员。"
     },
     {
       "done": true,
-      "evidence": "§524（227）复测 390px 筛选栏本地 225px、原型 101px，长模型行 161.77px、原型 142px；§532 复测 320px 西语日期占位完整换行。产品保留原型没有的筛选项。"
+      "evidence": "§777（375）390/820px 筛选栏 121px、原型 101px；长模型行 142.2px、原型 142px。窄屏保留 44px 操作。"
     },
     {
       "done": true,
-      "evidence": "§87、§89（空间 52）对照实际浅、深主题下的真实明细；§467（227）另用只读代管复核明暗详情。"
+      "evidence": "§777（375）五档视口、三语明暗 30 组，10 组与中文原型配对；§467（227）另核验只读代管明暗详情。"
     },
     {
       "done": true,
-      "evidence": "§511（227）两类管理员分别组合模型、用户、状态、日期和搜索，实际下载各两条非空 CSV 并核对日期边界。"
+      "evidence": "§777（375）筛选跨断点保留，下载 CSV 与唯一匹配行一致；§511（227）另核对两类管理员的组合筛选与导出。"
     },
     {
       "done": true,
-      "evidence": "§511（227）阻断模型选项请求，验证保留选项与筛选结果、重试及焦点恢复；§89 另核验导出失败提示。"
+      "evidence": "§777（375）阻断模型选项请求后保留结果，键盘重试可展开并回焦模型控件；§89 另核验导出失败提示。"
     },
     {
       "done": true,

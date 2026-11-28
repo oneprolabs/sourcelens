@@ -184,6 +184,8 @@ test('a keyboard retry restores model filter focus without stealing a later focu
   let recovered = true
   const context = vm.createContext({
     document,
+    isMobile: ref(false),
+    moreFiltersOpen: ref(false),
     fetchModelOptions: async () => {
       document.activeElement = nextActive
       return recovered
@@ -193,6 +195,12 @@ test('a keyboard retry restores model filter focus without stealing a later focu
   vm.runInContext(source.slice(start, end), context)
 
   await context.retryModelOptions({ currentTarget: retry })
+  assert.equal(document.activeElement, model)
+
+  document.activeElement = retry
+  context.isMobile.value = true
+  await context.retryModelOptions({ currentTarget: retry })
+  assert.equal(context.moreFiltersOpen.value, true)
   assert.equal(document.activeElement, model)
 
   document.activeElement = retry
