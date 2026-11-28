@@ -567,20 +567,27 @@
           </div>
         </div>
       </div>
-      <div v-show="activeTab === 'files'" class="space-y-4">
-        <div class="ml-auto flex flex-wrap gap-2">
-          <input
-            v-model="fileQuery"
-            class="min-w-48 flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink-900 outline-none placeholder:text-ink-400 focus:border-primary-500"
-            :placeholder="
-              t('lensAdmin.datasourceDetail.files.searchPlaceholder')
-            "
-            type="search"
-            @keyup.enter="searchFiles"
-          />
+      <div v-show="activeTab === 'files'" class="space-y-3">
+        <div class="knowledge-file-toolbar">
+          <form class="knowledge-file-search" @submit.prevent="searchFiles">
+            <SearchIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <input
+              v-model="fileQuery"
+              :aria-label="
+                t('lensAdmin.datasourceDetail.files.searchPlaceholder')
+              "
+              :placeholder="
+                t('lensAdmin.datasourceDetail.files.searchPlaceholder')
+              "
+              type="search"
+              @input="!$event.target.value && searchFiles()"
+            />
+          </form>
           <BaseSelect
             v-model="fileSyncStatus"
-            class="text-ink-700"
+            class="min-w-0"
+            :aria-label="t('lensAdmin.datasourceDetail.files.syncStatus')"
+            size="sm"
             @change="searchFiles"
           >
             <option value="">
@@ -598,7 +605,9 @@
           </BaseSelect>
           <BaseSelect
             v-model="fileConversionStatus"
-            class="text-ink-700"
+            class="min-w-0"
+            :aria-label="t('lensAdmin.datasourceDetail.files.conversionStatus')"
+            size="sm"
             @change="searchFiles"
           >
             <option value="">
@@ -620,7 +629,7 @@
         </div>
         <div class="overflow-hidden rounded-lg border border-line bg-surface">
           <div
-            class="hidden grid-cols-[minmax(0,1fr)_90px_110px_110px] gap-3 bg-surface-sunken px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ink-600 sm:grid"
+            class="hidden grid-cols-[minmax(0,1fr)_56px_105px_110px] gap-3 bg-surface-sunken px-2 py-2 text-xs font-semibold text-ink-600 sm:grid"
           >
             <span>{{ t('lensAdmin.datasourceDetail.files.path') }}</span>
             <span>{{ t('lensAdmin.datasourceDetail.files.type') }}</span>
@@ -749,7 +758,8 @@ import {
   XIcon,
   TriangleAlertIcon,
   ClockIcon,
-  ChevronRightIcon
+  ChevronRightIcon,
+  SearchIcon
 } from '@lucide/vue'
 import { useUserStore } from '@/store/user'
 
@@ -1894,5 +1904,64 @@ function isHttpUrl(value) {
 
 .detail-tab-active {
   @apply border-primary-500 text-primary-600;
+}
+
+.knowledge-file-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10rem 12rem;
+  gap: 8px;
+}
+
+.knowledge-file-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 9px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-canvas);
+  color: var(--sl-text-muted);
+}
+
+.knowledge-file-search:focus-within {
+  border-color: var(--sl-accent);
+}
+
+.knowledge-file-search input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.knowledge-file-toolbar :deep([role='combobox']),
+.knowledge-file-search {
+  min-height: 34px;
+}
+
+@media (max-width: 639px) {
+  .knowledge-file-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .knowledge-file-search {
+    grid-column: 1 / -1;
+  }
+
+  .knowledge-file-toolbar :deep([role='combobox'] > span) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 820px) {
+  .knowledge-file-toolbar :deep([role='combobox']),
+  .knowledge-file-search {
+    min-height: 44px;
+  }
 }
 </style>

@@ -213,9 +213,9 @@ window.prototypePages = [
     "name": "知识库",
     "group": "租户管理",
     "route": "/management/lens/datasources",
-    "current": "知识库表格、抽屉及三语角色复测",
-    "evidence": "证据 §84–85、247–250、646",
-    "todo": "复核移动表格密度、文件清单、连接选择和同步状态。",
+    "current": "文件清单压缩搜索区，真实演示目录和筛选已验证",
+    "evidence": "证据 §84–85、247–250、646、767",
+    "todo": "复核移动表格密度、长目录分页、连接选择及真实同步状态。",
     "new": true,
     "priority": false
   },

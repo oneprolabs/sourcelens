@@ -1,12 +1,12 @@
 <template>
   <li role="treeitem" :aria-expanded="isDirectory ? expanded : undefined">
     <div
-      class="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_90px_110px_110px] sm:items-center sm:gap-3"
+      class="grid min-h-11 grid-cols-[minmax(0,1fr)] items-center px-2 min-[821px]:min-h-8 sm:grid-cols-[minmax(0,1fr)_56px_105px_110px] sm:gap-3"
     >
       <button
         v-if="isDirectory"
         type="button"
-        class="flex min-w-0 items-center gap-2 text-left text-xs font-medium text-ink-800 hover:text-primary-700"
+        class="flex min-h-11 min-w-0 items-center gap-1.5 rounded text-left text-xs font-medium text-ink-800 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 min-[821px]:min-h-8"
         :aria-expanded="expanded"
         :title="node.path"
         @click="toggle"
@@ -28,23 +28,23 @@
         />
         <span class="truncate">{{ node.name }}</span>
       </button>
-      <div v-else class="min-w-0 pl-5">
+      <div v-else class="min-w-0 py-1.5 pl-5 min-[821px]:py-0">
         <div class="flex min-w-0 items-center gap-2">
           <FileText class="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
           <span
-            class="truncate font-mono text-xs text-ink-800"
+            class="text-xs text-ink-800 [overflow-wrap:anywhere]"
             :title="node.path"
           >
             {{ node.name }}
           </span>
         </div>
         <div
-          class="mt-1 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-6 text-[11px] text-ink-500 sm:hidden"
+          class="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-6 text-[11px] text-ink-500 sm:hidden"
         >
           <span>{{ node.file?.extension || emptyValue }}</span>
-          <span>{{ node.file?.sync_status }}</span>
+          <span>{{ syncLabel }}</span>
           <span class="truncate" :title="node.file?.conversion_error">
-            {{ node.file?.conversion_status }}
+            {{ conversionLabel }}
           </span>
         </div>
       </div>
@@ -52,13 +52,13 @@
         {{ isDirectory ? emptyValue : node.file?.extension || emptyValue }}
       </span>
       <span class="hidden text-xs text-ink-700 sm:block">
-        {{ isDirectory ? emptyValue : node.file?.sync_status }}
+        {{ syncLabel }}
       </span>
       <span
         class="hidden text-xs text-ink-700 sm:block"
         :title="isDirectory ? '' : node.file?.conversion_error"
       >
-        {{ isDirectory ? emptyValue : node.file?.conversion_status }}
+        {{ conversionLabel }}
       </span>
     </div>
     <ul
@@ -115,6 +115,27 @@ const { t } = useI18n()
 
 const expanded = ref(false)
 const isDirectory = computed(() => props.node.type === 'directory')
+const syncLabel = computed(() =>
+  statusLabel(props.node.file?.sync_status, {
+    synced: 'syncSynced',
+    missing: 'syncMissing',
+    failed: 'syncFailed'
+  })
+)
+const conversionLabel = computed(() =>
+  statusLabel(props.node.file?.conversion_status, {
+    success: 'conversionSuccess',
+    failed: 'conversionFailed',
+    skipped: 'conversionSkipped',
+    not_converted: 'notConverted'
+  })
+)
+
+function statusLabel(value, keys) {
+  return Object.hasOwn(keys, value)
+    ? t(`lensAdmin.datasourceDetail.files.${keys[value]}`)
+    : value || emptyValue
+}
 
 function toggle() {
   const next = !expanded.value

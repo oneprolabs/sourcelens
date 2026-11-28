@@ -133,6 +133,7 @@ def seed():
         AssistantAccess,
         AssistantDataSourceBinding,
         DataSource,
+        DataSourceItem,
         Message,
         Run,
         RunStep,
@@ -160,6 +161,40 @@ def seed():
     def ensure_owned(instance, tenant):
         if instance.tenant_id != tenant.pk:
             raise ValueError(f"Display fixture identity belongs to a different tenant: {instance!s}")
+
+    def create_file_catalog(source):
+        """Seed a local manifest so the demo exercises the real file catalog API."""
+        if source.source_type != "upload" or source.lensnode_id is not None:
+            return
+
+        key = f"datasources/{source.uuid}/items/display-demo-handbook"
+        root = Path(settings.MEDIA_ROOT) / key
+        files = (
+            ("README.md", "synced", "success"),
+            ("docs/getting-started.md", "synced", "success"),
+            ("docs/api/authentication-and-service-account-rotation-guide.md", "synced", "success"),
+            ("docs/api/error-codes.md", "failed", "not_converted"),
+            ("docs/deploy.md", "missing", "not_converted"),
+            ("docs/quick-reference.md", "synced", "skipped"),
+        )
+
+        def write_sample(path, content):
+            destination = root / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with destination.open("x", encoding="utf-8") as stream:
+                    stream.write(content)
+            except FileExistsError:
+                pass
+
+        for path, sync, conversion in files:
+            if sync == "synced":
+                write_sample(path, f"# {Path(path).stem}\n\nFictional SourceLens display example.\n")
+                write_sample(f"{path}.sourcelens/meta.json", json.dumps({"conversion": {"status": conversion}}))
+        write_sample("manifest.json", json.dumps({
+            "items": [{"local_path": path, "status": sync} for path, sync, _ in files],
+        }))
+        ensure(DataSourceItem, {"name": "演示手册", "source_type": "upload"}, datasource=source, storage_key=key)
 
     def create_evaluation_samples(tenant, owner, assistants, team_index):
         """Seed saved evaluations without submitting any work for dispatch."""
@@ -691,6 +726,8 @@ def seed():
                         name=MARK + source_name,
                     )
                     sources.append(source)
+                    if key == "nebula" and source_name == "产品手册":
+                        create_file_catalog(source)
 
             assistants = []
             for number in range(assistant_count):
