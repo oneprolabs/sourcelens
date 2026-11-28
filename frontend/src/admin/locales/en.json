@@ -2580,7 +2580,9 @@
     "environmentVariables": {
       "setColumn": "Variable set",
       "keysColumn": "Variable names (values hidden)",
+      "keysColumnShort": "Variables",
       "assistantsColumn": "Used by assistants",
+      "assistantsColumnShort": "Assistants",
       "keyCount": "{count} variables",
       "assistantCount": "{count} assistants",
       "emptyTitle": "No environment variables yet",

@@ -2580,7 +2580,9 @@
     "environmentVariables": {
       "setColumn": "变量集",
       "keysColumn": "变量名（值不显示）",
+      "keysColumnShort": "变量名",
       "assistantsColumn": "被助手使用",
+      "assistantsColumnShort": "助手",
       "keyCount": "{count} 个变量",
       "assistantCount": "{count} 个",
       "emptyTitle": "还没有环境变量",

@@ -76,22 +76,23 @@
           >
             <table class="env-table w-full table-fixed divide-y divide-line">
               <colgroup>
-                <col class="w-[28%]" />
-                <col class="w-[28%]" />
-                <col class="w-[14%]" />
-                <col class="w-[12%]" />
-                <col class="w-[10%]" />
-                <col class="w-[8%]" />
+                <col class="env-name-col" />
+                <col />
+                <col class="env-assistants-col" />
+                <col class="env-status-col" />
+                <col class="env-updated-col" />
+                <col class="env-actions-col" />
               </colgroup>
               <thead class="bg-surface-sunken">
                 <tr>
                   <th
-                    v-for="column in activeColumns"
+                    v-for="(column, index) in activeColumns"
                     :key="column"
                     class="table-head"
+                    :title="compactColumnLabels[index] ? column : undefined"
                   >
                     <input
-                      v-if="column === activeColumns[0]"
+                      v-if="index === 0"
                       type="checkbox"
                       class="env-checkbox"
                       :aria-label="
@@ -101,7 +102,17 @@
                       :indeterminate="somePageSelected && !allPageSelected"
                       @change="togglePageSelection($event.target.checked)"
                     />
-                    {{ column }}
+                    <span
+                      v-if="compactColumnLabels[index]"
+                      class="env-column-short"
+                      aria-hidden="true"
+                    >
+                      {{ compactColumnLabels[index] }}
+                    </span>
+                    <span
+                      :class="{ 'env-column-full': compactColumnLabels[index] }"
+                      >{{ column }}</span
+                    >
                   </th>
                 </tr>
               </thead>
@@ -134,12 +145,13 @@
                       <div class="min-w-0">
                         <button
                           type="button"
-                          class="text-left font-medium text-ink-900 [overflow-wrap:anywhere] hover:underline"
+                          class="block max-w-full truncate text-left font-medium text-ink-900 hover:underline"
+                          :title="row.name"
                           @click.stop="openRow(row)"
                         >
                           {{ row.name }}
                         </button>
-                        <div class="mt-1 text-xs text-ink-500">
+                        <div class="env-key-count mt-1 text-xs text-ink-500">
                           {{
                             t('lensAdmin.environmentVariables.keyCount', {
                               count: row.keys?.length || 0
@@ -206,7 +218,7 @@
                     {{ relativeDate(row.updated_at) }}
                   </td>
                   <td
-                    class="table-cell !px-2"
+                    class="table-cell"
                     :data-label="activeColumns[5]"
                     @click.stop
                   >
@@ -491,6 +503,7 @@
         :show="!!viewTarget"
         :title="t('lensAdmin.environmentVariables.viewTitle')"
         :subtitle="viewTarget?.name || ''"
+        panel-class="environment-view-drawer"
         @close="closeView"
       >
         <template v-if="viewTarget">
@@ -724,6 +737,11 @@ const activeColumns = computed(() => [
   t('lensAdmin.skills.updatedAt'),
   t('lensAdmin.columns.actions')
 ])
+
+const compactColumnLabels = computed(() => ({
+  1: t('lensAdmin.environmentVariables.keysColumnShort'),
+  2: t('lensAdmin.environmentVariables.assistantsColumnShort')
+}))
 
 const statusTabs = computed(() => {
   const counts = environmentSetCounts(rows.value)
@@ -1172,6 +1190,11 @@ onBeforeUnmount(() => {
 :global(.environment-set-drawer [data-drawer-header]) {
   padding: 16px 20px;
 }
+:global(.environment-set-drawer [data-drawer-header] h2),
+:global(.environment-view-drawer [data-drawer-header] p) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 :global(.environment-set-drawer [data-drawer-body]) {
   padding: 16px 20px;
 }
@@ -1432,9 +1455,103 @@ onBeforeUnmount(() => {
   @apply px-4 py-3 align-top text-sm text-ink-700;
 }
 
-@media (821px <= width <= 1100px) {
+.env-column-short {
+  display: none;
+}
+
+@media (min-width: 821px) {
+  .env-list {
+    container: env-list / inline-size;
+  }
+
   .env-table {
-    min-width: 440px;
+    min-width: 0;
+    --env-assistants-width: 126px;
+    --env-status-width: 116px;
+    --env-updated-width: 116px;
+    --env-actions-width: 76px;
+    --env-name-inset: 52px;
+    --env-keys-gap: 16px;
+    --env-name-share: 0.444444;
+    --env-flexible-width: calc(
+      100cqw - var(--env-assistants-width) - var(--env-status-width) -
+        var(--env-updated-width) - var(--env-actions-width) -
+        var(--env-name-inset) - var(--env-keys-gap)
+    );
+  }
+
+  .env-name-col {
+    width: calc(
+      var(--env-name-inset) + var(--env-flexible-width) * var(--env-name-share)
+    );
+  }
+
+  .env-assistants-col {
+    width: var(--env-assistants-width);
+  }
+
+  .env-status-col {
+    width: var(--env-status-width);
+  }
+
+  .env-updated-col {
+    width: var(--env-updated-width);
+  }
+
+  .env-actions-col {
+    width: var(--env-actions-width);
+  }
+
+  .env-table .table-head {
+    height: 40px;
+    padding-block: 3px;
+  }
+
+  .env-table .table-cell {
+    height: 56px;
+    padding-block: 8px;
+    vertical-align: middle;
+    font-size: 13px;
+  }
+
+  .env-key-count {
+    margin-top: 0;
+  }
+
+  .env-key {
+    line-height: 18px;
+  }
+
+  .env-table .table-head:last-child > span {
+    @apply sr-only;
+  }
+
+  .env-table .table-cell:last-child {
+    padding-inline: 16px;
+  }
+
+  .env-table .env-keys-cell {
+    padding-inline-end: 0;
+  }
+
+  .env-identity {
+    gap: 16px;
+  }
+
+  .table-head .env-checkbox {
+    margin-inline-end: 16px;
+  }
+}
+
+@container env-list (max-width: 760px) {
+  .env-table {
+    --env-assistants-width: 82px;
+    --env-status-width: 76px;
+    --env-updated-width: 74px;
+    --env-actions-width: 48px;
+    --env-name-inset: 0px;
+    --env-keys-gap: 0px;
+    --env-name-share: 0.52;
   }
 
   .env-table .table-head,
@@ -1453,7 +1570,15 @@ onBeforeUnmount(() => {
   }
 
   .env-table .table-cell:last-child {
-    padding-inline: 2px !important;
+    padding-inline: 2px;
+  }
+
+  .env-table .env-keys-cell {
+    padding-inline-end: 8px;
+  }
+
+  .table-head .env-checkbox {
+    margin-inline-end: 0;
   }
 
   .env-status {
@@ -1462,6 +1587,21 @@ onBeforeUnmount(() => {
 
   .env-status-dot {
     flex: none;
+  }
+
+  .env-column-full {
+    @apply sr-only;
+  }
+
+  .env-column-short {
+    display: inline;
+    text-transform: none;
+  }
+}
+
+@container env-list (max-width: 560px) {
+  .env-icon {
+    display: none;
   }
 }
 

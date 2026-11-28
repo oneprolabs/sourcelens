@@ -202,9 +202,9 @@ window.prototypePages = [
     "name": "环境变量",
     "group": "租户管理",
     "route": "/management/lens/environment-variables",
-    "current": "移动首卡距原型 0.51px；掩码编辑行和底栏同高，替换后直接聚焦值输入框",
-    "evidence": "证据 §281–284、625、766",
-    "todo": "继续对齐桌面列表的内容密度，复核实际读屏、实体触屏和海量数据。",
+    "current": "六档中文桌面表头同为 40px；长名称收成单行，编辑和只读详情显示全名",
+    "evidence": "证据 §281–284、625、766、792–793",
+    "todo": "继续核对窄桌面多键换行和原型说明区差距，复核实际读屏、实体触屏和海量数据。",
     "new": true,
     "priority": false
   },
@@ -236,7 +236,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/groups",
     "current": "列表和成员抽屉已复测，单组与批量删除已验证冲突和跳过",
-    "evidence": "证据 §193–194、223–224、231–232、236–237、256、628、775",
+    "evidence": "证据 §193–194、223–224、231–232、236–237、256、628、775、793",
     "todo": "复核代管、海量组、实际读屏与真机。",
     "priority": false,
     "new": true

@@ -2580,7 +2580,9 @@
     "environmentVariables": {
       "setColumn": "Conjunto",
       "keysColumn": "Variables (valores ocultos)",
+      "keysColumnShort": "Variables",
       "assistantsColumn": "Usado por asistentes",
+      "assistantsColumnShort": "Asistentes",
       "keyCount": "{count} variables",
       "assistantCount": "{count} asistentes",
       "emptyTitle": "Todavía no hay variables de entorno",
