@@ -1,6 +1,7 @@
 """Usage queries operate on immutable SourceLens ownership, never global series."""
 
 import csv
+from calendar import monthrange
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -13,7 +14,16 @@ from agentcore_metering.adapters.django.services.usage_aggregation import (
     _parse_end_date,
 )
 from django.db.models import Count, F, FloatField, Q, Sum, Value, Window
-from django.db.models.functions import Cast, Coalesce, Extract, RowNumber, TruncDate, TruncHour, TruncMonth
+from django.db.models.functions import (
+    Cast,
+    Coalesce,
+    Extract,
+    ExtractHour,
+    RowNumber,
+    TruncDate,
+    TruncHour,
+    TruncMonth,
+)
 from django.http import StreamingHttpResponse
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -76,6 +86,35 @@ def filter_usage_date(query, value, zone, *, is_end):
     return query.filter(**{lookup: midnight})
 
 
+def filter_usage_bucket(query, key, granularity, zone):
+    """Match the chart's local bucket, including both occurrences of a repeated hour."""
+
+    try:
+        if granularity == "month":
+            day = date.fromisoformat(key)
+            if key != day.isoformat():
+                raise ValueError
+        elif granularity in {"day", "year"}:
+            value = datetime.fromisoformat(key)
+            if value.replace(minute=0, second=0, microsecond=0, tzinfo=None).isoformat() != key:
+                raise ValueError
+            day = value.date()
+            if granularity == "year" and (day.day != 1 or value.hour != 0):
+                raise ValueError
+        else:
+            raise ValueError
+    except ValueError:
+        raise serializers.ValidationError({"bucket": "Use an aligned local hour, day or month."}) from None
+
+    zone = zone or UTC
+    last_day = day.replace(day=monthrange(day.year, day.month)[1]) if granularity == "year" else day
+    query = filter_usage_date(query, datetime.combine(day, time.min), zone, is_end=False)
+    query = filter_usage_date(query, datetime.combine(last_day, time.min), zone, is_end=True)
+    if granularity == "day":
+        query = query.alias(usage_hour=ExtractHour("created_at", tzinfo=zone)).filter(usage_hour=value.hour)
+    return query
+
+
 def usage_queryset(request, zone, start, end):
     """Validate filters before applying them to the authorized collection."""
 
@@ -103,6 +142,8 @@ def usage_queryset(request, zone, start, end):
         query = query.filter(Q(model__icontains=params["search"]) | Q(user__username__icontains=params["search"]))
     if params.get("success") in {"true", "false"}:
         query = query.filter(success=params["success"] == "true")
+    if "bucket" in params or "bucket_granularity" in params:
+        query = filter_usage_bucket(query, params.get("bucket", ""), params.get("bucket_granularity"), zone)
     return query
 
 
@@ -151,6 +192,41 @@ def series_bucket_key(bucket, granularity, zone):
     if zone is None:
         return _bucket_key_for_fill(bucket, granularity)
     return (bucket.replace(tzinfo=None) if isinstance(bucket, datetime) else bucket).isoformat()
+
+
+def token_peak(query, items, model_series, granularity, zone):
+    """Flag the strongest bucket at least 3× the mean of at least three other active buckets."""
+
+    active = [row for row in items if row["total_tokens"] > 0]
+    if len(active) < 4:
+        return None
+    peak = max(active, key=lambda row: row["total_tokens"])
+    total = peak["total_tokens"]
+    baseline_total = sum(row["total_tokens"] for row in active) - total
+    scaled_total = total * (len(active) - 1)
+    if scaled_total < 3 * baseline_total:
+        return None
+
+    key = peak["bucket"].removesuffix("+00:00")
+    peak_query = filter_usage_bucket(query, key, granularity, zone)
+    actor = (
+        peak_query.exclude(user_id=None)
+        .values("user_id", "user__username")
+        .annotate(tokens=Sum("total_tokens"))
+        .filter(tokens__gt=0)
+        .order_by("-tokens", "user_id")
+        .first()
+    )
+    model = min(
+        (row for row in model_series if row["bucket"] == peak["bucket"]),
+        key=lambda row: (-row["total_tokens"], row["model"]),
+    )
+    return {
+        "bucket": key,
+        "ratio": scaled_total / baseline_total,
+        "top_user": ({"username": actor["user__username"], "share": actor["tokens"] / total} if actor else None),
+        "top_model": model["model"] or None,
+    }
 
 
 def performance_series(query, bucket_expression, granularity, zone):
@@ -369,7 +445,14 @@ class ModelStatsView(APIView):
             model_costs[row["model"]][row["cost_currency"] or "USD"] = float(row["amount"])
         for row in models:
             normalize(row, model_costs[row["model"]])
-        data = {"summary": summary, "by_model": models, "series": None, "expected_buckets": [], "series_by_model": []}
+        data = {
+            "summary": summary,
+            "by_model": models,
+            "series": None,
+            "expected_buckets": [],
+            "series_by_model": [],
+            "token_peak": None,
+        }
         granularity = request.query_params.get("granularity")
         if granularity:
             trunc = {"day": TruncHour, "month": TruncDate, "year": TruncMonth}.get(granularity)
@@ -423,6 +506,13 @@ class ModelStatsView(APIView):
                     {"bucket": bucket, "model": model, **merge(rows), **timings.get((bucket, model), {})}
                     for (bucket, model), rows in by_model.items()
                 ]
+                data["token_peak"] = token_peak(
+                    query,
+                    data["series"]["items"],
+                    data["series_by_model"],
+                    granularity,
+                    zone,
+                )
                 if request.query_params.get("include_performance_summary") == "1":
                     data["performance_by_model"] = model_performance_p50(query, [row["model"] for row in models])
         return Response(data)

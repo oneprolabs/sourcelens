@@ -26,14 +26,23 @@ class ModelUsageTimezoneTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
 
-    def add_usage(self, timestamp, tokens, duration=4, tenant=None):
+    def add_usage(
+        self,
+        timestamp,
+        tokens,
+        duration=4,
+        tenant=None,
+        *,
+        user=None,
+        model="calendar-test",
+    ):
         """Record a measured call at a known UTC instant."""
 
         created = datetime.fromisoformat(timestamp)
         with model_call_scope(tenant if tenant is not None else self.tenant):
             usage = LLMUsage.objects.create(
-                user=self.admin,
-                model="calendar-test",
+                user=user or self.admin,
+                model=model,
                 total_tokens=tokens,
                 completion_tokens=tokens,
                 started_at=created - timedelta(seconds=duration),
@@ -118,6 +127,72 @@ class ModelUsageTimezoneTests(TestCase):
         )
         self.assertEqual(len(spring["expected_buckets"]), 24)
         self.assertEqual([row["total_tokens"] for row in spring["series"]["items"][1:4]], [40, 0, 80])
+
+    def test_token_peak_and_drilldown_share_the_scoped_bucket_across_dst(self):
+        other = get_user_model().objects.create_user(username="other-calendar-user")
+        TenantMembership.objects.create(user=other, tenant=self.tenant, role="member")
+        outside = Tenant.objects.create(name="Other Peak", slug="other-peak")
+        for instant in ("04:30:00", "07:00:00", "08:30:00"):
+            self.add_usage(f"2026-11-01T{instant}+00:00", 100)
+        self.add_usage("2026-11-01T05:00:00+00:00", 300)
+        self.add_usage("2026-11-01T06:59:59.999999+00:00", 200, user=other, model="secondary")
+        self.add_usage("2026-11-01T06:00:00+00:00", 99_999, tenant=outside)
+
+        params = {
+            "start_date": "2026-11-01",
+            "end_date": "2026-11-01",
+            "timezone": "America/New_York",
+        }
+        stats, _, _ = self.results_for(params)
+        peak = stats["token_peak"]
+        self.assertEqual(peak["bucket"], "2026-11-01T01:00:00")
+        self.assertEqual(peak["ratio"], 5)
+        self.assertEqual(peak["top_user"], {"username": self.admin.username, "share": 0.6})
+        self.assertEqual(peak["top_model"], "calendar-test")
+
+        drilldown = {**params, "bucket": peak["bucket"], "bucket_granularity": "day"}
+        self.assert_usage_agrees(drilldown, [300, 200])
+        self.assert_usage_agrees({**drilldown, "user_id": other.pk}, [200])
+        filtered, _, _ = self.results_for({**params, "user_id": self.admin.pk})
+        self.assertEqual(filtered["token_peak"]["ratio"], 3)
+        self.assertEqual(filtered["token_peak"]["top_user"]["share"], 1)
+        sparse, _, _ = self.results_for({**params, "user_id": other.pk})
+        self.assertIsNone(sparse["token_peak"])
+
+    def test_inactive_buckets_do_not_inflate_the_token_peak(self):
+        for hour, count in enumerate([100, 100, 100, 299]):
+            self.add_usage(f"2026-11-01T{hour:02d}:30:00+00:00", count)
+        stats, _, _ = self.results_for({"start_date": "2026-11-01", "end_date": "2026-11-01", "timezone": "UTC"})
+        self.assertIsNone(stats["token_peak"])
+
+    def test_drilldown_accepts_only_aligned_calendar_buckets(self):
+        self.add_usage("2026-01-31T23:59:59+00:00", 40)
+        self.add_usage("2026-02-01T00:00:00+00:00", 80)
+        params = {
+            "start_date": "2026-01-01",
+            "end_date": "2026-02-01",
+            "timezone": "UTC",
+        }
+        self.assert_usage_agrees(
+            {**params, "bucket": "2026-01-31", "bucket_granularity": "month"},
+            [40],
+            "month",
+        )
+        self.assert_usage_agrees(
+            {**params, "bucket": "2026-01-01T00:00:00", "bucket_granularity": "year"},
+            [40],
+            "year",
+        )
+        for bucket, granularity in (
+            ("2026-02-30", "month"),
+            ("2026-01-01T00:30:00", "day"),
+            ("2026-01-01", "week"),
+        ):
+            response = self.client.get(
+                ROOT + "llm-usage/",
+                {**params, "bucket": bucket, "bucket_granularity": granularity},
+            )
+            self.assertEqual(response.status_code, 400)
 
     def test_day_and_month_buckets_use_the_requested_calendar(self):
         self.add_usage("2025-12-31T15:59:59+00:00", 1)
