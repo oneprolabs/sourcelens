@@ -356,9 +356,9 @@ window.prototypePages = [
     "name": "全局概览",
     "group": "平台控制台",
     "route": "/management/platform/overview",
-    "current": "已复测真实趋势、长模型图例、双币种费用及三类待办跳转",
-    "evidence": "证据 §57、101、122–123、325–327、579、715–716",
-    "todo": "复核空库、真机和读屏。",
+    "current": "指标口径四列和窄屏纵排已对齐；真实趋势、双币种费用、三类待办已复测",
+    "evidence": "证据 §57、101、122–123、325–327、579、715–716、799",
+    "todo": "复核空库、整页像素、真机和实际读屏。",
     "priority": false,
     "new": true
   },

@@ -398,7 +398,7 @@
             />
           </div>
 
-          <section class="tenant-stats-metrics">
+          <section class="tenant-stats-metrics admin-metric-definitions">
             <header>
               <h2 id="tenant-stats-metrics-title">
                 {{ t('management.statsMetricsTitle') }}
@@ -436,12 +436,12 @@
                   <td role="cell">
                     {{ t(metric.definition) }}
                   </td>
-                  <td class="tenant-stats-metric-source" role="cell">
+                  <td class="admin-metric-source" role="cell">
                     {{ metric.source }}
                   </td>
                   <td role="cell">
                     <span
-                      class="tenant-stats-metric-status"
+                      class="admin-metric-status"
                       :class="{ 'is-pending': !metric.ready }"
                     >
                       {{
@@ -1114,82 +1114,6 @@ onMounted(fetchStats)
   margin-inline-start: 4px;
   font-size: 10px;
 }
-.tenant-stats-metrics {
-  min-width: 0;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 16px;
-  background: var(--sl-bg-surface);
-}
-.tenant-stats-metrics header {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--sl-border-default);
-}
-.tenant-stats-metrics h2 {
-  font-size: 13.5px;
-  font-weight: 700;
-  letter-spacing: -0.012em;
-  line-height: 1.3;
-}
-.tenant-stats-metrics header p {
-  color: var(--sl-text-muted);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-.tenant-stats-metrics table {
-  margin: 4px 16px 14px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  text-align: start;
-}
-.tenant-stats-metrics :is(table, thead, tbody) {
-  display: block;
-}
-.tenant-stats-metrics tr {
-  display: grid;
-  grid-template-columns: 1.3fr 1.8fr 1.6fr 110px;
-  align-items: center;
-  gap: 14px;
-  padding-block: 9px;
-}
-.tenant-stats-metrics :is(th, td) {
-  min-width: 0;
-  padding: 0;
-  overflow-wrap: anywhere;
-  text-align: start;
-}
-.tenant-stats-metrics thead th {
-  color: var(--sl-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.375;
-}
-.tenant-stats-metrics tbody tr {
-  border-top: 1px solid var(--sl-border-default);
-}
-.tenant-stats-metrics tbody th {
-  font-weight: 600;
-}
-.tenant-stats-metric-source {
-  color: var(--sl-text-muted);
-  font-size: 13px;
-  line-height: 1.4;
-}
-.tenant-stats-metric-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.tenant-stats-metric-status::before {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--sl-success);
-  content: '';
-}
-.tenant-stats-metric-status.is-pending::before {
-  background: var(--sl-danger);
-}
 @media (min-width: 821px) {
   .tenant-stats-list {
     --tenant-stats-action-width: calc(var(--sl-dropdown-height) + 18px);
@@ -1314,31 +1238,6 @@ onMounted(fetchStats)
   }
   .tenant-stats-heading p {
     margin-top: 2px;
-  }
-  .tenant-stats-metrics {
-    border-radius: 18px;
-  }
-  .tenant-stats-metrics header {
-    padding-inline: 12px;
-  }
-  .tenant-stats-metrics thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .tenant-stats-metrics thead tr {
-    display: block;
-    padding: 0;
-  }
-  .tenant-stats-metrics tbody tr {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-  .tenant-stats-metric-source {
-    font-size: 12px;
   }
   .tenant-stats-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
