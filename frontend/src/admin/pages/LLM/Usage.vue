@@ -29,7 +29,7 @@
       </header>
 
       <div class="flex min-h-0 flex-col min-[821px]:overflow-hidden">
-        <div class="usage-panel flex min-h-0 flex-col">
+        <div ref="usagePanel" class="usage-panel flex min-h-0 flex-col">
           <div
             class="usage-toolbar flex shrink-0 flex-wrap items-center gap-2"
             :data-filters-expanded="moreFiltersOpen"
@@ -72,6 +72,45 @@
                   />
                 </svg>
               </BaseButton>
+              <BaseButton
+                v-if="compactFilters"
+                ref="moreFiltersButton"
+                class="usage-more"
+                variant="outline"
+                size="sm"
+                :aria-expanded="moreFiltersOpen"
+                :aria-controls="
+                  [
+                    isMobile
+                      ? 'llm-usage-filter-selects'
+                      : 'llm-usage-user-filter',
+                    bucketFilter ? null : 'llm-usage-filter-dates'
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                "
+                :title="t('lensAdmin.assistantList.filters')"
+                @click="moreFiltersOpen = !moreFiltersOpen"
+              >
+                <ListFilter :size="14" aria-hidden="true" />
+                <span class="max-[400px]:sr-only min-[821px]:sr-only">
+                  {{ t('lensAdmin.assistantList.filters') }}
+                </span>
+                <span
+                  v-if="extraFilterCount"
+                  class="usage-filter-count"
+                  aria-hidden="true"
+                >
+                  {{ extraFilterCount }}
+                </span>
+                <span v-if="extraFilterCount" class="sr-only">
+                  {{
+                    t('lensAdmin.datasourceSearch.filterCount', {
+                      count: extraFilterCount
+                    })
+                  }}
+                </span>
+              </BaseButton>
             </div>
             <div
               class="admin-status-tabs"
@@ -91,43 +130,10 @@
                 }}</small>
               </button>
             </div>
-            <BaseButton
-              v-if="isMobile"
-              ref="moreFiltersButton"
-              class="usage-more"
-              variant="outline"
-              size="sm"
-              :aria-expanded="moreFiltersOpen"
-              :aria-controls="
-                bucketFilter
-                  ? 'llm-usage-filter-selects'
-                  : 'llm-usage-filter-selects llm-usage-filter-dates'
-              "
-              @click="moreFiltersOpen = !moreFiltersOpen"
-            >
-              <ListFilter :size="14" aria-hidden="true" />
-              <span class="max-[360px]:sr-only">
-                {{ t('lensAdmin.assistantList.filters') }}
-              </span>
-              <span
-                v-if="extraFilterCount"
-                class="usage-filter-count"
-                aria-hidden="true"
-              >
-                {{ extraFilterCount }}
-              </span>
-              <span v-if="extraFilterCount" class="sr-only">
-                {{
-                  t('lensAdmin.datasourceSearch.filterCount', {
-                    count: extraFilterCount
-                  })
-                }}
-              </span>
-            </BaseButton>
             <div
+              v-show="!isMobile || moreFiltersOpen"
               id="llm-usage-filter-selects"
               class="usage-selects"
-              @focusin="moreFiltersOpen = true"
             >
               <BaseSelect
                 id="llm-usage-model-filter"
@@ -168,6 +174,7 @@
                 </template>
               </BaseSelect>
               <BaseSelect
+                v-show="!compactFilters || moreFiltersOpen"
                 id="llm-usage-user-filter"
                 v-model="selectedUserId"
                 :aria-label="t('llm.usage.filterByUser')"
@@ -179,6 +186,7 @@
                 class="admin-filter-chip"
                 :class="{ 'is-set': selectedUserId }"
                 :menu-min-width="260"
+                @focus="moreFiltersOpen = true"
                 @change="onUserFilterChanged"
               >
                 <option value="">{{ t('llm.usage.allUsers') }}</option>
@@ -198,6 +206,7 @@
             </div>
             <div
               v-if="!bucketFilter"
+              v-show="!compactFilters || moreFiltersOpen"
               id="llm-usage-filter-dates"
               class="usage-dates"
               role="group"
@@ -586,6 +595,7 @@
 
 <script setup>
 import { Download, ListFilter, Plus, Search } from '@lucide/vue'
+import { useElementSize } from '@vueuse/core'
 import {
   ref,
   reactive,
@@ -652,6 +662,12 @@ const bucketLabel = computed(() => {
   return [calendar, hour, timezone].filter(Boolean).join(' · ')
 })
 const { isMobile } = useIsMobile(821)
+const usagePanel = ref(null)
+const { width: usagePanelWidth } = useElementSize(usagePanel)
+const compactFilters = computed(
+  () =>
+    isMobile.value || (usagePanelWidth.value > 0 && usagePanelWidth.value < 750)
+)
 const usageHeading = ref(null)
 const searchInput = ref(null)
 const moreFiltersButton = ref(null)
@@ -711,12 +727,11 @@ const initialDates = ref(null)
 const extraFilterCount = computed(() => {
   const dates = initialDates.value
   const customDates =
-    bucketFilter.value ||
-    (dates &&
-      (filters.startDate !== dates.startDate ||
-        filters.endDate !== dates.endDate))
+    !bucketFilter.value &&
+    dates &&
+    (filters.startDate !== dates.startDate || filters.endDate !== dates.endDate)
   return (
-    Number(!!filters.model) +
+    Number(isMobile.value && !!filters.model) +
     Number(!!selectedUserId.value) +
     Number(!!customDates)
   )
@@ -1043,8 +1058,13 @@ watch([bucketFilter, usageTimezone], ([bucket]) => {
   if (bucket) applyUsageBucket(bucket)
   onFiltersChanged()
 })
-watch(isMobile, async (mobile) => {
-  if (!mobile && document.activeElement === moreFiltersButton.value?.$el) {
+watch(isMobile, (mobile) => {
+  if (mobile && document.activeElement?.closest('#llm-usage-filter-selects')) {
+    moreFiltersOpen.value = true
+  }
+})
+watch(compactFilters, async (compact) => {
+  if (!compact && document.activeElement === moreFiltersButton.value?.$el) {
     await nextTick()
     if (document.activeElement === document.body) searchInput.value?.focus()
   }
@@ -1293,7 +1313,7 @@ onUnmounted(() => {
   min-width: 0;
 }
 .usage-search {
-  flex: 1 1 12rem;
+  flex: 1 1 10rem;
   max-width: 322px;
 }
 .usage-search .admin-toolbar-search {
@@ -1310,8 +1330,10 @@ onUnmounted(() => {
   max-width: 100%;
 }
 .usage-more {
-  min-height: 44px;
-  margin-inline-start: auto;
+  flex: none;
+  min-width: 34px;
+  height: 34px;
+  padding-inline: 7px;
 }
 .usage-filter-count {
   min-width: 17px;
@@ -1322,10 +1344,10 @@ onUnmounted(() => {
   text-align: center;
 }
 .usage-selects {
-  flex: 0 1 16rem;
+  flex: 0 1 15rem;
 }
 .usage-dates {
-  flex: 0 1 18rem;
+  flex: 0 1 17rem;
 }
 .usage-selects > .admin-filter-chip,
 .usage-dates :deep(label) {
@@ -1488,11 +1510,12 @@ onUnmounted(() => {
     display: block;
   }
   .usage-toolbar {
-    padding: 10px 12px;
+    row-gap: 4px;
+    padding: 6px 12px 2px;
   }
-  .usage-toolbar[data-filters-expanded='false']
+  .usage-toolbar[data-filters-expanded='true']
     :is(.usage-selects, .usage-dates) {
-    display: none;
+    margin-block: 4px;
   }
   .usage-search,
   .usage-selects,
@@ -1513,10 +1536,17 @@ onUnmounted(() => {
     flex: 0 1 auto;
     min-width: 0;
     order: 0;
-    padding: 2px;
+    padding: 0 2px;
   }
   .usage-toolbar .admin-status-tabs button {
+    min-width: 44px;
     min-height: 44px;
+    padding-inline: 8px;
+  }
+  .usage-more {
+    min-width: 44px;
+    height: 44px;
+    gap: 4px;
   }
   .usage-retry {
     min-height: 44px;
@@ -1528,6 +1558,7 @@ onUnmounted(() => {
   .usage-heading {
     align-items: flex-start;
     flex-wrap: wrap;
+    row-gap: 5px;
   }
   .usage-heading > button {
     width: 100%;
@@ -1537,13 +1568,16 @@ onUnmounted(() => {
 }
 @media (max-width: 360px) {
   .usage-toolbar .admin-status-tabs button {
-    min-width: 44px;
-    padding-inline: 8px;
+    padding-inline: 4px;
   }
-  .usage-more {
-    min-width: 44px;
-    gap: 4px;
-    padding-inline: 6px;
+}
+@media (min-width: 821px) and (max-width: 980px) {
+  .llm-usage-page .usage-heading,
+  .usage-heading .admin-heading-copy {
+    column-gap: 6px;
+  }
+  .usage-heading > button {
+    padding-inline: 8px;
   }
 }
 @media (min-width: 821px) {
@@ -1563,13 +1597,8 @@ onUnmounted(() => {
   }
 
   @container (width < 750px) {
-    .usage-toolbar {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(max-content, 1.25fr);
-      padding-block: 12px;
-    }
-    .usage-search {
-      max-width: none;
+    .usage-toolbar[data-filters-expanded='false'] .usage-selects {
+      flex-basis: 110px;
     }
     .usage-dates :deep(.base-date-input) {
       padding-right: 1.25rem;
@@ -1580,8 +1609,25 @@ onUnmounted(() => {
     .usage-dates :deep(label > span) {
       right: 1.25rem;
     }
-    .usage-options-error {
+  }
+
+  @container (width < 590px) {
+    .usage-toolbar {
+      display: grid;
+      grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+      padding-block: 12px;
+    }
+    .usage-toolbar .admin-status-tabs {
+      overflow-x: auto;
+    }
+    .usage-search,
+    .usage-dates,
+    .usage-options-error,
+    .usage-toolbar[data-filters-expanded='true'] .usage-selects {
       grid-column: 1 / -1;
+    }
+    .usage-search {
+      max-width: none;
     }
   }
 }
