@@ -1,5 +1,6 @@
 """Persistent tenant boundaries for evaluation content and asynchronous evidence."""
 
+from django.db import connections
 from django.db.models import F, Q
 from rest_framework import permissions
 
@@ -82,6 +83,23 @@ def evaluation_results(batch):
             )
         )
     )
+
+
+def result_issue_codes(issues):
+    """Return the distinct issue categories recorded on one result."""
+    codes = (issue.get("code") for issue in issues or [] if isinstance(issue, dict))
+    return tuple(dict.fromkeys(code if isinstance(code, str) and code else "unknown" for code in codes))
+
+
+def filter_evaluation_result_issue(queryset, code):
+    """Match the report categories on a previously scoped results queryset."""
+    if code != "unknown" and connections[queryset.db].features.supports_json_field_contains:
+        return queryset.filter(issues__contains=[{"code": code}])
+    matches = [
+        pk for pk, issues in queryset.values_list("pk", "issues").iterator()
+        if code in result_issue_codes(issues)
+    ]
+    return queryset.filter(pk__in=matches)
 
 
 def validate_evaluation_scope(batch, case=None, run=None, *, require_active=False):

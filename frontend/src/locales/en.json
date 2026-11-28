@@ -2435,7 +2435,10 @@
       "verdicts": "Pass / fail",
       "failureClusters": "Failure clusters",
       "clusterSummary": "Reported: {issues} · Categories: {groups}",
+      "activeCluster": "Failure reason: {name}",
+      "clearCluster": "Clear failure reason filter",
       "clusterLabels": {
+        "unknown": "Uncategorized",
         "answer_correctness": "Answer correctness",
         "citation_integrity": "Citation integrity",
         "evidence_verified": "Evidence verification",

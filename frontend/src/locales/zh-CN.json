@@ -2435,7 +2435,10 @@
       "verdicts": "通过 / 失败",
       "failureClusters": "失败聚类",
       "clusterSummary": "{issues} 条问题 · {groups} 类",
+      "activeCluster": "失败原因：{name}",
+      "clearCluster": "清除失败原因筛选",
       "clusterLabels": {
+        "unknown": "未分类",
         "answer_correctness": "回答正确性",
         "citation_integrity": "引用完整性",
         "evidence_verified": "证据核验",

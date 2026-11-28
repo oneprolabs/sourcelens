@@ -2435,7 +2435,10 @@
       "verdicts": "Aprobados / fallidos",
       "failureClusters": "Agrupación de fallos",
       "clusterSummary": "Incidencias: {issues} · Categorías: {groups}",
+      "activeCluster": "Motivo del fallo: {name}",
+      "clearCluster": "Quitar filtro por motivo del fallo",
       "clusterLabels": {
+        "unknown": "Sin clasificar",
         "answer_correctness": "Corrección de la respuesta",
         "citation_integrity": "Integridad de las citas",
         "evidence_verified": "Verificación de la evidencia",

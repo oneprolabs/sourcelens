@@ -21,7 +21,7 @@ from lens.evaluation.engine.runner import (
 from lens.evaluation.evaluators.trace import load_trace_events
 from lens.evaluation.judge import judge_config, judge_result
 from lens.evaluation.models import EvaluationResult, EvaluationRun
-from lens.evaluation.scope import evaluation_results, validate_evaluation_scope
+from lens.evaluation.scope import evaluation_results, result_issue_codes, validate_evaluation_scope
 from lens.evaluation.scoring import (
     EVALUATION_SCORING_VERSION,
     aggregate_results,
@@ -1150,8 +1150,7 @@ def build_report(evaluation_run):
     judge_summary = _judge_summary(results, evaluation_run.config_snapshot or {})
     clusters = {}
     for result in results:
-        for issue in result.issues or []:
-            code = str(issue.get("code") or "unknown")
+        for code in result_issue_codes(result.issues):
             cluster = clusters.setdefault(
                 code,
                 {"code": code, "count": 0, "cases": []},

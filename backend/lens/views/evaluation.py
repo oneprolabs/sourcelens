@@ -46,6 +46,7 @@ from lens.evaluation.scope import (
     evaluation_queryset,
     evaluation_results,
     evaluation_run_queryset,
+    filter_evaluation_result_issue,
 )
 from lens.evaluation.scoring import DEFAULT_METRICS, ensure_default_metrics
 from lens.evaluation.serializers import (
@@ -506,13 +507,15 @@ class EvaluationRunViewSet(EvaluationEvidenceProjectionMixin, viewsets.ReadOnlyM
 
     @action(detail=True, methods=["get"], url_path="results")
     def results(self, request, uuid=None):
-        """Return paginated case results, optionally filtered by verdict."""
+        """Return paginated case results filtered by verdict and issue code."""
 
         evaluation_run = self.get_object()
         queryset = evaluation_results(evaluation_run).select_related("case", "evaluation_run")
         passed = request.query_params.get("passed")
         if passed in {"true", "false", "null"}:
             queryset = queryset.filter(passed=None if passed == "null" else passed == "true")
+        if issue := request.query_params.get("issue"):
+            queryset = filter_evaluation_result_issue(queryset, issue)
         queryset = queryset.order_by("created_at", "uuid")
         page = self.paginate_queryset(queryset)
         if page is None:

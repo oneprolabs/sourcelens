@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 16:00 </strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 17:00 </strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -223,8 +223,8 @@ window.prototypePages = [
     "name": "评估报告",
     "group": "租户管理",
     "route": "/management/lens/evaluation/runs/:uuid",
-    "current": "已完成报告摘要已对齐；用例抽屉按输入、输出、判定、分数和执行指标展示，820px 起输入与输出的高度和原型一致",
-    "evidence": "证据 §136、138–141、266、624、658–663、757–758、763",
+    "current": "已完成报告摘要已对齐；抽屉按原型顺序展示结果；聚类尺寸与原型一致，点击失败原因可在分页前筛选用例",
+    "evidence": "证据 §136、138–141、266、624、658–663、757–758、763–764",
     "todo": "复核已取消批次窄桌面时间、未完成用例判定、真实重跑执行、报告代管与实际读屏。",
     "new": true,
     "priority": false
@@ -1292,19 +1292,19 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§624（空间 312）复测 390/820px 指标卡及全宽抽屉。§659（345）320–820px 中文短结果行 99px，原型 99.4px。§660（346）390px 中文页首差 0.75px，聚类收起行同为 27.5px。§763（375）抽屉按原型顺序展示核心结果；820px 起输入和输出同高，390px 输出位置差距由 62.78px 缩至 20.53px，来自输入多折一行。"
+      "evidence": "§624（空间 312）复测 390/820px 指标卡及全宽抽屉。§659（345）320–820px 中文短结果行 99px，原型 99.4px。§660（346）390px 中文页首差 0.75px。§763（375）820px 起抽屉输入和输出同高，390px 输出位置差距由 62.78px 缩至 20.53px。§764（375）六档聚类标题 58.64px、默认行 27.5px、色条 6px，与原型一致。"
     },
     {
       "done": true,
-      "evidence": "§266（空间 53）、§624（312）验证报告明暗。§658–660（344–346）复核结果筛选、页首和聚类。§662–663（348–349）运行中及已取消九档三语明暗每轮 108 组。§763（375）抽屉七档三语明暗、两种实际 API 样本共 84 组无横向溢出，输入和输出八块底色裁片逐像素一致。"
+      "evidence": "§266（空间 53）、§624（312）验证报告明暗。§658–660（344–346）复核结果筛选、页首和聚类。§662–663（348–349）运行中及已取消九档三语明暗每轮 108 组。§763（375）抽屉两种样本共 84 组无横向溢出，输入和输出八块底色裁片逐像素一致。§764（375）筛选态七档三语明暗共 42 组无横向溢出。"
     },
     {
       "done": true,
-      "evidence": "§141（空间 10）、§266（53）、§624（312）实测真实结果筛选与详情；§658–660（344–346）实测批次对照、聚类、数据集往返和回焦。§661–663（347–349）验证实际取消、重新排队、暂停和恢复。§763（375）保存并重开人工校准，原自动分数保持 0.400，引用、基准、长回答和执行数据仍可查看。"
+      "evidence": "§141（空间 10）、§266（53）、§624（312）实测结果筛选与详情；§658–660（344–346）实测批次对照、数据集往返和回焦。§661–663（347–349）验证取消、重新排队、暂停和恢复。§763（375）重开人工校准，自动分数保持 0.400。§764（375）实测 21 条超时结果分页、叠加判定、无匹配、清除原因和详情回焦。"
     },
     {
       "done": true,
-      "evidence": "§624（空间 312）、§658（344）实测报告、结果列表和详情 GET 503、再次失败、解除后键盘重试与焦点恢复；§659（345）复测三语列表和详情 503。§763（375）阻断详情请求，键盘重试恢复内容并聚焦输入标题。"
+      "evidence": "§624（空间 312）、§658（344）实测报告、结果列表和详情 GET 503、再次失败、解除后键盘重试与焦点恢复；§659（345）复测三语列表和详情 503。§763（375）详情重试聚焦输入标题。§764（375）阻断筛选请求后，键盘重试保留原因并聚焦结果标题。"
     },
     {
       "done": true,

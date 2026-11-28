@@ -15,7 +15,7 @@ function functionSource(name) {
 function createContext(fetchResults) {
   let callback
   const context = vm.createContext({
-    runUuid: ref('run'), page: ref(1), pageSize: ref(20), verdictFilter: ref('all'),
+    runUuid: ref('run'), page: ref(1), pageSize: ref(20), verdictFilter: ref('all'), issueFilter: ref(''),
     results: ref([]), resultsTotal: ref(0), resultsLoading: ref(false), resultsLoadError: ref(false),
     resultsRequestVersion: 0, disposed: false, pollTimer: null, isActive: ref(true), pollIntervalSeconds: 4,
     listEvaluationResults: fetchResults, showError: () => {}, errorMessage: String,
@@ -42,14 +42,21 @@ test('polling refreshes case results while the batch is running and once more on
 
 test('older poll results cannot overwrite a newly selected filter', async () => {
   let resolveOld
-  const { context } = createContext((uuid, params) => params.passed
-    ? Promise.resolve({ results: [{ passed: false }], count: 1 })
-    : new Promise((resolve) => { resolveOld = resolve }))
+  let requestCount = 0
+  let selectedParams
+  const { context } = createContext((uuid, params) => {
+    requestCount++
+    if (requestCount === 1) return new Promise((resolve) => { resolveOld = resolve })
+    selectedParams = { ...params }
+    return Promise.resolve({ results: [{ passed: false }], count: 1 })
+  })
   const old = vm.runInContext('loadResults({ quiet: true })', context)
+  context.issueFilter.value = 'timeout'
   context.verdictFilter.value = 'false'
   await vm.runInContext('loadResults()', context)
   resolveOld({ results: [{ passed: true }], count: 1 })
   await old
+  assert.deepEqual(selectedParams, { page: 1, page_size: 20, passed: 'false', issue: 'timeout' })
   assert.equal(context.results.value[0].passed, false)
 })
 

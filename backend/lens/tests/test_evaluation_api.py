@@ -217,6 +217,47 @@ class EvaluationApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["data"]["detail"], "EVALUATION_DATASET_EMPTY")
 
+    def test_failure_cluster_filters_distinct_results_before_pagination(self):
+        """Keep report cluster counts and filtered results in agreement."""
+        dataset = self._create_dataset()
+        batch = EvaluationRun.objects.create(dataset_id=dataset["uuid"], status=EvaluationRun.Status.COMPLETED)
+
+        def add_result(name, codes, passed=False):
+            """Create a result with the given issues and verdict."""
+            case = EvaluationCase.objects.create(dataset_id=dataset["uuid"], input=name)
+            return EvaluationResult.objects.create(
+                evaluation_run=batch,
+                case=case,
+                passed=passed,
+                issues=codes,
+            )
+
+        add_result("Different code", [{"code": "timeout_retryable"}])
+        matching = add_result(
+            "Matching twice", [{"code": "timeout"}, {"code": "timeout"}, {"code": "missing_citation"}]
+        )
+        inconclusive = add_result("Matching inconclusive", [{"code": "timeout"}], passed=None)
+        uncoded = add_result("Older issue", [{"metric": "execution_success"}])
+        url = f"/api/lens/admin/evaluation/runs/{batch.pk}/"
+
+        result = self.client.get(url + "results/", {"issue": "timeout", "page_size": 1})
+        self.assertEqual(result.status_code, 200, result.content)
+        page = result.json()["data"]
+        self.assertEqual(page["count"], 2)
+        self.assertEqual([row["uuid"] for row in page["results"]], [str(matching.pk)])
+        next_page = self.client.get(url + "results/", {"issue": "timeout", "page_size": 1, "page": 2}).json()["data"]
+        self.assertEqual([row["uuid"] for row in next_page["results"]], [str(inconclusive.pk)])
+
+        failed = self.client.get(url + "results/", {"issue": "timeout", "passed": "false"}).json()["data"]
+        self.assertEqual([row["uuid"] for row in failed["results"]], [str(matching.pk)])
+        unknown = self.client.get(url + "results/", {"issue": "unknown"}).json()["data"]
+        self.assertEqual([row["uuid"] for row in unknown["results"]], [str(uncoded.pk)])
+
+        report = self.client.get(url + "report/")
+        self.assertEqual(report.status_code, 200, report.content)
+        cluster = next(item for item in report.json()["data"]["failure_clusters"] if item["code"] == "timeout")
+        self.assertEqual(cluster["count"], page["count"])
+
     def test_launch_rejects_when_no_online_node_is_available(self):
         dataset = self._create_dataset()
         cases_url = f"/api/lens/admin/evaluation/datasets/{dataset['uuid']}/cases/"

@@ -440,38 +440,40 @@
                     :key="cluster.code"
                     class="evaluation-cluster"
                   >
-                    <details>
-                      <summary class="evaluation-cluster-line">
+                    <button
+                      type="button"
+                      class="evaluation-cluster-filter"
+                      aria-controls="evaluation-results-panel"
+                      :aria-pressed="issueFilter === cluster.code"
+                      @click="setIssueFilter(cluster.code)"
+                    >
+                      <span class="evaluation-cluster-line">
                         <span :title="cluster.code">{{
                           clusterLabel(cluster.code)
                         }}</span>
                         <span class="font-mono tabular-nums text-ink-500">{{
                           n(cluster.count)
                         }}</span>
-                      </summary>
-                      <ul class="evaluation-cluster-cases">
-                        <li v-for="(item, index) in cluster.cases" :key="index">
-                          {{ item.input }}
-                        </li>
-                      </ul>
-                    </details>
-                    <span
-                      class="evaluation-cluster-track"
-                      :data-tone="clusterTone(cluster.code)"
-                      aria-hidden="true"
-                    >
+                      </span>
                       <span
-                        :style="{
-                          width: `${failureClusterMax ? (Math.max(0, cluster.count) / failureClusterMax) * 100 : 0}%`
-                        }"
-                      />
-                    </span>
+                        class="evaluation-cluster-track"
+                        :data-tone="clusterTone(cluster.code)"
+                        aria-hidden="true"
+                      >
+                        <span
+                          :style="{
+                            width: `${failureClusterMax ? (Math.max(0, cluster.count) / failureClusterMax) * 100 : 0}%`
+                          }"
+                        />
+                      </span>
+                    </button>
                   </li>
                 </ul>
               </div>
             </div>
 
             <div
+              id="evaluation-results-panel"
               class="evaluation-results-panel mt-3 rounded-lg border border-line"
             >
               <div class="evaluation-results-header">
@@ -480,6 +482,9 @@
                   ref="resultsHeading"
                   class="text-sm font-semibold text-ink-900"
                   tabindex="-1"
+                  :aria-describedby="
+                    issueFilter ? 'evaluation-results-issue-label' : undefined
+                  "
                 >
                   {{ t('evaluation.report.results') }}
                 </h2>
@@ -494,6 +499,24 @@
                     {{ filter.label }}
                   </button>
                 </div>
+              </div>
+
+              <div v-if="issueFilter" class="evaluation-results-issue">
+                <span id="evaluation-results-issue-label">
+                  {{
+                    t('evaluation.report.activeCluster', {
+                      name: clusterLabel(issueFilter)
+                    })
+                  }}
+                </span>
+                <button
+                  type="button"
+                  :aria-label="t('evaluation.report.clearCluster')"
+                  :title="t('evaluation.report.clearCluster')"
+                  @click="setIssueFilter('')"
+                >
+                  <X :size="14" aria-hidden="true" />
+                </button>
               </div>
 
               <BaseLoading v-if="resultsLoading && !results.length" />
@@ -1133,7 +1156,8 @@ import {
   GitCompareArrows,
   Info,
   RefreshCw,
-  RotateCcw
+  RotateCcw,
+  X
 } from '@lucide/vue'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -1185,6 +1209,7 @@ const resultsLoadError = ref(false)
 const page = ref(1)
 const pageSize = ref(20)
 const verdictFilter = ref('all')
+const issueFilter = ref('')
 const detailOpen = ref(false)
 const detail = ref(null)
 const detailScores = computed(() => {
@@ -1555,6 +1580,7 @@ async function loadResults({ quiet = false } = {}) {
     if (verdictFilter.value !== 'all') {
       params.passed = verdictFilter.value
     }
+    if (issueFilter.value) params.issue = issueFilter.value
     const data = await listEvaluationResults(runUuid.value, params)
     if (version !== resultsRequestVersion || disposed) return
     results.value = Array.isArray(data) ? data : data?.results || []
@@ -1647,6 +1673,16 @@ function setVerdictFilter(key) {
   verdictFilter.value = key
   page.value = 1
   loadResults()
+}
+
+async function setIssueFilter(code) {
+  issueFilter.value = issueFilter.value === code ? '' : code
+  if (issueFilter.value) verdictFilter.value = 'all'
+  page.value = 1
+  results.value = []
+  loadResults()
+  await nextTick()
+  resultsHeading.value?.focus()
 }
 
 function goPrev() {
@@ -2080,6 +2116,15 @@ onBeforeUnmount(() => {
   line-height: 1.25;
 }
 
+.evaluation-results-issue {
+  @apply flex items-center justify-between gap-2 border-b border-line bg-surface-sunken px-4 text-xs font-medium text-ink-700;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-results-issue button {
+  @apply grid h-8 w-8 shrink-0 place-items-center rounded-md hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+}
+
 .evaluation-verdict-filters {
   @apply ml-auto flex max-w-full flex-wrap gap-0.5 rounded-full p-[3px];
   background: rgb(var(--sl-bg-selected-rgb));
@@ -2231,8 +2276,17 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
+.evaluation-cluster-filter {
+  @apply flex w-full min-w-0 flex-col justify-center rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+}
+
+.evaluation-cluster-filter:is(:hover, [aria-pressed='true'])
+  .evaluation-cluster-line {
+  color: var(--sl-brand-strong);
+}
+
 .evaluation-cluster-line {
-  @apply flex cursor-pointer items-center justify-between gap-2 text-ink-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+  @apply flex w-full items-center justify-between gap-2 text-ink-700;
   min-height: 16.5px;
   font-size: 12px;
   font-weight: 500;
@@ -2240,32 +2294,8 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.evaluation-cluster-line::-webkit-details-marker {
-  display: none;
-}
-
 .evaluation-cluster-line > span:first-child {
   min-width: 0;
-}
-
-.evaluation-cluster-line > span:first-child::before {
-  content: '';
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin-right: 6px;
-  border: solid currentColor;
-  border-width: 0 1px 1px 0;
-  transform: translateY(-1px) rotate(-45deg);
-}
-
-details[open] > .evaluation-cluster-line > span:first-child::before {
-  transform: translateY(-2px) rotate(45deg);
-}
-
-.evaluation-cluster-cases {
-  @apply list-disc space-y-1 py-2 pl-5 text-xs text-ink-700;
-  overflow-wrap: anywhere;
 }
 
 .evaluation-cluster-track {
@@ -2546,7 +2576,9 @@ details[open] > .evaluation-cluster-line > span:first-child::before {
     min-height: 44px;
   }
 
-  .evaluation-cluster-line {
+  .evaluation-cluster-filter,
+  .evaluation-results-issue button {
+    min-width: 44px;
     min-height: 44px;
   }
 
