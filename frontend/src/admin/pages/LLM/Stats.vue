@@ -210,78 +210,88 @@
           </section>
 
           <div v-if="trendCharts.length" class="stats-trend-grid">
-            <section
-              v-for="chart in trendCharts"
-              :key="chart.key"
-              class="stats-trend-card"
-              :class="{ 'stats-trend-card--wide': trendCharts.length === 1 }"
-            >
-              <div class="stats-trend-heading">
-                <div>
-                  <h2>{{ chart.title }}</h2>
-                  <p v-if="chart.subtitle">{{ chart.subtitle }}</p>
-                </div>
-                <BaseSelect
-                  v-if="
-                    chart.key === 'model-cost' &&
-                    modelCostTrend.currencies.length > 1
-                  "
-                  :model-value="modelCostTrend.currency"
-                  :aria-label="t('llm.stats.costCurrency')"
-                  :full-width="false"
-                  class="stats-cost-currency"
-                  size="sm"
-                  mobile-touch
-                  @update:model-value="selectedCostCurrency = $event"
-                >
-                  <option
-                    v-for="currency in modelCostTrend.currencies"
-                    :key="currency"
-                    :value="currency"
-                  >
-                    {{ currency }}
-                  </option>
-                </BaseSelect>
-              </div>
-              <div
-                v-if="chart.key !== 'total-tokens'"
-                class="stats-chart-legend"
+            <template v-for="chart in trendCharts" :key="chart.key">
+              <StatsPerformanceSummary
+                v-if="chart.key === 'performance-summary'"
+                v-model="performanceMetric"
+                class="stats-trend-card stats-performance-card"
+                :rows="performanceSummary"
+                :has-trends="performanceCharts.length > 0"
+                :show-trends="showPerformanceTrends"
+                @toggle-trends="showPerformanceTrends = !showPerformanceTrends"
+              />
+              <section
+                v-else
+                class="stats-trend-card"
+                :class="{ 'stats-trend-card--wide': trendCharts.length === 1 }"
               >
-                <button
-                  v-for="series in chart.data.datasets"
-                  :key="series.label"
-                  type="button"
-                  :aria-pressed="!series.hidden"
-                  :title="series.label"
-                  @click="toggleSeries(chart.key, series.label)"
+                <div class="stats-trend-heading">
+                  <div>
+                    <h2>{{ chart.title }}</h2>
+                    <p v-if="chart.subtitle">{{ chart.subtitle }}</p>
+                  </div>
+                  <BaseSelect
+                    v-if="
+                      chart.key === 'model-cost' &&
+                      modelCostTrend.currencies.length > 1
+                    "
+                    :model-value="modelCostTrend.currency"
+                    :aria-label="t('llm.stats.costCurrency')"
+                    :full-width="false"
+                    class="stats-cost-currency"
+                    size="sm"
+                    mobile-touch
+                    @update:model-value="selectedCostCurrency = $event"
+                  >
+                    <option
+                      v-for="currency in modelCostTrend.currencies"
+                      :key="currency"
+                      :value="currency"
+                    >
+                      {{ currency }}
+                    </option>
+                  </BaseSelect>
+                </div>
+                <div
+                  v-if="chart.key !== 'total-tokens'"
+                  class="stats-chart-legend"
                 >
-                  <span
-                    class="stats-legend-dot"
-                    :style="{ backgroundColor: series.borderColor }"
-                    aria-hidden="true"
+                  <button
+                    v-for="series in chart.data.datasets"
+                    :key="series.label"
+                    type="button"
+                    :aria-pressed="!series.hidden"
+                    :title="series.label"
+                    @click="toggleSeries(chart.key, series.label)"
+                  >
+                    <span
+                      class="stats-legend-dot"
+                      :style="{ backgroundColor: series.borderColor }"
+                      aria-hidden="true"
+                    />
+                    <span class="truncate">{{ series.label }}</span>
+                  </button>
+                </div>
+                <div class="stats-trend-chart">
+                  <Bar
+                    v-if="chart.key === 'model-tokens'"
+                    :data="chart.data"
+                    :options="barChartOptions"
+                    :aria-label="chart.title"
                   />
-                  <span class="truncate">{{ series.label }}</span>
-                </button>
-              </div>
-              <div class="stats-trend-chart">
-                <Bar
-                  v-if="chart.key === 'model-tokens'"
-                  :data="chart.data"
-                  :options="barChartOptions"
-                  :aria-label="chart.title"
-                />
-                <Line
-                  v-else
-                  :data="chart.data"
-                  :options="
-                    chart.key === 'model-cost'
-                      ? costChartOptions
-                      : lineChartOptions
-                  "
-                  :aria-label="chart.title"
-                />
-              </div>
-            </section>
+                  <Line
+                    v-else
+                    :data="chart.data"
+                    :options="
+                      chart.key === 'model-cost'
+                        ? costChartOptions
+                        : lineChartOptions
+                    "
+                    :aria-label="chart.title"
+                  />
+                </div>
+              </section>
+            </template>
           </div>
 
           <section v-if="byModel.length" class="stats-model-panel">
@@ -458,6 +468,7 @@ import { formatNumLocale, formatCostLocale } from '@/utils/formatting'
 import { llmAdminApi } from '@/admin/api'
 import { usePreferencesStore } from '@/store/preferences'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import StatsPerformanceSummary from './StatsPerformanceSummary.vue'
 import { resolveCostPresentation } from '@/admin/utils/llmCostPresentation'
 import { buildModelCostTrend } from '@/admin/utils/llmModelCostTrend'
 import {
@@ -551,6 +562,8 @@ const isDarkTheme = computed(() => preferencesStore.resolvedTheme === 'dark')
 const userOptions = ref([])
 const selectedUserId = ref('')
 const selectedCostCurrency = ref('')
+const performanceMetric = ref('p50_e2e_latency_sec')
+const showPerformanceTrends = ref(false)
 const selectedDate = ref('')
 const selectedMonth = ref('')
 const selectedYear = ref(null)
@@ -838,6 +851,30 @@ function toggleSeries(chart, model) {
   if (!hiddenSeries.value.delete(key)) hiddenSeries.value.add(key)
 }
 
+const performanceSummary = computed(() =>
+  Array.isArray(statsData.value?.performance_by_model)
+    ? statsData.value.performance_by_model
+    : null
+)
+const performanceCharts = computed(() =>
+  [
+    ['model-e2e', 'chartByModelE2e', seriesByModelE2eChartData.value],
+    ['model-ttft', 'chartByModelTtft', seriesByModelTtftChartData.value],
+    [
+      'model-output-tps',
+      'chartByModelOutputTps',
+      seriesByModelOutputTpsChartData.value
+    ]
+  ]
+    .map(([key, title, data]) => ({
+      key,
+      title: t(`llm.stats.${title}`),
+      subtitle: chartSubtitle.value,
+      data
+    }))
+    .filter((chart) => chart.data)
+)
+
 const trendCharts = computed(() =>
   [
     {
@@ -864,34 +901,28 @@ const trendCharts = computed(() =>
         .join(' · '),
       data: seriesByModelCostChartData.value
     },
-    ...[
-      ['model-e2e', 'chartByModelE2e', seriesByModelE2eChartData.value],
-      ['model-ttft', 'chartByModelTtft', seriesByModelTtftChartData.value],
-      [
-        'model-output-tps',
-        'chartByModelOutputTps',
-        seriesByModelOutputTpsChartData.value
-      ]
-    ].map(([key, title, data]) => ({
-      key,
-      title: t(`llm.stats.${title}`),
-      subtitle: chartSubtitle.value,
-      data
-    }))
+    ...(performanceSummary.value ? [{ key: 'performance-summary' }] : []),
+    ...(!performanceSummary.value || showPerformanceTrends.value
+      ? performanceCharts.value
+      : [])
   ]
-    .filter((chart) => chart.data)
-    .map((chart) => ({
-      ...chart,
-      data: {
-        ...chart.data,
-        datasets: chart.data.datasets.map((series) => ({
-          ...series,
-          hidden: hiddenSeries.value.has(
-            JSON.stringify([chart.key, series.label])
-          )
-        }))
-      }
-    }))
+    .filter((chart) => chart.data || chart.key === 'performance-summary')
+    .map((chart) =>
+      chart.data
+        ? {
+            ...chart,
+            data: {
+              ...chart.data,
+              datasets: chart.data.datasets.map((series) => ({
+                ...series,
+                hidden: hiddenSeries.value.has(
+                  JSON.stringify([chart.key, series.label])
+                )
+              }))
+            }
+          }
+        : chart
+    )
 )
 
 async function fetchStats() {
@@ -918,7 +949,10 @@ async function fetchStats() {
     if (start) params.start_date = start
     if (end) params.end_date = end
     if (selectedUserId.value) params.user_id = selectedUserId.value
-    if (start && end) params.use_series = 1
+    if (start && end) {
+      params.use_series = 1
+      params.include_performance_summary = 1
+    }
     const data = await llmAdminApi.getTokenStats(params)
     if (requestId !== statsRequestId) return
     statsData.value = data ?? null
@@ -1031,8 +1065,27 @@ watch(usageTimezone, fetchStats)
 
 .stats-trend-card {
   display: flex;
-  height: var(--stats-chart-height);
   flex-direction: column;
+}
+
+.stats-trend-card:not(.stats-performance-card) {
+  height: var(--stats-chart-height);
+}
+
+.stats-performance-card {
+  min-height: 194px;
+}
+
+@container (min-width: 800px) {
+  .stats-performance-card {
+    height: var(--stats-chart-height);
+  }
+}
+
+@media (max-width: 820px) {
+  .stats-performance-card {
+    min-height: 186px;
+  }
 }
 
 .stats-trend-card--wide {
