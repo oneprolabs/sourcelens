@@ -202,9 +202,9 @@ window.prototypePages = [
     "name": "环境变量",
     "group": "租户管理",
     "route": "/management/lens/environment-variables",
-    "current": "移动列表、掩码编辑与租户边界复测",
-    "evidence": "证据 §281–284、625",
-    "todo": "复核只读代管、实际读屏和触屏；继续对齐编辑行与移动底栏。",
+    "current": "移动首卡距原型 0.51px；掩码编辑行和底栏同高，替换后直接聚焦值输入框",
+    "evidence": "证据 §281–284、625、766",
+    "todo": "继续对齐桌面列表的内容密度，复核实际读屏、实体触屏和海量数据。",
     "new": true,
     "priority": false
   },

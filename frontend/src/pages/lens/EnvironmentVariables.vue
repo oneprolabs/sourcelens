@@ -149,7 +149,10 @@
                       </div>
                     </div>
                   </td>
-                  <td class="table-cell" :data-label="activeColumns[1]">
+                  <td
+                    class="table-cell env-keys-cell"
+                    :data-label="activeColumns[1]"
+                  >
                     <div v-if="row.keys?.length" class="flex flex-wrap gap-1.5">
                       <span
                         v-for="key in row.keys"
@@ -349,7 +352,7 @@
                 v-if="item.existing && !item.modified"
                 size="sm"
                 variant="outline"
-                @click="replaceValue(item)"
+                @click="replaceValue(item, $event)"
               >
                 {{ t('lensAdmin.environmentVariables.replaceValue') }}
               </BaseButton>
@@ -410,7 +413,7 @@
           </p>
         </form>
         <template #footer>
-          <div class="flex items-center gap-2">
+          <div class="env-edit-footer flex items-center gap-2">
             <BaseButton
               form="environment-set-form"
               type="submit"
@@ -909,9 +912,12 @@ function startEdit(row) {
   showDrawer.value = true
 }
 
-function replaceValue(item) {
+async function replaceValue(item, event) {
+  const row = event.currentTarget.closest('.env-value-row')
   item.value = ''
   item.modified = true
+  await nextTick()
+  row?.querySelector('input')?.focus()
 }
 
 async function toggleEditReveal() {
@@ -1170,7 +1176,7 @@ onBeforeUnmount(() => {
   padding: 16px 20px;
 }
 :global(.environment-set-drawer [data-drawer-footer]) {
-  padding: 12px 20px;
+  padding: 11px 20px;
   background: var(--sl-bg-surface);
 }
 .env-security-note {
@@ -1247,8 +1253,12 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto auto;
   gap: 10px;
   align-items: center;
-  min-height: 60px;
+  min-height: 51px;
   border-bottom: 1px solid var(--sl-border-default);
+}
+.env-value-row .form-input {
+  min-width: 0;
+  height: 34px;
 }
 .env-usage-row {
   display: flex;
@@ -1292,15 +1302,12 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 600px) {
   .env-value-row {
-    grid-template-columns: minmax(0, 1fr) auto 44px;
+    grid-template-columns: minmax(0, 2fr) minmax(68px, 3fr) auto 44px;
     gap: 6px;
-    padding: 8px 0;
-  }
-  .env-value-row > :first-child {
-    grid-column: 1 / -1;
+    padding-block: 7px;
   }
   .env-value-row > button:last-child {
-    grid-column: 3;
+    grid-column: 4;
   }
   .env-replace-spacer {
     display: none;
@@ -1466,7 +1473,14 @@ onBeforeUnmount(() => {
   }
 
   :global(.environment-set-drawer [data-drawer-footer]) {
-    padding-block: 10px;
+    padding-block: 5px;
+  }
+
+  .env-edit-footer > button {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-inline-start: 0;
+    padding-inline: 7px;
   }
 
   :global(.environment-set-drawer [data-drawer-header] > button),
@@ -1475,6 +1489,10 @@ onBeforeUnmount(() => {
   .env-value-row button,
   .env-value-actions button {
     min-height: 44px;
+  }
+
+  .env-value-row {
+    min-height: 59px;
   }
 
   :global(.environment-set-drawer [data-drawer-header] > button),
@@ -1520,13 +1538,13 @@ onBeforeUnmount(() => {
   .env-table tbody tr {
     position: relative;
     display: block;
-    padding: 12px 14px 14px;
+    padding: 12px 14px 10px;
     border-bottom: 1px solid var(--sl-border-default);
   }
 
   .env-table .table-cell {
     display: grid;
-    grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 76px) minmax(0, 1fr);
     align-items: baseline;
     gap: 8px;
     height: auto;
@@ -1542,6 +1560,10 @@ onBeforeUnmount(() => {
   .env-table .table-cell:first-child {
     display: block;
     padding: 0 30px 4px 0;
+  }
+
+  .env-table .env-keys-cell {
+    display: none;
   }
 
   .env-table .table-cell:first-child::before,
@@ -1560,10 +1582,8 @@ onBeforeUnmount(() => {
   }
 
   .env-table .table-cell:last-child {
-    position: absolute;
-    right: 10px;
-    bottom: 7px;
     display: block;
+    margin-top: -8px;
     padding: 0 !important;
   }
 

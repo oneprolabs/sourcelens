@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 17:20 </strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-28 17:39 </strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -234,9 +234,9 @@ window.prototypePages = [
     "name": "环境变量",
     "group": "租户管理",
     "route": "/management/lens/environment-variables",
-    "current": "移动列表、掩码编辑与租户边界复测",
-    "evidence": "证据 §281–284、625",
-    "todo": "复核只读代管、实际读屏和触屏；继续对齐编辑行与移动底栏。",
+    "current": "移动首卡距原型 0.51px；掩码编辑行和底栏同高，替换后直接聚焦值输入框",
+    "evidence": "证据 §281–284、625、766",
+    "todo": "继续对齐桌面列表的内容密度，复核实际读屏、实体触屏和海量数据。",
     "new": true,
     "priority": false
   },
@@ -1314,19 +1314,19 @@ window.prototypeAcceptanceChecks = [
   ["envvars", [
     {
       "done": true,
-      "evidence": "§281–283（空间 68–70）对照 1440px 空态和编辑；§625（313）实测 821/1440px 桌面表格、860px 宽抽屉以及 821px 表内横滑消除。"
+      "evidence": "§281–283（空间 68–70）对照 1440px 空态和编辑；§625（313）实测 821/1440px 桌面表格、860px 宽抽屉以及 821px 表内横滑消除。§766（375）821/1024/1440px 编辑行和底栏分别为 51/59px，与原型一致。"
     },
     {
       "done": true,
-      "evidence": "§625（空间 313）对照 390/820px 列表与全宽编辑抽屉；短样本首行 183px，原型 170.5px，产品保留键名和 44px 菜单。"
+      "evidence": "§625（空间 313）对照 390/820px 列表与全宽编辑抽屉；§766（375）移动短样本首卡 171px，原型 170.49px；320–600px 编辑行和移动底栏分别同为 59/55px，操作保留 44px。"
     },
     {
       "done": true,
-      "evidence": "§281–282（空间 68、69）对照浅深主题；§625（313）复测六档三语明暗 36 组，其中 12 组是中文原型对照。"
+      "evidence": "§281–282（空间 68、69）对照浅深主题；§625（313）六档三语明暗 36 组；§766（375）八档三语明暗 48 组列表和抽屉无横向溢出。"
     },
     {
       "done": true,
-      "evidence": "§281、§283（空间 68、70）实际创建、删除、增量编辑；§625（313）保存说明、刷新后重开仍掩码且保留值，引用中的变量集仍不可删除。"
+      "evidence": "§281、§283（空间 68、70）实际创建、删除、增量编辑；§625（313）保存说明后仍掩码且保留值，引用中的变量集仍不可删除。§766（375）用手机搜索被隐藏的键，键盘替换后聚焦输入框，保存和重开保留掩码。"
     },
     {
       "done": true,
@@ -1334,7 +1334,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§625（空间 313）租户管理员实测中英西，另一租户管理员看到空态，普通成员被带回首页；只读代管完整浏览器链仍待核。"
+      "evidence": "§625（空间 313）租户管理员实测中英西，另一租户管理员看到空态，普通成员回首页；§766（375）实测平台只读代管可查看键与掩码，明文和编辑不可用，界面退出代管成功。"
     }
   ]],
   ["datasources", [
