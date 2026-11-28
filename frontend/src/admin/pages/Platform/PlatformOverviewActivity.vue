@@ -18,7 +18,7 @@
       />
       <div v-if="!hasQuestions" class="overview-empty">
         <span class="overview-empty-icon"
-          ><ChartColumn :size="22" aria-hidden="true"
+          ><ChartColumn :size="22" :stroke-width="1.8" aria-hidden="true"
         /></span>
         <p class="overview-empty-title">{{ t('platformOverview.noData') }}</p>
         <p class="overview-empty-hint">
@@ -66,11 +66,29 @@
       </ol>
       <div v-else class="overview-empty">
         <span class="overview-empty-icon"
-          ><Layers :size="22" aria-hidden="true"
+          ><Layers :size="22" :stroke-width="1.8" aria-hidden="true"
         /></span>
         <p class="overview-empty-title">
-          {{ t('platformOverview.tenantsEmpty') }}
+          {{
+            t(
+              overview.tenant_count === 0
+                ? 'platformOverview.tenantsEmpty'
+                : 'platformOverview.noData'
+            )
+          }}
         </p>
+        <template v-if="overview.tenant_count === 0">
+          <p class="overview-empty-hint">
+            {{ t('platformOverview.tenantsEmptyHint') }}
+          </p>
+          <BaseButton
+            class="overview-empty-action"
+            size="sm"
+            @click="emit('create-tenant')"
+          >
+            {{ t('management.createTenant.title') }}
+          </BaseButton>
+        </template>
       </div>
     </section>
 
@@ -118,7 +136,7 @@
           />
         </router-link>
       </div>
-      <div v-else class="overview-empty overview-attention-empty">
+      <div v-else class="overview-empty">
         <span class="overview-empty-icon"
           ><CircleCheck :size="22" :stroke-width="1.8" aria-hidden="true"
         /></span>
@@ -213,21 +231,25 @@
               aria-hidden="true"
               :style="{ backgroundColor: model.color }"
             />
+            <span
+              class="overview-model-count font-mono text-ink-500"
+              aria-hidden="true"
+            >
+              {{ formatNumber(model.tokens) }}
+            </span>
             <span class="overview-model-name text-ink-700">{{
               modelLabel(model)
             }}</span>
-            <span class="overview-model-count font-mono text-ink-500">
+            <span class="sr-only">
               {{ formatNumber(model.tokens) }}
-              <span class="sr-only">
-                ({{ modelPercent.format(model.share) }})</span
-              >
+              ({{ modelPercent.format(model.share) }})
             </span>
           </li>
         </ul>
       </div>
       <div v-else class="overview-empty">
         <span class="overview-empty-icon"
-          ><ChartColumn :size="22" aria-hidden="true"
+          ><ChartColumn :size="22" :stroke-width="1.8" aria-hidden="true"
         /></span>
         <p class="overview-empty-title">
           {{ t('platformOverview.modelsEmpty') }}
@@ -249,9 +271,11 @@ import {
   Send,
   WifiOff
 } from '@lucide/vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import QuestionTrendChart from '@/components/ui/QuestionTrendChart.vue'
 
 const props = defineProps({ overview: { type: Object, required: true } })
+const emit = defineEmits(['create-tenant'])
 const { t, locale } = useI18n()
 const questionSeries = computed(() => props.overview.question_series_30d || [])
 const hasQuestions = computed(() =>
@@ -378,17 +402,10 @@ function modelLabel(model) {
 }
 .overview-panel {
   min-width: 0;
-  min-height: 242px;
   overflow: hidden;
   border: 1px solid var(--sl-border-default);
   border-radius: 16px;
   background: var(--sl-bg-surface);
-}
-.overview-trend-panel:has(.question-trend-chart),
-.overview-ranking-panel:has(.overview-ranking),
-.overview-attention-panel,
-.overview-model-panel:has(.overview-models) {
-  min-height: 0;
 }
 .overview-panel-heading {
   display: flex;
@@ -482,11 +499,8 @@ function modelLabel(model) {
 }
 .overview-model-legend li {
   position: relative;
-  display: flex;
+  display: flow-root;
   min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
   padding-inline-start: 16px;
   font-weight: 500;
   line-height: normal;
@@ -500,12 +514,14 @@ function modelLabel(model) {
   border-radius: 2px;
 }
 .overview-model-name {
-  flex: 1 1 auto;
-  max-width: 100%;
   overflow-wrap: anywhere;
 }
 .overview-model-count {
-  margin-inline-start: auto;
+  float: inline-end;
+  max-inline-size: 45%;
+  margin-inline-start: 8px;
+  overflow-wrap: anywhere;
+  text-align: end;
 }
 .overview-empty {
   display: flex;
@@ -516,25 +532,41 @@ function modelLabel(model) {
   padding: 28px 16px;
   text-align: center;
 }
+:is(.overview-trend-panel, .overview-model-panel) > .overview-empty {
+  padding: 44px 32px;
+}
+.overview-ranking-panel > .overview-empty {
+  padding: 34px 32px 44px;
+}
 .overview-empty-icon {
   display: grid;
   width: 44px;
   height: 44px;
   place-items: center;
-  border-radius: 12px;
-  background: var(--sl-bg-hover);
+  border-radius: 22px;
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-subtle);
 }
 .overview-empty-title {
   color: var(--sl-text-primary);
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.015em;
   line-height: 1.4;
 }
 .overview-empty-hint {
+  max-width: 46ch;
   color: var(--sl-text-muted);
   font-size: 12.5px;
   line-height: 1.65;
+}
+.overview-ranking-panel .overview-empty-action {
+  height: auto;
+  min-height: 30px;
+  margin-top: 4px;
+  padding: 0 13px;
+  font-size: 11.5px;
+  line-height: 1;
 }
 .overview-donut {
   position: relative;
@@ -617,16 +649,6 @@ function modelLabel(model) {
   font-size: 12px;
   line-height: 1.4;
 }
-.overview-attention-empty .overview-empty-icon {
-  border-radius: 50%;
-  background: rgb(var(--sl-bg-selected-rgb));
-}
-.overview-attention-empty .overview-empty-title {
-  letter-spacing: -0.015em;
-}
-.overview-attention-empty .overview-empty-hint {
-  max-width: 46ch;
-}
 .overview-attention-icon {
   display: grid;
   width: 34px;
@@ -674,6 +696,9 @@ function modelLabel(model) {
   .overview-models {
     padding: 12px;
   }
+  :is(.overview-trend-panel, .overview-model-panel) > .overview-empty {
+    padding: 40px 28px;
+  }
   .overview-attention-count {
     height: 20px;
     padding-inline: 9px;
@@ -681,6 +706,9 @@ function modelLabel(model) {
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
+  .overview-ranking-panel .overview-empty-action {
+    min-height: 44px;
+  }
   .overview-top-link {
     min-height: 44px;
     min-width: 44px;

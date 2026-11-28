@@ -4373,6 +4373,7 @@
     "topTenantsTitle": "Los 5 inquilinos más activos",
     "allTenants": "Todos los inquilinos",
     "tenantsEmpty": "Aún no hay inquilinos",
+    "tenantsEmptyHint": "Crea el primer inquilino para ver aquí la clasificación de actividad.",
     "attentionTitle": "Pendientes de la plataforma",
     "attentionHint": "Solo asuntos de los operadores de la plataforma",
     "attentionCount": "{count} elemento | {count} elementos",

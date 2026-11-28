@@ -4373,6 +4373,7 @@
     "topTenantsTitle": "租户活跃度 Top 5",
     "allTenants": "全部租户",
     "tenantsEmpty": "还没有租户",
+    "tenantsEmptyHint": "创建第一个租户后，这里会显示活跃度排名。",
     "attentionTitle": "平台待办",
     "attentionHint": "只列平台自己要处理的事",
     "attentionCount": "{count} 项",

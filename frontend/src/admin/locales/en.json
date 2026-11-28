@@ -4373,6 +4373,7 @@
     "topTenantsTitle": "Top 5 active tenants",
     "allTenants": "All tenants",
     "tenantsEmpty": "No tenants yet",
+    "tenantsEmptyHint": "Create your first tenant to see the activity ranking here.",
     "attentionTitle": "Platform attention",
     "attentionHint": "Items for platform operators",
     "attentionCount": "{count} item | {count} items",

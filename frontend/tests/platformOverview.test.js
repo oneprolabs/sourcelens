@@ -29,9 +29,12 @@ async function setup(file, extras = {}) {
     subDays,
     Intl,
     Date,
+    defineEmits: () => () => {},
     onMounted() {},
     onBeforeUnmount() {},
     watch() {},
+    useEnterTenant: () => ({ enterTenant() {} }),
+    useToast: () => ({ showSuccess() {}, showError() {} }),
     usePreferencesStore: () => ({
       currentTimezone: 'UTC',
       resolvedTheme: 'light'
@@ -104,6 +107,27 @@ test('recent audit never treats an unknown result as success', async () => {
   assert.equal(run("resultLabel('success')"), 'management.auditSuccess')
   assert.equal(run("resultLabel('pending')"), 'pending')
   assert.equal(run('resultLabel(null)'), '—')
+})
+
+test('creating the first tenant refreshes the overview and only delegates when requested', async () => {
+  const activity = []
+  const run = await setup('Platform/PlatformOverview.vue', {
+    getPlatformOverview: async () => {
+      activity.push('refresh')
+      return { tenant_count: 1 }
+    },
+    useEnterTenant: () => ({
+      enterTenant: async (uuid) => activity.push(uuid)
+    })
+  })
+  const created = "{ invitation_delivered: true, tenant: { uuid: 'tenant-1' } }"
+  run('showCreateTenant.value = true')
+  await run(`handleTenantCreated(${created}, 'invite')`)
+  assert.equal(run('showCreateTenant.value'), false)
+  assert.equal(run('overview.value.tenant_count'), 1)
+  assert.deepEqual(activity, ['refresh'])
+  await run(`handleTenantCreated(${created}, 'proxy')`)
+  assert.deepEqual(activity, ['refresh', 'refresh', 'tenant-1'])
 })
 
 test('attention links preserve the exact server counting window and suppress zero-count items', async () => {
@@ -292,6 +316,11 @@ test('overview renders nonempty model usage and localized attention counts', asy
     ref,
     watch: vue.watch,
     useI18n,
+    BaseButton: {
+      render() {
+        return vue.h('button', this.$slots.default?.())
+      }
+    },
     ChevronRight: icon,
     ChartColumn: icon,
     CircleCheck: icon,
@@ -317,6 +346,7 @@ test('overview renders nonempty model usage and localized attention counts', asy
     )
     const app = vue.createSSRApp(context.component, {
       overview: {
+        tenant_count: 2,
         model_usage_7d: [
           { model: 'alpha', tokens: 8200 },
           { model: '', tokens: 1100, other: true }
@@ -349,6 +379,7 @@ test('overview renders nonempty model usage and localized attention counts', asy
       )
     )
     assert.ok(html.includes(badge), `${locale}: ${badge}`)
+    assert.doesNotMatch(html, /overview-empty-action/)
   }
   const messages = JSON.parse(
     await readFile(
@@ -356,7 +387,9 @@ test('overview renders nonempty model usage and localized attention counts', asy
       'utf8'
     )
   )
-  const emptyApp = vue.createSSRApp(context.component, { overview: {} })
+  const emptyApp = vue.createSSRApp(context.component, {
+    overview: { tenant_count: 0 }
+  })
   emptyApp.use(
     createI18n({
       legacy: false,
@@ -368,6 +401,10 @@ test('overview renders nonempty model usage and localized attention counts', asy
   const emptyHtml = await renderToString(emptyApp)
   assert.match(emptyHtml, /暂无数据/)
   assert.match(emptyHtml, /还没有租户/)
+  assert.match(
+    emptyHtml,
+    /<button[^>]+overview-empty-action[^>]*>创建租户<\/button>/
+  )
   assert.match(emptyHtml, /一切正常/)
   assert.match(emptyHtml, /暂无模型用量/)
   assert.equal((emptyHtml.match(/overview-empty-icon/g) || []).length, 4)

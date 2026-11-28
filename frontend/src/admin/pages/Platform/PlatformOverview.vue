@@ -130,7 +130,11 @@
           </article>
         </div>
 
-        <PlatformOverviewActivity v-if="overview" :overview="overview" />
+        <PlatformOverviewActivity
+          v-if="overview"
+          :overview="overview"
+          @create-tenant="showCreateTenant = true"
+        />
 
         <PlatformOverviewMetricDefinitions
           v-if="overview"
@@ -209,6 +213,11 @@
           </table>
         </section>
       </div>
+      <TenantCreateDrawer
+        :show="showCreateTenant"
+        @close="showCreateTenant = false"
+        @created="handleTenantCreated"
+      />
     </div>
   </AdminLayout>
 </template>
@@ -227,15 +236,21 @@ import {
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useToast } from '@/composables/useToast'
 import ListResultState from '@/pages/lens/components/ListResultState.vue'
 import { getPlatformOverview } from '@/api/platform'
 import PlatformOverviewActivity from './PlatformOverviewActivity.vue'
 import PlatformOverviewMetricDefinitions from './PlatformOverviewMetricDefinitions.vue'
+import TenantCreateDrawer from './TenantCreateDrawer.vue'
+import { useEnterTenant } from './useEnterTenant'
 
 const { t, locale } = useI18n()
+const { showSuccess, showError } = useToast()
+const { enterTenant } = useEnterTenant()
 const overview = ref(null)
 const loading = ref(false)
 const error = ref('')
+const showCreateTenant = ref(false)
 
 const cards = computed(() => {
   const data = overview.value || {}
@@ -334,6 +349,15 @@ async function refreshOverview(event) {
   if (document.activeElement === document.body) {
     button.focus({ preventScroll: true })
   }
+}
+
+async function handleTenantCreated(result, setupMode) {
+  showCreateTenant.value = false
+  if (result.invitation_delivered)
+    showSuccess(t('management.createTenant.created'))
+  else showError(t('management.createTenant.deliveryFailed'))
+  await fetchOverview()
+  if (setupMode === 'proxy') await enterTenant(result.tenant?.uuid)
 }
 
 onMounted(fetchOverview)
