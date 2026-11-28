@@ -62,7 +62,7 @@
           </BaseButton>
           <div
             v-if="canWriteEvaluations && activeTab === 'cases'"
-            class="contents"
+            class="evaluation-detail-case-buttons"
           >
             <BaseButton variant="outline" size="sm" @click="openImport">
               <Upload :size="14" aria-hidden="true" />
@@ -73,23 +73,25 @@
               {{ t('evaluation.cases.add') }}
             </BaseButton>
           </div>
-          <BaseButton
-            v-if="canWriteEvaluations"
-            class="evaluation-detail-launch"
-            size="sm"
-            :loading="launching"
-            :disabled="!caseTotal || emptyCases"
-            @click="launchRun"
-          >
-            <Play :size="14" aria-hidden="true" />
-            {{ t('evaluation.runs.launch') }}
-          </BaseButton>
-          <RowActionMenu
-            class="evaluation-detail-more"
-            :actions="headerActions"
-            touch-targets
-            @select="handleHeaderAction"
-          />
+          <div class="evaluation-detail-run-buttons">
+            <BaseButton
+              v-if="canWriteEvaluations"
+              class="evaluation-detail-launch"
+              size="sm"
+              :loading="launching"
+              :disabled="!caseTotal || emptyCases"
+              @click="launchRun"
+            >
+              <Play :size="14" aria-hidden="true" />
+              {{ t('evaluation.runs.launch') }}
+            </BaseButton>
+            <RowActionMenu
+              class="evaluation-detail-more"
+              :actions="headerActions"
+              touch-targets
+              @select="handleHeaderAction"
+            />
+          </div>
         </div>
       </header>
 
@@ -1099,6 +1101,11 @@ onBeforeUnmount(() => {
   @apply ml-auto flex min-w-0 flex-wrap items-center gap-2;
 }
 
+.evaluation-detail-case-buttons,
+.evaluation-detail-run-buttons {
+  display: contents;
+}
+
 .evaluation-detail-actions :deep([data-ui-button]) {
   gap: 6px;
   height: 36px;
@@ -1369,7 +1376,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (width <= 340px), (950px <= width < 1024px) {
+@media (width < 360px), (950px <= width < 1024px) {
   .evaluation-detail-copy:has(.evaluation-detail-subtitle) {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr);
@@ -1389,25 +1396,6 @@ onBeforeUnmount(() => {
   .evaluation-detail-subtitle {
     @apply truncate;
     margin-top: 0;
-  }
-}
-
-@media (width <= 340px) {
-  .evaluation-detail-case-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr) 44px);
-  }
-
-  .evaluation-detail-case-actions
-    :deep([data-ui-button]:not(.evaluation-detail-secondary)) {
-    grid-column: span 2;
-    width: 100%;
-    white-space: normal;
-  }
-
-  .evaluation-detail-case-actions
-    :deep(.evaluation-detail-launch[data-ui-button]) {
-    grid-column: span 3;
   }
 }
 
@@ -1437,6 +1425,22 @@ onBeforeUnmount(() => {
   .evaluation-detail-actions :deep([data-ui-button]) {
     flex: 1 0 auto;
     padding-inline: 10px;
+  }
+
+  .evaluation-detail-case-buttons,
+  .evaluation-detail-case-actions .evaluation-detail-run-buttons {
+    @apply flex min-w-0 items-center gap-2;
+    flex: 1 1 max-content;
+  }
+
+  .evaluation-detail-case-actions
+    :deep([data-ui-button]:not(.evaluation-detail-secondary)) {
+    flex: 1 1 auto;
+    padding-inline: 9px;
+  }
+
+  .evaluation-detail-case-actions :deep([data-ui-button] > svg) {
+    flex-shrink: 0;
   }
 
   .evaluation-detail-actions :deep(button),
