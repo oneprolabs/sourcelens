@@ -3,7 +3,11 @@
     <div class="evaluation-report-page flex max-w-full flex-col gap-3">
       <header
         class="evaluation-report-heading"
-        :class="{ 'evaluation-report-heading-terminal': isTerminal }"
+        :class="{
+          'evaluation-report-heading-terminal': isTerminal,
+          'evaluation-report-heading-retry':
+            canWriteEvaluations && retryableCases > 0
+        }"
       >
         <div class="evaluation-report-identity">
           <router-link
@@ -36,13 +40,13 @@
               </span>
               <span
                 class="evaluation-report-times"
-                :class="{ 'evaluation-report-time-range': sameReportDay }"
+                :class="{ 'evaluation-report-time-range': hasReportTimeRange }"
               >
                 <span v-for="(time, index) in reportTimes" :key="time.key">
-                  <span v-if="sameReportDay && index" aria-hidden="true"
+                  <span v-if="hasReportTimeRange && index" aria-hidden="true"
                     >–</span
                   >
-                  <span :class="{ 'sr-only': sameReportDay }">{{
+                  <span :class="{ 'sr-only': hasReportTimeRange }">{{
                     t(`evaluation.report.${time.key}`) + ' '
                   }}</span>
                   <time :datetime="time.value" :title="time.full">
@@ -125,15 +129,20 @@
             }}</span>
           </BaseButton>
           <BaseButton
-            v-if="canWriteEvaluations && isTerminal"
+            v-if="canWriteEvaluations && retryableCases > 0"
             variant="outline"
             size="sm"
             class="evaluation-report-primary"
+            :title="retryLabel"
+            :aria-label="actionLoading ? t('common.loading') : retryLabel"
             :loading="actionLoading"
             @click="retryRun"
           >
             <RotateCcw v-if="!actionLoading" :size="15" aria-hidden="true" />
-            {{ t('evaluation.report.retry') }}
+            <span class="evaluation-report-regular">{{ retryLabel }}</span>
+            <span class="evaluation-report-compact">{{
+              t('evaluation.report.retryCompact', { count: n(retryableCases) })
+            }}</span>
           </BaseButton>
         </div>
       </header>
@@ -1186,7 +1195,7 @@ import { formatDate } from '@/utils/formatting'
 
 const route = useRoute()
 const { t, te, n } = useI18n()
-const { showSuccess, showError } = useToast()
+const { showSuccess, showError, showInfo } = useToast()
 const userStore = useUserStore()
 const canWriteEvaluations = computed(
   () => userStore.delegation?.mode !== 'readonly'
@@ -1314,17 +1323,24 @@ const headerActions = computed(() => {
   return actions
 })
 
-async function selectHeaderAction(key) {
+async function selectHeaderAction(key, trigger) {
   if (key === 'refresh') return reload()
   if (key === 'pause' && canPause.value) return pauseRun()
   if (key === 'resume' && isPaused.value) return resumeRun()
   if (key === 'compare') {
     await nextTick()
+    trigger?.focus()
     comparisonOpen.value = true
   }
 }
 
 const summary = computed(() => report.value?.summary || {})
+const retryableCases = computed(() =>
+  isTerminal.value ? (summary.value.retryable_cases ?? 0) : 0
+)
+const retryLabel = computed(() =>
+  t('evaluation.report.retry', { count: n(retryableCases.value) })
+)
 const sameReportDay = computed(() => {
   const { started_at: start, finished_at: end } = run.value || {}
   return Boolean(
@@ -1357,6 +1373,7 @@ const reportTimes = computed(() => {
       }
     })
 })
+const hasReportTimeRange = computed(() => reportTimes.value.length === 2)
 const failureClusterTotal = computed(() =>
   (report.value?.failure_clusters || []).reduce(
     (total, item) => total + item.count,
@@ -1811,19 +1828,32 @@ async function resumeRun() {
   }
 }
 
-async function retryRun() {
-  if (!canWriteEvaluations.value) return
+async function retryRun(event) {
+  if (!canWriteEvaluations.value || !retryableCases.value) return
+  const trigger = event?.currentTarget
+  const hadFocus = trigger && document.activeElement === trigger
   actionLoading.value = true
   try {
-    await retryEvaluationRun(runUuid.value)
-    showSuccess(t('evaluation.report.retried'))
-    page.value = 1
+    const { retried_cases: count } = await retryEvaluationRun(runUuid.value)
+    if (count > 0) {
+      showSuccess(t('evaluation.report.retried', { count: n(count) }))
+      page.value = 1
+      issueFilter.value = ''
+      verdictFilter.value = 'all'
+    } else {
+      showInfo(t('evaluation.report.noCasesRetried'))
+    }
     await reload()
     schedulePoll()
   } catch (error) {
     showError(errorMessage(error))
   } finally {
     actionLoading.value = false
+  }
+  await nextTick()
+  if (hadFocus && document.activeElement === document.body) {
+    const target = trigger.isConnected ? trigger : reportHeading.value
+    target?.focus()
   }
 }
 
@@ -2381,6 +2411,22 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px) {
+  .evaluation-report-heading-retry
+    .evaluation-report-actions
+    > :deep(.evaluation-report-secondary) {
+    display: none;
+  }
+
+  .evaluation-report-heading-retry .evaluation-report-more {
+    display: inline-flex;
+  }
+
+  .evaluation-report-heading-retry
+    .evaluation-report-more
+    :deep(.row-action-trigger) {
+    @apply h-10 w-10 rounded-[10px] border-line bg-surface hover:bg-surface-hover;
+  }
+
   .evaluation-report-identity {
     gap: 10px;
   }

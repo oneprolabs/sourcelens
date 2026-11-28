@@ -258,6 +258,38 @@ class EvaluationApiTests(TestCase):
         cluster = next(item for item in report.json()["data"]["failure_clusters"] if item["code"] == "timeout")
         self.assertEqual(cluster["count"], page["count"])
 
+    def test_report_retry_count_matches_requeued_cases(self):
+        """Count what the retry action will requeue, including eligible ungraded cases."""
+        dataset = self._create_dataset()
+        cases = [
+            EvaluationCase.objects.create(dataset_id=dataset["uuid"], input=f"Case {index}")
+            for index in range(4)
+        ]
+        for status, verdicts, expected in [
+            (EvaluationRun.Status.CANCELLED, [True, False, None, None], 3),
+            (EvaluationRun.Status.COMPLETED, [True, False, None, None], 2),
+            (EvaluationRun.Status.COMPLETED, [True], 0),
+        ]:
+            with self.subTest(status=status, expected=expected):
+                batch = EvaluationRun.objects.create(dataset_id=dataset["uuid"], status=status)
+                for index, passed in enumerate(verdicts):
+                    EvaluationResult.objects.create(
+                        evaluation_run=batch,
+                        case=cases[index],
+                        passed=passed,
+                        dispatch_attempts=int(index in {1, 2}),
+                    )
+                url = f"/api/lens/admin/evaluation/runs/{batch.pk}/"
+                report = self.client.get(url + "report/")
+                self.assertEqual(report.status_code, 200, report.content)
+                self.assertEqual(report.json()["data"]["summary"]["retryable_cases"], expected)
+
+                with patch("lens.views.evaluation.start_evaluation_run") as dispatch:
+                    retry = self.client.post(url + "retry/")
+                self.assertEqual(retry.status_code, 200, retry.content)
+                self.assertEqual(retry.json()["data"]["retried_cases"], expected)
+                self.assertEqual(dispatch.call_count, int(expected > 0))
+
     def test_launch_rejects_when_no_online_node_is_available(self):
         dataset = self._create_dataset()
         cases_url = f"/api/lens/admin/evaluation/datasets/{dataset['uuid']}/cases/"

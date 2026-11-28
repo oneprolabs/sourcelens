@@ -958,6 +958,26 @@ def resume_evaluation_run(evaluation_run_uuid):
     return evaluation_run
 
 
+def _retryable_evaluation_results(evaluation_run):
+    """Select exactly the in-scope results that a finished batch may requeue."""
+
+    results = evaluation_results(evaluation_run)
+    if evaluation_run.status not in {
+        EvaluationRun.Status.COMPLETED,
+        EvaluationRun.Status.CANCELLED,
+        EvaluationRun.Status.FAILED,
+    }:
+        return results.none()
+    results = results.exclude(passed=True)
+    if evaluation_run.status == EvaluationRun.Status.COMPLETED:
+        results = results.exclude(
+            source_run__isnull=True,
+            source_run_uuid__isnull=True,
+            dispatch_attempts=0,
+        )
+    return results
+
+
 @transaction.atomic
 def retry_failed_cases(evaluation_run_uuid):
     """Reset failed and inconclusive cases so they run again."""
@@ -973,13 +993,7 @@ def retry_failed_cases(evaluation_run_uuid):
         raise ValueError("EVALUATION_RUN_ACTIVE")
     retried = 0
     validate_evaluation_scope(evaluation_run, require_active=True)
-    retryable = evaluation_results(evaluation_run).exclude(passed=True)
-    if evaluation_run.status == EvaluationRun.Status.COMPLETED:
-        retryable = retryable.exclude(
-            source_run__isnull=True,
-            source_run_uuid__isnull=True,
-            dispatch_attempts=0,
-        )
+    retryable = _retryable_evaluation_results(evaluation_run)
     snapshot = dict(evaluation_run.config_snapshot or {})
     retry_keys = dict(snapshot.get("case_retry_keys") or {})
     for result in retryable:
@@ -1200,6 +1214,7 @@ def build_report(evaluation_run):
         "summary": {
             "total_cases": len(results),
             "completed_cases": sum(1 for result in results if _is_settled_result(result)),
+            "retryable_cases": _retryable_evaluation_results(evaluation_run).count(),
             "passed_cases": summary["passed_cases"],
             "failed_cases": summary["failed_cases"],
             "inconclusive_cases": summary["inconclusive_cases"],

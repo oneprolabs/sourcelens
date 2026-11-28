@@ -87,3 +87,31 @@ test('a foreground failure stays visible until an explicit retry recovers', asyn
   assert.equal(context.resultsLoadError.value, false)
   assert.equal(context.results.value[0].passed, false)
 })
+
+test('retry reports a no-op without discarding the current results filter', async () => {
+  const { context } = createContext(async () => ({}))
+  Object.assign(context, {
+    canWriteEvaluations: ref(true),
+    actionLoading: ref(false),
+    retryableCases: ref(2),
+    retryEvaluationRun: async () => ({ retried_cases: 0 }),
+    showSuccess: () => assert.fail('No cases were requeued'),
+    showInfo: (message) => {
+      context.notice = message
+    },
+    showError: (message) => assert.fail(message),
+    t: (key) => key,
+    nextTick: async () => {},
+    reload: async () => {
+      context.refreshed = true
+    }
+  })
+  context.issueFilter.value = 'timeout'
+  context.page.value = 2
+  vm.runInContext(functionSource('retryRun'), context)
+  await vm.runInContext('retryRun()', context)
+  assert.equal(context.notice, 'evaluation.report.noCasesRetried')
+  assert.equal(context.refreshed, true)
+  assert.equal(context.issueFilter.value, 'timeout')
+  assert.equal(context.page.value, 2)
+})

@@ -62,6 +62,7 @@ async function renderRegion(page, select, values) {
   const { descriptor: fragment } = parse(`<template>${nodes.join('')}</template><script setup>
     defineProps(${JSON.stringify(Object.keys(values))})
     const t = (key) => key
+    const n = (value) => value
     const caseActions = () => [{ label: 'common.edit' }, { label: 'common.delete' }]
     const formatDate = (value) => value
     const shortUuid = (value) => value
@@ -99,7 +100,8 @@ for (const [page, labels] of [
 ]) {
   test(`${page} renders reading actions and hides mutation controls for readonly delegation`, async () => {
     const values = { canWriteEvaluations: true, loading: false, launching: false, caseTotal: 1,
-      canPause: true, isPaused: true, isActive: true, isTerminal: true, actionLoading: false }
+      canPause: true, isPaused: true, isActive: true, isTerminal: true, actionLoading: false,
+      retryableCases: 2, retryLabel: 'evaluation.report.retry' }
     const writable = await renderRegion(page, headerActions, values)
     const readonly = await renderRegion(page, headerActions, { ...values, canWriteEvaluations: false })
     for (const label of labels) {
