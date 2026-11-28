@@ -136,6 +136,41 @@
 
         <template v-else>
           <section
+            v-if="peakDestination"
+            class="stats-peak-banner"
+            :class="{ 'stats-peak-banner--dark': isDarkTheme }"
+            aria-labelledby="stats-peak-title"
+          >
+            <Zap :size="16" aria-hidden="true" />
+            <p>
+              <strong id="stats-peak-title">{{
+                t('llm.stats.tokenPeak', {
+                  time: formatBucketLabel(tokenPeak.bucket)
+                })
+              }}</strong>
+              {{ t('llm.stats.tokenPeakRatio', { ratio: peakRatio }) }}
+              <span v-if="tokenPeak.top_user">
+                {{
+                  t('llm.stats.tokenPeakTopUser', {
+                    user: tokenPeak.top_user.username,
+                    share: peakUserShare
+                  })
+                }}
+              </span>
+              <span v-if="tokenPeak.top_model">
+                {{
+                  t('llm.stats.tokenPeakTopModel', {
+                    model: tokenPeak.top_model
+                  })
+                }}
+              </span>
+            </p>
+            <RouterLink :to="peakDestination" class="stats-peak-link">
+              {{ t('llm.stats.tokenPeakView') }}
+            </RouterLink>
+          </section>
+
+          <section
             class="stats-summary-grid"
             :aria-label="t('llm.stats.title')"
           >
@@ -448,6 +483,7 @@
 </template>
 
 <script setup>
+import { Zap } from '@lucide/vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -643,6 +679,31 @@ const seriesByModel = computed(() => {
   return Array.isArray(list) ? list : []
 })
 
+const tokenPeak = computed(() => statsData.value?.token_peak)
+const peakDestination = computed(() => {
+  const series = statsData.value?.series
+  if (!tokenPeak.value?.bucket || !series?.timezone) return null
+  return {
+    name: route.meta.platformOnly ? 'PlatformLLMUsage' : 'LLMUsage',
+    query: {
+      bucket: tokenPeak.value.bucket,
+      bucket_granularity: series.granularity,
+      timezone: series.timezone,
+      ...(selectedUserId.value ? { user_id: String(selectedUserId.value) } : {})
+    }
+  }
+})
+const peakRatio = computed(() =>
+  new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(
+    tokenPeak.value.ratio
+  )
+)
+const peakUserShare = computed(() =>
+  new Intl.NumberFormat(locale.value, { style: 'percent' }).format(
+    tokenPeak.value.top_user.share
+  )
+)
+
 const chartSubtitle = computed(() => {
   const g = statsData.value?.series?.granularity || granularity.value
   if (g === 'day') return t('llm.stats.chartByHour')
@@ -711,6 +772,10 @@ function buildSeriesByModelChartData(valueKey, options = {}) {
 const totalTokensChartData = computed(() => {
   if (!seriesItems.value.length) return null
   const [color] = MODEL_CHART_COLORS.value
+  const peakIndex = seriesItems.value.findIndex(
+    (item) => item.bucket === tokenPeak.value?.bucket
+  )
+  const peakColor = isDarkTheme.value ? '#fc8979' : '#b93c2d'
   return {
     labels: seriesItems.value.map((item) => formatBucketLabel(item.bucket)),
     datasets: [
@@ -721,7 +786,14 @@ const totalTokensChartData = computed(() => {
         backgroundColor: `${color}1a`,
         tension: 0.3,
         fill: true,
-        pointRadius: 0
+        pointRadius:
+          peakIndex < 0
+            ? 0
+            : ({ dataIndex }) => (dataIndex === peakIndex ? 5 : 0),
+        pointBackgroundColor: ({ dataIndex }) =>
+          dataIndex === peakIndex ? peakColor : color,
+        pointBorderColor: ({ dataIndex }) =>
+          dataIndex === peakIndex ? peakColor : color
       }
     ]
   }
@@ -979,6 +1051,78 @@ watch(usageTimezone, fetchStats)
   min-width: 0;
   padding: 0;
   container-type: inline-size;
+}
+
+.stats-peak-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid #eac1bc;
+  border-radius: 14px;
+  background: #fdeceb;
+  color: #a1382c;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.stats-peak-banner--dark {
+  background: rgba(242, 128, 111, 0.14);
+  border-color: #6a3c37;
+  color: #f7a396;
+}
+
+.stats-peak-banner > svg {
+  flex: none;
+}
+
+.stats-peak-banner p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.stats-peak-banner strong {
+  font-weight: 600;
+}
+
+.stats-peak-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  min-width: 74px;
+  padding-inline: 12px;
+  border: 1px solid #dcdce1;
+  border-radius: 999px;
+  background: white;
+  color: #43454c;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.stats-peak-banner--dark .stats-peak-link {
+  background: #24252b;
+  border-color: #4a4b53;
+  color: #f5f5f6;
+}
+
+.stats-peak-link:hover {
+  text-decoration: underline;
+}
+
+.stats-peak-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (max-width: 820px) {
+  .stats-peak-link {
+    min-height: 44px;
+  }
 }
 
 .stats-toolbar {

@@ -29,6 +29,7 @@ test('usage filters retain the newest result and failed requests can be retried'
     page: ref(1),
     pageSize: ref(20),
     usageTimezone: ref('Asia/Shanghai'),
+    bucketFilter: ref(null),
     selectedUserId: ref(''),
     filters: { search: 'old', success: '', startDate: '', endDate: '' },
     items: ref([]),
@@ -236,6 +237,7 @@ test('export uses selected filters, reports failures, and ignores completion aft
     loading: ref(false),
     error: ref(''),
     usageTimezone: ref('America/New_York'),
+    bucketFilter: ref({ bucket: '2026-01-31T01:00:00', granularity: 'day' }),
     usageCalendarDate: () => '2026-01-31',
     selectedUserId: ref('12'),
     filters: {
@@ -263,6 +265,8 @@ test('export uses selected filters, reports failures, and ignores completion aft
     { ...requests[0].params },
     {
       timezone: 'America/New_York',
+      bucket: '2026-01-31T01:00:00',
+      bucket_granularity: 'day',
       user_id: '12',
       search: 'model',
       model_exact: 'history',

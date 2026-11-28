@@ -133,6 +133,7 @@ test('token charts group real values by bucket and use the active theme palette'
       { bucket: 'first', total_tokens: 7 },
       { bucket: 'second', total_tokens: 2 }
     ]),
+    tokenPeak: ref(null),
     formatBucketLabel: (bucket) => bucket,
     isDarkTheme: ref(false),
     t: () => 'Total',
@@ -176,7 +177,19 @@ test('token charts group real values by bucket and use the active theme palette'
     assert.deepEqual(Array.from(line.data), [7, 2])
     assert.equal(line.borderColor, firstColor)
     assert.notEqual(line.backgroundColor, firstColor)
+    assert.equal(line.pointRadius, 0)
   }
+  context.tokenPeak.value = { bucket: 'first' }
+  const peakLine = vm.runInContext(
+    'totalTokensChartData.value.datasets[0]',
+    context
+  )
+  assert.ok(peakLine.pointRadius({ dataIndex: 0 }) > 0)
+  assert.equal(peakLine.pointRadius({ dataIndex: 1 }), 0)
+  assert.notEqual(
+    peakLine.pointBackgroundColor({ dataIndex: 0 }),
+    peakLine.borderColor
+  )
 })
 
 test('statistics requests keep the latest result and expose failures for retry', async () => {

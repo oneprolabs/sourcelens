@@ -6,6 +6,7 @@ import {
   defaultUsageDateRange,
   formatUsageBucket,
   formatUsageTimestamp,
+  readUsageBucketFilter,
   usageCalendarDate
 } from '../src/admin/utils/llmUsageDates.js'
 
@@ -17,6 +18,45 @@ test('LLM defaults follow the preferred calendar across midnight and New Year', 
     startDate: '2025-12-29',
     endDate: '2026-01-01'
   })
+})
+
+test('a drilldown retains the original local time zone and bounds its month', () => {
+  assert.deepEqual(
+    readUsageBucketFilter({
+      bucket: '2028-02-01T00:00:00',
+      bucket_granularity: 'year',
+      timezone: 'America/New_York',
+      user_id: '41'
+    }),
+    {
+      bucket: '2028-02-01T00:00:00',
+      granularity: 'year',
+      timezone: 'America/New_York',
+      userId: '41',
+      startDate: '2028-02-01',
+      endDate: '2028-02-29'
+    }
+  )
+})
+
+test('a drilldown rejects invalid wall time instead of normalizing it', () => {
+  const valid = {
+    bucket: '2026-11-01T01:00:00',
+    bucket_granularity: 'day',
+    timezone: 'America/New_York'
+  }
+  assert.equal(readUsageBucketFilter(valid).startDate, '2026-11-01')
+  for (const invalid of [
+    { bucket: '2026-02-30T01:00:00' },
+    { bucket: '2026-11-01T01:30:00' },
+    { bucket: '2026-11-01T01:00:00-05:00' },
+    { bucket: [valid.bucket] },
+    { timezone: '+08:00' },
+    { timezone: 'Not/AZone' },
+    { user_id: 'invalid' }
+  ]) {
+    assert.equal(readUsageBucketFilter({ ...valid, ...invalid }), null)
+  }
 })
 
 const usageDatesModule = new URL(

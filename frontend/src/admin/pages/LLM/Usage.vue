@@ -5,7 +5,7 @@
     >
       <header class="admin-page-heading usage-heading flex-shrink-0">
         <div class="admin-heading-copy">
-          <h1>
+          <h1 ref="usageHeading" tabindex="-1">
             {{ t('llm.usage.title') }}
             <span
               v-if="!loading && !error && total"
@@ -98,7 +98,11 @@
               variant="outline"
               size="sm"
               :aria-expanded="moreFiltersOpen"
-              aria-controls="llm-usage-filter-selects llm-usage-filter-dates"
+              :aria-controls="
+                bucketFilter
+                  ? 'llm-usage-filter-selects'
+                  : 'llm-usage-filter-selects llm-usage-filter-dates'
+              "
               @click="moreFiltersOpen = !moreFiltersOpen"
             >
               <ListFilter :size="14" aria-hidden="true" />
@@ -168,14 +172,24 @@
                 id="llm-usage-user-filter"
                 v-model="selectedUserId"
                 :aria-label="t('llm.usage.filterByUser')"
-                :title="selectedUserLabel || t('llm.usage.allUsers')"
+                :title="
+                  selectedUserId
+                    ? selectedUserFilterLabel
+                    : t('llm.usage.allUsers')
+                "
                 class="admin-filter-chip"
                 :class="{ 'is-set': selectedUserId }"
                 :menu-min-width="260"
                 mobile-touch
-                @change="onFiltersChanged"
+                @change="onUserFilterChanged"
               >
                 <option value="">{{ t('llm.usage.allUsers') }}</option>
+                <option
+                  v-if="selectedUserId && !selectedUserLabel"
+                  :value="selectedUserId"
+                >
+                  {{ selectedUserFilterLabel }}
+                </option>
                 <option v-for="u in userOptions" :key="u.id" :value="u.id">
                   {{ u.label }}
                 </option>
@@ -185,6 +199,7 @@
               </BaseSelect>
             </div>
             <div
+              v-if="!bucketFilter"
               id="llm-usage-filter-dates"
               class="usage-dates"
               role="group"
@@ -227,6 +242,18 @@
                 {{ t('common.tryAgain') }}
               </BaseButton>
             </div>
+          </div>
+
+          <div v-if="bucketFilter" class="usage-bucket-filter">
+            <p role="status">
+              {{ t('llm.usage.peakBucket', { time: bucketLabel }) }}
+              <span v-if="selectedUserId">
+                · {{ selectedUserFilterLabel }}</span
+              >
+            </p>
+            <BaseButton size="sm" variant="outline" @click="clearUsageBucket">
+              {{ t('llm.usage.clearPeakBucket') }}
+            </BaseButton>
           </div>
 
           <BaseLoading v-if="loading" />
@@ -667,6 +694,7 @@ import {
   watch
 } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { useDebounce } from '@/composables/useDebounce'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useToast } from '@/composables/useToast'
@@ -676,7 +704,9 @@ import { llmAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
   defaultUsageDateRange,
+  formatUsageBucket,
   formatUsageTimestamp,
+  readUsageBucketFilter,
   usageCalendarDate
 } from '@/admin/utils/llmUsageDates'
 import { usePreferencesStore } from '@/store/preferences'
@@ -687,10 +717,39 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 
 const { t, locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const { showError } = useToast()
 const preferencesStore = usePreferencesStore()
-const usageTimezone = computed(() => preferencesStore.currentTimezone || 'UTC')
+const isUsageRoute = computed(
+  () => route.name === 'LLMUsage' || route.name === 'PlatformLLMUsage'
+)
+const bucketFilter = computed(() =>
+  isUsageRoute.value ? readUsageBucketFilter(route.query) : null
+)
+const usageTimezone = computed(
+  () =>
+    bucketFilter.value?.timezone || preferencesStore.currentTimezone || 'UTC'
+)
+const bucketLabel = computed(() => {
+  const { startDate, granularity, bucket, timezone } = bucketFilter.value
+  const calendar =
+    granularity === 'year'
+      ? formatUsageBucket(bucket, granularity, locale.value)
+      : new Date(`${startDate}T00:00:00Z`).toLocaleDateString(locale.value, {
+          timeZone: 'UTC',
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric'
+        })
+  const hour =
+    granularity === 'day'
+      ? formatUsageBucket(bucket, granularity, locale.value)
+      : ''
+  return [calendar, hour, timezone].filter(Boolean).join(' · ')
+})
 const { isMobile } = useIsMobile(821)
+const usageHeading = ref(null)
 const searchInput = ref(null)
 const moreFiltersButton = ref(null)
 const moreFiltersOpen = ref(false)
@@ -753,8 +812,10 @@ const initialDates = ref(null)
 const extraFilterCount = computed(() => {
   const dates = initialDates.value
   const customDates =
-    dates &&
-    (filters.startDate !== dates.startDate || filters.endDate !== dates.endDate)
+    bucketFilter.value ||
+    (dates &&
+      (filters.startDate !== dates.startDate ||
+        filters.endDate !== dates.endDate))
   return (
     Number(!!filters.model) +
     Number(!!selectedUserId.value) +
@@ -764,6 +825,11 @@ const extraFilterCount = computed(() => {
 const selectedUserLabel = computed(
   () =>
     userOptions.value.find((user) => user.id === selectedUserId.value)?.label
+)
+const selectedUserFilterLabel = computed(
+  () =>
+    selectedUserLabel.value ||
+    t('llm.usage.selectedUser', { id: selectedUserId.value })
 )
 const modelOptions = ref([])
 const modelOptionsLoading = ref(false)
@@ -813,7 +879,10 @@ async function fetchUserOptions() {
       : Array.isArray(data?.results)
         ? data.results
         : []
-    userOptions.value = list.map((u) => ({ id: u.id, label: toUserLabel(u) }))
+    userOptions.value = list.map((u) => ({
+      id: String(u.id),
+      label: toUserLabel(u)
+    }))
   } catch {
     userOptions.value = []
   }
@@ -887,6 +956,32 @@ function onFiltersChanged() {
   fetchList()
 }
 
+function onUserFilterChanged() {
+  if (!bucketFilter.value) {
+    onFiltersChanged()
+    return
+  }
+  const query = { ...route.query }
+  if (selectedUserId.value) query.user_id = selectedUserId.value
+  else delete query.user_id
+  router.replace({ query })
+}
+
+function applyUsageBucket(bucket) {
+  filters.startDate = bucket.startDate
+  filters.endDate = bucket.endDate
+  selectedUserId.value = bucket.userId
+}
+
+async function clearUsageBucket() {
+  const query = { ...route.query }
+  for (const key of ['bucket', 'bucket_granularity', 'timezone', 'user_id']) {
+    delete query[key]
+  }
+  await router.replace({ query })
+  if (!bucketFilter.value) searchInput.value?.focus()
+}
+
 function applyModelFilter() {
   page.value = 1
   fetchList()
@@ -927,6 +1022,10 @@ function handlePageSizeChange() {
 
 function usageRequestFilters() {
   const params = { timezone: usageTimezone.value }
+  if (bucketFilter.value) {
+    params.bucket = bucketFilter.value.bucket
+    params.bucket_granularity = bucketFilter.value.granularity
+  }
   if (selectedUserId.value) params.user_id = selectedUserId.value
   if (filters.search) params.search = filters.search
   if (filters.model) params.model_exact = filters.model
@@ -991,11 +1090,19 @@ onMounted(() => {
   document.addEventListener('keydown', onDetailKeydown)
   initialDates.value = defaultUsageDateRange(usageTimezone.value)
   Object.assign(filters, initialDates.value)
+  if (bucketFilter.value) {
+    applyUsageBucket(bucketFilter.value)
+    usageHeading.value?.focus()
+  }
   fetchUserOptions()
   refreshUsage()
 })
 
-watch(usageTimezone, onFiltersChanged)
+watch([bucketFilter, usageTimezone], ([bucket]) => {
+  if (!isUsageRoute.value) return
+  if (bucket) applyUsageBucket(bucket)
+  onFiltersChanged()
+})
 watch(isMobile, async (mobile) => {
   if (!mobile && document.activeElement === moreFiltersButton.value?.$el) {
     await nextTick()
@@ -1015,6 +1122,27 @@ onUnmounted(() => {
 <style scoped>
 .llm-usage-page {
   padding: 0;
+}
+
+.usage-bucket-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--admin-border, #e5e7eb);
+  font-size: 13px;
+}
+
+.usage-bucket-filter p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 820px) {
+  .usage-bucket-filter button {
+    min-height: 44px;
+  }
 }
 .usage-table .usage-col-user {
   width: var(--usage-user-width);
