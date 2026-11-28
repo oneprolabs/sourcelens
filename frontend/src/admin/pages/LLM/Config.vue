@@ -267,9 +267,9 @@
                           type="button"
                           class="llm-fallback"
                           :title="fallbackLabel(row)"
-                          @click="editConfig(row)"
+                          @click="openFallbackDrawer(row, $event.currentTarget)"
                         >
-                          {{ fallbackLabel(row) }}
+                          {{ fallbackSummary(row) }}
                         </button>
                         <span
                           v-else
@@ -412,7 +412,10 @@
                       class="llm-mobile-row-menu"
                       mobile-sheet
                       :actions="rowActions(row)"
-                      @select="handleRowAction($event, row)"
+                      @select="
+                        (action, trigger) =>
+                          handleRowAction(action, row, trigger)
+                      "
                     />
                   </div>
                 </article>
@@ -554,9 +557,9 @@
                           type="button"
                           class="llm-fallback"
                           :title="fallbackLabel(row)"
-                          @click="editConfig(row)"
+                          @click="openFallbackDrawer(row, $event.currentTarget)"
                         >
-                          {{ fallbackLabel(row) }}
+                          {{ fallbackSummary(row) }}
                         </button>
                         <span
                           v-else-if="row.model_type === 'llm'"
@@ -588,7 +591,10 @@
                       >
                         <RowActionMenu
                           :actions="rowActions(row)"
-                          @select="handleRowAction($event, row)"
+                          @select="
+                            (action, trigger) =>
+                              handleRowAction(action, row, trigger)
+                          "
                         />
                       </td>
                     </tr>
@@ -848,6 +854,15 @@
         </div>
       </BaseModal>
 
+      <ModelFallbackDrawer
+        v-if="canManageModels && fallbackTarget"
+        :model="fallbackTarget"
+        :models="configList"
+        :provider-label="providerLabel"
+        :catalog-has-vision="catalogHasVision"
+        @close="closeFallbackDrawer"
+        @saved="onFallbackSaved"
+      />
       <BaseDrawer
         :show="canManageModels && showConfigModal"
         :title="editingId ? t('common.edit') : t('llm.config.addConfig')"
@@ -1357,6 +1372,7 @@
  */
 import {
   CirclePlay,
+  GitBranch,
   KeyRound,
   Pencil,
   Plus,
@@ -1392,6 +1408,8 @@ import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import TableBulkActions from '@/components/ui/TableBulkActions.vue'
+import ModelFallbackDrawer from './ModelFallbackDrawer.vue'
+import { readFallbackOrder } from './modelFallbackOrder'
 import { useTableSelection } from '@/composables/useTableSelection'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
@@ -1557,20 +1575,58 @@ let connectionTestRevision = 0
 const modelDropdownOpen = ref(false)
 const modelDropdownRef = ref(null)
 const fallbackRefs = ref(['', '', ''])
+const fallbackTarget = ref(null)
+let fallbackTrigger = null
+
+function fallbackModelName(id) {
+  return (
+    configList.value.find((config) => config.uuid === id)?.config?.model || id
+  )
+}
 
 function fallbackLabel(row) {
-  const stored =
-    row.config?.fallback_model_uuids ?? row.config?.fallback_model_uuid ?? []
-  const refs = Array.isArray(stored) ? stored : [stored]
+  const refs = readFallbackOrder(row)
   return refs.length
-    ? refs
-        .map(
-          (ref) =>
-            configList.value.find((config) => config.uuid === ref)?.config
-              ?.model || ref
-        )
-        .join(' → ')
+    ? refs.map(fallbackModelName).join(' → ')
     : t('llm.config.noFallback')
+}
+
+function fallbackSummary(row) {
+  const refs = readFallbackOrder(row)
+  return refs.length
+    ? t('llm.config.fallbackSummary', {
+        count: refs.length,
+        model: fallbackModelName(refs[0]) + (refs.length > 1 ? ' …' : '')
+      })
+    : t('llm.config.openFallbackOrder')
+}
+
+function openFallbackDrawer(row, trigger) {
+  if (!canManageModels.value || row.model_type !== 'llm') return
+  fallbackTrigger = trigger
+  fallbackTarget.value = row
+}
+
+function closeFallbackDrawer() {
+  const trigger = fallbackTrigger
+  fallbackTrigger = null
+  fallbackTarget.value = null
+  nextTick(() => {
+    if (trigger?.getClientRects().length) trigger.focus()
+    else searchField.value?.focus()
+  })
+}
+
+function onFallbackSaved(row) {
+  configList.value = configList.value.map((item) =>
+    item.uuid === row.uuid ? row : item
+  )
+  closeFallbackDrawer()
+  showSuccess(t('llm.config.saveSuccess'))
+}
+
+function catalogHasVision(row) {
+  return getRowCapabilities(row).includes('vision')
 }
 
 function fallbackCandidates(index) {
@@ -2203,11 +2259,7 @@ async function editConfig(row) {
     form.model_type = data?.model_type || 'llm'
     form.provider = (data?.provider || 'openai').toLowerCase()
     const c = data?.config || {}
-    const storedFallbacks =
-      c.fallback_model_uuids ?? c.fallback_model_uuid ?? []
-    const refs = Array.isArray(storedFallbacks)
-      ? storedFallbacks
-      : [storedFallbacks]
+    const refs = readFallbackOrder(data)
     fallbackRefs.value = Array.from(
       { length: 3 },
       (_, index) => refs[index] || ''
@@ -2559,6 +2611,15 @@ function rowActions(row) {
       label: t('common.edit'),
       icon: Pencil
     },
+    ...(row.model_type === 'llm'
+      ? [
+          {
+            key: 'fallback',
+            label: t('llm.config.openFallbackOrder'),
+            icon: GitBranch
+          }
+        ]
+      : []),
     {
       key: 'delete',
       label: t('common.delete'),
@@ -2569,12 +2630,13 @@ function rowActions(row) {
   ]
 }
 
-function handleRowAction(action, row) {
+function handleRowAction(action, row, trigger) {
   if (!canManageModels.value) return
   if (action === 'test') openTestModal(row)
   else if (action === 'default') setAsDefault(row)
   else if (action === 'toggle') setActive(row, !row.is_active)
   else if (action === 'edit') editConfig(row)
+  else if (action === 'fallback') openFallbackDrawer(row, trigger)
   else deleteTarget.value = row
 }
 
@@ -2651,6 +2713,8 @@ watch(canManageModels, (allowed) => {
   if (allowed) return
   clearSelection()
   deleteTarget.value = null
+  fallbackTarget.value = null
+  fallbackTrigger = null
   if (showTestModal.value) {
     stopTestCallStream()
     closeTestModal()

@@ -196,6 +196,35 @@ class ModelTenancyTests(TestCase):
         self.ca.refresh_from_db()
         self.assertNotIn("fallback_model_uuids", self.ca.config)
 
+    def test_order_only_update_preserves_other_settings_and_rejects_stale_drafts(self):
+        first = self.model(self.a)
+        second = self.model(self.a)
+        first_order = [str(first.uuid), str(second.uuid)]
+        second_order = first_order[::-1]
+        self.ca.config.update(fallback_model_uuid=str(first.uuid), temperature=0.25)
+        self.ca.save(update_fields=["config"])
+        url = ROOT + f"llm-config/{self.ca.uuid}/"
+
+        def update(expected, order):
+            return self.client.put(
+                url, {"expected_fallback_model_uuids": expected, "config": {"fallback_model_uuids": order}},
+                format="json",
+            )
+
+        result = update([first_order[0]], first_order)
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data["config"]["fallback_model_uuids"], first_order)
+        self.assertEqual(update(first_order, second_order).status_code, 200)
+        self.assertEqual(update(first_order, []).status_code, 409)
+        self.ca.refresh_from_db()
+        self.assertEqual(self.ca.config["fallback_model_uuids"], second_order)
+        self.assertNotIn("fallback_model_uuid", self.ca.config)
+        self.assertEqual(self.ca.config["temperature"], 0.25)
+        self.assertEqual(self.ca.config["api_key"], "private-provider-key")
+        self.assertEqual(update(second_order, []).status_code, 200)
+        self.ca.refresh_from_db()
+        self.assertEqual(self.ca.config["fallback_model_uuids"], [])
+
     def test_defaults_are_independent_per_model_type(self):
         embedding = self.model(self.a, model_type="embedding")
         embedding.config["model"] = "text-embedding-3-small"

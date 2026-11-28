@@ -1,0 +1,562 @@
+<template>
+  <BaseDrawer
+    show
+    :title="t('llm.config.openFallbackOrder')"
+    :subtitle="modelName(current || model)"
+    width="5xl"
+    panel-class="llm-fallback-drawer !max-w-[860px]"
+    @close="!saving && emit('close')"
+  >
+    <section v-if="loading || !current" class="fallback-group">
+      <p v-if="loading" role="status">{{ t('llm.config.fallbackLoading') }}</p>
+      <template v-else>
+        <p role="alert">{{ error }}</p>
+        <button type="button" class="fallback-button" @click="loadOrder">
+          {{ t('common.tryAgain') }}
+        </button>
+      </template>
+    </section>
+    <div v-else class="fallback-content">
+      <section class="fallback-group">
+        <h3>{{ t('llm.config.fallbackPrimary') }}</h3>
+        <div class="fallback-primary">
+          <span class="fallback-primary-icon" aria-hidden="true">
+            {{ providerLabel(current.provider).slice(0, 1) }}
+          </span>
+          <div>
+            <strong>{{ modelName(current) }}</strong>
+            <p>
+              {{ providerLabel(current.provider) }} ·
+              {{ t('llm.config.fallbackPrimaryHint') }}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="fallback-group">
+        <h3>
+          {{
+            t('llm.config.fallbackCount', {
+              count: draft.length,
+              max: MAX_FALLBACK_MODELS
+            })
+          }}
+        </h3>
+        <p class="fallback-hint">{{ t('llm.config.fallbackOrderHint') }}</p>
+        <ol v-if="draft.length" class="fallback-list">
+          <li v-for="(id, index) in draft" :key="index" class="fallback-row">
+            <span class="fallback-number" aria-hidden="true">{{
+              index + 1
+            }}</span>
+            <div class="fallback-model">
+              <strong>{{ nameFor(id) }}</strong>
+              <p v-if="!eligibleIds.has(id)">
+                {{ t('llm.config.fallbackUnavailable') }}
+              </p>
+            </div>
+            <div
+              :ref="(el) => (rowControls[index] = el)"
+              class="fallback-row-actions"
+            >
+              <button
+                type="button"
+                :aria-label="
+                  t('llm.config.fallbackMoveUp', { model: nameFor(id) })
+                "
+                :disabled="saving || index === 0"
+                @click="move(index, -1, 0)"
+              >
+                <ArrowUp :size="14" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                :aria-label="
+                  t('llm.config.fallbackMoveDown', { model: nameFor(id) })
+                "
+                :disabled="saving || index === draft.length - 1"
+                @click="move(index, 1, 1)"
+              >
+                <ArrowDown :size="14" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                :aria-label="
+                  t('llm.config.fallbackRemove', { model: nameFor(id) })
+                "
+                :disabled="saving"
+                @click="remove(index)"
+              >
+                <X :size="14" aria-hidden="true" />
+              </button>
+            </div>
+          </li>
+        </ol>
+        <p v-else class="fallback-empty">{{ t('llm.config.fallbackEmpty') }}</p>
+        <div class="fallback-add">
+          <BaseSelect
+            id="model-fallback-picker"
+            ref="picker"
+            v-model="chosen"
+            class="fallback-picker"
+            :aria-label="t('llm.config.fallbackSelect')"
+            :disabled="saving || atLimit || !unselected.length"
+            mobile-touch
+          >
+            <option value="">{{ t('llm.config.fallbackSelect') }}</option>
+            <option
+              v-for="candidate in unselected"
+              :key="candidate.uuid"
+              :value="candidate.uuid"
+            >
+              {{ providerLabel(candidate.provider) }} ·
+              {{ modelName(candidate) }}
+            </option>
+            <template #option="{ option }">
+              <span class="break-all">{{ option.label }}</span>
+            </template>
+          </BaseSelect>
+          <button
+            type="button"
+            class="fallback-button"
+            :disabled="saving || atLimit || !chosen"
+            @click="add"
+          >
+            {{ t('common.add') }}
+          </button>
+        </div>
+        <p class="fallback-hint">{{ t('llm.config.fallbackModelsHint') }}</p>
+      </section>
+
+      <section class="fallback-group">
+        <h3>{{ t('llm.config.fallbackPreview') }}</h3>
+        <p class="fallback-hint">{{ t('llm.config.fallbackPreviewHint') }}</p>
+        <button
+          ref="previewButton"
+          type="button"
+          class="fallback-button"
+          :aria-expanded="preview"
+          @click="preview = !preview"
+        >
+          {{ t('llm.config.fallbackPreview') }}
+        </button>
+        <p v-if="preview" class="fallback-preview" role="status">
+          {{ [modelName(current), ...draft.map(nameFor)].join(' → ') }}
+        </p>
+      </section>
+    </div>
+    <template #footer>
+      <p v-if="current && error" class="fallback-error" role="alert">
+        {{ error }}
+      </p>
+      <div class="fallback-footer">
+        <button
+          type="button"
+          class="fallback-button fallback-clear"
+          :disabled="saving || loading || !draft.length"
+          @click="clear"
+        >
+          {{ t('llm.config.fallbackClear') }}
+        </button>
+        <button
+          v-if="conflicted"
+          type="button"
+          class="fallback-button"
+          :disabled="loading"
+          @click="loadOrder"
+        >
+          {{ t('llm.config.fallbackReload') }}
+        </button>
+        <button
+          type="button"
+          class="fallback-button fallback-cancel"
+          :disabled="saving"
+          @click="emit('close')"
+        >
+          {{ t('common.cancel') }}
+        </button>
+        <button
+          type="button"
+          class="fallback-button fallback-save"
+          :disabled="!canSave"
+          @click="save"
+        >
+          {{ t(saving ? 'common.saving' : 'common.save') }}
+        </button>
+      </div>
+    </template>
+  </BaseDrawer>
+</template>
+
+<script setup>
+import { ArrowDown, ArrowUp, X } from '@lucide/vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { llmAdminApi } from '@/admin/api'
+import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
+import { extractErrorMessage } from '@/utils/api'
+import {
+  MAX_FALLBACK_MODELS,
+  eligibleFallbacks,
+  moveFallback,
+  readFallbackOrder
+} from './modelFallbackOrder'
+
+const props = defineProps({
+  model: { type: Object, required: true },
+  models: { type: Array, required: true },
+  providerLabel: { type: Function, required: true },
+  catalogHasVision: { type: Function, required: true }
+})
+const emit = defineEmits(['close', 'saved'])
+const { t } = useI18n()
+const current = ref(null)
+const initial = ref([])
+const draft = ref([])
+const chosen = ref('')
+const loading = ref(false)
+const saving = ref(false)
+const error = ref('')
+const conflicted = ref(false)
+const preview = ref(false)
+const picker = ref(null)
+const previewButton = ref(null)
+const rowControls = []
+
+const eligible = computed(() =>
+  current.value
+    ? eligibleFallbacks(current.value, props.models, props.catalogHasVision)
+    : []
+)
+const eligibleIds = computed(
+  () => new Set(eligible.value.map((item) => item.uuid))
+)
+const unselected = computed(() =>
+  eligible.value.filter((item) => !draft.value.includes(item.uuid))
+)
+const atLimit = computed(() => draft.value.length >= MAX_FALLBACK_MODELS)
+const canSave = computed(
+  () =>
+    current.value &&
+    !saving.value &&
+    !loading.value &&
+    !conflicted.value &&
+    draft.value.length <= MAX_FALLBACK_MODELS &&
+    new Set(draft.value).size === draft.value.length &&
+    draft.value.every((id) => eligibleIds.value.has(id)) &&
+    (draft.value.length !== initial.value.length ||
+      draft.value.some((id, index) => id !== initial.value[index]))
+)
+
+function modelName(row) {
+  return row.config?.model || row.uuid
+}
+
+function nameFor(id) {
+  const row = props.models.find((candidate) => candidate.uuid === id)
+  return row ? modelName(row) : t('llm.config.fallbackUnknownModel')
+}
+
+async function loadOrder(event) {
+  if (loading.value || saving.value) return
+  loading.value = true
+  error.value = ''
+  try {
+    const row = await llmAdminApi.getLLMConfigDetail(props.model.uuid)
+    const refs = readFallbackOrder(row)
+    current.value = row
+    initial.value = refs
+    draft.value = [...refs]
+    chosen.value = ''
+    conflicted.value = false
+    preview.value = false
+  } catch (err) {
+    error.value = extractErrorMessage(err, t('llm.config.loadError'))
+  } finally {
+    loading.value = false
+  }
+  if (event && current.value && !error.value) focusPicker()
+}
+
+async function focusPicker() {
+  await nextTick()
+  const selectButton = picker.value?.$el.querySelector('button')
+  const control =
+    selectButton && !selectButton.disabled ? selectButton : previewButton.value
+  control?.focus()
+}
+
+function add() {
+  if (
+    saving.value ||
+    atLimit.value ||
+    !unselected.value.some((row) => row.uuid === chosen.value)
+  )
+    return
+  draft.value = [...draft.value, chosen.value]
+  chosen.value = ''
+  focusPicker()
+}
+
+async function move(index, direction, control) {
+  draft.value = moveFallback(draft.value, index, direction)
+  await nextTick()
+  const buttons = Array.from(
+    rowControls[index + direction]?.querySelectorAll('button') || []
+  )
+  const target = buttons[control]?.disabled
+    ? buttons.find((button) => !button.disabled)
+    : buttons[control]
+  target?.focus()
+}
+
+async function remove(index) {
+  draft.value = draft.value.filter((_, slot) => slot !== index)
+  if (!draft.value.length) {
+    focusPicker()
+    return
+  }
+  await nextTick()
+  rowControls[Math.min(index, draft.value.length - 1)]
+    ?.querySelector('button:last-child')
+    ?.focus()
+}
+
+function clear() {
+  draft.value = []
+  chosen.value = ''
+  focusPicker()
+}
+
+async function save() {
+  if (!canSave.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    const row = await llmAdminApi.putLLMConfigDetail(current.value.uuid, {
+      expected_fallback_model_uuids: initial.value,
+      config: { fallback_model_uuids: draft.value }
+    })
+    emit('saved', row)
+  } catch (err) {
+    conflicted.value = err?.response?.status === 409
+    error.value = conflicted.value
+      ? t('llm.config.fallbackConflict')
+      : extractErrorMessage(err, t('llm.config.saveError'))
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(loadOrder)
+</script>
+
+<style scoped>
+:global(.llm-fallback-drawer [data-drawer-header]) {
+  padding: 14px 18px;
+}
+:global(.llm-fallback-drawer [data-drawer-header] h2) {
+  font-size: 16px;
+  line-height: 1.3;
+}
+:global(.llm-fallback-drawer [data-drawer-header] p) {
+  font:
+    11px/1.4 ui-monospace,
+    monospace;
+}
+:global(.llm-fallback-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+:global(.llm-fallback-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+.fallback-content,
+.fallback-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fallback-content {
+  gap: 16px;
+}
+.fallback-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-text-muted);
+  font:
+    600 10px/1 ui-monospace,
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.fallback-group h3::after {
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+  content: '';
+}
+.fallback-hint,
+.fallback-primary p,
+.fallback-model p {
+  color: var(--sl-text-secondary);
+  font-size: 11.5px;
+}
+.fallback-primary,
+.fallback-row,
+.fallback-add,
+.fallback-footer,
+.fallback-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fallback-primary {
+  gap: 10px;
+  padding-block: 8px;
+}
+.fallback-primary-icon,
+.fallback-number {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-secondary);
+}
+.fallback-number {
+  width: 22px;
+  height: 22px;
+  font:
+    600 11px/1 ui-monospace,
+    monospace;
+}
+.fallback-primary strong,
+.fallback-model strong {
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.fallback-list {
+  display: grid;
+  gap: 6px;
+}
+.fallback-row,
+.fallback-empty {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 10px;
+}
+.fallback-empty {
+  border-style: dashed;
+  border-color: var(--sl-border-strong);
+}
+.fallback-empty,
+.fallback-preview {
+  padding: 12px 14px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+}
+.fallback-model,
+.fallback-picker {
+  flex: 1;
+  min-width: 0;
+}
+.fallback-row-actions {
+  flex: none;
+  gap: 4px;
+}
+.fallback-row-actions button,
+.fallback-button,
+.fallback-picker :deep(button) {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+}
+.fallback-button {
+  align-self: flex-start;
+}
+.fallback-picker :deep(button) {
+  padding-inline-end: 32px;
+}
+.fallback-row-actions button {
+  display: grid;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  place-items: center;
+  border-radius: 6px;
+  border-color: transparent;
+  background: transparent;
+}
+.fallback-button:hover:not(:disabled),
+.fallback-row-actions button:hover:not(:disabled) {
+  background: var(--sl-bg-hover);
+}
+.fallback-content :is(button, select):focus-visible,
+.fallback-footer button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 1px;
+}
+.fallback-content :disabled,
+.fallback-footer :disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.fallback-cancel {
+  margin-inline-start: auto;
+}
+.fallback-clear {
+  border-color: transparent;
+}
+.fallback-save,
+.fallback-save:hover:not(:disabled) {
+  border-color: var(--sl-accent);
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+}
+.fallback-error {
+  margin-bottom: 8px;
+  color: var(--sl-text-primary);
+  font-size: 13px;
+}
+.fallback-footer {
+  flex-wrap: wrap;
+}
+@media (max-width: 820px) {
+  :global(.llm-fallback-drawer [data-drawer-header]),
+  :global(.llm-fallback-drawer [data-drawer-footer]) {
+    padding: 10px 12px;
+  }
+  :global(.llm-fallback-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+  :global(.llm-fallback-drawer [data-drawer-header] > button),
+  .fallback-button,
+  .fallback-picker :deep(button),
+  .fallback-row-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .fallback-row {
+    padding-block: 0;
+  }
+  .fallback-footer > button {
+    flex: 1 1 0;
+    margin-inline-start: 0;
+    border-color: var(--sl-border-default);
+  }
+}
+</style>

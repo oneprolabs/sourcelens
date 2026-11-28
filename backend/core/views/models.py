@@ -18,6 +18,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -28,6 +29,25 @@ from lens.model_scope import HasModelAccess, model_call_scope, model_queryset, m
 from lens.models import LLMConfigScope
 
 SECRET_FIELDS = {"api_key", "key", "token", "secret", "password"}
+
+
+class FallbackOrderConflict(APIException):
+    """The drawer must reopen a newer order before overwriting it."""
+
+    status_code = 409
+    default_detail = "The fallback order changed. Reload it before saving."
+    default_code = "fallback_order_changed"
+
+
+def configured_fallbacks(config):
+    """Read the stored order, including the legacy single-reference format."""
+
+    refs = config.get("fallback_model_uuids")
+    if refs is None:
+        refs = config.get("fallback_model_uuid")
+    if isinstance(refs, list):
+        return refs
+    return [refs] if isinstance(refs, str) and refs else []
 
 
 def preserve_secrets(existing, incoming):
@@ -162,6 +182,12 @@ def write_config(request, instance=None):
     if request.data.get("scope", "global") != "global" or request.data.get("user_id") is not None:
         raise serializers.ValidationError({"scope": "Models belong to the current platform or tenant scope."})
     payload = dict(request.data)
+    if "expected_fallback_model_uuids" in payload:
+        expected = payload.pop("expected_fallback_model_uuids")
+        if not instance or not isinstance(expected, list):
+            raise serializers.ValidationError({"expected_fallback_model_uuids": "Provide the current model order."})
+        if expected != configured_fallbacks(instance.config or {}):
+            raise FallbackOrderConflict()
     if instance and isinstance(payload.get("config"), dict):
         payload["config"] = preserve_secrets(instance.config, payload["config"])
     elif isinstance(payload.get("config"), dict):
