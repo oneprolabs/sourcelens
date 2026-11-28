@@ -74,10 +74,16 @@
       </div>
     </section>
 
-    <section class="overview-panel">
+    <section
+      class="overview-panel overview-attention-panel"
+      aria-labelledby="platform-overview-attention-title"
+    >
       <div class="overview-panel-heading">
         <div>
-          <h2 class="text-sm font-semibold text-ink-900">
+          <h2
+            id="platform-overview-attention-title"
+            class="text-sm font-semibold text-ink-900"
+          >
             {{ t('platformOverview.attentionTitle') }}
           </h2>
           <p class="mt-1 text-xs text-ink-500">
@@ -93,7 +99,7 @@
           v-for="item in attention"
           :key="item.key"
           :to="item.to"
-          class="overview-attention-item flex items-center gap-3 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
+          class="overview-attention-item flex items-center gap-3 hover:bg-surface-hover"
         >
           <span class="overview-attention-icon" :class="`is-${item.key}`">
             <component :is="item.icon" :size="16" aria-hidden="true" />
@@ -112,9 +118,9 @@
           />
         </router-link>
       </div>
-      <div v-else class="overview-empty">
-        <span class="overview-empty-icon is-success"
-          ><CircleCheck :size="22" aria-hidden="true"
+      <div v-else class="overview-empty overview-attention-empty">
+        <span class="overview-empty-icon"
+          ><CircleCheck :size="22" :stroke-width="1.8" aria-hidden="true"
         /></span>
         <p class="overview-empty-title">{{ t('platformOverview.allClear') }}</p>
         <p class="overview-empty-hint">
@@ -380,6 +386,7 @@ function modelLabel(model) {
 }
 .overview-trend-panel:has(.question-trend-chart),
 .overview-ranking-panel:has(.overview-ranking),
+.overview-attention-panel,
 .overview-model-panel:has(.overview-models) {
   min-height: 0;
 }
@@ -518,9 +525,6 @@ function modelLabel(model) {
   background: var(--sl-bg-hover);
   color: var(--sl-text-subtle);
 }
-.overview-empty-icon.is-success {
-  color: var(--sl-success);
-}
 .overview-empty-title {
   color: var(--sl-text-primary);
   font-size: 15px;
@@ -569,13 +573,27 @@ function modelLabel(model) {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+.overview-attention-panel {
+  --overview-attention-danger: #d4503f;
+  --overview-attention-danger-bg: #fdeceb;
+}
+:global([data-theme='dark'] .overview-attention-panel) {
+  --overview-attention-danger: #f2806f;
+  --overview-attention-danger-bg: rgb(242 128 111 / 14%);
+}
 .overview-attention-count {
-  border-radius: 9999px;
-  padding: 3px 8px;
-  background: #fdeceb;
-  color: #d4503f;
-  font-size: 11px;
-  line-height: 1.2;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  border-radius: 999px;
+  padding: 0 10px;
+  background: var(--overview-attention-danger-bg);
+  color: var(--overview-attention-danger);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
 }
 .overview-attention {
   padding: 4px 8px 8px;
@@ -584,6 +602,10 @@ function modelLabel(model) {
   min-height: 56px;
   padding: 10px;
   border-radius: 8px;
+}
+.overview-attention-item:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
 }
 .overview-attention-title {
   font-size: 13.5px;
@@ -595,9 +617,15 @@ function modelLabel(model) {
   font-size: 12px;
   line-height: 1.4;
 }
-:global([data-theme='dark'] .overview-attention-count) {
-  background: #45302f;
-  color: #f38c80;
+.overview-attention-empty .overview-empty-icon {
+  border-radius: 50%;
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+.overview-attention-empty .overview-empty-title {
+  letter-spacing: -0.015em;
+}
+.overview-attention-empty .overview-empty-hint {
+  max-width: 46ch;
 }
 .overview-attention-icon {
   display: grid;
@@ -610,24 +638,20 @@ function modelLabel(model) {
   color: #c27a0a;
 }
 .overview-attention-icon.is-nodes {
-  background: #fdeceb;
-  color: #d4503f;
+  background: var(--overview-attention-danger-bg);
+  color: var(--overview-attention-danger);
 }
 .overview-attention-icon.is-tenants {
-  background: #e6efff;
-  color: #437beb;
-}
-:global([data-theme='dark'] .overview-attention-icon.is-nodes) {
-  background: #45302f;
-  color: #f38c80;
+  background: #e8f0fd;
+  color: #3b78d8;
 }
 :global([data-theme='dark'] .overview-attention-icon.is-notifications) {
-  background: #493c25;
-  color: #f4b957;
+  background: rgb(239 176 76 / 14%);
+  color: #efb04c;
 }
 :global([data-theme='dark'] .overview-attention-icon.is-tenants) {
-  background: #293a57;
-  color: #91b4ff;
+  background: rgb(127 176 245 / 14%);
+  color: #7fb0f5;
 }
 @media (max-width: 1100px) {
   .overview-activity {
@@ -635,23 +659,25 @@ function modelLabel(model) {
   }
 }
 @media (max-width: 820px) {
-  :is(.overview-trend-panel, .overview-ranking-panel, .overview-model-panel) {
+  .overview-panel {
     border-radius: 18px;
     box-shadow:
       0 1px 2px rgb(23 24 28 / 3%),
       0 4px 16px rgb(23 24 28 / 4%);
   }
-  :global([data-theme='dark'] .overview-trend-panel),
-  :global([data-theme='dark'] .overview-ranking-panel),
-  :global([data-theme='dark'] .overview-model-panel) {
+  :global([data-theme='dark'] .overview-panel) {
     box-shadow:
       0 1px 2px rgb(0 0 0 / 30%),
       0 4px 16px rgb(0 0 0 / 18%);
   }
-  :is(.overview-trend-panel, .overview-ranking-panel, .overview-model-panel)
-    .overview-panel-heading,
+  .overview-panel-heading,
   .overview-models {
     padding: 12px;
+  }
+  .overview-attention-count {
+    height: 20px;
+    padding-inline: 9px;
+    font-size: 11px;
   }
 }
 @media (max-width: 820px), (pointer: coarse) {

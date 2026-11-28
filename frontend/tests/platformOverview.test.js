@@ -148,8 +148,8 @@ test('overview dark styles compile to selectors that target the page elements', 
     [
       'PlatformOverviewActivity.vue',
       [
-        '.overview-attention-count',
-        '.overview-attention-icon.is-nodes',
+        '.overview-panel',
+        '.overview-attention-panel',
         '.overview-attention-icon.is-notifications',
         '.overview-attention-icon.is-tenants'
       ]
