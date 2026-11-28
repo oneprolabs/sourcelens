@@ -2,9 +2,11 @@
 
 import csv
 import io
+import time
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+import httpx
 from agentcore_metering.adapters.django.models import LLMConfig, LLMUsage
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -331,6 +333,124 @@ class ModelTenancyTests(TestCase):
         self.ca.refresh_from_db()
         self.assertEqual(self.ca.config["request_timeout_seconds"], 47)
         self.assertIsNone(self.ca.config["num_retries"])
+
+    def test_fallback_chain_caps_each_provider_by_the_remaining_budget(self):
+        from lens.llm_resilience import call_and_track_with_fallback
+
+        first, second = self.model(self.a), self.model(self.a)
+        self.ca.config.update(
+            model="primary",
+            request_timeout_seconds=500,
+            num_retries=0,
+            fallback_model_uuids=[str(first.uuid), str(second.uuid)],
+        )
+        for model, name in ((first, "first"), (second, "second")):
+            model.config.update(model=name, request_timeout_seconds=500, num_retries=0)
+            model.save(update_fields=["config"])
+        self.ca.save(update_fields=["config"])
+        now = time.monotonic()
+        attempts = []
+        error = type("Busy", (Exception,), {"status_code": 503})()
+
+        def provider(**params):
+            nonlocal now
+            attempts.append((params["model"].split("/")[-1], params["timeout"]))
+            now += 450 if len(attempts) == 1 else 150
+            raise error
+
+        with patch("time.monotonic", side_effect=lambda: now), patch("litellm.completion", side_effect=provider):
+            with self.assertRaisesRegex(httpx.TimeoutException, "failover time budget"):
+                call_and_track_with_fallback(
+                    model_uuid=str(self.ca.uuid),
+                    messages=[{"role": "user", "content": "offline"}],
+                    state={"user_id": self.admin.pk},
+                )
+        self.assertEqual(attempts, [("primary", 500), ("first", 150)])
+        self.assertEqual(LLMUsage.objects.filter(ownership__tenant=self.a).count(), 2)
+
+    def test_fallback_switches_immediately_on_explicit_quota_but_retries_throttling(self):
+        from lens.llm_resilience import call_and_track_with_fallback
+
+        backup = self.model(self.a)
+        self.ca.config.update(model="primary", num_retries=2, fallback_model_uuids=[str(backup.uuid)])
+        self.ca.save(update_fields=["config"])
+        backup.config["model"] = "backup"
+        backup.save(update_fields=["config"])
+        quota = type("Quota", (Exception,), {"status_code": 429, "code": "insufficient_quota"})()
+        throttled = type("Throttle", (Exception,), {"status_code": 429})()
+
+        for failures, expected in (
+            ([quota], ["primary", "backup"]),
+            ([throttled, quota], ["primary", "primary", "backup"]),
+        ):
+            attempts = []
+            failures = iter(failures)
+
+            def provider(**params):
+                from litellm import ModelResponse
+
+                attempts.append(params["model"].split("/")[-1])
+                if attempts[-1] == "primary":
+                    raise next(failures, AssertionError("Unexpected repeat of quota exhaustion"))
+                return ModelResponse(choices=[{"message": {"role": "assistant", "content": "offline"}}])
+
+            with (
+                patch("litellm.completion", side_effect=provider),
+                patch(
+                    "agentcore_metering.adapters.django.services.litellm_retry.calculate_retry_delay", return_value=0
+                ),
+            ):
+                result, _ = call_and_track_with_fallback(
+                    model_uuid=str(self.ca.uuid),
+                    messages=[{"role": "user", "content": "offline"}],
+                    state={"user_id": self.admin.pk},
+                )
+            self.assertEqual(result, "offline")
+            self.assertEqual(attempts, expected)
+
+    def test_stream_quota_switches_before_output_and_deadline_does_not_replay(self):
+        from litellm import ModelResponse
+
+        from lens.llm_resilience import call_and_track_with_fallback
+
+        backup = self.model(self.a)
+        backup.config["model"] = "backup"
+        backup.save(update_fields=["config"])
+        self.ca.config.update(model="primary", num_retries=2, fallback_model_uuids=[str(backup.uuid)])
+        self.ca.save(update_fields=["config"])
+        quota = type("Quota", (Exception,), {"status_code": 429, "code": "insufficient_quota"})()
+        now = time.monotonic()
+        attempts = []
+        closed = []
+
+        def provider(**params):
+            attempts.append(params["model"].split("/")[-1])
+
+            def chunks():
+                nonlocal now
+                try:
+                    if attempts[-1] == "primary":
+                        raise quota
+                    yield ModelResponse(stream=True, choices=[{"delta": {"content": "first"}}])
+                    now += 601
+                    yield ModelResponse(stream=True, choices=[{"delta": {"content": "too late"}}])
+                finally:
+                    closed.append(attempts[-1])
+
+            return chunks()
+
+        with patch("time.monotonic", side_effect=lambda: now), patch("litellm.completion", side_effect=provider):
+            stream = call_and_track_with_fallback(
+                model_uuid=str(self.ca.uuid),
+                messages=[{"role": "user", "content": "offline"}],
+                state={"user_id": self.admin.pk},
+                stream=True,
+            )
+            self.assertEqual(next(stream), ("content", "first"))
+            with self.assertRaisesRegex(httpx.TimeoutException, "failover time budget"):
+                next(stream)
+        self.assertEqual(attempts, ["primary", "backup"])
+        self.assertEqual(closed, attempts)
 
     def test_configured_cooldown_skips_the_primary_then_recovers_on_live_traffic(self):
         from lens.llm_resilience import call_and_track_with_fallback

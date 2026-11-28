@@ -8,13 +8,16 @@ class LensConfig(AppConfig):
     name = "lens"
 
     def ready(self):
-        """Register model signal handlers."""
+        """Register model signal handlers and the metering integration."""
 
         from django.db.models.signals import post_save
 
         from . import signals  # noqa: F401
-        from .notification_scope import own_notification_record
+        from .model_failover_budget import install_metering_budget
         from .model_scope import own_model_usage
+        from .notification_scope import own_notification_record
+
+        install_metering_budget()
 
         post_save.connect(
             own_model_usage,

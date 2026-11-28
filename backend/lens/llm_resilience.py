@@ -1,6 +1,7 @@
 """Metered model failover before any response output is emitted."""
 
 import logging
+import time
 from uuid import UUID, uuid4
 
 import httpx
@@ -185,7 +186,13 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
     """Try the primary and its bounded fallback list once each."""
 
     from agentcore_metering.adapters.django import LLMTracker
-    from .model_circuit import ModelCircuit
+    from .model_circuit import ModelCircuit, load_active_chat_model
+    from .model_failover_budget import (
+        FAILOVER_CHAIN_TIMEOUT_SECONDS,
+        ModelFailoverTimeout,
+        ProviderBudget,
+        provider_budget_scope,
+    )
     from .model_scope import authorized_model_ref, model_call_scope, runtime_model_tenant
 
     state = kwargs.get("state") or {}
@@ -199,7 +206,8 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
     fallback_reason = None
     conditions_loaded = False
     conditions = None
-    circuit = ModelCircuit.for_call(primary, credential_tenant, tenant)
+    primary_model = load_active_chat_model(primary, credential_tenant)
+    circuit = ModelCircuit.for_model(primary_model, tenant)
     probe = None
 
     def fallback_refs():
@@ -262,14 +270,26 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
                 return False
         return next_model(code, "empty_response" if empty else "provider_error", error=error)
 
-    if circuit is not None and circuit.states().exists() and (eligible := fallback_refs()):
+    config = primary_model.config if primary_model and isinstance(primary_model.config, dict) else {}
+    order = config.get("fallback_model_uuids")
+    if order is None:
+        order = config.get("fallback_model_uuid")
+    eligible = fallback_refs() if order else []
+    chain_deadline = time.monotonic() + FAILOVER_CHAIN_TIMEOUT_SECONDS if eligible else None
+    if order:
         candidates = iter(eligible)
+    if circuit is not None and eligible and circuit.states().exists():
         probe = circuit.admit_probe()
         if probe is None:
             next_model(MODEL_UNAVAILABLE, CIRCUIT_OPEN)
 
     while True:
         emitted = False
+        budget = (
+            ProviderBudget(chain_deadline, lambda error: _provider_condition(error) == "quota_exhausted")
+            if chain_deadline is not None
+            else None
+        )
         attempt_state = {
             **state,
             "metadata": {
@@ -283,14 +303,16 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
         }
         try:
             authorized_model_ref(selected, credential_tenant)
-            with model_call_scope(tenant):
+            if budget is not None:
+                budget.limits({})
+            with model_call_scope(tenant), provider_budget_scope(budget):
                 result = LLMTracker.call_and_track(**{**kwargs, "model_uuid": selected, "state": attempt_state})
             if not kwargs.get("stream"):
                 finish_probe(recovered=True)
                 return result
             try:
                 while True:
-                    with model_call_scope(tenant):
+                    with model_call_scope(tenant), provider_budget_scope(budget):
                         chunk = next(result)
                     emitted = True
                     yield chunk
@@ -302,9 +324,14 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
                 finish_probe(recovered=not empty)
                 return terminal
             finally:
-                with model_call_scope(tenant):
+                with model_call_scope(tenant), provider_budget_scope(budget):
                     result.close()
         except Exception as error:
+            if chain_deadline is not None and time.monotonic() >= chain_deadline:
+                finish_probe()
+                if isinstance(error, ModelFailoverTimeout):
+                    raise
+                raise ModelFailoverTimeout("The model failover time budget was exhausted.") from error
             diagnostics = attempt_state["metadata"].get("empty_response_diagnostics")
             finish_reason = diagnostics.get("finish_reason") if isinstance(diagnostics, dict) else None
             if emitted or not advance_fallback(MODEL_UNAVAILABLE, error=error, finish_reason=finish_reason):

@@ -327,7 +327,9 @@
             {{ t('llm.config.fallbackCircuitReset') }}
           </button>
         </div>
-        <p class="fallback-hint">{{ t('llm.config.fallbackRuntimeHint') }}</p>
+        <p class="fallback-hint fallback-runtime-note">
+          {{ t('llm.config.fallbackRuntimeHint') }}
+        </p>
       </section>
 
       <section class="fallback-group">
@@ -840,6 +842,9 @@ onMounted(loadOrder)
   color: var(--sl-text-primary);
   font-size: 12px;
 }
+.fallback-runtime-note {
+  margin-block-start: 8px;
+}
 .fallback-recovery-row,
 .fallback-recovery-state {
   display: flex;
@@ -1104,6 +1109,9 @@ input:focus-visible + .fallback-check {
   }
 }
 @media (max-width: 520px) {
+  .fallback-recovery-row {
+    padding-block: 15px;
+  }
   .fallback-condition-grid {
     grid-template-columns: minmax(0, 1fr);
   }

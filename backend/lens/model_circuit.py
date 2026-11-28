@@ -36,16 +36,12 @@ class ModelCircuit:
     def for_call(cls, model_ref, credential_tenant, billing_tenant):
         """Load an opt-in policy only from the authorized credential scope."""
 
-        try:
-            ref = UUID(str(model_ref))
-        except (TypeError, ValueError):
-            return None
-        model = (
-            model_queryset(credential_tenant)
-            .filter(uuid=ref, model_type="llm", is_active=True)
-            .only("id", "config", "updated_at")
-            .first()
-        )
+        return cls.for_model(load_active_chat_model(model_ref, credential_tenant), billing_tenant)
+
+    @classmethod
+    def for_model(cls, model, billing_tenant):
+        """Use the configuration snapshot already authorized at admission."""
+
         cooldown = model.config.get(COOLDOWN_FIELD) if model and isinstance(model.config, dict) else None
         if type(cooldown) is int and 0 < cooldown <= MAX_COOLDOWN_SECONDS:
             return cls(model, billing_tenant)
@@ -104,3 +100,18 @@ class ModelCircuit:
         """Release a cancelled trial without claiming the provider recovered."""
 
         self.states().filter(probe_token=probe).update(probe_token=None, probe_until=None)
+
+
+def load_active_chat_model(model_ref, tenant):
+    """Load the call policy and its revision from the authorized credential scope."""
+
+    try:
+        ref = UUID(str(model_ref))
+    except (TypeError, ValueError):
+        return None
+    return (
+        model_queryset(tenant)
+        .filter(uuid=ref, model_type="llm", is_active=True)
+        .only("id", "config", "updated_at")
+        .first()
+    )
