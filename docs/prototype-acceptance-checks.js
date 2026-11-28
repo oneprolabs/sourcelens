@@ -1178,7 +1178,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§570（246）对照 390/820px 中文明暗，改后纵向排列；输入高保留 44px，原型为 42px。"
+      "evidence": "§570（246）对照 390/820px 中文明暗，改后纵向排列；输入高保留 44px，原型为 42px。§819（375）390px 中文面板头从 69px 收至 59px，原型 58.64px。"
     },
     {
       "done": true,
@@ -1226,7 +1226,7 @@ window.prototypeAcceptanceChecks = [
   ["tasks", [
     {
       "done": true,
-      "evidence": "§338（122）在含 1440px 的原型对照中核验真实任务列表、56px 行高、860px 详情；§339（123）补桌面骨架及错误面板。"
+      "evidence": "§338（122）在含 1440px 的原型对照中核验真实任务列表、56px 行高、860px 详情；§339（123）补桌面骨架及错误面板。§819（375）821/1024px 表头起点为 y=214px，1280/1440px 为 y=172px，均与原型一致。"
     },
     {
       "done": true,

@@ -7968,8 +7968,14 @@
 .llm-data-settings-success {
   color: #198f69;
 }
+@media (max-width: 820px), (pointer: coarse) {
+  .llm-data-settings-page .llm-data-settings-actions > [data-ui-button] {
+    min-height: 44px;
+  }
+}
 @media (max-width: 820px) {
   .llm-data-settings-header {
+    padding-block: 7px;
     padding-inline: 12px;
   }
   .llm-data-settings-fields {

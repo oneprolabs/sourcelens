@@ -486,8 +486,12 @@ const tasks = ref([])
 const searchQuery = ref('')
 const searchInputRef = ref(null)
 const filterToolbarRef = ref(null)
-const { isMobile: compactFilters } = useIsMobile(561)
+const { isMobile: smallPhone } = useIsMobile(561)
 const { isMobile: mobileToolbar } = useIsMobile(821)
+const { isMobile: narrowToolbar } = useIsMobile(941)
+const compactFilters = computed(
+  () => smallPhone.value || (!mobileToolbar.value && narrowToolbar.value)
+)
 const refreshButtonRef = ref(null)
 const loadErrorRef = ref(null)
 const filterModule = ref('')
@@ -1068,11 +1072,6 @@ onBeforeUnmount(() => {
   color: var(--sl-text-secondary);
   box-shadow: none;
 }
-.task-list-heading > button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .task-list-panel {
   display: flex;
   min-height: 0;
@@ -1226,7 +1225,8 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 .task-list-table td.task-list-actions-cell {
-  padding: 0 6px;
+  padding: 0;
+  text-align: center;
 }
 .task-list-actions-cell :deep(.row-action-trigger svg) {
   transform: rotate(90deg);
@@ -1381,7 +1381,36 @@ onBeforeUnmount(() => {
     width: 12%;
   }
 }
+@media (821px <= width <= 1000px) {
+  .task-list-table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .task-list-table tr > :is(:first-child, :last-child) {
+    position: sticky;
+    z-index: 1;
+    background: var(--sl-bg-surface);
+  }
+  .task-list-table tr > :first-child {
+    inset-inline-start: 0;
+  }
+  .task-list-table tr > :last-child {
+    inset-inline-end: 0;
+  }
+  .task-list-table tbody tr:hover > :is(:first-child, :last-child) {
+    background: var(--sl-bg-hover);
+  }
+}
+@media (min-width: 821px) {
+  .task-list-toolbar {
+    row-gap: 8px;
+    padding-block: 12px;
+  }
+}
 @media (max-width: 820px), (pointer: coarse) {
+  .task-list-page .task-list-heading > [data-ui-button] {
+    min-height: 44px;
+  }
   .task-list-toolbar {
     --task-list-filter-height: 44px;
   }
@@ -1490,7 +1519,19 @@ onBeforeUnmount(() => {
     line-height: 17px;
   }
 }
-@media (max-width: 560px) {
+@media (821px <= width <= 940px) {
+  .task-list-primary-search {
+    display: flex;
+    flex: 1 1 214px;
+    min-width: 208px;
+    align-items: center;
+    gap: 8px;
+  }
+  .task-list-toolbar .task-list-primary-search .admin-toolbar-search {
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 560px), (821px <= width <= 940px) {
   .task-list-status-row {
     display: flex;
     flex: 1 1 200px;
@@ -1559,12 +1600,17 @@ onBeforeUnmount(() => {
     color: var(--sl-text-primary);
   }
 }
+@media (821px <= width <= 940px) {
+  .task-list-status-row {
+    flex-basis: 100%;
+  }
+}
 @media (max-width: 360px) {
   .task-list-toolbar .admin-status-tabs button {
     padding-inline: 6px;
   }
 }
-@media (min-width: 1400px) {
+@media (min-width: 1240px) {
   .task-list-toolbar {
     column-gap: 6px;
   }
@@ -1573,12 +1619,13 @@ onBeforeUnmount(() => {
   }
   .task-list-toolbar .admin-toolbar-search {
     flex-basis: 112px;
+    min-width: 96px;
   }
   .task-list-toolbar .admin-filter-chip {
-    flex-basis: 100px;
+    flex-basis: clamp(84px, calc(10vw - 40px), 100px);
   }
   .task-list-dates {
-    width: 240px;
+    width: clamp(216px, calc(20vw - 40px), 240px);
   }
 }
 </style>
