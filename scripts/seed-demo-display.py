@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 from secrets import token_urlsafe
 from uuid import NAMESPACE_URL, uuid5
@@ -117,6 +118,7 @@ def seed():
     import django
 
     django.setup()
+    from agentcore_metering.adapters.django.models import LLMUsage
     from agentcore_task.adapters.django.models import TaskExecution
     from django.conf import settings
     from django.contrib.auth import get_user_model
@@ -135,6 +137,7 @@ def seed():
         AssistantDataSourceBinding,
         DataSource,
         DataSourceItem,
+        LLMUsageScope,
         Message,
         Run,
         RunStep,
@@ -162,6 +165,42 @@ def seed():
     def ensure_owned(instance, tenant):
         if instance.tenant_id != tenant.pk:
             raise ValueError(f"Display fixture identity belongs to a different tenant: {instance!s}")
+
+    def create_model_usage(tenant, members, size):
+        """Record fictional, tenant-scoped metering without calling a model."""
+        models = (
+            "demo-knowledge-qa-v2",
+            "demo-customer-support-lite",
+            "demo-cross-region-customer-support-and-product-documentation-extended-context-v2026-11-28",
+        )
+        for index in range(size):
+            timestamp = now - timedelta(hours=2 + index * 3)
+            prompt = 478 + index * 41
+            completion = 170 + index * 13 if index % 4 else 0
+            streaming = bool(completion and index % 2)
+            started = timestamp - timedelta(milliseconds=840 + index * 115)
+            usage, added = ensure(
+                LLMUsage,
+                {
+                    "user": members[index % min(4, len(members))],
+                    "model": models[(index + 2) % len(models)],
+                    "prompt_tokens": prompt,
+                    "completion_tokens": completion,
+                    "total_tokens": prompt + completion,
+                    "cost": (None, Decimal("0.0031"), Decimal("0.0000"), Decimal("0.0275"))[index % 4],
+                    "cost_currency": "EUR" if index % 4 == 3 else "USD",
+                    "success": bool(completion),
+                    "started_at": started,
+                    "is_streaming": streaming,
+                    "first_chunk_at": started + timedelta(milliseconds=320) if streaming else None,
+                },
+                id=uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/model-usage/{index + 1}"),
+            )
+            if added:
+                LLMUsage.objects.filter(pk=usage.pk).update(created_at=timestamp)
+                ensure(LLMUsageScope, tenant=tenant, usage=usage)
+            elif not LLMUsageScope.objects.filter(usage=usage, tenant=tenant).exists():
+                raise ValueError(f"Display fixture metering identity is already in use: {usage.pk}")
 
     def create_file_catalog(source):
         """Seed a local manifest so the demo exercises the real file catalog API."""
@@ -736,6 +775,9 @@ def seed():
                 ensure_owned(member, tenant)
                 members.append(user)
 
+            if index < 3:
+                create_model_usage(tenant, members, (36, 10, 4)[index])
+
             groups = []
             sources = []
             if index < 3:
@@ -853,6 +895,7 @@ def seed():
         ):
             counts[label] = model.objects.filter(tenant__in=tenants).count()
         counts["evaluation_cases"] = EvaluationCase.objects.filter(dataset__tenant__in=tenants).count()
+        counts["model_usage"] = LLMUsageScope.objects.filter(tenant__in=tenants, usage__model__startswith="demo-").count()
         counts["tenants"] = tenants.count()
         counts["review_shares"] = SharedQA.objects.filter(uuid__in=share_ids).count()
         counts["records_created"] = len(changes)
