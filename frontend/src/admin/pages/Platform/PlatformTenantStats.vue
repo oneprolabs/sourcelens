@@ -133,26 +133,26 @@
             <div class="tenant-stats-table-wrap">
               <table
                 v-if="visibleRows.length"
-                class="w-full divide-y divide-line"
+                class="tenant-stats-data w-full divide-y divide-line"
               >
                 <colgroup>
                   <col class="tenant-stats-name-col" />
                   <col span="2" class="tenant-stats-wide-col" />
-                  <col class="tenant-stats-value-col" />
+                  <col class="tenant-stats-value-col tenant-stats-runs-col" />
                   <col span="2" class="tenant-stats-token-col" />
                   <col span="3" class="tenant-stats-value-col" />
                   <col class="tenant-stats-running-col" />
                   <col class="tenant-stats-actions-col" />
                 </colgroup>
-                <thead class="sticky top-0 z-10 bg-surface-sunken">
+                <thead>
                   <tr>
                     <th class="table-head">
                       {{ t('management.platformTenant') }}
                     </th>
-                    <th class="table-head text-right">
+                    <th class="table-head">
                       {{ t('management.statsActiveMembers') }}
                     </th>
-                    <th class="table-head text-right">
+                    <th class="table-head">
                       {{ t('management.statsAssistantsData') }}
                     </th>
                     <template
@@ -160,7 +160,7 @@
                       :key="column.key"
                     >
                       <th
-                        class="table-head text-right"
+                        class="table-head"
                         :aria-sort="
                           sortKey === column.key
                             ? sortDir === 'asc'
@@ -173,6 +173,7 @@
                           type="button"
                           class="tenant-sort"
                           @click="toggleSort(column.key)"
+                          @focus="revealSortControl"
                         >
                           {{ t(column.label) }}
                           <span
@@ -182,15 +183,12 @@
                           >
                         </button>
                       </th>
-                      <th
-                        v-if="column.key === 'tokens'"
-                        class="table-head text-right"
-                      >
+                      <th v-if="column.key === 'tokens'" class="table-head">
                         {{ t('management.statsCost') }}
                       </th>
                     </template>
-                    <th class="table-head text-right">
-                      {{ t('common.actions') }}
+                    <th class="table-head">
+                      <span class="sr-only">{{ t('common.actions') }}</span>
                     </th>
                   </tr>
                 </thead>
@@ -230,13 +228,13 @@
                     </td>
                     <td
                       :data-label="t('management.statsActiveMembers')"
-                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                      class="tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
                     >
                       {{ row.active_member_count }} / {{ row.member_count }}
                     </td>
                     <td
                       :data-label="t('management.statsAssistantsData')"
-                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                      class="tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
                     >
                       {{ row.assistant_count }} / {{ row.datasource_count }}
                     </td>
@@ -766,6 +764,10 @@ function toggleSort(key) {
   sortDir.value = 'desc'
 }
 
+function revealSortControl(event) {
+  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
 function exportCsv() {
   const header = [
     'tenant',
@@ -1032,27 +1034,6 @@ onMounted(fetchStats)
 .tenant-stats-metrics {
   overflow-x: auto;
 }
-.tenant-stats-list table {
-  min-width: 1080px;
-}
-.tenant-stats-name-col {
-  width: auto;
-}
-.tenant-stats-wide-col {
-  width: 100px;
-}
-.tenant-stats-value-col {
-  width: 88px;
-}
-.tenant-stats-token-col {
-  width: 96px;
-}
-.tenant-stats-running-col {
-  width: 78px;
-}
-.tenant-stats-actions-col {
-  width: 52px;
-}
 .tenant-stats-mobile-details {
   display: none;
 }
@@ -1120,17 +1101,119 @@ onMounted(fetchStats)
   white-space: normal;
 }
 .tenant-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  display: block;
   max-width: 100%;
-  text-align: right;
+  text-align: left;
 }
 .tenant-sort span {
+  margin-inline-start: 4px;
   font-size: 10px;
 }
 .tenant-stats-metrics table {
   min-width: 700px;
+}
+@media (min-width: 821px) {
+  .tenant-stats-list {
+    --tenant-stats-action-width: calc(var(--sl-dropdown-height) + 18px);
+    container-type: inline-size;
+  }
+  .tenant-stats-table-wrap {
+    scroll-padding-inline: 224px calc(var(--tenant-stats-action-width) + 4px);
+  }
+  .tenant-stats-list .tenant-stats-data {
+    min-width: 1080px;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .tenant-stats-wide-col {
+    width: clamp(100px, 9.3cqi, 116px);
+  }
+  .tenant-stats-value-col {
+    width: clamp(88px, 7.7cqi, 96px);
+  }
+  .tenant-stats-token-col {
+    width: clamp(96px, 8.5cqi, 106px);
+  }
+  .tenant-stats-running-col {
+    width: clamp(78px, 6.9cqi, 86px);
+  }
+  .tenant-stats-actions-col {
+    width: var(--tenant-stats-action-width);
+  }
+  .tenant-stats-data th {
+    border-bottom: 1px solid var(--sl-border-default);
+  }
+  .tenant-stats-data th:not(:first-child, :last-child) {
+    padding-inline: 4px;
+  }
+  .tenant-stats-action :deep(.row-action-menu) {
+    vertical-align: middle;
+  }
+  .tenant-stats-data :is(th, td) {
+    overflow-wrap: anywhere;
+  }
+  .tenant-stats-data
+    :is(th:first-child, th:last-child, td:first-child, td:last-child) {
+    position: sticky;
+    z-index: 1;
+    background: inherit;
+  }
+  .tenant-stats-data :is(th:first-child, td:first-child) {
+    inset-inline-start: 0;
+  }
+  .tenant-stats-data :is(th:last-child, td:last-child) {
+    inset-inline-end: 0;
+    padding-inline: 8px 10px;
+  }
+  .tenant-stats-data tbody tr {
+    background: var(--sl-bg-surface);
+  }
+  .tenant-stats-data tbody tr:hover {
+    background: var(--sl-bg-hover);
+  }
+  .tenant-stats-avatar {
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .tenant-stats-tenant-link {
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  .tenant-stats-status {
+    margin-top: 3px;
+    line-height: 1.2;
+  }
+  .tenant-stats-status::before {
+    flex: none;
+  }
+  @container (width < 1080px) {
+    .tenant-stats-data :is(th:first-child, td:first-child) {
+      box-shadow: 1px 0 var(--sl-border-soft);
+    }
+    .tenant-stats-data :is(th:last-child, td:last-child) {
+      box-shadow: -1px 0 var(--sl-border-soft);
+    }
+    .tenant-stats-action :deep(.row-action-menu) {
+      opacity: 1;
+    }
+  }
+  @container (max-width: 720px) {
+    .tenant-stats-list .tenant-stats-data {
+      min-width: calc(954px + var(--tenant-stats-action-width));
+    }
+    .tenant-stats-wide-col {
+      width: 86px;
+    }
+    .tenant-stats-runs-col {
+      width: 68px;
+    }
+    .tenant-stats-table-wrap {
+      scroll-padding-inline-start: 188px;
+    }
+  }
 }
 @media (min-width: 821px) and (max-width: 1023px) {
   .tenant-stats-kpi {
