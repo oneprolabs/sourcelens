@@ -12,8 +12,8 @@ from agentcore_metering.adapters.django.services.usage_aggregation import (
     _parse_date,
     _parse_end_date,
 )
-from django.db.models import Count, Q, Sum
-from django.db.models.functions import TruncDate, TruncHour, TruncMonth
+from django.db.models import Count, F, FloatField, Q, Sum, Value, Window
+from django.db.models.functions import Cast, Coalesce, Extract, RowNumber, TruncDate, TruncHour, TruncMonth
 from django.http import StreamingHttpResponse
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -177,6 +177,55 @@ def performance_series(query, bucket_expression, granularity, zone):
         key: {metric: round(total / count, 4) for metric, (total, count) in metrics.items()}
         for key, metrics in groups.items()
     }
+
+
+class DurationSeconds(Extract):
+    """Read a Django timestamp difference in seconds on PostgreSQL and SQLite."""
+
+    lookup_name = "epoch"
+    output_field = FloatField()
+
+    def as_sqlite(self, compiler, connection):
+        """Convert SQLite's integer microseconds instead of extracting an interval field."""
+
+        return compiler.compile(Cast(self.lhs, FloatField()) / Value(1_000_000.0))
+
+
+def model_performance_p50(query, models):
+    """Compute exact medians of valid measurements from the filtered usage rows."""
+
+    measured = query.filter(started_at__isnull=False, created_at__gte=F("started_at"))
+    elapsed = DurationSeconds(F("created_at") - F("started_at"))
+    first_token = measured.filter(
+        is_streaming=True, first_chunk_at__gte=F("started_at"), first_chunk_at__lte=F("created_at")
+    )
+    output_rate = measured.filter(created_at__gt=F("started_at"))
+    output_tokens = Coalesce(Cast("completion_tokens", FloatField()), Value(0.0))
+    summaries = defaultdict(dict)
+
+    for key, rows, metric in (
+        ("p50_e2e_latency_sec", measured, elapsed),
+        ("p50_ttft_sec", first_token, DurationSeconds(F("first_chunk_at") - F("started_at"))),
+        ("p50_output_tps", output_rate, output_tokens / elapsed),
+    ):
+        # Return only the one or two middle ranks per model, regardless of request volume.
+        middle = (
+            rows.annotate(measurement=metric)
+            .alias(
+                rank=Window(RowNumber(), partition_by=F("model"), order_by=F("measurement").asc()),
+                model_count=Window(Count("pk"), partition_by=F("model")),
+            )
+            .filter(rank__gte=(F("model_count") + 1) / 2, rank__lte=(F("model_count") + 2) / 2)
+            .order_by()
+            .values_list("model", "measurement")
+        )
+        samples = defaultdict(list)
+        for model, value in middle:
+            samples[model].append(value)
+        for model, values in samples.items():
+            summaries[model][key] = round(sum(values) / len(values), 4)
+
+    return [{"model": model, **summaries[model]} for model in models if model in summaries]
 
 
 class ModelUsageView(APIView):
@@ -374,6 +423,8 @@ class ModelStatsView(APIView):
                     {"bucket": bucket, "model": model, **merge(rows), **timings.get((bucket, model), {})}
                     for (bucket, model), rows in by_model.items()
                 ]
+                if request.query_params.get("include_performance_summary") == "1":
+                    data["performance_by_model"] = model_performance_p50(query, [row["model"] for row in models])
         return Response(data)
 
 

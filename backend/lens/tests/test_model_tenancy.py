@@ -487,6 +487,54 @@ class ModelTenancyTests(TestCase):
         self.assertEqual(row["avg_ttft_sec"], 1)
         self.assertEqual(row["avg_output_tps"], 7.5)
 
+    def test_performance_summary_uses_scoped_medians_and_ignores_missing_measurements(self):
+        today = timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        colleague = get_user_model().objects.create_user(username="model-colleague")
+        for tenant, user, model, duration, first_chunk, tokens, age in (
+            (self.a, self.admin, "timed", 1, 0.2, 0, 0),
+            (self.a, self.admin, "timed", 4, 0.6, 8, 0),
+            (self.a, self.admin, "timed", 9, 15, 36, 0),
+            (self.a, self.admin, "timed", 100, None, 600, 0),
+            (self.a, self.admin, "timed", -1, None, 800, 0),
+            (self.a, self.admin, "unmeasured", None, None, 80, 0),
+            (self.a, self.admin, "instant", 0, None, 0, 0),
+            (self.a, self.admin, "timed", 900, None, 12000, 1),
+            (self.a, colleague, "timed", 50, None, 500, 0),
+            (self.b, self.admin, "timed", 200, 3, 20000, 0),
+        ):
+            finished = today - timedelta(days=age)
+            started = finished - timedelta(seconds=duration) if duration is not None else None
+            with model_call_scope(tenant):
+                usage = LLMUsage.objects.create(
+                    user=user,
+                    model=model,
+                    started_at=started,
+                    first_chunk_at=started + timedelta(seconds=first_chunk) if first_chunk is not None else None,
+                    is_streaming=first_chunk is not None,
+                    completion_tokens=tokens,
+                )
+            LLMUsage.objects.filter(pk=usage.pk).update(created_at=finished)
+
+        params = {
+            "granularity": "day",
+            "timezone": "UTC",
+            "start_date": today.date().isoformat(),
+            "end_date": today.date().isoformat(),
+            "user_id": self.admin.pk,
+        }
+        url = ROOT + "token-stats/"
+        self.assertNotIn("performance_by_model", self.client.get(url, params).data)
+        response = self.client.get(url, {**params, "include_performance_summary": 1})
+        self.assertEqual(response.status_code, 200, response.data)
+        by_model = {row["model"]: row for row in response.data["performance_by_model"]}
+        self.assertEqual(
+            by_model,
+            {
+                "timed": {"model": "timed", "p50_e2e_latency_sec": 6.5, "p50_ttft_sec": 0.4, "p50_output_tps": 3},
+                "instant": {"model": "instant", "p50_e2e_latency_sec": 0},
+            },
+        )
+
     def run_fixture(self):
         """Freeze an actual model into an authenticated node's execution."""
 
