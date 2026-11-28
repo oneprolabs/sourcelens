@@ -3630,9 +3630,6 @@
       "selectConnection": "Seleccione una conexión",
       "selectRepository": "Seleccionar un repositorio permitido",
       "repositoryDirectory": "Directorio del repositorio",
-      "createConnectionHint": "¿No hay una conexión adecuada? Créela y valídela en la gestión de conexiones.",
-      "inlineConnectionHint": "¿No hay una conexión adecuada? Créela aquí y continúe editando esta fuente.",
-      "createConnectionLink": "Abrir conexiones",
       "createCredentialHint": "¿No hay credencial adecuada? Cree una, luego actualice esta página para seleccionarla.",
       "createCredentialLink": "Crear Credenciales",
       "quickCreateCredential": "Crear credencial",
@@ -3770,7 +3767,14 @@
       },
       "sourceConnectionLead": "Los repositorios privados de GitHub / GitLab y Feishu requieren una conexión",
       "sourcePublicLead": "Configura las credenciales una vez y comparte la conexión. Los repositorios públicos y las cargas no la necesitan.",
-      "noConnections": "No hay conexiones de {source}. Crea una para reutilizarla en varias bases."
+      "noConnections": "No hay conexiones de {source}. Crea una para reutilizarla en varias bases.",
+      "connectionLead": "Selecciona una conexión existente o crea una.",
+      "connectionsUnavailable": "Todas las conexiones de {source} están deshabilitadas. Crea una conexión o habilítala en Gestionar conexiones.",
+      "selectedConnectionUnavailable": "La conexión de {source} seleccionada ya no está disponible. Elige otra para continuar.",
+      "connectionUsage": "En uso en {count} bases de conocimiento",
+      "publicAccessHint": "Sincroniza repositorios públicos sin credenciales.",
+      "newSourceConnection": "Nueva conexión de {source}",
+      "reuseConnectionHint": "Configura las credenciales una vez y reutilízalas en varias bases."
     },
     "detail": {
       "runtimeLocation": "Ubicación de ejecución",

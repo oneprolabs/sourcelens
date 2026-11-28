@@ -3630,9 +3630,6 @@
       "selectConnection": "Select a Connection",
       "selectRepository": "Select an allowed repository",
       "repositoryDirectory": "Repository directory",
-      "createConnectionHint": "No suitable Connection? Create and validate one in Connection management.",
-      "inlineConnectionHint": "No suitable connection? Create one here, then continue editing this knowledge source.",
-      "createConnectionLink": "Open Connections",
       "createCredentialHint": "No suitable credential? Create one, then refresh this page to select it.",
       "createCredentialLink": "Create Credentials",
       "quickCreateCredential": "Create credential",
@@ -3770,7 +3767,14 @@
       },
       "sourceConnectionLead": "Private GitHub / GitLab repositories and Feishu require a connection",
       "sourcePublicLead": "Configure credentials once and share the connection. Public repositories and uploads need no connection.",
-      "noConnections": "No {source} connections yet. Create a connection to reuse it across knowledge bases."
+      "noConnections": "No {source} connections yet. Create a connection to reuse it across knowledge bases.",
+      "connectionLead": "Select an existing connection or create one.",
+      "connectionsUnavailable": "All {source} connections are disabled. Create a connection or enable one in Manage connections.",
+      "selectedConnectionUnavailable": "The selected {source} connection is no longer available. Choose another connection to continue.",
+      "connectionUsage": "Used by {count} knowledge bases",
+      "publicAccessHint": "Sync public repositories without credentials.",
+      "newSourceConnection": "New {source} connection",
+      "reuseConnectionHint": "Set up credentials once and reuse them across knowledge bases."
     },
     "detail": {
       "runtimeLocation": "Runtime location",

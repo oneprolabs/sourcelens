@@ -1684,7 +1684,7 @@ async function load() {
       getDataSourceSummary().catch(() => null),
       listLensNodes(),
       listCredentials(),
-      listConnections({ status: 'active' }),
+      listConnections(),
       listPlugins(),
       llmAdminApi.getLLMConfigAll({ scope: 'global' }).catch(() => [])
     ])
@@ -1986,9 +1986,7 @@ function openConnectionEditor() {
 
 async function refreshConnections() {
   try {
-    connections.value = normalizeList(
-      await listConnections({ status: 'active' })
-    )
+    connections.value = normalizeList(await listConnections())
     return true
   } catch (error) {
     showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))

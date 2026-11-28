@@ -114,27 +114,87 @@
           <template
             v-if="isPluginSourceType(form.source_type) && !isManagedWorkspace"
           >
-            <p
-              v-if="activeStepKey === 'connection' && !pluginConnections.length"
-              class="datasource-source-lead"
-            >
-              {{
-                t('lensAdmin.datasourceWizard.noConnections', {
-                  source: selectedSourceTypeLabel
-                })
-              }}
-            </p>
-            <FormRow
-              v-if="activeStepKey === 'connection'"
-              :label="t('lensAdmin.pages.connections.label')"
-              :required="!isRepositoryPlugin"
-            >
-              <div
-                class="grid gap-3 sm:grid-cols-2"
-                role="group"
-                :aria-label="t('lensAdmin.pages.connections.label')"
-                :aria-invalid="connectionFieldInvalid"
+            <section v-if="activeStepKey === 'connection'">
+              <p
+                v-if="connectionUnavailable || !activePluginConnections.length"
+                class="connection-notice"
+                :class="
+                  connectionUnavailable || pluginConnections.length
+                    ? 'bg-danger-50 text-danger-700'
+                    : 'bg-warning-50 text-warning-700'
+                "
               >
+                <KeyRoundIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{{
+                  t(
+                    connectionUnavailable
+                      ? 'lensAdmin.datasourceWizard.selectedConnectionUnavailable'
+                      : pluginConnections.length
+                        ? 'lensAdmin.datasourceWizard.connectionsUnavailable'
+                        : 'lensAdmin.datasourceWizard.noConnections',
+                    { source: selectedSourceTypeLabel }
+                  )
+                }}</span>
+              </p>
+              <p v-else class="datasource-source-lead connection-lead">
+                {{ t('lensAdmin.datasourceWizard.connectionLead') }}
+              </p>
+              <fieldset
+                class="connection-options"
+                :aria-invalid="connectionFieldInvalid || connectionUnavailable"
+              >
+                <legend class="sr-only">
+                  {{ t('lensAdmin.pages.connections.label') }}
+                </legend>
+                <label
+                  v-for="connection in pluginConnections"
+                  :key="connection.uuid"
+                  class="connection-card"
+                  :class="{
+                    'connection-card-selected':
+                      form.connection_uuid === connection.uuid,
+                    'connection-card-disabled': connection.status !== 'active'
+                  }"
+                >
+                  <input
+                    type="radio"
+                    name="datasource-connection"
+                    class="sr-only"
+                    :value="connection.uuid"
+                    :checked="form.connection_uuid === connection.uuid"
+                    :disabled="saving || connection.status !== 'active'"
+                    @change="handlePluginConnectionChange(connection.uuid)"
+                  />
+                  <span class="connection-card-icon" aria-hidden="true">
+                    <KeyRoundIcon class="h-4 w-4" />
+                  </span>
+                  <span class="connection-card-copy">
+                    <span class="connection-card-title">{{
+                      connection.name
+                    }}</span>
+                    <span class="connection-card-description">{{
+                      connection.endpoint
+                    }}</span>
+                    <span class="connection-card-description">{{
+                      t('lensAdmin.datasourceWizard.connectionUsage', {
+                        count: connection.datasource_count || 0
+                      })
+                    }}</span>
+                  </span>
+                  <span
+                    class="connection-card-status"
+                    :class="
+                      connection.status === 'active'
+                        ? 'text-success-700'
+                        : 'text-danger-700'
+                    "
+                    >{{
+                      connection.status === 'active'
+                        ? t('common.status.active')
+                        : t('common.status.disabled')
+                    }}</span
+                  >
+                </label>
                 <label
                   v-if="isRepositoryPlugin"
                   class="connection-card"
@@ -143,94 +203,63 @@
                   <input
                     type="radio"
                     name="datasource-connection"
+                    class="sr-only"
                     value=""
                     :checked="!form.connection_uuid"
-                    class="h-4 w-4 shrink-0 border-line text-brand-600 focus:ring-brand-500"
+                    :disabled="saving"
                     @change="handlePluginConnectionChange('')"
                   />
-                  <span class="text-sm font-medium text-ink-900">{{
-                    t('lensAdmin.datasourceWizard.publicAccess')
-                  }}</span>
+                  <span class="connection-card-icon" aria-hidden="true">
+                    <EyeIcon class="h-4 w-4" />
+                  </span>
+                  <span class="connection-card-copy">
+                    <span class="connection-card-title">{{
+                      t('lensAdmin.datasourceWizard.publicAccess')
+                    }}</span>
+                    <span class="connection-card-description">{{
+                      t('lensAdmin.datasourceWizard.publicAccessHint')
+                    }}</span>
+                  </span>
                 </label>
-                <label
-                  v-for="connection in pluginConnections"
-                  :key="connection.uuid"
+                <component
+                  :is="inlineConnections ? 'button' : 'a'"
+                  :type="inlineConnections ? 'button' : undefined"
+                  :disabled="inlineConnections && saving ? true : undefined"
+                  :href="
+                    inlineConnections
+                      ? undefined
+                      : '/management/lens/resources/connections'
+                  "
+                  :target="inlineConnections ? undefined : '_blank'"
+                  :rel="inlineConnections ? undefined : 'noopener noreferrer'"
                   class="connection-card"
-                  :class="{
-                    'connection-card-selected':
-                      form.connection_uuid === connection.uuid,
-                    'border-danger-500': connectionFieldInvalid
-                  }"
+                  @click="inlineConnections && $emit('create-connection')"
                 >
-                  <input
-                    type="radio"
-                    name="datasource-connection"
-                    class="h-4 w-4 shrink-0 border-line text-brand-600 focus:ring-brand-500"
-                    :value="connection.uuid"
-                    :checked="form.connection_uuid === connection.uuid"
-                    @change="handlePluginConnectionChange(connection.uuid)"
-                  />
-                  <PluginIcon
-                    :plugin-key="connection.plugin_key"
-                    :label="selectedSourceTypeLabel"
-                  />
-                  <span class="min-w-0"
-                    ><span
-                      class="block break-words text-sm font-medium text-ink-900"
-                      >{{ connection.name }}</span
-                    ><span class="mt-0.5 block text-xs text-ink-500">{{
-                      selectedSourceTypeLabel
-                    }}</span></span
-                  >
-                </label>
-              </div>
-              <p
-                v-if="connectionFieldInvalid"
-                class="mt-1 text-xs text-danger-600"
+                  <span class="connection-card-icon" aria-hidden="true">
+                    <PlusIcon class="h-4 w-4" />
+                  </span>
+                  <span class="connection-card-copy">
+                    <span class="connection-card-title">{{
+                      t('lensAdmin.datasourceWizard.newSourceConnection', {
+                        source: selectedSourceTypeLabel
+                      })
+                    }}</span>
+                    <span class="connection-card-description">{{
+                      t('lensAdmin.datasourceWizard.reuseConnectionHint')
+                    }}</span>
+                  </span>
+                </component>
+              </fieldset>
+              <button
+                v-if="inlineConnections"
+                type="button"
+                class="connection-refresh text-xs font-medium text-brand-600 hover:text-brand-700"
+                :disabled="saving"
+                @click="$emit('refresh-connections')"
               >
-                {{ t('lensAdmin.datasourceWizard.requiredField') }}
-              </p>
-              <p
-                v-if="
-                  inlineConnections ||
-                  !isRepositoryPlugin ||
-                  form.connection_uuid
-                "
-                class="mt-1 text-xs text-ink-500"
-              >
-                {{
-                  inlineConnections
-                    ? t('lensAdmin.datasourceWizard.inlineConnectionHint')
-                    : t('lensAdmin.datasourceWizard.createConnectionHint')
-                }}
-                <button
-                  v-if="inlineConnections"
-                  type="button"
-                  class="font-medium text-brand-600 hover:text-brand-700"
-                  :disabled="saving"
-                  @click="$emit('create-connection')"
-                >
-                  {{ t('lensAdmin.connections.createTitle') }}
-                </button>
-                <a
-                  v-else
-                  class="font-medium text-brand-600 hover:text-brand-700"
-                  href="/management/lens/resources/connections"
-                  rel="noopener noreferrer"
-                  target="_blank"
-                  >{{ t('lensAdmin.datasourceWizard.createConnectionLink') }}</a
-                >
-                <button
-                  v-if="inlineConnections"
-                  type="button"
-                  class="ml-3 font-medium text-brand-600 hover:text-brand-700"
-                  :disabled="saving"
-                  @click="$emit('refresh-connections')"
-                >
-                  {{ t('common.refresh') }}
-                </button>
-              </p>
-            </FormRow>
+                {{ t('common.refresh') }}
+              </button>
+            </section>
             <div
               v-if="testingConnection && form.plugin_key !== 'feishu'"
               class="flex items-center gap-2 rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-700"
@@ -1700,11 +1729,13 @@ import {
   ChevronDown as ChevronDownIcon,
   ChevronRight as ChevronRightIcon,
   Database as DatabaseIcon,
+  Eye as EyeIcon,
   FileText as FileTextIcon,
   GitBranch as GitBranchIcon,
   Folder as FolderIcon,
   FolderOpen as FolderOpenIcon,
   HelpCircle as HelpCircleIcon,
+  KeyRound as KeyRoundIcon,
   LoaderCircle as LoaderCircleIcon,
   Plus as PlusIcon,
   RefreshCw as RefreshCwIcon,
@@ -1719,7 +1750,6 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
-import PluginIcon from '@/components/ui/PluginIcon.vue'
 import ManifestSchemaForm from '@/components/lens/ManifestSchemaForm.vue'
 import { DATASOURCE_UPLOAD_ACCEPT } from '@/utils/lens'
 import { localizePluginManifest } from '@/utils/pluginI18n'
@@ -1929,11 +1959,13 @@ const FormRow = defineComponent({
   }
 })
 
-const drawerTitle = computed(() =>
-  props.mode === 'create'
-    ? t('lensAdmin.datasourceWizard.createTitle')
-    : t('lensAdmin.datasourceWizard.editTitle')
-)
+const drawerTitle = computed(() => {
+  if (props.mode !== 'create') return t('lensAdmin.datasourceWizard.editTitle')
+  const title = t('lensAdmin.datasourceWizard.createTitle')
+  return !props.embedded && activeStepKey.value !== 'basic'
+    ? `${title} · ${selectedSourceTypeLabel.value}`
+    : title
+})
 
 const drawerSubtitle = computed(() =>
   t('lensAdmin.datasourceWizard.stepProgress', {
@@ -2171,7 +2203,7 @@ const canTestConnection = computed(() => {
     return false
   }
   if (isPluginSourceType(props.form.source_type)) {
-    return isRepositoryPlugin.value || !!props.form.connection_uuid
+    return canUsePluginConnection.value
   }
   if (!props.form.lensnode_uuid) {
     return false
@@ -2250,13 +2282,15 @@ const connectionFieldInvalid = computed(
 
 const canProceedWizard = computed(() => {
   if (props.saving) return false
+  if (activeStepKey.value !== 'basic' && connectionUnavailable.value)
+    return false
   if (activeStepKey.value === 'basic') {
     return !!props.form.source_type
   }
   if (activeStepKey.value === 'connection') {
     if (isManagedWorkspace.value) return true
     if (isPluginSourceType(props.form.source_type)) {
-      return isRepositoryPlugin.value || !!props.form.connection_uuid
+      return canUsePluginConnection.value
     }
     return !!props.form.credential_uuid
   }
@@ -2272,7 +2306,7 @@ const canProceedWizard = computed(() => {
     }
     if (isPluginSourceType(props.form.source_type)) {
       return Boolean(
-        (isRepositoryPlugin.value || props.form.connection_uuid) &&
+        canUsePluginConnection.value &&
           schemaRequiredFieldsHaveValues(datasourceSchema.value, props.config)
       )
     }
@@ -2307,17 +2341,36 @@ const organizationBranchOptions = computed(() =>
 )
 
 const pluginConnections = computed(() =>
-  props.connections.filter(
-    (connection) =>
-      connection.plugin_key === props.form.plugin_key &&
-      connection.status === 'active'
-  )
+  props.connections
+    .filter((connection) => connection.plugin_key === props.form.plugin_key)
+    .sort(
+      (a, b) => Number(b.status === 'active') - Number(a.status === 'active')
+    )
+)
+
+const activePluginConnections = computed(() =>
+  pluginConnections.value.filter((connection) => connection.status === 'active')
 )
 
 const selectedConnection = computed(() =>
-  pluginConnections.value.find(
+  activePluginConnections.value.find(
     (connection) => connection.uuid === props.form.connection_uuid
   )
+)
+
+const connectionUnavailable = computed(() =>
+  Boolean(
+    isPluginSourceType(props.form.source_type) &&
+      !isManagedWorkspace.value &&
+      props.form.connection_uuid &&
+      !selectedConnection.value
+  )
+)
+
+const canUsePluginConnection = computed(() =>
+  props.form.connection_uuid
+    ? !!selectedConnection.value
+    : isRepositoryPlugin.value
 )
 
 const selectedConnectionScopeSummary = computed(() => {
@@ -2419,6 +2472,14 @@ function schemaRequiredFieldsHaveValues(schema, value) {
 }
 
 async function handlePluginConnectionChange(connectionUuid) {
+  if (
+    props.saving ||
+    (connectionUuid &&
+      !activePluginConnections.value.some(
+        (connection) => connection.uuid === connectionUuid
+      ))
+  )
+    return
   props.form.connection_uuid = connectionUuid
   props.form.public_endpoint = ''
   Object.keys(props.config).forEach((key) => delete props.config[key])
@@ -3144,12 +3205,142 @@ function datasourceConnectionConfigSignature() {
   }
 }
 
-.connection-card {
-  @apply flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border border-line bg-surface p-3 transition-colors hover:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20;
+.connection-lead {
+  max-width: none;
 }
 
-.connection-card-selected {
-  @apply border-brand-600 bg-brand-50;
+.connection-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.connection-options {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.connection-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.connection-card:not(.connection-card-disabled):hover {
+  background: var(--sl-bg-hover);
+}
+
+.connection-card.connection-card-selected {
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft);
+}
+
+.connection-card:is(:focus-visible, :has(input:focus-visible)) {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+
+.connection-card:is(
+  .connection-card-disabled,
+  :disabled,
+  :has(input:disabled)
+) {
+  cursor: not-allowed;
+}
+
+.connection-card-disabled {
+  color: var(--sl-text-muted);
+}
+
+.connection-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--sl-bg-selected);
+  color: var(--sl-text-muted);
+}
+
+.connection-card-selected .connection-card-icon {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+
+.connection-card-copy {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.connection-card-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.connection-card-description {
+  color: var(--sl-text-muted);
+}
+
+.connection-card-description + .connection-card-description::before {
+  content: ' · ';
+}
+
+.connection-card-status {
+  flex: 0 1 auto;
+  max-width: 35%;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.connection-card-status::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+  content: '';
+}
+
+.connection-refresh {
+  min-height: 32px;
+}
+
+@media (max-width: 820px) {
+  .connection-options {
+    grid-template-columns: 1fr;
+  }
+
+  .connection-refresh {
+    min-height: 44px;
+  }
 }
 
 .form-input {

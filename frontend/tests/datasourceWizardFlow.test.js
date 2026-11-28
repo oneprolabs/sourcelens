@@ -82,7 +82,8 @@ test('cloud source requires connection selection before choosing content', async
       plugin_key: 'feishu',
       name: 'Docs',
       connection_uuid: ''
-    }
+    },
+    connections: [{ uuid: 'selected', plugin_key: 'feishu', status: 'active' }]
   })
   run('nextWizardStep(); nextWizardStep()')
   assert.equal(run('activeStepKey.value'), 'connection')
@@ -90,6 +91,26 @@ test('cloud source requires connection selection before choosing content', async
   run('nextWizardStep()')
   assert.equal(run('activeStepKey.value'), 'content')
   assert.equal(run('canProceedWizard.value'), false)
+})
+
+test('disabling a selected connection blocks advance without silently changing to public access', async () => {
+  const { props, run, events } = await wizard({
+    connections: [{ uuid: 'selected', plugin_key: 'github', status: 'active' }]
+  })
+  run('nextWizardStep()')
+  await run("handlePluginConnectionChange('selected')")
+  assert.equal(run('canProceedWizard.value'), true)
+  props.connections[0].status = 'disabled'
+  assert.equal(run('canTestConnection.value'), false)
+  run('nextWizardStep()')
+  assert.equal(run('activeStepKey.value'), 'connection')
+  assert.equal(props.form.connection_uuid, 'selected')
+  await run("handlePluginConnectionChange('')")
+  assert.equal(run('canProceedWizard.value'), true)
+  events.length = 0
+  await run("handlePluginConnectionChange('selected')")
+  assert.equal(props.form.connection_uuid, '')
+  assert.deepEqual(events, [])
 })
 
 test('upload skips connection in both directions and requires an online approved node', async () => {

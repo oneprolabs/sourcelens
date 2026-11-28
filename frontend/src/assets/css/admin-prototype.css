@@ -4374,10 +4374,6 @@
   border-radius: 8px;
   font-size: 12.5px;
 }
-.knowledge-form-drawer .connection-card {
-  padding: 11px 13px;
-  border-radius: 8px;
-}
 .knowledge-detail-tabs {
   display: flex;
   gap: 18px;
@@ -7446,10 +7442,6 @@
 :root[data-theme='dark'] .knowledge-bulk-drawer .knowledge-bulk-lead {
   background: #151619;
   color: var(--sl-text-primary);
-}
-:root[data-theme='dark'] .knowledge-form-drawer .connection-card-selected {
-  border-color: var(--sl-accent);
-  background: var(--sl-brand-soft);
 }
 :root[data-theme='dark'] .knowledge-form-drawer .file-upload-icon {
   background: var(--sl-brand-soft);

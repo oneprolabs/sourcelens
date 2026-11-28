@@ -3630,9 +3630,6 @@
       "selectConnection": "请选择连接",
       "selectRepository": "请选择允许访问的仓库",
       "repositoryDirectory": "仓库目录",
-      "createConnectionHint": "未找到合适的连接？请先在连接管理中创建并验证。",
-      "inlineConnectionHint": "没有合适的连接？可在这里新建，返回后继续填写知识库。",
-      "createConnectionLink": "打开连接管理",
       "createCredentialHint": "未找到合适的凭证？请先在凭证管理中创建，创建完成后返回本页面刷新选择。",
       "createCredentialLink": "前往创建凭证",
       "quickCreateCredential": "新建凭证",
@@ -3770,7 +3767,14 @@
       },
       "sourceConnectionLead": "私有的 GitHub / GitLab 仓库和飞书需要先有一个连接",
       "sourcePublicLead": "（鉴权信息只配一次，多个知识库共用）；公开仓库和手动上传不需要。",
-      "noConnections": "还没有 {source} 连接。新建连接后，可在多个知识库中重复使用。"
+      "noConnections": "还没有 {source} 连接。新建连接后，可在多个知识库中重复使用。",
+      "connectionLead": "选择一个已有连接，或新建一个。",
+      "connectionsUnavailable": "现有 {source} 连接均已停用。请新建连接，或在「管理连接」中重新启用。",
+      "selectedConnectionUnavailable": "所选 {source} 连接已不可用。请更换连接再继续。",
+      "connectionUsage": "用于 {count} 个知识库",
+      "publicAccessHint": "仅同步公开仓库，不需要任何鉴权信息。",
+      "newSourceConnection": "新建 {source} 连接",
+      "reuseConnectionHint": "凭证只需配置一次，多个知识库可以共用。"
     },
     "detail": {
       "runtimeLocation": "运行位置",
