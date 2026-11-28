@@ -266,6 +266,7 @@
                         :row="row"
                         :label="t('common.moreActions') + ' — ' + row.name"
                         show-download
+                        prototype
                         @download="download"
                         @edit="startEdit"
                         @delete="remove"

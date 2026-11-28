@@ -430,8 +430,8 @@ window.prototypePages = [
     "name": "技能",
     "group": "平台控制台",
     "route": "/management/platform/catalog/skills",
-    "current": "技能手机卡片收紧，搜索与来源下拉同排；验证分页、选择本页及详情",
-    "evidence": "证据 §62、146、150、239–240、331、432、434、436–439、637、815",
+    "current": "技能 1440px 列起点对齐；窄桌面固定名称及操作，手机行菜单贴底",
+    "evidence": "证据 §62、146、150、239–240、331、432、434、436–439、637、815–816",
     "todo": "复核批量选择 100 项边界、主题和各断点交互。",
     "priority": false,
     "new": true
@@ -441,8 +441,8 @@ window.prototypePages = [
     "name": "MCP Servers",
     "group": "平台控制台",
     "route": "/management/platform/catalog/mcp",
-    "current": "MCP 手机卡片收紧，保留统计项；实测选择本页和共享下拉",
-    "evidence": "证据 §63、147、149、239–240、331、432、434–436、438–439、637、815",
+    "current": "MCP 桌面表头和末列对照；窄桌面固定名称及操作，手机行菜单贴底",
+    "evidence": "证据 §63、147、149、239–240、331、432、434–436、438–439、637、815–816",
     "todo": "复核批量发布边界、环境变量和各状态。",
     "priority": false,
     "new": true
@@ -452,8 +452,8 @@ window.prototypePages = [
     "name": "连接器",
     "group": "平台控制台",
     "route": "/management/platform/catalog/connectors",
-    "current": "手机卡片并排显示两项统计；实测打开工具详情及共享分页下拉",
-    "evidence": "证据 §64、110–111、245、333–334、432、434、438、441、637、815",
+    "current": "连接器在 1024px 已无需横滚；821px 固定名称和查看工具",
+    "evidence": "证据 §64、110–111、245、333–334、432、434、438、441、637、815–816",
     "todo": "补齐发布、草稿、下架与批量生命周期。",
     "priority": true,
     "new": true

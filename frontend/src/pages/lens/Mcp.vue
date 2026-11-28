@@ -253,6 +253,7 @@
                       <RowActions
                         :row="row"
                         :label="t('common.moreActions') + ' — ' + row.name"
+                        prototype
                         @edit="startEdit"
                         @delete="remove"
                       />

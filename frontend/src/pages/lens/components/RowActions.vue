@@ -1,10 +1,10 @@
 <template>
-  <div class="flex flex-wrap items-center justify-end gap-2">
+  <div ref="root" class="flex flex-wrap items-center justify-end gap-2">
     <template v-if="confirming">
       <BaseButton size="sm" variant="danger" @click="confirmDelete">
         {{ t('common.confirm') }}
       </BaseButton>
-      <BaseButton size="sm" variant="outline" @click="confirming = false">
+      <BaseButton size="sm" variant="outline" @click="cancelDelete">
         {{ t('common.cancel') }}
       </BaseButton>
     </template>
@@ -12,6 +12,9 @@
       v-else
       :actions="actions"
       :label="label"
+      :compact="prototype"
+      :mobile-sheet="prototype"
+      :prototype-desktop="prototype"
       @select="handleAction"
     />
   </div>
@@ -19,7 +22,7 @@
 
 <script setup>
 import { Download, Pencil, Trash2 } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -38,6 +41,7 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  prototype: Boolean,
   label: {
     type: String,
     default: ''
@@ -47,6 +51,7 @@ const emit = defineEmits(['download', 'edit', 'delete'])
 
 const { t } = useI18n()
 const confirming = ref(false)
+const root = ref(null)
 
 const actions = computed(() => {
   const items = []
@@ -79,9 +84,17 @@ function confirmDelete() {
   emit('delete', props.row)
 }
 
-function requestDelete() {
+async function cancelDelete() {
+  confirming.value = false
+  await nextTick()
+  root.value?.querySelector('.row-action-trigger')?.focus()
+}
+
+async function requestDelete() {
   if (props.confirmInline) {
     confirming.value = true
+    await nextTick()
+    root.value?.querySelector('button[data-variant="outline"]')?.focus()
     return
   }
   emit('delete', props.row)
