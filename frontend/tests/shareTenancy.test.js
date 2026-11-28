@@ -142,6 +142,55 @@ test('readonly delegation blocks moderation before issuing a write', async () =>
     }
   })
   await run("apply({ uuid: 'share' }, { is_listed: true })")
+  run("handleAction({ uuid: 'share', status: 'published' }, 'hide')")
+  assert.equal(run('hideTarget.value'), null)
+  assert.equal(calls, 0)
+})
+
+test('single share takedown waits for confirmation and sends one versioned write', async () => {
+  let finish
+  let focused = false
+  const calls = []
+  const { run } = await setup(review, {
+    share: { uuid: 'share', status: 'published', updated_at: 'version' },
+    trigger: { focus: () => (focused = true) },
+    listAdminShares: async () => ({ results: [], count: 0 }),
+    updateAdminShare: (uuid, payload) => {
+      calls.push([uuid, { ...payload }])
+      return new Promise((resolve) => (finish = resolve))
+    }
+  })
+
+  run("handleAction(share, 'hide', trigger)")
+  assert.equal(focused, true)
+  assert.equal(run('hideTarget.value.uuid'), 'share')
+  run('closeHideConfirmation()')
+  await run('confirmHide()')
+  assert.deepEqual(calls, [])
+
+  run('requestHide(share)')
+  const saving = run('confirmHide()')
+  await run('confirmHide()')
+  assert.deepEqual(calls, [
+    ['share', { status: 'hidden', expected_updated_at: 'version' }]
+  ])
+  assert.equal(run('hideTarget.value'), null)
+  finish()
+  await saving
+})
+
+test('switching delegation closes a pending takedown without writing', async () => {
+  let calls = 0
+  const user = vue.reactive({ delegation: { mode: 'full', uuid: 'old' } })
+  const { run } = await setup(review, {
+    useUserStore: () => user,
+    updateAdminShare: async () => calls++
+  })
+  run("requestHide({ uuid: 'share', status: 'published' })")
+  user.delegation = { mode: 'full', uuid: 'new' }
+  await vue.nextTick()
+  await run('confirmHide()')
+  assert.equal(run('hideTarget.value'), null)
   assert.equal(calls, 0)
 })
 

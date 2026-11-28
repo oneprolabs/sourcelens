@@ -14,6 +14,7 @@
           <p class="admin-page-subtitle">{{ t('lens.qa.adminSubtitle') }}</p>
         </div>
         <button
+          ref="refreshButton"
           class="share-review-refresh"
           data-variant="ghost"
           type="button"
@@ -414,9 +415,29 @@
           }}</BaseButton>
         </div>
         <div v-else-if="detail" class="share-review-detail">
-          <div class="share-review-detail-notice" role="status">
+          <div
+            class="share-review-detail-notice"
+            :data-status="reviewStatus(detail)"
+            role="status"
+          >
             <Info :size="16" aria-hidden="true" />
-            <span>{{ detailVisibilityMessage(detail) }}</span>
+            <i18n-t
+              :keypath="`lens.qa.reviewDetail${reviewStatus(detail)}`"
+              tag="span"
+            >
+              <template #status>
+                <strong>{{
+                  t(
+                    detail.status === 'hidden'
+                      ? 'lens.qa.tabHidden'
+                      : detail.is_listed
+                        ? 'lens.qa.tabListed'
+                        : 'lens.qa.reviewDetailPendingLead'
+                  )
+                }}</strong>
+              </template>
+              <template #assistant>{{ detail.assistant_name || '-' }}</template>
+            </i18n-t>
           </div>
           <section class="share-review-detail-group">
             <h3>{{ t('lens.qa.basicInfo') }}</h3>
@@ -445,7 +466,9 @@
           <section class="share-review-detail-group">
             <h3>{{ t('lens.qa.answer') }}</h3>
             <div class="share-review-answer-row">
-              <span class="share-review-answer-avatar"><Bot :size="16" /></span>
+              <span class="share-review-answer-avatar" aria-hidden="true">
+                <Bot :size="16" />
+              </span>
               <div class="share-review-answer-bubble">
                 <MarkdownRenderer :content="detail.answer || ''" />
               </div>
@@ -460,9 +483,10 @@
               variant="primary"
               size="sm"
               :loading="actionLoading"
-              :disabled="readonly"
+              :disabled="moderationUnavailable"
               @click="apply(detail, { is_listed: true })"
             >
+              <Check v-if="!actionLoading" :size="14" aria-hidden="true" />
               {{ t('lens.qa.approve') }}
             </BaseButton>
             <BaseButton
@@ -470,7 +494,8 @@
               variant="outline"
               size="sm"
               :loading="actionLoading"
-              :disabled="readonly"
+              :disabled="moderationUnavailable"
+              class="share-review-footer-accent"
               @click="apply(detail, { is_listed: false })"
             >
               {{ t('lens.qa.unlist') }}
@@ -480,8 +505,8 @@
               variant="outline"
               size="sm"
               :loading="actionLoading"
-              :disabled="readonly"
-              @click="apply(detail, { status: 'hidden' })"
+              :disabled="moderationUnavailable"
+              @click="requestHide(detail, $event.currentTarget)"
             >
               {{ t('lens.qa.hide') }}
             </BaseButton>
@@ -490,9 +515,11 @@
               variant="outline"
               size="sm"
               :loading="actionLoading"
-              :disabled="readonly"
+              :disabled="moderationUnavailable"
+              class="share-review-footer-accent"
               @click="apply(detail, { status: 'published' })"
             >
+              <RotateCcw v-if="!actionLoading" :size="14" aria-hidden="true" />
               {{ t('lens.qa.restore') }}
             </BaseButton>
             <BaseButton variant="outline" size="sm" @click="closeDetail">
@@ -501,13 +528,50 @@
           </div>
         </template>
       </BaseDrawer>
+
+      <BaseModal
+        :show="!!hideTarget"
+        :title="t('lens.qa.reviewHideTitle')"
+        :icon="Ban"
+        icon-type="error"
+        description-id="share-review-hide-description"
+        confirmation
+        @close="closeHideConfirmation"
+      >
+        <p id="share-review-hide-description" class="confirmation-description">
+          {{ t('lens.qa.reviewHideDescription') }}
+        </p>
+        <template #footer>
+          <BaseButton variant="outline" @click="closeHideConfirmation">
+            {{ t('common.cancel') }}
+          </BaseButton>
+          <BaseButton
+            variant="danger"
+            :disabled="moderationUnavailable"
+            @click="confirmHide"
+          >
+            {{ t('lens.qa.hide') }}
+          </BaseButton>
+        </template>
+      </BaseModal>
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
-import { Bot, Info, Plus, RefreshCw, Search, Share2, X } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  Ban,
+  Bot,
+  Check,
+  Info,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Share2,
+  X
+} from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -515,6 +579,7 @@ import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
@@ -558,6 +623,8 @@ let searchTimer
 const currentPage = ref(1)
 const pageSize = ref(20)
 const drawerOpen = ref(false)
+const refreshButton = ref(null)
+const hideTarget = ref(null)
 const selectedUuid = ref(null)
 const detail = ref(null)
 const detailLoading = ref(false)
@@ -565,6 +632,9 @@ const detailError = ref(false)
 const actionLoading = ref(false)
 const loadError = ref(false)
 const bulkLoadingKey = ref('')
+const moderationUnavailable = computed(
+  () => readonly.value || actionLoading.value || !!bulkLoadingKey.value
+)
 let listRequest = 0
 let detailRequest = 0
 let bulkGeneration = 0
@@ -739,13 +809,6 @@ function assistantVisibilityLabel(visibility) {
   return t(`lensAdmin.visibility.${visibility}`)
 }
 
-function detailVisibilityMessage(row) {
-  const status = reviewStatus(row)
-  return t(`lens.qa.reviewDetail${status}`, {
-    assistant: row.assistant_name || '-'
-  })
-}
-
 function rowActions(row) {
   const actions = [{ key: 'detail', label: t('lens.qa.viewDetail') }]
   if (row.status === 'published')
@@ -754,19 +817,19 @@ function rowActions(row) {
     actions.push({
       key: row.is_listed ? 'unlist' : 'approve',
       label: t(row.is_listed ? 'lens.qa.unlist' : 'lens.qa.approve'),
-      disabled: readonly.value || actionLoading.value || !!bulkLoadingKey.value
+      disabled: moderationUnavailable.value
     })
     actions.push({
       key: 'hide',
       label: t('lens.qa.hide'),
       variant: 'danger',
-      disabled: readonly.value || actionLoading.value || !!bulkLoadingKey.value
+      disabled: moderationUnavailable.value
     })
   } else {
     actions.push({
       key: 'restore',
       label: t('lens.qa.restore'),
-      disabled: readonly.value || actionLoading.value || !!bulkLoadingKey.value
+      disabled: moderationUnavailable.value
     })
   }
   return actions
@@ -779,13 +842,54 @@ function handleAction(row, key, trigger) {
   }
   if (key === 'preview')
     return window.open(qaShareUrl(row.token), '_blank', 'noopener')
+  if (key === 'hide') return requestHide(row, trigger)
   const payload = {
     approve: { is_listed: true },
     unlist: { is_listed: false },
-    hide: { status: 'hidden' },
     restore: { status: 'published' }
   }[key]
   if (payload) apply(row, payload)
+}
+
+function requestHide(row, trigger) {
+  if (
+    moderationUnavailable.value ||
+    hideTarget.value ||
+    row.status !== 'published'
+  )
+    return
+  trigger?.focus()
+  hideTarget.value = row
+}
+
+function closeHideConfirmation() {
+  hideTarget.value = null
+}
+
+function focusAfterHide() {
+  if (!pageActive || typeof document === 'undefined') return
+  const current = document.activeElement
+  if (
+    current !== document.body &&
+    !current?.closest('[aria-describedby="share-review-hide-description"]')
+  )
+    return
+  const fallback = drawerOpen.value
+    ? document.querySelector('.share-review-drawer [data-drawer-header] button')
+    : refreshButton.value
+  fallback?.focus()
+}
+
+async function confirmHide() {
+  const row = hideTarget.value
+  if (!row || moderationUnavailable.value) return
+  closeHideConfirmation()
+  const saving = apply(row, { status: 'hidden' })
+  await nextTick()
+  focusAfterHide()
+  await saving
+  await nextTick()
+  focusAfterHide()
 }
 
 async function openDetail(row) {
@@ -823,7 +927,7 @@ async function loadDetail() {
 }
 
 async function apply(row, payload) {
-  if (readonly.value || actionLoading.value || bulkLoadingKey.value) return
+  if (moderationUnavailable.value) return
   actionLoading.value = true
   try {
     await updateAdminShare(row.uuid, {
@@ -848,7 +952,7 @@ async function apply(row, payload) {
   }
 }
 
-function bulkIdentity() {
+function reviewIdentity() {
   return JSON.stringify([
     userStore.userInfo?.id,
     userStore.userInfo?.tenant?.uuid,
@@ -856,6 +960,8 @@ function bulkIdentity() {
     userStore.delegation || null
   ])
 }
+
+watch(reviewIdentity, closeHideConfirmation)
 
 function cancelBulkSelection() {
   bulkGeneration++
@@ -868,7 +974,7 @@ async function runBulkAction(action) {
     (row) => row.status === 'published' && (action === 'hide' || !row.is_listed)
   )
   if (!targets.length || !['approve', 'hide'].includes(action)) return
-  const identity = bulkIdentity()
+  const identity = reviewIdentity()
   const generation = ++bulkGeneration
   const payload =
     action === 'approve' ? { is_listed: true } : { status: 'hidden' }
@@ -881,9 +987,9 @@ async function runBulkAction(action) {
       () =>
         pageActive &&
         generation === bulkGeneration &&
-        identity === bulkIdentity()
+        identity === reviewIdentity()
     )
-    if (!pageActive || identity !== bulkIdentity()) return
+    if (!pageActive || identity !== reviewIdentity()) return
     if (result.interrupted) {
       showError(
         t('lens.qa.batchInterrupted', { count: result.succeeded.length })
@@ -997,49 +1103,105 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 
-:global(.share-review-drawer[data-drawer-panel]) {
+:global(:root:has(.layout-admin) .share-review-drawer[data-drawer-panel]) {
   width: 100%;
   max-width: 860px;
   border-radius: 0;
 }
 
 :global(.share-review-drawer [data-drawer-header]) {
-  padding: 14px 20px;
+  align-items: flex-start;
+  padding: 14px 18px;
 }
 
 :global(.share-review-drawer [data-drawer-header] h2) {
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
 }
 
 :global(.share-review-drawer [data-drawer-header] p) {
+  display: -webkit-box;
+  margin: 4px 0 0;
+  color: var(--sl-text-muted);
+  font-family: var(--sl-font-mono, monospace);
   font-size: 11px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+:global(.share-review-drawer [data-drawer-header] button) {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  margin-inline-start: 10px;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--sl-text-muted);
+}
+
+:global(.share-review-drawer [data-drawer-header] button svg) {
+  width: 16px;
+  height: 16px;
+}
+
+:global(.share-review-drawer [data-drawer-header] button:focus-visible) {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
 }
 
 :global(.share-review-drawer [data-drawer-body]) {
-  padding: 16px 20px;
+  padding: 16px 18px;
 }
 
 :global(.share-review-drawer [data-drawer-footer]) {
-  padding: 12px 20px;
+  padding: 12px 18px;
   background: var(--sl-bg-surface);
 }
 
-:global(.share-review-drawer [data-drawer-footer] [data-ui-button]) {
+:global(
+  :root:has(.layout-admin)
+    .share-review-drawer
+    [data-drawer-footer]
+    [data-ui-button]
+) {
   height: 34px;
+  min-height: 34px;
+  gap: 6px;
+  padding: 0 14px;
   border-radius: 8px;
+  line-height: 1;
+}
+
+.share-review-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .share-review-detail-notice {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 10px 14px;
   border: 1px solid rgba(59, 120, 216, 0.22);
   border-radius: 8px;
   background: #e8f0fd;
-  color: #3b78d8;
-  font-size: 12px;
-  line-height: 1.5;
+  color: #245cad;
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.share-review-detail-notice[data-status='Listed'] {
+  border-color: rgba(31, 165, 111, 0.22);
+  background: #e6f7ef;
+  color: #166447;
 }
 
 :global(:root[data-theme='dark'] .share-review-notice),
@@ -1049,57 +1211,77 @@ onBeforeUnmount(() => {
   color: #7fb0f5;
 }
 
+:global(
+  :root[data-theme='dark'] .share-review-detail-notice[data-status='Listed']
+) {
+  border-color: rgba(73, 211, 154, 0.22);
+  background: rgba(73, 211, 154, 0.14);
+  color: #73dfb2;
+}
+
 .share-review-detail-notice svg {
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .share-review-detail-group {
-  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .share-review-detail-group h3 {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 8px;
   color: var(--sl-text-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font: 600 10px/1 var(--sl-font-mono, monospace);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
 
 .share-review-detail-group h3::after {
   height: 1px;
   flex: 1;
-  background: var(--sl-border-soft);
+  background: var(--sl-border-default);
   content: '';
 }
 
 .share-review-detail-kv {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
-  gap: 8px 12px;
+  align-items: baseline;
+  gap: 9px 12px;
+  margin-block: 14px;
   color: var(--sl-text-primary);
-  font-size: 13px;
 }
 
 .share-review-detail-kv dt {
   color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .share-review-detail-kv dd {
   min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .share-review-question-bubble {
   width: fit-content;
-  max-width: 85%;
+  max-width: 80%;
   margin-left: auto;
-  padding: 12px 16px;
-  border-radius: 20px 20px 4px 20px;
-  background: color-mix(in srgb, var(--sl-accent) 14%, var(--sl-bg-surface));
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 20px 20px 6px;
+  background: var(--sl-brand-soft);
   color: var(--sl-text-primary);
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1107,7 +1289,7 @@ onBeforeUnmount(() => {
 .share-review-answer-row {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 11px;
 }
 
 .share-review-answer-avatar {
@@ -1125,12 +1307,14 @@ onBeforeUnmount(() => {
 .share-review-answer-bubble {
   min-width: 0;
   flex: 1;
+  padding: 2px 4px;
+  border: 1px solid transparent;
   overflow-wrap: anywhere;
 }
 
 .share-review-answer-bubble :deep(.markdown-content) {
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 15px;
+  line-height: 1.9;
 }
 
 .share-review-answer-bubble :deep(.markdown-content h1),
@@ -1148,6 +1332,16 @@ onBeforeUnmount(() => {
 
 .share-review-detail-footer > :last-child {
   margin-left: auto;
+}
+
+.share-review-detail-footer .share-review-footer-accent {
+  color: var(--sl-brand-strong);
+}
+
+@media (min-width: 821px) {
+  :global(.share-review-drawer[data-drawer-panel]) {
+    border-inline-start: 1px solid var(--sl-border-default);
+  }
 }
 
 .share-review-content {
@@ -1394,16 +1588,71 @@ tbody tr:last-child .table-cell {
   white-space: nowrap;
 }
 
-@media (max-width: 767px) {
-  :global(.share-review-drawer [data-drawer-header]),
-  :global(.share-review-drawer [data-drawer-body]),
+@media (max-width: 820px) {
+  :global(.share-review-drawer [data-drawer-header]) {
+    padding: 12px;
+  }
+
+  :global(.share-review-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+
   :global(.share-review-drawer [data-drawer-footer]) {
-    padding-right: 16px;
-    padding-left: 16px;
+    padding: 10px 12px;
   }
 
   .share-review-detail-kv {
     grid-template-columns: 88px minmax(0, 1fr);
+  }
+
+  .share-review-question-bubble {
+    max-width: 92%;
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+
+  .share-review-answer-avatar {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+  }
+
+  .share-review-answer-avatar svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  :global(
+    :root:has(.layout-admin)
+      .share-review-drawer
+      [data-drawer-footer]
+      [data-ui-button]
+  ) {
+    height: auto;
+    flex: 1;
+    padding: 4px 6px;
+    line-height: 1.2;
+  }
+
+  .share-review-detail-footer > :last-child {
+    margin-left: 8px;
+  }
+}
+
+@media (pointer: coarse) {
+  :global(.share-review-drawer [data-drawer-header] button) {
+    width: 44px;
+    height: 44px;
+  }
+
+  :global(
+    :root:has(.layout-admin)
+      .share-review-drawer
+      [data-drawer-footer]
+      [data-ui-button]
+  ) {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

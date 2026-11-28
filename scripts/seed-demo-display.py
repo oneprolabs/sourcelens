@@ -6,6 +6,7 @@ import subprocess
 import sys
 from datetime import timedelta
 from pathlib import Path
+from secrets import token_urlsafe
 from uuid import NAMESPACE_URL, uuid5
 
 CONTAINER = "sourcelens-api-dev"
@@ -124,7 +125,16 @@ def seed():
     from django.utils import timezone
 
     from accounts.models import Profile, Tenant, TenantGroup, TenantMembership
-    from lens.models import Assistant, AssistantAccess, AssistantDataSourceBinding, DataSource, Message, Run, Session
+    from lens.models import (
+        Assistant,
+        AssistantAccess,
+        AssistantDataSourceBinding,
+        DataSource,
+        Message,
+        Run,
+        Session,
+        SharedQA,
+    )
 
     db = settings.DATABASES["default"]
     if db["ENGINE"] != "django.db.backends.postgresql" or db["HOST"] != "postgresql":
@@ -134,6 +144,7 @@ def seed():
     now = timezone.now()
     changes = []
     counts = {}
+    share_ids = []
 
     def ensure(model, defaults=None, **key):
         instance, added = model.objects.get_or_create(defaults=defaults, **key)
@@ -228,6 +239,53 @@ def seed():
         Message.objects.filter(pk=question.pk).update(created_at=timestamp)
         Message.objects.filter(pk=answer.pk).update(run=run, created_at=run.finished_at)
         Session.objects.filter(pk=session.pk).update(created_at=timestamp, updated_at=run.finished_at)
+
+    def create_share_review_samples(tenant, members, assistants, topic):
+        """Populate all review states with access limited to the demo tenant."""
+        samples = (
+            (
+                "pending",
+                SharedQA.Status.PUBLISHED,
+                False,
+                8,
+                f"新成员在哪里可以找到{topic}的最新指南，如何核对更新日期、适用范围和后续维护负责人？",
+            ),
+            ("listed", SharedQA.Status.PUBLISHED, True, 126, f"遇到{topic}的问题时应该联系谁？"),
+            ("hidden", SharedQA.Status.HIDDEN, False, 32, f"旧版{topic}指南还能使用吗？"),
+        )
+        for index, (key, status, listed, views, question) in enumerate(samples):
+            assistant = assistants[index % 2]
+            user = members[index]
+            share_id = uuid5(NAMESPACE_URL, f"{DOMAIN}/{tenant.slug}/share-review/{key}")
+            share_ids.append(share_id)
+            if assistant.visibility != Assistant.Visibility.TENANT:
+                continue
+            share, _ = ensure(
+                SharedQA,
+                {
+                    "assistant": assistant,
+                    "assistant_name": assistant.name,
+                    "assistant_slug": assistant.slug,
+                    "token": token_urlsafe(24),
+                    "title": f"{MARK}{question}",
+                    "question": question,
+                    "answer": (
+                        f"这是一条用于界面展示的模拟回答。请打开团队知识库中的「{topic}」栏目。\n\n"
+                        "1. 核对首页标注的更新日期和适用范围。\n"
+                        "2. 有疑问时通过维护团队确认当前版本。"
+                    ),
+                    "content_language": "zh-CN",
+                    "published_by": user,
+                    "published_at": now - timedelta(days=index + 1),
+                    "require_login": True,
+                    "status": status,
+                    "is_listed": listed,
+                    "view_count": views,
+                },
+                uuid=share_id,
+            )
+            if share.assistant_id != assistant.pk or not share.title.startswith(MARK):
+                raise ValueError(f"Display fixture share identity is already in use: {share_id}")
 
     with transaction.atomic():
         for index, (key, name, user_count, assistant_count, status) in enumerate(TEAMS):
@@ -355,6 +413,9 @@ def seed():
             if key == "harbor":
                 create_data_access_samples(tenant, members[0])
 
+            if key in {"nebula", "harbor"}:
+                create_share_review_samples(tenant, members, assistants, TOPICS[index])
+
             if index < 3:
                 periods = (2, 5, 1, 7, 4, 6, 3, 0, 2, 0, 0, 2)
                 for days, size in enumerate(periods):
@@ -371,6 +432,7 @@ def seed():
         ):
             counts[label] = model.objects.filter(tenant__in=tenants).count()
         counts["tenants"] = tenants.count()
+        counts["review_shares"] = SharedQA.objects.filter(uuid__in=share_ids).count()
         counts["records_created"] = len(changes)
     print(json.dumps(counts, ensure_ascii=False))
 
