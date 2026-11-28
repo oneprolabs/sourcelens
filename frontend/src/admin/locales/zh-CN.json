@@ -1084,6 +1084,7 @@
     "memberNever": "从未",
     "memberJustNow": "刚刚",
     "memberLoadFailed": "加载成员失败",
+    "memberPageFailed": "未能加载所请求的页面，仍显示第 {page} 页。",
     "memberSaved": "成员已更新",
     "disableMemberTitle": "停用成员",
     "disableMemberKeysHint": "停用成员后无法登录，其助手和分享保留。仅停用成员时，其创建的 API Key 仍可调用；可同时停用这些 Key。",

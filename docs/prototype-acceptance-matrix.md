@@ -48,7 +48,7 @@
 | eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765 | 局部 |
 | envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766 | 局部 |
 | datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770 | 局部 |
-| users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771 | 局部 |
+| users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771–772 | 局部 |
 | groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628 | 局部 |
 | tenantinfo 租户信息 | `/management/tenant` | §152、257、292、629 | 局部 |
 | apikeys API Key | `/management/api-keys` | §31–32、155–161、236、238、258、332、350、630–632、722–726 | 局部 |

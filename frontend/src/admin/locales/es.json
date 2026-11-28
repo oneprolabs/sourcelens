@@ -1084,6 +1084,7 @@
     "memberNever": "Nunca",
     "memberJustNow": "Ahora mismo",
     "memberLoadFailed": "No se pudieron cargar los miembros",
+    "memberPageFailed": "No se pudo cargar la página solicitada. Se sigue mostrando la página {page}.",
     "memberSaved": "Miembro actualizado",
     "disableMemberTitle": "Desactivar miembro",
     "disableMemberKeysHint": "El miembro ya no podrá iniciar sesión. Se conservan sus asistentes y enlaces compartidos. Sus claves API seguirán funcionando a menos que también las desactive.",

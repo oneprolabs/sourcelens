@@ -18,7 +18,7 @@
             <Plus :size="14" aria-hidden="true" />{{ t('invitations.title') }}
           </BaseButton>
         </div>
-        <div class="admin-list-panel">
+        <div ref="memberListPanel" class="admin-list-panel">
           <form
             v-if="showToolbar"
             class="admin-list-toolbar member-list-toolbar"
@@ -159,9 +159,9 @@
             </BaseButton>
           </div>
 
-          <BaseLoading v-if="loading && !members.length" />
+          <BaseLoading v-if="loading && !members.length && !error" />
 
-          <div v-else-if="error" class="member-empty" role="alert">
+          <div v-else-if="error && !showPageError" class="member-empty">
             <div>
               <span class="member-error-icon" aria-hidden="true">
                 <AlertTriangle :size="22" />
@@ -169,8 +169,12 @@
               <strong class="member-error-title">
                 {{ t('catalog.sectionUnavailableTitle') }}
               </strong>
-              <p class="member-error-detail">{{ error }}</p>
-              <BaseButton class="mt-3" @click="fetchMembers">
+              <p class="member-error-detail" role="alert">{{ error }}</p>
+              <BaseButton
+                class="mt-3"
+                :aria-busy="loading || undefined"
+                @click="retryMembers"
+              >
                 {{ t('management.memberRetry') }}
               </BaseButton>
             </div>
@@ -454,11 +458,24 @@
             </table>
           </div>
 
+          <div v-if="showPageError" class="member-page-error">
+            <p role="alert">
+              {{ t('management.memberPageFailed', { page: currentPage }) }}
+            </p>
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :aria-busy="loading || undefined"
+              @click="retryMembers"
+            >
+              {{ t('management.memberRetry') }}
+            </BaseButton>
+          </div>
           <PaginationBar
             prototype
             numbered
-            v-if="!error"
-            class="admin-list-pagination flex-shrink-0"
+            v-if="!error || showPageError"
+            class="member-list-pagination admin-list-pagination flex-shrink-0"
             :page-size="pageSize"
             :current-page="currentPage"
             :total="totalCount"
@@ -930,10 +947,16 @@ async function leaveMemberManagement() {
 const groups = ref([])
 const loading = ref(false)
 const error = ref('')
+const failedLoad = ref(null)
+const memberListPanel = ref(null)
 let memberRequest = 0
 const totalCount = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
+const showPageError = computed(
+  () =>
+    !!error.value && !!failedLoad.value?.keepPage && members.value.length > 0
+)
 const invitationOpen = ref(false)
 const reinvitationTarget = ref(null)
 
@@ -1248,16 +1271,19 @@ async function handleRowAction(action, member, trigger) {
   }
 }
 
-async function fetchMembers() {
+async function fetchMembers(
+  { page = currentPage.value, size = pageSize.value, keepPage = false } = {},
+  retry = false
+) {
   const requestId = ++memberRequest
   selectedMembers.value = []
   loading.value = true
-  error.value = ''
+  if (!retry) {
+    error.value = ''
+    failedLoad.value = null
+  }
   try {
-    const params = {
-      page: currentPage.value,
-      page_size: pageSize.value
-    }
+    const params = { page, page_size: size }
     if (search.value) params.search = search.value
     if (roleFilter.value) params.role = roleFilter.value
     if (statusFilter.value) params.status = statusFilter.value
@@ -1265,17 +1291,42 @@ async function fetchMembers() {
     if (sortKey.value)
       params.ordering = `${sortDirection.value === 'desc' ? '-' : ''}${sortKey.value}`
     const data = await getTenantMembers(params)
-    if (requestId !== memberRequest) return
+    if (requestId !== memberRequest) return false
     statusCounts.value = data?.status_counts || {}
     members.value = data?.results || []
     totalCount.value = data?.count || 0
+    currentPage.value = page
+    pageSize.value = size
+    error.value = ''
+    failedLoad.value = null
+    return true
   } catch (err) {
-    if (requestId !== memberRequest) return
+    if (requestId !== memberRequest) return false
     error.value =
       err?.response?.data?.detail || t('management.memberLoadFailed')
+    failedLoad.value = { page, size, keepPage }
+    return false
   } finally {
     if (requestId === memberRequest) loading.value = false
   }
+}
+
+async function retryMembers(event) {
+  if (!failedLoad.value || loading.value) return
+  const target = failedLoad.value
+  const trigger = event.currentTarget
+  const restoreFocus = document.activeElement === trigger
+  if (!(await fetchMembers(target, true)) || !restoreFocus) return
+  await nextTick()
+  if (document.activeElement !== document.body) return
+  const pageButton = target.keepPage
+    ? memberListPanel.value?.querySelector('[aria-current="page"]')
+    : null
+  const focusTarget =
+    pageButton ||
+    searchField.value ||
+    memberListPanel.value?.previousElementSibling?.querySelector('button')
+  focusTarget?.focus()
 }
 
 async function fetchGroups() {
@@ -1291,19 +1342,17 @@ async function invitationSent(options = {}) {
   clearTimeout(searchTimer)
   if (!options.keepOpen) invitationOpen.value = false
   statusFilter.value = 'invited'
-  currentPage.value = 1
   search.value = ''
   searchInput.value = ''
   roleFilter.value = ''
   groupFilter.value = ''
-  await fetchMembers()
+  await fetchMembers({ page: 1 })
 }
 
 function applyFilters() {
   clearTimeout(searchTimer)
   search.value = searchInput.value.trim()
-  currentPage.value = 1
-  fetchMembers()
+  fetchMembers({ page: 1 })
 }
 
 function clearSearch(event) {
@@ -1319,8 +1368,7 @@ function resetFilters(event) {
   roleFilter.value = ''
   statusFilter.value = ''
   groupFilter.value = ''
-  currentPage.value = 1
-  fetchMembers()
+  fetchMembers({ page: 1 })
   restoreSearchFocus(event)
 }
 
@@ -1331,15 +1379,13 @@ function restoreSearchFocus(event) {
 }
 
 function goToPage(page) {
-  if (page === currentPage.value) return
-  currentPage.value = page
-  fetchMembers()
+  if (page === currentPage.value || loading.value) return
+  return fetchMembers({ page, keepPage: true })
 }
 
 function handlePageSizeChange(value) {
-  pageSize.value = value
-  currentPage.value = 1
-  fetchMembers()
+  if (value === pageSize.value || loading.value) return
+  return fetchMembers({ page: 1, size: value, keepPage: true })
 }
 
 function openDetail(member) {
@@ -1532,6 +1578,19 @@ onMounted(() => {
 .member-empty > div > button {
   margin-top: 4px;
 }
+.member-page-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  border-top: 1px solid var(--sl-border-default);
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+.member-page-error p {
+  color: var(--sl-text-secondary);
+}
 :global(:root[data-theme='dark'] .member-error-icon) {
   background: rgb(242 128 111 / 14%);
   color: #f2806f;
@@ -1679,11 +1738,40 @@ onMounted(() => {
     max-width: min(52%, 168px);
   }
 }
+@media (max-width: 560px) and (any-pointer: coarse), (max-width: 360px) {
+  .member-list-pagination
+    :deep(
+      .admin-page-nav-wide
+        .admin-page-distant:is(:nth-of-type(2), :nth-last-of-type(2))
+    ) {
+    display: inline-flex;
+  }
+}
+@media (max-width: 560px) and (any-pointer: coarse) {
+  .member-list-pagination :deep(.admin-page-nav-wide) {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .member-list-pagination
+    :deep(
+      .admin-page-nav-wide
+        .admin-page-button:not(
+          :first-child,
+          :last-child,
+          :nth-of-type(2),
+          :nth-last-of-type(2),
+          [aria-current='page']
+        )
+    ) {
+    display: none;
+  }
+}
 @media (max-width: 820px) and (pointer: coarse) {
   .member-list-toolbar .admin-toolbar-search,
   .member-list-toolbar .admin-status-tabs button,
   .member-list-toolbar .admin-filter-chip :deep(button[role='combobox']),
-  .member-detail-groups label {
+  .member-detail-groups label,
+  .member-page-error button {
     min-height: 44px;
   }
   .member-list-toolbar .platform-list-search-clear {

@@ -1084,6 +1084,7 @@
     "memberNever": "Never",
     "memberJustNow": "Just now",
     "memberLoadFailed": "Failed to load members",
+    "memberPageFailed": "Couldn’t load the requested page. Still showing page {page}.",
     "memberSaved": "Member updated",
     "disableMemberTitle": "Disable member",
     "disableMemberKeysHint": "The member will no longer be able to sign in. Their assistants and shares remain. API keys they created remain usable unless you also disable them.",

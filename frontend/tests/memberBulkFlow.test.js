@@ -822,6 +822,7 @@ test('typing invalidates the prior response immediately; clearing search preserv
 
 test('member page size selection sends the selected numeric value once', async () => {
   const calls = []
+  let pendingPageSize
   const members = await component('Members', {
     getTenantMembers: async (params) => {
       calls.push(plain(params))
@@ -880,7 +881,9 @@ test('member page size selection sends the selected numeric value once', async (
       pageSize: members.run('pageSize'),
       currentPage: members.run('currentPage'),
       totalCount: 80,
-      handlePageSizeChange: members.run('handlePageSizeChange'),
+      handlePageSizeChange: (value) => {
+        pendingPageSize = members.run('handlePageSizeChange')(value)
+      },
       goToPage: members.run('goToPage')
     }),
     render: vue.compile(tag)
@@ -894,7 +897,7 @@ test('member page size selection sends the selected numeric value once', async (
   })
   await renderToString(app)
   select('update:modelValue', 50)
-  await Promise.resolve()
+  await pendingPageSize
   assert.deepEqual(calls, [{ page: 1, page_size: 50 }])
   assert.equal(members.run('pageSize.value'), 50)
 })
@@ -915,6 +918,58 @@ test('jumping to a numbered member page fetches it once and keeps the active fil
   assert.deepEqual(requests, [
     { page: 7, page_size: 10, search: 'kim', role: 'member' }
   ])
+})
+
+test('failed member pagination keeps the last readable page and retries the requested page size', async () => {
+  const requests = []
+  const trigger = {}
+  const document = { activeElement: trigger, body: {} }
+  const { run } = await component('Members', {
+    document,
+    retryEvent: { currentTarget: trigger },
+    getTenantMembers: async (params) => {
+      requests.push(plain(params))
+      if (requests.length === 2) throw new Error('Network disconnected')
+      if (requests.length === 3) document.activeElement = document.body
+      return { count: 640, results: [{ id: params.page_size }] }
+    }
+  })
+  await run('fetchMembers({ page: 32 })')
+  await run('handlePageSizeChange(100)')
+  assert.equal(run('showPageError.value'), true)
+  assert.equal(run('currentPage.value'), 32)
+  assert.equal(run('pageSize.value'), 20)
+  assert.equal(run('members.value[0].id'), 20)
+  await run('retryMembers(retryEvent)')
+  assert.deepEqual(requests, [
+    { page: 32, page_size: 20 },
+    { page: 1, page_size: 100 },
+    { page: 1, page_size: 100 }
+  ])
+  assert.equal(run('showPageError.value'), false)
+  assert.equal(run('currentPage.value'), 1)
+  assert.equal(run('members.value[0].id'), 100)
+})
+
+test('a stale member page failure cannot replace a newer filtered result', async () => {
+  let failPage
+  const { run } = await component('Members', {
+    getTenantMembers: (params) => {
+      if (params.page === 2)
+        return new Promise((_, reject) => {
+          failPage = reject
+        })
+      return Promise.resolve({ count: 1, results: [{ id: params.search }] })
+    }
+  })
+  const old = run('goToPage(2)')
+  run("searchInput.value = 'new'; applyFilters()")
+  await vue.nextTick()
+  failPage(new Error('Old page unavailable'))
+  await old
+  assert.equal(run('currentPage.value'), 1)
+  assert.equal(run('members.value[0].id'), 'new')
+  assert.equal(run('error.value'), '')
 })
 
 test('member sort changes request order across the filtered list and clears page selection', async () => {
