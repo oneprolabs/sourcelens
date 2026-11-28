@@ -18,9 +18,47 @@ import {
   sortTrajectoryEvents,
   timelineLane,
   trajectoryEventKey,
+  trajectoryHealth,
   workspaceRelativePath,
   applyTrajectoryStreamUpdate
 } from '../src/admin/pages/lens/runTrajectory.js'
+
+test('trajectory health only reports a clean completed run after reading the full trace', () => {
+  const trace = {
+    status: 'done',
+    outcome: 'completed',
+    eventCount: 5,
+    errorCount: 0,
+    diagnosticCount: 0,
+    complete: true
+  }
+  assert.equal(trajectoryHealth(trace), 'clear')
+  assert.equal(trajectoryHealth({ ...trace, complete: false }), '')
+  assert.equal(trajectoryHealth({ ...trace, eventCount: 0 }), '')
+  assert.equal(trajectoryHealth({ ...trace, status: 'cancelled' }), '')
+  assert.equal(trajectoryHealth({ ...trace, outcome: '' }), '')
+})
+
+test('known failures remain visible in active and incomplete trajectories', () => {
+  const running = {
+    status: 'running',
+    outcome: '',
+    eventCount: 2,
+    errorCount: 0,
+    diagnosticCount: 0,
+    complete: false
+  }
+  assert.equal(trajectoryHealth(running), 'running')
+  assert.equal(trajectoryHealth({ ...running, errorCount: 1 }), 'issues')
+  assert.equal(trajectoryHealth({ ...running, diagnosticCount: 1 }), 'issues')
+  assert.equal(trajectoryHealth({ ...running, status: 'failed' }), 'issues')
+  for (const outcome of ['partial', 'blocked']) {
+    assert.equal(
+      trajectoryHealth({ ...running, status: 'done', outcome }),
+      'issues'
+    )
+  }
+})
 
 test('trajectory stream merges immutable events by run and event identity', () => {
   const existing = [

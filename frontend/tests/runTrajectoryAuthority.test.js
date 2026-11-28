@@ -25,6 +25,7 @@ function panel(overrides = {}) {
     summary: ref({ detail: 'Previously authorized summary' }),
     selectedEvent: ref(null),
     hasMore: ref(true),
+    loadedUnfiltered: ref(true),
     loading: ref(false),
     loadError: ref(''),
     awaitingStreamDone: ref(false),
@@ -78,6 +79,7 @@ for (const status of [401, 403, 404]) {
     assert.equal(context.events.value.length, 0)
     assert.equal(Object.keys(context.summary.value).length, 0)
     assert.equal(context.hasMore.value, false)
+    assert.equal(context.loadedUnfiltered.value, false)
     assert.equal(context.loading.value, false)
   })
 }
@@ -100,6 +102,26 @@ test('trajectory request failure remains visible until a successful retry', asyn
   assert.equal(await context.fetchTrajectory(), true)
   assert.equal(context.loadError.value, '')
   assert.equal(context.events.value.length, 1)
+})
+
+test('clearing a search only restores full trace coverage after replacing its results', async () => {
+  const context = panel({
+    query: ref('lookup'),
+    timelineRange: ref(null),
+    inspectorTab: ref('summary'),
+    normalizeEvents: (items) => items,
+    mergeTrajectoryEvents: (_, items) => items,
+    getAdminRunTrajectory: async () => ({
+      results: [{ event_type: 'tool.completed' }]
+    })
+  })
+  assert.equal(await context.fetchTrajectory(), true)
+  assert.equal(context.loadedUnfiltered.value, false)
+  context.query.value = ''
+  assert.equal(await context.fetchTrajectory(true), true)
+  assert.equal(context.loadedUnfiltered.value, false)
+  assert.equal(await context.fetchTrajectory(), true)
+  assert.equal(context.loadedUnfiltered.value, true)
 })
 
 for (const status of [403, 404]) {

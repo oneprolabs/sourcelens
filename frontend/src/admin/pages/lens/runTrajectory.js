@@ -8,6 +8,34 @@ export const ACTIVE_TRAJECTORY_RUN_STATUSES = new Set([
   'streaming'
 ])
 
+export function trajectoryHealth({
+  status,
+  outcome,
+  eventCount,
+  errorCount,
+  diagnosticCount,
+  complete
+}) {
+  if (
+    status === 'failed' ||
+    outcome === 'partial' ||
+    outcome === 'blocked' ||
+    errorCount > 0 ||
+    diagnosticCount > 0
+  )
+    return 'issues'
+  if (ACTIVE_TRAJECTORY_RUN_STATUSES.has(status)) return 'running'
+  if (
+    status === 'done' &&
+    outcome === 'completed' &&
+    complete &&
+    eventCount > 0
+  ) {
+    return 'clear'
+  }
+  return ''
+}
+
 export function shouldKeepTrajectoryStream({
   active,
   runUuid,

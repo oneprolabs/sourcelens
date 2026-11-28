@@ -132,6 +132,7 @@ def seed():
         DataSource,
         Message,
         Run,
+        RunTraceEvent,
         Session,
         SharedQA,
     )
@@ -190,7 +191,83 @@ def seed():
                 for mount, source in sources:
                     ensure(AssistantDataSourceBinding, assistant=assistant, datasource=source, mount_name=mount)
 
-    def create_history(tenant, user, assistant, days, number, result="completed"):
+    def create_history_trace(session, status, outcome, question_text):
+        """Fill an untouched original demo Run with a deterministic, closed trace."""
+
+        run = (
+            Run.objects.select_for_update(of=("self",))
+            .filter(
+                tenant_id=session.tenant_id,
+                session=session,
+                input_message__content=question_text,
+                retry_of_run__isnull=True,
+                status=status,
+                outcome=outcome,
+            )
+            .order_by("pk")
+            .first()
+        )
+        if not run or not run.started_at or not run.finished_at or run.trace_events.exists():
+            return
+        if run.finished_at - run.started_at != timedelta(seconds=14):
+            return
+        failed = status == Run.Status.FAILED
+        events = (
+            (0, "run.started", "demo-run", "", {}),
+            (100, "user.message", "", "demo-run", {"content": question_text}),
+            (500, "model.started", "demo-model", "demo-run", {"model": "demo-model"}),
+            (
+                8400,
+                "model.completed",
+                "demo-model",
+                "demo-run",
+                {
+                    "model": "demo-model",
+                    "usage": {"input_tokens": 1420, "output_tokens": 264, "total_tokens": 1684},
+                },
+            ),
+            (8500, "tool.started", "demo-search", "demo-run", {"name": "search_demo_docs"}),
+            (
+                13100,
+                "tool.failed" if failed else "tool.completed",
+                "demo-search",
+                "demo-run",
+                {
+                    "name": "search_demo_docs",
+                    "ok": not failed,
+                    **({"error": "演示：未找到所需资料。"} if failed else {"result_count": 3}),
+                },
+            ),
+            (
+                14000,
+                "run.failed" if failed else "run.completed",
+                "demo-run",
+                "",
+                {
+                    "error": run.error,
+                    "outcome": outcome,
+                },
+            ),
+        )
+        created = RunTraceEvent.objects.bulk_create(
+            [
+                RunTraceEvent(
+                    tenant_id=run.tenant_id,
+                    run=run,
+                    event_id=uuid5(NAMESPACE_URL, f"{DOMAIN}/{session.uuid}/trace/{sequence}"),
+                    sequence=sequence,
+                    timestamp=run.started_at + timedelta(milliseconds=elapsed),
+                    event_type=event,
+                    call_id=call,
+                    parent_call_id=parent,
+                    payload=payload,
+                )
+                for sequence, (elapsed, event, call, parent, payload) in enumerate(events, 1)
+            ]
+        )
+        changes.extend("RunTraceEvent" for _ in created)
+
+    def create_history(tenant, user, assistant, days, number, result="completed", *, with_trace=False):
         key = f"{DOMAIN}/{tenant.slug}/{days}/{number}"
         topic = TOPICS[(days + number) % len(TOPICS)]
         question_text = f"在哪里可以找到最新的{topic}？"
@@ -222,6 +299,8 @@ def seed():
         )
         ensure_owned(session, tenant)
         if not added:
+            if with_trace:
+                create_history_trace(session, status, outcome, question_text)
             return
         question = Message.objects.create(
             session=session,
@@ -253,6 +332,8 @@ def seed():
         if answer:
             Message.objects.filter(pk=answer.pk).update(run=run, created_at=run.finished_at)
         Session.objects.filter(pk=session.pk).update(created_at=timestamp, updated_at=run.finished_at)
+        if with_trace:
+            create_history_trace(session, status, outcome, question_text)
 
     def create_share_review_samples(tenant, members, assistants, topic):
         """Populate all review states with access limited to the demo tenant."""
@@ -430,13 +511,28 @@ def seed():
             if key in {"nebula", "harbor"}:
                 create_share_review_samples(tenant, members, assistants, TOPICS[index])
                 for number, result in enumerate(("failed", "partial", "awaiting_user_input")):
-                    create_history(tenant, members[number], assistants[number + 1], 0, number, result=result)
+                    create_history(
+                        tenant,
+                        members[number],
+                        assistants[number + 1],
+                        0,
+                        number,
+                        result=result,
+                        with_trace=result == "failed",
+                    )
 
             if index < 3:
                 periods = (2, 5, 1, 7, 4, 6, 3, 0, 2, 0, 0, 2)
                 for days, size in enumerate(periods):
                     for number in range(max(size - index * 2, 0)):
-                        create_history(tenant, members[number % min(5, len(members))], assistants[0], days, number)
+                        create_history(
+                            tenant,
+                            members[number % min(5, len(members))],
+                            assistants[0],
+                            days,
+                            number,
+                            with_trace=index < 2 and days == 1 and number == 0,
+                        )
 
         tenants = Tenant.objects.filter(slug__in=[PREFIX + team[0] for team in TEAMS])
         for label, model in (

@@ -1653,7 +1653,7 @@
                 v-if="canInspectConfiguration"
                 v-show="activeDetailTab === 'execution'"
                 data-testid="run-execution-content"
-                class="space-y-4 px-6 py-5"
+                class="run-execution-body space-y-4"
               >
                 <div
                   class="execution-view-tabs"
@@ -1701,6 +1701,7 @@
                   :run-uuid="selectedUuid"
                   :assistant-name="detail.assistant_name"
                   :run-status="detail.status"
+                  :run-outcome="detail.outcome || ''"
                   :workspace-root="detail.lensnode_workspace_path || ''"
                   :active="
                     activeDetailTab === 'execution' &&
@@ -3896,6 +3897,16 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 }
 .detail-tab-active {
   @apply border-primary-500 text-primary-600;
+}
+
+.run-execution-body {
+  padding: 16px 18px;
+  background: var(--sl-bg-surface);
+}
+@media (max-width: 820px) {
+  .run-execution-body {
+    padding: 14px 12px;
+  }
 }
 
 .execution-view-tabs {
