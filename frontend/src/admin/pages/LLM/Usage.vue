@@ -32,6 +32,7 @@
         <div ref="usagePanel" class="usage-panel flex min-h-0 flex-col">
           <div
             class="usage-toolbar flex shrink-0 flex-wrap items-center gap-2"
+            :data-compact-filters="compactFilters"
             :data-filters-expanded="moreFiltersOpen"
           >
             <div class="usage-search">
@@ -661,7 +662,8 @@ const usagePanel = ref(null)
 const { width: usagePanelWidth } = useElementSize(usagePanel)
 const compactFilters = computed(
   () =>
-    isMobile.value || (usagePanelWidth.value > 0 && usagePanelWidth.value < 750)
+    isMobile.value ||
+    (usagePanelWidth.value > 0 && usagePanelWidth.value < 1056)
 )
 const usageHeading = ref(null)
 const searchInput = ref(null)
@@ -1612,10 +1614,29 @@ onUnmounted(() => {
     margin-top: 0;
   }
 
-  @container (width < 750px) {
-    .usage-toolbar[data-filters-expanded='false'] .usage-selects {
-      flex-basis: 110px;
+  @container (width >= 590px) {
+    .usage-toolbar {
+      padding-inline: 16px;
+      reading-flow: flex-visual;
     }
+    .usage-toolbar .admin-status-tabs {
+      order: -1;
+    }
+    .usage-search {
+      flex-basis: 128px;
+    }
+    .usage-toolbar[data-compact-filters='true'][data-filters-expanded='false']
+      .usage-search {
+      flex-basis: 120px;
+      max-width: 280px;
+    }
+    .usage-toolbar[data-compact-filters='true'][data-filters-expanded='false']
+      .usage-selects {
+      flex-basis: 90px;
+    }
+  }
+
+  @container (width < 750px) {
     .usage-dates :deep(.base-date-input) {
       padding-right: 1.25rem;
     }
@@ -1645,6 +1666,31 @@ onUnmounted(() => {
     .usage-search {
       max-width: none;
     }
+  }
+}
+@media (min-width: 821px) and (pointer: coarse) {
+  .usage-toolbar .admin-toolbar-search,
+  .usage-toolbar .admin-status-tabs button,
+  .usage-more,
+  .usage-dates :deep(label),
+  .usage-dates :deep(.base-date-input) {
+    height: 44px;
+  }
+  .usage-toolbar .admin-status-tabs {
+    padding-block: 0;
+  }
+  .usage-toolbar .admin-status-tabs button,
+  .usage-more {
+    min-width: 44px;
+  }
+  .usage-refresh {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .usage-toolbar[data-compact-filters='true'][data-filters-expanded='false']
+    .usage-search {
+    flex-basis: 148px;
   }
 }
 @container (width < 860px) {
