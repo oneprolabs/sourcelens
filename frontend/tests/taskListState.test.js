@@ -449,19 +449,29 @@ test('clearing task filters removes the date range along with other filters', ()
 function resizeTaskFilters(
   isCompact,
   focused,
-  { withClear = true, withOptions = true } = {}
+  {
+    withClear = true,
+    withOptions = true,
+    fromMobile = false,
+    toMobile = false
+  } = {}
 ) {
   const compactFilters = vueRef(isCompact)
+  const mobileToolbar = vueRef(fromMobile)
   const ownerDocument = { body: {} }
   const element = (name) => ({
     focus() {
       ownerDocument.activeElement = this
     },
-    matches: (selector) => selector === name
+    matches: (selector) =>
+      selector === name ||
+      (selector === '.task-list-clear-filters' && name.startsWith(selector))
   })
   const more = element('.task-list-more-filters')
   const compactClear = element('.task-list-clear-filters-compact')
   const wideClear = element('.task-list-clear-filters-wide')
+  const mobileClear = element('.task-list-clear-filters-mobile')
+  const extra = element('.task-list-extra-toggle')
   const search = element('search')
   const module = element('module')
   const date = element('date')
@@ -470,6 +480,8 @@ function resizeTaskFilters(
     more,
     compactClear,
     wideClear,
+    mobileClear,
+    extra,
     search,
     module,
     date,
@@ -482,7 +494,14 @@ function resizeTaskFilters(
     querySelector(selector) {
       if (selector === '.task-list-clear-filters') {
         if (!withClear) return null
-        return compactFilters.value ? compactClear : wideClear
+        return compactFilters.value
+          ? compactClear
+          : mobileToolbar.value
+            ? mobileClear
+            : wideClear
+      }
+      if (selector === '.task-list-extra-toggle') {
+        return mobileToolbar.value ? extra : null
       }
       if (selector.includes(':enabled')) {
         return withOptions ? module : date
@@ -492,12 +511,13 @@ function resizeTaskFilters(
   }
   const context = vm.createContext({
     compactFilters,
+    mobileToolbar,
     filterToolbarRef: ref(toolbar),
     searchInputRef: ref(search),
     nextTick: vueNextTick,
     watch: vueWatch
   })
-  const start = source.indexOf('\nwatch(compactFilters,')
+  const start = source.indexOf('\nwatch([compactFilters, mobileToolbar],')
   if (start >= 0) {
     const end = source.indexOf(
       '\nwatch(\n  () => preferencesStore.currentTimezone',
@@ -507,15 +527,27 @@ function resizeTaskFilters(
   }
   ownerDocument.activeElement = controls[focused]
   // Represent the render phase when Vue removes the control focused at the old width.
-  const stopRender = vueWatch(compactFilters, (isNarrow) => {
-    const removed = isNarrow ? [wideClear] : [more, compactClear]
-    if (removed.includes(ownerDocument.activeElement)) {
-      ownerDocument.activeElement = ownerDocument.body
+  const stopRender = vueWatch(
+    [compactFilters, mobileToolbar],
+    ([isNarrow, isMobile]) => {
+      const nextClear = isNarrow
+        ? compactClear
+        : isMobile
+          ? mobileClear
+          : wideClear
+      const removed = [wideClear, mobileClear, compactClear].filter(
+        (button) => button !== nextClear
+      )
+      if (!isNarrow) removed.push(more)
+      if (removed.includes(ownerDocument.activeElement)) {
+        ownerDocument.activeElement = ownerDocument.body
+      }
     }
-  })
+  )
   return {
     async resize(afterRender) {
-      compactFilters.value = !compactFilters.value
+      compactFilters.value = !compactFilters.value && !toMobile
+      mobileToolbar.value = toMobile
       if (afterRender) vueNextTick(() => controls[afterRender].focus())
       await vueNextTick()
       await vueNextTick()
@@ -531,6 +563,8 @@ test('leaving compact width takes focus from More Filters to the first available
   assert.equal(await withModule.resize(), withModule.controls.module)
   const withDate = resizeTaskFilters(true, 'more', { withOptions: false })
   assert.equal(await withDate.resize(), withDate.controls.date)
+  const toMobile = resizeTaskFilters(true, 'more', { toMobile: true })
+  assert.equal(await toMobile.resize(), toMobile.controls.extra)
 })
 
 test('replacing a focused Clear button transfers focus in either direction', async () => {
@@ -538,6 +572,12 @@ test('replacing a focused Clear button transfers focus in either direction', asy
   assert.equal(await toWide.resize(), toWide.controls.wideClear)
   const toNarrow = resizeTaskFilters(false, 'wideClear')
   assert.equal(await toNarrow.resize(), toNarrow.controls.compactClear)
+  const toMobile = resizeTaskFilters(true, 'compactClear', { toMobile: true })
+  assert.equal(await toMobile.resize(), toMobile.controls.mobileClear)
+  const fromMobile = resizeTaskFilters(false, 'mobileClear', {
+    fromMobile: true
+  })
+  assert.equal(await fromMobile.resize(), fromMobile.controls.compactClear)
   const withoutClear = resizeTaskFilters(false, 'wideClear', {
     withClear: false
   })
@@ -585,10 +625,7 @@ test('resizing the toolbar restores the same focused status without stealing foc
         watch: vueWatch
       })
       const start = source.indexOf('\nwatch(mobileToolbar,')
-      const end = source.indexOf(
-        '\nwatch([mobileToolbar, compactFilters],',
-        start
-      )
+      const end = source.indexOf('\n// Read focus before Vue replaces', start)
       assert.ok(start >= 0 && end > start)
       vm.runInContext(source.slice(start, end), context)
       buttons[2].focus()
@@ -606,57 +643,6 @@ test('resizing the toolbar restores the same focused status without stealing foc
       )
       stop()
     }
-  }
-})
-
-test('moving date controls across responsive layouts preserves focus and reveals compact dates', async () => {
-  for (const [initialMobile, initialCompact, nextMobile, nextCompact] of [
-    [false, false, true, false],
-    [true, false, false, false],
-    [true, false, true, true],
-    [true, true, true, false]
-  ]) {
-    const mobileToolbar = vueRef(initialMobile)
-    const compactFilters = vueRef(initialCompact)
-    const secondaryFiltersOpen = ref(false)
-    const ownerDocument = { body: {} }
-    const makeInputs = () =>
-      Array.from({ length: 2 }, () => ({
-        matches: (selector) => selector === '.task-list-dates input',
-        focus() {
-          ownerDocument.activeElement = this
-        }
-      }))
-    let inputs = makeInputs()
-    const toolbar = {
-      ownerDocument,
-      contains: (node) => inputs.includes(node),
-      querySelectorAll: () => inputs
-    }
-    const context = vm.createContext({
-      mobileToolbar,
-      compactFilters,
-      secondaryFiltersOpen,
-      filterToolbarRef: ref(toolbar),
-      nextTick: vueNextTick,
-      watch: vueWatch
-    })
-    const start = source.indexOf('\nwatch([mobileToolbar, compactFilters],')
-    const end = source.indexOf('\n// Read focus before Vue replaces', start)
-    assert.ok(start >= 0 && end > start)
-    vm.runInContext(source.slice(start, end), context)
-    inputs[1].focus()
-    const stop = vueWatch([mobileToolbar, compactFilters], () => {
-      inputs = makeInputs()
-      ownerDocument.activeElement = ownerDocument.body
-    })
-    mobileToolbar.value = nextMobile
-    compactFilters.value = nextCompact
-    await vueNextTick()
-    await vueNextTick()
-    assert.equal(ownerDocument.activeElement, inputs[1])
-    if (nextCompact) assert.equal(secondaryFiltersOpen.value, true)
-    stop()
   }
 })
 

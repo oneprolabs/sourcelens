@@ -31,7 +31,7 @@
           "
           ref="filterToolbarRef"
           class="task-list-toolbar"
-          :data-extra-compact="extraFiltersCompact"
+          :data-extra-compact="extraFiltersCompact && !mobileToolbar"
         >
           <div v-if="!mobileToolbar" class="task-list-status-row">
             <div
@@ -89,30 +89,6 @@
               {{ t('lensRuns.moreFilters') }}
               <ChevronDown :size="14" aria-hidden="true" />
             </BaseButton>
-            <div
-              v-if="mobileToolbar && !compactFilters"
-              id="task-list-secondary-dates"
-              class="task-list-dates"
-              role="group"
-              :aria-label="t('taskManagement.list.dateRange')"
-              @focusin="secondaryFiltersOpen = true"
-            >
-              <BaseDateInput
-                v-model="filterStartDate"
-                :aria-label="t('lensRuns.startDate')"
-                :placeholder="t('lensRuns.startDate')"
-                :max="filterEndDate || undefined"
-                @change="onFilterChange"
-              />
-              <span aria-hidden="true">–</span>
-              <BaseDateInput
-                v-model="filterEndDate"
-                :aria-label="t('lensRuns.endDate')"
-                :placeholder="t('lensRuns.endDate')"
-                :min="filterStartDate || undefined"
-                @change="onFilterChange"
-              />
-            </div>
           </div>
           <div v-if="mobileToolbar" class="task-list-status-row">
             <div
@@ -147,80 +123,125 @@
             :data-open="secondaryFiltersOpen"
             @focusin="compactFilters && (secondaryFiltersOpen = true)"
           >
-            <BaseSelect
-              v-model="filterModule"
-              :aria-label="t('taskManagement.list.module')"
-              class="admin-filter-chip"
-              :full-width="false"
-              :menu-min-width="224"
-              :disabled="!moduleOptions.length && !filterModule"
-              @change="onFilterChange"
-            >
-              <option value="">
-                {{ t('taskManagement.list.allModules') }}
-              </option>
-              <option
-                v-if="filterModule && !moduleOptions.includes(filterModule)"
-                :value="filterModule"
+            <div class="task-list-primary-selects">
+              <BaseSelect
+                v-model="filterModule"
+                :aria-label="t('taskManagement.list.module')"
+                class="admin-filter-chip"
+                :full-width="false"
+                :menu-min-width="224"
+                :disabled="!moduleOptions.length && !filterModule"
+                @change="onFilterChange"
               >
-                {{ filterModule }}
-              </option>
-              <option
-                v-for="module in moduleOptions"
-                :key="module"
-                :value="module"
+                <option value="">
+                  {{ t('taskManagement.list.allModules') }}
+                </option>
+                <option
+                  v-if="filterModule && !moduleOptions.includes(filterModule)"
+                  :value="filterModule"
+                >
+                  {{ filterModule }}
+                </option>
+                <option
+                  v-for="module in moduleOptions"
+                  :key="module"
+                  :value="module"
+                >
+                  {{ module }}
+                </option>
+                <template #selected="{ option }">
+                  {{
+                    mobileToolbar && option?.value === ''
+                      ? t('taskManagement.list.module')
+                      : option?.label
+                  }}
+                </template>
+                <template #option="{ option }">
+                  <span class="task-list-option">{{ option.label }}</span>
+                </template>
+              </BaseSelect>
+              <BaseSelect
+                v-model="filterTaskName"
+                :aria-label="t('taskManagement.list.taskTypeFilter')"
+                class="admin-filter-chip"
+                :full-width="false"
+                :menu-min-width="224"
+                :disabled="!taskNameOptions.length && !filterTaskName"
+                @change="onFilterChange"
               >
-                {{ module }}
-              </option>
-              <template #option="{ option }">
-                <span class="task-list-option">{{ option.label }}</span>
-              </template>
-            </BaseSelect>
-            <BaseSelect
-              v-model="filterTaskName"
-              :aria-label="t('taskManagement.list.taskTypeFilter')"
-              class="admin-filter-chip"
-              :full-width="false"
-              :menu-min-width="224"
-              :disabled="!taskNameOptions.length && !filterTaskName"
-              @change="onFilterChange"
-            >
-              <option value="">
-                {{ t('taskManagement.list.allTaskTypes') }}
-              </option>
-              <option
-                v-if="
-                  filterTaskName && !taskNameOptions.includes(filterTaskName)
+                <option value="">
+                  {{ t('taskManagement.list.allTaskTypes') }}
+                </option>
+                <option
+                  v-if="
+                    filterTaskName && !taskNameOptions.includes(filterTaskName)
+                  "
+                  :value="filterTaskName"
+                >
+                  {{ filterTaskName }}
+                </option>
+                <option
+                  v-for="name in taskNameOptions"
+                  :key="name"
+                  :value="name"
+                >
+                  {{ name }}
+                </option>
+                <template #selected="{ option }">
+                  {{
+                    mobileToolbar && option?.value === ''
+                      ? t('taskManagement.list.taskTypeFilter')
+                      : option?.label
+                  }}
+                </template>
+                <template #option="{ option }">
+                  <span class="task-list-option">{{ option.label }}</span>
+                </template>
+              </BaseSelect>
+              <BaseButton
+                v-if="extraFiltersCompact"
+                class="task-list-extra-toggle"
+                variant="outline"
+                size="sm"
+                :aria-expanded="secondaryFiltersOpen"
+                aria-controls="task-list-owner-filter task-list-secondary-dates"
+                :aria-describedby="
+                  (!secondaryFiltersOpen || mobileToolbar) &&
+                  toolbarFilterSummary.length
+                    ? 'task-list-filter-summary'
+                    : undefined
                 "
-                :value="filterTaskName"
+                :title="
+                  mobileToolbar
+                    ? t('lensRuns.moreFilters')
+                    : !secondaryFiltersOpen
+                      ? extraFilterTitle
+                      : undefined
+                "
+                @click="secondaryFiltersOpen = !secondaryFiltersOpen"
               >
-                {{ filterTaskName }}
-              </option>
-              <option v-for="name in taskNameOptions" :key="name" :value="name">
-                {{ name }}
-              </option>
-              <template #option="{ option }">
-                <span class="task-list-option">{{ option.label }}</span>
-              </template>
-            </BaseSelect>
-            <BaseButton
-              v-if="extraFiltersCompact"
-              class="task-list-extra-toggle"
-              variant="outline"
-              size="sm"
-              :aria-expanded="secondaryFiltersOpen"
-              aria-controls="task-list-owner-filter task-list-secondary-dates"
-              :aria-describedby="
-                !secondaryFiltersOpen && toolbarFilterSummary.length
-                  ? 'task-list-filter-summary'
-                  : undefined
-              "
-              :title="!secondaryFiltersOpen ? extraFilterTitle : undefined"
-              @click="secondaryFiltersOpen = !secondaryFiltersOpen"
-            >
-              {{ t('lensRuns.moreFilters') }}
-              <ChevronDown :size="14" aria-hidden="true" />
-            </BaseButton>
+                <span :class="{ 'sr-only': mobileToolbar }">
+                  {{ t('lensRuns.moreFilters') }}
+                </span>
+                <ListFilter
+                  v-if="mobileToolbar"
+                  :size="16"
+                  aria-hidden="true"
+                />
+                <ChevronDown v-else :size="14" aria-hidden="true" />
+              </BaseButton>
+              <BaseButton
+                v-if="mobileToolbar && hasActiveFilters"
+                class="task-list-clear-filters task-list-clear-filters-mobile"
+                variant="ghost"
+                size="sm"
+                :aria-label="t('catalog.clearAll')"
+                :title="t('catalog.clearAll')"
+                @click="clearFilters"
+              >
+                <X :size="16" aria-hidden="true" />
+              </BaseButton>
+            </div>
             <BaseSelect
               v-show="!extraFiltersCompact || secondaryFiltersOpen"
               id="task-list-owner-filter"
@@ -255,7 +276,6 @@
           </div>
           <div class="task-list-date-actions" :data-open="secondaryFiltersOpen">
             <div
-              v-if="!mobileToolbar || compactFilters"
               v-show="!extraFiltersCompact || secondaryFiltersOpen"
               id="task-list-secondary-dates"
               class="task-list-dates"
@@ -297,7 +317,7 @@
               </div>
             </dl>
             <BaseButton
-              v-if="!compactFilters && hasActiveFilters"
+              v-if="!compactFilters && !mobileToolbar && hasActiveFilters"
               class="task-list-clear-filters task-list-clear-filters-wide"
               variant="ghost"
               size="sm"
@@ -482,7 +502,15 @@
 
 <script setup>
 import { ref, computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
-import { ChevronDown, Eye, List, RefreshCw, Search, X } from '@lucide/vue'
+import {
+  ChevronDown,
+  Eye,
+  List,
+  ListFilter,
+  RefreshCw,
+  Search,
+  X
+} from '@lucide/vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { formatZonedTimestamp } from '@/utils/timezone'
@@ -525,19 +553,18 @@ const searchInputRef = ref(null)
 const taskListPanelRef = ref(null)
 const taskListPanelWidth = ref(0)
 const filterToolbarRef = ref(null)
-const { isMobile: smallPhone } = useIsMobile(561)
 const { isMobile: mobileToolbar } = useIsMobile(821)
 const { isMobile: narrowToolbar } = useIsMobile(941)
 const compactFilters = computed(
-  () => smallPhone.value || (!mobileToolbar.value && narrowToolbar.value)
+  () => !mobileToolbar.value && narrowToolbar.value
 )
 // Keep the prototype's single row until the full product toolbar fits.
 const extraFiltersCompact = computed(
   () =>
-    !mobileToolbar.value &&
-    !compactFilters.value &&
-    taskListPanelWidth.value >= 813 &&
-    taskListPanelWidth.value < 1092
+    mobileToolbar.value ||
+    (!compactFilters.value &&
+      taskListPanelWidth.value >= 813 &&
+      taskListPanelWidth.value < 1092)
 )
 const refreshButtonRef = ref(null)
 const loadErrorRef = ref(null)
@@ -605,7 +632,7 @@ const summaryNeedsFullRow = computed(() =>
   secondaryFilterSummary.value.some(({ key }) => key !== 'dates')
 )
 const toolbarFilterSummary = computed(() =>
-  extraFiltersCompact.value
+  extraFiltersCompact.value && !mobileToolbar.value
     ? secondaryFilterSummary.value.filter(
         ({ key }) => key === 'owner' || key === 'dates'
       )
@@ -619,6 +646,7 @@ const extraFilterTitle = computed(() =>
 const extraFiltersCustomized = computed(
   () =>
     !!filterUserId.value ||
+    (mobileToolbar.value && !!(filterModule.value || filterTaskName.value)) ||
     filterStartDate.value !== defaultDateRange.startDate ||
     filterEndDate.value !== defaultDateRange.endDate
 )
@@ -1094,31 +1122,8 @@ watch(mobileToolbar, (isMobile) => {
   })
 })
 
-watch([mobileToolbar, compactFilters], ([isMobile, isCompact]) => {
-  const toolbar = filterToolbarRef.value
-  const doc = toolbar?.ownerDocument
-  const focused = doc?.activeElement
-  if (!focused?.matches('.task-list-dates input') || !toolbar.contains(focused))
-    return
-
-  const index = Array.from(
-    toolbar.querySelectorAll('.task-list-dates input')
-  ).indexOf(focused)
-  if (isCompact) secondaryFiltersOpen.value = true
-  nextTick(() => {
-    if (
-      filterToolbarRef.value !== toolbar ||
-      mobileToolbar.value !== isMobile ||
-      compactFilters.value !== isCompact
-    )
-      return
-    if (doc.activeElement !== focused && doc.activeElement !== doc.body) return
-    toolbar.querySelectorAll('.task-list-dates input')[index]?.focus()
-  })
-})
-
 // Read focus before Vue replaces the breakpoint-specific buttons.
-watch(compactFilters, (isCompact) => {
+watch([compactFilters, mobileToolbar], ([isCompact, isMobile]) => {
   const toolbar = filterToolbarRef.value
   const doc = toolbar?.ownerDocument
   const focused = doc?.activeElement
@@ -1126,25 +1131,31 @@ watch(compactFilters, (isCompact) => {
 
   const leavingDisclosure =
     !isCompact && focused.matches('.task-list-more-filters')
-  const leavingClear = focused.matches(
-    isCompact
-      ? '.task-list-clear-filters-wide'
-      : '.task-list-clear-filters-compact'
-  )
+  const clearSelector = isCompact
+    ? '.task-list-clear-filters-compact'
+    : isMobile
+      ? '.task-list-clear-filters-mobile'
+      : '.task-list-clear-filters-wide'
+  const leavingClear =
+    focused.matches('.task-list-clear-filters') &&
+    !focused.matches(clearSelector)
   if (!leavingDisclosure && !leavingClear) return
 
   nextTick(() => {
     if (
       filterToolbarRef.value !== toolbar ||
-      compactFilters.value !== isCompact
+      compactFilters.value !== isCompact ||
+      mobileToolbar.value !== isMobile
     )
       return
     if (doc.activeElement !== focused && doc.activeElement !== doc.body) return
 
     const target = leavingDisclosure
-      ? (toolbar.querySelector(
+      ? (toolbar.querySelector('.task-list-extra-toggle') ??
+        toolbar.querySelector(
           '.task-list-secondary-selects button[role="combobox"]:enabled'
-        ) ?? toolbar.querySelector('.task-list-dates input:enabled'))
+        ) ??
+        toolbar.querySelector('.task-list-dates input:enabled'))
       : toolbar.querySelector('.task-list-clear-filters')
     const fallback = target ?? searchInputRef.value
     fallback?.focus()
@@ -1211,7 +1222,8 @@ onBeforeUnmount(() => {
 }
 .task-list-status-row,
 .task-list-primary-search,
-.task-list-secondary-selects {
+.task-list-secondary-selects,
+.task-list-primary-selects {
   display: contents;
 }
 .task-list-filter-summary {
@@ -1570,18 +1582,62 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-width: 820px) {
-  .task-list-primary-search {
-    display: flex;
-    flex: 0 0 100%;
-    min-width: 0;
-    gap: 8px;
+  .task-list-toolbar {
+    row-gap: 4px;
+    padding-block: 6px 4px;
   }
-  .task-list-primary-search .admin-toolbar-search {
-    flex: 1 1 auto;
+  .task-list-toolbar .admin-toolbar-search {
+    flex: 0 0 100%;
     max-width: none;
   }
-  .task-list-primary-search .task-list-dates {
+  .task-list-toolbar .admin-status-tabs {
+    padding-block: 0;
+  }
+  .task-list-primary-selects {
+    display: flex;
+    flex: 1 1 258px;
+    min-width: 0;
+    max-width: 326px;
+    gap: 8px;
+  }
+  .task-list-primary-selects .admin-filter-chip {
+    flex: 1 1 0;
+  }
+  .task-list-primary-selects .admin-filter-chip:nth-child(2) {
+    flex-grow: 1.25;
+  }
+  .task-list-primary-selects [data-ui-button] {
+    flex: 0 0 var(--task-list-filter-height);
+    min-width: var(--task-list-filter-height);
+    height: var(--task-list-filter-height);
+    padding: 0;
+  }
+  .task-list-date-actions {
+    flex: 1 0 100%;
+  }
+  .task-list-date-actions[data-open='false'] {
+    display: contents;
+  }
+  .task-list-dates {
     flex: 0 1 250px;
+  }
+  .task-list-filter-summary {
+    display: block;
+    flex: 1 0 100%;
+    min-width: 0;
+    margin: 0;
+    color: var(--sl-text-muted);
+    font-size: 12px;
+    line-height: 16px;
+    overflow-wrap: anywhere;
+  }
+  .task-list-filter-summary dt,
+  .task-list-filter-summary dd {
+    display: inline;
+  }
+  .task-list-filter-summary dd {
+    margin-inline-start: 4px;
+    color: var(--sl-text-primary);
   }
   .task-list-heading {
     flex-wrap: wrap;
@@ -1671,7 +1727,7 @@ onBeforeUnmount(() => {
     flex: 1 1 auto;
   }
 }
-@media (max-width: 560px), (821px <= width <= 940px) {
+@media (821px <= width <= 940px) {
   .task-list-status-row {
     display: flex;
     flex: 1 1 200px;
@@ -1779,7 +1835,9 @@ onBeforeUnmount(() => {
 .task-list-toolbar[data-extra-compact='true'] .admin-filter-chip {
   flex: 0 1 90px;
 }
-.task-list-toolbar[data-extra-compact='true'] .admin-filter-chip:nth-child(2) {
+.task-list-toolbar[data-extra-compact='true']
+  .task-list-primary-selects
+  .admin-filter-chip:nth-child(2) {
   flex-basis: 114px;
 }
 .task-list-toolbar[data-extra-compact='true'] .task-list-extra-toggle {
@@ -1789,7 +1847,9 @@ onBeforeUnmount(() => {
   height: var(--task-list-filter-height);
   padding-inline: 8px;
 }
-.task-list-extra-toggle[aria-expanded='true'] svg {
+.task-list-toolbar[data-extra-compact='true']
+  .task-list-extra-toggle[aria-expanded='true']
+  svg {
   transform: rotate(180deg);
 }
 .task-list-toolbar[data-extra-compact='true'] .task-list-clear-filters {
