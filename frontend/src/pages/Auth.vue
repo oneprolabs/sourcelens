@@ -111,12 +111,13 @@ const navigate = async (target) => {
 
 <style scoped>
 .auth-page {
+  position: relative;
   min-height: 100vh;
   background: #f3f3f5;
   color: var(--sl-text-primary, #17181c);
 }
 .auth-language {
-  position: fixed;
+  position: absolute;
   top: 16px;
   right: 20px;
   z-index: 2;
@@ -242,9 +243,6 @@ const navigate = async (target) => {
 :global([data-theme='dark'] .auth-mode-tabs) {
   background: #303137;
 }
-:deep(.auth-password-field) {
-  position: relative;
-}
 :deep(.auth-credential-error input) {
   border-color: #d4503f;
 }
@@ -315,14 +313,30 @@ const navigate = async (target) => {
 }
 :deep(.auth-password-toggle) {
   position: absolute;
-  right: 10px;
-  top: 26px;
+  inset-inline-end: 4px;
+  display: grid;
   width: 28px;
   height: 28px;
+  place-items: center;
   color: var(--sl-text-muted, #6b6e77);
+  pointer-events: auto;
+}
+:deep(.auth-password-form label) {
+  font-size: 12px;
+  line-height: 1.3;
+}
+:deep(.auth-password-form label + .relative) {
+  margin-top: 6px;
+}
+:deep(.auth-password-form input) {
+  min-height: 34px;
+  padding-block: 0;
 }
 :deep(.auth-password-field input) {
-  padding-right: 44px;
+  padding-inline-end: 38px;
+}
+:deep(.auth-password-form .turnstile-widget:empty) {
+  display: none;
 }
 :deep(.auth-page-form [data-ui-button][data-variant='primary']) {
   min-height: 46px;
@@ -618,11 +632,34 @@ const navigate = async (target) => {
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
+  :deep(.auth-password-form input),
   :deep(.auth-code-page input),
   :deep(.auth-code-resend),
   :deep(.auth-forgot-page input),
   :deep(.auth-forgot-page .auth-forgot-back:not(.auth-forgot-sent-back)) {
     min-height: 44px;
+  }
+  :deep(.auth-password-toggle) {
+    inset-inline-end: 0;
+    width: 44px;
+    height: 44px;
+  }
+  :deep(.auth-password-field input) {
+    padding-inline-end: 50px;
+  }
+}
+@media (max-width: 820px) and (max-height: 400px) {
+  .auth-main:has(.auth-password-form) {
+    padding-top: 60px;
+  }
+  .auth-card:has(.auth-password-form) {
+    gap: 8px;
+  }
+  :deep(.auth-password-form) {
+    margin-top: 8px;
+  }
+  :deep(.auth-password-form > :not([hidden]) ~ :not([hidden])) {
+    margin-top: 6px;
   }
 }
 </style>

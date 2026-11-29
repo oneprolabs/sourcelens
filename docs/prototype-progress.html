@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 05:43</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 05:58</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -36,8 +36,8 @@ window.prototypePages = [
     "name": "登录",
     "group": "用户端",
     "route": "/login",
-    "current": "三语实测密码和验证码登录；找回密码确认态八档与原型同高",
-    "evidence": "证据 §124、352–353、366–368、576、666–667",
+    "current": "三语实测密码和验证码登录；短屏语言按钮随页滚动，窄屏及触控的密码显隐触区为 44px",
+    "evidence": "证据 §124、352–353、366–368、576、666–667、912",
     "todo": "复核实际邮件供应商、第三方登录、启用 Turnstile 的流程、实体设备及读屏。",
     "new": true,
     "priority": false
@@ -47,8 +47,8 @@ window.prototypePages = [
     "name": "重置密码",
     "group": "用户端",
     "route": "/reset-password/:uid/:token，找回密码由登录页进入",
-    "current": "成功卡七档尺寸对齐；三语从实际隔离 SMTP 邮件链接改密并重新登录",
-    "evidence": "证据 §125、291、356、408、639、665、667",
+    "current": "成功卡七档尺寸对齐；三语从隔离 SMTP 邮件改密并重新登录；短屏找回表单已复核",
+    "evidence": "证据 §125、291、356、408、639、665、667、912（找回表单）",
     "todo": "复核实际邮件供应商、邀请完整激活、实体设备和实际读屏。",
     "priority": false,
     "new": true

@@ -69,6 +69,7 @@
     <form
       v-else-if="mode === 'password'"
       class="space-y-4"
+      :class="{ 'auth-password-form': props.pageLayout }"
       @submit.prevent="handleLogin"
     >
       <BaseInput
@@ -100,21 +101,23 @@
           required
           :error="errors.password"
           :disabled="loading"
-        />
-        <button
-          v-if="props.pageLayout"
-          type="button"
-          class="auth-password-toggle"
-          :aria-label="
-            passwordVisible
-              ? t('common.hidePassword')
-              : t('common.showPassword')
-          "
-          @click="passwordVisible = !passwordVisible"
         >
-          <EyeOff v-if="passwordVisible" :size="16" aria-hidden="true" />
-          <Eye v-else :size="16" aria-hidden="true" />
-        </button>
+          <template v-if="props.pageLayout" #rightIcon>
+            <button
+              type="button"
+              class="auth-password-toggle"
+              :aria-label="
+                passwordVisible
+                  ? t('common.hidePassword')
+                  : t('common.showPassword')
+              "
+              @click="passwordVisible = !passwordVisible"
+            >
+              <EyeOff v-if="passwordVisible" :size="16" aria-hidden="true" />
+              <Eye v-else :size="16" aria-hidden="true" />
+            </button>
+          </template>
+        </BaseInput>
       </div>
 
       <div v-if="!props.pageLayout" class="auth-forgot text-right">

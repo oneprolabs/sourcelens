@@ -4,8 +4,8 @@ window.prototypePages = [
     "name": "登录",
     "group": "用户端",
     "route": "/login",
-    "current": "三语实测密码和验证码登录；找回密码确认态八档与原型同高",
-    "evidence": "证据 §124、352–353、366–368、576、666–667",
+    "current": "三语实测密码和验证码登录；短屏语言按钮随页滚动，窄屏及触控的密码显隐触区为 44px",
+    "evidence": "证据 §124、352–353、366–368、576、666–667、912",
     "todo": "复核实际邮件供应商、第三方登录、启用 Turnstile 的流程、实体设备及读屏。",
     "new": true,
     "priority": false
@@ -15,8 +15,8 @@ window.prototypePages = [
     "name": "重置密码",
     "group": "用户端",
     "route": "/reset-password/:uid/:token，找回密码由登录页进入",
-    "current": "成功卡七档尺寸对齐；三语从实际隔离 SMTP 邮件链接改密并重新登录",
-    "evidence": "证据 §125、291、356、408、639、665、667",
+    "current": "成功卡七档尺寸对齐；三语从隔离 SMTP 邮件改密并重新登录；短屏找回表单已复核",
+    "evidence": "证据 §125、291、356、408、639、665、667、912（找回表单）",
     "todo": "复核实际邮件供应商、邀请完整激活、实体设备和实际读屏。",
     "priority": false,
     "new": true
