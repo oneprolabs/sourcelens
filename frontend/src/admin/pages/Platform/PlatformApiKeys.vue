@@ -49,7 +49,9 @@
               <small v-if="segment.count != null">{{ segment.count }}</small>
             </button>
           </div>
-          <div class="admin-toolbar-search platform-list-search">
+          <div
+            class="admin-toolbar-search platform-list-search platform-list-search-compact"
+          >
             <Search :size="14" aria-hidden="true" />
             <input
               ref="searchField"
@@ -776,6 +778,7 @@ function selectStatus(value) {
 function clearSearch() {
   searchInput.value = ''
   applyFilters()
+  searchField.value?.focus()
 }
 
 function queryFilter(value) {
@@ -798,12 +801,17 @@ async function clearCreator() {
   searchField.value?.focus()
 }
 
-function resetFilters() {
+async function resetFilters() {
   searchInput.value = ''
   statusFilter.value = ''
   clearTimeout(searchTimer)
-  if (tenantFilter.value || creatorFilter.value) return updateScope('', '')
-  applyFilters()
+  if (tenantFilter.value || creatorFilter.value) {
+    await updateScope('', '')
+  } else {
+    applyFilters()
+  }
+  await nextTick()
+  searchField.value?.focus()
 }
 
 function goToPage(page) {

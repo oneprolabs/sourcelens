@@ -35,8 +35,11 @@
           class="admin-list-toolbar platform-audit-toolbar"
           @submit.prevent="applyFilters"
         >
-          <div class="admin-toolbar-search platform-list-search">
+          <div
+            class="admin-toolbar-search platform-list-search platform-list-search-compact"
+          >
             <Search :size="14" aria-hidden="true" /><input
+              ref="searchField"
               v-model="searchInput"
               type="search"
               :aria-label="t('common.search')"
@@ -122,7 +125,7 @@
           </BaseSelect>
           <BaseSelect
             v-model="tenantFilter"
-            class="admin-filter-chip platform-audit-select"
+            class="admin-filter-chip platform-audit-select platform-audit-tenant-select"
             :class="{ 'is-set': tenantFilter }"
             :full-width="false"
             :menu-min-width="260"
@@ -438,6 +441,7 @@ const loaded = ref(false)
 const totalCount = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
+const searchField = ref(null)
 const searchInput = ref('')
 const search = ref('')
 const actionFilter = ref('')
@@ -598,6 +602,7 @@ function applyFilters() {
 function clearSearch() {
   searchInput.value = ''
   applyFilters()
+  searchField.value?.focus()
 }
 
 function resetFilters() {
@@ -609,6 +614,7 @@ function resetFilters() {
   resultFilter.value = ''
   currentPage.value = 1
   fetchAudit()
+  searchField.value?.focus()
 }
 
 function goToPage(page) {
@@ -1188,6 +1194,18 @@ onBeforeUnmount(() => {
     grid-column: 2;
     justify-content: flex-end;
     padding: 0;
+  }
+}
+@media (min-width: 360px) and (max-width: 820px) {
+  .platform-audit-toolbar {
+    grid-template-columns: repeat(3, 90px) minmax(0, 1fr);
+    column-gap: 8px;
+  }
+  .platform-audit-toolbar:has(.platform-audit-tenant-select.is-set) {
+    grid-template-columns: 90px clamp(90px, 100% - 204px, 220px) 90px minmax(
+        0,
+        1fr
+      );
   }
 }
 </style>

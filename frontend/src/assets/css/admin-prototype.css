@@ -1152,6 +1152,23 @@
     width: 40px;
     height: 40px;
   }
+  .admin-toolbar-search.platform-list-search-compact {
+    --platform-search-height: 36px;
+    --platform-search-clear-size: 34px;
+
+    height: var(--platform-search-height);
+  }
+  .platform-list-search-compact .platform-list-search-clear {
+    flex-basis: var(--platform-search-clear-size);
+    width: var(--platform-search-clear-size);
+    height: var(--platform-search-clear-size);
+  }
+}
+@media (max-width: 820px) and (pointer: coarse) {
+  .admin-toolbar-search.platform-list-search-compact {
+    --platform-search-height: 44px;
+    --platform-search-clear-size: 44px;
+  }
 }
 .admin-filter-chip {
   width: auto;
