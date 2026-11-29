@@ -218,13 +218,16 @@
     <button
       v-else
       type="button"
-      class="assistant-switcher-trigger"
+      class="assistant-switcher-trigger sl-dropdown-trigger"
       :class="[
         mode === 'menu' ? 'assistant-switcher-trigger-menu' : '',
         open ? 'assistant-switcher-trigger-open' : '',
-        compact ? 'assistant-switcher-trigger-compact' : ''
+        compact
+          ? 'assistant-switcher-trigger-compact sl-dropdown-icon-trigger'
+          : ''
       ]"
       :aria-label="t('settings.modal.switchAssistantTitle')"
+      :aria-expanded="open"
       @click="toggleOpen"
     >
       <div class="assistant-switcher-mark-wrap">
@@ -242,21 +245,12 @@
           {{ assistants.length }}
         </span>
       </div>
-      <div
+      <span
         v-if="!compact"
-        class="min-w-0 flex-1 text-left"
-        :class="mode === 'menu' ? 'assistant-switcher-menu-copy' : ''"
+        class="min-w-0 flex-1 truncate text-sm font-semibold text-theme"
       >
-        <div class="assistant-switcher-label">
-          {{ t('settings.modal.switchAssistantTitle') }}
-        </div>
-        <div class="truncate text-sm font-semibold text-theme">
-          {{ currentAssistantLabel }}
-        </div>
-        <div class="assistant-switcher-hint">
-          {{ t('common.current') }}
-        </div>
-      </div>
+        {{ currentAssistantLabel }}
+      </span>
       <div v-if="!compact" class="assistant-switcher-count">
         {{ assistants.length }}
       </div>
@@ -594,11 +588,11 @@ onUnmounted(() => {
 
 <style scoped>
 .assistant-switcher-trigger {
-  @apply flex w-full items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-3 text-left shadow-sm transition-colors;
+  @apply flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 text-left shadow-sm transition-colors;
 }
 
 .assistant-switcher-trigger-menu {
-  @apply rounded-xl border-0 bg-transparent px-3 py-2 shadow-none;
+  @apply border-0 bg-transparent shadow-none;
   box-shadow: none;
 }
 
@@ -615,11 +609,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-trigger-compact {
-  @apply justify-center gap-0 px-0 py-0 min-h-[56px];
-}
-
-.assistant-switcher-menu-copy {
-  @apply flex-col items-start gap-0;
+  @apply justify-center gap-0 px-0;
 }
 
 .assistant-switcher-mark-wrap {
@@ -627,19 +617,11 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-mark {
-  @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink-900 text-white;
+  @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink-900 text-white;
 }
 
 .assistant-switcher-mark svg {
   @apply h-[18px] w-[18px];
-}
-
-.assistant-switcher-label {
-  @apply text-[11px] font-semibold uppercase tracking-wide text-theme-muted;
-}
-
-.assistant-switcher-hint {
-  @apply mt-0.5 text-[11px] text-theme-muted;
 }
 
 .assistant-switcher-count {

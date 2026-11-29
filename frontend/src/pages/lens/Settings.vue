@@ -97,7 +97,7 @@
                       <td class="table-cell">
                         <div class="text-sm font-semibold text-ink-900">
                           {{ setting.label
-                          }}<span v-if="isNodeSettings && setting.unit"
+                          }}<span v-if="setting.unit"
                             >（{{ setting.unit }}）</span
                           ><span
                             >（{{ setting.field?.key || setting.key }}）</span
@@ -128,7 +128,7 @@
                           <input
                             v-else-if="setting.type === 'number'"
                             :aria-label="
-                              isNodeSettings && setting.unit
+                              setting.unit
                                 ? `${setting.label}（${setting.unit}）`
                                 : setting.label
                             "
@@ -143,7 +143,7 @@
                             :aria-label="setting.label"
                             :disabled="saving"
                             v-model="settingsForm[setting.key]"
-                            class="min-w-0 max-w-lg"
+                            class="settings-select min-w-0 max-w-lg"
                           >
                             <option
                               v-for="option in setting.options"
@@ -158,7 +158,7 @@
                             :aria-label="setting.label"
                             :disabled="saving"
                             v-model="settingsForm[setting.key]"
-                            class="min-w-0 max-w-lg"
+                            class="settings-select min-w-0 max-w-lg"
                           >
                             <option value="">
                               {{ t('lensAdmin.placeholders.noModel') }}
@@ -180,12 +180,6 @@
                             :placeholder="setting.placeholder"
                             class="settings-input min-w-0 w-full max-w-lg rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                           />
-                          <span
-                            v-if="setting.unit && !isNodeSettings"
-                            class="settings-unit w-16 text-sm text-ink-500"
-                          >
-                            {{ setting.unit }}
-                          </span>
                         </div>
                       </td>
                     </tr>
@@ -942,16 +936,16 @@ onBeforeRouteUpdate(confirmNavigation)
 </script>
 
 <style scoped>
-.node-settings {
+:is(.node-settings, .global-settings) {
   --sl-form-bg: var(--sl-bg-surface);
   height: auto;
   padding: 0;
 }
-:global(.admin-main:has(.node-settings)) {
+:global(.admin-main:has(.node-settings, .global-settings)) {
   padding-bottom: 12px;
   scroll-padding-block-end: 118px;
 }
-.node-settings > section {
+:is(.node-settings, .global-settings) > section {
   height: auto;
   overflow: visible;
   border: 0;
@@ -1037,10 +1031,7 @@ onBeforeRouteUpdate(confirmNavigation)
   line-height: 18.2px;
   overflow-wrap: anywhere;
 }
-.node-settings .settings-unit {
-  width: auto;
-}
-.node-settings .settings-input {
+:is(.node-settings, .global-settings) .settings-input {
   font-family: var(--sl-font-mono, monospace);
   font-size: 12px;
   border-color: var(--sl-border-strong);
@@ -1074,7 +1065,7 @@ onBeforeRouteUpdate(confirmNavigation)
     height: 34px;
   }
 }
-.node-settings .settings-page-footer {
+:is(.node-settings, .global-settings) .settings-page-footer {
   position: sticky;
   z-index: 1;
   bottom: 0;
@@ -1087,15 +1078,17 @@ onBeforeRouteUpdate(confirmNavigation)
   border-radius: 16px;
   box-shadow: 0 4px 18px rgb(17 24 39 / 0.1);
 }
-.node-settings .settings-save-error {
+:is(.node-settings, .global-settings) .settings-save-error {
   grid-column: 1 / -1;
 }
-.node-settings .settings-page-footer > [role='status'] {
+:is(.node-settings, .global-settings) .settings-page-footer > [role='status'] {
   margin: 0;
   overflow-wrap: anywhere;
   line-height: 18px;
 }
-.node-settings .settings-page-footer :deep(button[data-ui-button]) {
+:is(.node-settings, .global-settings)
+  .settings-page-footer
+  :deep(button[data-ui-button]) {
   height: auto;
   min-width: 0;
   min-height: 36px;
@@ -1104,44 +1097,50 @@ onBeforeRouteUpdate(confirmNavigation)
   white-space: normal;
   line-height: 16px;
 }
-.node-settings .settings-page-footer :deep(button[data-variant='secondary']) {
+:is(.node-settings, .global-settings)
+  .settings-page-footer
+  :deep(button[data-variant='secondary']) {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
 }
-.node-settings
+:is(.node-settings, .global-settings)
   .settings-page-footer
   :deep(button[data-variant='secondary']:hover:not(:disabled)) {
   background: var(--sl-bg-hover);
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .node-settings .settings-page-footer :deep(button[data-ui-button]) {
+  :is(.node-settings, .global-settings)
+    .settings-page-footer
+    :deep(button[data-ui-button]) {
     min-width: 44px;
     min-height: 44px;
     padding-inline: 8px;
   }
 }
-.global-settings {
-  padding: 0;
-}
-.global-settings > section {
-  overflow: visible;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
 .global-settings .settings-page-header {
   flex-direction: row;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 0 0 12px;
+  gap: 12px;
+  padding: 0 0 6px;
   border: 0;
+}
+.global-settings .settings-page-header > div:first-child > div {
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.global-settings .settings-page-header > div:last-child {
+  flex: none;
 }
 .global-settings h1 {
   font-size: 20px;
+  line-height: 1.3;
 }
 .global-settings .settings-page-content {
-  padding: 0 0 12px;
+  overflow: visible;
+  padding: 0;
+  container-type: inline-size;
 }
 .global-settings .settings-page-content > .space-y-4 > div {
   border-radius: 16px;
@@ -1151,98 +1150,66 @@ onBeforeRouteUpdate(confirmNavigation)
 }
 .global-settings .node-settings-group-heading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 10px;
   min-height: 42px;
+  padding-block: 12px;
   background: var(--sl-bg-surface);
+}
+.global-settings .node-settings-group-heading h3 {
+  font-size: 13.5px;
+  line-height: 17.55px;
 }
 .global-settings .settings-table {
   width: calc(100% - 32px);
   min-width: 0;
-  margin: 6px 16px 12px;
+  margin: 6px 16px 16px;
 }
 .global-settings .settings-table tbody {
   border-top: 0;
 }
 .global-settings .settings-table .table-cell {
-  padding: 12px 0;
+  padding: 13px 0;
   vertical-align: middle;
 }
 .global-settings .settings-table .table-cell p {
   font-size: 12px;
   line-height: 18px;
+  margin-top: 2px;
 }
-.global-settings .settings-table .table-cell > div > div:first-child {
+.global-settings .settings-table .table-cell:first-child > div {
   font-size: 13px;
+  line-height: 18.2px;
+  overflow-wrap: anywhere;
 }
-.global-settings .settings-unit {
-  width: auto;
-}
-.global-settings .settings-input {
-  font-family: monospace;
-  font-size: 12px;
-}
-@media (min-width: 768px) {
+@media (min-width: 821px) {
+  .global-settings .settings-table col:first-child {
+    width: auto;
+  }
+  .global-settings .settings-table col:last-child {
+    width: 180px;
+  }
+  .global-settings .settings-table-wide col:last-child {
+    width: min(420px, 55cqw);
+  }
+  .global-settings .settings-table .table-cell:first-child {
+    padding-right: 14px;
+  }
   .global-settings .settings-input[type='number'] {
     max-width: 180px;
   }
-  .global-settings .settings-input,
-  .global-settings .settings-control :deep(button[role='combobox']) {
+  .global-settings .settings-input {
     height: 34px;
-    border-radius: 12px;
-  }
-  .global-settings .settings-control :deep(button[role='combobox']) {
-    font-size: 13px;
   }
 }
-.global-settings td:first-child span {
-  overflow-wrap: anywhere;
-}
-.global-settings .settings-control :deep(.max-w-lg) {
-  width: 180px;
-}
-.global-settings .settings-page-footer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(2, fit-content(36%));
-  padding: 16px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 16px;
-  box-shadow: 0 4px 18px rgb(17 24 39 / 0.1);
-}
-.global-settings .settings-page-footer .settings-save-error {
-  grid-column: 1 / -1;
-  overflow-wrap: anywhere;
-}
-.global-settings .settings-page-footer > [role='status'] {
-  margin: 0;
-  overflow-wrap: anywhere;
-  line-height: 18px;
-}
-.global-settings .settings-page-footer :deep(button[data-ui-button]) {
-  height: auto;
-  min-width: 0;
-  min-height: 36px;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  line-height: 16px;
+.global-settings .settings-select :deep(.sl-dropdown-trigger) {
+  border-radius: 12px;
 }
 @media (max-width: 820px) {
   .global-settings .settings-page-footer {
-    padding: 12px;
-  }
-}
-@media (max-width: 767px) {
-  .global-settings .settings-page-footer {
-    padding-block: 8px;
-  }
-  .global-settings .settings-page-footer > [role='status'] {
-    line-height: 16px;
-  }
-  .global-settings .settings-page-footer :deep(button[data-ui-button]) {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 4px 8px;
+    padding: 8px 12px;
+    border-radius: 18px;
   }
 }
 .settings-load-error {
@@ -1321,10 +1288,6 @@ onBeforeRouteUpdate(confirmNavigation)
     max-width: none;
   }
 
-  .settings-unit {
-    @apply w-auto;
-  }
-
   .global-settings .settings-page-header {
     flex-direction: row;
     align-items: flex-start;
@@ -1384,21 +1347,18 @@ onBeforeRouteUpdate(confirmNavigation)
     flex: 1;
   }
 
-  .global-settings .settings-control :deep(.max-w-lg),
-  .global-settings .settings-control .settings-input,
-  .global-settings .settings-control :deep(button[role='combobox']) {
+  .global-settings .settings-select,
+  .global-settings .settings-control .settings-input {
     width: 100%;
     max-width: none;
   }
 
-  .global-settings .settings-control .settings-input,
-  .global-settings .settings-control :deep(button[role='combobox']) {
+  .global-settings .settings-control .settings-input {
     height: 42px;
-    border-radius: 12px;
   }
 
-  .global-settings .settings-page-footer {
-    gap: 8px;
+  .global-settings .settings-page-content > .space-y-4 > div {
+    border-radius: 18px;
   }
 
   .global-settings .settings-page-footer > [role='status'] {
@@ -1423,6 +1383,12 @@ onBeforeRouteUpdate(confirmNavigation)
   .scheduled-tasks-table .task-detail::before {
     content: attr(data-label);
     @apply text-xs font-semibold uppercase tracking-wide text-ink-500;
+  }
+}
+
+@media (min-width: 360px) and (max-width: 800px) {
+  .global-settings .settings-page-header {
+    padding-bottom: 24px;
   }
 }
 
