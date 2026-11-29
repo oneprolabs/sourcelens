@@ -390,12 +390,14 @@
                     <dd><TaskExecutionStatus :status="task.status" /></dd>
                   </div>
                   <div>
-                    <dt>{{ t('taskManagement.list.duration') }}</dt>
-                    <dd>{{ formatDuration(task.duration) }}</dd>
-                  </div>
-                  <div>
                     <dt>{{ t('taskManagement.list.startedAt') }}</dt>
                     <dd>{{ formatDate(task.started_at) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t('taskManagement.list.duration') }}</dt>
+                    <dd class="task-card-duration">
+                      {{ formatDuration(task.duration) }}
+                    </dd>
                   </div>
                 </dl>
               </button>
@@ -481,9 +483,9 @@
             :current-page="currentPage"
             :total="totalCount"
             prototype
+            numbered
             @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
+            @update:current-page="goToPage"
           />
         </template>
       </div>
@@ -661,7 +663,6 @@ const selectedTaskDetailsLoadedId = ref(null)
 let selectedTaskDetailsRequestId = null
 const currentPage = ref(1)
 const totalCount = ref(0)
-const totalPages = ref(1)
 const pageSize = ref(20)
 const processingRefreshTimer = ref(null)
 const processingRefreshInFlight = ref(false)
@@ -757,7 +758,6 @@ async function loadTasks() {
     tasks.value = pageTasks
     statusCounts.value = data?.status_counts ?? null
     totalCount.value = total
-    totalPages.value = total > 0 ? Math.ceil(total / pageSize.value) : 1
     hasLoaded.value = true
     loadError.value = ''
   } catch (e) {
@@ -909,19 +909,36 @@ function clearFilters() {
 
 function handlePageSizeChange() {
   currentPage.value = 1
-  loadTasks()
+  return loadTaskPage('[role="combobox"]')
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-  loadTasks()
+function goToPage(page) {
+  if (loading.value || page === currentPage.value) return
+  currentPage.value = page
+  return loadTaskPage('[aria-current="page"]')
 }
 
-function goNextPage() {
-  if (currentPage.value >= totalPages.value) return
-  currentPage.value += 1
-  loadTasks()
+async function loadTaskPage(focusSelector) {
+  const footerSelector = '.admin-prototype-pagination'
+  const restoreFocus = taskListPanelRef.value
+    ?.querySelector(footerSelector)
+    ?.contains(document.activeElement)
+  await loadTasks()
+  await nextTick()
+  if (
+    !restoreFocus ||
+    loading.value ||
+    document.activeElement !== document.body
+  ) {
+    return
+  }
+  const target =
+    loadErrorRef.value?.querySelector('button') ??
+    taskListPanelRef.value?.querySelector(
+      `${footerSelector} ${focusSelector}`
+    ) ??
+    searchInputRef.value
+  target?.focus()
 }
 
 async function fetchFilterOptions() {
@@ -1511,6 +1528,9 @@ onBeforeUnmount(() => {
 .task-list-mobile {
   display: none;
 }
+.task-list-panel :deep(.admin-prototype-pagination) {
+  padding-block: 9px;
+}
 @media (821px <= width <= 1170px) {
   .task-list-table th,
   .task-list-table td {
@@ -1595,6 +1615,10 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-width: 820px) {
+  .task-list-panel :deep(.admin-prototype-pagination) {
+    row-gap: 4px;
+    padding-block: 2px;
+  }
   .task-list-toolbar {
     row-gap: 4px;
     padding-block: 6px 4px;
@@ -1672,27 +1696,39 @@ onBeforeUnmount(() => {
   .task-list-card {
     display: block;
     width: 100%;
-    padding: 12px 14px;
+    padding: 12px 14px 26px;
     color: var(--sl-text-primary);
     text-align: left;
+  }
+  .task-list-card:focus-visible {
+    outline: 2px solid var(--sl-accent);
+    outline-offset: -2px;
+  }
+  @media (hover: hover) {
+    .task-list-card-row:hover {
+      background: var(--sl-bg-hover);
+    }
   }
   .task-list-card-actions {
     position: absolute;
     right: 6px;
-    bottom: 6px;
+    bottom: 7px;
   }
   .task-list-card-actions :deep(.row-action-trigger) {
     width: 44px;
     height: 44px;
   }
   .task-list-card-actions :deep(.row-action-trigger svg) {
+    width: 15px;
+    height: 15px;
     transform: rotate(90deg);
   }
   .task-card-heading strong {
     display: block;
     overflow-wrap: anywhere;
     font:
-      600 12.5px/1.3 ui-monospace,
+      600 12.5px/1.3 'JetBrains Mono',
+      ui-monospace,
       monospace;
   }
   .task-card-heading {
@@ -1700,6 +1736,7 @@ onBeforeUnmount(() => {
   }
   .task-list-card small {
     margin-top: 2px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 10.5px;
   }
   .task-list-card dl {
@@ -1708,7 +1745,7 @@ onBeforeUnmount(() => {
   }
   .task-list-card dl > div {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 10px;
     padding: 3px 0;
   }
@@ -1716,16 +1753,18 @@ onBeforeUnmount(() => {
     flex: 0 0 76px;
     color: var(--sl-text-subtle);
     font-size: 11px;
+    font-weight: 500;
     line-height: 1.5;
   }
+  .task-list-card .task-card-duration {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
   .task-list-card dd {
-    display: flex;
-    align-items: center;
     min-width: 0;
     overflow-wrap: anywhere;
-    color: var(--sl-text-secondary);
-    font-size: 12.5px;
-    line-height: 17px;
+    color: var(--sl-text-muted);
+    font-size: 12px;
+    line-height: 1.4;
   }
 }
 @media (621px <= width <= 820px) {
