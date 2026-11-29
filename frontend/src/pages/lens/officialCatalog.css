@@ -367,6 +367,10 @@ button.official-catalog-name:hover {
     order: 0;
     min-width: 0;
     height: 44px;
+    padding-inline: 14px;
+  }
+  .official-catalog-toolbar .admin-toolbar-search input[type='search'] {
+    padding-inline-start: 7px;
   }
   .official-catalog-toolbar .admin-toolbar-search:last-child {
     grid-column: 1 / -1;
@@ -385,6 +389,35 @@ button.official-catalog-name:hover {
   }
   .official-catalog-clear {
     min-height: 44px;
+  }
+  @supports (reading-flow: grid-rows) {
+    .official-catalog-toolbar {
+      reading-flow: grid-rows;
+    }
+    .official-catalog-toolbar .admin-toolbar-search,
+    .official-catalog-toolbar .official-catalog-source {
+      grid-row: 1;
+    }
+    .official-catalog-toolbar .official-catalog-source {
+      grid-column: 2;
+    }
+    .official-catalog-toolbar .admin-status-tabs {
+      grid-row: 2;
+    }
+    .official-catalog-toolbar:not(:has(.official-catalog-source))
+      .official-catalog-clear {
+      grid-area: 1 / 2;
+    }
+    .official-catalog-toolbar:has(.official-catalog-source)
+      .official-catalog-clear {
+      grid-column: 1 / -1;
+      justify-self: end;
+    }
+  }
+  @media (pointer: fine) {
+    .official-catalog-toolbar .admin-status-tabs button {
+      height: 28px;
+    }
   }
   .official-catalog-mobile-select {
     display: flex;
