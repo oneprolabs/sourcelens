@@ -21,6 +21,10 @@ test('load chart preserves gaps and uses the full 60-minute axis', () => {
   assert.equal(chart.segments[0][0].x, 40)
   assert.equal(chart.segments[2][0].x, 630)
   assert.equal(chart.segments[0][0].y, 116)
+  assert.equal(
+    chart.bucketWidth,
+    chart.segments[0][1].x - chart.segments[0][0].x
+  )
   assert.equal(chart.ticks[5].x, 40 + (50 / 59) * 590)
 })
 

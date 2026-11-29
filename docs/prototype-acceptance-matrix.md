@@ -70,7 +70,7 @@
 | p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634、718–721、723、811 | 局部 |
 | p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841–842 | 局部 |
 | p-members 成员总览 | `/management/platform/members` | §58、102–103、215、263、322、579–580、656–657、717–718、810、865 | 局部 |
-| shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813、866–870 | 局部 |
+| shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813、866–871 | 局部 |
 | nodeset 节点设置 | `/management/platform/node-settings` | §61、128、330、364、419、574、814 | 局部 |
 | catalog-skill 技能 | `/management/platform/catalog/skills` | §62、146、150、239–240、331、432、434、436–439、637、815–818 | 局部 |
 | catalog-mcp MCP Servers | `/management/platform/catalog/mcp` | §63、147、149、239–240、331、432、434–436、438–439、637、815–817 | 局部 |

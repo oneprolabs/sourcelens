@@ -24,13 +24,13 @@
           <line
             x1="40"
             x2="630"
-            :y1="116 - (step - 1) * 26.5"
-            :y2="116 - (step - 1) * 26.5"
+            :y1="10 + (step - 1) * 26.5"
+            :y2="10 + (step - 1) * 26.5"
             stroke="var(--sl-border-default)"
-            :stroke-dasharray="step === 1 ? '0' : '3 4'"
+            :stroke-dasharray="step === 5 ? '0' : '3 4'"
           />
-          <text x="34" :y="119 - (step - 1) * 26.5" text-anchor="end">
-            {{ ((step - 1) * chart.ceiling) / 4 }}
+          <text x="34" :y="13 + (step - 1) * 26.5" text-anchor="end">
+            {{ ((5 - step) * chart.ceiling) / 4 }}
           </text>
         </template>
         <text
@@ -46,29 +46,37 @@
           <polygon
             v-if="segment.length > 1"
             :points="areaPoints(segment)"
-            fill="var(--sl-brand-strong)"
+            fill="var(--node-load-series)"
             opacity=".1"
           />
           <polyline
             v-if="segment.length > 1"
             :points="linePoints(segment)"
             fill="none"
-            stroke="var(--sl-brand-strong)"
+            stroke="var(--node-load-series)"
             stroke-width="2"
             stroke-linejoin="round"
             stroke-linecap="round"
           />
           <circle
-            v-for="point in segment"
-            :key="point.index"
-            :cx="point.x"
-            :cy="point.y"
-            :r="segment.length === 1 ? 2.5 : 1"
-            fill="var(--sl-brand-strong)"
-          >
-            <title>{{ sampleDescription(point.sample) }}</title>
-          </circle>
+            v-if="segment.length === 1"
+            :cx="segment[0].x"
+            :cy="segment[0].y"
+            r="2.5"
+            fill="var(--node-load-series)"
+          />
         </template>
+        <rect
+          v-for="point in chart.segments.flat()"
+          :key="`sample-${point.index}`"
+          :x="point.x - chart.bucketWidth / 2"
+          :width="chart.bucketWidth"
+          y="10"
+          height="106"
+          fill="transparent"
+        >
+          <title>{{ sampleDescription(point.sample) }}</title>
+        </rect>
       </svg>
       <details class="load-history-details">
         <summary>{{ t('lensAdmin.detail.loadHistorySamples') }}</summary>
@@ -145,15 +153,23 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.load-history {
+  --node-load-series: var(--sl-accent);
+}
+:global(:root[data-theme='dark'] .load-history) {
+  --node-load-series: #7893ff;
+}
 .load-history h3 {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-subtle);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.09em;
   line-height: 1;
+  text-transform: uppercase;
 }
 .load-history h3::after {
   height: 1px;
@@ -167,8 +183,11 @@ onUnmounted(() => {
   margin-top: 10px;
 }
 .load-history-svg text {
-  fill: var(--sl-text-muted);
-  font-size: 10px;
+  fill: var(--sl-text-subtle);
+  font:
+    400 10px 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 .load-history-state {
   display: flex;
@@ -188,5 +207,11 @@ onUnmounted(() => {
 }
 .load-history-details ul {
   margin-top: 8px;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .load-history-details summary {
+    min-height: 44px;
+    align-content: center;
+  }
 }
 </style>

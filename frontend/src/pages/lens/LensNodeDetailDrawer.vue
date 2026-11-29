@@ -45,7 +45,13 @@
         <h3>{{ t('lensAdmin.columns.status') }}</h3>
         <dl>
           <dt>{{ t('lensAdmin.columns.runtimeStatus') }}</dt>
-          <dd><StatusBadge :status="node.status" /></dd>
+          <dd>
+            <StatusBadge
+              class="node-overview-status"
+              :data-status="node.status"
+              :status="node.status"
+            />
+          </dd>
           <template
             v-if="['pending', 'rejected'].includes(node.enrollment_status)"
           >
@@ -700,11 +706,13 @@ const nodeInfoRows = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-subtle);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.09em;
   line-height: 1;
+  text-transform: uppercase;
 }
 .node-overview h3::after {
   height: 1px;
@@ -732,27 +740,27 @@ const nodeInfoRows = computed(() => {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.node-overview dd :deep(.inline-flex) {
+.node-overview-status {
   color: var(--sl-text-secondary);
   font-size: 13.5px;
   font-weight: 500;
   gap: 6px;
   line-height: 1;
 }
-.node-overview dd :deep(.inline-flex > span) {
+.node-overview-status :deep(span) {
   width: 7px;
   height: 7px;
 }
-.node-overview dd :deep(.inline-flex > .bg-success-600) {
-  background: #1fa56f !important;
+.node-overview-status[data-status='online'] :deep(span) {
+  background: var(--node-status-online, #1fa56f);
 }
-:global(:root[data-theme='dark'] .node-overview dd .inline-flex) {
-  color: var(--sl-text-secondary) !important;
+.node-overview-status:is([data-status='offline'], [data-status='unresponsive'])
+  :deep(span) {
+  background: var(--node-status-offline, #d4503f);
 }
-:global(
-  :root[data-theme='dark'] .node-overview dd .inline-flex > .bg-success-600
-) {
-  background: #49d39a !important;
+:global(:root[data-theme='dark'] .node-overview-status) {
+  --node-status-online: #49d39a;
+  --node-status-offline: #f2806f;
 }
 .node-overview-mono {
   font-family: monospace;
@@ -779,6 +787,9 @@ const nodeInfoRows = computed(() => {
   }
   .node-overview dl {
     grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .node-overview-status {
+    font-size: 12px;
   }
 }
 </style>

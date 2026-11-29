@@ -7,6 +7,7 @@ export function buildNodeLoadChart(samples) {
   )
   const ceiling = Math.max(10, Math.ceil(maximum / 4) * 4)
   const width = Math.max(1, samples.length - 1)
+  const bucketWidth = 590 / width
   const segments = []
   let segment = []
   samples.forEach((sample, index) => {
@@ -24,6 +25,7 @@ export function buildNodeLoadChart(samples) {
   })
   if (segment.length) segments.push(segment)
   return {
+    bucketWidth,
     ceiling,
     segments,
     ticks: [0, 10, 20, 30, 40, 50]
