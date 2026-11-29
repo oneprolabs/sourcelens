@@ -1561,14 +1561,6 @@ onBeforeUnmount(() => {
   .task-list-toolbar .admin-filter-chip {
     flex: 1 1 calc((100% - 16px) / 3);
   }
-  .task-list-toolbar .admin-filter-chip :deep(button[role='combobox']) {
-    height: auto;
-    padding-block: 6px;
-  }
-  .task-list-toolbar .admin-filter-chip :deep(button > .truncate) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
   .task-list-date-actions {
     flex: 1 1 100%;
   }
