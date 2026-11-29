@@ -485,15 +485,16 @@
               ? t('lensAdmin.connections.editNamedTitle', { name: editingName })
               : t('lensAdmin.connections.editTitle')
       "
-      :subtitle="
-        setupLayout
-          ? t('tenantSetup.connectionSubtitle')
-          : compactConnectionLayout
-            ? connectionSubtitle
-            : ''
-      "
+      :subtitle="setupLayout ? t('tenantSetup.connectionSubtitle') : ''"
       @close="cancelEditor"
     >
+      <template v-if="compactConnectionLayout" #subtitle>
+        {{ connectionSubtitle
+        }}<span v-if="connectionVersion" class="connection-plugin-version">
+          <span class="connection-version-separator"> · </span
+          >{{ connectionVersion }}
+        </span>
+      </template>
       <template v-if="connectionEditLayout" #actions>
         <BaseButton
           class="connection-edit-details"
@@ -1086,14 +1087,13 @@ const connectionSubtitle = computed(() => {
             field: field.title || key
           })
       : ''
-  const version = !props.marketplaceLayout && manifest.value?.version
-  return [
-    pluginDisplayName(form.value.plugin_key),
-    credential,
-    version && t('lensAdmin.connections.pluginVersion', { version })
-  ]
+  return [pluginDisplayName(form.value.plugin_key), credential]
     .filter(Boolean)
     .join(' · ')
+})
+const connectionVersion = computed(() => {
+  const version = !props.marketplaceLayout && manifest.value?.version
+  return version ? t('lensAdmin.connections.pluginVersion', { version }) : ''
 })
 const connectionResourceField = computed(() =>
   Object.entries(manifest.value?.connection_schema?.properties || {}).find(
@@ -2189,6 +2189,13 @@ onBeforeUnmount(() => {
   .connection-compact-drawer [data-drawer-body] {
     padding: 14px 12px;
   }
+  .connection-compact-drawer [data-drawer-body]::-webkit-scrollbar {
+    width: 8px;
+  }
+  .connection-compact-drawer [data-drawer-body]::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: var(--sl-border-strong);
+  }
   .connection-compact-drawer [data-drawer-footer] {
     padding: 5px 12px;
   }
@@ -2202,6 +2209,14 @@ onBeforeUnmount(() => {
     min-width: 0;
   }
 }
+@media (max-width: 400px) {
+  .connection-compact-drawer .connection-plugin-version {
+    display: block;
+  }
+  .connection-compact-drawer .connection-version-separator {
+    display: none;
+  }
+}
 @media (max-width: 820px), (pointer: coarse) {
   .connection-compact-drawer
     [data-drawer-header]
@@ -2209,6 +2224,11 @@ onBeforeUnmount(() => {
     width: 44px;
     height: 44px;
     min-width: 44px;
+  }
+  .connection-compact-drawer
+    [data-drawer-header]
+    > :is(button, div:has(.connection-edit-details)) {
+    margin-block: -3px;
   }
   .connection-compact-drawer .connection-form-actions [data-ui-button] {
     min-height: 44px;

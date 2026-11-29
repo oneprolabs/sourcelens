@@ -27,10 +27,10 @@
                 <slot name="title">{{ title }}</slot>
               </h2>
               <p
-                v-if="subtitle"
+                v-if="subtitle || $slots.subtitle"
                 class="mt-0.5 truncate text-sm text-theme-muted"
               >
-                {{ subtitle }}
+                <slot name="subtitle">{{ subtitle }}</slot>
               </p>
             </div>
             <div
