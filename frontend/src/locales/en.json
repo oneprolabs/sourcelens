@@ -2407,6 +2407,8 @@
     "runs": {
       "tab": "Runs",
       "batchLabel": "Run {id}",
+      "activeProgress": "Cases completed: {completed}/{total}.",
+      "cancelFailed": "Could not cancel the run. Try again.",
       "launch": "Run evaluation",
       "started": "Evaluation run started",
       "empty": "No evaluation runs yet",

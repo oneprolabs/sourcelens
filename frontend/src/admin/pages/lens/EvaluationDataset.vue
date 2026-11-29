@@ -95,6 +95,45 @@
       </header>
 
       <div
+        v-if="activeBatch"
+        ref="activeBatchBanner"
+        class="evaluation-dataset-active-batch"
+      >
+        <Activity :size="16" aria-hidden="true" />
+        <p role="status">
+          <strong>
+            {{
+              t('evaluation.runs.batchLabel', {
+                id: shortUuid(activeBatch.uuid)
+              })
+            }}
+            · {{ t(`evaluation.runStatus.${activeBatch.status}`) }}
+          </strong>
+          {{
+            t('evaluation.runs.activeProgress', {
+              completed: n(activeBatch.completed_cases),
+              total: n(activeBatch.total_cases)
+            })
+          }}
+        </p>
+        <BaseButton
+          v-if="canWriteEvaluations"
+          variant="outline"
+          size="sm"
+          :loading="cancellingBatch"
+          :aria-label="t('evaluation.report.cancel')"
+          @click="cancelActiveBatch"
+        >
+          <span class="evaluation-batch-cancel-full">{{
+            t('evaluation.report.cancel')
+          }}</span>
+          <span class="evaluation-batch-cancel-compact">{{
+            t('evaluation.report.cancelCompact')
+          }}</span>
+        </BaseButton>
+      </div>
+
+      <div
         class="evaluation-detail-tabs"
         role="tablist"
         :aria-label="t('evaluation.datasets.detailTitle')"
@@ -114,9 +153,13 @@
           @keydown="handleTabKeydown($event, tab.key)"
         >
           {{ tab.label }}
-          <span v-if="tab.key === 'cases'" class="evaluation-detail-count">{{
-            caseTotal
-          }}</span>
+          <span
+            v-if="tab.key === 'cases' || dataset?.run_count != null"
+            class="evaluation-detail-count"
+            >{{
+              n(tab.key === 'cases' ? caseTotal : (dataset.run_count ?? 0))
+            }}</span
+          >
         </button>
       </div>
 
@@ -438,18 +481,14 @@
                   <div class="evaluation-run-track" aria-hidden="true">
                     <span :style="{ width: `${row.progress}%` }" />
                   </div>
-                  <span class="tabular-nums text-xs text-ink-500"
-                    >{{ row.progress }}%</span
-                  >
+                  <span class="evaluation-run-number">{{ row.progress }}%</span>
                 </div>
               </div>
               <div class="evaluation-run-field">
                 <span class="evaluation-run-label">{{
                   t('evaluation.runs.verdicts')
                 }}</span>
-                <span
-                  class="evaluation-run-verdicts text-xs tabular-nums text-ink-600"
-                >
+                <span class="evaluation-run-verdicts evaluation-run-number">
                   <span class="text-success-700">{{ row.passed_cases }}</span>
                   /
                   <span class="text-danger-600">{{ row.failed_cases }}</span> /
@@ -460,10 +499,7 @@
                 <span class="evaluation-run-label">{{
                   t('evaluation.datasets.status')
                 }}</span>
-                <span
-                  class="evaluation-run-status"
-                  :class="runStatusClass(row.status)"
-                >
+                <span class="evaluation-run-status">
                   <span class="evaluation-run-status-dot" aria-hidden="true" />
                   {{ t(`evaluation.runStatus.${row.status}`) }}
                 </span>
@@ -782,6 +818,7 @@ import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import {
   bulkDeleteEvaluationCases,
+  cancelEvaluationRun,
   createEvaluationCase,
   deleteEvaluationCase,
   getEvaluationDataset,
@@ -809,6 +846,11 @@ const canWriteEvaluations = computed(
 
 const datasetUuid = computed(() => route.params.uuid)
 const dataset = ref(null)
+const activeBatch = computed(() => dataset.value?.active_run)
+const activeBatchBanner = ref(null)
+const cancellingBatch = ref(false)
+let datasetRequest = 0
+let batchPollTimer
 const detailHeading = ref(null)
 const rowErrorPanel = ref(null)
 const rowLoadError = ref(false)
@@ -946,19 +988,6 @@ function handleCaseAction(action, row) {
   if (action === 'delete') deleteCaseTarget.value = row
 }
 
-const RUN_STATUS_CLASSES = {
-  queued: 'bg-surface-sunken text-ink-600',
-  running: 'bg-primary-50 text-primary-700',
-  paused: 'bg-warning-50 text-warning-700',
-  cancelled: 'bg-surface-sunken text-ink-500',
-  failed: 'bg-danger-50 text-danger-700',
-  completed: 'bg-success-50 text-success-700'
-}
-
-function runStatusClass(status) {
-  return RUN_STATUS_CLASSES[status] || RUN_STATUS_CLASSES.queued
-}
-
 function errorMessage(error) {
   return (
     error?.response?.data?.data?.detail ||
@@ -988,19 +1017,51 @@ function joinList(value) {
   return Array.isArray(value) ? value.join('|') : ''
 }
 
-async function loadDataset() {
-  try {
-    dataset.value = await getEvaluationDataset(datasetUuid.value)
-    caseTotal.value = dataset.value?.case_count ?? 0
-  } catch (error) {
-    showError(errorMessage(error))
+function scheduleBatchPoll() {
+  clearTimeout(batchPollTimer)
+  if (activeBatch.value) batchPollTimer = setTimeout(pollActiveBatch, 5000)
+}
+
+async function pollActiveBatch() {
+  if (document.hidden || cancellingBatch.value) {
+    scheduleBatchPoll()
+    return
+  }
+  const loaded = await loadDataset({ background: true })
+  if (
+    loaded &&
+    activeTab.value === 'runs' &&
+    !loading.value &&
+    !rowLoadError.value
+  ) {
+    await loadRows({ background: true })
   }
 }
 
-async function loadRows() {
+async function loadDataset({ background = false } = {}) {
+  const request = ++datasetRequest
+  clearTimeout(batchPollTimer)
+  try {
+    const data = await getEvaluationDataset(datasetUuid.value)
+    if (request !== datasetRequest) return false
+    dataset.value = data
+    caseTotal.value = dataset.value?.case_count ?? 0
+    return true
+  } catch (error) {
+    if (request === datasetRequest && !background)
+      showError(errorMessage(error))
+    return false
+  } finally {
+    if (request === datasetRequest) scheduleBatchPoll()
+  }
+}
+
+async function loadRows({ background = false } = {}) {
   const request = ++rowRequest
-  loading.value = true
-  rowLoadError.value = false
+  if (!background) {
+    loading.value = true
+    rowLoadError.value = false
+  }
   try {
     const fetcher =
       activeTab.value === 'cases'
@@ -1020,12 +1081,12 @@ async function loadRows() {
       ? data.length
       : Number(data?.count ?? rows.value.length)
   } catch {
-    if (request !== rowRequest) return
+    if (request !== rowRequest || background) return
     rows.value = []
     total.value = 0
     rowLoadError.value = true
   } finally {
-    if (request === rowRequest) loading.value = false
+    if (request === rowRequest && !background) loading.value = false
   }
 }
 
@@ -1065,6 +1126,41 @@ function clearCaseSearch() {
 
 async function reload() {
   await Promise.all([loadDataset(), loadRows()])
+}
+
+function focusBatchControl() {
+  const target =
+    activeBatchBanner.value?.querySelector('button:not(:disabled)') ||
+    document.getElementById(`evaluation-tab-${activeTab.value}`)
+  target?.focus()
+}
+
+async function cancelActiveBatch(event) {
+  if (!canWriteEvaluations.value || !activeBatch.value || cancellingBatch.value)
+    return
+  const uuid = datasetUuid.value
+  const restoreFocus = event?.currentTarget === document.activeElement
+  cancellingBatch.value = true
+  try {
+    await cancelEvaluationRun(activeBatch.value.uuid)
+    if (datasetUuid.value !== uuid) return
+    showSuccess(t('evaluation.report.cancelled'))
+    await reload()
+  } catch (error) {
+    if (datasetUuid.value !== uuid) return
+    showError(t('evaluation.runs.cancelFailed'))
+    if (error?.response?.status === 409) await reload()
+  } finally {
+    cancellingBatch.value = false
+    await nextTick()
+    if (
+      restoreFocus &&
+      datasetUuid.value === uuid &&
+      document.activeElement === document.body
+    ) {
+      focusBatchControl()
+    }
+  }
 }
 
 function setTab(key) {
@@ -1368,16 +1464,33 @@ watch(rows, (items) => {
 
 watch(datasetUuid, () => {
   clearTimeout(searchTimer)
+  dataset.value = null
+  caseTotal.value = 0
   bulkTargets.value = []
+  rows.value = []
+  total.value = 0
   page.value = 1
   activeTab.value = 'cases'
   caseSearch.value = ''
   reload()
 })
 
+watch(activeBatch, async (current, previous) => {
+  if (
+    current ||
+    !previous ||
+    !activeBatchBanner.value?.contains(document.activeElement)
+  )
+    return
+  await nextTick()
+  if (document.activeElement === document.body) focusBatchControl()
+})
+
 onMounted(reload)
 onBeforeUnmount(() => {
   clearTimeout(searchTimer)
+  clearTimeout(batchPollTimer)
+  datasetRequest++
   rowRequest++
 })
 </script>
@@ -1438,9 +1551,14 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.evaluation-detail-version,
-.evaluation-detail-count {
+.evaluation-detail-version {
   @apply rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-500;
+}
+
+.evaluation-detail-count {
+  @apply inline-block rounded-full px-1 text-center text-[10px] leading-[14px] text-ink-500;
+  min-width: 16px;
+  background: rgb(var(--sl-bg-selected-rgb));
 }
 
 .evaluation-detail-status-active {
@@ -1454,6 +1572,53 @@ onBeforeUnmount(() => {
 
 .evaluation-detail-tabs {
   @apply flex min-w-0 items-center gap-6 overflow-x-auto border-b border-line;
+}
+
+.evaluation-dataset-active-batch {
+  --evaluation-run-info: #3b78d8;
+  --evaluation-run-info-bg: #e8f0fd;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--evaluation-run-info) 22%, transparent);
+  border-radius: 14px;
+  background: var(--evaluation-run-info-bg);
+  color: var(--evaluation-run-info);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+:global(:root[data-theme='dark'] .evaluation-dataset-active-batch) {
+  --evaluation-run-info: #7fb0f5;
+  --evaluation-run-info-bg: rgb(127 176 245 / 14%);
+}
+
+.evaluation-dataset-active-batch > svg {
+  flex: none;
+}
+
+.evaluation-dataset-active-batch p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-dataset-active-batch strong {
+  font-weight: 600;
+}
+
+.evaluation-dataset-active-batch :deep([data-ui-button]) {
+  height: 30px;
+  min-height: 30px;
+  padding-inline: 12px;
+  font-size: 11.5px;
+}
+
+.evaluation-batch-cancel-compact {
+  display: none;
 }
 
 .evaluation-detail-content {
@@ -1645,11 +1810,22 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-run-list {
+  --evaluation-run-success: #1fa56f;
+  --evaluation-run-danger: #d4503f;
+  --evaluation-run-warning: #c27a0a;
   container-type: inline-size;
 }
 
+:global(:root[data-theme='dark'] .evaluation-run-list) {
+  --evaluation-run-success: #49d39a;
+  --evaluation-run-danger: #f2806f;
+  --evaluation-run-warning: #efb04c;
+}
+
 .evaluation-run-row {
-  @apply grid min-h-14 items-center gap-4 border-b border-line px-4 py-2 text-sm transition-colors last:border-b-0 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+  @apply grid min-h-14 items-center gap-4 border-b px-4 py-[7px] text-[13px] transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+  --evaluation-run-tone: var(--sl-text-subtle);
+  border-color: var(--sl-border-soft);
   outline-offset: -2px;
   grid-template-columns: minmax(0, 1.2fr) minmax(68px, 1.6fr) 120px minmax(
       90px,
@@ -1658,12 +1834,12 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-run-name {
-  @apply flex min-w-0 flex-col gap-[3px] leading-[1.3];
+  @apply flex min-w-0 flex-col gap-0.5 leading-[1.4];
   overflow-wrap: anywhere;
 }
 
 .evaluation-run-meta {
-  @apply flex flex-wrap items-baseline gap-x-2 gap-y-0 text-xs text-ink-500;
+  @apply flex flex-wrap items-baseline gap-x-1.5 gap-y-0 text-[11.5px] leading-[1.4] text-ink-500;
 }
 
 .evaluation-run-meta time {
@@ -1678,31 +1854,66 @@ onBeforeUnmount(() => {
   @apply flex min-w-0 items-center gap-2;
 }
 
+.evaluation-run-number {
+  font:
+    400 13px/1.4 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  color: var(--sl-text-muted);
+  white-space: nowrap;
+}
+
 .evaluation-run-track {
-  @apply h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-sunken;
+  @apply h-1.5 min-w-0 flex-1 overflow-hidden rounded-full;
+  background: rgb(var(--sl-bg-selected-rgb));
 }
 
 .evaluation-run-track > span {
-  @apply block h-full rounded-full bg-primary-500;
+  @apply block h-full rounded-full;
+  background: var(--evaluation-run-tone);
 }
 
-.evaluation-run-row[data-status='completed'] .evaluation-run-track > span {
-  background: #4fa774;
+.evaluation-run-row[data-status='completed'] {
+  --evaluation-run-tone: var(--evaluation-run-success);
 }
 
-.evaluation-run-row[data-status='failed'] .evaluation-run-track > span {
-  background: #dc554b;
+.evaluation-run-row[data-status='failed'] {
+  --evaluation-run-tone: var(--evaluation-run-danger);
+}
+
+.evaluation-run-row[data-status='running'] {
+  --evaluation-run-tone: var(--sl-accent);
+}
+
+.evaluation-run-row[data-status='paused'] {
+  --evaluation-run-tone: var(--evaluation-run-warning);
 }
 
 .evaluation-run-status {
-  @apply inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium;
+  @apply inline-flex items-center gap-1.5 text-[13.5px] font-medium leading-none text-ink-700;
 }
 
 .evaluation-run-status-dot {
-  @apply h-1.5 w-1.5 shrink-0 rounded-full bg-current;
+  @apply size-[7px] shrink-0 rounded-full;
+  background: var(--evaluation-run-tone);
 }
 
 @media (width > 820px) {
+  .evaluation-run-meta {
+    flex-wrap: nowrap;
+  }
+
+  .evaluation-run-meta time {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .evaluation-run-meta > span {
+    flex: none;
+    max-width: 100%;
+  }
+
   .evaluation-case-table .table-cell {
     padding-block: 5px;
   }
@@ -1884,13 +2095,13 @@ onBeforeUnmount(() => {
 
   .evaluation-run-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-    padding: 12px 14px;
+    gap: 7px;
+    padding: 14px;
   }
 
   .evaluation-run-field {
     display: grid;
-    grid-template-columns: clamp(104px, 32%, 120px) minmax(0, 1fr);
+    grid-template-columns: 76px minmax(0, 1fr);
     align-items: center;
     gap: 10px;
   }
@@ -1901,6 +2112,11 @@ onBeforeUnmount(() => {
 
   .evaluation-run-status {
     justify-self: start;
+    font-size: 12px;
+  }
+
+  .evaluation-run-number {
+    font-size: 11.5px;
   }
 
   .evaluation-case-table,
@@ -2001,6 +2217,18 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px), (pointer: coarse) {
+  .evaluation-dataset-active-batch :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+
+  .evaluation-batch-cancel-full {
+    display: none;
+  }
+
+  .evaluation-batch-cancel-compact {
+    display: inline;
+  }
+
   .evaluation-case-checkbox {
     width: 44px;
     height: 44px;

@@ -1,5 +1,7 @@
 """Serializers for the Agent Evaluation management API."""
 
+from django.db.models import Case, When
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.delegation import is_delegated_request
@@ -15,6 +17,7 @@ from lens.evaluation.models import (
     EvaluationResult,
     EvaluationRun,
 )
+from lens.evaluation.scope import evaluation_run_queryset
 from lens.evaluation.scoring import EVALUATION_SCORING_VERSION
 from lens.models import Assistant
 
@@ -175,6 +178,45 @@ class EvaluationDatasetSerializer(serializers.ModelSerializer):
         )
         validated_data["version"] = (latest or 0) + 1
         return super().create(validated_data)
+
+
+class EvaluationActiveRunSerializer(serializers.ModelSerializer):
+    """Progress summary for a dataset's active batch."""
+
+    class Meta:
+        model = EvaluationRun
+        fields = ("uuid", "status", "total_cases", "completed_cases")
+        read_only_fields = fields
+
+
+class EvaluationDatasetDetailSerializer(EvaluationDatasetSerializer):
+    """Include the authorized batch count and current progress on dataset detail."""
+
+    run_count = serializers.SerializerMethodField()
+    active_run = serializers.SerializerMethodField()
+
+    class Meta(EvaluationDatasetSerializer.Meta):
+        fields = EvaluationDatasetSerializer.Meta.fields + ("run_count", "active_run")
+
+    def _visible_runs(self, obj):
+        """Use the same tenant scope as the batch list."""
+        return evaluation_run_queryset(obj.evaluation_runs.all(), self.context["request"])
+
+    def get_run_count(self, obj) -> int:
+        """Count all visible batches without pagination."""
+        return self._visible_runs(obj).count()
+
+    @extend_schema_field(EvaluationActiveRunSerializer(allow_null=True))
+    def get_active_run(self, obj):
+        """Prefer the newest running batch to work that has not started."""
+        status = EvaluationRun.Status
+        active = (
+            self._visible_runs(obj)
+            .filter(status__in=(status.RUNNING, status.QUEUED))
+            .order_by(Case(When(status=status.RUNNING, then=0), default=1), "-created_at", "-uuid")
+            .first()
+        )
+        return EvaluationActiveRunSerializer(active).data if active else None
 
 
 class EvaluationMetricSerializer(serializers.ModelSerializer):

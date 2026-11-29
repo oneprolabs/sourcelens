@@ -54,6 +54,7 @@ from lens.evaluation.serializers import (
     EvaluationCaseBulkDeleteResultSerializer,
     EvaluationCaseBulkDeleteSerializer,
     EvaluationCaseSerializer,
+    EvaluationDatasetDetailSerializer,
     EvaluationDatasetSerializer,
     EvaluationMetricSerializer,
     EvaluationResultDetailSerializer,
@@ -100,6 +101,12 @@ class EvaluationDatasetViewSet(EvaluationEvidenceProjectionMixin, viewsets.Model
         .annotate(case_count=Count("cases"))
         .order_by("-created_at")
     )
+
+    def get_serializer_class(self):
+        """Return the current batch summary only on dataset detail."""
+        if self.action == "retrieve":
+            return EvaluationDatasetDetailSerializer
+        return super().get_serializer_class()
 
     def get_queryset(self):
         queryset = evaluation_queryset(super().get_queryset(), self.request)

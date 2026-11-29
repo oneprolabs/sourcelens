@@ -108,6 +108,30 @@ class EvaluationTenancyTests(TestCase):
         )
         self.assertEqual(foreign.status_code, 404)
 
+    def test_dataset_batch_overview_uses_scoped_runs_and_prefers_running(self):
+        """Dataset detail counts visible runs and reports a running batch before queued work."""
+        running = EvaluationRun.objects.create(
+            dataset=self.dataset, status="running", total_cases=100, completed_cases=58
+        )
+        queued = EvaluationRun.objects.create(dataset=self.dataset, status="queued", total_cases=20)
+        inconsistent = EvaluationRun.objects.create(dataset=self.dataset, status="running")
+        EvaluationRun.objects.filter(pk=inconsistent.pk).update(tenant=self.other)
+        url = self.base + f"datasets/{self.dataset.pk}/"
+
+        self.delegate("readonly")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()["data"]
+        self.assertEqual(data["run_count"], 3)
+        self.assertEqual(
+            data["active_run"],
+            {"uuid": str(running.pk), "status": "running", "total_cases": 100, "completed_cases": 58},
+        )
+        EvaluationRun.objects.filter(pk=running.pk).update(status="completed")
+        self.assertEqual(self.client.get(url).json()["data"]["active_run"]["uuid"], str(queued.pk))
+        EvaluationRun.objects.filter(pk=queued.pk).update(status="cancelled")
+        self.assertIsNone(self.client.get(url).json()["data"]["active_run"])
+
     def content_urls(self, dataset, case, batch, result):
         """Cover every public read route that can return frozen content."""
         return [

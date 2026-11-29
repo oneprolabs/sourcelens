@@ -2407,6 +2407,8 @@
     "runs": {
       "tab": "Ejecuciones",
       "batchLabel": "Ejecución {id}",
+      "activeProgress": "Casos completados: {completed}/{total}.",
+      "cancelFailed": "No se pudo cancelar la ejecución. Inténtalo de nuevo.",
       "launch": "Ejecutar evaluación",
       "started": "Ejecución iniciada",
       "empty": "Todavía no hay ejecuciones",
