@@ -1,18 +1,20 @@
 <template>
   <component :is="embedded ? 'div' : AdminLayout" :class="{ hidden: embedded }">
     <div v-if="!embedded" class="connections-page" :aria-busy="loading">
-      <header class="admin-page-heading">
-        <div class="admin-heading-copy">
-          <h1>
-            {{ t('lensAdmin.pages.connections.title') }}
-            <span
-              v-if="!loading && !listError && connections.length"
-              class="admin-heading-count"
-            >
-              {{ connections.length }}
-            </span>
-          </h1>
-          <p>{{ t('lensAdmin.pages.connections.description') }}</p>
+      <header class="connections-header">
+        <div class="admin-page-heading">
+          <div class="admin-heading-copy">
+            <h1>
+              {{ t('lensAdmin.pages.connections.title') }}
+              <span
+                v-if="!loading && !listError && connections.length"
+                class="admin-heading-count"
+              >
+                {{ connections.length }}
+              </span>
+            </h1>
+            <p>{{ t('lensAdmin.pages.connections.description') }}</p>
+          </div>
         </div>
         <div class="catalog-header-actions">
           <BaseButton
@@ -28,6 +30,15 @@
             }}</span></BaseButton
           >
         </div>
+        <p v-if="!loading && !listError" class="connections-market-hint">
+          {{ t('lensAdmin.connections.needNewConnection') }}
+          <router-link
+            class="connections-market-link"
+            :to="connectorMarketRoute"
+          >
+            {{ t('lensAdmin.connections.addFromMarketplace') }} ›
+          </router-link>
+        </p>
       </header>
       <ListResultState
         v-if="listError"
@@ -64,15 +75,6 @@
             {{ t('common.tryAgain') }}
           </BaseButton>
         </div>
-        <p class="connections-market-hint">
-          {{ t('lensAdmin.connections.needNewConnection') }}
-          <router-link
-            class="connections-market-link"
-            :to="connectorMarketRoute"
-          >
-            {{ t('lensAdmin.connections.addFromMarketplace') }} ›
-          </router-link>
-        </p>
         <div v-if="connections.length" class="connections-view-toolbar">
           <div
             class="catalog-segments"
@@ -1714,6 +1716,34 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.connections-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.connections-header > .admin-page-heading {
+  grid-area: 1 / 1;
+}
+.connections-header > .catalog-header-actions {
+  position: static;
+  display: flex;
+  grid-area: 1 / 2;
+  height: 0;
+  align-items: center;
+  align-self: center;
+}
+.connections-header:has(.connections-market-hint) > .admin-page-heading {
+  grid-column: 1 / -1;
+}
+.connections-header:has(.connections-market-hint) > .catalog-header-actions {
+  grid-row: 2;
+}
+.connections-header .catalog-header-actions > button {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+}
 .connections-view-toolbar .catalog-segments button {
   gap: 10px;
   padding-inline: 14px;
@@ -1729,9 +1759,38 @@ onBeforeUnmount(() => {
   text-underline-offset: 2px;
 }
 .connections-market-hint {
+  grid-area: 2 / 1;
   color: var(--sl-text-subtle);
-  font-size: 12.5px;
-  line-height: 1.38;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.connections-header .connections-market-link {
+  font: inherit;
+}
+.connection-catalog-row .connection-row-side {
+  gap: 6px 8px;
+}
+.connection-catalog-row .connection-use-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 10px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.connection-catalog-row .connection-row-status {
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+.connection-catalog-row .connection-row-status::before {
+  flex: none;
+  width: 7px;
+  height: 7px;
 }
 .connections-toolbar > * {
   min-width: 0;
@@ -1784,22 +1843,18 @@ onBeforeUnmount(() => {
   margin-top: 4px;
   line-height: 1.57;
 }
-.connections-market-hint + .connection-list-empty {
+.connections-header + .connection-list-empty {
   margin-top: 16px;
 }
 @media (min-width: 821px) {
-  .connections-market-hint + .connections-view-toolbar {
+  .connections-header + .connections-view-toolbar {
     margin-top: 10px;
   }
-  .connections-page > .admin-page-heading {
+  .connections-header > .admin-page-heading {
     min-height: 26px;
   }
-  .connections-page .catalog-header-actions {
-    align-self: flex-start;
-    height: 26px;
-  }
 }
-@media (max-width: 600px), (min-width: 821px) and (max-width: 1100px) {
+@media (max-width: 520px), (min-width: 821px) and (max-width: 1100px) {
   .connection-catalog-row {
     display: grid;
     grid-template-columns: 46px minmax(0, 1fr);
@@ -1811,13 +1866,15 @@ onBeforeUnmount(() => {
     margin-left: 0;
   }
 }
-@media (max-width: 600px), (min-width: 1024px) and (max-width: 1100px) {
+@media (max-width: 520px), (min-width: 1024px) and (max-width: 1100px) {
   .connection-catalog-row {
     row-gap: 3px;
     padding-block: 10px;
   }
-  .connection-use-tag {
-    line-height: 14px;
+  .connection-catalog-row .connection-use-tag {
+    min-height: 20px;
+    padding-inline: 8px;
+    font-size: 11.5px;
   }
 }
 @media (min-width: 821px) and (max-width: 1100px) {
@@ -1825,7 +1882,7 @@ onBeforeUnmount(() => {
     grid-column: 1 / -1;
   }
 }
-@media (min-width: 601px) and (max-width: 820px) {
+@media (min-width: 521px) and (max-width: 820px) {
   .connection-catalog-row {
     flex-wrap: nowrap;
   }
@@ -1838,8 +1895,7 @@ onBeforeUnmount(() => {
   .connections-page > .catalog-grid {
     margin-top: -4px;
   }
-  .connections-market-hint
-    + :is(.connections-view-toolbar, .connection-list-empty) {
+  .connections-header + :is(.connections-view-toolbar, .connection-list-empty) {
     margin-top: -8px;
   }
   .connections-toolbar {
@@ -1850,6 +1906,11 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
+  .connections-header .catalog-header-actions > button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
   .connections-page .connections-market-link,
   .connection-list-empty > button {
     display: inline-flex;

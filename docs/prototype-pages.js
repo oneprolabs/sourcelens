@@ -345,8 +345,8 @@ window.prototypePages = [
     "name": "连接",
     "group": "租户管理",
     "route": "/management/lens/resources/connections",
-    "current": "编辑抽屉桌面尺寸对齐，筛选与编辑保留窄屏触区",
-    "evidence": "证据 §19、86、471、591–592、641、830–831",
+    "current": "1024px 页头和首卡对齐，筛选与编辑保留窄屏触区",
+    "evidence": "证据 §19、86、471、591–592、641、830–831、833",
     "todo": "复核外部连接、持久校验状态及关联知识库名称。",
     "priority": true,
     "new": true
