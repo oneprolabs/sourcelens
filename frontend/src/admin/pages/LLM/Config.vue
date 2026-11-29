@@ -1130,12 +1130,12 @@
               {{ t('llm.config.capabilities') }}
             </h3>
             <ul
-              v-if="selectedModelInfo?.capabilities.length"
+              v-if="selectedModelCapabilityLabels.length"
               class="llm-config-capability-pills"
               role="list"
             >
-              <li v-for="cap in selectedModelInfo.capabilities" :key="cap">
-                {{ capabilityLabel(cap) }}
+              <li v-for="label in selectedModelCapabilityLabels" :key="label">
+                {{ label }}
               </li>
             </ul>
             <label
@@ -1556,7 +1556,7 @@ function maskApiKey(value) {
   return `${key.slice(0, 4)}***${key.slice(-4)}`
 }
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const { showError, showSuccess } = useToast()
 
 const loading = ref(true)
@@ -2029,7 +2029,20 @@ const selectedModelPrice = computed(() =>
   refPriceLine(selectedModelInfo.value?.reference_pricing)
 )
 
+const selectedModelCapabilityLabels = computed(() => {
+  const capabilities = selectedModelInfo.value?.capabilities || []
+  const modalities = modalityCapabilityLabels(capabilities)
+  const qualifiers = modalities.length
+    ? capabilities.filter(
+        (cap) => !['text-to-text', 'text-to-image', 'vision'].includes(cap)
+      )
+    : capabilities
+  return [...new Set([...modalities, ...qualifiers.map(capabilityLabel)])]
+})
+
 function capabilityLabel(capKey) {
+  const message = `llm.config.catalogCapability.${capKey}`
+  if (te(message)) return t(message)
   const labels = modelsData.value?.capability_labels || {}
   return labels[capKey] || capKey
 }
@@ -2090,9 +2103,14 @@ function rowCapabilitiesLabel(row) {
 
 function rowCapabilityLines(row) {
   const capabilities = getRowCapabilities(row)
+  const modalities = modalityCapabilityLabels(capabilities)
+  return modalities.length ? modalities : [rowCapabilitiesLabel(row)]
+}
+
+function modalityCapabilityLabels(capabilities) {
   const generatesText = capabilities.includes('text-to-text')
   const generatesImage = capabilities.includes('text-to-image')
-  if (!generatesText && !generatesImage) return [rowCapabilitiesLabel(row)]
+  if (!generatesText && !generatesImage) return []
 
   const text = t('llm.config.capabilityText')
   const image = t('llm.config.capabilityImage')
@@ -2934,12 +2952,13 @@ onMounted(async () => {
   display: flex;
   min-height: 22px;
   align-items: center;
-  padding: 2px 7px;
+  padding-inline: 10px;
   border-radius: 6px;
   background: #e6f7ef;
   color: #106a49;
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: 0.07px;
   line-height: 1.25;
 }
 :global(:root[data-theme='dark'] .llm-config-capability-pills li) {
@@ -3214,6 +3233,7 @@ onMounted(async () => {
 @media (max-width: 820px) {
   .llm-config-capability-pills li {
     min-height: 20px;
+    padding-inline: 9px;
     font-size: 11px;
   }
   :global(.llm-setup-drawer [data-drawer-header]) {

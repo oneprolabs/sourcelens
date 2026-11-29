@@ -126,12 +126,15 @@ test('mobile model summaries describe catalogued modalities without guessing fro
   )
   assert.deepEqual(
     [...summary(['text-to-text', 'vision', 'long-context'])],
-    ['输入 文本、图片', '输出 文本']
+    ['输入：文本、图片', '输出：文本']
   )
-  assert.deepEqual([...summary(['text-to-image'])], ['输入 文本', '输出 图片'])
+  assert.deepEqual(
+    [...summary(['text-to-image'])],
+    ['输入：文本', '输出：图片']
+  )
   assert.deepEqual(
     [...summary(['text-to-text', 'multimodal'])],
-    ['输入 文本', '输出 文本']
+    ['输入：文本', '输出：文本']
   )
   assert.deepEqual([...summary(['reasoning'])], ['reasoning'])
 })
