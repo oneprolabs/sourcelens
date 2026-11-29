@@ -3,7 +3,8 @@
     class="onboarding"
     :class="{
       'onboarding-visitor': variant === 'visitor',
-      'onboarding-error': variant === 'error'
+      'onboarding-error': variant === 'error',
+      'onboarding-guide': variant === 'admin'
     }"
   >
     <div
@@ -98,7 +99,19 @@
 
       <div class="onboarding-cta">
         <BaseButton variant="primary" size="lg" @click="goConsole">
-          <Plus :size="16" aria-hidden="true" />
+          <svg
+            class="shrink-0"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
           {{ t('lens.onboarding.enterConsole') }}
         </BaseButton>
       </div>
@@ -202,7 +215,6 @@
 import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Plus } from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 
@@ -257,21 +269,26 @@ function goChat() {
   @apply flex w-full max-w-md flex-col items-center text-center;
   margin-top: auto;
   margin-bottom: auto;
-}
-
-.onboarding-card-wide {
-  max-width: 720px;
   font-family:
     Inter,
     'SF Pro Text',
     -apple-system,
-    system-ui,
+    BlinkMacSystemFont,
     'PingFang SC',
     'HarmonyOS Sans SC',
     'Microsoft YaHei UI',
     'Microsoft YaHei',
     'Noto Sans SC',
+    system-ui,
     sans-serif;
+}
+
+.onboarding-guide {
+  padding-block: 24px;
+}
+
+.onboarding-card-wide {
+  max-width: 720px;
 }
 
 .onboarding-card-wide .badge-admin {
@@ -426,6 +443,7 @@ function goChat() {
 ) {
   color: #0f1530;
   background: #849df7;
+  box-shadow: none;
 }
 
 .onboarding-badge {
@@ -495,8 +513,15 @@ button.step:focus-visible {
 }
 
 .onboarding-cta :deep([data-ui-button][data-variant='primary']) {
-  border: 0;
-  background: linear-gradient(#7c99f8, #6384f4);
+  border-color: transparent;
+  color: #0f1530;
+  background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+}
+
+.onboarding-cta :deep([data-ui-button]:focus-visible) {
+  outline: 2px solid #4a68d8;
+  outline-offset: 2px;
 }
 
 .empty-actions {
@@ -541,6 +566,7 @@ button.step:focus-visible {
   color: #6b6e77;
   font-size: 12.5px;
   line-height: 1.65;
+  letter-spacing: 0.07px;
 }
 
 .assistant-refresh {
@@ -603,17 +629,6 @@ button.step:focus-visible {
   border: 1px solid #e8e8ec;
   border-radius: 16px;
   background: #fff;
-  font-family:
-    Inter,
-    'SF Pro Text',
-    -apple-system,
-    system-ui,
-    'PingFang SC',
-    'HarmonyOS Sans SC',
-    'Microsoft YaHei UI',
-    'Microsoft YaHei',
-    'Noto Sans SC',
-    sans-serif;
 }
 
 .error-empty .badge-error {
@@ -639,6 +654,7 @@ button.step:focus-visible {
   color: #6b6e77;
   font-size: 12.5px;
   line-height: 1.65;
+  letter-spacing: 0.07px;
 }
 
 .error-code {
