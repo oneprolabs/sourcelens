@@ -111,10 +111,21 @@ const navigate = async (target) => {
 
 <style scoped>
 .auth-page {
+  --auth-form-surface: #fff;
+  --auth-form-border: #dcdce1;
+  --auth-form-text: #17181c;
+  --auth-form-secondary: #43454c;
+  --auth-form-muted: #6b6e77;
+  --auth-form-error: #d4503f;
+  --auth-form-accent: #6384f4;
+  --auth-form-link: #4a68d8;
+  --auth-form-accent-fill: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  --auth-form-on-accent: #fff;
+  --auth-form-button-shadow: 0 1px 2px rgb(99 132 244 / 25%);
   position: relative;
   min-height: 100vh;
   background: #f3f3f5;
-  color: var(--sl-text-primary, #17181c);
+  color: var(--auth-form-text);
 }
 .auth-language {
   position: absolute;
@@ -208,6 +219,20 @@ const navigate = async (target) => {
   flex-direction: column;
   gap: 16px;
 }
+.auth-main:not(.auth-main-forgot) .auth-card {
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+}
 .auth-card h1 {
   margin: 0;
   font-size: 24px;
@@ -223,16 +248,27 @@ const navigate = async (target) => {
   background: #ececf0;
 }
 :deep(.auth-mode-tabs button) {
-  flex: 1;
-  border: 0;
+  display: grid;
+  min-width: 0;
+  flex: 1 1 0;
+  place-items: center;
+  border: 3px solid transparent;
   border-radius: 999px;
-  color: var(--sl-text-secondary, #6b6e77);
+  color: var(--auth-form-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1;
+}
+:deep(.auth-mode-tabs button:first-child) {
+  border-inline-end-width: 1px;
+}
+:deep(.auth-mode-tabs button:last-child) {
+  border-inline-start-width: 1px;
 }
 :deep(.auth-mode-tabs button.active) {
-  background: linear-gradient(#7c99f8, #6384f4);
-  color: #fff;
+  background: var(--auth-form-accent-fill) padding-box;
+  color: var(--auth-form-on-accent);
+  font-weight: 600;
 }
 :deep(.auth-mode-tabs button:focus-visible),
 :deep(.auth-password-toggle:focus-visible),
@@ -241,10 +277,7 @@ const navigate = async (target) => {
   outline-offset: -2px;
 }
 :global([data-theme='dark'] .auth-mode-tabs) {
-  background: #303137;
-}
-:deep(.auth-credential-error input) {
-  border-color: #d4503f;
+  background: #2c2e35;
 }
 :deep(.auth-login-error) {
   display: flex;
@@ -308,9 +341,6 @@ const navigate = async (target) => {
   background: rgb(242 128 111 / 14%);
   color: #f2806f;
 }
-:global([data-theme='dark'] .auth-credential-error input) {
-  border-color: #f2806f;
-}
 :deep(.auth-password-toggle) {
   position: absolute;
   inset-inline-end: 4px;
@@ -318,72 +348,62 @@ const navigate = async (target) => {
   width: 28px;
   height: 28px;
   place-items: center;
-  color: var(--sl-text-muted, #6b6e77);
+  border-radius: 5px;
+  color: var(--auth-form-muted);
   pointer-events: auto;
 }
-:deep(.auth-password-form label) {
-  font-size: 12px;
-  line-height: 1.3;
-}
-:deep(.auth-password-form label + .relative) {
-  margin-top: 6px;
-}
-:deep(.auth-password-form input) {
-  min-height: 34px;
-  padding-block: 0;
-}
-:deep(.auth-password-field input) {
-  padding-inline-end: 38px;
-}
-:deep(.auth-password-form .turnstile-widget:empty) {
+:deep(.auth-page-form .turnstile-widget:empty) {
   display: none;
 }
 :deep(.auth-page-form [data-ui-button][data-variant='primary']) {
   min-height: 46px;
-  border: 0;
+  padding-inline: 22px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: linear-gradient(#7c99f8, #6384f4);
+  background: var(--auth-form-accent-fill);
+  color: var(--auth-form-on-accent);
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: var(--auth-form-button-shadow);
 }
 :deep(.auth-code-page) {
-  --auth-code-surface: #fff;
-  --auth-code-border: #dcdce1;
-  --auth-code-text: #17181c;
-  --auth-code-secondary: #43454c;
-  --auth-code-muted: #6b6e77;
-  --auth-code-error: #d4503f;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-:global([data-theme='dark'] .auth-code-page) {
-  --auth-code-surface: #222328;
-  --auth-code-border: #3a3c44;
-  --auth-code-text: #ececef;
-  --auth-code-secondary: #c6c8cf;
-  --auth-code-muted: #9c9fa9;
-  --auth-code-error: #f2806f;
-}
-:deep(.auth-code-page label) {
-  color: var(--auth-code-secondary);
+:deep(:is(.auth-password-form, .auth-code-page) label) {
+  color: var(--auth-form-secondary);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
 }
-:deep(.auth-code-page label + .relative) {
+:deep(:is(.auth-password-form, .auth-code-page) label span) {
+  display: none;
+}
+:deep(:is(.auth-password-form, .auth-code-page) label + .relative) {
   margin-top: 6px;
 }
-:deep(.auth-code-page input) {
+:deep(:is(.auth-password-form, .auth-code-page) input) {
+  --sl-form-bg: var(--auth-form-surface);
+  --sl-form-text: var(--auth-form-text);
   min-height: 34px;
   padding: 0 10px;
-  border-color: var(--auth-code-border);
+  border-color: var(--auth-form-border);
   border-radius: 12px;
-  background: var(--auth-code-surface);
-  color: var(--auth-code-text);
   font-size: 13px;
   line-height: 1;
 }
-:deep(.auth-code-page input[aria-invalid='true']) {
-  border-color: var(--auth-code-error);
+:deep(.auth-password-field input) {
+  padding-inline-end: 36px;
+}
+:deep(:is(.auth-password-form, .auth-code-page) input:not(:focus)) {
+  box-shadow: none;
+}
+:deep(:is(.auth-password-form, .auth-code-page) input:focus) {
+  border-color: var(--auth-form-accent);
+}
+:deep(:is(.auth-password-form, .auth-code-page) input[aria-invalid='true']) {
+  border-color: var(--auth-form-error);
 }
 :deep(.auth-code-page input[name='one-time-code']) {
   font-family: var(--sl-font-mono, ui-monospace, monospace);
@@ -398,15 +418,15 @@ const navigate = async (target) => {
 :deep(.auth-code-resend) {
   min-height: 34px;
   padding: 0 12px;
-  border: 1px solid var(--auth-code-border);
+  border: 1px solid var(--auth-form-border);
   border-radius: 999px;
-  background: var(--auth-code-surface);
-  color: var(--auth-code-secondary);
+  background: var(--auth-form-surface);
+  color: var(--auth-form-secondary);
   font-size: 12.5px;
   line-height: 1;
 }
 :deep(.auth-code-resend:disabled) {
-  color: var(--auth-code-muted);
+  color: var(--auth-form-muted);
 }
 :deep(.auth-code-resend:focus-visible) {
   outline: 2px solid #6384f4;
@@ -414,20 +434,9 @@ const navigate = async (target) => {
 }
 :deep(.auth-code-hint) {
   grid-column: 1 / -1;
-  color: var(--auth-code-muted);
+  color: var(--auth-form-muted);
   font-size: 11.5px;
   line-height: 1.5;
-}
-:deep(.auth-code-page button[type='submit'][data-ui-button]) {
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
-}
-:global(
-  [data-theme='dark'] .auth-code-page button[type='submit'][data-ui-button]
-) {
-  background: #849df7;
-  color: #0f1530;
-  box-shadow: none;
 }
 :deep(.auth-forgot-page .auth-forgot-title) {
   margin: 0;
@@ -572,6 +581,17 @@ const navigate = async (target) => {
   color: #c6c8cf;
 }
 :global([data-theme='dark'] .auth-page) {
+  --auth-form-surface: #222328;
+  --auth-form-border: #3a3c44;
+  --auth-form-text: #ececef;
+  --auth-form-secondary: #c6c8cf;
+  --auth-form-muted: #9c9fa9;
+  --auth-form-error: #f2806f;
+  --auth-form-accent: #849df7;
+  --auth-form-link: #aebdfb;
+  --auth-form-accent-fill: #849df7;
+  --auth-form-on-accent: #0f1530;
+  --auth-form-button-shadow: none;
   background: #1b1c20;
 }
 :global(
@@ -587,12 +607,12 @@ const navigate = async (target) => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: var(--sl-text-muted, #6b6e77);
+  color: var(--auth-form-muted);
   font-size: 12px;
 }
 :deep(.auth-page-footer button) {
-  min-height: 36px;
-  color: #4a68d8;
+  min-height: 30px;
+  color: var(--auth-form-link);
   font-weight: 600;
 }
 :deep(.auth-page-footer button:hover) {
@@ -611,13 +631,7 @@ const navigate = async (target) => {
   }
   .auth-main {
     align-items: flex-start;
-    padding: 72px 18px 28px;
-  }
-  .auth-main-forgot {
-    padding: 28px 18px 28px;
-  }
-  :deep(.auth-mode-tabs) {
-    height: 44px;
+    padding: 28px 18px;
   }
   :deep(.auth-forgot-page .auth-forgot-description) {
     font-size: 12.5px;
@@ -626,18 +640,31 @@ const navigate = async (target) => {
     font-size: 15px;
   }
 }
+@media (max-width: 510px) {
+  .auth-card > h1 {
+    max-inline-size: calc(100% - 46px);
+  }
+}
 @media (max-width: 480px) {
   :deep(.auth-forgot-title) {
     max-width: calc(100% - 66px);
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
+  :deep(.auth-mode-tabs) {
+    height: 44px;
+  }
   :deep(.auth-password-form input),
   :deep(.auth-code-page input),
   :deep(.auth-code-resend),
   :deep(.auth-forgot-page input),
-  :deep(.auth-forgot-page .auth-forgot-back:not(.auth-forgot-sent-back)) {
+  :deep(.auth-forgot-page .auth-forgot-back:not(.auth-forgot-sent-back)),
+  :deep(.auth-page-footer button) {
     min-height: 44px;
+  }
+  :deep(:is(.auth-password-form, .auth-code-page) input[type='email']),
+  :deep(.auth-password-form input[name='password']) {
+    font-size: 15px;
   }
   :deep(.auth-password-toggle) {
     inset-inline-end: 0;
@@ -649,17 +676,17 @@ const navigate = async (target) => {
   }
 }
 @media (max-width: 820px) and (max-height: 400px) {
-  .auth-main:has(.auth-password-form) {
-    padding-top: 60px;
+  .auth-main:not(.auth-main-forgot) .auth-card {
+    gap: 4px;
   }
-  .auth-card:has(.auth-password-form) {
-    gap: 8px;
-  }
-  :deep(.auth-password-form) {
-    margin-top: 8px;
+  :deep(:is(.auth-password-form, .auth-code-page)) {
+    margin-top: 4px;
   }
   :deep(.auth-password-form > :not([hidden]) ~ :not([hidden])) {
-    margin-top: 6px;
+    margin-top: 4px;
+  }
+  :deep(.auth-code-page) {
+    gap: 6px;
   }
 }
 </style>
