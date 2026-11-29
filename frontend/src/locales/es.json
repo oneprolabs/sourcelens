@@ -1558,6 +1558,10 @@
     "description": "Ocurrió un error. Reintenta o vuelve al espacio de trabajo.",
     "retry": "Reintentar"
   },
+  "archivedAssistantLink": {
+    "title": "Asistente fuera de servicio",
+    "description": "Se archivó «{name}». Cambia de asistente para seguir preguntando."
+  },
   "notFound": {
     "title": "404",
     "pageTitle": "Página no encontrada",

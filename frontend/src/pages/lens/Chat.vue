@@ -1,5 +1,24 @@
 <template>
+  <ErrorPage
+    v-if="archivedAssistantName !== null"
+    :code="410"
+    :title="t('archivedAssistantLink.title')"
+    :description="
+      t('archivedAssistantLink.description', { name: archivedAssistantName })
+    "
+    @workspace="router.push({ name: 'Dashboard' })"
+  >
+    <BaseButton
+      class="error-retry"
+      variant="outline"
+      :aria-busy="assistantLoadRetrying"
+      @click="retryAssistantLoad"
+    >
+      {{ t('applicationError.retry') }}
+    </BaseButton>
+  </ErrorPage>
   <div
+    v-else
     class="lens-chat-page qa-screen-view"
     :class="{
       'visual-viewport-constrained': visualViewportConstrained
@@ -2459,6 +2478,7 @@ import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import AuthImage from '@/components/ui/AuthImage.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ErrorPage from '@/components/ui/ErrorPage.vue'
 import DeepThinkingToggle from './components/DeepThinkingToggle.vue'
 import CitationToggle from './components/CitationToggle.vue'
 import AnswerReviewStatus from '@/components/lens/AnswerReviewStatus.vue'
@@ -2589,6 +2609,7 @@ import {
   createSession,
   deleteAttachment,
   deleteSession,
+  getArchivedAssistantLink,
   getPublicAssistant,
   getRun,
   getRunCitationSource,
@@ -2764,6 +2785,7 @@ const streamTextBuffer = createStreamTextBuffer({
 })
 
 const publicAssistant = ref(null)
+const archivedAssistantName = ref(null)
 const assistantError = ref('')
 const assistantLoadRetrying = ref(false)
 const assistantLoadStatus = ref(null)
@@ -4286,6 +4308,7 @@ function syncMobileViewport() {
 async function bootstrap({ retry = false } = {}) {
   const generation = ++bootstrapGeneration
   if (!retry) {
+    archivedAssistantName.value = null
     assistantLoadRetrying.value = false
     assistantLoadStatus.value = null
   }
@@ -4364,7 +4387,10 @@ async function bootstrap({ retry = false } = {}) {
 
     if (!current) {
       // Keep the requested link when the user's access list excludes it.
-      assistantError.value = 'lens.chat.assistantUnavailable'
+      const archived = await getArchivedAssistantLink(route.params.slug)
+      if (generation !== bootstrapGeneration) return
+      archivedAssistantName.value = archived?.name ?? null
+      if (!archived) assistantError.value = 'lens.chat.assistantUnavailable'
       booted.value = true
       return
     }
@@ -4378,11 +4404,13 @@ async function bootstrap({ retry = false } = {}) {
     if (generation !== bootstrapGeneration) return
     await loadSessions('', { focusComposer: !retry })
     if (generation !== bootstrapGeneration) return
+    archivedAssistantName.value = null
     booted.value = true
     const getScrollContainer = () => scrollRef.value
     await scrollConversationToBottomAfterRender(getScrollContainer, nextTick)
   } catch (error) {
     if (generation !== bootstrapGeneration) return
+    archivedAssistantName.value = null
     const status = error?.response?.status
     assistantLoadStatus.value =
       Number.isInteger(status) && status >= 400 && status <= 599 ? status : null

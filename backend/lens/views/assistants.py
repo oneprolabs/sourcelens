@@ -2,17 +2,18 @@
 
 from django.db import transaction
 from django.db.models import Prefetch
-from drf_spectacular.utils import extend_schema
-from rest_framework import permissions, status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import permissions, serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.access import get_user_tenant
+from accounts.access import get_user_membership, get_user_tenant
 from accounts.authentication import tenant_api_key_selected_assistants
 from accounts.delegation import is_delegated_request
+from accounts.models import Tenant, TenantMembership
 from accounts.permissions import HasRequiredFeature
 
 from core.paginations import APIPagination
@@ -119,6 +120,42 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         else:
             serializer = AssistantUsageSerializer(assistant, context=self.get_serializer_context())
         return Response(serializer.data)
+
+    @extend_schema(
+        responses={
+            410: inline_serializer(
+                name="ArchivedAssistantLink",
+                fields={"code": serializers.CharField(), "name": serializers.CharField()},
+            ),
+            404: inline_serializer(
+                name="ArchivedAssistantLinkNotFound",
+                fields={"detail": serializers.CharField()},
+            ),
+        }
+    )
+    @action(detail=False, methods=["get"], url_path=r"archived-link/(?P<slug>[-a-zA-Z0-9_]{1,180})")
+    def archived_link(self, request, slug):
+        """Identify an archived link only to current, authorized members of its tenant."""
+
+        headers = {"Cache-Control": "private, no-store"}
+        membership = None if is_delegated_request() else get_user_membership(request.user)
+        if (
+            membership
+            and membership.status == TenantMembership.Status.ACTIVE
+            and membership.tenant.status == Tenant.Status.ACTIVE
+        ):
+            name = (
+                Assistant.objects.visible_to(request.user)
+                .filter(tenant=membership.tenant, slug=slug, status=Assistant.Status.ARCHIVED, is_system=False)
+                .values_list("name", flat=True)
+                .first()
+            )
+            if name is not None:
+                return Response(
+                    {"code": "ASSISTANT_ARCHIVED", "name": name}, status=status.HTTP_410_GONE, headers=headers
+                )
+
+        return Response({"detail": "Assistant not found."}, status=status.HTTP_404_NOT_FOUND, headers=headers)
 
     @extend_schema(responses=AssistantUsageSummarySerializer)
     @action(detail=True, methods=["get"], url_path="usage")

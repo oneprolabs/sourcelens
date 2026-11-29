@@ -1,5 +1,11 @@
 <template>
-  <main class="error-page" :class="{ 'error-page-failure': code === 500 }">
+  <main
+    class="error-page"
+    :class="{
+      'error-page-failure': code === 500,
+      'error-page-archived': code === 410
+    }"
+  >
     <div class="error-page-content">
       <div class="error-page-number" aria-hidden="true">{{ code }}</div>
       <div class="error-page-icon" aria-hidden="true">
@@ -14,6 +20,10 @@
           stroke-linejoin="round"
         >
           <path v-if="code === 500" d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />
+          <template v-else-if="code === 410">
+            <rect x="5" y="8" width="14" height="11" rx="3" />
+            <path d="M12 4v4M9 13h.01M15 13h.01" />
+          </template>
           <template v-else>
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
@@ -129,6 +139,10 @@ onMounted(() => heading.value?.focus())
   font-size: 12.5px;
   line-height: 1.65;
 }
+.error-page-archived .error-page-description {
+  max-width: min(100%, 46ch);
+  overflow-wrap: anywhere;
+}
 .error-page-actions {
   display: flex;
   flex-wrap: wrap;
@@ -190,6 +204,15 @@ onMounted(() => heading.value?.focus())
 
   .error-page-content {
     padding-block: 0;
+  }
+
+  .error-page-archived {
+    padding-inline: 16px;
+  }
+
+  .error-page-archived .error-page-content {
+    gap: 7px;
+    padding-inline: 4px;
   }
 }
 </style>

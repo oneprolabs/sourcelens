@@ -47,6 +47,19 @@ export async function getPublicAssistant(slug) {
   return unwrapResponse(response)
 }
 
+export async function getArchivedAssistantLink(slug) {
+  const response = await api.get(
+    `/lens/assistants/archived-link/${encodeURIComponent(slug)}/`,
+    { validateStatus: (status) => status === 404 || status === 410 }
+  )
+  const payload = unwrapResponse(response)
+  return response.status === 410 &&
+    payload?.code === 'ASSISTANT_ARCHIVED' &&
+    typeof payload.name === 'string'
+    ? payload
+    : null
+}
+
 export async function getAssistant(uuid, params) {
   const response = await api.get(`/lens/assistants/${uuid}/`, { params })
   return unwrapResponse(response)
