@@ -252,7 +252,10 @@ test('connector details show manifest counts and support keyboard tab navigation
       currentTarget: {
         parentElement: {
           querySelectorAll: () =>
-            [0, 1, 2].map((index) => ({ focus: () => (focused = index) }))
+            [0, 1, 2].map((index) => ({
+              focus: () => (focused = index),
+              scrollIntoView: () => {}
+            }))
         }
       }
     }
@@ -263,7 +266,7 @@ test('connector details show manifest counts and support keyboard tab navigation
     Array.from(state.run('connectorDetailTabs.value'), (tab) => tab.count),
     [null, 2, 3]
   )
-  state.run('navigateConnectorDetailTabs(event)')
+  await state.run('navigateConnectorDetailTabs(event)')
   assert.equal(state.run('connectorDetailTab.value'), 'overview')
   assert.equal(focused, 0)
   assert.equal(prevented, true)

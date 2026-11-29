@@ -397,12 +397,12 @@
         :title="detailRow?.name || t('catalog.officialMcp')"
         :subtitle="detailSubtitle"
         width="5xl"
-        panel-class="official-mcp-detail-drawer"
+        panel-class="official-catalog-drawer"
         @close="closeDetail"
       >
         <template #tabs>
           <div
-            class="mcp-detail-tabs"
+            class="official-catalog-detail-tabs"
             role="tablist"
             :aria-label="t('catalog.officialMcp')"
           >
@@ -430,7 +430,9 @@
             role="tabpanel"
             aria-labelledby="mcp-detail-tab-overview"
           >
-            <dl class="mcp-detail-summary">
+            <dl
+              class="official-catalog-detail-summary official-catalog-overview-summary"
+            >
               <div>
                 <dt>{{ t('catalog.detailType') }}</dt>
                 <dd>MCP Server</dd>
@@ -490,7 +492,7 @@
             role="tabpanel"
             aria-labelledby="mcp-detail-tab-version"
           >
-            <dl class="mcp-detail-summary">
+            <dl class="official-catalog-detail-summary">
               <div>
                 <dt>{{ t('lensAdmin.skills.version') }}</dt>
                 <dd class="break-all font-mono">
@@ -513,7 +515,7 @@
             role="tabpanel"
             aria-labelledby="mcp-detail-tab-enabled"
           >
-            <dl class="mcp-detail-summary">
+            <dl class="official-catalog-detail-summary">
               <div>
                 <dt>{{ t('catalog.tenantCount') }}</dt>
                 <dd>{{ detailRow.enabled_tenant_count ?? emptyValue }}</dd>
@@ -526,17 +528,16 @@
           </section>
         </template>
         <template #footer>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <BaseButton variant="outline" @click="closeDetail">{{
-              t('common.close')
-            }}</BaseButton>
-            <BaseButton
-              v-if="detailRow"
-              variant="outline"
-              @click="editFromDetail"
-              >{{ t('common.edit') }}</BaseButton
-            >
-          </div>
+          <BaseButton variant="outline" @click="closeDetail">{{
+            t('common.close')
+          }}</BaseButton>
+          <BaseButton
+            v-if="detailRow"
+            variant="outline"
+            @click="editFromDetail"
+          >
+            {{ t('common.edit') }}
+          </BaseButton>
         </template>
       </BaseDrawer>
 
@@ -771,7 +772,7 @@ const detailSubtitle = computed(() =>
     : ''
 )
 
-function navigateDetailTabs(event) {
+async function navigateDetailTabs(event) {
   const keys = detailTabs.value.map((tab) => tab.key)
   const index = keys.indexOf(detailTab.value)
   let next
@@ -783,9 +784,11 @@ function navigateDetailTabs(event) {
   else return
   event.preventDefault()
   detailTab.value = keys[next]
-  event.currentTarget.parentElement
-    .querySelectorAll('[role="tab"]')
-    [next]?.focus()
+  const button =
+    event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]
+  await nextTick()
+  button?.focus({ preventScroll: true })
+  button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
 function openDetail(row) {
@@ -799,14 +802,16 @@ function closeDetail() {
   detailRow.value = null
 }
 
-function editFromDetail() {
+async function editFromDetail() {
   const row = detailRow.value
   closeDetail()
-  if (row) startEdit(row)
+  if (!row) return
+  await nextTick()
+  startEdit(row)
 }
 
 async function editEnvironmentFromDetail() {
-  editFromDetail()
+  await editFromDetail()
   await nextTick()
   await nextTick()
   environmentEditor.value?.querySelector('button')?.focus()
@@ -1132,6 +1137,7 @@ watch(
 )
 </script>
 
+<style src="./officialCatalogDrawer.css"></style>
 <style scoped src="./officialCatalog.css"></style>
 
 <style scoped>
@@ -1145,90 +1151,5 @@ watch(
 
 .table-cell {
   @apply px-4 py-3 align-top text-sm text-ink-700;
-}
-
-:global(
-  :root:has(.layout-admin) [data-drawer-panel].official-mcp-detail-drawer
-) {
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(.official-mcp-detail-drawer [data-drawer-header]) {
-  min-height: 68px;
-  padding: 14px 18px;
-}
-:global(.official-mcp-detail-drawer [data-drawer-header] h2) {
-  line-height: 20.8px;
-}
-:global(.official-mcp-detail-drawer [data-drawer-header] p) {
-  margin-top: 4px;
-  color: var(--sl-text-subtle);
-  font-size: 11px;
-  line-height: 14.3px;
-}
-:global(.official-mcp-detail-drawer [data-drawer-header] > button) {
-  align-self: flex-start;
-  padding: 5px;
-}
-:global(.official-mcp-detail-drawer [data-drawer-body]) {
-  padding: 30px 18px 16px;
-}
-:global(.official-mcp-detail-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
-  background: var(--sl-bg-surface);
-}
-@media (min-width: 768px) {
-  :global(.official-mcp-detail-drawer [data-drawer-footer] [data-ui-button]) {
-    height: 34px;
-    border-radius: 8px;
-  }
-}
-.mcp-detail-tabs {
-  display: flex;
-  gap: 18px;
-  overflow-x: auto;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--sl-border-default);
-}
-.mcp-detail-tabs button {
-  flex: none;
-  height: 37px;
-  padding: 0;
-  border-bottom: 2px solid transparent;
-  color: var(--sl-text-muted);
-  font-size: 12.5px;
-  line-height: 12.5px;
-}
-.mcp-detail-tabs button[aria-selected='true'] {
-  border-color: var(--sl-accent);
-  color: var(--sl-accent);
-}
-.mcp-detail-tabs button span {
-  margin-left: 5px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--sl-bg-selected);
-  color: var(--sl-text-muted);
-  font-size: 11px;
-}
-.mcp-detail-summary {
-  display: grid;
-  gap: 9px;
-  font-size: 12px;
-}
-.mcp-detail-summary > div {
-  display: grid;
-  grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-}
-.mcp-detail-summary dt {
-  color: var(--sl-text-muted);
-}
-.mcp-detail-summary dd {
-  min-width: 0;
-  color: var(--sl-text-primary);
-  font-size: 12.5px;
-  line-height: 18.75px;
 }
 </style>

@@ -78,7 +78,7 @@
           numbered ? numberedSizeLabel : t('common.pagination.itemsPerPage')
         "
         :title="numbered ? numberedSizeLabel : undefined"
-        :menu-min-width="numbered ? 144 : undefined"
+        :menu-min-width="144"
         :full-width="false"
         size="sm"
         @update:model-value="updatePageSize"

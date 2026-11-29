@@ -524,7 +524,7 @@
           ? `v${detail.version}`
           : ''
       "
-      :panel-class="connectorOnly ? 'connector-detail-drawer' : ''"
+      :panel-class="connectorOnly ? 'official-catalog-drawer' : ''"
       @close="closeDetail"
     >
       <template
@@ -536,7 +536,11 @@
         "
         #tabs
       >
-        <div class="connector-detail-tabs" role="tablist">
+        <div
+          class="official-catalog-detail-tabs"
+          role="tablist"
+          :aria-label="t('catalog.connectors')"
+        >
           <button
             v-for="tab in connectorDetailTabs"
             :id="`connector-detail-tab-${tab.key}`"
@@ -600,7 +604,9 @@
             role="tabpanel"
             aria-labelledby="connector-detail-tab-overview"
           >
-            <dl class="connector-detail-summary">
+            <dl
+              class="official-catalog-detail-summary official-catalog-overview-summary"
+            >
               <div>
                 <dt>{{ t('catalog.connectorType') }}</dt>
                 <dd>{{ t('catalog.connectors') }}</dd>
@@ -942,7 +948,7 @@ function navigateTabs(event, key) {
     [next]?.focus()
 }
 
-function navigateConnectorDetailTabs(event) {
+async function navigateConnectorDetailTabs(event) {
   const keys = connectorDetailTabs.value.map((tab) => tab.key)
   const index = keys.indexOf(connectorDetailTab.value)
   let next
@@ -954,9 +960,11 @@ function navigateConnectorDetailTabs(event) {
   else return
   event.preventDefault()
   connectorDetailTab.value = keys[next]
-  event.currentTarget.parentElement
-    .querySelectorAll('[role="tab"]')
-    [next]?.focus()
+  const button =
+    event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]
+  await nextTick()
+  button?.focus({ preventScroll: true })
+  button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
 let loadRequestId = 0
@@ -1256,6 +1264,7 @@ onBeforeUnmount(() => {
 })
 </script>
 
+<style src="./officialCatalogDrawer.css"></style>
 <style scoped src="./officialCatalog.css"></style>
 
 <style scoped>
@@ -1436,48 +1445,6 @@ onBeforeUnmount(() => {
   color: var(--sl-text-secondary);
   font-size: 13px;
 }
-.connector-detail-tabs {
-  display: flex;
-  overflow-x: auto;
-  gap: 18px;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--sl-border-default);
-}
-.connector-detail-tabs button {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  height: 37px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--sl-text-muted);
-  font-size: 12.5px;
-  line-height: 12.5px;
-  font-weight: 600;
-}
-.connector-detail-tabs button[aria-selected='true'] {
-  color: var(--sl-brand-strong);
-}
-.connector-detail-tabs button[aria-selected='true']::after {
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  background: var(--sl-brand-strong);
-  content: '';
-}
-.connector-detail-tabs span {
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--sl-bg-selected);
-  color: var(--sl-text-muted);
-  font-size: 11px;
-  font-weight: 500;
-}
 .connector-detail-notice {
   display: flex;
   align-items: flex-start;
@@ -1504,31 +1471,6 @@ onBeforeUnmount(() => {
   padding: 32px 0;
   color: var(--sl-text-muted);
   text-align: center;
-}
-.connector-detail-summary {
-  display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: 9px 12px;
-  margin: 14px 0 0;
-}
-.connector-detail-summary > div {
-  display: contents;
-}
-.connector-detail-summary dt {
-  align-self: center;
-  color: var(--sl-text-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-}
-.connector-detail-summary dd {
-  margin: 0;
-  color: var(--sl-text-primary);
-  font-weight: 400;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 12.5px;
-  line-height: 18.75px;
 }
 .connector-detail-description {
   margin: 20px 0 0;
@@ -1582,43 +1524,6 @@ onBeforeUnmount(() => {
   margin-top: 0;
   font-size: 11.6667px;
   line-height: 19.6px;
-}
-:global(:root:has(.layout-admin) [data-drawer-panel].connector-detail-drawer) {
-  width: 100%;
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(.connector-detail-drawer [data-drawer-header]) {
-  min-height: 68px;
-  padding: 14px 18px;
-}
-:global(.connector-detail-drawer [data-drawer-header] h2) {
-  font-weight: 700;
-  line-height: 20.8px;
-}
-:global(.connector-detail-drawer [data-drawer-header] p) {
-  margin-top: 4px;
-  color: var(--sl-text-subtle);
-  font-size: 11px;
-  line-height: 14.3px;
-}
-:global(.connector-detail-drawer [data-drawer-header] > button) {
-  align-self: flex-start;
-  padding: 5px;
-}
-:global(.connector-detail-drawer [data-drawer-body]) {
-  padding: 16px 18px;
-}
-:global(.connector-detail-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
-  background: var(--sl-bg-surface);
-}
-@media (min-width: 768px) {
-  :global(.connector-detail-drawer [data-drawer-footer] [data-ui-button]) {
-    height: 34px;
-    padding-right: 14px;
-    padding-left: 14px;
-  }
 }
 .connector-detail:hover {
   text-decoration: underline;

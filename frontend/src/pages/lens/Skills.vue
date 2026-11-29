@@ -787,12 +787,12 @@
             : detailRow?.package_name || detailRow?.name || ''
         "
         :width="officialCatalog ? '5xl' : '3xl'"
-        :panel-class="officialCatalog ? 'official-skill-detail-drawer' : ''"
+        :panel-class="officialCatalog ? 'official-catalog-drawer' : ''"
         @close="closeDetail"
       >
         <template v-if="officialCatalog" #tabs>
           <div
-            class="skill-detail-tabs"
+            class="official-catalog-detail-tabs"
             role="tablist"
             :aria-label="t('catalog.officialSkills')"
           >
@@ -838,7 +838,9 @@
             role="tabpanel"
             aria-labelledby="skill-detail-tab-overview"
           >
-            <dl class="skill-detail-summary">
+            <dl
+              class="official-catalog-detail-summary official-catalog-overview-summary"
+            >
               <div>
                 <dt>{{ t('catalog.detailType') }}</dt>
                 <dd>{{ t('catalog.skills') }}</dd>
@@ -918,7 +920,7 @@
             role="tabpanel"
             aria-labelledby="skill-detail-tab-version"
           >
-            <dl class="skill-detail-summary">
+            <dl class="official-catalog-detail-summary">
               <div>
                 <dt>{{ t('lensAdmin.skills.version') }}</dt>
                 <dd class="font-mono break-all">
@@ -957,7 +959,7 @@
             role="tabpanel"
             aria-labelledby="skill-detail-tab-enabled"
           >
-            <dl class="skill-detail-summary">
+            <dl class="official-catalog-detail-summary">
               <div>
                 <dt>{{ t('catalog.tenantCount') }}</dt>
                 <dd>{{ detailRow.enabled_tenant_count ?? '—' }}</dd>
@@ -1220,19 +1222,17 @@
           </div>
         </div>
         <template v-if="officialCatalog" #footer>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <BaseButton variant="outline" @click="closeDetail">{{
-              t('common.close')
+          <BaseButton variant="outline" @click="closeDetail">{{
+            t('common.close')
+          }}</BaseButton>
+          <template v-if="detailRow">
+            <BaseButton variant="outline" @click="download(detailRow)">{{
+              t('lensAdmin.skills.download')
             }}</BaseButton>
-            <div v-if="detailRow" class="flex flex-wrap items-center gap-2">
-              <BaseButton variant="outline" @click="download(detailRow)">{{
-                t('lensAdmin.skills.download')
-              }}</BaseButton>
-              <BaseButton variant="outline" @click="editFromDetail">{{
-                t('common.edit')
-              }}</BaseButton>
-            </div>
-          </div>
+            <BaseButton variant="outline" @click="editFromDetail">{{
+              t('common.edit')
+            }}</BaseButton>
+          </template>
         </template>
       </BaseDrawer>
 
@@ -1442,7 +1442,7 @@ const officialDetailTabs = computed(() => [
   { key: 'files', label: t('lensAdmin.skillDetail.files'), count: null }
 ])
 
-function navigateOfficialDetailTabs(event) {
+async function navigateOfficialDetailTabs(event) {
   const keys = officialDetailTabs.value.map((tab) => tab.key)
   const index = keys.indexOf(officialDetailTab.value)
   let next
@@ -1454,9 +1454,11 @@ function navigateOfficialDetailTabs(event) {
   else return
   event.preventDefault()
   officialDetailTab.value = keys[next]
-  event.currentTarget.parentElement
-    .querySelectorAll('[role="tab"]')
-    [next]?.focus()
+  const button =
+    event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]
+  await nextTick()
+  button?.focus({ preventScroll: true })
+  button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 let skillRequestId = 0
 const selectedDetailFile = ref('SKILL.md')
@@ -2139,6 +2141,7 @@ watch(
 )
 </script>
 
+<style src="./officialCatalogDrawer.css"></style>
 <style scoped src="./officialCatalog.css"></style>
 
 <style scoped>
@@ -2160,94 +2163,5 @@ watch(
 
 .table-cell {
   @apply px-4 py-3 align-top text-sm text-ink-700;
-}
-</style>
-
-<style scoped>
-:global(
-  :root:has(.layout-admin) [data-drawer-panel].official-skill-detail-drawer
-) {
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(.official-skill-detail-drawer [data-drawer-header]) {
-  min-height: 68px;
-  padding: 14px 18px;
-}
-:global(.official-skill-detail-drawer [data-drawer-header] h2) {
-  line-height: 20.8px;
-}
-:global(.official-skill-detail-drawer [data-drawer-header] p) {
-  margin-top: 4px;
-  color: var(--sl-text-subtle);
-  font-size: 11px;
-  line-height: 14.3px;
-}
-:global(.official-skill-detail-drawer [data-drawer-header] > button) {
-  align-self: flex-start;
-  padding: 5px;
-}
-:global(.official-skill-detail-drawer [data-drawer-body]) {
-  padding: 30px 18px 16px;
-}
-:global(.official-skill-detail-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
-  background: var(--sl-bg-surface);
-}
-:global(.official-skill-detail-drawer [data-drawer-footer] [data-ui-button]) {
-  border-radius: 8px;
-}
-@media (min-width: 768px) {
-  :global(.official-skill-detail-drawer [data-drawer-footer] [data-ui-button]) {
-    height: 34px;
-  }
-}
-.skill-detail-tabs {
-  display: flex;
-  overflow-x: auto;
-  gap: 18px;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--sl-border-default);
-}
-.skill-detail-tabs button {
-  flex: none;
-  border-bottom: 2px solid transparent;
-  height: 37px;
-  padding: 0;
-  color: var(--sl-text-muted);
-  font-size: 12.5px;
-  line-height: 12.5px;
-}
-.skill-detail-tabs button[aria-selected='true'] {
-  border-color: var(--sl-accent);
-  color: var(--sl-accent);
-}
-.skill-detail-tabs button span {
-  margin-left: 5px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--sl-bg-selected);
-  color: var(--sl-text-muted);
-  font-size: 11px;
-}
-.skill-detail-summary {
-  display: grid;
-  gap: 9px;
-  font-size: 12px;
-}
-.skill-detail-summary > div {
-  display: grid;
-  grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-}
-.skill-detail-summary dt {
-  color: var(--sl-text-muted);
-}
-.skill-detail-summary dd {
-  color: var(--sl-text-primary);
-  min-width: 0;
-  font-size: 12.5px;
-  line-height: 18.75px;
 }
 </style>
