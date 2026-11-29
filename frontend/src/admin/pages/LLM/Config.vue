@@ -1116,28 +1116,33 @@
             </p>
           </div>
 
-          <div
-            v-if="selectedModelInfo"
-            class="rounded-lg border border-gray-200 bg-gray-50 p-3"
+          <section
+            v-if="selectedModelInfo || form.model_type !== 'decision'"
+            class="llm-config-capabilities"
+            aria-labelledby="llm-config-capabilities-heading"
           >
-            <p class="text-xs font-medium text-gray-600 mb-2">
+            <h3
+              id="llm-config-capabilities-heading"
+              class="llm-config-capability-heading"
+            >
               {{ t('llm.config.capabilities') }}
-            </p>
-            <div class="flex flex-wrap gap-1 mb-2">
-              <span
-                v-for="cap in selectedModelInfo.capabilities"
-                :key="cap"
-                class="inline-flex items-center rounded-md bg-primary-50 px-2 py-0.5 text-xs text-primary-800"
-              >
+            </h3>
+            <ul
+              v-if="selectedModelInfo?.capabilities.length"
+              class="llm-config-capability-pills"
+              role="list"
+            >
+              <li v-for="cap in selectedModelInfo.capabilities" :key="cap">
                 {{ capabilityLabel(cap) }}
-              </span>
-            </div>
+              </li>
+            </ul>
             <div
               v-if="
-                selectedModelInfo.max_input_tokens ||
-                selectedModelInfo.max_output_tokens
+                selectedModelInfo?.max_input_tokens ||
+                selectedModelInfo?.max_output_tokens ||
+                selectedModelPrice
               "
-              class="flex flex-wrap gap-3 text-xs text-gray-600"
+              class="llm-config-capability-details"
             >
               <span v-if="selectedModelInfo.max_input_tokens">
                 {{ t('llm.config.maxInputTokens') }}:
@@ -1147,58 +1152,47 @@
                 {{ t('llm.config.maxOutputTokens') }}:
                 {{ selectedModelInfo.max_output_tokens.toLocaleString() }}
               </span>
+              <span v-if="selectedModelPrice">
+                {{ t('llm.config.referencePrice') }} {{ selectedModelPrice }}
+              </span>
             </div>
-            <div
-              v-if="refPriceLine(selectedModelInfo.reference_pricing)"
-              class="mt-2 text-xs text-gray-600"
-            >
-              <span class="font-medium text-gray-700">{{
-                t('llm.config.referencePrice')
-              }}</span>
-              {{ refPriceLine(selectedModelInfo.reference_pricing) }}
-            </div>
-          </div>
-          <div
-            v-if="form.model_type !== 'decision'"
-            class="rounded-xl border border-gray-200 bg-gray-50/80 p-4"
-          >
-            <h3 class="text-sm font-semibold text-gray-700">
-              {{ t('llm.config.modelCapabilities') }}
-            </h3>
-            <p class="mt-1 text-xs text-gray-500">
-              {{ t('llm.config.modelCapabilitiesHint') }}
-            </p>
             <label
-              v-if="isCustomProvider"
-              class="mt-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg p-2 hover:bg-gray-100 focus-within:ring-2 focus-within:ring-primary-500"
+              v-if="isCustomProvider && form.model_type !== 'decision'"
+              class="llm-config-vision-option"
             >
               <input
                 type="checkbox"
                 :checked="form.config.vision === true"
-                class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                class="h-4 w-4 shrink-0 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                aria-labelledby="llm-config-vision-label"
+                aria-describedby="llm-config-vision-hint"
                 @change="updateParameterValue('vision', $event.target.checked)"
               />
               <span>
-                <span class="block text-sm font-medium text-gray-700">
+                <span
+                  id="llm-config-vision-label"
+                  class="block text-xs font-semibold text-theme-secondary"
+                >
                   {{ t('llm.config.confirmVisionSupport') }}
                 </span>
-                <span class="block text-xs text-gray-500">
+                <span
+                  id="llm-config-vision-hint"
+                  class="block text-xs text-theme-muted"
+                >
                   {{ t('llm.config.confirmVisionSupportHint') }}
                 </span>
               </span>
             </label>
-            <div v-else class="mt-3 text-sm text-gray-700">
-              <span
-                v-if="selectedModelInfo?.capabilities?.includes('vision')"
-                class="inline-flex rounded-full bg-violet-100 px-2 py-1 text-xs font-medium text-violet-800"
-              >
-                {{ t('llm.config.visionDetected') }}
-              </span>
-              <span v-else class="text-xs text-gray-500">
-                {{ t('llm.config.visionNotDetected') }}
-              </span>
-            </div>
-          </div>
+            <p
+              v-else-if="
+                form.model_type !== 'decision' &&
+                !selectedModelInfo?.capabilities.includes('vision')
+              "
+              class="llm-config-capability-details"
+            >
+              {{ t('llm.config.visionNotDetected') }}
+            </p>
+          </section>
 
           <div v-if="embedded" class="llm-config-setup-test">
             <BaseButton
@@ -1338,7 +1332,11 @@
               :disabled="submitDisabled"
               @click.prevent="submitConfigForm()"
             >
-              {{ editingId ? t('common.save') : t('llm.config.addConfig') }}
+              {{
+                !embedded || editingId
+                  ? t('common.save')
+                  : t('llm.config.addConfig')
+              }}
             </BaseButton>
             <BaseButton
               v-if="!embedded"
@@ -1347,6 +1345,7 @@
               :loading="testLoading"
               @click="testConnection"
             >
+              <RefreshCw v-if="!testLoading" :size="14" aria-hidden="true" />
               {{ t('llm.config.testConnection') }}
             </BaseButton>
             <BaseButton
@@ -1975,6 +1974,10 @@ const selectedModelInfo = computed(() => {
     reference_pricing: m.reference_pricing || null
   }
 })
+
+const selectedModelPrice = computed(() =>
+  refPriceLine(selectedModelInfo.value?.reference_pricing)
+)
 
 function capabilityLabel(capKey) {
   const labels = modelsData.value?.capability_labels || {}
@@ -2824,6 +2827,79 @@ onMounted(async () => {
 .llm-config-credential-toggle:hover:not(:disabled) {
   background: rgb(var(--sl-bg-hover-rgb));
 }
+.llm-config-capabilities {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-block-start: 2px;
+}
+.llm-config-capability-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-text-subtle);
+  font:
+    600 10px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.llm-config-capability-heading::after {
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+  content: '';
+}
+.llm-config-capability-pills,
+.llm-config-capability-details {
+  display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.llm-config-capability-pills {
+  gap: 5px;
+}
+.llm-config-capability-pills li {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #e6f7ef;
+  color: #106a49;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+:global(:root[data-theme='dark'] .llm-config-capability-pills li) {
+  background: rgba(73, 211, 154, 0.14);
+  color: #49d39a;
+}
+.llm-config-capability-details {
+  column-gap: 14px;
+  row-gap: 4px;
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.llm-config-vision-option {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.llm-config-vision-option:hover {
+  background: var(--sl-bg-hover);
+}
+.llm-config-vision-option:focus-within {
+  outline: 2px solid var(--sl-accent);
+}
 @media (max-width: 820px), (pointer: coarse) {
   .llm-config-form {
     --llm-field-height: 44px;
@@ -2844,7 +2920,7 @@ onMounted(async () => {
   padding: 16px 18px 16px 19px;
 }
 :global(.llm-config-drawer [data-drawer-footer]) {
-  padding: 11px 18px;
+  padding: 12px 18px 12px 19px;
 }
 :global(.llm-setup-drawer [data-drawer-header]) {
   padding: 14px 18px;
@@ -2894,13 +2970,20 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 8px;
 }
-.llm-config-form-actions.is-setup > button:first-child {
-  margin-inline-end: auto;
-}
-.llm-config-form-actions.is-setup > button {
+.llm-config-form-actions > [data-ui-button] {
   height: auto;
   min-height: 34px;
+  gap: 6px;
+  padding: 4px 14px;
+  border-radius: 8px;
   line-height: 1.25;
+}
+.llm-config-form-actions
+  > [data-ui-button][data-variant='outline']:not(:hover) {
+  border-color: var(--sl-border-strong);
+}
+.llm-config-form-actions.is-setup > button:first-child {
+  margin-inline-end: auto;
 }
 .llm-config-setup-test {
   display: flex;
@@ -2957,13 +3040,23 @@ onMounted(async () => {
 }
 @media (max-width: 820px), (pointer: coarse) {
   .llm-config-setup-test > button,
-  .llm-config-form-actions.is-setup > button,
+  .llm-config-form-actions > [data-ui-button],
   :global(.llm-setup-drawer [data-drawer-header] > button) {
     min-width: 44px;
     min-height: 44px;
   }
 }
+@media (min-width: 821px) and (pointer: coarse) {
+  :global(.llm-config-drawer [data-drawer-footer]),
+  :global(.llm-setup-drawer [data-drawer-footer]) {
+    padding-block: 7px;
+  }
+}
 @media (max-width: 820px) {
+  .llm-config-capability-pills li {
+    min-height: 20px;
+    font-size: 11px;
+  }
   :global(.llm-setup-drawer [data-drawer-header]) {
     padding: 10px 12px;
   }
@@ -2988,9 +3081,10 @@ onMounted(async () => {
   .llm-config-provider-model {
     grid-template-columns: minmax(0, 1fr);
   }
-  .llm-config-form-actions > button {
-    min-height: 44px;
+  .llm-config-form-actions > [data-ui-button] {
     flex: 1 1 0;
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
   }
   .llm-config-metadata-error button {
     min-height: 44px;
@@ -3009,7 +3103,7 @@ onMounted(async () => {
     padding: 14px 12px;
   }
   :global(.llm-config-drawer [data-drawer-footer]) {
-    padding: 5px 14px;
+    padding: 5px 12px;
   }
 }
 .llm-config-page > .admin-page-heading {

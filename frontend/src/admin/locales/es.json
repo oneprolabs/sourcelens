@@ -1547,11 +1547,8 @@
       "capabilityText": "Texto",
       "capabilityImage": "Imagen",
       "capabilityTextAndImage": "Texto, imagen",
-      "modelCapabilities": "Capacidades del modelo",
-      "modelCapabilitiesHint": "Declarar si este modelo acepta entrada de imágenes.",
       "confirmVisionSupport": "Confirmar soporte para entrada de imagen",
       "confirmVisionSupportHint": "Solo habilítelo cuando el proveedor acepte contenido de imagen.",
-      "visionDetected": "Visión detectada",
       "visionNotDetected": "No se detectó soporte de visión",
       "errors": {
         "invalid_api_key": "Clave API inválida o caducada. Por favor, verifica e intenta de nuevo.",

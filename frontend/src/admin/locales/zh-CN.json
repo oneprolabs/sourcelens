@@ -1547,11 +1547,8 @@
       "capabilityText": "文本",
       "capabilityImage": "图片",
       "capabilityTextAndImage": "文本、图片",
-      "modelCapabilities": "模型能力",
-      "modelCapabilitiesHint": "声明该模型是否接受图片输入。",
       "confirmVisionSupport": "确认支持图片输入",
       "confirmVisionSupportHint": "仅当服务商确认接受图片内容时启用。",
-      "visionDetected": "已自动检测支持视觉输入",
       "visionNotDetected": "未检测到视觉输入支持",
       "errors": {
         "invalid_api_key": "API Key 无效或已过期，请检查后重试。",

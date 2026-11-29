@@ -1547,11 +1547,8 @@
       "capabilityText": "Text",
       "capabilityImage": "Image",
       "capabilityTextAndImage": "Text, image",
-      "modelCapabilities": "Model capabilities",
-      "modelCapabilitiesHint": "Declare whether this model accepts image input.",
       "confirmVisionSupport": "Confirm support for image input",
       "confirmVisionSupportHint": "Only enable this when the provider accepts image content.",
-      "visionDetected": "Vision detected",
       "visionNotDetected": "Vision support not detected",
       "errors": {
         "invalid_api_key": "Invalid or expired API key. Please check and try again.",
