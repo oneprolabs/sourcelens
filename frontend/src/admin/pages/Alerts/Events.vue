@@ -30,12 +30,12 @@
           }}</span></BaseButton
         >
       </header>
-      <BaseLoading v-if="loading && (!events.length || error)" />
+      <BaseLoading v-if="loading && (!counts || error)" />
       <div v-else-if="error" class="admin-list-panel alerts-load-error">
         <ListResultState error :error-message="error" @retry="initialize" />
       </div>
       <div
-        v-else-if="!events.length && !hasFilters && !error"
+        v-else-if="!events.length && !hasFilters && !loading"
         class="events-empty"
       >
         <span><Bell :size="18" aria-hidden="true" /></span>
@@ -65,6 +65,7 @@
           </div>
           <label class="admin-toolbar-search"
             ><Search :size="14" aria-hidden="true" /><input
+              ref="searchControl"
               v-model="searchInput"
               type="search"
               :aria-label="t('common.search')"
@@ -72,27 +73,30 @@
           /></label>
           <BaseSelect
             v-model="subject"
-            class="admin-filter-chip"
+            class="admin-filter-chip events-source-filter"
             :class="{ 'is-set': subject }"
-            :aria-label="t('alertManagement.unified.subject')"
+            :aria-label="sourceFilterLabel"
+            :title="sourceFilterLabel"
+            :menu-min-width="180"
             :full-width="false"
             @change="resetFilters"
           >
-            <template #selected="{ option }">
+            <template #selected>
+              <Layers3
+                class="events-source-icon"
+                :size="16"
+                aria-hidden="true"
+              />
               <Plus
                 v-if="!subject"
+                class="events-source-copy"
                 :size="12"
                 :stroke-width="1.8"
                 aria-hidden="true"
               />
-              {{
-                subject
-                  ? t('alertManagement.events.filterSelection', {
-                      label: t('alertManagement.unified.subject'),
-                      value: option?.label
-                    })
-                  : t('alertManagement.unified.subject')
-              }}
+              <span class="events-source-copy truncate">{{
+                sourceFilterLabel
+              }}</span>
             </template>
             <option value="">
               {{ t('alertManagement.unified.allResources') }}
@@ -110,6 +114,7 @@
             class="admin-filter-chip"
             :class="{ 'is-set': eventType }"
             :aria-label="t('alertManagement.events.eventType')"
+            :menu-min-width="180"
             :full-width="false"
             @change="load(1)"
           >
@@ -141,6 +146,7 @@
             class="admin-filter-chip"
             :class="{ 'is-set': assistant }"
             :aria-label="t('alertManagement.events.assistant')"
+            :menu-min-width="220"
             :full-width="false"
             :disabled="assistantsLoading || !!assistantsError"
             @change="load(1)"
@@ -152,14 +158,17 @@
                 :stroke-width="1.8"
                 aria-hidden="true"
               />
-              {{
+              <span class="truncate">{{
                 assistant
                   ? t('alertManagement.events.filterSelection', {
                       label: t('alertManagement.events.assistant'),
                       value: option?.label
                     })
                   : t('alertManagement.events.assistant')
-              }}
+              }}</span>
+            </template>
+            <template #option="{ option }">
+              <span class="break-words">{{ option.label }}</span>
             </template>
             <option value="">
               {{ t('alertManagement.rules.allAssistants') }}
@@ -212,18 +221,18 @@
                   <button
                     type="button"
                     class="event-title"
+                    :title="alertEventTitle(row, t)"
                     @click="openDetail(row)"
                   >
-                    {{ t(`alertManagement.unified.events.${row.event_type}`) }}
+                    <span>{{
+                      t(`alertManagement.unified.events.${row.event_type}`)
+                    }}</span>
+                    <span class="event-secondary">{{
+                      alertEventTitle(row, t)
+                    }}</span>
                   </button>
-                  <p class="event-secondary" :title="alertEventTitle(row, t)">
-                    {{ alertEventTitle(row, t) }}
-                  </p>
                 </td>
-                <td
-                  role="cell"
-                  :data-label="t('alertManagement.events.resourceUser')"
-                >
+                <td role="cell">
                   <div class="event-resource">
                     <span>{{
                       row.detail?.assistant_name ||
@@ -234,10 +243,7 @@
                     ><span>{{ alertEventSource(row, t) }}</span>
                   </div>
                 </td>
-                <td
-                  role="cell"
-                  :data-label="t('alertManagement.events.status')"
-                >
+                <td role="cell">
                   <span
                     class="event-status"
                     :class="'is-' + displayStatus(row)"
@@ -248,10 +254,7 @@
                     }}</span
                   >
                 </td>
-                <td
-                  role="cell"
-                  :data-label="t('alertManagement.events.createdAt')"
-                >
+                <td role="cell">
                   <time
                     :datetime="row.detail?.occurred_at || row.created_at"
                     :title="
@@ -269,6 +272,7 @@
             </tbody>
           </table>
         </div>
+        <BaseLoading v-else-if="loading" />
         <div
           v-if="!events.length && !loading && !error"
           class="events-filter-empty"
@@ -290,14 +294,14 @@
           </BaseButton>
         </div>
         <PaginationBar
-          v-if="total"
+          v-if="total && events.length"
           prototype
+          numbered
           v-model:page-size="pageSize"
           :current-page="page"
           :total="total"
           @page-size-change="load(1)"
-          @prev="load(page - 1)"
-          @next="load(page + 1)"
+          @update:current-page="load"
         />
       </section>
       <AlertEventDetail
@@ -315,7 +319,7 @@
 </template>
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Bell, Plus, RefreshCw, Search, Shield } from '@lucide/vue'
+import { Bell, Layers3, Plus, RefreshCw, Search, Shield } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { alertsAdminApi } from '@/admin/api'
@@ -344,6 +348,7 @@ const rulesPath = computed(() =>
 )
 const counts = ref(null)
 const status = ref('')
+const searchControl = ref(null)
 const searchInput = ref('')
 const searchApplied = ref('')
 const hasFilters = computed(
@@ -391,6 +396,14 @@ const eventOptions = computed(() =>
     ? catalog.value[subject.value] || []
     : [...new Set(Object.values(catalog.value).flat())]
 )
+const sourceFilterLabel = computed(() => {
+  const label = t('alertManagement.unified.subject')
+  if (!subject.value) return label
+  return t('alertManagement.events.filterSelection', {
+    label,
+    value: t(`alertManagement.unified.subjects.${subject.value}`)
+  })
+})
 
 function displayStatus(row) {
   return row.has_diagnosing && ['pending', 'dispatched'].includes(row.status)
@@ -483,6 +496,7 @@ function resetFilters() {
   load(1)
 }
 function clearFilters() {
+  searchControl.value?.focus()
   status.value = ''
   subject.value = ''
   eventType.value = ''
@@ -607,10 +621,23 @@ onMounted(() => {
   background: rgba(127, 176, 245, 0.14);
 }
 .events-toolbar {
+  container-type: inline-size;
+}
+.events-toolbar .admin-status-tabs {
+  min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
+  overflow: visible;
+}
+.events-toolbar .admin-toolbar-search {
+  flex-basis: 160px;
+  min-width: min(140px, 100%);
 }
 .events-toolbar :deep(.admin-filter-chip) {
   max-width: min(100%, 280px);
+}
+.events-source-icon {
+  display: none;
 }
 .events-toolbar :deep(.admin-filter-chip button[role='combobox']) {
   gap: 6px;
@@ -645,7 +672,7 @@ onMounted(() => {
 .admin-list-panel .events-table {
   display: block;
   width: 100%;
-  min-width: 700px;
+  min-width: 0;
   border-collapse: collapse;
 }
 .events-table thead,
@@ -686,15 +713,19 @@ onMounted(() => {
 }
 .event-title {
   display: block;
+  width: 100%;
   max-width: 100%;
-  overflow: hidden;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--sl-text-primary);
   font-size: 14px;
   font-weight: 500;
   line-height: 1.3;
+}
+.event-title > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .event-title:hover {
   color: var(--sl-brand-strong);
@@ -702,12 +733,10 @@ onMounted(() => {
 }
 .event-secondary {
   margin-top: 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--sl-text-subtle);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 12px;
+  font-weight: 400;
   line-height: 1.2;
 }
 .event-resource {
@@ -849,53 +878,94 @@ onMounted(() => {
   color: #0f1530;
   background: #849df7;
 }
+@container (max-width: 530px) {
+  .events-toolbar :deep(.events-source-filter) {
+    width: var(--sl-dropdown-height);
+    min-width: var(--sl-dropdown-height);
+  }
+  .events-source-filter :deep(button[role='combobox']) {
+    justify-content: center;
+    padding: 0;
+  }
+  .events-source-icon {
+    display: block;
+  }
+  .events-source-copy,
+  .events-source-filter :deep(button[role='combobox'] > svg) {
+    display: none;
+  }
+}
 @media (821px <= width <= 1050px) {
-  .admin-list-panel .events-table {
-    min-width: 0;
-  }
-  .events-table tr {
-    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
   .events-table th,
   .events-table time,
-  .event-title {
+  .event-title > span:first-child {
     overflow-wrap: anywhere;
     white-space: normal;
   }
 }
+@media (max-width: 820px), (pointer: coarse) {
+  .events-page .admin-page-heading > button {
+    width: 44px;
+    height: 44px;
+  }
+  .events-toolbar .admin-toolbar-search {
+    height: 44px;
+  }
+  .events-toolbar .admin-status-tabs button {
+    height: 44px;
+    padding-inline: 8px;
+  }
+  .event-title {
+    min-height: 44px;
+  }
+  .events-empty-link,
+  .events-filter-empty button {
+    min-height: 44px;
+  }
+}
 @media (max-width: 820px) {
-  .admin-list-panel .events-table {
-    min-width: 0;
+  .events-toolbar .admin-toolbar-search {
+    flex-basis: 100%;
   }
   .events-table thead {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .events-table,
-  .events-table tbody,
-  .events-table tr,
-  .events-table td {
+  .events-table tbody {
     display: block;
   }
   .events-table tbody tr {
-    padding: 12px 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    padding: 10px 16px 12px;
     border-top: 1px solid var(--sl-border-default);
   }
   .events-table td {
-    height: auto;
-    padding: 5px 0;
+    padding: 0;
     border: 0;
   }
-  .events-table td[data-label] {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  .events-table td:nth-child(-n + 2) {
+    grid-column: 1 / -1;
   }
-  .events-table td[data-label]::before {
-    width: 72px;
-    flex: none;
+  .event-resource {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 3px 8px;
     color: var(--sl-text-muted);
-    content: attr(data-label);
+  }
+  .event-resource span {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .event-resource span + span {
+    align-self: center;
+  }
+  .events-table td:last-child {
+    text-align: right;
   }
 }
 </style>

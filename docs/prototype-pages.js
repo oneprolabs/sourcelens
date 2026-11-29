@@ -323,8 +323,8 @@ window.prototypePages = [
     "name": "通知记录",
     "group": "租户管理",
     "route": "/management/alerts/events",
-    "current": "窄桌面列表收紧，通知详情与三语租户权限已复测",
-    "evidence": "证据 §67、113–115、304–308、315–316、640",
+    "current": "三档桌面工具栏对齐，移动卡片收紧，数字分页与键盘回焦已复测",
+    "evidence": "证据 §67、113–115、304–308、315–316、640、827",
     "todo": "复核实际投递重试、诊断状态及真实设备。",
     "priority": false,
     "new": true
