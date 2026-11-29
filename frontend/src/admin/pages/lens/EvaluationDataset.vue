@@ -143,6 +143,41 @@
               />
             </label>
           </div>
+          <div
+            v-if="
+              canWriteEvaluations &&
+              activeTab === 'cases' &&
+              selectedRows.length
+            "
+            class="admin-bulk-toolbar evaluation-case-bulk"
+          >
+            <div class="evaluation-case-bulk-count">
+              <BaseButton
+                variant="ghost"
+                class="evaluation-case-clear"
+                :aria-label="t('evaluation.cases.clearSelection')"
+                @click="clearCaseSelection"
+              >
+                <X :size="14" aria-hidden="true" />
+              </BaseButton>
+              <span role="status">
+                {{
+                  t('evaluation.cases.selectedCount', {
+                    count: selectedRows.length
+                  })
+                }}
+              </span>
+            </div>
+            <span class="evaluation-case-bulk-divider" aria-hidden="true" />
+            <BaseButton
+              variant="danger-outline"
+              :disabled="loading"
+              @click="openBulkDelete"
+            >
+              <Trash2 :size="13" aria-hidden="true" />
+              {{ t('common.delete') }}
+            </BaseButton>
+          </div>
           <BaseLoading v-if="loading && !rows.length" />
 
           <div
@@ -204,12 +239,17 @@
 
           <div
             v-else-if="activeTab === 'cases'"
+            ref="caseTableContainer"
             class="evaluation-case-scroll overflow-x-auto"
           >
             <table
               class="evaluation-case-table w-full table-fixed divide-y divide-line"
             >
               <colgroup>
+                <col
+                  v-if="canWriteEvaluations"
+                  class="evaluation-case-select-column"
+                />
                 <col />
                 <col class="evaluation-case-tags-column" />
                 <col class="evaluation-case-sources-column" />
@@ -220,6 +260,21 @@
               </colgroup>
               <thead class="bg-surface">
                 <tr>
+                  <th
+                    v-if="canWriteEvaluations"
+                    class="evaluation-case-select-cell"
+                  >
+                    <label class="evaluation-case-checkbox">
+                      <BaseCheckbox
+                        class="evaluation-case-select-all"
+                        :model-value="allSelected"
+                        :indeterminate="someSelected"
+                        :disabled="loading"
+                        :aria-label="t('evaluation.cases.selectPage')"
+                        @update:model-value="setAllSelected"
+                      />
+                    </label>
+                  </th>
                   <th class="table-head">{{ t('evaluation.cases.input') }}</th>
                   <th class="table-head">{{ t('evaluation.cases.tags') }}</th>
                   <th class="table-head">
@@ -236,9 +291,26 @@
                   :key="row.uuid"
                   class="hover:bg-surface-hover"
                   :class="{
-                    'evaluation-case-expanded': expandedCase === row.uuid
+                    'evaluation-case-expanded': expandedCase === row.uuid,
+                    'evaluation-case-selected':
+                      canWriteEvaluations && selectedIds.has(row.uuid)
                   }"
                 >
+                  <td
+                    v-if="canWriteEvaluations"
+                    class="evaluation-case-select-cell"
+                  >
+                    <label class="evaluation-case-checkbox">
+                      <BaseCheckbox
+                        :model-value="selectedIds.has(row.uuid)"
+                        :disabled="loading"
+                        :aria-label="
+                          t('evaluation.cases.selectCase', { input: row.input })
+                        "
+                        @update:model-value="setRowSelected(row, $event)"
+                      />
+                    </label>
+                  </td>
                   <td class="table-cell evaluation-case-input">
                     <p
                       :id="`case-question-${row.uuid}`"
@@ -621,6 +693,51 @@
       @confirm="confirmDeleteCase"
       @cancel="deleteCaseTarget = null"
     />
+    <BaseModal
+      :show="canWriteEvaluations && Boolean(bulkTargets.length)"
+      :title="
+        t('evaluation.cases.bulkDeleteTitle', { count: bulkTargets.length })
+      "
+      :icon="Trash2"
+      icon-type="error"
+      description-id="evaluation-case-bulk-delete-description"
+      confirmation
+      :close-on-backdrop="!deletingBulk"
+      @close="closeBulkDelete"
+    >
+      <p
+        id="evaluation-case-bulk-delete-description"
+        class="confirmation-description"
+      >
+        {{ t('evaluation.cases.bulkDeleteMessage') }}
+      </p>
+      <p
+        v-if="bulkDeleteError"
+        ref="bulkDeleteErrorNotice"
+        role="alert"
+        tabindex="-1"
+        class="mt-2 text-sm text-danger-700"
+      >
+        {{ t(bulkDeleteError) }}
+      </p>
+      <template #footer>
+        <BaseButton
+          variant="outline"
+          :disabled="deletingBulk"
+          @click="closeBulkDelete"
+        >
+          {{ t(bulkSelectionStale ? 'common.close' : 'common.cancel') }}
+        </BaseButton>
+        <BaseButton
+          variant="danger"
+          :loading="deletingBulk"
+          :disabled="bulkSelectionStale"
+          @click="confirmBulkDelete"
+        >
+          {{ t('common.delete') }}
+        </BaseButton>
+      </template>
+    </BaseModal>
   </AdminLayout>
 </template>
 
@@ -648,11 +765,13 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  Upload
+  Upload,
+  X
 } from '@lucide/vue'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
@@ -662,6 +781,7 @@ import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import {
+  bulkDeleteEvaluationCases,
   createEvaluationCase,
   deleteEvaluationCase,
   getEvaluationDataset,
@@ -672,6 +792,7 @@ import {
   startEvaluationRun,
   updateEvaluationCase
 } from '@/api/evaluation'
+import { useTableSelection } from '@/composables/useTableSelection'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import { formatDate } from '@/utils/formatting'
@@ -680,7 +801,7 @@ import { formatRelativeTime } from '@/utils/timezone'
 const route = useRoute()
 const router = useRouter()
 const { t, n, locale } = useI18n()
-const { showSuccess, showError } = useToast()
+const { showSuccess, showError, showWarning } = useToast()
 const userStore = useUserStore()
 const canWriteEvaluations = computed(
   () => userStore.delegation?.mode !== 'readonly'
@@ -721,6 +842,16 @@ async function loadRevision(revision) {
 }
 const activeTab = ref('cases')
 const rows = ref([])
+const caseTableContainer = ref(null)
+const {
+  selectedIds,
+  selectedRows,
+  allSelected,
+  someSelected,
+  clearSelection,
+  setRowSelected,
+  setAllSelected
+} = useTableSelection(rows, (row) => row.uuid)
 const expandedCase = ref(null)
 
 function toggleCase(uuid) {
@@ -753,6 +884,13 @@ const saving = ref(false)
 const formError = ref('')
 const deleteCaseTarget = ref(null)
 const deletingCase = ref(false)
+const bulkTargets = ref([])
+const bulkDeleteError = ref('')
+const bulkDeleteErrorNotice = ref(null)
+const bulkSelectionStale = computed(
+  () => bulkDeleteError.value === 'evaluation.cases.bulkDeleteStale'
+)
+const deletingBulk = ref(false)
 
 const importOpen = ref(false)
 const importText = ref('')
@@ -1051,6 +1189,106 @@ async function confirmDeleteCase() {
   }
 }
 
+function openBulkDelete() {
+  if (!canWriteEvaluations.value) return
+  bulkDeleteError.value = ''
+  bulkTargets.value = selectedRows.value.map((row) => row.uuid)
+}
+
+async function closeBulkDelete() {
+  if (deletingBulk.value) return
+  bulkTargets.value = []
+  if (!bulkSelectionStale.value) return
+  clearSelection()
+  page.value = 1
+  const uuid = datasetUuid.value
+  await reload()
+  await nextTick()
+  if (datasetUuid.value === uuid) restoreBulkDeleteFocus()
+}
+
+function focusCaseList() {
+  const toggles = caseTableContainer.value?.querySelectorAll(
+    '.evaluation-case-select-cell input:enabled'
+  )
+  const toggle = [...(toggles || [])].find(
+    (input) => input.getClientRects().length
+  )
+  const target = toggle || caseSearchInput.value || detailHeading.value
+  target?.focus()
+}
+
+function restoreBulkDeleteFocus() {
+  const active = document.activeElement
+  if (
+    active === document.body ||
+    active?.closest(
+      '[aria-describedby="evaluation-case-bulk-delete-description"]'
+    )
+  ) {
+    focusCaseList()
+  }
+}
+
+async function clearCaseSelection() {
+  clearSelection()
+  await nextTick()
+  focusCaseList()
+}
+
+async function confirmBulkDelete() {
+  if (
+    !canWriteEvaluations.value ||
+    deletingBulk.value ||
+    bulkSelectionStale.value ||
+    !bulkTargets.value.length
+  )
+    return
+  const targets = bulkTargets.value
+  const uuid = datasetUuid.value
+  deletingBulk.value = true
+  bulkDeleteError.value = ''
+  try {
+    const result = await bulkDeleteEvaluationCases(uuid, targets)
+    if (bulkTargets.value !== targets) return
+    const protectedIds = new Set(result.protected_case_uuids)
+    bulkTargets.value = []
+    clearSelection()
+    page.value = Math.min(
+      page.value,
+      Math.max(1, Math.ceil((total.value - result.deleted) / pageSize.value))
+    )
+    if (protectedIds.size) {
+      showWarning(
+        t('evaluation.cases.bulkDeleteProtected', {
+          deleted: result.deleted,
+          count: protectedIds.size
+        })
+      )
+    } else {
+      showSuccess(t('evaluation.cases.bulkDeleted', { count: result.deleted }))
+    }
+    await reload()
+    await nextTick()
+    if (datasetUuid.value !== uuid) return
+    for (const row of rows.value) {
+      if (protectedIds.has(row.uuid)) setRowSelected(row, true)
+    }
+    restoreBulkDeleteFocus()
+  } catch (error) {
+    if (bulkTargets.value === targets) {
+      bulkDeleteError.value =
+        error?.response?.status === 404
+          ? 'evaluation.cases.bulkDeleteStale'
+          : 'evaluation.cases.bulkDeleteFailed'
+      await nextTick()
+      bulkDeleteErrorNotice.value?.focus()
+    }
+  } finally {
+    deletingBulk.value = false
+  }
+}
+
 function openImport() {
   if (!canWriteEvaluations.value) return
   importText.value = ''
@@ -1130,6 +1368,7 @@ watch(rows, (items) => {
 
 watch(datasetUuid, () => {
   clearTimeout(searchTimer)
+  bulkTargets.value = []
   page.value = 1
   activeTab.value = 'cases'
   caseSearch.value = ''
@@ -1234,6 +1473,41 @@ onBeforeUnmount(() => {
   @apply h-8 min-w-0 flex-1 border-0 text-[13px] text-ink-900 outline-none;
 }
 
+.evaluation-case-bulk {
+  gap: 10px;
+  color: var(--sl-brand-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.evaluation-case-bulk-count {
+  @apply inline-flex items-center gap-2;
+}
+
+.evaluation-case-bulk :deep([data-ui-button]) {
+  min-height: 28px;
+  height: auto;
+  gap: 6px;
+  padding: 3px 10px;
+  font-weight: 500;
+}
+
+.evaluation-case-bulk :deep([data-variant='danger-outline']:not(:hover)) {
+  background: var(--sl-bg-surface);
+}
+
+.evaluation-case-bulk :deep(.evaluation-case-clear) {
+  width: 28px;
+  padding: 0;
+}
+
+.evaluation-case-bulk-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--sl-accent);
+  opacity: 0.25;
+}
+
 .evaluation-detail-error {
   @apply flex min-w-0 flex-wrap items-center gap-3 px-4 py-6 text-sm text-danger-700;
 }
@@ -1309,6 +1583,42 @@ onBeforeUnmount(() => {
 
 .evaluation-case-menu-column {
   width: 60px;
+}
+
+.evaluation-case-select-column {
+  width: 36px;
+}
+
+.evaluation-case-select-cell {
+  padding: 0;
+  vertical-align: middle;
+}
+
+.evaluation-case-checkbox {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  margin-left: 11px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.evaluation-case-checkbox :deep(input),
+.evaluation-case-checkbox > span {
+  width: 18px;
+  height: 18px;
+}
+
+.evaluation-case-checkbox
+  :deep(input:is([aria-checked='true'], [aria-checked='mixed']) + span) {
+  border-color: var(--sl-accent);
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+}
+
+.evaluation-case-selected {
+  background: var(--sl-brand-soft);
+  box-shadow: inset 2px 0 var(--sl-accent);
 }
 
 .evaluation-case-input p {
@@ -1395,6 +1705,10 @@ onBeforeUnmount(() => {
 @media (width > 820px) {
   .evaluation-case-table .table-cell {
     padding-block: 5px;
+  }
+
+  .evaluation-case-select-cell + .evaluation-case-input {
+    padding-inline-end: 8px;
   }
 
   .evaluation-case-question-mobile,
@@ -1602,6 +1916,7 @@ onBeforeUnmount(() => {
 
   .evaluation-case-table tr {
     display: grid;
+    position: relative;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 4px 8px;
@@ -1640,6 +1955,16 @@ onBeforeUnmount(() => {
     grid-row: 1;
   }
 
+  .evaluation-case-table .evaluation-case-select-cell {
+    position: absolute;
+    inset: 0 7px auto auto;
+    padding: 0;
+  }
+
+  .evaluation-case-select-cell + .evaluation-case-input {
+    grid-column: 1;
+  }
+
   .evaluation-case-input p:first-child {
     font-weight: 500;
     line-height: 20px;
@@ -1676,6 +2001,20 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px), (pointer: coarse) {
+  .evaluation-case-checkbox {
+    width: 44px;
+    height: 44px;
+    margin-left: 3px;
+  }
+
+  .evaluation-case-bulk :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+
+  .evaluation-case-bulk :deep(.evaluation-case-clear) {
+    width: 44px;
+  }
+
   .evaluation-detail-empty:has(.evaluation-detail-empty-actions) {
     padding-bottom: 48px;
   }

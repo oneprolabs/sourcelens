@@ -214,6 +214,63 @@ class EvaluationTenancyTests(TestCase):
         self.client.force_authenticate(self.platform)
         self.client.credentials(HTTP_X_DELEGATION_ID=str(delegation.uuid))
 
+    def test_bulk_delete_skips_results_and_records_one_revision(self):
+        """A bulk delete preserves evaluated cases and snapshots the remaining set."""
+        first = EvaluationCase.objects.create(dataset=self.dataset, input="Delete first")
+        second = EvaluationCase.objects.create(dataset=self.dataset, input="Delete second")
+        previous = record_dataset_revision(self.dataset)
+        selected = [str(second.pk), str(self.case.pk), str(first.pk)]
+
+        response = self.client.post(
+            self.base + f"datasets/{self.dataset.pk}/cases/bulk-delete/",
+            {"case_uuids": selected},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"], {"deleted": 2, "protected_case_uuids": [str(self.case.pk)]})
+        self.assertEqual(list(self.dataset.cases.values_list("pk", flat=True)), [self.case.pk])
+        self.result.refresh_from_db()
+        self.assertEqual(self.result.case_id, self.case.pk)
+        latest = self.dataset.revisions.first()
+        self.assertEqual(latest.revision, previous.revision + 1)
+        self.assertEqual([row["uuid"] for row in latest.cases], [str(self.case.pk)])
+
+    def test_bulk_delete_rejects_mixed_dataset_selections_without_writes(self):
+        """A stale or out-of-scope ID cannot partially delete the selection."""
+        case = EvaluationCase.objects.create(dataset=self.dataset, input="Retain on invalid selection")
+        sibling = EvaluationDataset.objects.create(assistant=self.assistant, name="Sibling dataset")
+        sibling_case = EvaluationCase.objects.create(dataset=sibling, input="Sibling case")
+        previous = record_dataset_revision(self.dataset)
+        url = self.base + f"datasets/{self.dataset.pk}/cases/bulk-delete/"
+        missing = self.client.post(
+            self.base + "datasets/not-a-uuid/cases/bulk-delete/",
+            {"case_uuids": [str(case.pk)]},
+            format="json",
+        )
+        self.assertEqual(missing.status_code, 404, missing.content)
+        for outside in (self.foreign_case.pk, sibling_case.pk):
+            with self.subTest(outside=outside):
+                response = self.client.post(url, {"case_uuids": [str(case.pk), str(outside)]}, format="json")
+                self.assertEqual(response.status_code, 404, response.content)
+                self.assertTrue(self.dataset.cases.filter(pk=case.pk).exists())
+                self.assertEqual(self.dataset.revisions.first().pk, previous.pk)
+
+    def test_bulk_delete_validates_selection_and_keeps_protected_only_revision(self):
+        """Empty, duplicate and invalid IDs fail; a protected-only result makes no edit."""
+        url = self.base + f"datasets/{self.dataset.pk}/cases/bulk-delete/"
+        protected = str(self.case.pk)
+        previous = self.dataset.revisions.first()
+        for selection in ([], [protected, protected], ["invalid"], [protected] * 101):
+            with self.subTest(size=len(selection)):
+                response = self.client.post(url, {"case_uuids": selection}, format="json")
+                self.assertEqual(response.status_code, 400, response.content)
+
+        response = self.client.post(url, {"case_uuids": [protected]}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"], {"deleted": 0, "protected_case_uuids": [protected]})
+        self.assertEqual(self.dataset.revisions.first().pk, previous.pk)
+
     def test_readonly_delegation_can_read_but_cannot_mutate_evaluation_content(self):
         """Cases, imports, batches and calibration cannot bypass read-only support."""
         self.delegate("readonly")
@@ -222,6 +279,7 @@ class EvaluationTenancyTests(TestCase):
             ("post", "datasets/", {"name": "New", "assistant": str(self.assistant.uuid)}),
             ("patch", f"datasets/{self.dataset.pk}/", {"name": "Changed"}),
             ("post", f"datasets/{self.dataset.pk}/cases/", {"input": "Changed"}),
+            ("post", f"datasets/{self.dataset.pk}/cases/bulk-delete/", {"case_uuids": [str(self.case.pk)]}),
             ("post", f"datasets/{self.dataset.pk}/import/", {"text": '{"input":"Changed"}'}),
             ("post", f"datasets/{self.dataset.pk}/runs/", {}),
             ("patch", f"cases/{self.case.pk}/", {"input": "Changed"}),

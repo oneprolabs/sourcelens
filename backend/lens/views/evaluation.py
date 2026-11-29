@@ -5,6 +5,7 @@ import uuid as uuid_module
 from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -15,7 +16,7 @@ from accounts.delegation import is_delegated_request
 from accounts.permissions import HasRequiredFeature
 from lens.assistant_management import assistant_configuration_scope
 from lens.evaluation.comparison import compare_batches
-from lens.evaluation.datasets import import_cases, parse_import_payload
+from lens.evaluation.datasets import delete_selected_cases, import_cases, parse_import_payload
 from lens.evaluation.evidence import (
     project_baseline_evidence,
     public_scores,
@@ -50,6 +51,8 @@ from lens.evaluation.scope import (
 )
 from lens.evaluation.scoring import DEFAULT_METRICS, ensure_default_metrics
 from lens.evaluation.serializers import (
+    EvaluationCaseBulkDeleteResultSerializer,
+    EvaluationCaseBulkDeleteSerializer,
     EvaluationCaseSerializer,
     EvaluationDatasetSerializer,
     EvaluationMetricSerializer,
@@ -205,6 +208,23 @@ class EvaluationDatasetViewSet(EvaluationEvidenceProjectionMixin, viewsets.Model
         if page is None:
             return Response(EvaluationCaseSerializer(queryset, many=True).data)
         return self.get_paginated_response(EvaluationCaseSerializer(page, many=True).data)
+
+    @extend_schema(request=EvaluationCaseBulkDeleteSerializer, responses=EvaluationCaseBulkDeleteResultSerializer)
+    @transaction.atomic
+    @action(detail=True, methods=["post"], url_path="cases/bulk-delete")
+    def bulk_delete_cases(self, request, uuid=None):
+        """Delete selected unreferenced cases from one authorized dataset."""
+        scoped_dataset = self.get_object()
+        dataset = get_object_or_404(
+            evaluation_queryset(EvaluationDataset.objects.select_for_update(of=("self",)), request),
+            pk=scoped_dataset.pk,
+        )
+        serializer = EvaluationCaseBulkDeleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = delete_selected_cases(dataset, serializer.validated_data["case_uuids"])
+        if result is None:
+            return Response({"detail": "One or more cases are unavailable."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(EvaluationCaseBulkDeleteResultSerializer(result).data)
 
     @transaction.atomic
     @action(detail=True, methods=["post"], url_path="baseline")

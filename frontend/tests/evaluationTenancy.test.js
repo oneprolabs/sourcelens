@@ -5,7 +5,7 @@ import vm from 'node:vm'
 
 const pages = {
   Evaluation: ['openCreate', 'submitCreate', 'askDelete', 'confirmDelete'],
-  EvaluationDataset: ['handleCaseAction', 'openCaseForm', 'submitCaseForm', 'confirmDeleteCase', 'openImport', 'submitImport', 'launchRun'],
+  EvaluationDataset: ['handleCaseAction', 'openCaseForm', 'submitCaseForm', 'confirmDeleteCase', 'openBulkDelete', 'confirmBulkDelete', 'openImport', 'submitImport', 'launchRun'],
   EvaluationReport: ['saveCalibration', 'cancelRun', 'pauseRun', 'resumeRun', 'retryRun']
 }
 
@@ -81,6 +81,7 @@ async function renderRegion(page, select, values) {
   vm.runInContext(script, context)
   const app = vue.createSSRApp(context.component, values)
   app.component('BaseButton', { render() { return vue.h('button', this.$slots.default?.()) } })
+  app.component('BaseCheckbox', { render() { return vue.h('input', { type: 'checkbox' }) } })
   app.component('RowActionMenu', { props: ['actions'], render() { return vue.h('div', this.actions?.map((action) => action.label)) } })
   for (const name of ['BaseModal', 'BaseDrawer', 'ConfirmDeleteModal']) {
     app.component(name, { props: ['show'], render() { return this.show ? vue.h('dialog') : null } })
@@ -120,7 +121,7 @@ test('open evaluation mutation dialogs disappear when delegation changes to read
       !node.loc.source.includes(':show="revisionsOpen"')
     const values = { canWriteEvaluations: true, createOpen: true, deleteTarget: { name: 'Dataset' },
       caseFormOpen: true, importOpen: true, deleteCaseTarget: { input: 'Question' },
-      editingCase: null, saving: false, importing: false }
+      editingCase: null, saving: false, importing: false, bulkTargets: ['case'] }
     assert.match(await renderRegion(page, dialogs, values), /<dialog/)
     assert.doesNotMatch(await renderRegion(page, dialogs, { ...values, canWriteEvaluations: false }), /<dialog/)
   }
@@ -130,13 +131,20 @@ test('case edit and import controls disappear while calibration history remains 
   const caseControls = (node) => ['div', 'td'].includes(node.tag) && node.props?.some(
     (prop) => prop.name === 'if' && prop.exp?.content?.includes('canWriteEvaluations')
   )
-  const values = { canWriteEvaluations: true, activeTab: 'cases', row: {} }
+  const row = { uuid: 'case', input: 'Question' }
+  const values = {
+    canWriteEvaluations: true, activeTab: 'cases', row, loading: false,
+    selectedRows: [row], selectedIds: new Set([row.uuid])
+  }
   const writable = await renderRegion('EvaluationDataset', caseControls, values)
   const readonly = await renderRegion('EvaluationDataset', caseControls, { ...values, canWriteEvaluations: false })
   for (const label of ['evaluation.cases.add', 'evaluation.cases.import', 'common.edit', 'common.delete']) {
     assert.ok(writable.includes(label))
     assert.ok(!readonly.includes(label))
   }
+  assert.match(writable, /type="checkbox"/)
+  assert.match(writable, /evaluation.cases.selectedCount/)
+  assert.doesNotMatch(readonly, /type="checkbox"|evaluation.cases.selectedCount/)
   const calibration = (node) => node.tag === 'section' && node.loc.source.includes('evaluation.calibration.title')
   const history = await renderRegion('EvaluationReport', calibration, {
     canWriteEvaluations: false, userStore: { delegation: { mode: 'readonly' } },

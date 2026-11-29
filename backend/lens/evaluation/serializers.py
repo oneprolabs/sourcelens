@@ -31,6 +31,25 @@ CASE_LIST_FIELDS = (
 )
 
 
+class EvaluationCaseBulkDeleteSerializer(serializers.Serializer):
+    """Validate a bounded set of distinct evaluation case identifiers."""
+
+    case_uuids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=100)
+
+    def validate_case_uuids(self, value):
+        """Reject duplicate selections."""
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError("Select each case only once.")
+        return value
+
+
+class EvaluationCaseBulkDeleteResultSerializer(serializers.Serializer):
+    """Report deleted and protected cases without returning case contents."""
+
+    deleted = serializers.IntegerField()
+    protected_case_uuids = serializers.ListField(child=serializers.UUIDField())
+
+
 class EvaluationCaseSerializer(serializers.ModelSerializer):
     """One evaluation case with its expected answer contract."""
 

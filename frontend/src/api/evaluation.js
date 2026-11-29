@@ -61,6 +61,14 @@ export async function deleteEvaluationCase(uuid) {
   return unwrapResponse(response)
 }
 
+export async function bulkDeleteEvaluationCases(datasetUuid, caseUuids) {
+  const response = await api.post(
+    `/lens/admin/evaluation/datasets/${datasetUuid}/cases/bulk-delete/`,
+    { case_uuids: caseUuids }
+  )
+  return unwrapResponse(response)
+}
+
 export async function importEvaluationCases(datasetUuid, { text, file, filename } = {}) {
   const url = `/lens/admin/evaluation/datasets/${datasetUuid}/import/`
   if (file) {
