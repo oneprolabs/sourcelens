@@ -235,18 +235,47 @@
                   v-for="row in rows"
                   :key="row.uuid"
                   class="hover:bg-surface-hover"
+                  :class="{
+                    'evaluation-case-expanded': expandedCase === row.uuid
+                  }"
                 >
                   <td class="table-cell evaluation-case-input">
-                    <p class="line-clamp-2 text-ink-900" :title="row.input">
+                    <p
+                      :id="`case-question-${row.uuid}`"
+                      class="line-clamp-2 text-ink-900"
+                      :title="row.input"
+                    >
                       {{ row.input }}
                     </p>
                     <p
                       v-if="row.expected_answer"
-                      class="mt-1 line-clamp-1 text-xs text-ink-500"
+                      class="evaluation-case-answer mt-1 line-clamp-1 text-xs text-ink-500"
                     >
                       {{ t('evaluation.cases.expectedAnswer') }}:
                       {{ row.expected_answer }}
                     </p>
+                  </td>
+                  <td class="evaluation-case-disclosure">
+                    <button
+                      type="button"
+                      class="evaluation-case-toggle"
+                      :id="`case-toggle-${row.uuid}`"
+                      :aria-expanded="expandedCase === row.uuid"
+                      :aria-labelledby="`case-toggle-${row.uuid} case-question-${row.uuid}`"
+                      @click="
+                        expandedCase =
+                          expandedCase === row.uuid ? null : row.uuid
+                      "
+                    >
+                      {{
+                        t(
+                          expandedCase === row.uuid
+                            ? 'common.collapse'
+                            : 'common.viewDetails'
+                        )
+                      }}
+                      <ChevronDown :size="14" aria-hidden="true" />
+                    </button>
                   </td>
                   <td
                     class="table-cell text-xs"
@@ -595,6 +624,7 @@ import { useI18n } from 'vue-i18n'
 import {
   Activity,
   ArrowLeft,
+  ChevronDown,
   FlaskConical,
   History,
   Pencil,
@@ -676,6 +706,7 @@ async function loadRevision(revision) {
 }
 const activeTab = ref('cases')
 const rows = ref([])
+const expandedCase = ref(null)
 const caseSearch = ref('')
 const caseSearchInput = ref(null)
 const total = ref(0)
@@ -1071,6 +1102,12 @@ async function launchRun() {
   }
 }
 
+watch(rows, (items) => {
+  if (!items.some((row) => row.uuid === expandedCase.value)) {
+    expandedCase.value = null
+  }
+})
+
 watch(datasetUuid, () => {
   clearTimeout(searchTimer)
   page.value = 1
@@ -1256,6 +1293,10 @@ onBeforeUnmount(() => {
 
 .evaluation-case-input p {
   overflow-wrap: anywhere;
+}
+
+.evaluation-case-disclosure {
+  display: none;
 }
 
 .evaluation-case-tags {
@@ -1451,7 +1492,7 @@ onBeforeUnmount(() => {
   }
 
   .evaluation-case-toolbar {
-    @apply px-3 py-2.5;
+    @apply px-3 py-2;
   }
 
   .evaluation-case-search {
@@ -1499,7 +1540,7 @@ onBeforeUnmount(() => {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 4px 8px;
-    padding: 10px 14px;
+    padding: 12px 14px 8px;
   }
 
   .evaluation-case-table td {
@@ -1519,17 +1560,48 @@ onBeforeUnmount(() => {
 
   .evaluation-case-table td[data-label] {
     justify-content: flex-start;
+    overflow-wrap: anywhere;
+  }
+
+  .evaluation-case-table tr:not(.evaluation-case-expanded) td[data-label],
+  .evaluation-case-table
+    tr:not(.evaluation-case-expanded)
+    .evaluation-case-answer {
+    display: none;
   }
 
   .evaluation-case-table .evaluation-case-input {
     display: block;
-    grid-column: 1;
     grid-row: 1;
+  }
+
+  .evaluation-case-input p:first-child {
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .evaluation-case-expanded .evaluation-case-input p {
+    display: block;
+    white-space: pre-wrap;
+  }
+
+  .evaluation-case-table .evaluation-case-disclosure {
+    grid-column: 1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+
+  .evaluation-case-toggle {
+    @apply inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-left text-xs font-medium text-ink-600 hover:bg-surface-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+  }
+
+  .evaluation-case-toggle[aria-expanded='true'] svg {
+    transform: rotate(180deg);
   }
 
   .evaluation-case-table .evaluation-case-action {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 2;
     justify-content: flex-end;
   }
 }
@@ -1539,13 +1611,24 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px), (pointer: coarse) {
+  .evaluation-detail-empty:has(.evaluation-detail-empty-actions) {
+    padding-bottom: 48px;
+  }
+
   .evaluation-detail-empty-actions :deep([data-ui-button]) {
     min-height: 44px;
   }
+}
 
-  .evaluation-case-action :deep(.row-action-trigger) {
-    width: 44px;
-    height: 44px;
+@media (max-width: 360px) {
+  .evaluation-detail-empty:has(
+    .evaluation-detail-empty-actions > :nth-child(2)
+  ) {
+    padding-bottom: 44px;
+  }
+
+  .evaluation-detail-empty-actions {
+    row-gap: 4px;
   }
 }
 
