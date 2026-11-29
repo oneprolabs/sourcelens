@@ -12,7 +12,7 @@
           :disabled="disabled"
           @click="$emit('new-chat')"
         >
-          <Plus :size="15" aria-hidden="true" /> {{ t('lens.chat.newSession') }}
+          <Plus :size="14" aria-hidden="true" /> {{ t('lens.history.newChat') }}
         </button>
       </div>
       <div class="history-card" :class="{ 'history-card-error': error }">
@@ -21,7 +21,7 @@
           class="history-filters"
         >
           <label class="history-search">
-            <Search :size="15" aria-hidden="true" />
+            <Search :size="14" aria-hidden="true" />
             <input
               v-model="search"
               type="search"
@@ -32,6 +32,8 @@
           <BaseSelect
             v-model="timeRange"
             :full-width="false"
+            :menu-min-width="240"
+            filter-menu
             class="history-select"
             :class="{ 'history-select-active': timeRange !== 'all' }"
             :aria-label="t('lens.history.time')"
@@ -57,6 +59,8 @@
           <BaseSelect
             v-model="statusFilter"
             :full-width="false"
+            :menu-min-width="240"
+            filter-menu
             class="history-select"
             :class="{ 'history-select-active': statusFilter !== 'all' }"
             :aria-label="t('lens.history.status')"
@@ -162,6 +166,14 @@
         <template v-else>
           <div class="history-table-wrap">
             <table class="history-table">
+              <colgroup>
+                <col class="history-col-check" />
+                <col />
+                <col class="history-col-count" />
+                <col class="history-col-status" />
+                <col class="history-col-updated" />
+                <col class="history-col-actions" />
+              </colgroup>
               <thead>
                 <tr>
                   <th class="check">
@@ -195,14 +207,15 @@
                       "
                     />
                   </td>
-                  <td class="history-title-cell">
+                  <td>
                     <button
                       type="button"
                       class="history-title"
+                      :title="row.title || t('lens.chat.untitledSession')"
                       @click="$emit('open', row)"
                     >
                       <span class="history-icon"
-                        ><MessageSquare :size="15" aria-hidden="true" /></span
+                        ><MessageSquare :size="17" aria-hidden="true" /></span
                       ><span>{{
                         row.title || t('lens.chat.untitledSession')
                       }}</span>
@@ -282,6 +295,7 @@
                 >
               </button>
               <RowActionMenu
+                mobile-sheet
                 :label="
                   t('lens.chat.sessionActions', {
                     title: row.title || t('lens.chat.untitledSession')
@@ -582,10 +596,51 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .history-panel {
+  --history-canvas: #f3f3f5;
+  --history-surface: #fff;
+  --history-ink: #17181c;
+  --history-muted: #6b6e77;
+  --history-line: #e8e8ec;
+  --history-line-strong: #dcdce1;
+  --history-hover: #f1f1f4;
+  --history-danger: #d4503f;
+  --history-danger-soft: #fdeceb;
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--sl-bg-canvas);
+  background: var(--history-canvas);
+  color: var(--history-ink);
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.07px;
+}
+:global(:root[data-theme='dark'] .history-panel) {
+  --history-canvas: #1b1c20;
+  --history-surface: #222328;
+  --history-ink: #ececef;
+  --history-muted: #9c9fa9;
+  --history-line: #2e3036;
+  --history-line-strong: #3a3c44;
+  --history-hover: #26272c;
+  --history-danger: #f2806f;
+  --history-danger-soft: rgb(242 128 111 / 14%);
+}
+.history-panel::-webkit-scrollbar {
+  width: 8px;
+}
+.history-panel::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--history-line-strong);
 }
 .history-content {
   max-width: 1560px;
@@ -600,10 +655,11 @@ onBeforeUnmount(() => {
 }
 .history-heading {
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   margin-bottom: 12px;
 }
 .history-heading-text {
+  min-width: 0;
   align-items: baseline;
   gap: 4px 14px;
   flex-wrap: wrap;
@@ -612,22 +668,31 @@ onBeforeUnmount(() => {
   font-size: 20px;
   font-weight: 600;
   line-height: 1.3;
-  color: var(--sl-text-primary);
+  letter-spacing: 0;
 }
 .history-heading p {
   font-size: 13px;
-  color: var(--sl-text-muted);
+  line-height: 1.5;
+  color: var(--history-muted);
+  overflow-wrap: anywhere;
 }
 .history-new {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px;
   height: 36px;
   padding: 0 18px;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
   color: white;
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
   white-space: nowrap;
 }
 .history-new:disabled {
@@ -635,9 +700,9 @@ onBeforeUnmount(() => {
 }
 .history-card {
   overflow: hidden;
-  border: 1px solid var(--sl-border-default);
+  border: 1px solid var(--history-line);
   border-radius: 8px;
-  background: var(--sl-bg-surface);
+  background: var(--history-surface);
 }
 @media (min-width: 821px) {
   .history-card-error {
@@ -648,37 +713,49 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--sl-border-default);
+  border-bottom: 1px solid var(--history-line);
 }
 .history-search {
   display: flex;
+  min-width: 0;
+  flex: 1 1 200px;
   align-items: center;
-  gap: 8px;
-  width: 280px;
-  max-width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--sl-border-default);
+  gap: 7px;
+  max-width: 280px;
+  height: var(--sl-dropdown-height);
+  padding: 0 14px;
+  border: 1px solid var(--history-line-strong);
   border-radius: 8px;
-  background: var(--sl-bg-canvas);
-  color: var(--sl-text-muted);
+  background: var(--history-canvas);
+}
+.history-search:focus-within {
+  border-color: var(--sl-accent);
+  background: var(--history-surface);
+}
+.history-search svg {
+  flex: none;
+  opacity: 0.6;
 }
 .history-search input {
   min-width: 0;
   width: 100%;
   background: transparent !important;
   outline: none;
-  color: var(--sl-text-primary);
-  font-size: 12px;
+  color: var(--history-ink);
+  font-size: 12.5px;
 }
 .history-table input[type='checkbox'],
 .history-mobile input[type='checkbox'] {
   width: 16px !important;
   height: 16px !important;
   appearance: none !important;
-  border: 1px solid var(--sl-form-border) !important;
+  border: 1px solid var(--history-line-strong) !important;
   border-radius: 4px;
-  background: var(--sl-form-bg) !important;
+  background: var(--history-surface) !important;
+}
+.history-table input[type='checkbox'] {
+  width: 18px !important;
+  height: 18px !important;
 }
 .history-table input[type='checkbox']:checked,
 .history-mobile input[type='checkbox']:checked {
@@ -701,14 +778,22 @@ onBeforeUnmount(() => {
 .history-select :deep(button[role='combobox']) {
   width: max-content;
   gap: 6px;
-  height: 34px;
   padding: 0 14px;
-  border: 1px dashed var(--sl-border-default);
-  border-radius: 7px;
-  background: var(--sl-bg-surface) !important;
-  color: var(--sl-text-secondary) !important;
+  border: 1px dashed var(--history-line-strong);
+  border-radius: 8px;
+  background: transparent !important;
+  color: var(--history-muted) !important;
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.history-select :deep(button[role='combobox']:not(:focus-visible)) {
+  box-shadow: none;
+}
+.history-select:not(.history-select-active)
+  :deep(button[role='combobox']:hover) {
+  background: var(--history-hover) !important;
 }
 .history-filter-label {
   display: inline-flex;
@@ -724,6 +809,7 @@ onBeforeUnmount(() => {
   width: 12px;
   height: 12px;
   opacity: 0.65;
+  color: inherit;
   transform: none;
 }
 .history-select :deep(button[aria-expanded='true'] > svg) {
@@ -751,7 +837,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 11px;
   padding: 56px 20px;
-  color: var(--sl-text-muted);
+  color: var(--history-muted);
   text-align: center;
 }
 .history-state-icon {
@@ -760,19 +846,15 @@ onBeforeUnmount(() => {
   height: 44px;
   place-items: center;
   border-radius: 22px;
-  background: var(--sl-bg-hover);
-  color: var(--sl-text-subtle);
+  background: var(--history-hover);
+  color: var(--history-muted);
 }
 .history-state-icon-error {
-  background: #fdeceb;
-  color: #d4503f;
-}
-:global(:root[data-theme='dark'] .history-state-icon-error) {
-  background: rgb(242 128 111 / 0.14);
-  color: #f2806f;
+  background: var(--history-danger-soft);
+  color: var(--history-danger);
 }
 .history-state h2 {
-  color: var(--sl-text-primary);
+  color: var(--history-ink);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.4;
@@ -786,10 +868,10 @@ onBeforeUnmount(() => {
   min-height: 36px;
   margin-top: 4px;
   padding: 0 18px;
-  border: 1px solid var(--sl-form-border);
+  border: 1px solid var(--history-line-strong);
   border-radius: 999px;
-  background: var(--sl-bg-surface);
-  color: var(--sl-text-secondary);
+  background: var(--history-surface);
+  color: var(--history-ink);
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -800,7 +882,7 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .history-error-code {
-  color: var(--sl-text-subtle);
+  color: var(--history-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   line-height: 1;
@@ -812,43 +894,59 @@ onBeforeUnmount(() => {
 }
 :global(:root[data-theme='dark'] .history-new) {
   background: #849df7;
+  box-shadow: none;
   color: #0f1530;
 }
 .history-table-wrap {
-  overflow-x: auto;
+  container-type: inline-size;
 }
 .history-table {
   width: 100%;
-  min-width: 620px;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 13px;
-  color: var(--sl-text-muted);
+  color: var(--history-muted);
   text-align: left;
+}
+.history-col-check {
+  width: 44px;
+}
+.history-col-count {
+  width: clamp(64px, 8cqw, 86px);
+}
+.history-col-status {
+  width: clamp(78px, 12cqw, 126px);
+}
+.history-col-updated {
+  width: clamp(96px, 12cqw, 126px);
+}
+.history-col-actions {
+  width: 68px;
 }
 .history-table th {
   height: 40px;
-  font-weight: 400;
+  border-bottom: 1px solid var(--history-line);
+  font-weight: 500;
 }
 .history-table td {
   height: 56px;
-  border-top: 1px solid var(--sl-border-default);
-  white-space: nowrap;
+  border-top: 1px solid var(--history-hover);
 }
 .history-table th:not(.check),
 .history-table td:not(.check) {
-  padding: 0 12px;
+  padding: 0 8px;
+  overflow-wrap: anywhere;
 }
 .history-table .check {
-  width: 40px;
   padding-left: 16px;
+}
+.history-table td:last-child {
+  padding-right: 16px;
+  text-align: right;
 }
 .history-table input,
 .history-mobile input {
   accent-color: #7388ed;
-}
-.history-title-cell {
-  width: 60%;
-  max-width: 420px;
 }
 .history-title {
   display: flex;
@@ -856,12 +954,17 @@ onBeforeUnmount(() => {
   gap: 12px;
   max-width: 100%;
   text-align: left;
-  color: var(--sl-text-primary);
+  color: var(--history-ink);
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.45;
 }
 .history-title > span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .history-icon {
   display: flex;
@@ -870,40 +973,39 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
-  background: var(--sl-bg-hover);
-  color: var(--sl-text-secondary);
+  border-radius: 8px;
+  background: var(--history-hover);
+  color: var(--history-muted);
 }
 .history-failed {
-  padding: 4px 8px;
-  border-radius: 5px;
-  background: #fbece9;
-  color: #bb4536;
-  font-size: 12px;
+  background: var(--history-danger-soft);
+  color: var(--history-danger);
 }
-.history-shared {
+.history-shared,
+.history-failed {
   display: inline-flex;
-  height: 22px;
+  min-height: 22px;
   align-items: center;
-  padding: 0 10px;
+  padding: 3px clamp(4px, 1cqw, 10px);
   border-radius: 6px;
-  background: #eff3ff;
-  color: #4a68d8;
   font-size: 12px;
   font-weight: 500;
-  line-height: 1;
+  line-height: 1.2;
+}
+.history-shared {
+  background: #eff3ff;
+  color: #4a68d8;
 }
 :global(:root[data-theme='dark'] .history-shared) {
   background: rgb(132 157 247 / 0.15);
   color: #aebdfb;
 }
-.history-table :deep(.row-action-menu) {
-  opacity: 0;
-}
-.history-table tr:hover :deep(.row-action-menu),
-.history-table tr:focus-within :deep(.row-action-menu),
-.history-table :deep(.row-action-menu-open) {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .history-table
+    tr:not(:hover):not(:focus-within)
+    :deep(.row-action-menu:not(.row-action-menu-open)) {
+    opacity: 0;
+  }
 }
 .history-mobile {
   display: none;
@@ -918,26 +1020,31 @@ onBeforeUnmount(() => {
   .history-heading {
     align-items: flex-start;
     flex-wrap: wrap;
+    gap: 10px;
   }
   .history-heading-text {
-    gap: 3px;
+    gap: 2px;
     align-items: flex-start;
     flex-direction: column;
   }
   .history-heading h1 {
     font-size: 17px;
   }
+  .history-heading p {
+    font-size: 12.5px;
+  }
   .history-heading > .history-new {
     width: 100%;
     justify-content: center;
     height: 40px;
   }
-  .history-search {
-    width: 100%;
-    height: 40px;
+  .history-filters {
+    padding: 10px 12px;
   }
-  .history-select :deep(button[role='combobox']) {
-    height: 40px;
+  .history-search {
+    flex-basis: 100%;
+    max-width: none;
+    height: 36px;
   }
   .history-table-wrap {
     display: none;
@@ -945,16 +1052,12 @@ onBeforeUnmount(() => {
   .history-mobile {
     display: block;
   }
-  .history-mobile :deep(.row-action-trigger) {
-    width: 44px;
-    height: 44px;
-  }
   .history-mobile-row {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 14px 16px;
-    border-bottom: 1px solid var(--sl-border-default);
+    border-bottom: 1px solid var(--history-line);
   }
   .history-mobile-main {
     display: flex;
@@ -966,13 +1069,13 @@ onBeforeUnmount(() => {
   }
   .history-mobile-main strong {
     overflow: hidden;
-    color: var(--sl-text-primary);
+    color: var(--history-ink);
     font-size: 13px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .history-mobile-main span {
-    color: var(--sl-text-muted);
+    color: var(--history-muted);
     font-size: 12px;
   }
 }

@@ -189,6 +189,7 @@
   "lens": {
     "history": {
       "title": "Conversation history",
+      "newChat": "New chat",
       "private": "Only visible to you",
       "search": "Search titles or messages",
       "time": "Time",

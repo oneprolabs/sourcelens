@@ -59,8 +59,8 @@ window.prototypePages = [
     "name": "会话历史",
     "group": "用户端",
     "route": "/lens/assistants/:slug/history",
-    "current": "删除确认框七档宽度对齐，实测受保护会话保留且同批空会话删除",
-    "evidence": "证据 §133、170、183、185–188、562–564、701",
+    "current": "821px 桌面首行及筛选栏对齐，行操作无需横滚；手机筛选和行菜单保留 44px",
+    "evidence": "证据 §133、170、183、185–188、562–564、701、917",
     "todo": "核验其他错误、真机和实际读屏；原型的 10 秒撤销和删除后分享失效待确认。",
     "priority": false,
     "new": true

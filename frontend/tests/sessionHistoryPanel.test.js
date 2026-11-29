@@ -322,11 +322,7 @@ test('history dark-theme rules target their elements after scoped CSS compilatio
     scoped: true
   })
   assert.deepEqual(errors, [])
-  for (const target of [
-    'history-state-icon-error',
-    'history-new',
-    'history-shared'
-  ]) {
+  for (const target of ['history-panel', 'history-new', 'history-shared']) {
     assert.match(
       code,
       new RegExp(`:root\\[data-theme=['"]dark['"]\\] \\.${target}\\s*\\{`)

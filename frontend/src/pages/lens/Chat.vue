@@ -524,6 +524,7 @@
         v-if="!isMobile && (mySharesOpen || historyOpen || assistantName)"
         ref="desktopHeader"
         class="chat-header"
+        :class="{ 'chat-header-history': historyOpen && !mySharesOpen }"
       >
         <template v-if="mySharesOpen">
           <button
@@ -9048,6 +9049,10 @@ onBeforeUnmount(() => {
   .chat-header {
     min-height: 56px;
     padding: 0 16px;
+  }
+
+  .chat-header-history {
+    min-height: 48px;
   }
 
   .chat-header-assistant :deep(.assistant-switcher-panel-down) {

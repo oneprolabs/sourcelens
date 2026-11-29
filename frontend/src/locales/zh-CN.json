@@ -189,6 +189,7 @@
   "lens": {
     "history": {
       "title": "会话历史",
+      "newChat": "新对话",
       "private": "仅自己可见",
       "search": "搜索会话标题或内容",
       "time": "时间",
