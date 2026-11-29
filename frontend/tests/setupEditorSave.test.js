@@ -34,9 +34,16 @@ test('model save emits continuation only after the server accepts a valid tested
   let release
   let fail
   let focusedAlert = false
+  const requests = []
   const state = {
     canManageModels: ref(false),
-    form: { provider: 'openai', model_type: 'llm', is_active: true },
+    form: {
+      provider: 'openai',
+      model_type: 'llm',
+      is_active: true,
+      is_default: false
+    },
+    originalDefault: ref(false),
     formSaving: ref(false),
     formMessage: ref(''),
     formMessageIsTest: ref(false),
@@ -50,11 +57,13 @@ test('model save emits continuation only after the server accepts a valid tested
     editingId: ref(''),
     buildFormConfigPayload: () => ({ model: 'test-model' }),
     llmAdminApi: {
-      postLLMConfig: () =>
-        new Promise((resolve, reject) => {
+      postLLMConfig: (body) => {
+        requests.push(body)
+        return new Promise((resolve, reject) => {
           release = resolve
           fail = reject
         })
+      }
     },
     closeConfigModal() {},
     loadAll() {}
@@ -69,13 +78,16 @@ test('model save emits continuation only after the server accepts a valid tested
   assert.equal(events.length, 0)
   state.canManageModels.value = true
   const rejected = run('submitConfigForm(true)')
+  assert.equal(Object.hasOwn(requests[0], 'is_default'), false)
   fail(new Error('Configuration service unavailable'))
   await rejected
   assert.equal(events.length, 0)
   assert.equal(state.formMessage.value, 'Configuration service unavailable')
   assert.equal(focusedAlert, true)
   assert.equal(state.formSaving.value, false)
+  state.form.is_default = true
   const saving = run('submitConfigForm(true)')
+  assert.equal(requests[1].is_default, true)
   assert.equal(events.length, 0)
   assert.equal(state.formSaving.value, true)
   release({ uuid: 'created-model' })

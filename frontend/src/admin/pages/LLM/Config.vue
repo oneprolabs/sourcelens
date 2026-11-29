@@ -1194,6 +1194,34 @@
             </p>
           </section>
 
+          <div class="llm-config-default-row">
+            <div>
+              <strong id="llm-config-default-label">
+                {{ t('llm.config.defaultModelSwitch') }}
+              </strong>
+              <small id="llm-config-default-hint">
+                {{
+                  t(
+                    form.is_active
+                      ? 'llm.config.defaultModelHint'
+                      : 'llm.config.defaultModelInactive'
+                  )
+                }}
+              </small>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-labelledby="llm-config-default-label"
+              aria-describedby="llm-config-default-hint"
+              :aria-checked="form.is_default"
+              :disabled="!form.is_active || formSaving"
+              @click="form.is_default = !form.is_default"
+            >
+              <span aria-hidden="true" />
+            </button>
+          </div>
+
           <div v-if="embedded" class="llm-config-setup-test">
             <BaseButton
               type="button"
@@ -1574,6 +1602,7 @@ const streamingContent = ref('')
 const streamingThinking = ref('')
 const testCallAbortController = ref(null)
 const editingId = ref(null)
+const originalDefault = ref(false)
 const formSaving = ref(false)
 const testLoading = ref(false)
 const formMessage = ref('')
@@ -1663,7 +1692,8 @@ const form = reactive({
     top_p: null,
     request_timeout_seconds: null
   },
-  is_active: true
+  is_active: true,
+  is_default: false
 })
 
 function invalidateConnectionTest() {
@@ -1672,10 +1702,11 @@ function invalidateConnectionTest() {
   if (formMessageSuccess.value) formMessage.value = ''
 }
 
-watch([form, fallbackRefs], invalidateConnectionTest, {
-  deep: true,
-  flush: 'sync'
-})
+watch(
+  [() => form.provider, () => form.model_type, () => form.config, fallbackRefs],
+  invalidateConnectionTest,
+  { deep: true, flush: 'sync' }
+)
 
 const providersFromModels = computed(() => {
   return modelProviderOptions(
@@ -2207,6 +2238,8 @@ function resetForm() {
     request_timeout_seconds: null
   }
   form.is_active = true
+  form.is_default = false
+  originalDefault.value = false
   formMessage.value = ''
   formMessageIsTest.value = false
   invalidateConnectionTest()
@@ -2296,6 +2329,8 @@ async function editConfig(row) {
       request_timeout_seconds: c.request_timeout_seconds ?? null
     }
     form.is_active = data?.is_active !== false
+    form.is_default = form.is_active && data?.is_default === true
+    originalDefault.value = form.is_default
   } catch (e) {
     formMessage.value = formErrorMessage(e, t('llm.config.loadError'))
     formMessageSuccess.value = false
@@ -2545,6 +2580,9 @@ async function submitConfigForm(advance = false) {
       model_type: form.model_type,
       config: buildFormConfigPayload(Boolean(editingId.value)),
       is_active: form.is_active
+    }
+    if (form.is_active && form.is_default !== originalDefault.value) {
+      body.is_default = form.is_default
     }
     if (editingId.value) {
       await llmAdminApi.putLLMConfigDetail(editingId.value, body)
@@ -2900,12 +2938,77 @@ onMounted(async () => {
 .llm-config-vision-option:focus-within {
   outline: 2px solid var(--sl-accent);
 }
+.llm-config-default-row {
+  position: relative;
+  padding-block: 13px;
+  padding-inline-end: 48px;
+  border-block-end: 1px solid var(--sl-border-soft);
+  color: var(--sl-text-primary);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.llm-config-default-row strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.llm-config-default-row small {
+  font-size: 0.833333em;
+}
+.llm-config-default-row button {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0;
+  display: grid;
+  width: 34px;
+  height: 20px;
+  align-items: center;
+  justify-items: end;
+  transform: translateY(-50%);
+  border-radius: 10px;
+}
+.llm-config-default-row button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+.llm-config-default-row button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.llm-config-default-row button span {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--sl-border-strong);
+}
+.llm-config-default-row button span::after {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  content: '';
+}
+.llm-config-default-row button[aria-checked='true'] span {
+  background: var(--sl-accent);
+}
+.llm-config-default-row button[aria-checked='true'] span::after {
+  inset-inline-start: 16px;
+}
 @media (max-width: 820px), (pointer: coarse) {
   .llm-config-form {
     --llm-field-height: 44px;
   }
   .llm-config-credential-toggle {
     inset-inline-end: 0;
+    width: 44px;
+    height: 44px;
+  }
+  .llm-config-default-row button {
     width: 44px;
     height: 44px;
   }
