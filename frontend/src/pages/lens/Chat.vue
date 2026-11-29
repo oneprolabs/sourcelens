@@ -464,7 +464,12 @@
         >
           <PanelLeftOpen :size="20" :stroke-width="2.1" aria-hidden="true" />
         </button>
-        <div class="mobile-topbar-title">
+        <div
+          class="mobile-topbar-title"
+          :class="{
+            'mobile-topbar-title-centered': mySharesOpen || historyOpen
+          }"
+        >
           <span v-if="mySharesOpen" class="mobile-topbar-title-text">
             {{ t('lens.qa.mineTitle') }}
           </span>
@@ -505,6 +510,7 @@
           <History :size="20" :stroke-width="2.1" aria-hidden="true" />
         </router-link>
         <button
+          v-if="hasAssistant && !isAnonymous"
           type="button"
           class="sidebar-collapse-btn"
           :aria-label="t('lens.chat.newSession')"
@@ -6256,8 +6262,28 @@ onBeforeUnmount(() => {
 <style scoped>
 .lens-chat-page {
   @apply flex h-screen w-full overflow-hidden;
+  --chat-heading-ink: #17181c;
+  --chat-muted-ink: #6b6e77;
   background: var(--sl-bg-surface);
   color: var(--sl-text-primary);
+}
+
+.mobile-topbar,
+.chat-header,
+.chat-welcome,
+.thread-empty-state {
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
 }
 
 .lens-chat-page.visual-viewport-constrained {
@@ -6647,11 +6673,29 @@ onBeforeUnmount(() => {
 }
 
 .mobile-topbar-title {
-  @apply flex min-w-0 flex-1 justify-center;
+  @apply flex min-w-0 flex-1;
+}
+
+.mobile-topbar-title-centered {
+  @apply justify-center;
 }
 
 .mobile-topbar-title-text {
-  @apply min-w-0 truncate text-center text-sm font-semibold text-ink-900;
+  @apply min-w-0 truncate;
+}
+
+.mobile-topbar-title-text,
+.chat-header-title,
+:deep(.assistant-switcher-header-name) {
+  color: var(--chat-heading-ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.mobile-topbar-title-text,
+.chat-header-title {
+  letter-spacing: 0.07px;
 }
 
 .chat-header {
@@ -6660,7 +6704,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-header-title {
-  @apply min-w-0 truncate text-base font-semibold text-ink-900;
+  @apply min-w-0 truncate;
 }
 
 .chat-header-assistant {
@@ -8006,7 +8050,7 @@ onBeforeUnmount(() => {
   position: relative;
   grid-template-columns: minmax(0, 1fr) auto;
   --composer-max-height: 200px;
-  background: var(--chat-composer-surface, var(--sl-bg-surface));
+  background: var(--chat-pane-surface, var(--sl-bg-surface));
   border-color: var(--sl-border-default);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
@@ -8112,7 +8156,9 @@ onBeforeUnmount(() => {
 }
 
 :global(:root[data-theme='dark'] .lens-chat-page) {
-  --chat-composer-surface: #222328;
+  --chat-heading-ink: #ececef;
+  --chat-muted-ink: #9c9fa9;
+  --chat-pane-surface: #222328;
   --chat-stream-accent: #849df7;
   --chat-stream-on-accent: #0f1530;
 }
@@ -8340,14 +8386,9 @@ onBeforeUnmount(() => {
     max-width: 100%;
   }
 
-  .mobile-topbar-title-text {
-    font-size: 0.9375rem;
-    line-height: 1.25rem;
-  }
-
   .mobile-topbar-title :deep(.assistant-switcher-header-trigger) {
     max-width: 100%;
-    padding: 0.5rem 0.625rem;
+    padding-inline: 4px 8px;
     border-radius: 9999px;
   }
 
@@ -8580,6 +8621,11 @@ onBeforeUnmount(() => {
   }
 }
 
+.main-shell-empty,
+.main-shell-empty .mobile-topbar {
+  background: var(--chat-pane-surface, var(--sl-bg-surface));
+}
+
 .main-shell-empty::after {
   flex: 0 0 min(6dvh, 54px);
   content: '';
@@ -8627,7 +8673,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-welcome-title {
-  color: var(--sl-text-primary);
+  color: var(--chat-heading-ink);
   font-size: var(--empty-chat-title-size, 34px);
   font-weight: 600;
   line-height: 1.3;
@@ -8636,9 +8682,10 @@ onBeforeUnmount(() => {
 .chat-welcome-description {
   display: var(--empty-chat-description-display, block);
   max-width: min(100%, 52ch);
-  color: var(--sl-text-muted);
+  color: var(--chat-muted-ink);
   font-size: 14px;
   line-height: 1.7;
+  letter-spacing: 0.07px;
 }
 
 .chat-welcome-assistant {
@@ -9001,12 +9048,6 @@ onBeforeUnmount(() => {
   .chat-header {
     min-height: 56px;
     padding: 0 16px;
-  }
-
-  .chat-header-title,
-  .chat-header-assistant :deep(.assistant-switcher-header-name) {
-    font-size: 14px;
-    line-height: 1.3;
   }
 
   .chat-header-assistant :deep(.assistant-switcher-panel-down) {

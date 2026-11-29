@@ -29,7 +29,18 @@
         class="chat-empty-primary"
         to="/management/lens/assistants"
       >
-        <Plus :size="14" :stroke-width="1.8" aria-hidden="true" />
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
         {{ t('lens.onboarding.createAssistant') }}
       </router-link>
       <router-link class="chat-empty-guide" to="/">
@@ -40,7 +51,6 @@
 </template>
 
 <script setup>
-import { Plus } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 defineProps({ canCreate: Boolean })
@@ -86,6 +96,7 @@ const { t } = useI18n()
   color: #6b6e77;
   font-size: 12.5px;
   line-height: 20.625px;
+  letter-spacing: 0.07px;
 }
 
 .chat-empty-actions {
@@ -117,7 +128,8 @@ const { t } = useI18n()
 
 .chat-empty-primary {
   color: #0f1530;
-  background: linear-gradient(#7c99f8, #6384f4);
+  background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
 }
 
 .chat-empty-guide {
@@ -142,6 +154,7 @@ const { t } = useI18n()
 :global(:root[data-theme='dark'] .chat-empty-primary) {
   color: #0f1530;
   background: #849df7;
+  box-shadow: none;
 }
 
 :global(:root[data-theme='dark'] .chat-empty-guide) {
