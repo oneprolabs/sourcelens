@@ -72,7 +72,7 @@
               statusFilter ||
               visibilityFilter)
           "
-          class="admin-list-toolbar lensnode-toolbar"
+          class="admin-list-toolbar admin-list-toolbar-compact-touch lensnode-toolbar"
           @submit.prevent="applySearch"
         >
           <div
@@ -85,6 +85,12 @@
               :key="tab.value"
               type="button"
               :aria-pressed="statusFilter === tab.value"
+              @focus="
+                $event.currentTarget.scrollIntoView({
+                  block: 'nearest',
+                  inline: 'nearest'
+                })
+              "
               @click="selectStatus(tab.value)"
             >
               {{ tab.label }}
@@ -1383,18 +1389,23 @@ onUnmounted(() => {
   color: var(--sl-brand-strong);
 }
 .lensnode-toolbar .admin-status-tabs {
+  min-width: 0;
   max-width: 100%;
-  flex-wrap: wrap;
   gap: 2px;
-  overflow: visible;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .lensnode-toolbar .admin-status-tabs button {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 5px;
   padding-inline: 8px;
   font-size: 12px;
   line-height: 1;
+}
+.lensnode-toolbar .admin-status-tabs button:focus-visible {
+  outline-offset: -2px;
 }
 .lensnode-toolbar .admin-status-tabs small {
   margin: 0;
@@ -1650,7 +1661,16 @@ onUnmounted(() => {
     flex: 0 1 auto;
   }
   .lensnode-toolbar .admin-status-tabs button {
+    height: 28px;
     padding-inline: 6px;
+  }
+  .lensnode-toolbar .admin-toolbar-search {
+    height: 36px;
+  }
+  .lensnode-toolbar .platform-list-search-clear {
+    flex-basis: 34px;
+    width: 34px;
+    height: 34px;
   }
   .lensnode-health-alert {
     flex-wrap: wrap;
@@ -1804,6 +1824,16 @@ onUnmounted(() => {
     align-items: center;
     justify-content: flex-end;
     padding: 0;
+  }
+}
+@media (max-width: 820px) and (pointer: coarse) {
+  .lensnode-toolbar .admin-toolbar-search {
+    height: 44px;
+  }
+  .lensnode-toolbar .platform-list-search-clear {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
   }
 }
 </style>
