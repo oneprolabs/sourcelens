@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 11:36</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 13:39</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -550,8 +550,8 @@ window.prototypePages = [
     "name": "通知发送明细",
     "group": "平台控制台",
     "route": "/management/platform/notifications/records",
-    "current": "821/900/1440px 表头与原型对齐，渠道、来源、每页条数和行菜单复测 34/44px",
-    "evidence": "证据 §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822",
+    "current": "手机搜索通栏，320px 来源入口 44×44px；桌面表头及四类下拉 34/44px 复测",
+    "evidence": "证据 §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843",
     "todo": "核验真实设备、读屏、代管、实际投递及重发。",
     "priority": true,
     "new": true
@@ -694,15 +694,15 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§505（227）实测 390px 与 820px 失败行高 148.2px、原型 148px。§822（375）390px 工具栏从 201px 收至 165px，仍比原型高 22px；保留 44px 菜单，真机未验。"
+      "evidence": "§505（227）实测 390px 与 820px 失败行高 148.2px、原型 148px。§843（375）390px 搜索框宽 332px，与原型一致；768/820px 中文工具栏收至 117px，原型 101px；保留 44px 菜单。真机未验。"
     },
     {
       "done": true,
-      "evidence": "§492（227）在桌面和移动对照浅深主题并修正深色错误文案；§371（157）还通过外观菜单实际切换深色空态。"
+      "evidence": "§492（227）对照浅深主题并修正深色错误文案；§371（157）实测切换深色空态。§843（375）390px 搜索裁片浅深精确 RGB 相同率均由约 56% 提至约 84%。"
     },
     {
       "done": true,
-      "evidence": "§492（227）用隔离真实记录核验来源和历史渠道筛选；§311（96）查组合筛选与第二页。§822（375）实测长来源筛选、每页条数和详情回焦，28 次下拉核验 34/44px。未向外发送或重发通知。"
+      "evidence": "§492（227）核验来源和历史渠道筛选；§311（96）查组合筛选与第二页。§843（375）实测 320px 选择长来源、清除回搜索、Tab 顺序、每页条数和详情回焦，28 次下拉核验 34/44px。未向外投递。"
     },
     {
       "done": true,

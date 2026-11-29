@@ -96,25 +96,27 @@
           >
           <BaseSelect
             v-model="filters.source_app"
-            class="admin-filter-chip"
+            class="admin-filter-chip record-source-filter"
             :class="{ 'is-set': filters.source_app }"
             :full-width="false"
-            :aria-label="t('notificationManagement.records.sourceApp')"
-            :title="
-              filters.source_app ||
-              t('notificationManagement.records.sourceApp')
-            "
+            :aria-label="sourceAppLabel"
+            :title="sourceAppLabel"
             @change="onFiltersChanged"
           >
-            <template #selected="{ option }">
-              <Plus v-if="!filters.source_app" :size="12" aria-hidden="true" />
-              <span class="truncate">{{
-                filters.source_app
-                  ? t('alertManagement.events.filterSelection', {
-                      label: t('notificationManagement.records.sourceApp'),
-                      value: option?.label
-                    })
-                  : t('notificationManagement.records.sourceApp')
+            <template #selected>
+              <Layers
+                class="record-source-icon"
+                :size="15"
+                aria-hidden="true"
+              />
+              <Plus
+                v-if="!filters.source_app"
+                class="record-source-plus"
+                :size="12"
+                aria-hidden="true"
+              />
+              <span class="record-source-label truncate">{{
+                sourceAppLabel
               }}</span>
             </template>
             <template #option="{ option }">
@@ -544,6 +546,7 @@
 import {
   Eye,
   FilterX,
+  Layers,
   Plus,
   Search,
   RefreshCw,
@@ -663,6 +666,15 @@ const providerOptions = computed(() => [
     ].filter(Boolean)
   )
 ])
+const sourceAppLabel = computed(() => {
+  const label = t('notificationManagement.records.sourceApp')
+  return filters.value.source_app
+    ? t('alertManagement.events.filterSelection', {
+        label,
+        value: filters.value.source_app
+      })
+    : label
+})
 
 const totalPages = computed(() =>
   total.value > 0 ? Math.ceil(total.value / pageSize.value) : 1
@@ -1027,6 +1039,9 @@ watch(
   display: flex;
   flex: none;
   gap: 4px;
+}
+.record-source-icon {
+  display: none;
 }
 .record-toolbar-button {
   position: relative;
@@ -1402,12 +1417,25 @@ watch(
   }
 }
 @media (max-width: 820px) {
+  .admin-list-toolbar {
+    reading-flow: flex-visual;
+  }
   .admin-list-toolbar .admin-toolbar-search {
-    flex: 1 1 180px;
-    order: 0;
+    flex-basis: 100%;
   }
   .admin-list-toolbar .admin-status-tabs {
-    order: 0;
+    padding-block: 0;
+  }
+  .admin-list-toolbar .admin-status-tabs button {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 5px;
+  }
+  .admin-list-toolbar .admin-status-tabs small {
+    margin-left: 0;
   }
   .admin-list-panel .records-table {
     min-width: 0;
@@ -1483,28 +1511,30 @@ watch(
   .admin-list-toolbar {
     row-gap: 6px;
   }
-  .admin-list-toolbar .admin-toolbar-search {
-    flex-basis: 125px;
-    order: -2;
-  }
-  .record-toolbar-actions {
-    order: -2;
-  }
   .admin-list-toolbar .admin-status-tabs {
     flex-basis: 100%;
-    order: -1;
-    padding-block: 0;
   }
-  .admin-list-toolbar .admin-status-tabs button {
-    display: flex;
-    flex: 1 0 auto;
-    flex-direction: column;
-    align-items: center;
+}
+@media (max-width: 380px) {
+  .admin-list-toolbar {
+    column-gap: 6px;
+  }
+  .admin-list-toolbar :deep(.admin-filter-chip:not(.record-source-filter)) {
+    max-width: calc(100% - 3 * var(--sl-dropdown-height) - 16px);
+  }
+  .admin-list-toolbar :deep(.record-source-filter button[role='combobox']) {
+    width: var(--sl-dropdown-height);
     justify-content: center;
-    padding-inline: 5px;
+    padding: 0;
   }
-  .admin-list-toolbar .admin-status-tabs small {
-    margin-left: 0;
+  .admin-list-toolbar
+    :deep(.record-source-filter button[role='combobox'] > svg),
+  .record-source-plus,
+  .record-source-label {
+    display: none;
+  }
+  .record-source-icon {
+    display: block;
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
