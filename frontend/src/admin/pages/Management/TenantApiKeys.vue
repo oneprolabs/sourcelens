@@ -2,7 +2,7 @@
   <AdminLayout>
     <div class="admin-list-page tenant-api-keys-page">
       <section class="admin-list-surface">
-        <div class="admin-page-heading">
+        <div class="admin-page-heading admin-page-heading--wrap-actions">
           <div class="admin-heading-copy">
             <h1 ref="pageHeading" tabindex="-1">
               {{ t('management.tenantApiKeyTitle') }}

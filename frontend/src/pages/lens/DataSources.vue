@@ -1,7 +1,7 @@
 <template>
   <component :is="embedded ? 'div' : AdminLayout" :class="{ hidden: embedded }">
     <div class="knowledge-page">
-      <header class="admin-page-heading">
+      <header class="admin-page-heading admin-page-heading--wrap-actions">
         <div class="admin-heading-copy">
           <h1>
             {{ t('lensAdmin.pages.datasources.title')

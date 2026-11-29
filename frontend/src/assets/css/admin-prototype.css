@@ -991,6 +991,12 @@
   gap: 12px;
   min-height: 36px;
 }
+.admin-page-heading--wrap-actions {
+  flex-wrap: wrap;
+}
+.admin-page-heading--wrap-actions > button {
+  margin-inline-start: auto;
+}
 .admin-heading-copy {
   display: flex;
   min-width: 0;
@@ -1355,6 +1361,7 @@
   }
   .admin-page-heading {
     flex-wrap: wrap;
+    gap: 10px;
   }
   .admin-page-heading h1 {
     font-size: 17px;
@@ -1363,7 +1370,7 @@
     display: block;
   }
   .admin-page-heading p {
-    margin-top: 3px;
+    margin-top: 2px;
     font-size: 12.5px;
   }
   .admin-page-heading > button {

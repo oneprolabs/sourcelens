@@ -1,7 +1,7 @@
 <template>
   <AdminLayout>
-    <div class="flex max-w-full flex-col gap-4 py-4">
-      <header class="admin-page-heading">
+    <div class="admin-list-page">
+      <header class="admin-page-heading admin-page-heading--wrap-actions">
         <div class="admin-heading-copy">
           <h1>
             {{ t('lensAdmin.pages.environmentVariables.title') }}

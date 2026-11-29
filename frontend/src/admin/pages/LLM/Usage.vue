@@ -1570,7 +1570,7 @@ onUnmounted(() => {
   .usage-heading {
     align-items: flex-start;
     flex-wrap: wrap;
-    row-gap: 5px;
+    row-gap: 6px;
   }
   .usage-heading > button {
     width: 100%;

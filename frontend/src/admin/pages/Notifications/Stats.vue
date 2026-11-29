@@ -1108,7 +1108,7 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 820px) {
   .notification-stats-page .admin-page-heading {
-    gap: 5px;
+    row-gap: 6px;
   }
   .stats-filter {
     padding-block: 6px;
