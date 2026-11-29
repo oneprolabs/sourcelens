@@ -42,7 +42,7 @@
               :aria-pressed="filters.status === tab.value"
               @click="setStatus(tab.value)"
             >
-              {{ tab.label }}
+              <span>{{ tab.label }}</span>
               <small v-if="!loading && counts">{{ counts[tab.count] }}</small>
             </button>
           </div>
@@ -78,14 +78,14 @@
                 :size="12"
                 aria-hidden="true"
               />
-              {{
+              <span class="truncate">{{
                 filters.provider_type
                   ? t('alertManagement.events.filterSelection', {
                       label: t('notificationManagement.records.provider'),
                       value: option?.label
                     })
                   : t('notificationManagement.records.provider')
-              }}
+              }}</span>
             </template>
             <option value="">
               {{ t('notificationManagement.records.allProviders') }}
@@ -108,14 +108,17 @@
           >
             <template #selected="{ option }">
               <Plus v-if="!filters.source_app" :size="12" aria-hidden="true" />
-              {{
+              <span class="truncate">{{
                 filters.source_app
                   ? t('alertManagement.events.filterSelection', {
                       label: t('notificationManagement.records.sourceApp'),
                       value: option?.label
                     })
                   : t('notificationManagement.records.sourceApp')
-              }}
+              }}</span>
+            </template>
+            <template #option="{ option }">
+              <span class="break-words">{{ option.label }}</span>
             </template>
             <option value="">{{ t('common.all') }}</option>
             <option
@@ -130,29 +133,35 @@
               {{ app }}
             </option>
           </BaseSelect>
-          <button
-            v-if="hasActiveFilters"
-            type="button"
-            class="record-clear-filters"
-            @click="clearAllFilters"
-          >
-            {{ t('notificationManagement.records.clearAll') }}
-          </button>
-          <button
-            type="button"
-            class="record-advanced-toggle"
-            aria-controls="record-advanced-filters"
-            :aria-expanded="showAdvancedFilters"
-            :title="dateFilterTitle"
-            @click="showAdvancedFilters = !showAdvancedFilters"
-          >
-            {{ t('alertManagement.unified.advancedOptions') }}
-            <span
-              >{{ filters.start_date || '–' }} –
-              {{ filters.end_date || '–' }}</span
+          <div class="record-toolbar-actions">
+            <button
+              type="button"
+              class="record-toolbar-button record-advanced-toggle"
+              aria-controls="record-advanced-filters"
+              :aria-expanded="showAdvancedFilters"
+              :aria-label="t('alertManagement.unified.advancedOptions')"
+              :aria-description="advancedFilterSummary || undefined"
+              :title="advancedFilterTitle"
+              @click="showAdvancedFilters = !showAdvancedFilters"
             >
-            <span v-if="filters.source_type">· {{ filters.source_type }}</span>
-          </button>
+              <SlidersHorizontal :size="15" aria-hidden="true" />
+              <span
+                v-if="advancedFilterSummary"
+                class="record-filter-dot"
+                aria-hidden="true"
+              />
+            </button>
+            <button
+              v-if="hasActiveFilters"
+              type="button"
+              class="record-toolbar-button record-clear-filters"
+              :aria-label="t('notificationManagement.records.clearAll')"
+              :title="t('notificationManagement.records.clearAll')"
+              @click="clearAllFilters"
+            >
+              <FilterX :size="15" aria-hidden="true" />
+            </button>
+          </div>
         </div>
         <div
           v-if="showFilters && showAdvancedFilters"
@@ -168,6 +177,7 @@
           />
           <BaseDateInput
             v-model="filters.start_date"
+            class="record-date-filter"
             :aria-label="t('notificationManagement.stats.startDate')"
             compact
             :max="filters.end_date || undefined"
@@ -177,6 +187,7 @@
           <span aria-hidden="true">–</span>
           <BaseDateInput
             v-model="filters.end_date"
+            class="record-date-filter"
             :aria-label="t('notificationManagement.stats.endDate')"
             compact
             :min="filters.start_date || undefined"
@@ -301,10 +312,12 @@
                   <RowActionMenu
                     :actions="detailActions"
                     compact
+                    mobile-sheet
+                    prototype-desktop
                     :label="
                       t('common.moreActions') + ' — ' + (r.title || r.uuid)
                     "
-                    @select="openDetail(r.uuid)"
+                    @select="(_, trigger) => openDetail(r.uuid, trigger)"
                   />
                 </td>
               </tr>
@@ -352,7 +365,7 @@
           <p>{{ t('notificationManagement.records.emptyDescription') }}</p>
         </div>
         <PaginationBar
-          v-if="!listError && !loading && total"
+          v-if="!listError && total"
           prototype
           v-model:page-size="pageSize"
           :current-page="page"
@@ -528,7 +541,15 @@
 </template>
 
 <script setup>
-import { Eye, Plus, Search, RefreshCw, X } from '@lucide/vue'
+import {
+  Eye,
+  FilterX,
+  Plus,
+  Search,
+  RefreshCw,
+  SlidersHorizontal,
+  X
+} from '@lucide/vue'
 import { formatRelativeTime } from '@/utils/timezone'
 import { formatInTimeZone } from 'date-fns-tz'
 import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
@@ -571,6 +592,7 @@ const detailLoading = ref(false)
 const detailError = ref('')
 const detailRecord = ref(null)
 const selectedRecordUuid = ref(null)
+let detailTrigger = null
 const showAdvancedFilters = ref(false)
 const searchInputRef = ref(null)
 const detailActions = computed(() => [
@@ -615,11 +637,18 @@ const filters = ref({
   end_date:
     initialWindow.value?.end_date.slice(0, 10) || defaultDateRange.end_date
 })
-const dateFilterTitle = computed(
-  () =>
-    `${initialWindow.value?.start_date || filters.value.start_date || '–'} – ${
-      initialWindow.value?.end_date || filters.value.end_date || '–'
-    }`
+const dateFilterTitle = computed(() => {
+  const start = initialWindow.value?.start_date || filters.value.start_date
+  const end = initialWindow.value?.end_date || filters.value.end_date
+  return start || end ? `${start || '–'} – ${end || '–'}` : ''
+})
+const advancedFilterSummary = computed(() =>
+  [dateFilterTitle.value, filters.value.source_type].filter(Boolean).join(' · ')
+)
+const advancedFilterTitle = computed(() =>
+  [t('alertManagement.unified.advancedOptions'), advancedFilterSummary.value]
+    .filter(Boolean)
+    .join(' · ')
 )
 const providerOptions = computed(() => [
   ...new Set(
@@ -772,7 +801,8 @@ function openDetailFromRow(event, uuid) {
   openDetail(uuid)
 }
 
-function openDetail(uuid) {
+function openDetail(uuid, trigger = null) {
+  detailTrigger = trigger
   selectedRecordUuid.value = uuid
   detailVisible.value = true
   detailLoading.value = false
@@ -783,6 +813,8 @@ function openDetail(uuid) {
 
 function closeDetail() {
   const uuid = selectedRecordUuid.value
+  const trigger = detailTrigger
+  detailTrigger = null
   detailVisible.value = false
   selectedRecordUuid.value = null
   detailError.value = ''
@@ -790,9 +822,11 @@ function closeDetail() {
   detailRequestId++
   nextTick(() =>
     nextTick(() => {
-      const target = [
-        ...document.querySelectorAll('.record-title[data-record-uuid]')
-      ].find((button) => button.dataset.recordUuid === uuid)
+      const target = trigger?.isConnected
+        ? trigger
+        : [
+            ...document.querySelectorAll('.record-title[data-record-uuid]')
+          ].find((button) => button.dataset.recordUuid === uuid)
       target?.focus()
     })
   )
@@ -948,7 +982,17 @@ watch(
   }
 }
 .admin-list-toolbar :deep(.admin-filter-chip) {
-  max-width: min(100%, 280px);
+  max-width: min(100%, 146px);
+  min-width: 0;
+}
+.admin-list-toolbar .admin-toolbar-search {
+  flex-basis: 110px;
+  height: var(--sl-dropdown-height);
+}
+.admin-list-toolbar .admin-status-tabs {
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow: visible;
 }
 .admin-toolbar-search input::-webkit-search-cancel-button {
   display: none;
@@ -961,9 +1005,12 @@ watch(
 }
 .admin-list-toolbar :deep(.admin-filter-chip button[role='combobox'] > span) {
   display: inline-flex;
-  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
+}
+.admin-list-toolbar
+  :deep(.admin-filter-chip button[role='combobox'] > span > svg) {
+  flex: none;
 }
 .admin-list-toolbar :deep(.admin-filter-chip button[role='combobox'] > svg) {
   position: static;
@@ -976,12 +1023,34 @@ watch(
   :deep(.admin-filter-chip button[aria-expanded='true'] > svg) {
   transform: rotate(180deg);
 }
-.record-clear-filters {
-  color: var(--sl-text-muted);
-  font-size: 12px;
+.record-toolbar-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
 }
-.record-clear-filters:hover {
+.record-toolbar-button {
+  position: relative;
+  display: grid;
+  width: var(--sl-dropdown-height);
+  height: var(--sl-dropdown-height);
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--sl-text-muted);
+}
+.record-toolbar-button:hover,
+.record-toolbar-button[aria-expanded='true'] {
+  background: var(--sl-brand-soft);
   color: var(--sl-brand-strong);
+}
+.record-filter-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sl-accent);
 }
 :global(
   :root:has(.layout-admin) [data-drawer-panel].notification-record-detail-drawer
@@ -1127,7 +1196,7 @@ watch(
 }
 .record-filter {
   width: 120px;
-  height: 34px;
+  height: var(--sl-dropdown-height);
   padding: 0 10px;
   border: 1px solid var(--sl-border-default);
   border-radius: 8px;
@@ -1136,22 +1205,8 @@ watch(
   font-size: 12px;
 }
 .record-advanced-toggle {
-  display: inline-flex;
-  min-height: 34px;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px dashed var(--sl-border-default);
-  border-radius: 8px;
-  color: var(--sl-text-muted);
-  background: var(--sl-bg-surface);
-  font-size: 12px;
-}
-.record-advanced-toggle span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-color: var(--sl-border-strong);
+  border-style: dashed;
 }
 .record-advanced-filters {
   display: flex;
@@ -1159,6 +1214,12 @@ watch(
   align-items: center;
   gap: 8px;
   padding: 0 16px 12px;
+}
+.record-date-filter {
+  height: var(--sl-dropdown-height);
+}
+.record-date-filter :deep(input) {
+  height: 100%;
 }
 .records-table-wrap {
   container: notification-records / inline-size;
@@ -1191,6 +1252,7 @@ watch(
   cursor: pointer;
 }
 .records-table th {
+  height: auto;
   padding: 0;
   text-align: left;
   color: var(--sl-text-muted);
@@ -1282,6 +1344,9 @@ watch(
 .record-actions {
   text-align: right;
 }
+.records-table td.record-actions {
+  padding-block: 0;
+}
 .records-table time {
   font-size: 13px;
   line-height: 1.4;
@@ -1337,6 +1402,13 @@ watch(
   }
 }
 @media (max-width: 820px) {
+  .admin-list-toolbar .admin-toolbar-search {
+    flex: 1 1 180px;
+    order: 0;
+  }
+  .admin-list-toolbar .admin-status-tabs {
+    order: 0;
+  }
   .admin-list-panel .records-table {
     min-width: 0;
   }
@@ -1405,6 +1477,51 @@ watch(
     display: grid;
     grid-template-columns: 88px minmax(0, 1fr);
     gap: 8px;
+  }
+}
+@media (max-width: 560px) {
+  .admin-list-toolbar {
+    row-gap: 6px;
+  }
+  .admin-list-toolbar .admin-toolbar-search {
+    flex-basis: 125px;
+    order: -2;
+  }
+  .record-toolbar-actions {
+    order: -2;
+  }
+  .admin-list-toolbar .admin-status-tabs {
+    flex-basis: 100%;
+    order: -1;
+    padding-block: 0;
+  }
+  .admin-list-toolbar .admin-status-tabs button {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 5px;
+  }
+  .admin-list-toolbar .admin-status-tabs small {
+    margin-left: 0;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .records-page .admin-page-heading > button {
+    width: var(--sl-dropdown-height);
+    height: var(--sl-dropdown-height);
+  }
+  .admin-list-toolbar .admin-status-tabs button {
+    min-height: var(--sl-dropdown-height);
+  }
+  .admin-list-toolbar .platform-list-search-clear {
+    width: var(--sl-dropdown-height);
+    height: var(--sl-dropdown-height);
+    flex-basis: var(--sl-dropdown-height);
+  }
+  .record-advanced-filters :deep([data-ui-button]) {
+    min-height: var(--sl-dropdown-height);
   }
 }
 </style>

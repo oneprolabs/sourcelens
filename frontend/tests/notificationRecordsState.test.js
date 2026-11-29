@@ -137,13 +137,14 @@ test('notification detail ignores obsolete responses and allows retry after fail
   )
   const start = source.indexOf('async function fetchDetail()')
   const end = source.indexOf('\nasync function fetchRecords()', start)
-  const openStart = source.indexOf('function openDetail(uuid)')
+  const openStart = source.indexOf('function openDetail(')
   const openEnd = source.indexOf('\nfunction closeDetail()', openStart)
   assert.ok(start >= 0 && end > start)
   assert.ok(openStart >= 0 && openEnd > openStart)
   const requests = []
   const context = vm.createContext({
     detailRequestId: 0,
+    detailTrigger: null,
     detailLoading: ref(false),
     detailError: ref(''),
     detailRecord: ref(null),
@@ -161,7 +162,13 @@ test('notification detail ignores obsolete responses and allows retry after fail
   vm.runInContext(source.slice(openStart, openEnd), context)
   vm.runInContext(source.slice(start, end), context)
   const oldRequest = vm.runInContext('openDetail("first")', context)
-  const currentRequest = vm.runInContext('openDetail("second")', context)
+  const trigger = {}
+  context.trigger = trigger
+  const currentRequest = vm.runInContext(
+    'openDetail("second", trigger)',
+    context
+  )
+  assert.equal(context.detailTrigger, trigger)
   assert.deepEqual(
     requests.map(({ uuid }) => uuid),
     ['first', 'second']

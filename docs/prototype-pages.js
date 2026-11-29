@@ -518,8 +518,8 @@ window.prototypePages = [
     "name": "通知发送明细",
     "group": "平台控制台",
     "route": "/management/platform/notifications/records",
-    "current": "三语标题、键盘和基本角色边界已复测",
-    "evidence": "证据 §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578",
+    "current": "821/900/1440px 表头与原型对齐，渠道、来源、每页条数和行菜单复测 34/44px",
+    "evidence": "证据 §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822",
     "todo": "核验真实设备、读屏、代管、实际投递及重发。",
     "priority": true,
     "new": true
