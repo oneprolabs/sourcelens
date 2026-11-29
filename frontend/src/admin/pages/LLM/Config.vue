@@ -3298,6 +3298,10 @@ onMounted(async () => {
   }
 }
 @media (min-width: 821px) and (pointer: coarse) {
+  /* Keep the 44px touch controls aligned with the prototype's 34px fields. */
+  .llm-config-form > .llm-config-field-group {
+    margin-block-end: -10px;
+  }
   :global(.llm-config-drawer [data-drawer-header]) {
     padding: 7px 11px 7px 19px;
   }
