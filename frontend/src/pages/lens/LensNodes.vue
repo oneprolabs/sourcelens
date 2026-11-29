@@ -6,7 +6,7 @@
           <h1>
             {{ t('lensAdmin.pages.lensnodes.title') }}
             <span
-              v-if="!loading && !loadError && totalFleetNodes"
+              v-if="!loadError && totalFleetNodes"
               class="admin-heading-count"
               >{{ totalFleetNodes }}</span
             >
@@ -15,14 +15,18 @@
         </div>
         <div class="lensnode-heading-actions">
           <BaseButton
+            class="lensnode-heading-refresh"
             variant="outline"
             size="sm"
             :loading="loading"
+            :aria-label="loading ? t('common.loading') : t('common.refresh')"
+            :title="t('common.refresh')"
             @click="load"
-            >{{ t('common.refresh') }}</BaseButton
           >
+            <RefreshCw v-if="!loading" :size="14" aria-hidden="true" />
+          </BaseButton>
           <BaseButton variant="primary" size="sm" @click="startCreate"
-            ><Plus :size="14" aria-hidden="true" />{{
+            ><Plus :size="14" :stroke-width="1.8" aria-hidden="true" />{{
               t('lensAdmin.pages.lensnodes.action')
             }}</BaseButton
           >
@@ -1099,10 +1103,27 @@ onUnmounted(() => {
 }
 .lensnode-heading-actions {
   display: flex;
-  flex-shrink: 0;
+  max-width: 100%;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   margin-inline-start: auto;
+}
+.lensnode-heading-actions > button {
+  position: relative;
+  height: 36px;
+  gap: 6px;
+  padding: 0 18px;
+  line-height: 1;
+}
+.lensnode-heading-actions > .lensnode-heading-refresh {
+  width: 36px;
+  min-width: 0;
+  flex: none;
+  padding: 0;
+}
+.lensnode-heading-refresh > svg {
+  margin: 0;
 }
 .lensnode-health-alert {
   --node-alert-color: #d4503f;
@@ -1576,6 +1597,17 @@ onUnmounted(() => {
     display: none;
   }
 }
+@media (min-width: 821px) and (pointer: coarse) {
+  .lensnode-heading-actions > button::after {
+    position: absolute;
+    inset: -5px -1px;
+    border-radius: inherit;
+    content: '';
+  }
+  .lensnode-heading-actions > .lensnode-heading-refresh::after {
+    inset-inline: -5px;
+  }
+}
 @media (max-width: 820px) {
   .lensnode-heading {
     gap: 10px;
@@ -1588,6 +1620,18 @@ onUnmounted(() => {
   }
   .lensnode-heading-actions {
     width: 100%;
+  }
+  .lensnode-heading-actions > button {
+    height: 40px;
+  }
+  .lensnode-heading-actions > button::after {
+    position: absolute;
+    inset: -3px -1px;
+    border-radius: inherit;
+    content: '';
+  }
+  .lensnode-heading-actions > .lensnode-heading-refresh {
+    width: 44px;
   }
   .lensnode-heading-actions > button[data-variant='primary'] {
     flex: 1 1 auto;
