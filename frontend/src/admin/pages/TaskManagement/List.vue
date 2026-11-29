@@ -370,11 +370,15 @@
               <thead>
                 <tr>
                   <th>{{ t('taskManagement.list.taskName') }}</th>
-                  <th>{{ t('taskManagement.list.module') }}</th>
+                  <th class="task-list-module">
+                    {{ t('taskManagement.list.module') }}
+                  </th>
                   <th>{{ t('taskManagement.list.status') }}</th>
                   <th>{{ t('taskManagement.list.duration') }}</th>
                   <th>{{ t('taskManagement.list.startedAt') }}</th>
-                  <th>{{ t('taskManagement.list.createdBy') }}</th>
+                  <th class="task-list-owner">
+                    {{ t('taskManagement.list.createdBy') }}
+                  </th>
                   <th class="task-list-actions-header">
                     <span class="sr-only">{{ t('common.moreActions') }}</span>
                   </th>
@@ -397,11 +401,13 @@
                       task.task_id || '–'
                     }}</small>
                   </td>
-                  <td class="task-mono">{{ task.module || '–' }}</td>
+                  <td class="task-mono task-list-module">
+                    <span :title="task.module">{{ task.module || '–' }}</span>
+                  </td>
                   <td><TaskExecutionStatus :status="task.status" /></td>
                   <td class="task-mono">{{ formatDuration(task.duration) }}</td>
                   <td class="task-mono">{{ formatDate(task.started_at) }}</td>
-                  <td>
+                  <td class="task-list-owner">
                     <span
                       class="task-owner"
                       :title="task.created_by_username"
@@ -1200,6 +1206,7 @@ onBeforeUnmount(() => {
 .task-list-table-wrap {
   min-height: 0;
   overflow: auto;
+  container: task-list-table / inline-size;
 }
 .task-list-table {
   width: 100%;
@@ -1395,24 +1402,44 @@ onBeforeUnmount(() => {
     width: 12%;
   }
 }
-@media (821px <= width <= 1000px) {
+@container task-list-table (width < 648px) {
   .task-list-table {
-    border-collapse: separate;
-    border-spacing: 0;
+    min-width: 0;
   }
-  .task-list-table tr > :is(:first-child, :last-child) {
-    position: sticky;
-    z-index: 1;
-    background: var(--sl-bg-surface);
+  .task-list-table :is(th, td):not(:last-child) {
+    padding-inline: 8px;
   }
-  .task-list-table tr > :first-child {
-    inset-inline-start: 0;
+  .task-list-table :is(th, td):first-child {
+    padding-inline-start: 16px;
   }
-  .task-list-table tr > :last-child {
-    inset-inline-end: 0;
+  .task-list-table th:first-child {
+    width: auto;
   }
-  .task-list-table tbody tr:hover > :is(:first-child, :last-child) {
-    background: var(--sl-bg-hover);
+  .task-list-table th:nth-child(2) {
+    width: 104px;
+  }
+  .task-list-table th:nth-child(3) {
+    width: 106px;
+  }
+  .task-list-table th:nth-child(4) {
+    width: 66px;
+  }
+  .task-list-table th:nth-child(5) {
+    width: 94px;
+  }
+  .task-list-module span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .task-list-owner {
+    display: none;
+  }
+}
+@container task-list-table (width < 580px) {
+  .task-list-module {
+    display: none;
   }
 }
 @media (min-width: 821px) {
