@@ -287,7 +287,7 @@
                 </div>
                 <div
                   v-if="chart.key !== 'total-tokens'"
-                  class="stats-chart-legend"
+                  class="stats-chart-legend sl-scrollbar"
                   :class="{
                     'stats-chart-legend--cost': chart.key === 'model-cost'
                   }"
@@ -297,7 +297,6 @@
                     :key="series.label"
                     type="button"
                     :aria-pressed="!series.hidden"
-                    :title="series.label"
                     @click="toggleSeries(chart.key, series.label)"
                   >
                     <span
@@ -305,7 +304,7 @@
                       :style="{ backgroundColor: series.borderColor }"
                       aria-hidden="true"
                     />
-                    <span class="truncate">{{ series.label }}</span>
+                    <span class="stats-legend-label">{{ series.label }}</span>
                   </button>
                 </div>
                 <div class="stats-trend-chart">
@@ -1248,6 +1247,11 @@ watch(usageTimezone, fetchStats)
   height: var(--stats-chart-height);
 }
 
+.stats-trend-card:has(.stats-chart-legend) {
+  height: auto;
+  min-height: var(--stats-chart-height);
+}
+
 .stats-performance-card {
   height: 194px;
 }
@@ -1310,10 +1314,13 @@ watch(usageTimezone, fetchStats)
 .stats-chart-legend {
   display: flex;
   flex: none;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 2px 10px;
+  max-height: 30px;
   margin: var(--stats-legend-top) var(--stats-plot-inset) 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .stats-chart-legend--cost {
@@ -1322,14 +1329,21 @@ watch(usageTimezone, fetchStats)
 
 .stats-chart-legend button {
   display: inline-flex;
-  max-width: min(45%, 14rem);
+  max-width: 100%;
+  min-height: 24px;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  padding-block: 4px;
+  padding-block: 3px;
   color: var(--sl-text-secondary);
   font-size: 11.5px;
   line-height: 1;
+  text-align: start;
+}
+
+.stats-legend-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .stats-chart-legend button:focus-visible {
@@ -1359,11 +1373,23 @@ watch(usageTimezone, fetchStats)
 }
 
 .stats-chart-legend + .stats-trend-chart {
+  min-height: 74px;
   margin-top: 0;
+}
+
+.stats-chart-legend + .stats-trend-chart :deep(canvas) {
+  position: absolute;
+  inset: 0;
 }
 
 .stats-chart-legend--cost + .stats-trend-chart {
   margin-block: 0 8px;
+}
+
+@media (max-width: 480px) {
+  .stats-chart-legend {
+    max-height: 50px;
+  }
 }
 
 .stats-model-panel {
@@ -1439,6 +1465,10 @@ watch(usageTimezone, fetchStats)
     --stats-legend-top: 4px;
     --stats-chart-height: clamp(164px, calc(31.25cqw + 77px), 334px);
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats-chart-legend + .stats-trend-chart {
+    min-height: max(74px, calc(var(--stats-chart-height) - 94px));
   }
 
   .stats-model-table table,
