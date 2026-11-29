@@ -80,14 +80,9 @@
                 size="sm"
                 :aria-expanded="moreFiltersOpen"
                 :aria-controls="
-                  [
-                    isMobile
-                      ? 'llm-usage-filter-selects'
-                      : 'llm-usage-user-filter',
-                    bucketFilter ? null : 'llm-usage-filter-dates'
-                  ]
-                    .filter(Boolean)
-                    .join(' ')
+                  bucketFilter
+                    ? 'llm-usage-user-filter'
+                    : 'llm-usage-user-filter llm-usage-filter-dates'
                 "
                 :title="t('lensAdmin.assistantList.filters')"
                 @click="moreFiltersOpen = !moreFiltersOpen"
@@ -130,17 +125,13 @@
                 }}</small>
               </button>
             </div>
-            <div
-              v-show="!isMobile || moreFiltersOpen"
-              id="llm-usage-filter-selects"
-              class="usage-selects"
-            >
+            <div class="usage-selects">
               <BaseSelect
                 id="llm-usage-model-filter"
                 v-model="filters.model"
                 :aria-label="t('llm.usage.filterModel')"
                 :title="filters.model || t('llm.usage.filterModel')"
-                class="admin-filter-chip"
+                class="admin-filter-chip usage-model-filter"
                 :class="{ 'is-set': filters.model }"
                 :menu-min-width="260"
                 :disabled="!modelOptions.length && !filters.model"
@@ -183,7 +174,7 @@
                     ? selectedUserFilterLabel
                     : t('llm.usage.allUsers')
                 "
-                class="admin-filter-chip"
+                class="admin-filter-chip usage-user-filter"
                 :class="{ 'is-set': selectedUserId }"
                 :menu-min-width="260"
                 @focus="moreFiltersOpen = true"
@@ -299,7 +290,7 @@
                 :key="u.id"
                 type="button"
                 class="usage-mobile-row"
-                @click="openDetail(u)"
+                @click="openDetail(u, $event)"
               >
                 <span class="sr-only">{{ t('common.viewDetails') }}: </span>
                 <span class="usage-user">
@@ -367,13 +358,17 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="u in items" :key="u.id" @click="openDetail(u)">
+                  <tr
+                    v-for="u in items"
+                    :key="u.id"
+                    @click="openDetail(u, $event)"
+                  >
                     <td>
                       <button
                         type="button"
                         class="usage-user"
                         :title="u.username || u.user_id || '–'"
-                        @click.stop="openDetail(u)"
+                        @click.stop="openDetail(u, $event)"
                       >
                         {{ u.username || u.user_id || '–' }}
                       </button>
@@ -730,11 +725,7 @@ const extraFilterCount = computed(() => {
     !bucketFilter.value &&
     dates &&
     (filters.startDate !== dates.startDate || filters.endDate !== dates.endDate)
-  return (
-    Number(isMobile.value && !!filters.model) +
-    Number(!!selectedUserId.value) +
-    Number(!!customDates)
-  )
+  return Number(!!selectedUserId.value) + Number(!!customDates)
 })
 const selectedUserLabel = computed(
   () =>
@@ -779,8 +770,11 @@ const detailMetrics = computed(() => {
   ]
 })
 
-function openDetail(record) {
-  lastDetailTrigger.value = document.activeElement
+function openDetail(record, event) {
+  const trigger = event.currentTarget
+  lastDetailTrigger.value = trigger.matches('button')
+    ? trigger
+    : trigger.querySelector('.usage-user')
   selectedDetail.value = record
   detailVisible.value = true
   nextTick(() => detailCloseButton.value?.focus())
@@ -881,10 +875,6 @@ async function retryModelOptions(event) {
     filter && !filter.disabled
       ? filter
       : document.getElementById('llm-usage-refresh')
-  if (target === filter && filter && isMobile.value && !moreFiltersOpen.value) {
-    moreFiltersOpen.value = true
-    await nextTick()
-  }
   target?.focus()
 }
 
@@ -1057,11 +1047,6 @@ watch([bucketFilter, usageTimezone], ([bucket]) => {
   if (!isUsageRoute.value) return
   if (bucket) applyUsageBucket(bucket)
   onFiltersChanged()
-})
-watch(isMobile, (mobile) => {
-  if (mobile && document.activeElement?.closest('#llm-usage-filter-selects')) {
-    moreFiltersOpen.value = true
-  }
 })
 watch(compactFilters, async (compact) => {
   if (!compact && document.activeElement === moreFiltersButton.value?.$el) {
@@ -1389,7 +1374,8 @@ onUnmounted(() => {
       var(--usage-result-width) + var(--usage-time-width)
   );
   table-layout: fixed;
-  border-collapse: collapse;
+  border-spacing: 0;
+  border-collapse: separate;
 }
 .usage-table th {
   height: 40px;
@@ -1415,7 +1401,14 @@ onUnmounted(() => {
 .usage-table tbody tr {
   cursor: pointer;
 }
-.usage-table tbody tr:hover {
+.usage-table :is(th, td):first-child {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  background: var(--sl-bg-surface);
+}
+.usage-table tbody tr:is(:hover, :focus-within),
+.usage-table tbody tr:is(:hover, :focus-within) > :first-child {
   background: var(--sl-bg-hover);
 }
 .usage-table tbody tr:last-child td {
@@ -1513,15 +1506,25 @@ onUnmounted(() => {
     row-gap: 4px;
     padding: 6px 12px 2px;
   }
-  .usage-toolbar[data-filters-expanded='true']
-    :is(.usage-selects, .usage-dates) {
-    margin-block: 4px;
-  }
   .usage-search,
-  .usage-selects,
   .usage-dates {
     flex: 1 0 100%;
     max-width: none;
+  }
+  .usage-selects {
+    display: contents;
+  }
+  .usage-selects > .usage-model-filter {
+    flex: 0 0 90px;
+  }
+  .usage-model-filter :deep(.sl-dropdown-trigger) {
+    padding-inline-start: 8px;
+  }
+  .usage-model-filter :deep(.sl-dropdown-trigger > span > svg) {
+    margin-inline-end: 2px;
+  }
+  .usage-selects > .usage-user-filter {
+    flex: 1 1 136px;
   }
   .usage-search .admin-toolbar-search {
     max-width: none;
@@ -1533,12 +1536,13 @@ onUnmounted(() => {
     height: 44px;
   }
   .usage-toolbar .admin-status-tabs {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
+    min-width: min(233px, 100%);
     order: 0;
     padding: 0 2px;
   }
   .usage-toolbar .admin-status-tabs button {
+    flex: 1 0 auto;
     min-width: 44px;
     min-height: 44px;
     padding-inline: 8px;
@@ -1564,6 +1568,12 @@ onUnmounted(() => {
     width: 100%;
     min-height: 44px;
     justify-content: center;
+  }
+}
+@media (max-width: 388px) {
+  .usage-toolbar {
+    row-gap: 3px;
+    padding-block: 3px 1px;
   }
 }
 @media (max-width: 360px) {
