@@ -1553,6 +1553,11 @@
     "validationError": "Por favor, revise su entrada",
     "unknownError": "Ocurrió un error desconocido"
   },
+  "applicationError": {
+    "title": "Página no disponible",
+    "description": "Ocurrió un error. Reintenta o vuelve al espacio de trabajo.",
+    "retry": "Reintentar"
+  },
   "notFound": {
     "title": "404",
     "pageTitle": "Página no encontrada",

@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 13:39</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 14:02</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -58,9 +58,9 @@ window.prototypePages = [
     "name": "错误页",
     "group": "用户端",
     "route": "/404",
-    "current": "404 图标逐像素对齐，三语短屏两按钮均可见，站外来路留在工作台",
-    "evidence": "证据 §126、357、440、575、664",
-    "todo": "核验原型的 403、410、500 场景、反馈和请求标识接口、实体设备及实际读屏。",
+    "current": "404 与应用异常 500 共用布局，三语短屏、重试及工作台返回已实测",
+    "evidence": "证据 §126、357、440、575、664、844",
+    "todo": "核验独立 403/410、服务端 5xx、反馈与诊断编号、实体设备及实际读屏。",
     "priority": false,
     "new": true
   },
@@ -612,27 +612,27 @@ window.prototypeAcceptanceChecks = [
   ["404", [
     {
       "done": true,
-      "evidence": "§126（85）在 1440px 对照原型与本地裸布局；§357（142）复测桌面 404 数字与图标尺寸，§440（208）复测中文主按钮；§664（350）桌面明暗 44×44 图标区像素一致，附裸布局单列校正。"
+      "evidence": "§664（350）404 桌面 44×44 图标区像素一致。§844（375）500 在 390/820/1440px 中文数字、图标、标题及按钮纵向与校正版对齐，浅色警示图标逐像素一致。"
     },
     {
       "done": true,
-      "evidence": "§126（85）原型／本地对照包含 390px 与 820px；§357（142）补两个断点的 56px 窄屏数字；§664（350）320×340px 的三语双按钮均进入首屏，高 44px。"
+      "evidence": "§664（350）及 §844（375）在 320×340px 核验 404 与应用异常 500 的三语双按钮，均在首屏，高 44px。"
     },
     {
       "done": true,
-      "evidence": "§126（85）查验深浅主题；§357（142）及 §440（208）补背景、数字、图标及操作按钮的明暗对照。"
+      "evidence": "§440（208）对照 404 明暗按钮；§844（375）404 四张明暗截图与改前逐像素一致，500 深色警示图标裁片 RGB 相同率 99.17%。"
     },
     {
       "done": true,
-      "evidence": "§440（208）实测返回上页和工作台；§664（350）复测真实三角色、同站历史返回、站外来路回工作台，以及键盘焦点和模拟触控。"
+      "evidence": "§664（350）复测 404 同站历史、站外来路及键盘。§844（375）复测 404 历史返回、500 三语重试、触控下沿及工作台自身错误恢复。"
     },
     {
       "done": true,
-      "evidence": "§440（208）访问实际未知地址，观察 404 后通过页面按钮离开；适用失败为路由不存在，未将原型的反馈占位计为可用功能。"
+      "evidence": "§844（375）访问实际未知地址及复现前端渲染异常；一次性异常能重试恢复，持续错误仍可导航离开。诊断编号、反馈和 HTTP 5xx 仍未验。"
     },
     {
       "done": true,
-      "evidence": "§575（251）未登录、平台管理员、租户管理员及普通成员访问未知地址，四档中英西明暗共 96 组；回到工作台分别进入登录页或首页。"
+      "evidence": "§575（251）核验四角色的未知地址。§844（375）使用真实临时账号复测两种错误均回到各角色可访问的助手，访客回登录。"
     }
   ]],
   ["llm-config", [

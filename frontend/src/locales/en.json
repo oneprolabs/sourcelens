@@ -1553,6 +1553,11 @@
     "validationError": "Please check your input",
     "unknownError": "An unknown error occurred"
   },
+  "applicationError": {
+    "title": "Page unavailable",
+    "description": "Something went wrong. Try again or go back to the workspace.",
+    "retry": "Try again"
+  },
   "notFound": {
     "title": "404",
     "pageTitle": "Page not found",

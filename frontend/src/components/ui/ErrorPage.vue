@@ -1,0 +1,195 @@
+<template>
+  <main class="error-page" :class="{ 'error-page-failure': code === 500 }">
+    <div class="error-page-content">
+      <div class="error-page-number" aria-hidden="true">{{ code }}</div>
+      <div class="error-page-icon" aria-hidden="true">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path v-if="code === 500" d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />
+          <template v-else>
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </template>
+        </svg>
+      </div>
+      <h1 ref="heading" tabindex="-1">{{ title }}</h1>
+      <p class="error-page-description">{{ description }}</p>
+      <div class="error-page-actions">
+        <BaseButton variant="primary" @click="$emit('workspace')">
+          <ArrowLeft :size="14" aria-hidden="true" />
+          {{ t('notFound.returnHome') }}
+        </BaseButton>
+        <slot />
+      </div>
+    </div>
+  </main>
+</template>
+
+<script setup>
+import { ArrowLeft } from '@lucide/vue'
+import { onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import BaseButton from './BaseButton.vue'
+
+defineProps({
+  code: { type: Number, required: true },
+  title: { type: String, required: true },
+  description: { type: String, required: true }
+})
+defineEmits(['workspace'])
+
+const { t } = useI18n()
+const heading = ref(null)
+onMounted(() => heading.value?.focus())
+</script>
+
+<style scoped>
+.error-page {
+  --error-page-canvas: #f3f3f5;
+  --error-page-number: #dcdce1;
+  --error-page-chip: #ececf0;
+  --error-page-muted: #8d9099;
+  --error-page-text: #17181c;
+  --error-page-description: #6b6e77;
+  --error-page-danger: #d4503f;
+  --error-page-danger-soft: #fdeceb;
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--error-page-canvas);
+  color: var(--error-page-text);
+}
+:global([data-theme='dark'] .error-page) {
+  --error-page-canvas: #1b1c20;
+  --error-page-number: #3a3c44;
+  --error-page-chip: #2c2e35;
+  --error-page-muted: #7c7f89;
+  --error-page-text: #ececef;
+  --error-page-description: #9c9fa9;
+  --error-page-danger: #f2806f;
+  --error-page-danger-soft: rgb(242 128 111 / 14%);
+}
+.error-page-content {
+  display: flex;
+  width: min(100%, 500px);
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 56px 20px;
+  text-align: center;
+}
+.error-page-number {
+  color: var(--error-page-number);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 76px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.error-page-icon {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--error-page-muted);
+  background: var(--error-page-chip);
+}
+.error-page-failure .error-page-icon {
+  color: var(--error-page-danger);
+  background: var(--error-page-danger-soft);
+}
+.error-page-content h1 {
+  margin: 0;
+  color: var(--error-page-text);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+.error-page-content h1:focus {
+  outline: none;
+}
+.error-page-description {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--error-page-description);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.error-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 4px;
+}
+.error-page-actions :deep([data-ui-button]) {
+  min-height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.error-page-actions :deep([data-ui-button][data-variant='primary']) {
+  gap: 6px;
+  border-color: transparent;
+  background: linear-gradient(#7c99f8, #6384f4);
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+}
+.error-page-actions :deep([data-ui-button][data-variant='outline']) {
+  border-color: #dcdce1;
+  background: #fff;
+  color: #43454c;
+}
+:global(
+  [data-theme='dark']
+    .error-page-actions
+    [data-ui-button][data-variant='primary']
+) {
+  background: #849df7;
+  color: #0f1530;
+  box-shadow: none;
+}
+:global(
+  [data-theme='dark']
+    .error-page-actions
+    [data-ui-button][data-variant='outline']
+) {
+  border-color: #3a3c44;
+  background: #222328;
+  color: #c6c8cf;
+}
+@media (max-width: 820px) {
+  .error-page-number {
+    font-size: 56px;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .error-page-actions :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+}
+@media (max-height: 420px) {
+  .error-page {
+    padding-block: 12px;
+  }
+
+  .error-page-content {
+    padding-block: 0;
+  }
+}
+</style>
