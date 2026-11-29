@@ -52,7 +52,9 @@
                 <small v-if="!catalogLoadError">{{ tab.count }}</small>
               </button>
             </div>
-            <div class="admin-toolbar-search platform-list-search">
+            <div
+              class="admin-toolbar-search platform-list-search platform-list-search-compact"
+            >
               <Search :size="14" aria-hidden="true" />
               <input
                 ref="catalogSearchInput"

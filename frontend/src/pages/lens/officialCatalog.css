@@ -366,7 +366,6 @@ button.official-catalog-name:hover {
   .official-catalog-toolbar .admin-toolbar-search {
     order: 0;
     min-width: 0;
-    height: 44px;
   }
   .official-catalog-toolbar .admin-toolbar-search:last-child {
     grid-column: 1 / -1;
@@ -383,6 +382,10 @@ button.official-catalog-name:hover {
   .official-catalog-toolbar .official-catalog-source {
     width: clamp(110px, 36vw, 150px);
   }
+  .official-catalog-toolbar:has(.official-catalog-source) {
+    row-gap: 4px;
+    padding-block: 8px;
+  }
   .official-catalog-clear {
     min-height: 44px;
   }
@@ -396,6 +399,10 @@ button.official-catalog-name:hover {
     }
     .official-catalog-toolbar .official-catalog-source {
       grid-column: 2;
+    }
+    .official-catalog-toolbar:has(.official-catalog-source)
+      .admin-toolbar-search {
+      align-self: start;
     }
     .official-catalog-toolbar .admin-status-tabs {
       grid-row: 2;
@@ -413,6 +420,19 @@ button.official-catalog-name:hover {
   @media (pointer: fine) {
     .official-catalog-toolbar .admin-status-tabs button {
       height: 28px;
+    }
+  }
+  @media (pointer: coarse) {
+    .official-catalog-toolbar:has(.admin-status-tabs) {
+      row-gap: 4px;
+      padding-block: 8px;
+    }
+    .official-catalog-toolbar .admin-status-tabs {
+      padding-block: 0;
+    }
+    .official-catalog-toolbar .admin-status-tabs button {
+      min-width: 44px;
+      height: 44px;
     }
   }
   .official-catalog-mobile-select {

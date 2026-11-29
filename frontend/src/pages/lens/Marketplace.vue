@@ -160,7 +160,9 @@
           v-if="!error && connectorRows.length"
           class="admin-list-toolbar official-catalog-toolbar"
         >
-          <div class="admin-toolbar-search platform-list-search">
+          <div
+            class="admin-toolbar-search platform-list-search platform-list-search-compact"
+          >
             <Search :size="14" aria-hidden="true" />
             <input
               ref="connectorSearchInput"
