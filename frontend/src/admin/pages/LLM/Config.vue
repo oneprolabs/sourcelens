@@ -865,7 +865,7 @@
       <BaseDrawer
         :show="canManageModels && showConfigModal"
         :title="
-          editingId ? t('llm.config.editModel') : t('llm.config.addConfig')
+          editingId ? t('llm.config.editModel') : t('llm.config.addModel')
         "
         :subtitle="
           embedded
@@ -934,18 +934,6 @@
                 >
                   {{ p.label }}
                 </option>
-                <template #selected="{ option }">
-                  <span v-if="option" class="flex items-center gap-2">
-                    <ProviderIcon
-                      :key="option.value"
-                      :provider="option.value"
-                      :icon="providerIconUrl(option.value)"
-                      size="sm"
-                      aria-hidden="true"
-                    />
-                    <span class="truncate">{{ option.label }}</span>
-                  </span>
-                </template>
                 <template #option="{ option }">
                   <span class="flex items-center gap-2">
                     <ProviderIcon
@@ -2859,6 +2847,27 @@ onMounted(async () => {
 .llm-config-form input:not([type='checkbox']) {
   height: var(--llm-field-height);
 }
+.llm-config-form :deep(.sl-dropdown-trigger) {
+  padding-inline: 10px 24px;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 13px;
+}
+.llm-config-form :deep(.sl-dropdown-trigger:not([aria-invalid='true'])) {
+  border-color: var(--sl-border-strong);
+}
+.llm-config-form :deep(.sl-dropdown-trigger > svg) {
+  inset-inline-end: 0;
+  width: 12px;
+  height: 12px;
+  color: inherit;
+}
+.llm-config-form :deep(.sl-dropdown-trigger > svg path) {
+  transform: scale(2);
+  transform-box: fill-box;
+  transform-origin: center;
+  stroke-width: 1.25;
+}
 .llm-config-field-label {
   display: block;
   margin-block-end: 6px;
@@ -2893,6 +2902,7 @@ onMounted(async () => {
     monospace;
 }
 .llm-config-form .llm-config-entry:focus-visible,
+.llm-config-form :deep(.sl-dropdown-trigger:focus-visible),
 .llm-config-credential-toggle:focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: -2px;
@@ -3071,7 +3081,34 @@ onMounted(async () => {
   white-space: pre-wrap;
 }
 :global(.llm-config-drawer [data-drawer-header]) {
-  padding: 13px 18px;
+  align-items: flex-start;
+  padding: 14px 18px 14px 19px;
+}
+:global(.llm-config-drawer [data-drawer-header] h2) {
+  font-weight: 700;
+  line-height: 1.3;
+}
+:global(.llm-config-drawer [data-drawer-header] > button) {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 10px;
+  padding: 0;
+}
+:global(.llm-config-drawer [data-drawer-header] > button:not(:hover)) {
+  color: var(--sl-text-muted);
+}
+:global(.llm-config-drawer [data-drawer-header] > button > svg) {
+  width: 16px;
+  height: 16px;
+}
+:global(.llm-config-drawer [data-drawer-header] > button path) {
+  stroke-width: 1.8;
+}
+:global(.llm-config-drawer [data-drawer-header] > button:focus-visible) {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
 }
 :global(.llm-config-drawer [data-drawer-body]) {
   padding: 16px 18px 16px 19px;
@@ -3083,6 +3120,7 @@ onMounted(async () => {
   padding: 14px 18px;
 }
 :global(.llm-setup-drawer [data-drawer-header] h2) {
+  font-weight: 700;
   line-height: 21px;
 }
 :global(.llm-setup-drawer [data-drawer-header] p) {
@@ -3219,18 +3257,28 @@ onMounted(async () => {
 @media (max-width: 820px), (pointer: coarse) {
   .llm-config-setup-test > button,
   .llm-config-form-actions > [data-ui-button],
+  :global(.llm-config-drawer [data-drawer-header] > button),
   :global(.llm-setup-drawer [data-drawer-header] > button) {
     min-width: 44px;
     min-height: 44px;
   }
+  :global(.llm-config-drawer [data-drawer-header] h2) {
+    margin-block-start: 7px;
+  }
 }
 @media (min-width: 821px) and (pointer: coarse) {
+  :global(.llm-config-drawer [data-drawer-header]) {
+    padding: 7px 11px 7px 19px;
+  }
   :global(.llm-config-drawer [data-drawer-footer]),
   :global(.llm-setup-drawer [data-drawer-footer]) {
     padding-block: 7px;
   }
 }
 @media (max-width: 820px) {
+  .llm-config-form :deep(.sl-dropdown-trigger) {
+    font-size: 15px;
+  }
   .llm-config-capability-pills li {
     min-height: 20px;
     padding-inline: 9px;
@@ -3269,14 +3317,7 @@ onMounted(async () => {
     min-height: 44px;
   }
   :global(.llm-config-drawer [data-drawer-header]) {
-    padding: 5px 14px;
-  }
-  :global(.llm-config-drawer [data-drawer-header] > button) {
-    display: flex;
-    min-width: 44px;
-    min-height: 44px;
-    justify-content: center;
-    align-items: center;
+    padding: 5px 5px 5px 12px;
   }
   :global(.llm-config-drawer [data-drawer-body]) {
     padding: 14px 12px;
