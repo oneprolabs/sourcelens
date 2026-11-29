@@ -179,7 +179,6 @@ test('Connection Plugin summary stays one line with concise GitHub copy', async 
     page,
     /class="mt-1 truncate text-sm leading-5 text-ink-600"[\s\S]*:title="localizedManifest\.description"/
   )
-  assert.match(page, /:show="drawerOpen"[\s\S]*width="6xl"/)
   assert.match(
     page,
     /md:grid-cols-\[minmax\(0,1fr\)_20rem\][\s\S]*xl:grid-cols-\[minmax\(0,1fr\)_22rem\]/
@@ -591,15 +590,6 @@ test('connection management retains detail actions and read-only summarized scop
   assert.match(page, /datasourceLabel/)
   assert.match(page, /toolLabel/)
   assert.match(page, /pluginIconUrl/)
-  assert.match(
-    page,
-    /:aria-label="`\$\{t\('common\.viewDetails'\)\}: \$\{row\.name\}`"[\s\S]*@click="openConnectionDetail\(row\)"/
-  )
-  assert.doesNotMatch(
-    page,
-    /<BaseButton[^>]*@click="openConnectionDetail\(row\)"/
-  )
-  assert.match(page, /@click="removeDetailConnection"/)
   assert.match(page, /@click="editDetailConnection"/)
   assert.match(page, /connectionDetailOpen/)
   assert.match(page, /:schema="detailScopeSchema"/)

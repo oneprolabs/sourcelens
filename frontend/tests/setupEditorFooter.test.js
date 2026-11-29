@@ -22,8 +22,7 @@ async function renderFooter(file, values) {
             node.tag === 'BaseDrawer' &&
             node.props.some(
               (prop) =>
-                prop.arg?.content === 'show' &&
-                prop.exp?.content === 'drawerOpen'
+                prop.name === 'bind' && prop.arg?.content === 'panel-class'
             )
         )
       : ast.children.find((node) => node.tag === 'BaseDrawer')
@@ -42,8 +41,10 @@ async function renderFooter(file, values) {
     const nextWizardStep = () => {}
     const useStepByStep = () => {}
     const submitAssistant = () => {}
-    const closeDrawer = () => {}
+    const cancelEditor = () => {}
     const save = () => {}
+    const requestRemoveRow = () => {}
+    const canRemoveConnection = (row) => !!row && !row.datasource_count
   </script>`
   const { descriptor: component } = parse(body)
   const helpers = {}
@@ -176,6 +177,7 @@ test('optional knowledge can be skipped inside the drawer until saving begins', 
 test('connection footer preserves standalone save and offers setup continuation with the same guard', async () => {
   const values = {
     embedded: true,
+    connectionEditLayout: false,
     compactConnectionLayout: false,
     form: { status: 'active' },
     saving: false,
@@ -188,13 +190,18 @@ test('connection footer preserves standalone save and offers setup continuation 
     /<button disabled[^>]*>lensAdmin.connections.saveAndValidate/
   )
   assert.match(invalid, /<button disabled[^>]*>Continue to knowledge/)
+  assert.doesNotMatch(invalid, /common.delete/)
   const standalone = await renderFooter('Connections.vue', {
     ...values,
     embedded: false,
+    connectionEditLayout: true,
+    compactConnectionLayout: true,
+    editedConnection: { datasource_count: 1 },
     canSave: true,
     continueLabel: ''
   })
   assert.match(standalone, /<button(?![^>]*disabled)[^>]*>common.save/)
+  assert.match(standalone, /<button disabled[^>]*>common.delete/)
   assert.doesNotMatch(standalone, /Continue to knowledge|saveAndValidate/)
 })
 

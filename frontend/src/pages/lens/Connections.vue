@@ -191,8 +191,10 @@
               :id="`connection-row-${row.uuid}`"
               type="button"
               class="catalog-row connection-catalog-row"
-              :aria-label="`${t('common.viewDetails')}: ${row.name}`"
-              @click="openConnectionDetail(row)"
+              :aria-label="`${t(
+                canEditConnection(row) ? 'common.edit' : 'common.viewDetails'
+              )}: ${row.name}`"
+              @click="openConnectionCard(row)"
             >
               <CatalogTile :name="row.name" />
               <span class="catalog-row-copy">
@@ -235,13 +237,14 @@
     <BaseDrawer
       :show="connectionDetailOpen"
       width="2xl"
+      panel-class="connection-detail-drawer"
       :title="detailConnection?.name || ''"
       :subtitle="
         detailConnection ? pluginDisplayName(detailConnection.plugin_key) : ''
       "
       @close="closeConnectionDetail"
     >
-      <div v-if="detailConnection" class="space-y-4">
+      <div v-if="detailConnection" ref="connectionDetailBody" class="space-y-4">
         <section
           class="overflow-hidden rounded-xl border border-line bg-surface"
         >
@@ -403,15 +406,8 @@
         <div v-if="!readonly" class="flex flex-wrap justify-between gap-2">
           <BaseButton
             variant="danger"
-            :disabled="
-              !detailConnection ||
-              loading ||
-              saving ||
-              deleting ||
-              detailConnection.datasource_count > 0 ||
-              detailConnection.assistant_count > 0
-            "
-            @click="removeDetailConnection"
+            :disabled="!canRemoveConnection(detailConnection)"
+            @click="requestRemoveRow(detailConnection)"
             >{{ t('common.delete') }}</BaseButton
           >
           <div class="flex flex-wrap gap-2">
@@ -465,7 +461,7 @@
     </BaseDrawer>
 
     <BaseDrawer
-      :show="drawerOpen"
+      :show="drawerOpen && !editorSuspended"
       width="6xl"
       :panel-class="
         setupLayout
@@ -496,8 +492,21 @@
             ? connectionSubtitle
             : ''
       "
-      @close="!saving && closeDrawer()"
+      @close="cancelEditor"
     >
+      <template v-if="connectionEditLayout" #actions>
+        <BaseButton
+          class="connection-edit-details"
+          variant="ghost"
+          size="sm"
+          :aria-label="t('common.viewDetails')"
+          :title="t('common.viewDetails')"
+          :disabled="loading || saving || deleting || !editedConnection"
+          @click="viewEditedConnectionDetails"
+        >
+          <Info :size="16" aria-hidden="true" />
+        </BaseButton>
+      </template>
       <fieldset
         :class="[
           'min-w-0',
@@ -642,6 +651,7 @@
                     >
                   </span>
                   <input
+                    ref="connectionNameInput"
                     v-model="form.name"
                     class="connection-form-input"
                     required
@@ -789,12 +799,15 @@
         >
           {{ formError }}
         </p>
-        <div class="connection-form-actions flex flex-wrap justify-end gap-2">
+        <div
+          class="connection-form-actions flex flex-wrap justify-end gap-2"
+          :class="{ 'connection-edit-actions': connectionEditLayout }"
+        >
           <BaseButton
             v-if="!compactConnectionLayout"
             variant="outline"
             :disabled="saving"
-            @click="closeDrawer"
+            @click="cancelEditor"
           >
             {{ t('common.cancel') }}
           </BaseButton>
@@ -819,10 +832,18 @@
             {{ continueLabel }}
           </BaseButton>
           <BaseButton
+            v-if="connectionEditLayout"
+            variant="danger-outline"
+            :disabled="!canRemoveConnection(editedConnection)"
+            @click="requestRemoveRow(editedConnection)"
+          >
+            {{ t('common.delete') }}
+          </BaseButton>
+          <BaseButton
             v-if="compactConnectionLayout"
             variant="outline"
             :disabled="saving"
-            @click="closeDrawer"
+            @click="cancelEditor"
           >
             {{ t('common.cancel') }}
           </BaseButton>
@@ -928,6 +949,8 @@ const saving = ref(false)
 const validatingUuid = ref('')
 const validationResults = ref({})
 const drawerOpen = ref(false)
+const editorSuspended = ref(false)
+const connectionNameInput = ref(null)
 const mode = ref('create')
 const formError = ref('')
 const connectionFormErrorAlert = ref(null)
@@ -939,6 +962,11 @@ const compactConnectionLayout = computed(
   () => props.marketplaceLayout || connectionEditLayout.value
 )
 const form = ref(defaultForm())
+const editedConnection = computed(() =>
+  connectionEditLayout.value
+    ? connections.value.find((row) => row.uuid === form.value.uuid)
+    : null
+)
 const discoveringResources = ref(false)
 const connectionResourceCandidates = ref([])
 const connectionSearch = ref('')
@@ -957,6 +985,7 @@ const connectorMarketRoute = {
 const pluginIconUrls = ref({})
 const connectionDetailOpen = ref(false)
 const detailConnection = ref(null)
+const connectionDetailBody = ref(null)
 const deleteTarget = ref(null)
 const deleting = ref(false)
 const connectionResourceOptions = computed(() => ({
@@ -1347,11 +1376,49 @@ function revokePluginIconUrls(icons) {
 function openConnectionDetail(row) {
   detailConnection.value = row
   connectionDetailOpen.value = true
+  nextTick(() => {
+    connectionDetailBody.value
+      ?.closest('[data-drawer-panel]')
+      ?.querySelector('[data-drawer-header] > button')
+      ?.focus()
+  })
+}
+
+function canEditConnection(row) {
+  return !readonly.value && Boolean(connectionSchema(row.plugin_key))
+}
+
+function openConnectionCard(row) {
+  if (!startEdit(row)) openConnectionDetail(row)
+}
+
+async function viewEditedConnectionDetails() {
+  const row = editedConnection.value
+  if (
+    !row ||
+    !drawerOpen.value ||
+    loading.value ||
+    saving.value ||
+    deleting.value
+  )
+    return
+  editorSuspended.value = true
+  await nextTick()
+  // Let the editor restore focus to the card before opening another drawer.
+  await nextTick()
+  if (drawerOpen.value && editorSuspended.value) openConnectionDetail(row)
 }
 
 function closeConnectionDetail() {
   connectionDetailOpen.value = false
   detailConnection.value = null
+  if (editorSuspended.value) {
+    nextTick(async () => {
+      editorSuspended.value = false
+      await nextTick()
+      connectionNameInput.value?.focus()
+    })
+  }
 }
 
 function connectionRow(uuid) {
@@ -1363,26 +1430,24 @@ async function editDetailConnection() {
     return
   const row = detailConnection.value
   if (!row || !connectionSchema(row.plugin_key)) return
+  const resume = editorSuspended.value && drawerOpen.value
   closeConnectionDetail()
+  if (resume) return
   await nextTick()
   connectionRow(row.uuid)?.focus()
   startEdit(row)
 }
 
-function removeDetailConnection() {
-  const row = detailConnection.value
-  if (
-    readonly.value ||
-    loading.value ||
-    saving.value ||
-    deleting.value ||
-    !row ||
-    row.datasource_count > 0 ||
-    row.assistant_count > 0
+function canRemoveConnection(row) {
+  return (
+    !!row &&
+    !readonly.value &&
+    !loading.value &&
+    !saving.value &&
+    !deleting.value &&
+    !validatingUuid.value &&
+    !(row.datasource_count > 0 || row.assistant_count > 0)
   )
-    return
-  closeConnectionDetail()
-  requestRemoveRow(row)
 }
 
 function startCreate() {
@@ -1397,8 +1462,8 @@ function startCreate() {
 }
 
 function startEdit(row) {
+  if (loading.value || saving.value || !canEditConnection(row)) return false
   const schema = connectionSchema(row.plugin_key)
-  if (readonly.value || loading.value || !schema) return false
   mode.value = 'edit'
   editingName.value = row.name
   const nextForm = {
@@ -1424,8 +1489,20 @@ function startEdit(row) {
 function closeDrawer() {
   clearSecretFields()
   drawerOpen.value = false
+  editorSuspended.value = false
   formError.value = ''
   connectionResourceCandidates.value = []
+}
+
+async function cancelEditor() {
+  if (saving.value || deleting.value) return
+  const uuid = connectionEditLayout.value ? form.value.uuid : ''
+  closeDrawer()
+  if (uuid) {
+    await nextTick()
+    const trigger = connectionRow(uuid) || connectionRefresh.value?.$el
+    trigger?.focus()
+  }
 }
 
 function updateConnectionForm(nextForm) {
@@ -1546,6 +1623,8 @@ async function toggleDetailConnectionStatus() {
         : t('lensAdmin.connections.resumed')
     )
     row.status = nextStatus
+    if (drawerOpen.value && form.value.uuid === row.uuid)
+      form.value.status = nextStatus
     await load()
   } catch (error) {
     showError(extractErrorMessage(error, t('lensAdmin.connections.saveFailed')))
@@ -1661,7 +1740,7 @@ function resourceItemCount(resources) {
 }
 
 function requestRemoveRow(row) {
-  deleteTarget.value = row
+  if (canRemoveConnection(row)) deleteTarget.value = row
 }
 
 async function confirmRemoveRow() {
@@ -1671,6 +1750,8 @@ async function confirmRemoveRow() {
   try {
     await deleteConnection(row.uuid)
     showSuccess(t('lensAdmin.connections.deleteSuccess'))
+    if (drawerOpen.value && form.value.uuid === row.uuid) closeDrawer()
+    if (detailConnection.value?.uuid === row.uuid) closeConnectionDetail()
     deleteTarget.value = null
     await load()
   } catch (error) {
@@ -1680,6 +1761,10 @@ async function confirmRemoveRow() {
     )
   } finally {
     deleting.value = false
+  }
+  if (!deleteTarget.value) {
+    await nextTick()
+    connectionRefresh.value?.$el?.focus()
   }
 }
 
@@ -1988,6 +2073,11 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--sl-accent);
   outline-offset: 2px;
 }
+.connection-compact-drawer [data-drawer-header] .connection-edit-details {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+}
 .connection-compact-drawer [data-drawer-body] {
   padding: 16px 18px;
 }
@@ -2068,6 +2158,12 @@ onBeforeUnmount(() => {
 .connection-compact-drawer .connection-form-actions {
   justify-content: space-between;
 }
+.connection-compact-drawer .connection-edit-actions {
+  justify-content: flex-start;
+}
+.connection-compact-drawer .connection-edit-actions [data-variant='primary'] {
+  min-width: 92.5px;
+}
 .connection-compact-drawer .connection-form-actions [data-ui-button] {
   height: 34px;
   min-height: 34px;
@@ -2102,11 +2198,17 @@ onBeforeUnmount(() => {
   .connection-compact-drawer .connection-form-actions [data-ui-button] {
     flex: 1;
   }
+  .connection-compact-drawer .connection-edit-actions [data-ui-button] {
+    min-width: 0;
+  }
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .connection-compact-drawer [data-drawer-header] button {
+  .connection-compact-drawer
+    [data-drawer-header]
+    :is(button, .connection-edit-details) {
     width: 44px;
     height: 44px;
+    min-width: 44px;
   }
   .connection-compact-drawer .connection-form-actions [data-ui-button] {
     min-height: 44px;

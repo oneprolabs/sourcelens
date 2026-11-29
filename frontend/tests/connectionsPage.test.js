@@ -111,11 +111,11 @@ test('readonly delegation can inspect a connection but cannot mutate or validate
   })
   assert.equal(await state.run('load()'), true)
   state.user.delegation = { mode: 'readonly' }
-  state.run('openConnectionDetail(connections.value[0])')
+  state.run('openConnectionCard(connections.value[0])')
   assert.equal(state.run('detailConnection.value.uuid'), 'docs')
   await state.run('toggleDetailConnectionStatus()')
   await state.run('validateRow(detailConnection.value)')
-  state.run('removeDetailConnection()')
+  state.run('requestRemoveRow(detailConnection.value)')
   state.run('editDetailConnection()')
   assert.equal(state.run('validatingUuid.value'), '')
   assert.equal(state.run('deleteTarget.value'), null)
@@ -193,7 +193,7 @@ test('a missing manifest keeps tenant connections visible and disables only unsa
   assert.equal(state.run('connectionUsageTabs.value[2].count'), '—')
   assert.equal(state.run('drawerOpen.value'), false)
   assert.equal(state.run('canSave.value'), false)
-  state.run('openConnectionDetail(connections.value[0])')
+  state.run('openConnectionCard(connections.value[0])')
   state.run('editDetailConnection()')
   assert.equal(state.run('connectionDetailOpen.value'), true)
   assert.equal(state.run('drawerOpen.value'), false)
@@ -208,5 +208,40 @@ test('a missing manifest keeps tenant connections visible and disables only unsa
   await state.run('editDetailConnection()')
   assert.equal(state.run('drawerOpen.value'), true)
   assert.equal(state.run('canSave.value'), true)
+  state.stop()
+})
+
+test('the card opens edit directly and inspecting details preserves the draft and persisted status', async () => {
+  let saved = {
+    uuid: 'docs',
+    name: 'Project',
+    plugin_key: 'github',
+    status: 'active',
+    datasource_count: 1
+  }
+  const state = page({
+    listConnections: async () => [{ ...saved }],
+    updateConnection: async (uuid, patch) => {
+      assert.equal(uuid, 'docs')
+      saved = { ...saved, ...patch }
+      return saved
+    }
+  })
+  await state.run('load()')
+  state.run('openConnectionCard(connections.value[0])')
+  assert.equal(state.run('connectionDetailOpen.value'), false)
+  assert.equal(state.run('form.value.name'), 'Project')
+  state.run("form.value.name = 'Draft'")
+  await state.run('viewEditedConnectionDetails()')
+  assert.equal(state.run('detailConnection.value.name'), 'Project')
+  state.run('requestRemoveRow(detailConnection.value)')
+  assert.equal(state.run('deleteTarget.value'), null)
+  await state.run('toggleDetailConnectionStatus()')
+  await state.run('editDetailConnection()')
+  assert.equal(state.run('editorSuspended.value'), false)
+  assert.equal(state.run('drawerOpen.value'), true)
+  assert.equal(state.run('connectionDetailOpen.value'), false)
+  assert.equal(state.run('form.value.name'), 'Draft')
+  assert.equal(state.run('form.value.status'), 'disabled')
   state.stop()
 })
