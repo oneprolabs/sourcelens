@@ -49,32 +49,41 @@
         </div>
       </div>
       <section v-else class="admin-list-panel" :aria-busy="loading">
-        <div class="admin-list-toolbar">
+        <div class="admin-list-toolbar messages-toolbar">
           <label class="admin-toolbar-search"
             ><Search :size="14" aria-hidden="true" /><input
+              ref="searchControl"
               v-model="searchInput"
               type="search"
               :aria-label="t('common.search')"
               :placeholder="t('alertManagement.messages.search')"
           /></label>
-          <form class="message-topic-filter" @submit.prevent="applyTopic">
-            <input
-              v-model="topic"
-              :aria-label="t('alertManagement.messages.topic')"
-              :placeholder="t('alertManagement.messages.topic')"
-            />
-            <BaseButton type="submit" variant="outline" size="sm">{{
-              t('common.search')
-            }}</BaseButton>
-          </form>
+          <button
+            ref="topicTrigger"
+            type="button"
+            class="message-tool-button message-topic-toggle"
+            :class="{ 'is-set': topicApplied }"
+            :aria-expanded="showTopic"
+            aria-controls="message-topic-filter"
+            :aria-label="t('alertManagement.messages.topic')"
+            :aria-description="topicApplied || undefined"
+            :title="topicApplied || t('alertManagement.messages.topic')"
+            @click="toggleTopic"
+          >
+            <SlidersHorizontal :size="15" aria-hidden="true" />
+          </button>
           <BaseButton
             v-if="searchInput || searchApplied || topic || topicApplied"
+            class="message-tool-button"
             variant="ghost"
             size="sm"
+            :aria-label="t('catalog.clearAll')"
+            :title="t('catalog.clearAll')"
             @click="clearFilters"
-            >{{ t('catalog.clearAll') }}</BaseButton
-          >
+            ><FilterX :size="15" aria-hidden="true"
+          /></BaseButton>
           <BaseButton
+            class="message-tool-button"
             variant="ghost"
             size="sm"
             :loading="loading"
@@ -83,6 +92,23 @@
             @click="load(page)"
             ><RefreshCw :size="15" aria-hidden="true"
           /></BaseButton>
+          <form
+            v-show="showTopic"
+            id="message-topic-filter"
+            class="message-topic-filter"
+            @keydown.esc.prevent="closeTopic"
+            @submit.prevent="applyTopic"
+          >
+            <input
+              ref="topicControl"
+              v-model="topic"
+              :aria-label="t('alertManagement.messages.topic')"
+              :placeholder="t('alertManagement.messages.topic')"
+            />
+            <BaseButton type="submit" variant="outline" size="sm">{{
+              t('common.search')
+            }}</BaseButton>
+          </form>
         </div>
         <div
           v-if="messages.length"
@@ -114,10 +140,16 @@
                   <details class="message-details">
                     <summary>
                       <span class="message-icon"
-                        ><Send :size="17" aria-hidden="true" /></span
-                      ><span class="message-title" :title="row.title">{{
-                        row.title
-                      }}</span>
+                        ><Send :size="17" aria-hidden="true"
+                      /></span>
+                      <span class="message-summary-copy">
+                        <span class="message-title" :title="row.title">{{
+                          row.title
+                        }}</span>
+                        <span class="message-mobile-topic" :title="row.topic">{{
+                          row.topic
+                        }}</span>
+                      </span>
                     </summary>
                     <div class="message-body">
                       <p>{{ row.body }}</p>
@@ -129,6 +161,7 @@
                   </details>
                 </td>
                 <td
+                  class="message-topic-cell"
                   role="cell"
                   :data-label="t('alertManagement.messages.topic')"
                 >
@@ -351,9 +384,16 @@
 </template>
 <script setup>
 import { useRoute } from 'vue-router'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Plus, RefreshCw, Search, Send } from '@lucide/vue'
+import {
+  FilterX,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  SlidersHorizontal
+} from '@lucide/vue'
 import { formatRelativeTime } from '@/utils/timezone'
 import { alertsAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -401,6 +441,10 @@ const availableLanguages = computed(() =>
 )
 const searchInput = ref(''),
   searchApplied = ref('')
+const showTopic = ref(false),
+  topicTrigger = ref(null),
+  topicControl = ref(null),
+  searchControl = ref(null)
 let requestId = 0,
   searchTimer
 watch(
@@ -445,13 +489,26 @@ function applyTopic() {
   topicApplied.value = topic.value.trim()
   load(1)
 }
+function toggleTopic() {
+  if (showTopic.value) closeTopic()
+  else {
+    showTopic.value = true
+    nextTick(() => topicControl.value?.focus())
+  }
+}
+function closeTopic() {
+  showTopic.value = false
+  topicTrigger.value?.focus()
+}
 function clearFilters() {
   searchInput.value = ''
   clearTimeout(searchTimer)
   searchApplied.value = ''
   topic.value = ''
   topicApplied.value = ''
+  showTopic.value = false
   load(1)
+  nextTick(() => searchControl.value?.focus())
 }
 function openPublisher() {
   form.value = {
@@ -527,8 +584,19 @@ onMounted(load)
   height: 30px;
   padding: 5px;
 }
+:global(.message-publisher-drawer [data-drawer-header] button:focus-visible) {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
 :global(.message-publisher-drawer [data-drawer-body]) {
   padding: 16px 18px;
+}
+:global(.message-publisher-drawer [data-drawer-body]::-webkit-scrollbar) {
+  width: 8px;
+}
+:global(.message-publisher-drawer [data-drawer-body]::-webkit-scrollbar-thumb) {
+  border-radius: 4px;
+  background: var(--sl-border-strong);
 }
 :global(.message-publisher-drawer [data-drawer-footer]) {
   padding: 12px 18px;
@@ -563,7 +631,7 @@ onMounted(load)
   box-shadow: none;
 }
 .message-publisher-form :deep(input) {
-  height: 34px;
+  height: var(--sl-dropdown-height);
   padding: 0 10px;
   line-height: 1;
 }
@@ -625,7 +693,6 @@ onMounted(load)
   justify-content: space-between;
 }
 .message-translation-add :deep([role='combobox']) {
-  min-height: 28px;
   border-color: var(--sl-border-default);
   border-radius: 8px;
   color: var(--sl-text-primary);
@@ -636,9 +703,9 @@ onMounted(load)
   border-color: var(--sl-border-default);
   color: var(--sl-text-secondary);
 }
-.message-translation-add.message-translation-add :deep([data-ui-button]) {
-  min-height: 28px;
-  height: 28px;
+.message-translation-add :deep([data-ui-button]) {
+  min-height: var(--sl-dropdown-height);
+  height: var(--sl-dropdown-height);
   gap: 6px;
   padding: 0 10px;
   border-color: var(--sl-border-strong);
@@ -646,15 +713,6 @@ onMounted(load)
   background: var(--sl-bg-surface);
   font-size: 11.5px;
   line-height: 1;
-}
-@media (max-width: 820px) {
-  .message-translation-add :deep([role='combobox']) {
-    min-height: 44px;
-  }
-  .message-translation-add.message-translation-add :deep([data-ui-button]) {
-    min-height: 44px;
-    height: 44px;
-  }
 }
 .message-publisher-footer {
   display: flex;
@@ -667,6 +725,30 @@ onMounted(load)
   flex-direction: column;
   gap: 12px;
 }
+.messages-page .admin-page-heading {
+  align-items: flex-start;
+}
+.messages-page .admin-page-heading > button {
+  flex: none;
+}
+@media (width > 820px) {
+  :global(.message-publisher-drawer[data-drawer-panel]) {
+    border-inline-start: 1px solid var(--sl-border-default);
+  }
+  .messages-page .admin-heading-copy {
+    min-height: 36px;
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+  .messages-page .admin-heading-copy h1 {
+    flex: none;
+  }
+}
+@media (821px <= width <= 900px) {
+  .messages-page .admin-heading-copy > p {
+    line-height: 18px;
+  }
+}
 .alerts-load-error {
   border-radius: 16px;
 }
@@ -675,18 +757,55 @@ onMounted(load)
   justify-content: center;
 }
 .messages-table-wrap {
-  overflow-x: auto;
+  container: messages-table / inline-size;
+}
+.messages-toolbar .admin-toolbar-search {
+  min-width: 0;
+  flex: 0 1 min(280px, calc(100% - 3 * var(--sl-dropdown-height) - 24px));
+  height: var(--sl-dropdown-height);
+}
+.messages-toolbar .message-tool-button {
+  display: grid;
+  width: var(--sl-dropdown-height);
+  height: var(--sl-dropdown-height);
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--sl-text-muted);
+}
+.message-topic-toggle {
+  position: relative;
+  border: 1px dashed var(--sl-border-strong);
+}
+.message-topic-toggle:hover,
+.message-topic-toggle[aria-expanded='true'],
+.message-topic-toggle.is-set {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.message-topic-toggle.is-set::after {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sl-accent);
+  content: '';
 }
 .message-topic-filter {
   display: flex;
   min-width: 0;
+  flex: 0 0 100%;
   align-items: center;
   gap: 8px;
 }
 .message-topic-filter input {
-  width: 160px;
+  width: 100%;
+  max-width: 280px;
   min-width: 0;
-  height: 34px;
+  height: var(--sl-dropdown-height);
   padding: 0 10px;
   border: 1px solid var(--sl-border-default);
   border-radius: 8px;
@@ -694,10 +813,13 @@ onMounted(load)
   background: var(--sl-bg-surface);
   font-size: 12px;
 }
+.message-topic-filter :deep([data-ui-button]) {
+  min-height: var(--sl-dropdown-height);
+}
 .admin-list-panel .messages-table {
   display: block;
   width: 100%;
-  min-width: 680px;
+  min-width: 0;
   border-collapse: collapse;
 }
 .messages-table thead,
@@ -720,6 +842,7 @@ onMounted(load)
   border-top: 1px solid var(--sl-border-default);
 }
 .messages-table th {
+  height: auto;
   padding: 0;
   color: var(--sl-text-muted);
   font-size: 12px;
@@ -748,6 +871,16 @@ onMounted(load)
 .message-details summary::-webkit-details-marker {
   display: none;
 }
+.message-summary-copy {
+  min-width: 0;
+}
+.message-mobile-topic {
+  display: none;
+}
+.message-details[open] :is(.message-title, .message-mobile-topic) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .message-icon {
   display: grid;
   width: 34px;
@@ -759,6 +892,7 @@ onMounted(load)
   background: var(--sl-bg-canvas);
 }
 .message-title {
+  display: block;
   min-width: 0;
   overflow: hidden;
   color: var(--sl-text-primary);
@@ -856,19 +990,24 @@ onMounted(load)
   color: var(--sl-text-muted);
   font-size: 12px;
 }
-@media (821px <= width <= 1050px) {
-  .admin-list-panel .messages-table {
-    min-width: 0;
-  }
-  .messages-table tr {
-    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .messages-table th {
-    overflow-wrap: anywhere;
+@media (width > 820px) {
+  @container messages-table (max-width: 700px) {
+    .messages-table tr {
+      grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .messages-table th {
+      overflow-wrap: anywhere;
+    }
   }
 }
 @media (max-width: 820px) {
+  .messages-page .admin-page-heading {
+    row-gap: 9px;
+  }
+  .messages-toolbar .admin-toolbar-search {
+    flex: 1 1 80px;
+  }
   .message-delivery-fields {
     grid-template-columns: 1fr;
   }
@@ -885,12 +1024,12 @@ onMounted(load)
     display: block;
   }
   .messages-table tbody tr {
-    padding: 12px 16px;
+    padding: 8px 14px 10px;
     border-top: 1px solid var(--sl-border-default);
   }
   .messages-table td {
     height: auto;
-    padding: 5px 0;
+    padding: 2px 0;
     border: 0;
   }
   .messages-table td[data-label] {
@@ -903,6 +1042,61 @@ onMounted(load)
     flex: none;
     color: var(--sl-text-muted);
     content: attr(data-label);
+  }
+  .messages-table td.message-topic-cell {
+    display: none;
+  }
+  .message-mobile-topic {
+    display: block;
+    overflow: hidden;
+    color: var(--sl-text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .message-details summary {
+    min-height: 44px;
+    gap: 10px;
+  }
+  .message-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .message-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .message-body {
+    padding-left: 40px;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .messages-page .admin-page-heading > button {
+    height: var(--sl-dropdown-height);
+  }
+  :global(.message-publisher-drawer [data-drawer-header]) {
+    padding-block: 7px;
+  }
+  :global(.message-publisher-drawer [data-drawer-header] button) {
+    width: var(--sl-dropdown-height);
+    height: var(--sl-dropdown-height);
+  }
+  :global(.message-publisher-drawer [data-drawer-footer] [data-ui-button]) {
+    height: var(--sl-dropdown-height);
+  }
+  .message-translation-heading :deep([data-ui-button]) {
+    min-height: var(--sl-dropdown-height);
+  }
+}
+@media (max-width: 820px) {
+  :global(.message-publisher-drawer [data-drawer-header]) {
+    min-height: 55px;
+    padding: 5px 12px;
+  }
+  :global(.message-publisher-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+  :global(.message-publisher-drawer [data-drawer-footer]) {
+    padding: 5px 12px;
   }
 }
 </style>

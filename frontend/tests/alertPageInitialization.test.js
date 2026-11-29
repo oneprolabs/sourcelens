@@ -284,6 +284,7 @@ test('message retry keeps the failure until fresh results arrive', async () => {
 
 test('clearing message filters cancels a pending search and reloads the full first page', async () => {
   const requests = []
+  let searchFocused = false
   const timers = new Map([[1, () => requests.push('stale timer')]])
   const searchInput = {
     get value() {
@@ -303,6 +304,9 @@ test('clearing message filters cancels a pending search and reloads the full fir
     searchApplied: ref('old query'),
     topic: ref('old topic'),
     topicApplied: ref('old topic'),
+    showTopic: ref(true),
+    searchControl: ref({ focus: () => (searchFocused = true) }),
+    nextTick: (callback) => callback(),
     load: (page) => requests.push(page)
   })
   vm.runInContext(
@@ -318,6 +322,8 @@ test('clearing message filters cancels a pending search and reloads the full fir
   assert.equal(context.searchApplied.value, '')
   assert.equal(context.topic.value, '')
   assert.equal(context.topicApplied.value, '')
+  assert.equal(context.showTopic.value, false)
+  assert.equal(searchFocused, true)
 })
 
 test('notification retry reloads a failed event catalog before the list', async () => {

@@ -540,8 +540,8 @@ window.prototypePages = [
     "name": "消息发布",
     "group": "平台控制台",
     "route": "/management/platform/notifications/messages",
-    "current": "三语平台权限、真实消息发布与译文读回已复测",
-    "evidence": "证据 §68、117、121、309–310、370、640",
+    "current": "821px 表头对齐、390px 首卡距原型不到 0.5px；译文下拉复测 34/44px",
+    "evidence": "证据 §68、117、121、309–310、370、640、824",
     "todo": "复核匹配订阅后的实际派送及原型受众预览契约。",
     "priority": false,
     "new": true
