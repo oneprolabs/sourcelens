@@ -30,11 +30,11 @@
         role="status"
       >
         <TriangleAlert :size="15" aria-hidden="true" />
-        {{
+        <span>{{
           t('alertManagement.rules.unavailableWarning', {
             count: unavailableRuleCount
           })
-        }}
+        }}</span>
       </div>
       <p v-if="error" role="alert" class="text-sm text-danger-700">
         {{ error }}
@@ -153,6 +153,7 @@
                   <RowActionMenu
                     :actions="rowActions"
                     :label="t('common.moreActions') + ' — ' + rule.name"
+                    mobile-sheet
                     @select="
                       (action, trigger) => handleAction(action, rule, trigger)
                     "
@@ -168,12 +169,12 @@
         <PaginationBar
           v-if="total"
           prototype
+          numbered
           v-model:page-size="pageSize"
           :current-page="page"
           :total="total"
           @page-size-change="changePage(1)"
-          @prev="changePage(page - 1)"
-          @next="changePage(page + 1)"
+          @update:current-page="changePage"
         />
       </section>
       <AlertRuleDetail
@@ -194,15 +195,23 @@
       <BaseModal
         :show="!!deleteTarget"
         :title="t('alertManagement.rules.delete')"
-        @close="deleteTarget = null"
+        :icon="Trash2"
+        description-id="alert-rule-delete-description"
+        confirmation
+        @close="cancelDelete"
       >
-        <p class="mb-4 text-sm text-theme-secondary">
+        <p
+          id="alert-rule-delete-description"
+          class="mb-4 text-sm text-theme-secondary"
+        >
           {{ t('alertManagement.rules.confirmDelete') }}
         </p>
         <div class="flex justify-end gap-3">
-          <BaseButton variant="outline" @click="deleteTarget = null">{{
-            t('common.cancel')
-          }}</BaseButton
+          <BaseButton
+            variant="outline"
+            :disabled="deleting"
+            @click="cancelDelete"
+            >{{ t('common.cancel') }}</BaseButton
           ><BaseButton variant="danger" :loading="deleting" @click="remove">{{
             t('common.delete')
           }}</BaseButton>
@@ -250,6 +259,7 @@ const rowActions = computed(() => [
 const channels = ref([])
 const selectedRule = ref(null)
 let detailReturnTarget = null
+let deleteReturnTarget = null
 const rules = ref([]),
   catalog = ref({}),
   options = ref({
@@ -398,7 +408,10 @@ function handleAction(action, rule, trigger) {
     detailReturnTarget = trigger
     selectedRule.value = rule
   }
-  if (action === 'delete') deleteTarget.value = rule
+  if (action === 'delete') {
+    deleteReturnTarget = trigger
+    deleteTarget.value = rule
+  }
 }
 function closeRuleDetail() {
   const uuid = selectedRule.value?.uuid
@@ -458,12 +471,21 @@ async function saved() {
   await changePage(page.value)
   restoreEditorFocus()
 }
+function closeDelete() {
+  restoreRuleFocus(deleteReturnTarget, deleteTarget.value?.uuid)
+  deleteReturnTarget = null
+  deleteTarget.value = null
+}
+function cancelDelete() {
+  if (!deleting.value) closeDelete()
+}
 async function remove() {
+  if (deleting.value || !deleteTarget.value) return
   deleting.value = true
   try {
     await alertsAdminApi.deleteRule(deleteTarget.value.uuid)
-    deleteTarget.value = null
     await changePage(1)
+    closeDelete()
   } catch (err) {
     error.value = alertApiError(err)
   } finally {
@@ -475,10 +497,31 @@ onMounted(initialize)
 
 <style scoped>
 .rules-page {
+  container-type: inline-size;
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
+}
+.rules-page .admin-page-heading {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rules-page .admin-heading-copy {
+  gap: 2px 14px;
+}
+.rules-page .admin-heading-copy p {
+  font-size: 12.5px;
+}
+.rules-page .admin-page-heading > button {
+  flex: none;
+  margin-inline-start: auto;
+}
+@container (max-width: 530px) {
+  .rules-page .admin-heading-copy {
+    flex-basis: 100%;
+    min-height: 28px;
+  }
 }
 .rules-scope {
   display: flex;
@@ -500,20 +543,29 @@ onMounted(initialize)
   overflow-x: auto;
 }
 .rules-warning {
+  --rule-warning-text: #c27a0a;
+  --rule-warning-surface: #fff4de;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
-  padding: 12px 16px;
-  border: 1px solid #f1d29b;
+  padding: 10px 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--rule-warning-text) 22%, transparent);
   border-radius: 14px;
-  color: #a86209;
-  background: #fff7e8;
-  font-size: 12px;
+  color: var(--rule-warning-text);
+  background: var(--rule-warning-surface);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.rules-warning > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
 }
 :global(:root[data-theme='dark'] .rules-warning) {
-  border-color: rgba(232, 175, 76, 0.3);
-  color: #e8af4c;
-  background: rgba(232, 175, 76, 0.14);
+  --rule-warning-text: #efb04c;
+  --rule-warning-surface: rgb(239 176 76 / 14%);
 }
 .rules-table {
   width: 100%;
@@ -707,9 +759,33 @@ onMounted(initialize)
     height: 30px;
   }
 }
+@media (max-width: 820px), (pointer: coarse) {
+  .rules-page .admin-page-heading > button,
+  .rules-empty button {
+    min-height: 44px;
+  }
+  .rule-toggle {
+    min-width: 44px;
+    min-height: 44px;
+    margin-inline: -5px;
+    background-clip: content-box;
+    padding: 12px 5px;
+  }
+  .rule-toggle span {
+    top: 14px;
+    left: 7px;
+  }
+}
 @media (max-width: 820px) {
+  .rules-page .admin-heading-copy p {
+    margin-top: 2px;
+  }
   .rules-table thead {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .rules-table,
   .rules-table tbody,
@@ -747,17 +823,6 @@ onMounted(initialize)
     overflow-wrap: anywhere;
     color: var(--sl-text-muted);
     content: attr(data-label);
-  }
-  .rule-toggle {
-    min-width: 44px;
-    min-height: 44px;
-    margin-inline: -5px;
-    background-clip: content-box;
-    padding: 12px 5px;
-  }
-  .rule-toggle span {
-    top: 14px;
-    left: 7px;
   }
   .rules-table td.rule-actions {
     padding: 0;

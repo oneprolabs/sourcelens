@@ -10,7 +10,7 @@
     "
     width="5xl"
     panel-class="alert-rule-editor-drawer"
-    @close="emit('close')"
+    @close="close"
   >
     <form
       id="alert-rule-form"
@@ -21,6 +21,7 @@
       <BaseInput
         v-model="form.name"
         :label="t('alertManagement.rules.name')"
+        class="rule-editor-name"
         required
       />
       <fieldset class="rule-editor-subject">
@@ -253,22 +254,30 @@
           t('alertManagement.rules.enabled')
         }}</label
       >
-      <p v-if="error" role="alert" class="break-words text-sm text-danger-700">
-        {{ error }}
-      </p>
     </form>
     <template #footer>
-      <div class="rule-editor-footer flex w-full gap-3">
-        <BaseButton type="submit" form="alert-rule-form" :loading="saving">{{
-          t('common.save')
-        }}</BaseButton>
-        <BaseButton
-          type="button"
-          variant="outline"
-          :disabled="saving"
-          @click="emit('close')"
-          >{{ t('common.cancel') }}</BaseButton
+      <div class="w-full">
+        <p
+          v-if="error"
+          ref="errorMessage"
+          role="alert"
+          tabindex="-1"
+          class="mb-2 break-words text-sm text-danger-700"
         >
+          {{ error }}
+        </p>
+        <div class="rule-editor-footer flex gap-3">
+          <BaseButton type="submit" form="alert-rule-form" :loading="saving">{{
+            t('common.save')
+          }}</BaseButton>
+          <BaseButton
+            type="button"
+            variant="outline"
+            :disabled="saving"
+            @click="close"
+            >{{ t('common.cancel') }}</BaseButton
+          >
+        </div>
       </div>
     </template>
   </BaseDrawer>
@@ -276,7 +285,7 @@
 <script setup>
 import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { alertsAdminApi } from '@/admin/api'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
@@ -321,6 +330,7 @@ const emailChannels = computed(() =>
   props.options.channels.filter((channel) => channel.channel_type === 'email')
 )
 const error = ref('')
+const errorMessage = ref(null)
 const saving = ref(false)
 const eventOptions = computed(() =>
   eventsForSubject(
@@ -382,9 +392,18 @@ function revealInvalidField(event) {
     details = details.parentElement?.closest('details')
   }
 }
+function close() {
+  if (!saving.value) emit('close')
+}
+async function showError(message) {
+  error.value = message
+  await nextTick()
+  errorMessage.value?.focus()
+}
 async function submit() {
+  if (saving.value) return
   if (!form.value.events.length) {
-    error.value = t('alertManagement.rules.eventsRequired')
+    await showError(t('alertManagement.rules.eventsRequired'))
     return
   }
   if (
@@ -392,7 +411,7 @@ async function submit() {
     !form.value.personal_subscription_enabled &&
     !form.value.subscriptions.some((item) => item.enabled && item.channel_uuid)
   ) {
-    error.value = t('alertManagement.unified.destinationRequired')
+    await showError(t('alertManagement.unified.destinationRequired'))
     return
   }
   saving.value = true
@@ -404,7 +423,7 @@ async function submit() {
     else await alertsAdminApi.createRule(body)
     emit('saved')
   } catch (err) {
-    error.value = alertApiError(err)
+    await showError(alertApiError(err))
   } finally {
     saving.value = false
   }
@@ -417,44 +436,94 @@ async function submit() {
   max-width: 860px;
   border-radius: 0;
 }
+@media (min-width: 821px) {
+  :global(
+    :root:has(.layout-admin) [data-drawer-panel].alert-rule-editor-drawer
+  ) {
+    border-inline-start: 1px solid var(--sl-border-default);
+  }
+}
 :global(.alert-rule-editor-drawer [data-drawer-header]) {
   min-height: 59px;
   padding: 8px 18px;
 }
+:global(.alert-rule-editor-drawer [data-drawer-header] > button) {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+}
 :global(.alert-rule-editor-drawer [data-drawer-body]) {
   padding: 16px 18px;
+  scrollbar-gutter: stable;
+}
+:global(.alert-rule-editor-drawer [data-drawer-body]::-webkit-scrollbar) {
+  width: 8px;
+}
+:global(.alert-rule-editor-drawer [data-drawer-body]::-webkit-scrollbar-thumb) {
+  border-radius: 8px;
+  background: var(--sl-border-default);
 }
 :global(.alert-rule-editor-drawer [data-drawer-footer]) {
-  padding: 11px 18px;
+  padding: 12px 18px;
   background: var(--sl-bg-surface);
 }
 :global(.alert-rule-editor-drawer [data-drawer-footer] [data-ui-button]) {
+  height: 34px;
+  padding: 0 14px;
   border-radius: 8px;
+}
+.rule-editor-name :deep(label) {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.rule-editor-name :deep(label + div:not([hidden])) {
+  margin-block-start: 6px;
+}
+.rule-editor-name :deep(input) {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  :global(.alert-rule-editor-drawer [data-drawer-header]),
+  :global(.alert-rule-editor-drawer [data-drawer-footer]) {
+    padding-block: 5px;
+  }
+  :global(.alert-rule-editor-drawer [data-drawer-header] > button) {
+    width: 44px;
+    height: 44px;
+  }
+  .rule-editor-footer :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+}
+@media (min-width: 821px) and (pointer: coarse) {
+  :global(.alert-rule-editor-drawer [data-drawer-footer]) {
+    padding-block: 7px;
+  }
 }
 @media (max-width: 820px) {
   :global(.alert-rule-editor-drawer [data-drawer-header]) {
     min-height: 55px;
-    padding: 5px 8px 5px 16px;
-  }
-  :global(.alert-rule-editor-drawer [data-drawer-header] > button) {
-    display: grid;
-    width: 44px;
-    height: 44px;
-    place-items: center;
+    padding-inline: 16px 8px;
   }
   :global(.alert-rule-editor-drawer [data-drawer-body]) {
-    padding-inline: 16px;
+    padding: 14px 12px;
   }
   :global(.alert-rule-editor-drawer [data-drawer-footer]) {
-    padding: 5px 16px;
+    padding-inline: 16px;
   }
   .rule-editor-footer :deep([data-ui-button]) {
     min-width: 0;
-    min-height: 44px;
     flex: 1 1 0;
   }
-  #alert-rule-form :deep(> div:first-child input) {
-    min-height: 42px;
+  .rule-editor-name :deep(input) {
+    height: 42px;
+    font-size: 15px;
   }
 }
 .rule-editor-diagnosis {

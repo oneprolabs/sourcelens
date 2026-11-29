@@ -312,9 +312,9 @@ window.prototypePages = [
     "name": "事件订阅",
     "group": "租户管理",
     "route": "/management/alerts/rules",
-    "current": "移动列表、编辑抽屉和三语角色已复测",
-    "evidence": "证据 §66、116、298–303、627、789",
-    "todo": "复核保存失败与重试、删除、代管、真实外部投递及实际读屏。",
+    "current": "桌面表头与抽屉首输入对齐，数字分页、保存重试和删除回焦已复测",
+    "evidence": "证据 §66、116、298–303、627、789、828",
+    "todo": "复核其余抽屉字段、代管、真实外部投递、真机及实际读屏。",
     "priority": false,
     "new": true
   },
