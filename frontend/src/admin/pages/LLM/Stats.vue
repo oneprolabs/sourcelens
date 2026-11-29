@@ -443,7 +443,7 @@
                       <span class="stats-mobile-label" aria-hidden="true">{{
                         t('llm.stats.totalCostUsd')
                       }}</span>
-                      <div>
+                      <div class="stats-model-pricing">
                         <div>
                           <template
                             v-for="(amount, index) in costDisplayText(
@@ -1125,6 +1125,7 @@ watch(usageTimezone, fetchStats)
 
 .stats-toolbar {
   --stats-refresh-height: 30px;
+  --stats-user-width: 126px;
   width: auto;
   flex-flow: row wrap;
   align-items: center;
@@ -1133,6 +1134,10 @@ watch(usageTimezone, fetchStats)
   margin: 0 1px 12px;
   padding: 11px 15px;
   border-radius: 16px;
+}
+
+.stats-toolbar:lang(es) {
+  --stats-user-width: 147px;
 }
 
 .stats-period {
@@ -1159,12 +1164,8 @@ watch(usageTimezone, fetchStats)
 }
 
 .stats-user-select {
-  flex: 0 1 126px;
+  flex: 0 1 var(--stats-user-width);
   min-width: 0;
-}
-
-.stats-user-select:lang(es) {
-  flex-basis: 147px;
 }
 
 .stats-user-select :deep(.sl-dropdown-trigger) {
@@ -1352,7 +1353,12 @@ watch(usageTimezone, fetchStats)
     SFMono-Regular,
     Menlo,
     monospace;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.stats-cost-amount {
+  display: inline-block;
+  max-width: 100%;
 }
 
 @media (min-width: 821px) {
@@ -1387,7 +1393,6 @@ watch(usageTimezone, fetchStats)
   }
 
   .stats-cost-amount {
-    display: inline-block;
     white-space: nowrap;
   }
 }
@@ -1432,8 +1437,17 @@ watch(usageTimezone, fetchStats)
 
   .stats-model-table .stats-model-cost {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 8px;
+    gap: 2px 8px;
+  }
+
+  .stats-model-cost .stats-mobile-label {
+    margin-inline-end: 0;
+  }
+
+  .stats-model-pricing {
+    min-width: 0;
   }
 
   .stats-mobile-label {
@@ -1564,9 +1578,12 @@ watch(usageTimezone, fetchStats)
     height: var(--sl-dropdown-height);
     padding-inline: 7px;
   }
+}
 
-  .stats-date-filter:has(input[type='date']) {
-    flex-basis: 128px;
+@media (max-width: 520px) {
+  .stats-toolbar:has(input[type='date']) {
+    row-gap: 4px;
+    padding-block: 3px;
   }
 }
 
@@ -1576,14 +1593,37 @@ watch(usageTimezone, fetchStats)
     padding-inline: 9px;
   }
 
-  .stats-period {
+  .stats-toolbar:not(:has(input[type='date'])) .stats-period {
     gap: 0;
     padding-inline: 0;
   }
 
-  .stats-granularity-btn {
+  .stats-toolbar:not(:has(input[type='date'])) .stats-granularity-btn {
     min-width: 44px;
     padding-inline: 3px;
+  }
+}
+
+@media (max-width: 335px) {
+  .stats-toolbar:has(input[type='date']) {
+    display: grid;
+    grid-template-columns: minmax(0, 116px) var(--stats-user-width);
+    gap: 3px 6px;
+    padding: 2px 11px;
+  }
+
+  .stats-toolbar:has(input[type='date'])::before {
+    display: none;
+  }
+
+  .stats-toolbar:has(input[type='date']) .stats-period,
+  .stats-toolbar:has(input[type='date']) .stats-refresh-btn {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .stats-toolbar :deep(.base-date-input) {
+    padding-right: 24px;
   }
 }
 </style>
