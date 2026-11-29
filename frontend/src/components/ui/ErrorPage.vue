@@ -2,9 +2,10 @@
   <main
     class="error-page"
     :class="{
-      'error-page-failure': code === 500,
+      'error-page-failure': isServerError,
       'error-page-archived': code === 410,
-      'error-page-forbidden': code === 403
+      'error-page-forbidden': code === 403,
+      'error-page-with-request-id': requestId
     }"
   >
     <div class="error-page-content">
@@ -20,7 +21,7 @@
           stroke-linecap="round"
           stroke-linejoin="round"
         >
-          <path v-if="code === 500" d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />
+          <path v-if="isServerError" d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />
           <template v-else-if="code === 410">
             <rect x="5" y="8" width="14" height="11" rx="3" />
             <path d="M12 4v4M9 13h.01M15 13h.01" />
@@ -37,6 +38,9 @@
       </div>
       <h1 ref="heading" tabindex="-1">{{ title }}</h1>
       <p class="error-page-description">{{ description }}</p>
+      <p v-if="requestId" class="error-page-request-id" aria-live="polite">
+        {{ t('serviceError.requestId', { id: requestId }) }}
+      </p>
       <div class="error-page-actions">
         <BaseButton variant="primary" @click="$emit('workspace')">
           <ArrowLeft :size="14" aria-hidden="true" />
@@ -50,17 +54,19 @@
 
 <script setup>
 import { ArrowLeft } from '@lucide/vue'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseButton from './BaseButton.vue'
 
-defineProps({
+const props = defineProps({
   code: { type: Number, required: true },
   title: { type: String, required: true },
-  description: { type: String, required: true }
+  description: { type: String, required: true },
+  requestId: { type: String, default: '' }
 })
 defineEmits(['workspace'])
 
+const isServerError = computed(() => props.code >= 500 && props.code < 600)
 const { t } = useI18n()
 const heading = ref(null)
 onMounted(() => heading.value?.focus())
@@ -156,6 +162,16 @@ onMounted(() => heading.value?.focus())
   max-width: min(100%, 46ch);
   overflow-wrap: anywhere;
 }
+.error-page-request-id {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--error-page-description);
+  font:
+    400 11px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
 .error-page-actions {
   display: flex;
   flex-wrap: wrap;
@@ -219,11 +235,16 @@ onMounted(() => heading.value?.focus())
     padding-block: 0;
   }
 
-  :is(.error-page-archived, .error-page-forbidden) {
+  :is(
+    .error-page-archived,
+    .error-page-forbidden,
+    .error-page-with-request-id
+  ) {
     padding-inline: 16px;
   }
 
-  :is(.error-page-archived, .error-page-forbidden) .error-page-content {
+  :is(.error-page-archived, .error-page-forbidden, .error-page-with-request-id)
+    .error-page-content {
     gap: 7px;
     padding-inline: 4px;
   }

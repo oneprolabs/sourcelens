@@ -1562,6 +1562,11 @@
     "title": "This assistant is offline",
     "description": "An administrator archived “{name}”. You can switch to another assistant to keep asking questions."
   },
+  "serviceError": {
+    "title": "Service temporarily unavailable",
+    "description": "We couldn’t load the assistant list. Try again or return to the workspace.",
+    "requestId": "Request ID: {id}"
+  },
   "forbiddenPage": {
     "title": "Access denied",
     "description": "Your account can’t open this page. Contact an administrator for access."

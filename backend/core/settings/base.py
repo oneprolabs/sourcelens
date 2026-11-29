@@ -204,6 +204,7 @@ MIDDLEWARE = [
     # middleware stack, especially before any middleware that can
     # generate responses such as CommonMiddleware or WhiteNoiseMiddleware.
     'corsheaders.middleware.CorsMiddleware',
+    'core.middleware.ApiServerErrorRequestIdMiddleware',
 
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -543,6 +544,7 @@ CORS_ALLOWED_ORIGINS = os.getenv(
 
 # Allow credentials to be included in CORS requests
 CORS_ALLOW_CREDENTIALS = True
+CORS_EXPOSE_HEADERS = ['X-Request-ID']
 
 # Headers that can be used during the actual request
 CORS_ALLOW_HEADERS = [

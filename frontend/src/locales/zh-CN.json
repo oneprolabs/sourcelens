@@ -1562,6 +1562,11 @@
     "title": "这个助手已下线",
     "description": "管理员已归档「{name}」。你可以切换到其他助手继续提问。"
   },
+  "serviceError": {
+    "title": "服务暂时不可用",
+    "description": "暂时无法加载助手列表。你可以刷新重试，或返回工作台。",
+    "requestId": "诊断编号：{id}"
+  },
   "forbiddenPage": {
     "title": "没有访问权限",
     "description": "当前账号没有访问此页面的权限。如需访问，请联系管理员。"

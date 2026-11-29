@@ -1562,6 +1562,11 @@
     "title": "Asistente fuera de servicio",
     "description": "Se archivó «{name}». Cambia de asistente para seguir preguntando."
   },
+  "serviceError": {
+    "title": "Servicio no disponible",
+    "description": "No se pudo cargar la lista de asistentes. Reintenta o vuelve al espacio de trabajo.",
+    "requestId": "ID de solicitud: {id}"
+  },
   "forbiddenPage": {
     "title": "Acceso denegado",
     "description": "Tu cuenta no tiene acceso a esta página. Pide acceso a un administrador."
