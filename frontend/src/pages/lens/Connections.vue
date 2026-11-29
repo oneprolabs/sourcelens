@@ -468,26 +468,30 @@
       :panel-class="
         setupLayout
           ? 'connection-form-drawer setup-connection-drawer setup-form-drawer'
-          : connectionEditLayout
-            ? 'connection-form-drawer connection-edit-drawer'
+          : compactConnectionLayout
+            ? 'connection-form-drawer connection-compact-drawer'
             : 'connection-form-drawer'
       "
       :title="
-        mode === 'create'
-          ? t(
-              setupLayout
-                ? 'tenantSetup.addConnection'
-                : 'lensAdmin.connections.createTitle'
-            )
-          : connectionEditLayout
-            ? t('lensAdmin.connections.editNamedTitle', { name: editingName })
-            : t('lensAdmin.connections.editTitle')
+        marketplaceLayout
+          ? t('lensAdmin.connections.connectNamedPlugin', {
+              name: pluginDisplayName(form.plugin_key)
+            })
+          : mode === 'create'
+            ? t(
+                setupLayout
+                  ? 'tenantSetup.addConnection'
+                  : 'lensAdmin.connections.createTitle'
+              )
+            : connectionEditLayout
+              ? t('lensAdmin.connections.editNamedTitle', { name: editingName })
+              : t('lensAdmin.connections.editTitle')
       "
       :subtitle="
         setupLayout
           ? t('tenantSetup.connectionSubtitle')
-          : connectionEditLayout
-            ? editSubtitle
+          : compactConnectionLayout
+            ? connectionSubtitle
             : ''
       "
       @close="!saving && closeDrawer()"
@@ -497,7 +501,7 @@
           'min-w-0',
           setupLayout
             ? 'setup-connection-fields'
-            : { 'space-y-5': !connectionEditLayout }
+            : { 'space-y-5': !compactConnectionLayout }
         ]"
         :disabled="loading || saving || readonly"
       >
@@ -506,7 +510,7 @@
           <span>{{ t('tenantSetup.connectionHint') }}</span>
         </p>
         <p
-          v-else-if="connectionEditLayout"
+          v-else-if="compactConnectionLayout"
           class="connection-form-lead connection-edit-lead"
         >
           <ShieldCheck :size="15" aria-hidden="true" />
@@ -543,11 +547,11 @@
         <div
           class="connection-form-layout grid gap-5 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start xl:grid-cols-[minmax(0,1fr)_22rem]"
         >
-          <div :class="{ 'space-y-5': !connectionEditLayout }">
+          <div :class="{ 'space-y-5': !compactConnectionLayout }">
             <section
               class="connection-basic rounded-xl border border-line bg-surface p-4"
             >
-              <div v-if="!setupLayout && !connectionEditLayout" class="mb-4">
+              <div v-if="!setupLayout && !compactConnectionLayout" class="mb-4">
                 <h3 class="text-sm font-semibold text-ink-900">
                   {{ t('lensAdmin.connections.basicSection') }}
                 </h3>
@@ -582,7 +586,7 @@
                 </div>
               </div>
               <div
-                v-if="!setupLayout && mode === 'create'"
+                v-if="!setupLayout && !marketplaceLayout && mode === 'create'"
                 class="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
               >
                 <button
@@ -642,7 +646,7 @@
                   />
                 </label>
                 <div
-                  v-if="mode === 'edit' && !connectionEditLayout"
+                  v-if="mode === 'edit' && !compactConnectionLayout"
                   class="block"
                 >
                   <span class="mb-1.5 block text-sm font-medium text-ink-700">
@@ -666,7 +670,7 @@
             <section
               class="connection-access rounded-xl border border-line bg-surface p-4"
             >
-              <div v-if="!setupLayout && !connectionEditLayout" class="mb-4">
+              <div v-if="!setupLayout && !compactConnectionLayout" class="mb-4">
                 <h3 class="text-sm font-semibold text-ink-900">
                   {{ t('lensAdmin.connections.accessSection') }}
                 </h3>
@@ -735,7 +739,8 @@
               </ManifestSchemaForm>
               <p
                 v-if="
-                  mode === 'edit' && (!connectionEditLayout || hasStoredSecret)
+                  mode === 'edit' &&
+                  (!compactConnectionLayout || hasStoredSecret)
                 "
                 class="mt-3 rounded-lg bg-surface-sunken px-3 py-2 text-xs leading-5 text-ink-600"
               >
@@ -765,7 +770,7 @@
           {{ t('lensAdmin.connections.publicAccessHint') }}
         </p>
         <p
-          v-if="formError && !connectionEditLayout"
+          v-if="formError && !compactConnectionLayout"
           role="alert"
           class="text-sm text-danger-700"
         >
@@ -774,8 +779,8 @@
       </fieldset>
       <template #footer>
         <p
-          v-if="formError && connectionEditLayout"
-          ref="editErrorAlert"
+          v-if="formError && compactConnectionLayout"
+          ref="connectionFormErrorAlert"
           role="alert"
           tabindex="-1"
           class="connection-edit-error"
@@ -784,7 +789,7 @@
         </p>
         <div class="connection-form-actions flex flex-wrap justify-end gap-2">
           <BaseButton
-            v-if="!connectionEditLayout"
+            v-if="!compactConnectionLayout"
             variant="outline"
             :disabled="saving"
             @click="closeDrawer"
@@ -812,7 +817,7 @@
             {{ continueLabel }}
           </BaseButton>
           <BaseButton
-            v-if="connectionEditLayout"
+            v-if="compactConnectionLayout"
             variant="outline"
             :disabled="saving"
             @click="closeDrawer"
@@ -886,6 +891,7 @@ import { EMPTY_VALUE as emptyValue } from './adminHelpers'
 const props = defineProps({
   embedded: Boolean,
   setupLayout: Boolean,
+  marketplaceLayout: Boolean,
   initialPluginKey: { type: String, default: '' },
   initialConnectionUuid: { type: String, default: '' },
   continueLabel: { type: String, default: '' }
@@ -922,10 +928,13 @@ const validationResults = ref({})
 const drawerOpen = ref(false)
 const mode = ref('create')
 const formError = ref('')
-const editErrorAlert = ref(null)
+const connectionFormErrorAlert = ref(null)
 const editingName = ref('')
 const connectionEditLayout = computed(
   () => !props.embedded && !props.setupLayout && mode.value === 'edit'
+)
+const compactConnectionLayout = computed(
+  () => props.marketplaceLayout || connectionEditLayout.value
 )
 const form = ref(defaultForm())
 const discoveringResources = ref(false)
@@ -1032,7 +1041,7 @@ const manifest = computed(
 const localizedManifest = computed(() =>
   localizePluginManifest(manifest.value, t, te)
 )
-const editSubtitle = computed(() => {
+const connectionSubtitle = computed(() => {
   const schema = localizedManifest.value?.connection_schema
   const fields = Object.entries(schema?.properties || {}).filter(
     ([, field]) => field.format === 'password'
@@ -1046,7 +1055,7 @@ const editSubtitle = computed(() => {
             field: field.title || key
           })
       : ''
-  const version = manifest.value?.version
+  const version = !props.marketplaceLayout && manifest.value?.version
   return [
     pluginDisplayName(form.value.plugin_key),
     credential,
@@ -1499,9 +1508,9 @@ async function save(advance = false) {
       formError.value = t('lensAdmin.connections.validationFailedAfterSave', {
         error: formError.value
       })
-    if (connectionEditLayout.value) {
+    if (compactConnectionLayout.value) {
       await nextTick()
-      editErrorAlert.value?.focus()
+      connectionFormErrorAlert.value?.focus()
     } else showError(formError.value)
   } finally {
     saving.value = false
@@ -1673,7 +1682,12 @@ async function confirmRemoveRow() {
 }
 
 watch(drawerOpen, (visible, previous) => {
-  if (props.embedded && previous && !visible) emit('close')
+  if (props.embedded && previous && !visible) {
+    emit(
+      'close',
+      props.marketplaceLayout && form.value.uuid ? { saved: true } : undefined
+    )
+  }
 })
 onMounted(async () => {
   const loaded = await load()
@@ -1873,35 +1887,35 @@ onBeforeUnmount(() => {
   padding-block: 0;
 }
 
-.connection-edit-drawer[data-drawer-panel] {
+.connection-compact-drawer[data-drawer-panel] {
   --sl-form-bg: var(--sl-bg-surface);
   max-width: 860px;
   border-radius: 0;
 }
-.connection-edit-drawer [data-drawer-header] {
+.connection-compact-drawer [data-drawer-header] {
   align-items: flex-start;
   gap: 10px;
   padding: 14px 18px;
 }
-.connection-edit-drawer [data-drawer-header] h2 {
+.connection-compact-drawer [data-drawer-header] h2 {
   color: var(--sl-text-primary);
   font-size: 16px;
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: -0.015em;
 }
-.connection-edit-drawer [data-drawer-header] :is(h2, p) {
+.connection-compact-drawer [data-drawer-header] :is(h2, p) {
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.connection-edit-drawer [data-drawer-header] p {
+.connection-compact-drawer [data-drawer-header] p {
   margin-top: 4px;
   color: var(--sl-text-subtle);
   font:
     400 11px/1.3 ui-monospace,
     monospace;
 }
-.connection-edit-drawer [data-drawer-header] button {
+.connection-compact-drawer [data-drawer-header] button {
   display: grid;
   width: 30px;
   height: 30px;
@@ -1909,14 +1923,14 @@ onBeforeUnmount(() => {
   padding: 0;
   place-items: center;
 }
-.connection-edit-drawer [data-drawer-header] button:focus-visible {
+.connection-compact-drawer [data-drawer-header] button:focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: 2px;
 }
-.connection-edit-drawer [data-drawer-body] {
+.connection-compact-drawer [data-drawer-body] {
   padding: 16px 18px;
 }
-.connection-edit-drawer .connection-form-lead.connection-edit-lead {
+.connection-compact-drawer .connection-form-lead.connection-edit-lead {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -1930,7 +1944,7 @@ onBeforeUnmount(() => {
   --sl-connection-info-rgb: 59 120 216;
 }
 :root[data-theme='dark']
-  .connection-edit-drawer
+  .connection-compact-drawer
   .connection-form-lead.connection-edit-lead {
   --sl-connection-info-rgb: 127 176 245;
   background: rgb(var(--sl-connection-info-rgb) / 0.14);
@@ -1939,26 +1953,26 @@ onBeforeUnmount(() => {
   margin-top: 2px;
   flex: none;
 }
-.connection-edit-drawer .connection-form-layout {
+.connection-compact-drawer .connection-form-layout {
   grid-template-columns: minmax(0, 1fr);
   margin-top: 16px;
 }
-.connection-edit-drawer .connection-form-layout aside {
+.connection-compact-drawer .connection-form-layout aside {
   position: static;
   max-height: none;
 }
-.connection-edit-drawer :is(.connection-basic, .connection-access) {
+.connection-compact-drawer :is(.connection-basic, .connection-access) {
   padding: 0;
   border: 0;
   background: transparent;
 }
-.connection-edit-drawer .connection-access {
+.connection-compact-drawer .connection-access {
   margin-top: 14px;
 }
-.connection-edit-drawer .connection-name-row {
+.connection-compact-drawer .connection-name-row {
   grid-template-columns: minmax(0, 1fr);
 }
-.connection-edit-drawer
+.connection-compact-drawer
   :is(
     .connection-name-row label > span,
     .connection-manifest-fields > div > label
@@ -1968,14 +1982,14 @@ onBeforeUnmount(() => {
   font-weight: 600;
   line-height: 1.3;
 }
-.connection-edit-drawer
+.connection-compact-drawer
   .connection-manifest-fields
   > div.space-y-1
   > label
   + * {
   margin-top: 6px;
 }
-.connection-edit-drawer .connection-form-input {
+.connection-compact-drawer .connection-form-input {
   height: 34px;
   min-width: 0;
   padding: 0 10px;
@@ -1983,17 +1997,17 @@ onBeforeUnmount(() => {
   background: var(--sl-form-bg);
   font-size: 13px;
 }
-.connection-edit-drawer .connection-form-input:focus-visible {
+.connection-compact-drawer .connection-form-input:focus-visible {
   border-color: var(--sl-accent);
 }
-.connection-edit-drawer [data-drawer-footer] {
+.connection-compact-drawer [data-drawer-footer] {
   padding: 12px 18px;
   background: var(--sl-bg-surface);
 }
-.connection-edit-drawer .connection-form-actions {
+.connection-compact-drawer .connection-form-actions {
   justify-content: space-between;
 }
-.connection-edit-drawer .connection-form-actions [data-ui-button] {
+.connection-compact-drawer .connection-form-actions [data-ui-button] {
   height: 34px;
   min-height: 34px;
   padding-inline: 14px;
@@ -2007,33 +2021,33 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 @media (min-width: 821px) {
-  .connection-edit-drawer[data-drawer-panel] {
+  .connection-compact-drawer[data-drawer-panel] {
     border-inline-start: 1px solid var(--sl-border-default);
   }
 }
 @media (max-width: 820px) {
-  .connection-edit-drawer [data-drawer-header] {
+  .connection-compact-drawer [data-drawer-header] {
     padding: 12px;
   }
-  .connection-edit-drawer [data-drawer-body] {
+  .connection-compact-drawer [data-drawer-body] {
     padding: 14px 12px;
   }
-  .connection-edit-drawer [data-drawer-footer] {
+  .connection-compact-drawer [data-drawer-footer] {
     padding: 5px 12px;
   }
-  .connection-edit-drawer .connection-form-input {
+  .connection-compact-drawer .connection-form-input {
     height: 42px;
   }
-  .connection-edit-drawer .connection-form-actions [data-ui-button] {
+  .connection-compact-drawer .connection-form-actions [data-ui-button] {
     flex: 1;
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .connection-edit-drawer [data-drawer-header] button {
+  .connection-compact-drawer [data-drawer-header] button {
     width: 44px;
     height: 44px;
   }
-  .connection-edit-drawer .connection-form-actions [data-ui-button] {
+  .connection-compact-drawer .connection-form-actions [data-ui-button] {
     min-height: 44px;
   }
 }

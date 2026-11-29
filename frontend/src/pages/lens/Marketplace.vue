@@ -1,6 +1,7 @@
 <template>
   <AdminLayout>
     <div
+      ref="marketplaceRoot"
       class="marketplace-page"
       :class="{ 'official-catalogs': connectorOnly }"
     >
@@ -442,6 +443,7 @@
                 <button
                   type="button"
                   class="catalog-row-action"
+                  :data-connector-key="row.uuid"
                   :disabled="readonly || loading || !!saving"
                   :aria-label="`${t('catalog.configureConnection')}: ${row.name}`"
                   :title="t('catalog.configureConnection')"
@@ -742,7 +744,7 @@
       embedded
       v-bind="editorProps"
       @saved="editorSaved"
-      @close="editor = ''"
+      @close="editorClosed"
     />
   </AdminLayout>
 </template>
@@ -763,6 +765,7 @@ import {
 import {
   computed,
   defineAsyncComponent,
+  nextTick,
   onBeforeUnmount,
   ref,
   watch
@@ -796,6 +799,7 @@ import ListResultState from './components/ListResultState.vue'
 
 const { t, te, locale } = useI18n()
 const route = useRoute()
+const marketplaceRoot = ref(null)
 const userStore = useUserStore()
 const { showError } = useToast()
 const connectorOnly = computed(() => !!route.meta.connectorOnly)
@@ -1176,7 +1180,7 @@ function openEditor(key, row) {
   closeDetail()
   editorProps.value =
     key === 'connector'
-      ? { initialPluginKey: row.uuid }
+      ? { initialPluginKey: row.uuid, marketplaceLayout: true }
       : key === 'skill'
         ? {
             initialSkillUuid: row?.uuid || '',
@@ -1185,9 +1189,40 @@ function openEditor(key, row) {
         : { initialMcpUuid: row?.uuid || '' }
   editor.value = key
 }
-async function editorSaved() {
+function focusConnector(pluginKey) {
+  const page = marketplaceRoot.value
+  if (
+    !pluginKey ||
+    !page ||
+    connectorOnly.value ||
+    editor.value ||
+    detail.value
+  )
+    return
+  const connector = [...page.querySelectorAll('[data-connector-key]')].find(
+    (button) => button.dataset.connectorKey === pluginKey
+  )
+  const trigger =
+    connector || page.querySelector('.catalog-header-actions button')
+  trigger?.focus()
+}
+function editorClosed(result) {
+  return closeEditor(editor.value === 'connector' && !!result?.saved)
+}
+function editorSaved() {
+  return closeEditor(true)
+}
+async function closeEditor(refresh) {
+  const pluginKey =
+    editor.value === 'connector' ? editorProps.value.initialPluginKey : ''
   editor.value = ''
-  await load()
+  if (refresh) await load()
+  if (pluginKey) {
+    await nextTick()
+    // Wait for the drawer's own focus restoration before selecting the row action.
+    await nextTick()
+    focusConnector(pluginKey)
+  }
 }
 watch(
   connectorOnly,

@@ -58,7 +58,7 @@
 | n-channels 通知渠道 | `/management/notifier/channels` | §65、246、294–297、640、826 | 局部 |
 | a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829 | 局部 |
 | a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827 | 局部 |
-| hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641、830 | 局部 |
+| hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641、830、832 | 局部 |
 | connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641、830–831 | 局部 |
 
 ## 平台控制台（20）

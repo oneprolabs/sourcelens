@@ -3148,6 +3148,7 @@
       "allProjects": "全部项目",
       "createTitle": "新建连接",
       "editTitle": "编辑连接",
+      "connectNamedPlugin": "连接 {name}",
       "editNamedTitle": "编辑连接 · {name}",
       "optionalField": "{field}（可选）",
       "pluginVersion": "插件 v{version}",

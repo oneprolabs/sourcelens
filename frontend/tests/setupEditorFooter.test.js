@@ -176,7 +176,7 @@ test('optional knowledge can be skipped inside the drawer until saving begins', 
 test('connection footer preserves standalone save and offers setup continuation with the same guard', async () => {
   const values = {
     embedded: true,
-    connectionEditLayout: false,
+    compactConnectionLayout: false,
     form: { status: 'active' },
     saving: false,
     canSave: false,

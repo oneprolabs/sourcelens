@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 10:23</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 11:09</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -366,8 +366,8 @@ window.prototypePages = [
     "name": "能力市场",
     "group": "租户管理",
     "route": "/management/lens/resources/marketplace",
-    "current": "窄屏分类与可用性筛选同行，技能、MCP 启停与代管已复测",
-    "evidence": "证据 §22、86、163、471、585–587、641、830",
+    "current": "直接打开所选连接器，桌面抽屉与首两项字段同位同尺寸",
+    "evidence": "证据 §22、86、163、471、585–587、641、830、832",
     "todo": "复核外部服务、全部连接器状态和实际读屏。",
     "priority": true,
     "new": true
@@ -716,11 +716,11 @@ window.prototypeAcceptanceChecks = [
   ["hub", [
     {
       "done": true,
-      "evidence": "§86（空间 52）、§163（23）：能力市场深色分类和 1440px 对照轮、代管空分区桌面高度与原型同为 163.625px；§471 实查独立租户的更新状态。"
+      "evidence": "§86（空间 52）、§163（23）：能力市场深色分类和 1440px 对照轮、代管空分区桌面高度与原型同为 163.625px；§471 实查独立租户的更新状态。§832（375）1440px 抽屉、前两项输入和底栏与原型同位同尺寸。"
     },
     {
       "done": true,
-      "evidence": "§585（262）对照 390/820px 连接器目录；§586（263）对照中文浅色技能非空行。§830（375）390/820px 分类与可用性筛选同行，首区块起点差缩至 13.09/4.10px。"
+      "evidence": "§585（262）对照 390/820px 连接器目录；§586（263）对照中文浅色技能非空行。§830（375）390/820px 分类与可用性筛选同行，首区块起点差缩至 13.09/4.10px。§832（375）390px 连接名进入首屏，距原型 4.90px。"
     },
     {
       "done": true,
@@ -728,11 +728,11 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§86（52）、§471（227）、§585（262）核验连接器入口；§586（263）真实启停技能与 MCP 并刷新读回，未连接外部服务。"
+      "evidence": "§86（52）、§471（227）、§585（262）核验连接器入口；§586（263）真实启停技能与 MCP 并刷新读回。§832（375）配置所选连接器，键盘取消及保存后回焦。"
     },
     {
       "done": true,
-      "evidence": "§471（空间 227）：独立管理员实查市场单分区失败并恢复，其他分区保留。"
+      "evidence": "§471（空间 227）：独立管理员实查市场单分区失败并恢复，其他分区保留。§832（375）阻断配置校验后保留草稿，重试同一记录。"
     },
     {
       "done": true,

@@ -334,8 +334,8 @@ window.prototypePages = [
     "name": "能力市场",
     "group": "租户管理",
     "route": "/management/lens/resources/marketplace",
-    "current": "窄屏分类与可用性筛选同行，技能、MCP 启停与代管已复测",
-    "evidence": "证据 §22、86、163、471、585–587、641、830",
+    "current": "直接打开所选连接器，桌面抽屉与首两项字段同位同尺寸",
+    "evidence": "证据 §22、86、163、471、585–587、641、830、832",
     "todo": "复核外部服务、全部连接器状态和实际读屏。",
     "priority": true,
     "new": true
