@@ -34,6 +34,7 @@ for (const [file, fetchName] of [
     const route = vue.reactive({ query: {} })
     const context = vm.createContext({
       computed: vue.computed,
+      nextTick: vue.nextTick,
       ref: vue.ref,
       watch: vue.watch,
       useRoute: () => route,
@@ -167,6 +168,7 @@ for (const [file, filters] of [
       app.component('BaseSelect', select)
       app.component('BaseButton', button)
       app.component('Search', { render: () => null })
+      app.component('FilterX', { render: () => null })
       app.component('Plus', { render: () => null })
       app.component('X', { render: () => null })
       return app

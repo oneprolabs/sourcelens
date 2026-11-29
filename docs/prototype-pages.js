@@ -399,10 +399,11 @@ window.prototypePages = [
     "name": "成员总览",
     "group": "平台控制台",
     "route": "/management/platform/members",
-    "current": "中文页头、数据说明与桌面首行起点已对照；窄桌面固定成员及操作列，下拉统一为 34/44px",
-    "evidence": "证据 §58、102–103、215、263、322、579–580、656–657、717–718、810",
+    "current": "移动租户、角色和清除筛选同排；中文桌面首行已对照，下拉保持 34/44px",
+    "evidence": "证据 §58、102–103、215、263、322、579–580、656–657、717–718、810、865",
     "todo": "复核窄桌面表格与原型列折叠的差异、其余像素差异、真机和实际读屏。",
-    "priority": false
+    "priority": false,
+    "new": true
   },
   {
     "id": "shared-nodes",

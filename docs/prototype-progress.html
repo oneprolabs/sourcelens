@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 19:15</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 19:28</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -431,10 +431,11 @@ window.prototypePages = [
     "name": "成员总览",
     "group": "平台控制台",
     "route": "/management/platform/members",
-    "current": "中文页头、数据说明与桌面首行起点已对照；窄桌面固定成员及操作列，下拉统一为 34/44px",
-    "evidence": "证据 §58、102–103、215、263、322、579–580、656–657、717–718、810",
+    "current": "移动租户、角色和清除筛选同排；中文桌面首行已对照，下拉保持 34/44px",
+    "evidence": "证据 §58、102–103、215、263、322、579–580、656–657、717–718、810、865",
     "todo": "复核窄桌面表格与原型列折叠的差异、其余像素差异、真机和实际读屏。",
-    "priority": false
+    "priority": false,
+    "new": true
   },
   {
     "id": "shared-nodes",
@@ -1682,15 +1683,15 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§580（256）对照 390/820px 移动卡；§717（375）390×350px 抽屉底栏与原型同为 55px；§718（375）同视口底部菜单为 374×152px，可触控下钻。§810（375）320/390/820px 中文工具栏比原型多 4px；320px 云桥长名完整显示三行。"
+      "evidence": "§580（256）对照 390/820px 移动卡；§717（375）390×350px 抽屉底栏与原型同为 55px；§718（375）同视口底部菜单为 374×152px，可触控下钻。§810（375）320/390/820px 中文工具栏比原型多 4px；320px 云桥长名完整显示三行。§865（375）320px 西语长租户名与角色组合筛选从 277px 收至 181px，390px 中文从 195px 收至 147px。"
     },
     {
       "done": true,
-      "evidence": "§58（44）、§102–103（52）、§322（106）核验明暗列表、空态和错误；§717–718（375）归属抽屉和管理员操作菜单用演示数据完成三语明暗对照。§810（375）八种宽度或指针组合复查中英西、明暗共 48 组，无页面横向溢出或状态筛选裁切。"
+      "evidence": "§58（44）、§102–103（52）、§322（106）核验明暗列表、空态和错误；§717–718（375）归属抽屉和管理员操作菜单用演示数据完成三语明暗对照。§810（375）八种宽度或指针组合复查中英西、明暗共 48 组，无页面横向溢出或状态筛选裁切。§865（375）三语明暗 144 组，72 组窄屏筛选的两个下拉和清除按钮同排，工具栏无横向溢出。"
     },
     {
       "done": true,
-      "evidence": "§656–657（342、343）核验页码、每页条数和焦点；§717（375）以星云研发中心核验 20＋16 分页和代管；§718（375）键盘及触控下钻，普通成员行没有 API Key 操作。§810（375）实测星云 20＋16 分页、改每页 10 条、组合筛选、邮箱搜索和模拟触屏筛选待激活及开归属。四类下拉共 32 次检查，触发器与单行选项保持 34/44px，Esc 回焦。"
+      "evidence": "§656–657（342、343）核验页码、每页条数和焦点；§717（375）以星云研发中心核验 20＋16 分页和代管；§718（375）键盘及触控下钻，普通成员行没有 API Key 操作。§810（375）实测星云 20＋16 分页、改每页 10 条、组合筛选、邮箱搜索和模拟触屏筛选待激活及开归属。四类下拉共 32 次检查，触发器与单行选项保持 34/44px，Esc 回焦。§865（375）复测四类下拉和表内横滚，并核验长选项、Chromium 无障碍名称和键盘、触控清除后回到搜索框。"
     },
     {
       "done": true,
