@@ -8,10 +8,11 @@
     :close-on-backdrop="!saving"
     @close="close"
   >
-    <ol class="create-steps">
+    <ol ref="stepList" class="create-steps">
       <li
         :class="{ active: step === 1, done: step > 1 }"
         :aria-current="step === 1 ? 'step' : undefined"
+        :tabindex="step === 1 ? -1 : undefined"
       >
         <span class="step-number" aria-hidden="true">{{
           step > 1 ? '✓' : '1'
@@ -22,6 +23,7 @@
       <li
         :class="{ active: step === 2, done: step > 2 }"
         :aria-current="step === 2 ? 'step' : undefined"
+        :tabindex="step === 2 ? -1 : undefined"
       >
         <span class="step-number" aria-hidden="true">{{
           step > 2 ? '✓' : '2'
@@ -32,6 +34,7 @@
       <li
         :class="{ active: step === 3, done: step > 3 }"
         :aria-current="step === 3 ? 'step' : undefined"
+        :tabindex="step === 3 ? -1 : undefined"
       >
         <span class="step-number" aria-hidden="true">{{
           step > 3 ? '✓' : '3'
@@ -42,6 +45,7 @@
       <li
         :class="{ active: step === 4 }"
         :aria-current="step === 4 ? 'step' : undefined"
+        :tabindex="step === 4 ? -1 : undefined"
       >
         <span class="step-number" aria-hidden="true">4</span>
         <span>{{ t('management.createTenant.confirm') }}</span>
@@ -51,7 +55,7 @@
       v-if="step === 1"
       ref="formRef"
       class="create-fields"
-      @submit.prevent="step = 2"
+      @submit.prevent="moveToStep(2)"
     >
       <BaseInput
         v-model="form.name"
@@ -202,11 +206,11 @@
         <BaseButton
           v-else-if="step === 2"
           :disabled="nodesLoading || nodesError"
-          @click="step = 3"
+          @click="moveToStep(3)"
         >
           {{ t('management.createTenant.next') }}
         </BaseButton>
-        <BaseButton v-else-if="step === 3" @click="step = 4">
+        <BaseButton v-else-if="step === 3" @click="moveToStep(4)">
           {{ t('management.createTenant.next') }}
         </BaseButton>
         <BaseButton v-else :loading="saving" :disabled="saving" @click="submit">
@@ -230,6 +234,7 @@ const props = defineProps({ show: Boolean })
 const emit = defineEmits(['close', 'created'])
 const { t } = useI18n()
 const formRef = ref(null)
+const stepList = ref(null)
 const form = reactive({ name: '', slug: '', admin_email: '' })
 const fieldError = reactive({ slug: '', admin_email: '' })
 const step = ref(1)
@@ -266,8 +271,19 @@ function close() {
   if (!saving.value) emit('close')
 }
 
+function moveToStep(target) {
+  step.value = target
+  nextTick(() => {
+    const steps = stepList.value
+    steps?.closest('[data-drawer-body]')?.scrollTo(0, 0)
+    steps
+      ?.querySelector('[aria-current="step"]')
+      ?.focus({ preventScroll: true })
+  })
+}
+
 function back() {
-  step.value--
+  moveToStep(step.value - 1)
   error.value = ''
 }
 
@@ -325,7 +341,7 @@ async function submit() {
     const response = err?.response?.data
     const data = response?.data || response
     if (data?.node_ids) {
-      step.value = 2
+      moveToStep(2)
       await loadNodes(false)
       error.value = t('management.createTenant.nodesChanged')
       return
@@ -388,6 +404,11 @@ async function submit() {
 .create-steps .active {
   color: var(--sl-text-primary);
   font-weight: 600;
+}
+.create-steps .active:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .create-steps .done {
   color: var(--sl-text-secondary);
@@ -578,6 +599,11 @@ async function submit() {
   align-items: baseline;
   gap: 9px 12px;
   margin: 24px 0 14px;
+}
+@media (max-width: 820px) {
+  .create-confirm dl {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
 }
 .create-confirm dt {
   color: var(--sl-text-muted);
