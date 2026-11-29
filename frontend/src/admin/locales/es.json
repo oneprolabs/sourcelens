@@ -1501,6 +1501,7 @@
       "strategyFirst": "Usa el primero disponible",
       "strategyRoundRobin": "Turno rotatorio",
       "addConfig": "Agregar configuración",
+      "editModel": "Editar modelo",
       "testConnection": "Probar conexión",
       "testSuccess": "Conexión OK",
       "testFailed": "Conexión fallida",

@@ -864,7 +864,9 @@
       />
       <BaseDrawer
         :show="canManageModels && showConfigModal"
-        :title="editingId ? t('common.edit') : t('llm.config.addConfig')"
+        :title="
+          editingId ? t('llm.config.editModel') : t('llm.config.addConfig')
+        "
         :subtitle="
           embedded
             ? `${t('tenantSetup.model')} · ${t('tenantSetup.required')}`
@@ -1136,26 +1138,6 @@
                 {{ capabilityLabel(cap) }}
               </li>
             </ul>
-            <div
-              v-if="
-                selectedModelInfo?.max_input_tokens ||
-                selectedModelInfo?.max_output_tokens ||
-                selectedModelPrice
-              "
-              class="llm-config-capability-details"
-            >
-              <span v-if="selectedModelInfo.max_input_tokens">
-                {{ t('llm.config.maxInputTokens') }}:
-                {{ selectedModelInfo.max_input_tokens.toLocaleString() }}
-              </span>
-              <span v-if="selectedModelInfo.max_output_tokens">
-                {{ t('llm.config.maxOutputTokens') }}:
-                {{ selectedModelInfo.max_output_tokens.toLocaleString() }}
-              </span>
-              <span v-if="selectedModelPrice">
-                {{ t('llm.config.referencePrice') }} {{ selectedModelPrice }}
-              </span>
-            </div>
             <label
               v-if="isCustomProvider && form.model_type !== 'decision'"
               class="llm-config-vision-option"
@@ -1220,6 +1202,27 @@
             >
               <span aria-hidden="true" />
             </button>
+          </div>
+
+          <div
+            v-if="
+              selectedModelInfo?.max_input_tokens ||
+              selectedModelInfo?.max_output_tokens ||
+              selectedModelPrice
+            "
+            class="llm-config-capability-details llm-config-model-metadata"
+          >
+            <span v-if="selectedModelInfo.max_input_tokens">
+              {{ t('llm.config.maxInputTokens') }}:
+              {{ selectedModelInfo.max_input_tokens.toLocaleString() }}
+            </span>
+            <span v-if="selectedModelInfo.max_output_tokens">
+              {{ t('llm.config.maxOutputTokens') }}:
+              {{ selectedModelInfo.max_output_tokens.toLocaleString() }}
+            </span>
+            <span v-if="selectedModelPrice">
+              {{ t('llm.config.referencePrice') }} {{ selectedModelPrice }}
+            </span>
           </div>
 
           <div v-if="embedded" class="llm-config-setup-test">
@@ -2947,6 +2950,9 @@ onMounted(async () => {
   font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+.llm-config-capabilities + .llm-config-default-row {
+  margin-block-start: 2px;
 }
 .llm-config-default-row strong {
   display: block;

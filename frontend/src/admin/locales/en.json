@@ -1501,6 +1501,7 @@
       "strategyFirst": "Use first available",
       "strategyRoundRobin": "Round-robin",
       "addConfig": "Add config",
+      "editModel": "Edit model",
       "testConnection": "Test connection",
       "testSuccess": "Connection OK",
       "testFailed": "Connection failed",
