@@ -45,7 +45,7 @@
       <ul>
         <li v-for="row in visibleRows" :key="row.model">
           <div class="performance-row">
-            <span class="truncate" :title="row.model">{{ row.model }}</span>
+            <span class="performance-model">{{ row.model }}</span>
             <span>{{ formatValue(row.value) }}</span>
           </div>
           <div class="performance-track" aria-hidden="true">
@@ -116,10 +116,11 @@ function formatValue(value) {
 <style scoped>
 .performance-heading {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 12px var(--stats-plot-inset);
   border-bottom: 1px solid var(--sl-border-soft);
 }
 
@@ -127,10 +128,10 @@ function formatValue(value) {
   color: var(--sl-text-primary);
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .performance-heading p {
-  margin-top: 1px;
   color: var(--sl-text-muted);
   font-size: 11.5px;
 }
@@ -150,11 +151,10 @@ function formatValue(value) {
 .performance-empty {
   min-height: 0;
   flex: 1;
-  padding: 12px 14px 6px;
+  padding: var(--stats-plot-inset) var(--stats-plot-inset) 6px;
 }
 
 .performance-list {
-  max-height: 196px;
   overflow-y: auto;
 }
 
@@ -179,6 +179,11 @@ function formatValue(value) {
 .performance-row span:last-child {
   flex: none;
   font-variant-numeric: tabular-nums;
+}
+
+.performance-model {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .performance-track {
@@ -220,6 +225,10 @@ function formatValue(value) {
 }
 
 @media (max-width: 820px), (hover: none), (pointer: coarse) {
+  .performance-heading {
+    padding-block: 7px;
+  }
+
   .performance-metric :deep([role='combobox']),
   .performance-trends-toggle {
     min-height: 44px;

@@ -1249,7 +1249,7 @@ watch(usageTimezone, fetchStats)
 }
 
 .stats-performance-card {
-  min-height: 194px;
+  height: 194px;
 }
 
 @container (min-width: 800px) {
@@ -1260,7 +1260,7 @@ watch(usageTimezone, fetchStats)
 
 @media (max-width: 820px) {
   .stats-performance-card {
-    min-height: 186px;
+    height: 186px;
   }
 }
 
