@@ -8014,11 +8014,61 @@
   min-height: 0;
   margin-bottom: 12px;
 }
-.llm-data-settings-panel {
+.llm-data-settings-page .admin-heading-copy p {
+  overflow-wrap: anywhere;
+}
+.llm-data-settings-panel,
+.llm-schedule-card {
   overflow: hidden;
   border: 1px solid var(--sl-border-default);
   border-radius: 16px;
   background: var(--sl-bg-surface);
+}
+.llm-schedule-card {
+  margin-top: 12px;
+  padding: 16px;
+  color: var(--sl-text-primary);
+}
+.llm-schedule-card h2 {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.llm-schedule-card p {
+  margin-top: 3px;
+}
+.llm-schedule-card p,
+.llm-schedule-card dl {
+  color: var(--sl-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.llm-schedule-card dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  margin-top: 10px;
+}
+.llm-schedule-card dl > div {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.llm-schedule-card code {
+  color: var(--sl-text-primary);
+  font-weight: 600;
+}
+.llm-schedule-card-status {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 999px;
+  color: var(--sl-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 .llm-data-settings-header {
   display: flex;
@@ -8038,6 +8088,7 @@
   color: var(--sl-text-primary);
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
 }
 .llm-data-settings-header p {
   color: var(--sl-text-muted);
@@ -8065,9 +8116,13 @@
   min-height: 58px;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   padding: 13px 0;
   border-bottom: 1px solid var(--sl-border-soft);
+}
+.llm-data-settings-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .llm-data-settings-row:last-child {
   border-bottom: 0;
@@ -8076,6 +8131,7 @@
   margin-top: 2px;
   color: var(--sl-text-secondary);
   font-size: 12px;
+  line-height: 1.4;
 }
 .llm-data-settings-input {
   width: 170px;
@@ -8148,8 +8204,39 @@
   .llm-data-settings-page .llm-data-settings-actions > [data-ui-button] {
     min-height: 44px;
   }
+  .llm-data-settings-switch {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0;
+    margin: -12px 0;
+  }
 }
 @media (max-width: 820px) {
+  .llm-data-settings-page .admin-heading-copy p {
+    margin-top: 2px;
+  }
+  .llm-data-settings-panel,
+  .llm-schedule-card {
+    border-radius: 18px;
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%), 0 4px 16px rgb(23 24 28 / 4%);
+  }
+  :root[data-theme='dark'] :is(.llm-data-settings-panel, .llm-schedule-card) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 18%);
+  }
+  .llm-schedule-card {
+    padding: 12px;
+  }
+  .llm-schedule-card p {
+    font-size: 12px;
+  }
+  .llm-schedule-card dl {
+    font-size: 11.5px;
+  }
   .llm-data-settings-header {
     padding-block: 7px;
     padding-inline: 12px;
@@ -8159,7 +8246,7 @@
   }
   .llm-data-settings-row {
     flex-wrap: wrap;
-    gap: 14px;
+    gap: 12px;
   }
   .llm-data-settings-row > div {
     width: 100%;
@@ -8169,11 +8256,6 @@
     min-height: 44px;
   }
   .llm-data-settings-switch {
-    display: flex;
-    width: 44px;
-    height: 44px;
-    align-items: center;
-    padding: 0;
-    margin: -12px 0;
+    justify-content: flex-start;
   }
 }

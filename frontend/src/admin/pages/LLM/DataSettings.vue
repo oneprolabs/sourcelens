@@ -117,6 +117,55 @@
           {{ t('llm.dataSettings.saveSuccess') }}
         </p>
       </form>
+      <template v-if="schedules && !loading && !loadError">
+        <section
+          v-for="kind in scheduleKinds"
+          :key="kind"
+          class="llm-schedule-card"
+          :aria-labelledby="`llm-schedule-${kind}`"
+        >
+          <div>
+            <h2 :id="`llm-schedule-${kind}`">
+              {{ t(`llm.dataSettings.schedules.${kind}Title`) }}
+            </h2>
+            <p>{{ t(`llm.dataSettings.schedules.${kind}Help`) }}</p>
+            <dl>
+              <div>
+                <dt>Cron</dt>
+                <dd>
+                  <code>{{ schedules[kind]?.cron ?? '—' }}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('llm.dataSettings.schedules.lastScheduled') }}</dt>
+                <dd>
+                  <time
+                    v-if="schedules[kind]?.last_scheduled_at"
+                    :datetime="schedules[kind].last_scheduled_at"
+                  >
+                    {{
+                      formatZonedTimestamp(
+                        schedules[kind].last_scheduled_at,
+                        preferences.currentTimezone
+                      )
+                    }}
+                  </time>
+                  <span v-else>{{
+                    t('llm.dataSettings.schedules.noRecord')
+                  }}</span>
+                </dd>
+              </div>
+              <div v-if="schedules[kind]?.timezone">
+                <dt>{{ t('llm.dataSettings.schedules.timezone') }}</dt>
+                <dd>{{ schedules[kind].timezone }}</dd>
+              </div>
+            </dl>
+          </div>
+          <span class="llm-schedule-card-status">
+            {{ t(`llm.dataSettings.schedules.${scheduleState(kind)}`) }}
+          </span>
+        </section>
+      </template>
     </div>
   </AdminLayout>
 </template>
@@ -138,13 +187,18 @@ import { llmAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import { usePreferencesStore } from '@/store/preferences'
+import { formatZonedTimestamp } from '@/utils/timezone'
 
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
+const preferences = usePreferencesStore()
+const scheduleKinds = ['cleanup', 'aggregation']
 
 const loading = ref(false)
 const saving = ref(false)
 const cleanupAvailable = ref(true)
+const schedules = ref(null)
 const loadError = ref('')
 const saveError = ref('')
 const saveSuccess = ref(false)
@@ -167,6 +221,13 @@ const dirty = computed(() =>
   Object.keys(form).some((key) => form[key] !== initialValues[key])
 )
 
+function scheduleState(kind) {
+  const schedule = schedules.value[kind]
+  if (!schedule) return 'notRegistered'
+  if (kind === 'cleanup' && !cleanupAvailable.value) return 'unavailable'
+  return schedule.enabled ? 'enabled' : 'disabled'
+}
+
 function resetForm() {
   Object.assign(form, initialValues)
   saveError.value = ''
@@ -178,6 +239,7 @@ function assignFromValue(raw) {
     if (raw?.[key] !== undefined) form[key] = raw[key]
   }
   cleanupAvailable.value = raw?.cleanup_available !== false
+  schedules.value = raw?.schedules ?? null
   Object.assign(initialValues, form)
 }
 

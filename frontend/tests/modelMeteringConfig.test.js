@@ -30,6 +30,7 @@ function setup(api, extra = {}) {
     onBeforeUnmount() {},
     onBeforeRouteLeave() {},
     useI18n: () => ({ t: (key) => key }),
+    usePreferencesStore: () => ({ currentTimezone: 'UTC' }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
     llmAdminApi: api,
     nextTick: async () => {},
@@ -108,16 +109,36 @@ test('keyboard activation requests native form submission without duplicating cl
 
 test('metering settings only submit changed fields and accept actual scheduler state', async () => {
   let payload
+  const registered = {
+    enabled: true,
+    cron: config.cleanup_crontab,
+    timezone: 'UTC',
+    last_scheduled_at: '2026-11-29T10:00:00Z'
+  }
   const run = setup({
     updateMeteringConfig: async (value) => {
       payload = JSON.parse(JSON.stringify(value))
-      return { ...config, ...value }
+      return {
+        ...config,
+        ...value,
+        schedules: {
+          cleanup: { ...registered, enabled: false, last_scheduled_at: null }
+        }
+      }
     }
   })
-  run(`assignFromValue(${JSON.stringify(config)})`)
+  run(
+    `assignFromValue(${JSON.stringify({
+      ...config,
+      schedules: { cleanup: registered, aggregation: null }
+    })})`
+  )
   run('form.cleanup_enabled = false')
+  assert.equal(run("scheduleState('cleanup')"), 'enabled')
+  assert.equal(run("scheduleState('aggregation')"), 'notRegistered')
   await run('saveConfig()')
   assert.deepEqual(payload, { cleanup_enabled: false })
+  assert.equal(run("scheduleState('cleanup')"), 'disabled')
   assert.equal(run('form.cleanup_crontab'), config.cleanup_crontab)
   assert.equal(run('dirty.value'), false)
 })

@@ -1653,7 +1653,20 @@
       "saveSuccess": "Guardado con éxito",
       "saveFailed": "Error al guardar",
       "confirmLeave": "¿Salir sin guardar los cambios?",
-      "configNote": "Los cambios se aplican al guardar"
+      "configNote": "Los cambios se aplican al guardar",
+      "schedules": {
+        "cleanupTitle": "Limpiar registros caducados",
+        "cleanupHelp": "Elimina los registros y resúmenes que superan el período de retención",
+        "aggregationTitle": "Agregar uso",
+        "aggregationHelp": "Resume el uso de modelos por hora, día y mes",
+        "lastScheduled": "Última programación",
+        "timezone": "Zona horaria de programación",
+        "noRecord": "Sin registro",
+        "enabled": "Habilitada",
+        "disabled": "Deshabilitada",
+        "notRegistered": "Sin registrar",
+        "unavailable": "Limpieza no disponible"
+      }
     }
   },
   "taskManagement": {

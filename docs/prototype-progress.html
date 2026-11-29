@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 19:28</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 22:13</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -496,9 +496,9 @@ window.prototypePages = [
     "name": "历史记录清理设置",
     "group": "平台控制台",
     "route": "/management/platform/llm/data-settings",
-    "current": "清理设置手机面板头缩至 59px；保留 44px 触区与既有真实校验",
-    "evidence": "证据 §93、455、570–571、638、819",
-    "todo": "补齐立即执行等接口；复验实际定时派送、运行状态和其他设备。",
+    "current": "设置表单对齐断点位置；两张卡展示实际清理和汇总的调度状态、Cron、时区与最近调度",
+    "evidence": "证据 §93、455、570–571、638、819、876",
+    "todo": "复核执行结果与下一次调度的接口口径、额外保留策略、真实设备及读屏。",
     "priority": true,
     "new": true
   },
@@ -1783,23 +1783,23 @@ window.prototypeAcceptanceChecks = [
   ["llm-data", [
     {
       "done": true,
-      "evidence": "§570（246）对照 821/1440px 中文明暗首行与面板，仍有真实字段和文案差异。"
+      "evidence": "§570（246）对照 821/1440px 中文明暗首行与面板；§876（375）821px 表单起点与原型同为 y=125.5px，首输入位置差 0.30px。"
     },
     {
       "done": true,
-      "evidence": "§570（246）对照 390/820px 中文明暗，改后纵向排列；输入高保留 44px，原型为 42px。§819（375）390px 中文面板头从 69px 收至 59px，原型 58.64px。"
+      "evidence": "§570（246）对照 390/820px 中文明暗，改后纵向排列；输入高保留 44px，原型为 42px。§819（375）390px 中文面板头从 69px 收至 59px，原型 58.64px。§876（375）390px 首输入定位差 1.04px，粗指针桌面开关触区为 44×44px。"
     },
     {
       "done": true,
-      "evidence": "§93（52）按原型对照清理表单并检查深色，真实配置用于展示；§455 的新页头没有记录完整明暗复验。"
+      "evidence": "§93（52）按原型对照清理表单并检查深色；§876（375）六种宽度或指针对照中文明暗，调度卡的底色、阴影、圆角与原型一致。"
     },
     {
       "done": true,
-      "evidence": "§570–571（246、247）实测保存及刷新；§638 隔离 PostgreSQL 的配置 API、计划记录与实际 Celery 任务验证用量明细和汇总的清理阈值。未验证定时投递或立即执行。"
+      "evidence": "§570–571（246、247）实测保存及刷新；§638 隔离 PostgreSQL 的配置 API、计划记录与实际 Celery 任务验证用量明细和汇总的清理阈值。§876（375）卡片状态、Cron、调度时区与上次时间逐项与 API 对照，编辑草稿不改卡片；未验证实际定时投递或立即执行。"
     },
     {
       "done": true,
-      "evidence": "§93（52）验证读取失败与重试；§571（247）无效 Cron 保留草稿、恢复保存焦点且不抢用户主动切换的焦点。"
+      "evidence": "§93（52）验证读取失败与重试；§571（247）无效 Cron 保留草稿、恢复保存焦点且不抢用户主动切换的焦点。§876（375）复验保留天数 0 被拦截、重置，以及配置读取失败时隐藏卡片、重试成功恢复。"
     },
     {
       "done": true,

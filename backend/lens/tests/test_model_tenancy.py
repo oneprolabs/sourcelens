@@ -1030,7 +1030,42 @@ class ModelTenancyTests(TestCase):
         task = PeriodicTask.objects.get(name="agentcore-metering-cleanup-old-usage")
         self.assertTrue(task.enabled)
         self.assertEqual(task.crontab.minute, "12")
-        self.assertEqual(self.client.patch(url, {"cleanup_enabled": False}, format="json").status_code, 200)
+        disabled = self.client.patch(url, {"cleanup_enabled": False}, format="json")
+        self.assertEqual(disabled.status_code, 200)
+        schedule = disabled.json()["data"]["schedules"]["cleanup"]
+        self.assertFalse(schedule["enabled"])
+        self.assertEqual(schedule["cron"], "12 3 * * *")
         task.refresh_from_db()
         self.assertFalse(task.enabled)
         self.assertEqual(task.crontab.minute, "12")
+
+    def test_read_metering_schedules_reflects_beat_registration(self):
+        """A default Cron expression is not evidence of a registered schedule."""
+        from django_celery_beat.models import CrontabSchedule, PeriodicTask
+
+        cleanup = "agentcore-metering-cleanup-old-usage"
+        aggregation = "agentcore-metering-aggregate"
+        PeriodicTask.objects.filter(name__in=(cleanup, aggregation)).delete()
+        cron = CrontabSchedule.objects.create(minute="17", timezone="Europe/Madrid")
+        last_run = "2026-11-28T11:15:00Z"
+        PeriodicTask.objects.create(
+            name=aggregation,
+            task="agentcore_metering.adapters.django.tasks.aggregate.aggregate_llm_usage_series_task",
+            crontab=cron,
+            last_run_at=datetime.fromisoformat(last_run),
+        )
+        self.client.force_authenticate(self.platform)
+        response = self.client.get(ROOT + "metering-config/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["data"]["schedules"],
+            {
+                "cleanup": None,
+                "aggregation": {
+                    "enabled": True,
+                    "cron": "17 * * * *",
+                    "timezone": "Europe/Madrid",
+                    "last_scheduled_at": last_run,
+                },
+            },
+        )

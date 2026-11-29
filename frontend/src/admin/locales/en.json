@@ -1653,7 +1653,20 @@
       "saveSuccess": "Saved successfully",
       "saveFailed": "Save failed",
       "confirmLeave": "Leave with unsaved changes?",
-      "configNote": "Changes take effect after saving"
+      "configNote": "Changes take effect after saving",
+      "schedules": {
+        "cleanupTitle": "Clean up expired records",
+        "cleanupHelp": "Delete usage records and summaries older than the retention period",
+        "aggregationTitle": "Aggregate usage",
+        "aggregationHelp": "Summarize model usage by hour, day, and month",
+        "lastScheduled": "Last scheduled",
+        "timezone": "Schedule time zone",
+        "noRecord": "No record",
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "notRegistered": "Not registered",
+        "unavailable": "Cleanup unavailable"
+      }
     }
   },
   "taskManagement": {

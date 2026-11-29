@@ -464,9 +464,9 @@ window.prototypePages = [
     "name": "历史记录清理设置",
     "group": "平台控制台",
     "route": "/management/platform/llm/data-settings",
-    "current": "清理设置手机面板头缩至 59px；保留 44px 触区与既有真实校验",
-    "evidence": "证据 §93、455、570–571、638、819",
-    "todo": "补齐立即执行等接口；复验实际定时派送、运行状态和其他设备。",
+    "current": "设置表单对齐断点位置；两张卡展示实际清理和汇总的调度状态、Cron、时区与最近调度",
+    "evidence": "证据 §93、455、570–571、638、819、876",
+    "todo": "复核执行结果与下一次调度的接口口径、额外保留策略、真实设备及读屏。",
     "priority": true,
     "new": true
   },

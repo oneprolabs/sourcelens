@@ -17,14 +17,24 @@ SCHEDULES = {
 def effective_config():
     """Report the scheduler's actual configuration."""
 
-    result = {"retention_days": conf.get_retention_days()}
+    result = {"retention_days": conf.get_retention_days(), "schedules": {}}
+    tasks = PeriodicTask.objects.select_related("crontab").in_bulk(
+        [name for name, _ in SCHEDULES.values()], field_name="name"
+    )
     for prefix, (name, _) in SCHEDULES.items():
-        task = PeriodicTask.objects.select_related("crontab").filter(name=name).first()
-        expr = getattr(conf, f"get_{prefix}_crontab")()
+        task = tasks.get(name)
+        expr = cron_timezone = None
         if task and task.crontab_id:
             cron = task.crontab
             expr = f"{cron.minute} {cron.hour} {cron.day_of_month} {cron.month_of_year} {cron.day_of_week}"
-        result[f"{prefix}_crontab"] = expr
+            cron_timezone = str(cron.timezone)
+        result[f"{prefix}_crontab"] = expr if expr is not None else getattr(conf, f"get_{prefix}_crontab")()
+        result["schedules"][prefix] = None if task is None else {
+            "enabled": task.enabled,
+            "cron": expr,
+            "timezone": cron_timezone,
+            "last_scheduled_at": task.last_run_at,
+        }
         if prefix == "cleanup":
             available = getattr(settings, "AGENTCORE_METERING_CLEANUP_ENABLED", True)
             result["cleanup_available"] = available

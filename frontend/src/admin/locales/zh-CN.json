@@ -1634,10 +1634,10 @@
     },
     "dataSettings": {
       "title": "历史记录清理设置",
-      "subtitle": "大模型调用明细与汇总数据的保留、清理与汇总。",
+      "subtitle": "大模型调用记录的保留、清理与汇总（仅作用于大模型模块）",
       "sectionTitle": "设置项",
       "retentionTitle": "保留天数",
-      "retentionDesc": "调用明细和汇总数据超过保留天数后会被清理。",
+      "retentionDesc": "逾期的调用明细和汇总数据会被清理。",
       "retentionDaysPlaceholder": "如 365",
       "daysUnit": "天",
       "cleanupTitle": "启用清理",
@@ -1653,7 +1653,20 @@
       "saveSuccess": "保存成功",
       "saveFailed": "保存失败",
       "confirmLeave": "有未保存的更改，确定离开吗？",
-      "configNote": "配置更改保存后生效"
+      "configNote": "配置更改保存后生效",
+      "schedules": {
+        "cleanupTitle": "清理过期明细",
+        "cleanupHelp": "删除超过保留天数的调用明细和汇总数据",
+        "aggregationTitle": "汇总用量",
+        "aggregationHelp": "将调用明细汇总为按小时、日、月的用量统计",
+        "lastScheduled": "上次调度",
+        "timezone": "调度时区",
+        "noRecord": "暂无记录",
+        "enabled": "已启用",
+        "disabled": "已停用",
+        "notRegistered": "未注册",
+        "unavailable": "清理不可用"
+      }
     }
   },
   "taskManagement": {
