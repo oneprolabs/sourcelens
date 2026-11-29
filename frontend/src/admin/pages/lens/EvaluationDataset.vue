@@ -2044,6 +2044,7 @@ onBeforeUnmount(() => {
 @media (max-width: 820px) {
   .evaluation-detail-heading {
     gap: 10px;
+    padding-bottom: 8px;
   }
 
   .evaluation-detail-identity {
@@ -2053,6 +2054,7 @@ onBeforeUnmount(() => {
 
   .evaluation-detail-title h1 {
     font-size: 17px;
+    line-height: 23px;
   }
 
   .evaluation-detail-title {
@@ -2071,6 +2073,7 @@ onBeforeUnmount(() => {
 
   .evaluation-detail-actions {
     width: 100%;
+    row-gap: 4px;
   }
 
   .evaluation-detail-actions :deep([data-ui-button]) {
@@ -2234,6 +2237,15 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px), (pointer: coarse) {
+  .evaluation-dataset-active-batch {
+    padding-block: 3px;
+  }
+
+  /* Preserve the text spacing when the touch target sets the banner height. */
+  .evaluation-dataset-active-batch p {
+    padding-block: 7px;
+  }
+
   .evaluation-dataset-active-batch :deep([data-ui-button]) {
     min-height: 44px;
   }
