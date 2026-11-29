@@ -1356,16 +1356,21 @@ onUnmounted(() => {
   overflow: auto;
 }
 .usage-table {
-  --usage-cell-padding: 12px;
-  --usage-user-width: 90px;
+  --usage-cell-padding: 16px;
+  --usage-number-end-padding: 0px;
+  --usage-user-width: 106px;
   --usage-model-min: 96px;
-  --usage-io-width: 120px;
-  --usage-latency-width: 80px;
-  --usage-result-width: 110px;
-  --usage-time-width: 188px;
+  --usage-io-width: 136px;
+  --usage-latency-width: 96px;
+  --usage-result-width: 126px;
+  --usage-time-width: 142px;
+  --usage-cost-min: 96px;
   --usage-cost-width: max(
-    80px,
-    calc(var(--usage-cost-chars) * 8px + 2 * var(--usage-cell-padding))
+    var(--usage-cost-min),
+    calc(
+      var(--usage-cost-chars) * 7.5px + var(--usage-cell-padding) +
+        var(--usage-number-end-padding)
+    )
   );
   width: 100%;
   min-width: calc(
@@ -1395,6 +1400,7 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
 }
 .usage-table :is(.usage-cost-cell, .usage-latency-cell) {
+  padding-inline-end: var(--usage-number-end-padding);
   text-align: right;
   white-space: nowrap;
 }
@@ -1644,10 +1650,13 @@ onUnmounted(() => {
 @container (width < 860px) {
   .usage-table {
     --usage-cell-padding: 8px;
+    --usage-number-end-padding: var(--usage-cell-padding);
+    --usage-user-width: 90px;
     --usage-io-width: 104px;
-    --usage-latency-width: 72px;
-    --usage-result-width: 100px;
+    --usage-latency-width: 68px;
+    --usage-result-width: 104px;
     --usage-time-width: 104px;
+    --usage-cost-min: 80px;
   }
 }
 
