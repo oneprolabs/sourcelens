@@ -2444,7 +2444,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 820px) {
   .evaluation-report-heading {
-    row-gap: 5px;
+    row-gap: 6px;
   }
 
   .evaluation-report-heading-retry
@@ -2464,12 +2464,41 @@ onBeforeUnmount(() => {
   }
 
   .evaluation-report-identity {
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 10px 0;
+  }
+
+  .evaluation-report-back {
+    @apply relative justify-start rounded-none border-0 bg-transparent;
+    /* Keep a 44px hit area around the prototype's 30px button. */
+    margin-block: -7px;
+    margin-inline-start: -4px;
+    padding-inline-start: 11px;
+  }
+
+  .evaluation-report-back::before {
+    @apply pointer-events-none absolute w-[30px] rounded-[10px] border border-line-strong bg-surface;
+    content: '';
+    inset-block: 7px;
+    inset-inline-start: 4px;
+  }
+
+  .evaluation-report-back:hover {
+    @apply bg-transparent;
+  }
+
+  .evaluation-report-back:hover::before {
+    @apply bg-surface-hover;
+  }
+
+  .evaluation-report-back svg {
+    position: relative;
   }
 
   .evaluation-report-subtitle {
     column-gap: 4px;
-    font-size: 12px;
+    margin-top: 2px;
+    font-size: 12.5px;
   }
 
   .evaluation-report-title h1 {
