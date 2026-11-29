@@ -172,6 +172,7 @@
               }"
               :aria-label="t('lensRuns.colAssistant')"
               :full-width="historyView !== 'history'"
+              :menu-min-width="historyView === 'history' ? 240 : undefined"
               :filter-menu="historyView === 'history'"
               @change="onFiltersChanged"
             >

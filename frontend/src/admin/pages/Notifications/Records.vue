@@ -1417,9 +1417,6 @@ watch(
   }
 }
 @media (max-width: 820px) {
-  .admin-list-toolbar {
-    reading-flow: flex-visual;
-  }
   .admin-list-toolbar .admin-toolbar-search {
     flex-basis: 100%;
   }

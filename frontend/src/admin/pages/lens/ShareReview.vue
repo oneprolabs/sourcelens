@@ -78,6 +78,7 @@
             :class="{ 'is-set': assistantFilter }"
             :aria-label="t('lens.qa.assistant')"
             :full-width="false"
+            :menu-min-width="240"
             filter-menu
             @change="filterAssistant"
           >

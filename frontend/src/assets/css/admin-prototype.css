@@ -1378,6 +1378,7 @@
     height: 40px;
   }
   .admin-list-toolbar {
+    reading-flow: flex-visual;
     padding: 10px 12px;
   }
   .admin-toolbar-search {
@@ -1385,6 +1386,15 @@
     flex: 1 0 100%;
     max-width: none;
     height: 40px;
+  }
+  .admin-list-toolbar > .admin-toolbar-search {
+    padding-inline: 14px;
+  }
+  .admin-list-toolbar > .admin-toolbar-search > svg {
+    flex-shrink: 0;
+  }
+  .admin-list-toolbar > .admin-toolbar-search :where(input) {
+    padding-inline-start: 7px;
   }
   .admin-status-tabs {
     order: -1;

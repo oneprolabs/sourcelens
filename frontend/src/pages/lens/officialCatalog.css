@@ -367,10 +367,6 @@ button.official-catalog-name:hover {
     order: 0;
     min-width: 0;
     height: 44px;
-    padding-inline: 14px;
-  }
-  .official-catalog-toolbar .admin-toolbar-search input[type='search'] {
-    padding-inline-start: 7px;
   }
   .official-catalog-toolbar .admin-toolbar-search:last-child {
     grid-column: 1 / -1;

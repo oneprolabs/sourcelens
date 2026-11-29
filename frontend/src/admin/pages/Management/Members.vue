@@ -1794,18 +1794,8 @@ onMounted(() => {
   }
 }
 @media (max-width: 820px) {
-  .member-list-toolbar {
-    reading-flow: flex-visual;
-  }
   .member-list-toolbar .admin-toolbar-search {
     height: 36px;
-    padding-inline: 14px;
-  }
-  .member-list-toolbar .admin-toolbar-search > svg {
-    flex-shrink: 0;
-  }
-  .member-list-toolbar .admin-toolbar-search input {
-    padding-inline-start: 7px;
   }
   .member-list-toolbar .admin-status-tabs {
     gap: 2px;
