@@ -2027,6 +2027,19 @@
     }
   },
   "notificationManagement": {
+    "inbox": {
+      "title": "通知",
+      "triggerUnread": "通知，{count} 条未读",
+      "unread": "{count} 未读",
+      "unreadItem": "未读：",
+      "markRead": "全部已读",
+      "viewAll": "查看全部通知记录",
+      "empty": "没有新通知",
+      "emptyDescription": "运行、同步和订阅消息会在这里显示。",
+      "loadFailed": "通知加载失败。",
+      "markFailed": "标记已读失败，请重试。",
+      "retry": "重试"
+    },
     "menuTitle": "通知管理",
     "stats": {
       "title": "发送统计",

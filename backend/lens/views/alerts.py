@@ -4,14 +4,19 @@ from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from djangorestframework_camel_case.parser import CamelCaseJSONParser
-from rest_framework import permissions, viewsets
+from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from core.paginations import APIPagination
-from lens.alert_serializers import AlertEventSerializer, AlertRuleSerializer, PersonalAlertSubscriptionSerializer
+from lens.alert_serializers import (
+    AdminAlertInboxReadSerializer,
+    AlertEventSerializer,
+    AlertRuleSerializer,
+    PersonalAlertSubscriptionSerializer,
+)
 from lens.alerts import SUBJECT_EVENTS, personal_subscription_allowed
-from lens.models import AlertDelivery, AlertEvent, AlertRule, AlertSubscription
+from lens.models import AlertDelivery, AlertEvent, AlertEventRead, AlertRule, AlertSubscription
 from lens.node_access import nodes_available_to_tenant
 from lens.notification_scope import HasNotificationAccess, channel_queryset, notification_audit, notification_tenant
 
@@ -210,6 +215,47 @@ class AlertEventViewSet(viewsets.ReadOnlyModelViewSet):
         )
         response.data["status_counts"] = counts
         return response
+
+    @action(detail=False, methods=["get", "post"])
+    def inbox(self, request):
+        """Preview the five most recent events and acknowledge a displayed snapshot."""
+
+        scope = AlertEvent.objects.filter(tenant=notification_tenant(request))
+        if request.method == "POST":
+            serializer = AdminAlertInboxReadSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            requested = set(serializer.validated_data["items"])
+            event_ids = list(scope.filter(uuid__in=requested).values_list("pk", flat=True))
+            if len(event_ids) != len(requested):
+                raise serializers.ValidationError({"items": "One or more notifications are unavailable."})
+            AlertEventRead.objects.bulk_create(
+                [AlertEventRead(event_id=event_id, user=request.user) for event_id in event_ids],
+                ignore_conflicts=True,
+            )
+
+        receipts = AlertEventRead.objects.filter(event_id=OuterRef("pk"), user=request.user)
+        recent = scope.annotate(is_read=Exists(receipts)).order_by("-created_at", "-pk")[:5]
+        items = []
+        for event in recent:
+            detail = event.detail if isinstance(event.detail, dict) else {}
+            source = detail.get("datasource_name") or detail.get("assistant_name") or detail.get("topic")
+            title = detail.get("title") if event.subject == "message" else None
+            body = detail.get("body") if event.subject == "message" else None
+            items.append(
+                {
+                    "uuid": str(event.uuid),
+                    "event_type": event.event_type,
+                    "title": title[:200] if isinstance(title, str) else "",
+                    "source": source[:200] if isinstance(source, str) else "",
+                    "summary": body[:240] if isinstance(body, str) else "",
+                    "created_at": event.created_at,
+                    "unread": not event.is_read,
+                }
+            )
+        return Response(
+            {"items": items, "unread_count": sum(item["unread"] for item in items)},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @action(detail=True, methods=["post"], url_path="retry")
     @transaction.atomic

@@ -25,16 +25,23 @@
       </span>
       <strong aria-current="page" :title="pageTitle">{{ pageTitle }}</strong>
     </nav>
-    <router-link
-      :to="assistantReturnPath"
-      :aria-label="t('management.backToUserPlatform')"
-      :title="t('management.backToUserPlatform')"
-      class="admin-workbench-link"
-      @click="clearAssistantReturnPath"
-    >
-      <ArrowLeft :size="14" aria-hidden="true" />
-      <span>{{ t('management.workbench') }}</span>
-    </router-link>
+    <div class="admin-header-actions">
+      <AdminNotificationInbox
+        :key="inboxScopeKey"
+        :platform="route.meta.console === 'platform'"
+        :read-only="userStore.delegation?.mode === 'readonly'"
+      />
+      <router-link
+        :to="assistantReturnPath"
+        :aria-label="t('management.backToUserPlatform')"
+        :title="t('management.backToUserPlatform')"
+        class="admin-workbench-link"
+        @click="clearAssistantReturnPath"
+      >
+        <ArrowLeft :size="14" aria-hidden="true" />
+        <span>{{ t('management.workbench') }}</span>
+      </router-link>
+    </div>
   </header>
 </template>
 
@@ -49,12 +56,21 @@ import {
   getAdminReturnPath
 } from '@/utils/platformAccess'
 import AdminNavIcon from './AdminNavIcon.vue'
+import AdminNotificationInbox from './AdminNotificationInbox.vue'
 
 defineProps({ showMobileMenu: { type: Boolean, default: false } })
 defineEmits(['open-menu'])
 const { t } = useI18n()
 const route = useRoute()
 const userStore = useUserStore()
+const inboxScopeKey = computed(() =>
+  [
+    route.meta.console,
+    userStore.userInfo?.id,
+    userStore.userInfo?.tenant?.id,
+    userStore.delegation?.delegation_id
+  ].join(':')
+)
 const assistantReturnPath = ref(getAdminReturnPath())
 function clearAssistantReturnPath() {
   consumeAdminReturnPath()

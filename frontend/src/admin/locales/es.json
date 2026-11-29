@@ -2027,6 +2027,19 @@
     }
   },
   "notificationManagement": {
+    "inbox": {
+      "title": "Notificaciones",
+      "triggerUnread": "Notificaciones, {count} sin leer",
+      "unread": "{count} sin leer",
+      "unreadItem": "Sin leer:",
+      "markRead": "Marcar todo como leído",
+      "viewAll": "Ver todos los registros",
+      "empty": "No hay notificaciones nuevas",
+      "emptyDescription": "Aquí aparecen los eventos de ejecución, sincronización y mensajes de suscripción.",
+      "loadFailed": "No se pudieron cargar las notificaciones.",
+      "markFailed": "No se pudieron marcar como leídas. Inténtalo de nuevo.",
+      "retry": "Reintentar"
+    },
     "menuTitle": "Notificaciones",
     "stats": {
       "title": "Estadísticas",

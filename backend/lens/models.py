@@ -2762,6 +2762,16 @@ class AlertEvent(models.Model):
         return f"{self.event_type}:{self.run_id}"
 
 
+class AlertEventRead(models.Model):
+    """Record which console alert previews an administrator has read."""
+
+    event = models.ForeignKey(AlertEvent, on_delete=models.CASCADE, related_name="read_receipts")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["event", "user"], name="lens_alert_event_read_uniq")]
+
+
 class AlertSubscription(TimestampedUUIDModel):
     """One managed destination or a user's personal email subscription."""
 

@@ -29,6 +29,7 @@ from lens.services import create_execution_run
 
 ROOT = "/api/v1/admin/notifications/"
 RULES = "/api/lens/admin/alert-rules/"
+INBOX = "/api/lens/admin/alert-events/inbox/"
 
 
 class NotificationTenancyTests(TestCase):
@@ -84,6 +85,51 @@ class NotificationTenancyTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row["uuid"] for row in response.data["results"]], [str(self.ca.uuid)])
         self.assertNotIn("credential", str(response.data))
+
+    def test_inbox_marks_only_snapshot_items_for_the_current_admin(self):
+        own = [
+            AlertEvent.objects.create(
+                tenant=self.a,
+                subject="sync",
+                event_type="sync_failed",
+                detail={"datasource_name": "Knowledge base", "error": "internal details"},
+            )
+            for _ in range(6)
+        ]
+        foreign = AlertEvent.objects.create(tenant=self.b, event_type="run_failed")
+        platform = AlertEvent.objects.create(event_type="run_failed")
+        result = self.client.get(INBOX)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result["Cache-Control"], "no-store")
+        self.assertEqual(result.data["unread_count"], 5)
+        self.assertEqual([row["uuid"] for row in result.data["items"]], [str(event.uuid) for event in own[:0:-1]])
+        self.assertEqual(result.data["items"][0]["source"], "Knowledge base")
+        self.assertNotIn("internal details", str(result.data))
+        another_admin = get_user_model().objects.create_user(username="another-notify-admin")
+        TenantMembership.objects.create(user=another_admin, tenant=self.a, role="tenant_admin")
+        recent = AlertEvent.objects.create(tenant=self.a, event_type="run_timeout")
+        payload = {"items": [str(event.uuid) for event in own[:0:-1]]}
+        for _ in range(2):
+            updated = self.client.post(INBOX, payload, format="json")
+            self.assertEqual(updated.status_code, 200)
+            self.assertEqual(updated.data["unread_count"], 1)
+            self.assertEqual(
+                [row["uuid"] for row in updated.data["items"] if row["unread"]], [str(recent.uuid)]
+            )
+        self.assertEqual(
+            self.client.post(INBOX, {"items": [foreign.uuid, platform.uuid]}, format="json").status_code,
+            400,
+        )
+        self.assertEqual(self.client.get(INBOX, HTTP_X_NOTIFICATION_SCOPE="platform").status_code, 403)
+        self.client.force_authenticate(another_admin)
+        self.assertEqual(self.client.get(INBOX).data["unread_count"], 5)
+        self.client.force_authenticate(self.other)
+        self.assertEqual([row["uuid"] for row in self.client.get(INBOX).data["items"]], [str(foreign.uuid)])
+        self.client.force_authenticate(self.platform)
+        self.assertEqual([row["uuid"] for row in self.client.get(INBOX).data["items"]], [str(platform.uuid)])
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(INBOX).status_code, 403)
+        self.assertEqual(self.client.post(INBOX, payload, format="json").status_code, 403)
 
     def test_rule_search_filters_before_pagination_and_keeps_tenant_scope(self):
         AlertRule.objects.create(tenant=self.a, name="Needle Alpha", events=["run_failed"])
@@ -624,6 +670,11 @@ class NotificationTenancyTests(TestCase):
             platform_user=self.platform, tenant=self.a, mode="readonly", expires_at=timezone.now() + timedelta(hours=1)
         )
         headers = {"HTTP_X_DELEGATION_ID": str(delegation.uuid)}
+        event = AlertEvent.objects.create(tenant=self.a, event_type="run_failed")
+        self.assertEqual(self.client.get(INBOX, **headers).data["items"][0]["uuid"], str(event.uuid))
+        self.assertEqual(
+            self.client.post(INBOX, {"items": [event.uuid]}, format="json", **headers).status_code, 403
+        )
         self.assertEqual(self.client.post(ROOT + f"channels/{self.ca.uuid}/test/", **headers).status_code, 403)
         self.assertEqual(self.client.post(ROOT + "channels/validate/", {}, format="json", **headers).status_code, 403)
         self.assertEqual(

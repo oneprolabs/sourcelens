@@ -326,6 +326,12 @@ class AlertEventSerializer(serializers.ModelSerializer):
         return obj.rule_snapshot.get("name") or (obj.rule.name if obj.rule else "")
 
 
+class AdminAlertInboxReadSerializer(serializers.Serializer):
+    """Validate the events seen in a single console preview."""
+
+    items = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=5)
+
+
 class PersonalAlertSubscriptionSerializer(serializers.ModelSerializer):
     """Users may only select a published rule and enable their own subscription."""
 

@@ -834,13 +834,19 @@
 .admin-breadcrumb-separator {
   opacity: 0.4;
 }
+.admin-header-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
 .admin-workbench-link {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin-left: auto;
   height: 30px;
   padding: 0 13px;
   border: 1px solid var(--sl-border-strong);
@@ -1321,6 +1327,9 @@
   }
   .admin-breadcrumb strong {
     max-width: 100%;
+  }
+  .admin-header-actions {
+    gap: 1px;
   }
   .admin-workbench-link {
     min-height: 44px;

@@ -2027,6 +2027,19 @@
     }
   },
   "notificationManagement": {
+    "inbox": {
+      "title": "Notifications",
+      "triggerUnread": "Notifications, {count} unread",
+      "unread": "{count} unread",
+      "unreadItem": "Unread:",
+      "markRead": "Mark all as read",
+      "viewAll": "View all notification records",
+      "empty": "No new notifications",
+      "emptyDescription": "Run, sync, and subscribed message events appear here.",
+      "loadFailed": "Notifications could not be loaded.",
+      "markFailed": "Could not mark notifications as read. Try again.",
+      "retry": "Retry"
+    },
     "menuTitle": "Notifications",
     "stats": {
       "title": "Statistics",
