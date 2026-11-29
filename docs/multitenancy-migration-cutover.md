@@ -1,8 +1,10 @@
 # 多租户分支迁移交接
 
-Lens 在 `0070_multitenancy` 之后的节点管理、运行派发、协议保护与预处理三组，合并为 `0071_tenant_node_and_run_delivery`。新组直接列出 19 个原迁移的完整名称，保留三组的操作顺序、数据回填、数据库默认值、约束和触发器。远端基线已有的 `accounts/0009_multitenancy` 和 `lens/0070_multitenancy` 保持原样。令牌描述 `accounts/0010_agenttoken_description` 和模型故障切换 `lens/0088_model_failover_state` 仍独立执行。
+Lens 在 `0070_multitenancy` 之后的节点管理、运行派发、协议保护与预处理三组，合并为 `0071_tenant_node_and_run_delivery`。新组直接列出 19 个原迁移的完整名称，保留三组的操作顺序、数据回填、数据库默认值、约束和触发器。远端基线已有的 `accounts/0009_multitenancy` 和 `lens/0070_multitenancy` 保持原样。令牌描述 `accounts/0010_agenttoken_description` 仍独立执行。
 
-切换前在目标库执行以下只读预检。每个合并组的原迁移必须全部未应用或全部已应用。这里用完整名称核对：`0088_model_failover_state` 和 `0088_protected_run_delivery` 是不同的迁移。
+后续的模型故障切换与通知已读迁移合并为 `lens/0088_model_failover_and_alert_inbox`。暂时保留 `0088_model_failover_state`、`0089_admin_alert_inbox` 两个原文件：仅执行过模型故障切换的库通过原路径补上通知已读；两者都已执行的库不重复建表；两者都未执行的库走合并路径。待所有数据库都应用这两步后，再移除原文件并更新迁移依赖。
+
+切换前在目标库执行以下只读预检。下列三个已移除原文件的合并组，其原迁移必须全部未应用或全部已应用。这里用完整名称核对：`0088_model_failover_state` 和 `0088_protected_run_delivery` 是不同的迁移。
 
 ```bash
 python manage.py shell <<'PY'
@@ -32,10 +34,11 @@ PY
 
 | 当前状态 | 本分支待执行的迁移 |
 | --- | --- |
-| 主分支基线 `5a146721` | 初始多租户迁移、令牌描述、合并后的 Lens 组、模型故障切换 |
-| 远端分支原基线 `ed349f74` | 令牌描述、合并后的 Lens 组、模型故障切换 |
-| 上一版三个 Lens 组已完整应用 | 仅模型故障切换（如尚未应用） |
-| 上一版已应用到模型故障切换 | 无待执行迁移 |
+| 主分支基线 `5a146721` | 初始多租户迁移、令牌描述、合并后的运行派发和模型／通知迁移 |
+| 远端分支原基线 `ed349f74` | 令牌描述、合并后的运行派发和模型／通知迁移 |
+| 上一版三个 Lens 组已完整应用，尚未应用模型故障切换 | 合并后的模型／通知迁移 |
+| 已应用模型故障切换，未应用通知已读 | 仅 `0089_admin_alert_inbox` |
+| 模型故障切换与通知已读均已应用 | 无待执行迁移 |
 
 切换后用 `python manage.py migrate --check` 确认没有待应用迁移。协议保护迁移不可反向执行；回退应用镜像时保留数据库迁移。
 

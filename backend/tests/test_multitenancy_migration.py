@@ -1,11 +1,19 @@
 """Verify the multitenancy migration upgrades existing data."""
 
+from unittest.mock import patch
+
 from django.db.migrations.exceptions import NodeNotFoundError
 from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
 from django.test import TransactionTestCase
+from django.utils import timezone
 
 from tests.migration_database import migration_database
+
+FAILOVER = ("lens", "0088_model_failover_state")
+ALERT_INBOX = ("lens", "0089_admin_alert_inbox")
+FAILOVER_AND_ALERT_INBOX = ("lens", "0088_model_failover_and_alert_inbox")
 
 
 class MultitenancyMigrationTests(TransactionTestCase):
@@ -33,6 +41,9 @@ class MultitenancyMigrationTests(TransactionTestCase):
             dataset = old_apps.get_model("lens", "EvaluationDataset").objects.create(name="Legacy", assistant=assistant)
 
             executor = MigrationExecutor(connection)
+            plan = {(migration.app_label, migration.name) for migration, _ in executor.migration_plan(latest)}
+            self.assertIn(FAILOVER_AND_ALERT_INBOX, plan)
+            self.assertFalse(plan.intersection((FAILOVER, ALERT_INBOX)))
             executor.migrate(latest)
             apps = executor.loader.project_state(latest).apps
 
@@ -52,3 +63,33 @@ class MultitenancyMigrationTests(TransactionTestCase):
                 ("EvaluationDataset", dataset.pk),
             ):
                 self.assertEqual(apps.get_model("lens", model).objects.get(pk=pk).tenant_id, tenant.pk)
+
+    def test_failover_only_database_runs_just_the_original_alert_inbox_migration(self):
+        load_disk = MigrationLoader.load_disk
+
+        def load_previous_release(loader):
+            load_disk(loader)
+            loader.disk_migrations.pop(FAILOVER_AND_ALERT_INBOX)
+            loader.disk_migrations.pop(ALERT_INBOX)
+
+        with migration_database() as connection:
+            with patch.object(MigrationLoader, "load_disk", load_previous_release):
+                executor = MigrationExecutor(connection)
+                old_apps = executor.migrate(executor.loader.graph.leaf_nodes()).apps
+                config = old_apps.get_model("agentcore_metering", "LLMConfig").objects.create(provider="openai")
+                now = timezone.now()
+                state = old_apps.get_model("lens", "ModelFailoverState").objects.create(
+                    config_id=config.pk, billing_scope="platform", config_revision=now, open_until=now
+                )
+
+            executor = MigrationExecutor(connection)
+            latest = executor.loader.graph.leaf_nodes()
+            plan = [(migration.app_label, migration.name) for migration, _ in executor.migration_plan(latest)]
+            self.assertEqual(plan, [ALERT_INBOX])
+            apps = executor.migrate(latest).apps
+            self.assertEqual(apps.get_model("lens", "ModelFailoverState").objects.get(pk=state.pk).open_until, now)
+            self.assertEqual(apps.get_model("lens", "AlertEventRead").objects.count(), 0)
+
+            executor = MigrationExecutor(connection)
+            self.assertIn(FAILOVER_AND_ALERT_INBOX, executor.loader.graph.leaf_nodes())
+            self.assertEqual(executor.migration_plan(executor.loader.graph.leaf_nodes()), [])
