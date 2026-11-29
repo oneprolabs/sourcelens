@@ -1,387 +1,211 @@
 <template>
-  <!-- Overlay -->
-  <Transition
-    enter-active-class="transition-opacity duration-200"
-    enter-from-class="opacity-0"
-    enter-to-class="opacity-100"
-    leave-active-class="transition-opacity duration-150"
-    leave-from-class="opacity-100"
-    leave-to-class="opacity-0"
+  <BaseDrawer
+    :show="show"
+    :title="task?.task_name || t('taskManagement.list.details')"
+    :subtitle="task?.task_id || ''"
+    panel-class="platform-summary-drawer task-execution-detail-panel"
+    @close="$emit('close')"
   >
-    <div
-      v-if="show"
-      @click="handleClose"
-      class="fixed inset-0 bg-gray-900 bg-opacity-50 z-40"
-    />
-  </Transition>
-
-  <!-- Right Panel -->
-  <Transition
-    enter-active-class="transition-transform duration-300 ease-out"
-    enter-from-class="translate-x-full"
-    enter-to-class="translate-x-0"
-    leave-active-class="transition-transform duration-250 ease-in"
-    leave-from-class="translate-x-0"
-    leave-to-class="translate-x-full"
-  >
-    <div
-      v-if="show"
-      ref="panelRef"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="t('taskManagement.list.details')"
-      tabindex="-1"
-      class="task-execution-detail-panel fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-white shadow-xl"
-      @click.stop
-    >
-      <!-- Header -->
+    <template #tabs>
       <div
-        class="task-detail-header flex flex-shrink-0 items-center justify-between border-b border-gray-200"
+        v-if="task"
+        class="task-detail-tabs"
+        role="tablist"
+        :aria-label="t('taskManagement.list.details')"
       >
-        <div class="task-detail-heading">
-          <h2>{{ task?.task_name || t('taskManagement.list.details') }}</h2>
-          <p v-if="task?.task_id">{{ task.task_id }}</p>
-        </div>
         <button
-          ref="closeButtonRef"
+          v-for="tab in tabs"
+          :id="`${tabId}-tab-${tab.key}`"
+          :key="tab.key"
           type="button"
-          @click="handleClose"
-          :aria-label="t('common.close')"
-          class="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+          role="tab"
+          :aria-selected="activeDetailTab === tab.key"
+          :aria-controls="`${tabId}-panel-${tab.key}`"
+          :tabindex="activeDetailTab === tab.key ? 0 : -1"
+          @click="selectDetailTab(tab.key)"
+          @keydown="handleTabKeydown($event, tab.key)"
         >
-          <svg
-            class="w-5 h-5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
+          {{ t(tab.label) }}
         </button>
       </div>
+    </template>
 
-      <!-- Content - Scrollable -->
-      <div class="flex-1 overflow-y-auto">
-        <div v-if="task">
-          <div
-            class="task-detail-tabs sticky top-0 z-10 flex gap-5 border-b border-gray-200 bg-white"
-          >
-            <button
-              type="button"
-              class="detail-tab"
-              :class="activeDetailTab === 'basic' ? 'detail-tab-active' : ''"
-              @click="selectDetailTab('basic')"
-            >
-              {{ t('taskManagement.list.basicInfo') }}
-            </button>
-            <button
-              type="button"
-              class="detail-tab"
-              :class="activeDetailTab === 'details' ? 'detail-tab-active' : ''"
-              @click="selectDetailTab('details')"
-            >
-              {{ t('taskManagement.list.taskDetails') }}
-            </button>
-          </div>
-
-          <div class="task-detail-content space-y-6">
-            <!-- Basic Information -->
-            <div v-show="activeDetailTab === 'basic'">
-              <h3 class="task-detail-section-title">
-                {{ t('taskManagement.list.basicInfo') }}
-              </h3>
-              <dl class="task-detail-fields">
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.taskName') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ task.task_name || '-' }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.module') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ task.module || '-' }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.status') }}
-                  </dt>
-                  <dd>
-                    <TaskExecutionStatus :status="task.status" />
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.taskId') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900 font-mono">
-                    {{ task.task_id || '-' }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.createdAt') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatDate(task.created_at) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.startedAt') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatDate(task.started_at) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.finishedAt') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatDate(task.finished_at) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.duration') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ formatDuration(task.duration) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.createdBy') }}
-                  </dt>
-                  <dd class="text-sm font-medium text-gray-900">
-                    {{ task.created_by_username || '-' }}
-                  </dd>
-                </div>
-                <div v-if="task.error" class="task-detail-block">
-                  <dt
-                    class="text-xs font-semibold text-red-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.error') }}
-                  </dt>
-                  <dd class="text-sm text-red-600 whitespace-pre-wrap">
-                    {{ task.error }}
-                  </dd>
-                </div>
-                <div
-                  v-if="task.result !== undefined && task.result !== null"
-                  class="task-detail-block"
-                >
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ t('taskManagement.list.result') }}
-                  </dt>
-                  <dd class="text-sm text-gray-600">
-                    <pre
-                      class="bg-gray-50 p-3 rounded text-xs overflow-auto max-h-64"
-                      >{{ JSON.stringify(task.result, null, 2) }}</pre
-                    >
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <!-- Datasource task context -->
-            <div
-              v-if="isDatasourceTask"
-              v-show="activeDetailTab === 'basic'"
-              class="task-detail-datasource border-t border-gray-200"
-            >
-              <h3 class="task-detail-section-title">
-                {{ t('taskManagement.list.datasourceInfo') }}
-              </h3>
-              <dl class="task-detail-fields">
-                <div v-for="item in datasourceDetailRows" :key="item.label">
-                  <dt
-                    class="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wider"
-                  >
-                    {{ item.label }}
-                  </dt>
-                  <dd
-                    class="break-words text-sm font-medium text-gray-900"
-                    :class="item.mono ? 'font-mono text-xs' : ''"
-                  >
-                    {{ item.value }}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <!-- Detailed steps / execution logs / traceback -->
-            <div
-              v-show="activeDetailTab === 'details'"
-              class="!mt-0 border-gray-200"
-            >
-              <BaseLoading v-if="detailsLoading" />
-              <TaskDetailsContent v-else :task="task" />
-            </div>
-          </div>
+    <template v-if="task">
+      <div
+        v-show="activeDetailTab === 'basic'"
+        :id="`${tabId}-panel-basic`"
+        role="tabpanel"
+        :aria-labelledby="`${tabId}-tab-basic`"
+        tabindex="0"
+        class="task-detail-content"
+      >
+        <div v-if="task.error" class="task-detail-error">
+          <TriangleAlert aria-hidden="true" />
+          <p>
+            <strong>{{ t('taskManagement.list.error') }}:</strong>
+            {{ task.error }}
+          </p>
         </div>
+        <section>
+          <h3 class="task-detail-section-title">
+            {{ t('taskManagement.list.basicInfo') }}
+          </h3>
+          <dl class="task-detail-fields">
+            <div v-for="row in overviewRows" :key="row.key">
+              <dt>{{ t(`taskManagement.list.${row.key}`) }}</dt>
+              <dd :class="{ 'task-detail-mono': row.mono }">
+                <TaskExecutionStatus
+                  v-if="row.key === 'status'"
+                  :status="task.status"
+                />
+                <template v-else>{{ row.value }}</template>
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <section v-if="isDatasourceTask && datasourceDetailRows.length">
+          <h3 class="task-detail-section-title">
+            {{ t('taskManagement.list.datasourceInfo') }}
+          </h3>
+          <dl class="task-detail-fields">
+            <div v-for="item in datasourceDetailRows" :key="item.label">
+              <dt>{{ item.label }}</dt>
+              <dd :class="{ 'task-detail-mono': item.mono }">
+                {{ item.value }}
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <section v-if="task.result !== undefined && task.result !== null">
+          <h3 class="task-detail-section-title">
+            {{ t('taskManagement.list.result') }}
+          </h3>
+          <pre class="task-detail-code">{{
+            JSON.stringify(task.result, null, 2)
+          }}</pre>
+        </section>
       </div>
-      <div class="task-detail-footer">
-        <button type="button" @click="handleClose">
-          {{ t('common.close') }}
-        </button>
+      <div
+        v-show="activeDetailTab === 'details'"
+        :id="`${tabId}-panel-details`"
+        ref="detailsPanel"
+        role="tabpanel"
+        :aria-labelledby="`${tabId}-tab-details`"
+        :aria-busy="detailsLoading"
+        tabindex="0"
+        class="task-detail-content"
+      >
+        <div v-if="detailsError" class="task-detail-error">
+          <TriangleAlert aria-hidden="true" />
+          <p role="alert">{{ detailsError }}</p>
+          <BaseButton
+            ref="retryButton"
+            variant="outline"
+            size="sm"
+            :aria-disabled="detailsLoading"
+            @click="requestDetails"
+          >
+            {{ t(detailsLoading ? 'common.loading' : 'common.tryAgain') }}
+          </BaseButton>
+        </div>
+        <BaseLoading v-else-if="detailsLoading" role="status" />
+        <TaskDetailsContent v-else :task="task" />
       </div>
-    </div>
-  </Transition>
+    </template>
+
+    <template #footer>
+      <BaseButton variant="outline" @click="$emit('close')">
+        {{ t('common.close') }}
+      </BaseButton>
+    </template>
+  </BaseDrawer>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
+import { TriangleAlert } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import BaseLoading from '@/components/ui/BaseLoading.vue'
+import { usePreferencesStore } from '@/store/preferences'
 import { formatDuration } from '@/utils/formatting'
 import { formatZonedTimestamp } from '@/utils/timezone'
-import { usePreferencesStore } from '@/store/preferences'
-import BaseLoading from '@/components/ui/BaseLoading.vue'
-import TaskExecutionStatus from './TaskExecutionStatus.vue'
-import {
-  acquireBodyScrollLock,
-  isTopDialog,
-  registerDialog,
-  releaseBodyScrollLock,
-  unregisterDialog
-} from '@/components/ui/dialogScrollLock'
 import TaskDetailsContent from './TaskDetailsContent.vue'
+import TaskExecutionStatus from './TaskExecutionStatus.vue'
 
 const props = defineProps({
-  show: {
-    type: Boolean,
-    default: false
-  },
-  task: {
-    type: Object,
-    default: null
-  },
-  detailsLoading: {
-    type: Boolean,
-    default: false
-  }
+  show: { type: Boolean, default: false },
+  task: { type: Object, default: null },
+  detailsLoading: { type: Boolean, default: false },
+  detailsError: { type: String, default: '' }
 })
-
 const emit = defineEmits(['close', 'load-details'])
 
 const { t } = useI18n()
 const preferencesStore = usePreferencesStore()
+const tabId = useId()
+const tabs = [
+  { key: 'basic', label: 'taskManagement.list.basicInfo' },
+  { key: 'details', label: 'taskManagement.list.taskDetails' }
+]
 const activeDetailTab = ref('basic')
-const panelRef = ref(null)
-const closeButtonRef = ref(null)
-let previousFocus = null
-const dialogToken = Symbol('task-detail-panel')
+const detailsPanel = ref(null)
+const retryButton = ref(null)
 
-const focusableSelector = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])'
-].join(',')
+watch([() => props.show, () => props.task?.id], () => {
+  activeDetailTab.value = 'basic'
+})
 
-function focusableElements() {
+watch(
+  () => props.detailsError,
+  async (message) => {
+    if (message || document.activeElement !== retryButton.value?.$el) return
+    await nextTick()
+    if (props.show && activeDetailTab.value === 'details') {
+      detailsPanel.value?.focus({ preventScroll: true })
+    }
+  }
+)
+
+function requestDetails() {
+  if (!props.detailsLoading) emit('load-details')
+}
+
+function selectDetailTab(key) {
+  if (activeDetailTab.value === key) return
+  activeDetailTab.value = key
+  const drawerBody = detailsPanel.value?.parentElement
+  if (drawerBody) drawerBody.scrollTop = 0
+  if (key === 'details') requestDetails()
+}
+
+function handleTabKeydown(event, current) {
+  let key
+  if (event.key === 'Home') key = 'basic'
+  else if (event.key === 'End') key = 'details'
+  else if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    key = current === 'basic' ? 'details' : 'basic'
+  } else return
+  event.preventDefault()
+  selectDetailTab(key)
+  document.getElementById(`${tabId}-tab-${key}`)?.focus()
+}
+
+const overviewRows = computed(() => {
+  const task = props.task
   return [
-    ...(panelRef.value?.querySelectorAll(focusableSelector) || [])
-  ].filter((element) => element.getClientRects().length > 0)
-}
-
-function handleKeydown(event) {
-  if (!props.show || !isTopDialog(dialogToken)) return
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    handleClose()
-    return
-  }
-  if (event.key !== 'Tab') return
-  const focusable = focusableElements()
-  if (!focusable.length) {
-    event.preventDefault()
-    panelRef.value?.focus()
-    return
-  }
-  const first = focusable[0]
-  const last = focusable[focusable.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first.focus()
-  }
-}
-
-function activateFocusManagement() {
-  previousFocus = document.activeElement
-  acquireBodyScrollLock()
-  registerDialog(dialogToken)
-  window.addEventListener('keydown', handleKeydown)
-  nextTick(() => closeButtonRef.value?.focus())
-}
-
-function deactivateFocusManagement() {
-  window.removeEventListener('keydown', handleKeydown)
-  unregisterDialog(dialogToken)
-  releaseBodyScrollLock()
-  const focusTarget = previousFocus
-  previousFocus = null
-  nextTick(() => {
-    if (focusTarget?.isConnected) focusTarget.focus()
-  })
-}
-
-watch(
-  () => props.show,
-  (visible) => {
-    if (visible) {
-      activeDetailTab.value = 'basic'
-      activateFocusManagement()
-    } else {
-      deactivateFocusManagement()
-    }
-  }
-)
-
-watch(
-  () => props.task?.id,
-  (id, oldId) => {
-    if (id !== oldId) {
-      activeDetailTab.value = 'basic'
-    }
-  }
-)
+    { key: 'status' },
+    { key: 'module', value: task.module || '-' },
+    { key: 'duration', value: formatDuration(task.duration) },
+    { key: 'taskName', value: task.task_name || '-' },
+    { key: 'taskId', value: task.task_id || '-', mono: true },
+    { key: 'createdAt', value: formatDate(task.created_at) },
+    { key: 'startedAt', value: formatDate(task.started_at) },
+    { key: 'finishedAt', value: formatDate(task.finished_at) },
+    { key: 'createdBy', value: task.created_by_username || '-' }
+  ]
+})
 
 const metadata = computed(() => props.task?.metadata || {})
 
@@ -469,161 +293,211 @@ const formatDate = (value) =>
   formatZonedTimestamp(value, preferencesStore.currentTimezone, {
     includeSeconds: true
   })
-
-const handleClose = () => {
-  emit('close')
-}
-
-onBeforeUnmount(() => {
-  if (props.show) deactivateFocusManagement()
-})
-
-function selectDetailTab(tab) {
-  activeDetailTab.value = tab
-  if (tab === 'details') {
-    emit('load-details')
-  }
-}
 </script>
 
 <style>
-.task-execution-detail-panel {
-  max-width: 860px;
-  border-left: 1px solid var(--sl-border-default);
+:root:has(.layout-admin) .task-execution-detail-panel[data-drawer-panel] {
+  --task-detail-code-bg: #ebebee;
+  --task-detail-danger: #d4503f;
+  --task-detail-danger-bg: #fdeceb;
+  --task-detail-mono: 'JetBrains Mono', ui-monospace, monospace;
+  box-shadow:
+    0 6px 20px rgb(23 24 28 / 10%),
+    0 18px 48px rgb(23 24 28 / 8%);
+  font-family: var(--admin-font-family);
 }
-.task-execution-detail-panel .task-detail-header {
-  min-height: 68px;
-  gap: 12px;
-  padding: 14px 18px;
-  background: var(--sl-bg-surface);
+:root[data-theme='dark']:has(.layout-admin)
+  .task-execution-detail-panel[data-drawer-panel] {
+  --task-detail-code-bg: #151619;
+  --task-detail-danger: #f2806f;
+  --task-detail-danger-bg: rgb(242 128 111 / 14%);
+  box-shadow:
+    0 8px 24px rgb(0 0 0 / 50%),
+    0 20px 48px rgb(0 0 0 / 40%);
 }
-.task-detail-heading {
-  min-width: 0;
+[role='dialog']:has(> .task-execution-detail-panel) > :first-child {
+  background: rgb(23 24 28 / 38%);
 }
-.task-detail-heading h2,
-.task-detail-heading p {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+:root[data-theme='dark']
+  [role='dialog']:has(> .task-execution-detail-panel)
+  > :first-child {
+  background: rgb(0 0 0 / 55%);
 }
-.task-detail-heading h2 {
-  color: var(--sl-text-primary);
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 20.8px;
+.task-execution-detail-panel [data-drawer-header] p {
+  font-family: var(--task-detail-mono);
 }
-.task-detail-heading p {
-  margin-top: 2px;
+.task-execution-detail-panel [data-drawer-header] > button {
+  position: relative;
+  margin: 0 0 0 10px;
+  border-radius: 10px;
   color: var(--sl-text-muted);
-  font-size: 11px;
-  line-height: 15.4px;
 }
-.task-execution-detail-panel .task-detail-tabs {
-  padding: 0 18px;
+.task-detail-tabs {
+  display: flex;
+  gap: 18px;
+  padding-inline: 18px;
+  box-shadow: inset 0 -1px var(--sl-border-default);
 }
-.task-execution-detail-panel .task-detail-content {
-  padding: 16px 18px;
-}
-.task-execution-detail-panel .task-detail-section-title {
-  margin-bottom: 12px;
+.task-detail-tabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 38px;
   color: var(--sl-text-muted);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 15.4px;
+  font-size: 12.5px;
+  line-height: 1;
+  font-weight: 500;
+}
+.task-detail-tabs button[aria-selected='true'] {
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+  box-shadow: inset 0 -2px var(--sl-accent);
+}
+.task-detail-tabs button:focus-visible,
+.task-detail-content:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+.task-detail-content {
+  overflow-wrap: anywhere;
+}
+.task-detail-content > * + * {
+  margin-top: 16px;
+}
+.task-detail-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--sl-text-subtle);
+  font: 600 10px/1 var(--task-detail-mono);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.task-detail-section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
 }
 .task-detail-fields {
   display: grid;
   gap: 9px;
+  margin-top: 24px;
 }
 .task-detail-fields > div {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
   align-items: baseline;
   gap: 12px;
-  min-width: 0;
 }
 .task-detail-fields dt {
-  margin: 0;
   color: var(--sl-text-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-  letter-spacing: normal;
-  text-transform: none;
-}
-.task-detail-fields dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 12.5px;
-  font-weight: 400;
-  line-height: 18.75px;
-}
-.task-detail-fields .task-detail-block {
-  display: block;
-}
-.task-detail-block dt {
-  margin-bottom: 8px;
-}
-.task-detail-datasource {
-  padding-top: 16px;
-}
-.task-detail-footer {
-  display: flex;
-  flex-shrink: 0;
-  justify-content: flex-end;
-  padding: 12px 18px;
-  border-top: 1px solid var(--sl-border-default);
-}
-.task-detail-footer button {
-  min-height: 34px;
-  padding: 0 13px;
-  border-radius: 8px;
-  color: var(--sl-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-.task-detail-footer button:hover {
-  background: var(--sl-bg-hover);
-}
-.task-execution-detail-panel .detail-tab {
-  padding: 10px 0 9px;
-  border-bottom: 2px solid transparent;
-  color: #6b7280;
   font-size: 12px;
   font-weight: 500;
-  transition:
-    color 150ms ease,
-    border-color 150ms ease;
+  line-height: 18px;
 }
-
-.task-execution-detail-panel .detail-tab:hover {
-  color: #374151;
-}
-
-.task-execution-detail-panel .detail-tab-active {
-  border-color: #3b82f6;
-  color: #2563eb;
-}
-
-:root[data-theme='dark'] .task-execution-detail-panel {
-  background: var(--sl-bg-surface);
+.task-detail-fields dd {
   color: var(--sl-text-primary);
+  font-size: 12.5px;
+  line-height: 18.75px;
 }
+.task-detail-mono {
+  font-family: var(--task-detail-mono);
+}
+.task-detail-error {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--task-detail-danger) 22%, transparent);
+  border-radius: 8px;
+  background: var(--task-detail-danger-bg);
+  color: var(--task-detail-danger);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.task-detail-error svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+}
+.task-detail-error p {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+.task-detail-error strong {
+  font-weight: 600;
+}
+.task-detail-code {
+  padding: 11px 13px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 10px;
+  background: var(--task-detail-code-bg);
+  color: var(--sl-text-secondary);
+  font: 400 12px/1.7 var(--task-detail-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.task-execution-detail-panel [data-drawer-footer] {
+  display: flex;
+}
+:root:has(.layout-admin)
+  .task-execution-detail-panel
+  [data-drawer-footer]
+  > [data-ui-button]:not(:hover) {
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .task-execution-detail-panel [data-drawer-header] > button {
+    min-width: 30px;
+    min-height: 30px;
+    margin-block: 0;
+  }
+  .task-execution-detail-panel [data-drawer-header] > button::after,
+  .task-detail-tabs button::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+  .task-detail-tabs button::after {
+    inset: -3px -6px;
+  }
+  .task-execution-detail-panel [data-drawer-footer] {
+    padding-block: 7px;
+  }
+  :root:has(.layout-admin)
+    .task-execution-detail-panel[data-drawer-panel]
+    [data-drawer-footer]
+    > [data-ui-button] {
+    min-height: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 820px) {
+  .task-detail-tabs {
+    padding-inline: 12px;
+  }
+  .task-detail-fields > div {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .task-execution-detail-panel [data-drawer-footer] {
+    padding-block: 5px;
+  }
+  .task-execution-detail-panel [data-drawer-footer] > button {
+    flex: 1;
+  }
+}
+
 :root[data-theme='dark'] .task-execution-detail-panel .bg-white,
 :root[data-theme='dark'] .task-execution-detail-panel .bg-gray-50,
 :root[data-theme='dark'] .task-execution-detail-panel .bg-gray-100 {
   background: var(--sl-bg-surface-raised, var(--sl-bg-surface));
-}
-:root[data-theme='dark'] .task-execution-detail-panel > .border-b {
-  background: var(--sl-bg-surface);
-  background-image: none;
-}
-:root[data-theme='dark'] .task-execution-detail-panel .detail-tab {
-  color: var(--sl-text-muted);
-}
-:root[data-theme='dark'] .task-execution-detail-panel .detail-tab-active {
-  border-color: #aebdfb;
-  color: #aebdfb;
 }
 :root[data-theme='dark'] .task-execution-detail-panel .text-gray-900,
 :root[data-theme='dark'] .task-execution-detail-panel .text-gray-800 {

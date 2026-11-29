@@ -449,17 +449,12 @@
       {{ t('taskManagement.list.noStepsOrLogs') }}
     </p>
 
-    <div v-if="task?.traceback" class="border-t border-gray-200 pt-6 mt-6">
-      <h3 class="text-sm font-semibold text-gray-900 mb-4">
+    <section v-if="task?.traceback" class="mt-4">
+      <h3 class="task-detail-section-title">
         {{ t('taskManagement.list.traceback') }}
       </h3>
-      <div class="bg-red-50 border border-red-200 rounded-lg p-4 shadow-sm">
-        <pre
-          class="text-xs font-mono text-red-800 whitespace-pre-wrap overflow-auto max-h-96"
-          >{{ task.traceback }}</pre
-        >
-      </div>
-    </div>
+      <pre class="task-detail-code">{{ task.traceback }}</pre>
+    </section>
   </div>
 </template>
 

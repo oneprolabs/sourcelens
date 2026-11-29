@@ -384,7 +384,7 @@
                 <tr
                   v-for="task in tasks"
                   :key="task.id"
-                  @click="handlePreview(task)"
+                  @click="openRowPreview($event, task)"
                 >
                   <td>
                     <button
@@ -436,6 +436,7 @@
         :show="showPreviewModal"
         :task="selectedTask"
         :details-loading="selectedTaskDetailsLoading"
+        :details-error="selectedTaskDetailsError"
         @load-details="loadSelectedTaskDetails"
         @close="closePreview"
       />
@@ -563,6 +564,7 @@ let optionsRequestId = 0
 const showPreviewModal = ref(false)
 const selectedTask = ref(null)
 const selectedTaskDetailsLoading = ref(false)
+const selectedTaskDetailsError = ref('')
 const selectedTaskDetailsLoadedId = ref(null)
 let selectedTaskDetailsRequestId = null
 const currentPage = ref(1)
@@ -877,10 +879,18 @@ function onSearchInput() {
   debouncedLoad()
 }
 
+function openRowPreview(event, task) {
+  event.currentTarget
+    .querySelector('.task-name')
+    ?.focus({ preventScroll: true })
+  void handlePreview(task)
+}
+
 async function handlePreview(task) {
   const requestId = ++previewRequestId
   try {
     selectedTaskDetailsLoading.value = false
+    selectedTaskDetailsError.value = ''
     selectedTaskDetailsLoadedId.value = null
     const res = await taskManagementApi.getExecution(task.id, {
       include_metadata: true,
@@ -931,9 +941,13 @@ async function loadSelectedTaskDetails(options = {}) {
       ...detail
     }
     selectedTaskDetailsLoadedId.value = String(taskId)
+    selectedTaskDetailsError.value = ''
   } catch (e) {
     if (!options.silent && mounted && requestId === previewRequestId) {
-      showError(extractErrorMessage(e, t('common.error')))
+      selectedTaskDetailsError.value = extractErrorMessage(
+        e,
+        t('common.loadFailed')
+      )
     }
   } finally {
     if (selectedTaskDetailsRequestId === requestId) {

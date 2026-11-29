@@ -23,7 +23,7 @@ test('task detail renders the same instant using the current user preference', (
         const context = { formatZonedTimestamp, preferencesStore }
         const formatter = source.slice(
           source.indexOf('const formatDate = '),
-          source.indexOf('const handleClose = ')
+          source.indexOf('</script>')
         )
         const display = vm.runInNewContext(formatter + '\\nformatDate', context)
         const instant = '2026-11-22T16:05:06Z'

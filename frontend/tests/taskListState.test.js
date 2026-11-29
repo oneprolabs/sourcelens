@@ -757,6 +757,7 @@ test('opening tasks out of order shows only the latest selection', async () => {
     previewRequestId: 0,
     BASIC_METADATA_FIELDS: '',
     selectedTaskDetailsLoading: ref(false),
+    selectedTaskDetailsError: ref('stale error'),
     selectedTaskDetailsLoadedId: ref(null),
     selectedTask: ref(null),
     showPreviewModal: ref(false),
@@ -781,4 +782,5 @@ test('opening tasks out of order shows only the latest selection', async () => {
   await older
   assert.equal(context.selectedTask.value.id, 2)
   assert.equal(context.showPreviewModal.value, true)
+  assert.equal(context.selectedTaskDetailsError.value, '')
 })
