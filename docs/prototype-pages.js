@@ -180,8 +180,8 @@ window.prototypePages = [
     "name": "数据集详情",
     "group": "租户管理",
     "route": "/management/lens/evaluation/datasets/:uuid",
-    "current": "两页签共用操作和数字分页；390px 批次首行同宽，821px 粗指针纵向对齐，触屏操作保留 44px。",
-    "evidence": "证据 §136–137、142–143、266、623、757–758、760–762、851–857",
+    "current": "两页签共用操作和数字分页；短屏导入增加 52px 内容区，行校验失败会回焦；格式下拉保留 34／44px。",
+    "evidence": "证据 §136–137、142–143、266、623、757–758、760–762、851–858",
     "todo": "复核 950px 粗指针剩余差距、批次派发到报告的完整流程、真机和读屏。",
     "new": true,
     "priority": false

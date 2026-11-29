@@ -653,15 +653,19 @@
 
     <BaseDrawer
       :show="canWriteEvaluations && importOpen"
-      :title="t('evaluation.cases.import')"
+      :title="t('evaluation.cases.importTitle')"
       width="3xl"
       panel-class="evaluation-import-drawer"
       :close-on-backdrop="!importing"
       @close="closeImport"
     >
+      <template #title>
+        <Upload :size="16" aria-hidden="true" />
+        {{ t('evaluation.cases.importTitle') }}
+      </template>
       <div class="evaluation-import-form">
         <label class="evaluation-import-upload">
-          <Upload :size="20" aria-hidden="true" />
+          <Upload :size="24" aria-hidden="true" />
           <span>{{
             importFile?.name || t('evaluation.cases.importChooseFile')
           }}</span>
@@ -684,29 +688,45 @@
           rows="5"
           class="evaluation-import-text"
           :aria-label="t('evaluation.cases.importText')"
-          aria-describedby="evaluation-import-hint"
+          :aria-describedby="
+            importErrors.length
+              ? 'evaluation-import-error'
+              : 'evaluation-import-hint'
+          "
           :placeholder="t('evaluation.cases.importPlaceholder')"
         />
-        <p id="evaluation-import-hint" class="text-xs text-ink-600">
+        <p
+          v-if="!importErrors.length"
+          id="evaluation-import-hint"
+          class="text-xs text-ink-600"
+        >
           {{ t('evaluation.cases.importHint') }}
         </p>
         <div
-          v-if="importErrors.length"
-          class="rounded-lg bg-danger-50 p-3"
+          v-else
+          id="evaluation-import-error"
+          ref="importErrorNotice"
+          class="evaluation-import-error"
           role="alert"
+          tabindex="-1"
         >
-          <p class="text-sm font-medium text-danger-700">
-            {{ t('evaluation.cases.importFailed') }}
-          </p>
-          <ul class="mt-2 space-y-1 text-xs text-danger-700">
-            <li
-              v-for="item in importErrors.slice(0, 20)"
-              :key="`${item.line}-${item.error}`"
-            >
-              {{ t('evaluation.cases.importLine', { line: item.line }) }}:
-              {{ item.error }}
-            </li>
-          </ul>
+          <TriangleAlert :size="16" aria-hidden="true" />
+          <div>
+            <p v-if="importHasRowErrors" class="font-semibold">
+              {{ t('evaluation.cases.importFailed') }}
+            </p>
+            <ul :class="{ 'mt-1.5 list-disc pl-[18px]': importHasRowErrors }">
+              <li
+                v-for="(item, index) in importErrors.slice(0, 20)"
+                :key="index"
+              >
+                <span v-if="item.line > 0" class="font-mono">
+                  {{ t('evaluation.cases.importLine', { line: item.line }) }}:
+                </span>
+                {{ item.error }}
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
       <template #footer>
@@ -808,6 +828,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  TriangleAlert,
   Upload,
   X
 } from '@lucide/vue'
@@ -948,6 +969,10 @@ const importText = ref('')
 const importFormat = ref('jsonl')
 const importFile = ref(null)
 const importErrors = ref([])
+const importErrorNotice = ref(null)
+const importHasRowErrors = computed(() =>
+  importErrors.value.slice(0, 20).some((item) => item.line > 0)
+)
 const importing = ref(false)
 
 const caseForm = reactive({
@@ -1417,11 +1442,20 @@ function onImportFile(event) {
   reader.readAsText(file)
 }
 
+async function showImportErrors(errors) {
+  importErrors.value = errors
+  await nextTick()
+  const notice = importErrorNotice.value
+  if (!notice) return
+  notice.focus({ preventScroll: true })
+  notice.scrollIntoView({ block: 'start' })
+}
+
 async function submitImport() {
-  if (!canWriteEvaluations.value) return
+  if (!canWriteEvaluations.value || importing.value) return
   importErrors.value = []
   if (!importText.value.trim()) {
-    importErrors.value = [{ line: 0, error: t('evaluation.cases.importEmpty') }]
+    await showImportErrors([{ error: t('evaluation.cases.importEmpty') }])
     return
   }
   importing.value = true
@@ -1439,9 +1473,10 @@ async function submitImport() {
     importOpen.value = false
     await reload()
   } catch (error) {
-    importErrors.value = error?.response?.data?.data?.errors || [
-      { line: 0, error: errorMessage(error) }
-    ]
+    const errors = error?.response?.data?.data?.errors
+    await showImportErrors(
+      errors?.length ? errors : [{ error: errorMessage(error) }]
+    )
   } finally {
     importing.value = false
   }
@@ -1717,8 +1752,16 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-import-upload {
-  @apply relative flex min-h-[86px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line bg-surface-sunken px-4 py-3 text-center text-[13px] font-semibold text-ink-600 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/30;
+  @apply relative flex cursor-pointer flex-col items-center justify-center gap-2 border-dashed bg-surface-sunken p-4 text-center font-semibold text-theme focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/30;
+  border: 1.5px dashed var(--sl-border-strong);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.evaluation-import-upload svg {
+  color: var(--sl-text-subtle);
 }
 
 .evaluation-import-upload input {
@@ -1726,7 +1769,23 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-import-text {
-  @apply block min-h-[120px] w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-theme focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20;
+  @apply block min-h-[120px] w-full border border-line font-mono text-xs text-theme focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20;
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  padding: 9px 10px;
+}
+
+.evaluation-import-error {
+  @apply flex items-start gap-2.5 border border-danger-700/25 bg-danger-50 text-danger-700;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-import-error svg {
+  @apply mt-0.5 shrink-0;
 }
 
 .evaluation-import-actions {
