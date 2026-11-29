@@ -157,10 +157,12 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   color: var(--sl-text-subtle);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.09em;
   line-height: 1;
+  text-transform: uppercase;
 }
 .tenant-usage h3::after {
   height: 1px;
@@ -170,7 +172,6 @@ onUnmounted(() => {
 }
 .tenant-usage-table-wrap {
   min-width: 0;
-  overflow-x: auto;
 }
 .tenant-usage-table,
 .tenant-usage-table thead,
@@ -180,7 +181,6 @@ onUnmounted(() => {
 }
 .tenant-usage-table {
   width: 100%;
-  min-width: 280px;
   font-size: 12.5px;
   line-height: 1.4;
 }
@@ -198,30 +198,30 @@ onUnmounted(() => {
   color: var(--sl-text-muted);
   font-weight: 400;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 .tenant-usage-table td {
   min-width: 0;
-  overflow: hidden;
   padding: 0;
-  color: var(--sl-text-secondary);
   font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .tenant-usage-table td:first-child {
-  overflow: visible;
   color: var(--sl-text-primary);
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.4;
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 .tenant-usage-table td:not(:first-child) {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 13px;
+  font-size: 11.5px;
   color: var(--sl-text-muted);
   line-height: 1.4;
+}
+@media (min-width: 821px) {
+  .tenant-usage-table td:not(:first-child) {
+    font-size: 13px;
+  }
 }
 .tenant-usage-hint {
   margin-top: 8px;
