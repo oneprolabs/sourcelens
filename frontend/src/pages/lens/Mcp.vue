@@ -477,9 +477,10 @@
             id="mcp-detail-panel-environment"
             role="tabpanel"
             aria-labelledby="mcp-detail-tab-environment"
+            tabindex="0"
           >
-            <CatalogEnvironmentDetails
-              :declarations="detailEnvironment"
+            <CatalogConfigurationDetails
+              :fields="detailEnvironment"
               :help-text="t('lensAdmin.mcp.environmentVariablesHelp')"
               :empty-text="t('catalog.noEnvironmentVariables')"
               editable
@@ -704,7 +705,7 @@ import { extractErrorMessage } from '@/utils/api'
 
 import BooleanRow from './components/BooleanRow.vue'
 import CatalogEnvironment from './components/CatalogEnvironment.vue'
-import CatalogEnvironmentDetails from './components/CatalogEnvironmentDetails.vue'
+import CatalogConfigurationDetails from './components/CatalogConfigurationDetails.vue'
 import CatalogPublicationBar from './components/CatalogPublicationBar.vue'
 import ListResultState from './components/ListResultState.vue'
 import CatalogTile from './components/CatalogTile.vue'

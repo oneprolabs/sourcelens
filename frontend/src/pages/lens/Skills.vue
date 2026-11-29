@@ -903,9 +903,10 @@
             id="skill-detail-panel-environment"
             role="tabpanel"
             aria-labelledby="skill-detail-tab-environment"
+            tabindex="0"
           >
-            <CatalogEnvironmentDetails
-              :declarations="skillEnvironment(detailRow)"
+            <CatalogConfigurationDetails
+              :fields="skillEnvironment(detailRow)"
               :help-text="t('lensAdmin.skills.environmentVariablesHelp')"
               :empty-text="t('lensAdmin.skills.noEnvironmentVariables')"
               :editable="
@@ -1363,7 +1364,7 @@ import BooleanRow from './components/BooleanRow.vue'
 import FormRow from './components/FormRow.vue'
 import RowActions from './components/RowActions.vue'
 import CatalogEnvironment from './components/CatalogEnvironment.vue'
-import CatalogEnvironmentDetails from './components/CatalogEnvironmentDetails.vue'
+import CatalogConfigurationDetails from './components/CatalogConfigurationDetails.vue'
 import CatalogPublicationBar from './components/CatalogPublicationBar.vue'
 import ListResultState from './components/ListResultState.vue'
 import CatalogTile from './components/CatalogTile.vue'

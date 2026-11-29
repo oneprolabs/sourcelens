@@ -627,28 +627,13 @@
             id="connector-detail-panel-fields"
             role="tabpanel"
             aria-labelledby="connector-detail-tab-fields"
+            tabindex="0"
           >
-            <div class="connector-detail-notice">
-              <LockKeyhole :size="16" aria-hidden="true" />
-              <span>{{ t('catalog.connectionFieldsHint') }}</span>
-            </div>
-            <ul
-              v-if="
-                Object.keys(detail.connection_schema?.properties || {}).length
-              "
-              class="connector-detail-fields"
-            >
-              <li
-                v-for="(field, key) in detail.connection_schema.properties"
-                :key="key"
-              >
-                <code>{{ field.title || key }}</code>
-                <span>{{ field.description || '—' }}</span>
-              </li>
-            </ul>
-            <p v-else class="connector-detail-empty">
-              {{ t('catalog.noConnectionFields') }}
-            </p>
+            <CatalogConfigurationDetails
+              :fields="connectorConfigurationFields"
+              :help-text="t('catalog.connectionFieldsHint')"
+              :empty-text="t('catalog.noConnectionFields')"
+            />
           </div>
           <div
             v-show="connectorDetailTab === 'tools'"
@@ -758,7 +743,6 @@
 <script setup>
 import {
   Link2,
-  LockKeyhole,
   Plug,
   Plus,
   RefreshCw,
@@ -799,6 +783,7 @@ import { useUserStore } from '@/store/user'
 import { extractErrorMessage } from '@/utils/api'
 import { localizePluginManifest } from '@/utils/pluginI18n'
 import CatalogCard from './components/CatalogCard.vue'
+import CatalogConfigurationDetails from './components/CatalogConfigurationDetails.vue'
 import CatalogEnvironment from './components/CatalogEnvironment.vue'
 import CatalogTile from './components/CatalogTile.vue'
 import ListResultState from './components/ListResultState.vue'
@@ -865,12 +850,24 @@ const detail = ref(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const connectorDetailTab = ref('overview')
+const connectorConfigurationFields = computed(() => {
+  const schema = detail.value?.connection_schema
+  const required = new Set(
+    Array.isArray(schema?.required) ? schema.required : []
+  )
+  return Object.entries(schema?.properties || {}).map(([name, field]) => ({
+    name,
+    label: field.title || name,
+    description: field.description || '—',
+    required: required.has(name)
+  }))
+})
 const connectorDetailTabs = computed(() => [
   { key: 'overview', label: t('catalog.connectorOverview'), count: null },
   {
     key: 'fields',
     label: t('catalog.connectionFields'),
-    count: Object.keys(detail.value?.connection_schema?.properties || {}).length
+    count: connectorConfigurationFields.value.length
   },
   {
     key: 'tools',
@@ -1445,28 +1442,6 @@ onBeforeUnmount(() => {
   color: var(--sl-text-secondary);
   font-size: 13px;
 }
-.connector-detail-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding: 10px 14px;
-  border: 1px solid rgb(59 120 216 / 22%);
-  border-radius: 8px;
-  background: #e8f0fd;
-  color: #3b78d8;
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-.connector-detail-notice svg {
-  flex: none;
-  margin-top: 2px;
-}
-:global(:root[data-theme='dark'] .connector-detail-notice) {
-  border-color: rgb(127 176 245 / 22%);
-  background: rgb(127 176 245 / 14%);
-  color: #7fb0f5;
-}
 .connector-detail-empty {
   padding: 32px 0;
   color: var(--sl-text-muted);
@@ -1485,7 +1460,6 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 600;
 }
-.connector-detail-fields,
 .connector-detail-tools {
   margin: 0;
   padding: 0;
@@ -1495,35 +1469,17 @@ onBeforeUnmount(() => {
   padding: 9px 0;
   border-top: 1px solid var(--sl-border-default);
 }
-.connector-detail-fields {
-  display: grid;
-  gap: 16px;
-}
-.connector-detail-fields li {
-  padding: 13px 0;
-  border-bottom: 1px solid var(--sl-border-soft);
-}
-.connector-detail-fields code,
 .connector-detail-tools code {
   display: block;
   color: var(--sl-text-primary);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.connector-detail-fields span,
 .connector-detail-tools span {
   display: block;
   margin-top: 3px;
   color: var(--sl-text-muted);
   line-height: 1.6;
-}
-.connector-detail-fields code {
-  line-height: 1.4;
-}
-.connector-detail-fields span {
-  margin-top: 0;
-  font-size: 11.6667px;
-  line-height: 19.6px;
 }
 .connector-detail:hover {
   text-decoration: underline;

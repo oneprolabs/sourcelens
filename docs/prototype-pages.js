@@ -431,8 +431,8 @@ window.prototypePages = [
     "name": "技能",
     "group": "平台控制台",
     "route": "/management/platform/catalog/skills",
-    "current": "技能抽屉共享页头、页签与底栏；320px 末页签可滚入，技能文件可预览",
-    "evidence": "证据 §62、146、150、239–240、331、432、434、436–439、637、815–818、874",
+    "current": "技能抽屉的环境变量改用共用分隔行，支持键盘滚动与取消编辑回原行",
+    "evidence": "证据 §62、146、150、239–240、331、432、434、436–439、637、815–818、874–875",
     "todo": "复核批量选择 100 项边界、真实目录内容与发布生命周期。",
     "priority": false,
     "new": true
@@ -442,8 +442,8 @@ window.prototypePages = [
     "name": "MCP Servers",
     "group": "平台控制台",
     "route": "/management/platform/catalog/mcp",
-    "current": "MCP 抽屉共享概览列、页签与底栏；取消编辑后回原行",
-    "evidence": "证据 §63、147、149、239–240、331、432、434–436、438–439、637、815–817、874",
+    "current": "MCP 环境变量页签支持短屏键盘滚动，变量编辑取消后回原行",
+    "evidence": "证据 §63、147、149、239–240、331、432、434–436、438–439、637、815–817、874–875",
     "todo": "复核批量发布边界、变量及版本页签的状态。",
     "priority": false,
     "new": true
@@ -453,8 +453,8 @@ window.prototypePages = [
     "name": "连接器",
     "group": "平台控制台",
     "route": "/management/platform/catalog/connectors",
-    "current": "连接器抽屉共享页头、概览列与底栏；可直达 GitHub 工具与查看配置字段",
-    "evidence": "证据 §64、110–111、245、333–334、432、434、438、441、637、815–818、874",
+    "current": "连接配置采用共享字段列表和紧凑空态，显示清单声明的必填字段",
+    "evidence": "证据 §64、110–111、245、333–334、432、434、438、441、637、815–818、874–875",
     "todo": "补齐发布、草稿、下架与批量生命周期。",
     "priority": true,
     "new": true
