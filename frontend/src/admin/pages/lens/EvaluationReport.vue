@@ -33,10 +33,12 @@
             </div>
             <p v-if="run" class="evaluation-report-subtitle">
               <span>
-                {{ run.config_snapshot?.dataset?.name || run.dataset_name }} ·
-                v{{
-                  run.config_snapshot?.dataset?.version || run.dataset_version
-                }}
+                {{ run.config_snapshot?.dataset?.name || run.dataset_name }}
+                <span class="whitespace-nowrap">
+                  v{{
+                    run.config_snapshot?.dataset?.version || run.dataset_version
+                  }}
+                </span>
               </span>
               <span
                 class="evaluation-report-times"
@@ -2410,6 +2412,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px) {
+  .evaluation-report-heading {
+    row-gap: 5px;
+  }
+
   .evaluation-report-heading-retry
     .evaluation-report-actions
     > :deep(.evaluation-report-secondary) {
@@ -2609,20 +2615,14 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (pointer: coarse) {
-  .evaluation-verdict-filters button,
-  .evaluation-result-open {
-    min-width: 44px;
-    min-height: 44px;
+@media (821px <= width < 1024px) and (pointer: coarse) {
+  .evaluation-report-heading {
+    row-gap: 4px;
   }
+}
 
+@media (max-width: 820px), (pointer: coarse) {
   .evaluation-report-back {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  .evaluation-cluster-filter,
-  .evaluation-results-issue button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -2630,6 +2630,20 @@ onBeforeUnmount(() => {
   .evaluation-report-heading
     .evaluation-report-actions
     > :deep([data-ui-button]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .evaluation-verdict-filters button,
+  .evaluation-result-open {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .evaluation-cluster-filter,
+  .evaluation-results-issue button {
     min-width: 44px;
     min-height: 44px;
   }
