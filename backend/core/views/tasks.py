@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Count, Exists, OuterRef, Q
 from django.db.models.functions import ExtractHour, ExtractMonth, TruncDate, TruncMonth
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -108,12 +108,11 @@ def _local_task_calendar_window(queryset, params, zone):
 
 
 def _task_list_queryset(params, owner_id, zone):
-    """Keep the vendor filters and only override date bounds for local calendars."""
+    """Build the shared collection before applying the selected status."""
 
     queryset = list_task_executions(
         module=params.get("module") or None,
         task_name=params.get("task_name") or None,
-        status=params.get("status") or None,
         created_by=owner_id,
         start_date=None if zone else params.get("start_date") or None,
         end_date=None if zone else params.get("end_date") or None,
@@ -123,6 +122,10 @@ def _task_list_queryset(params, owner_id, zone):
     )
     if zone:
         queryset, _ = _local_task_calendar_window(queryset, params, zone)
+    if keyword := params.get("keyword", "").strip():
+        queryset = queryset.filter(
+            Q(task_id__icontains=keyword) | Q(task_name__icontains=keyword) | Q(module__icontains=keyword)
+        )
     return queryset
 
 
@@ -289,24 +292,47 @@ class TaskExecutionListViewSet(TaskExecutionViewSet):
             item.update(success=row.get("success", 0), failure=row.get("failure", 0))
         return response
 
-    def get_queryset(self):
-        """Load metadata only when the list serializer will include it."""
-
-        if self.action != "list":
-            return super().get_queryset()
+    def _filtered_list_queryset(self):
+        """Apply the filters shared by the list and its status counts."""
         params = self.request.query_params
         _validate_task_filter_text(params, "status", "keyword", "search", "config_platform", "config_key")
-        queryset = _task_list_queryset(params, _task_owner_id(self.request), _task_timezone(params))
-        keyword = params.get("keyword", "").strip()
-        if keyword:
-            queryset = queryset.filter(
-                Q(task_id__icontains=keyword) | Q(task_name__icontains=keyword) | Q(module__icontains=keyword)
-            )
+        return _task_list_queryset(params, _task_owner_id(self.request), _task_timezone(params))
+
+    def get_queryset(self):
+        """Load metadata only when the list serializer will include it."""
+        if self.action != "list":
+            return super().get_queryset()
+        queryset = self._filtered_list_queryset()
+        if status := self.request.query_params.get("status"):
+            queryset = queryset.filter(status=status)
         deferred = ["task_args", "task_kwargs", "result", "error", "traceback"]
         include_metadata = self.request.query_params.get("include_metadata", "true")
         if include_metadata.lower() in {"0", "false", "no", "off"}:
             deferred.append("metadata")
         return queryset.defer(*deferred)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "include_status_counts",
+                bool,
+                description="Add status_counts (all, success, failure, started, pending) before status and pagination.",
+                default=False,
+            )
+        ]
+    )
+    def list(self, request, *args, **kwargs):
+        """Optionally return counts for all statuses in the current list scope."""
+        response = super().list(request, *args, **kwargs)
+        if request.query_params.get("include_status_counts") == "true":
+            response.data["status_counts"] = self.filter_queryset(self._filtered_list_queryset()).aggregate(
+                all=Count("pk"),
+                success=Count("pk", filter=Q(status="SUCCESS")),
+                failure=Count("pk", filter=Q(status="FAILURE")),
+                started=Count("pk", filter=Q(status="STARTED")),
+                pending=Count("pk", filter=Q(status="PENDING")),
+            )
+        return response
 
     def finalize_response(self, request, response, *args, **kwargs):
         """Audit successful manual syncs, including legacy sync-on-read routes."""

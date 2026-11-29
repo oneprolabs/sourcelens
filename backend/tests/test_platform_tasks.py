@@ -51,6 +51,7 @@ class PlatformTaskTests(TestCase):
         routes = [
             base,
             base + "?my_tasks=false",
+            base + "?my_tasks=false&include_status_counts=true",
             base + "?created_by=1",
             base + "?timezone=UTC&created_by=invalid&task_name=bad%00name",
             base + "?timezone=UTC&start_date=invalid",
@@ -105,6 +106,61 @@ class PlatformTaskTests(TestCase):
         response = self.client.get(url, {"my_tasks": "false", "created_by": self.staff.pk, "keyword": "other"})
         self.assertEqual(response.data["count"], 0)
         self.assertEqual(self.client.get(url, {"my_tasks": "false", "created_by": "invalid"}).status_code, 400)
+
+    def test_list_status_counts_use_all_matching_pages_and_ignore_only_status(self):
+        """Count the filtered collection even when another status or page is selected."""
+        url = "/api/v1/tasks/executions/"
+        inside = datetime(2026, 11, 27, 22, tzinfo=utc_timezone.utc)
+        outside = datetime(2026, 11, 27, 14, tzinfo=utc_timezone.utc)
+        defaults = {
+            "module": "metering",
+            "task_name": "cleanup",
+            "created_by": self.member,
+        }
+        for index, (status, overrides, when) in enumerate(
+            [
+                ("SUCCESS", {}, inside),
+                ("SUCCESS", {}, inside),
+                ("FAILURE", {}, inside),
+                ("RETRY", {}, inside),
+                ("FAILURE", {"created_by": self.staff}, inside),
+                ("FAILURE", {"module": "lens"}, inside),
+                ("FAILURE", {"task_name": "index"}, inside),
+                ("FAILURE", {"task_id": "outside-keyword"}, inside),
+                ("FAILURE", {}, outside),
+            ]
+        ):
+            values = {**defaults, "task_id": f"scoped-task-{index}", "status": status, **overrides}
+            task = TaskExecution.objects.create(**values)
+            TaskExecution.objects.filter(pk=task.pk).update(created_at=when)
+
+        params = {
+            "my_tasks": "false",
+            "created_by": self.member.pk,
+            "timezone": "Asia/Shanghai",
+            "start_date": "2026-11-28",
+            "end_date": "2026-11-28",
+            "module": "metering",
+            "task_name": "cleanup",
+            "keyword": "scoped-task",
+            "page_size": 1,
+        }
+        self.assertNotIn("status_counts", self.client.get(url, params).data)
+        params["include_status_counts"] = "true"
+        counts = {"all": 4, "success": 2, "failure": 1, "started": 0, "pending": 0}
+        response = self.client.get(url, {**params, "status": "SUCCESS", "page": 2})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
+        self.assertEqual([row["status"] for row in response.data["results"]], ["SUCCESS"])
+        self.assertEqual(response.data["status_counts"], counts)
+
+        response = self.client.get(url, {**params, "status": "PENDING"})
+        self.assertEqual(response.data["count"], 0)
+        self.assertEqual(response.data["results"], [])
+        self.assertEqual(response.data["status_counts"], counts)
+
+        response = self.client.get(url, {**params, "keyword": "unmatched"})
+        self.assertEqual(response.data["status_counts"], dict.fromkeys(counts, 0))
 
     def test_list_and_stats_share_owner_scope_with_and_without_timezone(self):
         """Explicit owners always narrow results; omitted filters retain legacy scope."""

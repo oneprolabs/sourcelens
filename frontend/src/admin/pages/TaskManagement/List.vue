@@ -48,6 +48,7 @@
                 @focus="revealStatusTab"
               >
                 {{ tab.label }}
+                <small v-if="tab.count != null">{{ tab.count }}</small>
               </button>
             </div>
           </div>
@@ -105,6 +106,7 @@
                 @focus="revealStatusTab"
               >
                 {{ tab.label }}
+                <small v-if="tab.count != null">{{ tab.count }}</small>
               </button>
             </div>
           </div>
@@ -321,14 +323,11 @@
               class="task-list-clear-filters task-list-clear-filters-wide"
               variant="ghost"
               size="sm"
-              :aria-label="
-                extraFiltersCompact ? t('catalog.clearAll') : undefined
-              "
-              :title="extraFiltersCompact ? t('catalog.clearAll') : undefined"
+              :aria-label="t('catalog.clearAll')"
+              :title="t('catalog.clearAll')"
               @click="clearFilters"
             >
-              <X v-if="extraFiltersCompact" :size="16" aria-hidden="true" />
-              <template v-else>{{ t('catalog.clearAll') }}</template>
+              <X :size="16" aria-hidden="true" />
             </BaseButton>
           </div>
         </div>
@@ -548,6 +547,7 @@ const defaultDateRange = getDefaultDetailDateRange()
 const loading = ref(false)
 const hasLoaded = ref(false)
 const tasks = ref([])
+const statusCounts = ref(null)
 const searchQuery = ref('')
 const searchInputRef = ref(null)
 const taskListPanelRef = ref(null)
@@ -716,6 +716,7 @@ async function loadTasks() {
       page: requestedPage,
       page_size: pageSize.value,
       include_metadata: false,
+      include_status_counts: true,
       my_tasks: 'false',
       timezone: preferencesStore.currentTimezone || 'UTC'
     }
@@ -754,6 +755,7 @@ async function loadTasks() {
       return await loadTasks()
     }
     tasks.value = pageTasks
+    statusCounts.value = data?.status_counts ?? null
     totalCount.value = total
     totalPages.value = total > 0 ? Math.ceil(total / pageSize.value) : 1
     hasLoaded.value = true
@@ -774,6 +776,7 @@ async function loadTasks() {
           ? extractErrorMessage(e, fallback)
           : fallback
     tasks.value = []
+    statusCounts.value = null
     totalCount.value = 0
   } finally {
     if (requestId === listRequestId) loading.value = false
@@ -830,10 +833,10 @@ async function refreshProcessingTasks() {
     })
     const needsReload =
       missingTask ||
-      (filterStatus.value &&
-        [...refreshedById.values()].some(
-          (row) => row.status && row.status !== filterStatus.value
-        ))
+      processingTasks.some((task) => {
+        const status = refreshedById.get(String(task.id))?.status
+        return status && status !== task.status
+      })
     if (!needsReload && refreshedById.size) {
       tasks.value = tasks.value.map((task) =>
         refreshedById.has(String(task.id))
@@ -940,13 +943,18 @@ function refreshTasks() {
   loadTasks()
 }
 
-const statusTabs = computed(() => [
-  { value: '', label: t('common.all') },
-  { value: 'SUCCESS', label: t('taskManagement.stats.success') },
-  { value: 'FAILURE', label: t('taskManagement.stats.failure') },
-  { value: 'STARTED', label: t('taskManagement.stats.started') },
-  { value: 'PENDING', label: t('taskManagement.stats.pending') }
-])
+const statusTabs = computed(() =>
+  [
+    { value: '', label: t('common.all') },
+    { value: 'SUCCESS', label: t('taskManagement.stats.success') },
+    { value: 'FAILURE', label: t('taskManagement.stats.failure') },
+    { value: 'STARTED', label: t('taskManagement.stats.started') },
+    { value: 'PENDING', label: t('taskManagement.stats.pending') }
+  ].map((tab) => ({
+    ...tab,
+    count: statusCounts.value?.[tab.value.toLowerCase() || 'all']
+  }))
+)
 function revealStatusTab(event) {
   const button = event.currentTarget
   const strip = button.parentElement
@@ -1313,6 +1321,11 @@ onBeforeUnmount(() => {
   height: var(--task-list-filter-height);
   padding-inline: 8px;
   white-space: nowrap;
+}
+.task-list-clear-filters-wide {
+  width: var(--task-list-filter-height);
+  min-width: var(--task-list-filter-height);
+  padding: 0;
 }
 .task-list-table-wrap {
   min-height: 0;
@@ -1715,6 +1728,12 @@ onBeforeUnmount(() => {
     line-height: 17px;
   }
 }
+@media (621px <= width <= 820px) {
+  .task-list-toolbar .admin-status-tabs {
+    /* Leave room for the primary filters on the second row. */
+    max-width: calc(100% - 266px);
+  }
+}
 @media (821px <= width <= 940px) {
   .task-list-primary-search {
     display: flex;
@@ -1806,7 +1825,7 @@ onBeforeUnmount(() => {
     padding-inline: 5px;
   }
   .task-list-toolbar .admin-toolbar-search {
-    flex-basis: 112px;
+    flex-basis: 96px;
     min-width: 96px;
   }
   .task-list-toolbar .admin-filter-chip {
@@ -1815,14 +1834,16 @@ onBeforeUnmount(() => {
   .task-list-dates {
     width: clamp(216px, calc(20vw - 40px), 240px);
   }
-}
-@media (min-width: 1240px) and (pointer: coarse) {
-  .task-list-toolbar .admin-toolbar-search {
-    flex-basis: 96px;
+  .task-list-toolbar[data-extra-compact='false'] .admin-status-tabs {
+    max-width: max(320px, calc(100% - 684px - var(--task-list-filter-height)));
   }
 }
 .task-list-toolbar[data-extra-compact='true'] {
   column-gap: 6px;
+}
+.task-list-toolbar[data-extra-compact='true'] .admin-status-tabs {
+  /* Reserve the minimum widths of search, filters, disclosure, and clear. */
+  max-width: calc(100% - 441px - var(--task-list-filter-height));
 }
 .task-list-toolbar[data-extra-compact='true'] .admin-status-tabs button {
   padding-inline: 5px;
@@ -1851,11 +1872,6 @@ onBeforeUnmount(() => {
   .task-list-extra-toggle[aria-expanded='true']
   svg {
   transform: rotate(180deg);
-}
-.task-list-toolbar[data-extra-compact='true'] .task-list-clear-filters {
-  width: var(--task-list-filter-height);
-  min-width: var(--task-list-filter-height);
-  padding: 0;
 }
 .task-list-toolbar[data-extra-compact='true']
   .task-list-date-actions[data-open='false'] {

@@ -23,6 +23,7 @@ test('task list ignores stale responses and allows retry after failure', async (
     hasLoaded: ref(false),
     loadError: ref(''),
     tasks: ref([]),
+    statusCounts: ref(null),
     currentPage: ref(1),
     pageSize: ref(20),
     totalCount: ref(0),
@@ -53,11 +54,14 @@ test('task list ignores stale responses and allows retry after failure', async (
   context.searchQuery.value = 'new'
   context.preferencesStore.currentTimezone = 'America/New_York'
   const newer = vm.runInContext('loadTasks()', context)
-  requests[1].resolve({ results: [{ id: 2 }], count: 1 })
+  const counts = { all: 4, success: 1, failure: 2, started: 0, pending: 1 }
+  requests[1].resolve({ results: [{ id: 2 }], count: 1, status_counts: counts })
   await newer
-  requests[0].reject(new Error('stale'))
+  requests[0].resolve({ results: [], count: 0, status_counts: { all: 0 } })
   await older
   assert.equal(context.tasks.value[0].id, 2)
+  assert.deepEqual(context.statusCounts.value, counts)
+  assert.equal(requests[1].params.include_status_counts, true)
   assert.equal(context.loadError.value, '')
   assert.equal(requests[1].params.keyword, 'new')
   assert.equal(requests[0].params.timezone, 'Asia/Shanghai')
@@ -67,6 +71,7 @@ test('task list ignores stale responses and allows retry after failure', async (
   requests[2].reject(new Error('offline'))
   await failed
   assert.equal(context.loadError.value, 'Failed')
+  assert.equal(context.statusCounts.value, null)
   const retry = vm.runInContext('loadTasks()', context)
   assert.equal(context.loadError.value, 'Failed')
   assert.equal(context.loading.value, true)
@@ -74,6 +79,7 @@ test('task list ignores stale responses and allows retry after failure', async (
   await retry
   assert.equal(context.loadError.value, '')
   assert.equal(context.loading.value, false)
+  assert.equal(context.statusCounts.value, null)
   const invalid = vm.runInContext('loadTasks()', context)
   requests[4].reject({
     response: { status: 400, data: { keyword: 'Invalid search' } }
@@ -171,6 +177,7 @@ for (const [label, respond] of [
       hasLoaded: ref(true),
       loadError: ref(''),
       tasks: ref([]),
+      statusCounts: ref(null),
       currentPage: ref(2),
       pageSize: ref(20),
       totalCount: ref(20),
@@ -220,6 +227,7 @@ test('a late expired-page response does not reset a newer filter', async () => {
     hasLoaded: ref(true),
     loadError: ref(''),
     tasks: ref([]),
+    statusCounts: ref(null),
     currentPage: ref(3),
     pageSize: ref(20),
     totalCount: ref(0),
@@ -259,7 +267,7 @@ test('a late expired-page response does not reset a newer filter', async () => {
   assert.equal(context.tasks.value[0].id, 2)
 })
 
-test('polling reloads the filtered page before slow open detail enrichment completes', async () => {
+test('polling reloads status totals before slow open detail enrichment on the All tab', async () => {
   let reloads = 0
   let resolveDetails
   const details = new Promise((resolve) => {
@@ -272,7 +280,7 @@ test('polling reloads the filtered page before slow open detail enrichment compl
     loadError: ref(''),
     processingRefreshInFlight: ref(false),
     tasks: ref([{ id: 1, status: 'STARTED' }]),
-    filterStatus: ref('STARTED'),
+    filterStatus: ref(''),
     showPreviewModal: ref(true),
     selectedTask: ref({ id: 1, status: 'STARTED', metadata: { marker: true } }),
     selectedTaskDetailsLoadedId: ref('1'),
