@@ -17,6 +17,7 @@ function page(overrides = {}) {
   const user = vue.reactive({ delegation: null })
   const context = vm.createContext({
     ...vue,
+    AbortController,
     onMounted() {},
     onBeforeUnmount() {},
     defineProps: () => ({ embedded: false }),
@@ -28,6 +29,7 @@ function page(overrides = {}) {
     extractErrorMessage: (error) => error.message,
     translatedPluginDisplayName: (plugin) => plugin?.display_name,
     listConnections: async () => [],
+    getConnectionUsage: async () => null,
     listPlugins: async () => [{ key: 'github', display_name: 'GitHub' }],
     getPluginManifest: async (key) => ({
       key,
@@ -44,6 +46,37 @@ function page(overrides = {}) {
     stop: () => scope.stop()
   }
 }
+
+test('late usage results from a closed connection do not replace the current names', async () => {
+  const requests = new Map()
+  const state = page({
+    listConnections: async () =>
+      ['old', 'current'].map((uuid) => ({
+        uuid,
+        name: uuid,
+        plugin_key: 'github'
+      })),
+    getConnectionUsage: (uuid, signal) =>
+      new Promise((resolve) => requests.set(uuid, { signal, resolve }))
+  })
+  await state.run('load()')
+  state.run('openConnectionCard(connections.value[0])')
+  await vue.nextTick()
+  state.run('closeDrawer(); openConnectionCard(connections.value[1])')
+  await vue.nextTick()
+  assert.equal(requests.get('old').signal.aborted, true)
+  requests
+    .get('current')
+    .resolve({ datasources: { items: [{ name: 'Current' }] } })
+  await vue.nextTick()
+  requests.get('old').resolve({ datasources: { items: [{ name: 'Old' }] } })
+  await vue.nextTick()
+  assert.equal(
+    state.run('connectionUsage.value.datasources.items[0].name'),
+    'Current'
+  )
+  state.stop()
+})
 
 test('a failed connection refresh removes old rows and retry keeps the filter', async () => {
   let rows = [{ uuid: 'old', name: 'Project', plugin_key: 'github' }]

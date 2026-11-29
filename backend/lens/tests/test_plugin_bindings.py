@@ -15,6 +15,7 @@ from lens.models import (
     AssistantMCP,
     AssistantPluginBinding,
     Connection,
+    DataSource,
     LensNode,
     MCPServer,
     SecretMaterial,
@@ -611,6 +612,51 @@ class AssistantPluginBindingTests(TestCase):
             f"/api/lens/admin/connections/{self.connection.uuid}/"
         )
         self.assertEqual(detail.data["assistant_count"], 1)
+
+    def test_connection_usage_previews_only_same_tenant_bound_resources(self):
+        self._assign_catalog_tenant()
+        tenant = self.connection.tenant
+        foreign_tenant = Tenant.objects.create(name="Elsewhere", slug="usage-elsewhere")
+        for index in range(8):
+            DataSource.objects.create(
+                tenant=tenant,
+                connection=self.connection,
+                name=f"Knowledge {index}",
+                source_type="git",
+            )
+        DataSource.objects.create(
+            tenant=foreign_tenant, connection=self.connection, name="Foreign source", source_type="git"
+        )
+        foreign_assistant = Assistant.objects.create(
+            tenant=foreign_tenant, name="Foreign assistant", slug="foreign-usage-assistant"
+        )
+        for assistant in (self.assistant, foreign_assistant):
+            AssistantPluginBinding.objects.create(assistant=assistant, connection=self.connection)
+
+        url = f"/api/lens/admin/connections/{self.connection.uuid}/usage/"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["datasources"]["total"], 8)
+        self.assertEqual(
+            [item["name"] for item in response.data["datasources"]["items"]],
+            [f"Knowledge {index}" for index in range(6)],
+        )
+        self.assertEqual(
+            response.data["assistants"],
+            {"total": 1, "items": [{"uuid": self.assistant.uuid, "name": self.assistant.name}]},
+        )
+        self.assertTrue(all(set(item) == {"uuid", "name"} for item in response.data["datasources"]["items"]))
+
+        users = get_user_model().objects
+        member = users.create_user(username="connection-usage-member")
+        TenantMembership.objects.create(tenant=tenant, user=member, role="member")
+        self.client.force_authenticate(member)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        outsider = users.create_user(username="connection-usage-outsider")
+        TenantMembership.objects.create(tenant=foreign_tenant, user=outsider, role="tenant_admin")
+        self.client.force_authenticate(outsider)
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_general_chat_plugin_tools_pass_dispatch_validation(self):
         assistant = Assistant.objects.create(

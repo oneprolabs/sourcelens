@@ -391,15 +391,15 @@
           {{ t('lensAdmin.connections.secretMissing') }}
         </p>
         <p
-          v-if="validationResults[detailConnection.uuid]"
+          v-if="detailValidation"
           class="rounded-lg border px-3 py-2 text-sm"
           :class="
-            validationResults[detailConnection.uuid].ok
+            detailValidation.ok
               ? 'border-success-200 bg-success-50 text-success-700'
               : 'border-danger-200 bg-danger-50 text-danger-700'
           "
         >
-          {{ validationResults[detailConnection.uuid].message }}
+          {{ detailValidation.message }}
         </p>
       </div>
       <template #footer>
@@ -764,15 +764,103 @@
             </section>
           </div>
 
+          <template v-if="editedConnection">
+            <div class="connection-edit-validation">
+              <p
+                v-if="editedValidation"
+                class="connection-validation-banner"
+                :class="{ 'is-success': editedValidation.ok }"
+                role="status"
+              >
+                <component
+                  :is="editedValidation.ok ? CircleCheck : Info"
+                  :size="16"
+                  aria-hidden="true"
+                />
+                <span>{{ editedValidation.message }}</span>
+              </p>
+              <BaseButton
+                v-if="editedConnection.status === 'active'"
+                variant="outline"
+                size="sm"
+                :loading="validatingUuid === editedConnection.uuid"
+                :disabled="loading || saving || !!validatingUuid"
+                @click="validateRow(editedConnection)"
+              >
+                {{ t('lensAdmin.connections.validateSaved') }}
+              </BaseButton>
+            </div>
+
+            <section class="connection-edit-usage">
+              <h3
+                ref="connectionUsageHeading"
+                class="connection-edit-section-title"
+                tabindex="-1"
+              >
+                {{ t('catalog.usage') }}
+              </h3>
+              <dl>
+                <div v-for="group in editedUsageGroups" :key="group.key">
+                  <dt>{{ group.label }}</dt>
+                  <dd>{{ group.total }}</dd>
+                  <dd v-if="group.items.length" class="connection-usage-items">
+                    <ul>
+                      <li
+                        v-for="item in group.items"
+                        :key="item.uuid"
+                        data-connected-name
+                      >
+                        {{ item.name }}
+                      </li>
+                      <li v-if="group.total > group.items.length">
+                        {{
+                          t('lensAdmin.connections.usageMore', {
+                            count: group.total - group.items.length
+                          })
+                        }}
+                      </li>
+                    </ul>
+                  </dd>
+                </div>
+              </dl>
+              <div
+                v-if="connectionUsageError"
+                class="connection-edit-validation"
+              >
+                <p role="status">
+                  {{ t('lensAdmin.connections.usageLoadFailed') }}
+                </p>
+                <BaseButton
+                  variant="outline"
+                  size="sm"
+                  @click="retryConnectionUsage"
+                >
+                  {{ t('common.tryAgain') }}
+                </BaseButton>
+              </div>
+            </section>
+          </template>
+
           <component
-            :is="setupLayout ? 'details' : 'div'"
+            :is="setupLayout || connectionEditLayout ? 'details' : 'div'"
             v-if="
               ['feishu', 'github', 'gitlab', 'jira'].includes(form.plugin_key)
             "
-            :class="setupLayout ? 'setup-connection-guide' : 'contents'"
+            :class="[
+              setupLayout || connectionEditLayout
+                ? 'setup-connection-guide'
+                : 'contents',
+              { 'connection-edit-guide': connectionEditLayout }
+            ]"
           >
-            <summary v-if="setupLayout">
-              {{ t('tenantSetup.connectionGuide') }}
+            <summary v-if="setupLayout || connectionEditLayout">
+              {{
+                t(
+                  connectionEditLayout
+                    ? 'lensAdmin.connections.credentialGuideTitle'
+                    : 'tenantSetup.connectionGuide'
+                )
+              }}
             </summary>
             <FeishuConnectionGuide v-if="form.plugin_key === 'feishu'" />
             <GitHubConnectionGuide v-if="form.plugin_key === 'github'" />
@@ -817,7 +905,7 @@
           <BaseButton
             :variant="continueLabel ? 'outline' : 'primary'"
             :loading="saving"
-            :disabled="!canSave"
+            :disabled="!canSave || (connectionEditLayout && !!validatingUuid)"
             @click="save()"
           >
             {{
@@ -868,6 +956,7 @@
 
 <script setup>
 import {
+  CircleCheck,
   Info,
   KeyRound,
   ListFilter,
@@ -896,6 +985,7 @@ import {
   deleteConnection,
   getConnectionResourceCandidates,
   getConnectionResources,
+  getConnectionUsage,
   getPluginIcon,
   getPluginManifest,
   listConnections,
@@ -973,6 +1063,48 @@ const editedConnection = computed(() =>
     ? connections.value.find((row) => row.uuid === form.value.uuid)
     : null
 )
+const editedValidation = computed(() =>
+  connectionValidation(editedConnection.value)
+)
+const connectionUsage = ref(null)
+const connectionUsageError = ref(false)
+const connectionUsageRetry = ref(0)
+const connectionUsageHeading = ref(null)
+const editedUsageGroups = computed(() =>
+  [
+    ['datasources', editedConnection.value?.datasource_count ?? 0],
+    ['assistants', editedConnection.value?.assistant_count ?? 0]
+  ].map(([key, total]) => ({
+    key,
+    label: t(`lensAdmin.connections.${key}`),
+    total,
+    items: [],
+    ...connectionUsage.value?.[key]
+  }))
+)
+watch(
+  [
+    () => (drawerOpen.value && editedConnection.value?.uuid) || null,
+    connectionUsageRetry
+  ],
+  async ([uuid], _, onCleanup) => {
+    connectionUsage.value = null
+    connectionUsageError.value = false
+    if (!uuid) return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    try {
+      const usage = await getConnectionUsage(uuid, controller.signal)
+      if (!controller.signal.aborted) connectionUsage.value = usage
+    } catch {
+      if (!controller.signal.aborted) connectionUsageError.value = true
+    }
+  }
+)
+function retryConnectionUsage() {
+  connectionUsageHeading.value?.focus()
+  connectionUsageRetry.value++
+}
 const discoveringResources = ref(false)
 const connectionResourceCandidates = ref([])
 const connectionSearch = ref('')
@@ -991,6 +1123,9 @@ const connectorMarketRoute = {
 const pluginIconUrls = ref({})
 const connectionDetailOpen = ref(false)
 const detailConnection = ref(null)
+const detailValidation = computed(() =>
+  connectionValidation(detailConnection.value)
+)
 const connectionDetailBody = ref(null)
 const deleteTarget = ref(null)
 const deleting = ref(false)
@@ -1648,6 +1783,7 @@ async function validateRow(row) {
     !connectionSchema(row.plugin_key)
   )
     return
+  const updatedAt = row.updated_at
   validatingUuid.value = row.uuid
   try {
     await validateConnection(row.uuid)
@@ -1657,6 +1793,7 @@ async function validateRow(row) {
       : 0
     validationResults.value[row.uuid] = {
       ok: true,
+      updatedAt,
       message: t(
         hasDatasource
           ? 'lensAdmin.connections.validationSuccess'
@@ -1667,6 +1804,7 @@ async function validateRow(row) {
   } catch (error) {
     validationResults.value[row.uuid] = {
       ok: false,
+      updatedAt,
       message: extractErrorMessage(
         error,
         t('lensAdmin.connections.validationFailed')
@@ -1675,6 +1813,15 @@ async function validateRow(row) {
   } finally {
     validatingUuid.value = ''
   }
+}
+
+function connectionValidation(row) {
+  const result = validationResults.value[row?.uuid]
+  return row?.status === 'active' &&
+    result &&
+    result.updatedAt === row.updated_at
+    ? result
+    : null
 }
 
 function handlePluginChange(pluginKey) {
@@ -2199,6 +2346,104 @@ onBeforeUnmount(() => {
 .connection-compact-drawer .connection-discover-resources {
   height: var(--sl-dropdown-height);
   min-height: var(--sl-dropdown-height);
+}
+.connection-edit-validation {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.connection-compact-drawer[data-drawer-panel]
+  .connection-edit-validation
+  [data-ui-button] {
+  min-height: var(--sl-dropdown-height);
+}
+.connection-validation-banner {
+  --connection-validation-color: rgb(var(--sl-error-rgb, 220 38 38));
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--connection-validation-color) 22%, transparent);
+  border-radius: 8px;
+  background: color-mix(
+    in srgb,
+    var(--connection-validation-color) 12%,
+    transparent
+  );
+  color: color-mix(
+    in srgb,
+    var(--connection-validation-color) 72%,
+    var(--sl-text-primary)
+  );
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.connection-validation-banner.is-success {
+  --connection-validation-color: var(--sl-success);
+}
+.connection-validation-banner svg {
+  margin-top: 2px;
+  flex: none;
+}
+.connection-edit-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--sl-text-subtle);
+  font: 600 10px / 1 var(--sl-font-mono, monospace);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.connection-edit-section-title::after {
+  height: 1px;
+  flex: 1;
+  background: var(--sl-border-default);
+  content: '';
+}
+.connection-edit-usage {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+}
+.connection-edit-usage dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px 8px;
+  padding: 10px 0;
+}
+.connection-edit-usage dl > div + div {
+  border-top: 1px solid var(--sl-border-default);
+}
+.connection-edit-usage dt {
+  font-weight: 600;
+}
+.connection-usage-items {
+  grid-column: 1 / -1;
+}
+.connection-usage-items ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.connection-usage-items li {
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.connection-edit-guide > summary {
+  min-height: var(--sl-dropdown-height);
+  line-height: 1.3;
+}
+.connection-edit-guide > summary:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
 }
 .connection-compact-drawer [data-drawer-footer] {
   padding: 12px 18px;

@@ -651,6 +651,25 @@ class ConnectionViewSet(BaseAuthenticatedViewSet):
             queryset = queryset.filter(status=status_value)
         return queryset
 
+    @action(detail=True, methods=["get"])
+    def usage(self, request, *args, **kwargs):
+        """List a small preview of same-tenant resources using this connection."""
+
+        connection = self.get_object()
+        datasources = connection.datasources.filter(tenant_id=connection.tenant_id)
+        assistants = Assistant.objects.filter(
+            tenant_id=connection.tenant_id,
+            plugin_bindings__connection=connection,
+        )
+
+        def preview(queryset):
+            return {
+                "total": queryset.count(),
+                "items": list(queryset.order_by("name", "uuid").values("uuid", "name")[:6]),
+            }
+
+        return Response({"datasources": preview(datasources), "assistants": preview(assistants)})
+
     def destroy(self, request, *args, **kwargs):
         """Reject deletion while a connection is referenced."""
 

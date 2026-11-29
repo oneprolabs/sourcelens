@@ -763,6 +763,13 @@ export async function getConnectionResourceCandidates(uuid, params = {}) {
   return unwrapResponse(response)
 }
 
+export async function getConnectionUsage(uuid, signal) {
+  const response = await api.get(`/lens/admin/connections/${uuid}/usage/`, {
+    signal
+  })
+  return unwrapResponse(response)
+}
+
 export async function previewConnectionResources(payload) {
   const response = await api.post(
     '/lens/admin/connections/resource-preview/',
