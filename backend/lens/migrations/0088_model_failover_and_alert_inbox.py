@@ -19,7 +19,7 @@ class Migration(migrations.Migration):
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
-    operations = [
+    model_failover_operations = [
         migrations.CreateModel(
             name="ModelFailoverState",
             fields=[
@@ -54,6 +54,9 @@ class Migration(migrations.Migration):
                 ],
             },
         ),
+    ]
+
+    alert_inbox_operations = [
         migrations.CreateModel(
             name="AlertEventRead",
             fields=[
@@ -91,3 +94,5 @@ class Migration(migrations.Migration):
             },
         ),
     ]
+
+    operations = model_failover_operations + alert_inbox_operations

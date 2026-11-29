@@ -2,7 +2,7 @@
 
 Lens 在 `0070_multitenancy` 之后的节点管理、运行派发、协议保护与预处理三组，合并为 `0071_tenant_node_and_run_delivery`。新组直接列出 19 个原迁移的完整名称，保留三组的操作顺序、数据回填、数据库默认值、约束和触发器。远端基线已有的 `accounts/0009_multitenancy` 和 `lens/0070_multitenancy` 保持原样。令牌描述 `accounts/0010_agenttoken_description` 仍独立执行。
 
-后续的模型故障切换与通知已读迁移合并为 `lens/0088_model_failover_and_alert_inbox`。暂时保留 `0088_model_failover_state`、`0089_admin_alert_inbox` 两个原文件：仅执行过模型故障切换的库通过原路径补上通知已读；两者都已执行的库不重复建表；两者都未执行的库走合并路径。待所有数据库都应用这两步后，再移除原文件并更新迁移依赖。
+后续的模型故障切换与通知已读迁移合并为 `lens/0088_model_failover_and_alert_inbox`，两项建表操作只在合并文件中定义。`0088_model_failover_state`、`0089_admin_alert_inbox` 保留原名称和依赖，并从合并文件读取各自的操作：仅执行过模型故障切换的库通过原路径补上通知已读；两者都已执行的库不重复建表；两者都未执行的库走合并路径。确认所有仍需支持升级的数据库都应用了这两步后，再按 Django 的合并迁移切换流程移除旧入口。
 
 切换前在目标库执行以下只读预检。下列三个已移除原文件的合并组，其原迁移必须全部未应用或全部已应用。这里用完整名称核对：`0088_model_failover_state` 和 `0088_protected_run_delivery` 是不同的迁移。
 
@@ -14,17 +14,20 @@ from django.db import connection
 from django.db.migrations.recorder import MigrationRecorder
 
 applied = MigrationRecorder(connection).applied_migrations()
-for app, name in (
-    ("accounts", "0009_multitenancy"),
-    ("lens", "0070_multitenancy"),
-    ("lens", "0071_tenant_node_and_run_delivery"),
+for app, name, has_legacy_files in (
+    ("accounts", "0009_multitenancy", False),
+    ("lens", "0070_multitenancy", False),
+    ("lens", "0071_tenant_node_and_run_delivery", False),
+    ("lens", "0088_model_failover_and_alert_inbox", True),
 ):
     old = set(import_module(f"{app}.migrations.{name}").Migration.replaces)
     present = old.intersection(applied)
     print(f"{app}.{name}: {len(present)}/{len(old)}")
     if present and present != old:
         missing = ", ".join(key[1] for key in sorted(old - present))
-        raise SystemExit(f"Partial migration group: {app}.{name}; missing: {missing}")
+        if not has_legacy_files:
+            raise SystemExit(f"Partial migration group: {app}.{name}; missing: {missing}")
+        print(f"  Will apply through the original migration path: {missing}")
 PY
 ```
 
