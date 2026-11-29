@@ -1587,7 +1587,7 @@
       "accountIdPlaceholder": "32 位 Cloudflare 账户 ID",
       "apiToken": "API Token",
       "apiCredentialPlaceholder": "输入厂商提供的 API Key 或 Token",
-      "modelTypeHint": "助手使用对话模型生成回复；决策模型用于只需回答是或否的问题。",
+      "modelTypeHint": "对话模型 (LLM) 生成助手回复；决策模型只回答结果为是或否的问题。",
       "modelName": "模型名称",
       "apiBaseField": "接口地址（Base URL）",
       "optionalField": "可选",

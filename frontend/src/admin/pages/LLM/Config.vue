@@ -896,7 +896,7 @@
             <TriangleAlert :size="16" aria-hidden="true" />
             <span>{{ formMessage }}</span>
           </div>
-          <div>
+          <div class="llm-config-field-group">
             <label for="llm-config-type" class="llm-config-field-label">
               {{ t('llm.config.modelType') }}
             </label>
@@ -916,7 +916,7 @@
               {{ t('llm.config.modelTypeHint') }}
             </p>
           </div>
-          <div class="llm-config-provider-model">
+          <div class="llm-config-provider-model llm-config-field-group">
             <div>
               <label for="llm-config-provider" class="llm-config-field-label">
                 {{ t('llm.config.providerColumn') }}
@@ -1015,7 +1015,7 @@
               </div>
             </div>
           </div>
-          <div v-if="requiresAccountId">
+          <div v-if="requiresAccountId" class="llm-config-field-group">
             <label for="llm-account-id" class="llm-config-field-label">
               {{ t('llm.config.accountId') }}
             </label>
@@ -1029,7 +1029,7 @@
               :placeholder="t('llm.config.accountIdPlaceholder')"
             />
           </div>
-          <div>
+          <div class="llm-config-field-group">
             <label for="llm-api-base" class="llm-config-field-label">
               {{ t('llm.config.apiBaseField') }}
               <span v-if="!requiresApiBase" class="llm-config-field-optional">
@@ -1046,7 +1046,7 @@
               :placeholder="defaultApiBasePlaceholder"
             />
           </div>
-          <div v-if="requiresApiKey" class="llm-config-credential-field">
+          <div v-if="requiresApiKey" class="llm-config-field-group">
             <label for="llm-api-key" class="llm-config-field-label">
               {{
                 t(
@@ -1248,65 +1248,55 @@
             </BaseButton>
           </div>
 
-          <div
+          <details
             v-if="advancedEditableParams.length"
-            class="rounded-xl border border-gray-200 bg-gray-50/80 p-4"
+            class="llm-config-disclosure"
+            @invalid.capture="$event.currentTarget.open = true"
           >
-            <h3
-              class="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-700"
-            >
-              <svg
-                class="h-4 w-4 text-gray-500"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"
-                />
-              </svg>
+            <summary>
               {{ t('llm.config.advancedOptions') }}
-            </h3>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <ChevronDown :size="14" aria-hidden="true" />
+            </summary>
+            <div class="grid grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-2">
               <div
                 v-for="parameter in advancedEditableParams"
                 :key="parameter"
                 class="flex min-w-0 flex-col"
               >
                 <label
-                  class="mb-1 block h-5 truncate text-xs font-medium text-gray-600"
+                  :for="`llm-config-param-${parameter}`"
+                  class="mb-1 block break-words text-xs font-medium text-theme-secondary"
                   :title="parameter"
                 >
                   {{ parameterLabel(parameter) }}
                 </label>
                 <input
+                  :id="`llm-config-param-${parameter}`"
                   :value="form.config[parameter]"
                   :type="parameterInputType(parameter)"
                   :step="parameterInputStep(parameter)"
                   :min="parameterInputMin(parameter)"
                   :max="parameterInputMax(parameter)"
-                  class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                  class="llm-config-entry"
                   :placeholder="parameterPlaceholder(parameter)"
                   @input="updateParameterValue(parameter, $event.target.value)"
                 />
               </div>
             </div>
-          </div>
+          </details>
 
-          <div
+          <details
             v-if="form.model_type === 'llm' && !managedInFallbackDrawer"
-            class="rounded-xl border border-gray-200 p-4"
+            class="llm-config-disclosure"
           >
-            <h3 class="text-sm font-semibold text-gray-700">
+            <summary>
               {{ t('llm.config.fallbackModels') }}
-            </h3>
-            <p class="mt-1 text-xs text-gray-500">
+              <ChevronDown :size="14" aria-hidden="true" />
+            </summary>
+            <p class="px-3 text-xs text-theme-muted">
               {{ t('llm.config.fallbackModelsHint') }}
             </p>
-            <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="mt-3 grid grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-3">
               <BaseSelect
                 v-for="(_, index) in fallbackRefs"
                 :key="index"
@@ -1327,7 +1317,7 @@
                 </option>
               </BaseSelect>
             </div>
-          </div>
+          </details>
         </form>
         <template #footer>
           <div
@@ -1411,6 +1401,7 @@
  * API Base URL below model selection; defaults to official URL for the provider.
  */
 import {
+  ChevronDown,
   CircleCheck,
   CirclePlay,
   Eye,
@@ -2839,6 +2830,32 @@ onMounted(async () => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
+.llm-config-disclosure {
+  min-width: 0;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+}
+.llm-config-disclosure > summary {
+  display: flex;
+  min-height: var(--llm-field-height);
+  cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  color: var(--sl-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.llm-config-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.llm-config-disclosure > summary svg {
+  flex-shrink: 0;
+}
+.llm-config-disclosure[open] > summary svg {
+  transform: rotate(180deg);
+}
 .llm-config-form input:not([type='checkbox']),
 .llm-config-form textarea {
   min-height: var(--llm-field-height);
@@ -2903,7 +2920,8 @@ onMounted(async () => {
 }
 .llm-config-form .llm-config-entry:focus-visible,
 .llm-config-form :deep(.sl-dropdown-trigger:focus-visible),
-.llm-config-credential-toggle:focus-visible {
+.llm-config-credential-toggle:focus-visible,
+.llm-config-disclosure > summary:focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: -2px;
 }
@@ -3113,6 +3131,19 @@ onMounted(async () => {
 :global(.llm-config-drawer [data-drawer-body]) {
   padding: 16px 18px 16px 19px;
 }
+:global(
+  :is(.llm-config-drawer, .llm-setup-drawer)
+    [data-drawer-body]::-webkit-scrollbar
+) {
+  width: 8px;
+}
+:global(
+  :is(.llm-config-drawer, .llm-setup-drawer)
+    [data-drawer-body]::-webkit-scrollbar-thumb
+) {
+  border-radius: 4px;
+  background: var(--sl-border-strong);
+}
 :global(.llm-config-drawer [data-drawer-footer]) {
   padding: 12px 18px 12px 19px;
 }
@@ -3276,6 +3307,14 @@ onMounted(async () => {
   }
 }
 @media (max-width: 820px) {
+  /* Offset the 2px difference between the prototype fields and the shared touch controls. */
+  .llm-config-form > .llm-config-field-group {
+    margin-block-end: -2px;
+  }
+  .llm-config-model-metadata + .llm-config-disclosure,
+  .llm-config-disclosure + .llm-config-disclosure {
+    margin-block-start: -8px;
+  }
   .llm-config-form :deep(.sl-dropdown-trigger) {
     font-size: 15px;
   }
@@ -3307,6 +3346,7 @@ onMounted(async () => {
   }
   .llm-config-provider-model {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
   }
   .llm-config-form-actions > [data-ui-button] {
     flex: 1 1 0;
