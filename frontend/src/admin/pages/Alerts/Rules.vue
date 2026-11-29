@@ -25,16 +25,30 @@
         >
       </header>
       <div
-        v-if="!error && unavailableRuleCount"
+        v-if="!loading && !error && (noChannels || unavailableRuleCount)"
         class="rules-warning"
-        role="status"
+        :class="{ 'rules-warning-with-action': noChannels }"
       >
-        <TriangleAlert :size="15" aria-hidden="true" />
-        <span>{{
-          t('alertManagement.rules.unavailableWarning', {
-            count: unavailableRuleCount
-          })
-        }}</span>
+        <Send v-if="noChannels" :size="16" aria-hidden="true" />
+        <TriangleAlert v-else :size="16" aria-hidden="true" />
+        <span role="status">
+          <template v-if="noChannels">
+            <strong>{{ t('alertManagement.rules.noChannelsTitle') }}</strong
+            >{{ t('alertManagement.rules.noChannelsConsequence') }}
+          </template>
+          <template v-else>{{
+            t('alertManagement.rules.unavailableWarning', {
+              count: unavailableRuleCount
+            })
+          }}</template>
+        </span>
+        <router-link
+          v-if="noChannels"
+          :to="channelsPath"
+          class="rules-channel-link"
+        >
+          {{ t('alertManagement.rules.configureChannels') }}
+        </router-link>
       </div>
       <p v-if="error" role="alert" class="text-sm text-danger-700">
         {{ error }}
@@ -43,32 +57,44 @@
         </button>
       </p>
       <BaseLoading v-if="loading" />
-      <div
+      <section
         v-else-if="!rules.length && !searchApplied && !error"
-        class="rules-empty"
+        class="admin-list-panel"
       >
-        <span class="rules-empty-icon"
-          ><Bell :size="18" aria-hidden="true"
-        /></span>
-        <h2>{{ t('alertManagement.rules.noRules') }}</h2>
-        <p>{{ t('alertManagement.rules.emptyDescription') }}</p>
-        <BaseButton size="sm" :disabled="!ready" @click="edit(null)"
-          ><Plus :size="14" aria-hidden="true" />{{
-            t('alertManagement.rules.addRule')
-          }}</BaseButton
-        >
-      </div>
+        <div class="rules-empty">
+          <span class="rules-empty-icon"
+            ><Bell :size="22" aria-hidden="true"
+          /></span>
+          <h2>{{ t('alertManagement.rules.noRules') }}</h2>
+          <p>{{ t('alertManagement.rules.emptyDescription') }}</p>
+          <BaseButton :disabled="!ready" @click="edit(null)"
+            ><Plus :size="14" aria-hidden="true" />{{
+              t('alertManagement.rules.addRule')
+            }}</BaseButton
+          >
+        </div>
+      </section>
       <section v-else-if="!error" class="admin-list-panel">
-        <div class="admin-list-toolbar">
+        <div class="admin-list-toolbar rules-toolbar">
           <label class="admin-toolbar-search"
             ><Search :size="14" aria-hidden="true" /><input
+              ref="searchControl"
               v-model="searchInput"
               type="search"
               :aria-label="t('common.search')"
               :placeholder="t('alertManagement.rules.search')"
           /></label>
+          <button
+            v-if="searchApplied"
+            type="button"
+            class="rules-clear-search"
+            @click="clearSearch"
+          >
+            {{ t('management.memberClearFilters') }}
+          </button>
         </div>
         <div
+          v-if="rules.length"
           class="rules-table-wrap"
           role="region"
           :aria-label="t('alertManagement.rules.title')"
@@ -163,9 +189,22 @@
             </tbody>
           </table>
         </div>
-        <p v-if="!rules.length" class="rules-message">
-          {{ t('catalog.noFilterResults') }}
-        </p>
+        <div v-else class="rules-empty rules-filter-empty">
+          <span class="rules-empty-icon"
+            ><Search :size="22" aria-hidden="true"
+          /></span>
+          <h2>{{ t('management.memberNoResults') }}</h2>
+          <p>
+            {{
+              t('alertManagement.rules.noSearchResults', {
+                query: searchApplied
+              })
+            }}
+          </p>
+          <BaseButton variant="outline" @click="clearSearch">
+            {{ t('management.memberClearFilters') }}
+          </BaseButton>
+        </div>
         <PaginationBar
           v-if="total"
           prototype
@@ -228,6 +267,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Send,
   Shield,
   Trash2,
   TriangleAlert
@@ -248,8 +288,14 @@ import { alertApiError } from './alertOptions'
 const { t } = useI18n()
 const route = useRoute()
 const isPlatform = computed(() => route.meta.console === 'platform')
+const channelsPath = computed(() =>
+  isPlatform.value
+    ? '/management/platform/notifications/channels'
+    : '/management/notifier/channels'
+)
 const searchInput = ref('')
 const searchApplied = ref('')
+const searchControl = ref(null)
 const mutating = ref(false)
 const rowActions = computed(() => [
   { key: 'edit', label: t('common.edit'), icon: Pencil },
@@ -283,6 +329,7 @@ const page = ref(1),
   total = ref(0),
   ruleCount = ref(0),
   unavailableRuleCount = ref(0)
+const noChannels = computed(() => ready.value && !channels.value.length)
 const choices = (rows, identity = 'uuid') =>
   rows.map((row) => ({
     value: row[identity],
@@ -335,6 +382,10 @@ async function loadRules() {
   } catch (err) {
     if (requestId === listRequestId) throw err
   }
+}
+function clearSearch() {
+  searchInput.value = ''
+  searchControl.value?.focus()
 }
 watch(searchInput, (value) => {
   clearTimeout(searchTimer)
@@ -542,6 +593,18 @@ onMounted(initialize)
 .rules-table-wrap {
   overflow-x: auto;
 }
+.rules-clear-search {
+  min-height: 28px;
+  padding-inline: 9px;
+  border-radius: 10px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.rules-clear-search:hover {
+  color: var(--sl-text-primary);
+  background: var(--sl-bg-hover);
+}
 .rules-warning {
   --rule-warning-text: #c27a0a;
   --rule-warning-surface: #fff4de;
@@ -562,6 +625,41 @@ onMounted(initialize)
   height: 16px;
   flex: none;
   margin-top: 2px;
+}
+.rules-warning > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.rules-warning-with-action {
+  align-items: center;
+}
+.rules-warning-with-action > svg {
+  margin-top: 0;
+}
+.rules-warning strong {
+  font-weight: 600;
+}
+.rules-channel-link {
+  display: inline-flex;
+  min-height: 30px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 13px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 999px;
+  color: var(--sl-text-secondary);
+  background: var(--sl-bg-surface);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.rules-channel-link:hover {
+  background: var(--sl-bg-hover);
+}
+.rules-channel-link:focus-visible {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
 }
 :global(:root[data-theme='dark'] .rules-warning) {
   --rule-warning-text: #efb04c;
@@ -708,24 +806,14 @@ onMounted(initialize)
 .rule-actions {
   text-align: right;
 }
-.rules-message {
-  padding: 32px;
-  text-align: center;
-  color: var(--sl-text-muted);
-  font-size: 13px;
-}
 .rules-empty {
   display: flex;
-  min-height: 294px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 32px;
+  gap: 11px;
+  padding: 56px 20px;
   text-align: center;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 16px;
-  background: var(--sl-bg-surface);
 }
 .rules-empty-icon {
   display: grid;
@@ -733,18 +821,28 @@ onMounted(initialize)
   height: 44px;
   place-items: center;
   border-radius: 50%;
-  color: var(--sl-text-muted);
-  background: var(--sl-bg-canvas);
+  color: var(--sl-text-subtle);
+  background: rgb(var(--sl-bg-selected-rgb));
 }
 .rules-empty h2 {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
 }
 .rules-empty p {
-  max-width: 360px;
-  font-size: 12px;
-  line-height: 1.7;
+  max-width: 46ch;
+  font-size: 12.5px;
+  line-height: 1.65;
   color: var(--sl-text-muted);
+  overflow-wrap: anywhere;
+}
+.rules-empty button {
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 12.5px;
 }
 @media (min-width: 821px) and (max-width: 1100px) {
   .rules-table th,
@@ -761,8 +859,13 @@ onMounted(initialize)
 }
 @media (max-width: 820px), (pointer: coarse) {
   .rules-page .admin-page-heading > button,
+  .rules-clear-search,
+  .rules-channel-link,
   .rules-empty button {
     min-height: 44px;
+  }
+  .rules-warning-with-action {
+    padding-block: 7px;
   }
   .rule-toggle {
     min-width: 44px;
@@ -777,6 +880,10 @@ onMounted(initialize)
   }
 }
 @media (max-width: 820px) {
+  .rules-toolbar:has(.rules-clear-search) {
+    row-gap: 4px;
+    padding-block: 5px;
+  }
   .rules-page .admin-heading-copy p {
     margin-top: 2px;
   }
