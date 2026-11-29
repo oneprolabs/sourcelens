@@ -2369,6 +2369,7 @@
       "inputPlaceholder": "发送给助手的问题或指令",
       "expectedAnswer": "期望答案",
       "expectedSources": "期望来源",
+      "sourceCount": "{count} 个",
       "expectedFacts": "期望事实",
       "tags": "标签",
       "config": "配置（JSON）",

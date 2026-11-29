@@ -2369,6 +2369,7 @@
       "inputPlaceholder": "Pregunta o instrucción enviada al asistente",
       "expectedAnswer": "Respuesta esperada",
       "expectedSources": "Fuentes esperadas",
+      "sourceCount": "{count} fuente | {count} fuentes",
       "expectedFacts": "Hechos esperados",
       "tags": "Etiquetas",
       "config": "Configuración (JSON)",

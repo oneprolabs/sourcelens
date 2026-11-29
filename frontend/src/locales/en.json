@@ -2369,6 +2369,7 @@
       "inputPlaceholder": "Question or instruction sent to the assistant",
       "expectedAnswer": "Expected answer",
       "expectedSources": "Expected sources",
+      "sourceCount": "{count} source | {count} sources",
       "expectedFacts": "Expected facts",
       "tags": "Tags",
       "config": "Config (JSON)",

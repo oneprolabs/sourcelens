@@ -242,11 +242,20 @@
                   <td class="table-cell evaluation-case-input">
                     <p
                       :id="`case-question-${row.uuid}`"
-                      class="line-clamp-2 text-ink-900"
+                      class="evaluation-case-question-mobile line-clamp-2 text-ink-900"
                       :title="row.input"
                     >
                       {{ row.input }}
                     </p>
+                    <button
+                      type="button"
+                      class="evaluation-case-question-desktop"
+                      :aria-expanded="expandedCase === row.uuid"
+                      :title="expandedCase === row.uuid ? undefined : row.input"
+                      @click="toggleCase(row.uuid)"
+                    >
+                      {{ row.input }}
+                    </button>
                     <p
                       v-if="row.expected_answer"
                       class="evaluation-case-answer mt-1 line-clamp-1 text-xs text-ink-500"
@@ -262,10 +271,7 @@
                       :id="`case-toggle-${row.uuid}`"
                       :aria-expanded="expandedCase === row.uuid"
                       :aria-labelledby="`case-toggle-${row.uuid} case-question-${row.uuid}`"
-                      @click="
-                        expandedCase =
-                          expandedCase === row.uuid ? null : row.uuid
-                      "
+                      @click="toggleCase(row.uuid)"
                     >
                       {{
                         t(
@@ -292,9 +298,18 @@
                     class="table-cell break-all text-xs"
                     :data-label="t('evaluation.cases.expectedSources')"
                   >
-                    <span v-if="row.expected_sources?.length">{{
-                      row.expected_sources.join(', ')
-                    }}</span>
+                    <template v-if="row.expected_sources?.length">
+                      <span class="evaluation-case-source-count">{{
+                        t(
+                          'evaluation.cases.sourceCount',
+                          { count: n(row.expected_sources.length) },
+                          row.expected_sources.length
+                        )
+                      }}</span>
+                      <span class="evaluation-case-source-paths">{{
+                        row.expected_sources.join(', ')
+                      }}</span>
+                    </template>
                     <span v-else class="text-ink-400">—</span>
                   </td>
                   <td
@@ -664,7 +679,7 @@ import { formatRelativeTime } from '@/utils/timezone'
 
 const route = useRoute()
 const router = useRouter()
-const { t, locale } = useI18n()
+const { t, n, locale } = useI18n()
 const { showSuccess, showError } = useToast()
 const userStore = useUserStore()
 const canWriteEvaluations = computed(
@@ -707,6 +722,11 @@ async function loadRevision(revision) {
 const activeTab = ref('cases')
 const rows = ref([])
 const expandedCase = ref(null)
+
+function toggleCase(uuid) {
+  expandedCase.value = expandedCase.value === uuid ? null : uuid
+}
+
 const caseSearch = ref('')
 const caseSearchInput = ref(null)
 const total = ref(0)
@@ -1280,22 +1300,24 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-case-tags-column {
-  width: 150px;
+  width: 166px;
 }
 
 .evaluation-case-sources-column {
-  width: 150px;
+  width: 122px;
 }
 
 .evaluation-case-menu-column {
-  width: 52px;
+  width: 60px;
 }
 
 .evaluation-case-input p {
   overflow-wrap: anywhere;
 }
 
-.evaluation-case-disclosure {
+.evaluation-case-disclosure,
+.evaluation-case-question-desktop,
+.evaluation-case-source-count {
   display: none;
 }
 
@@ -1370,16 +1392,59 @@ onBeforeUnmount(() => {
   @apply h-1.5 w-1.5 shrink-0 rounded-full bg-current;
 }
 
-@media (min-width: 821px) {
+@media (width > 820px) {
+  .evaluation-case-table .table-cell {
+    padding-block: 5px;
+  }
+
+  .evaluation-case-question-mobile,
+  .evaluation-case-table
+    tr:not(.evaluation-case-expanded)
+    .evaluation-case-answer,
+  .evaluation-case-table
+    tr:not(.evaluation-case-expanded)
+    .evaluation-case-source-paths {
+    display: none;
+  }
+
+  .evaluation-case-question-desktop {
+    @apply block w-full truncate rounded text-left font-medium text-ink-900 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+    min-height: var(--sl-dropdown-height);
+  }
+
+  .evaluation-case-expanded .evaluation-case-question-desktop,
+  .evaluation-case-expanded .evaluation-case-answer {
+    display: block;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .evaluation-case-expanded .evaluation-case-source-paths {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .evaluation-case-table
+    tr:not(.evaluation-case-expanded)
+    .evaluation-case-source-count {
+    @apply inline-block whitespace-nowrap font-mono text-[12.5px] leading-[1.4] text-ink-500;
+  }
+
+  .evaluation-case-table
+    tr:not(.evaluation-case-expanded)
+    .evaluation-case-tags {
+    @apply flex-nowrap gap-[5px] overflow-hidden;
+  }
+
+  .evaluation-case-table
+    tr:not(.evaluation-case-expanded)
+    .evaluation-case-tags
+    span {
+    @apply min-w-0 truncate rounded-full px-[11px] py-0.5 text-[11px] font-medium leading-[18px] text-ink-500;
+    background: rgb(var(--sl-bg-selected-rgb));
+  }
+
   @container (max-width: 680px) {
-    .evaluation-case-tags-column {
-      width: 110px;
-    }
-
-    .evaluation-case-sources-column {
-      width: 105px;
-    }
-
     .evaluation-run-row {
       grid-template-columns:
         minmax(144px, 1.2fr) minmax(68px, 1.6fr) minmax(76px, 17%)
