@@ -912,127 +912,117 @@
           </div>
           <div class="llm-config-provider-model">
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">{{
-                t('llm.config.provider')
-              }}</label>
-              <div
-                class="llm-config-provider flex items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 text-sm"
+              <label
+                for="llm-config-provider"
+                class="block text-sm font-medium text-gray-700 mb-1"
               >
-                <ProviderIcon
-                  :key="form.provider"
-                  :provider="form.provider"
-                  :icon="providerIconUrl(form.provider)"
-                  size="sm"
-                />
-                <BaseSelect
-                  v-model="form.provider"
-                  :aria-label="t('llm.config.provider')"
-                  class="min-w-0 flex-1"
-                  :full-width="false"
-                  size="sm"
-                  variant="unstyled"
-                  @change="onProviderChange"
+                {{ t('llm.config.provider') }}
+              </label>
+              <BaseSelect
+                id="llm-config-provider"
+                v-model="form.provider"
+                class="llm-config-provider"
+                @change="onProviderChange"
+              >
+                <option
+                  v-for="p in providersFromModels"
+                  :key="p.id"
+                  :value="p.id"
                 >
-                  <option
-                    v-for="p in providersFromModels"
-                    :key="p.id"
-                    :value="p.id"
-                  >
-                    {{ p.label }}
-                  </option>
-                  <template #option="{ option }">
-                    <span class="flex items-center gap-2">
-                      <ProviderIcon
-                        :provider="option.value"
-                        :icon="providerIconUrl(option.value)"
-                        size="sm"
-                        aria-hidden="true"
-                      />
-                      <span class="whitespace-nowrap">{{ option.label }}</span>
-                    </span>
-                  </template>
-                </BaseSelect>
-              </div>
+                  {{ p.label }}
+                </option>
+                <template #selected="{ option }">
+                  <span v-if="option" class="flex items-center gap-2">
+                    <ProviderIcon
+                      :key="option.value"
+                      :provider="option.value"
+                      :icon="providerIconUrl(option.value)"
+                      size="sm"
+                      aria-hidden="true"
+                    />
+                    <span class="truncate">{{ option.label }}</span>
+                  </span>
+                </template>
+                <template #option="{ option }">
+                  <span class="flex items-center gap-2">
+                    <ProviderIcon
+                      :provider="option.value"
+                      :icon="providerIconUrl(option.value)"
+                      size="sm"
+                      aria-hidden="true"
+                    />
+                    <span>{{ option.label }}</span>
+                  </span>
+                </template>
+              </BaseSelect>
             </div>
             <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">{{
-                t('llm.config.model')
-              }}</label>
-              <div class="relative" ref="modelDropdownRef">
-                <button
-                  type="button"
-                  class="llm-config-model-trigger sl-dropdown-trigger w-full flex items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-left text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                  :aria-expanded="modelDropdownOpen"
-                  @click="modelDropdownOpen = !modelDropdownOpen"
+              <label
+                for="llm-config-model"
+                class="block text-sm font-medium text-gray-700 mb-1"
+              >
+                {{ t('llm.config.model') }}
+              </label>
+              <BaseSelect
+                id="llm-config-model"
+                :model-value="modelSelectValue"
+                :menu-min-width="224"
+                @update:model-value="selectModel"
+              >
+                <option
+                  v-if="
+                    selectedCatalogModel &&
+                    !modelOptionDetails.has(modelSelectValue)
+                  "
+                  :value="modelSelectValue"
+                  disabled
                 >
-                  <span class="truncate text-gray-900">{{
-                    modelSelectTriggerLabel
-                  }}</span>
-                  <svg
-                    class="h-4 w-4 shrink-0 text-gray-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M19 9l-7 7-7-7"
-                    />
-                  </svg>
-                </button>
-                <div
-                  v-show="modelDropdownOpen"
-                  class="sl-dropdown-panel absolute z-10 mt-1 max-h-64 w-full overflow-auto p-1"
+                  {{ selectedCatalogModel.label }}
+                </option>
+                <option
+                  v-for="model in selectableModels"
+                  :key="model.id"
+                  :value="model.id"
                 >
-                  <button
-                    v-for="m in selectableModels"
-                    :key="m.id"
-                    type="button"
-                    class="sl-dropdown-item sl-dropdown-list-item w-full px-3 text-left hover:bg-line-soft focus:bg-line-soft focus:outline-none"
-                    :class="{ 'bg-primary-50': form.config.model === m.id }"
-                    @click="selectModel(m.id)"
+                  {{ model.label }}
+                </option>
+                <option :value="CUSTOM_MODEL_OPTION">
+                  {{ t('llm.config.modelCustom') }}
+                </option>
+                <template #selected>{{ modelSelectTriggerLabel }}</template>
+                <template #option="{ option }">
+                  <span class="block font-medium">{{ option.label }}</span>
+                  <span
+                    v-if="
+                      modelOptionDetails.get(option.value)?.capabilities.length
+                    "
+                    class="mt-1 flex flex-wrap gap-1"
                   >
-                    <div class="font-medium text-gray-900">{{ m.label }}</div>
-                    <div
-                      v-if="(m.capabilities || []).length"
-                      class="mt-1 flex flex-wrap gap-1"
+                    <span
+                      v-for="cap in modelOptionDetails.get(option.value)
+                        .capabilities"
+                      :key="cap"
+                      class="inline-flex rounded px-1.5 py-0.5 text-xs font-medium"
+                      :class="capabilityTagClass(cap)"
                     >
-                      <span
-                        v-for="cap in m.capabilities || []"
-                        :key="cap"
-                        class="inline-flex rounded px-1.5 py-0.5 text-xs font-medium"
-                        :class="capabilityTagClass(cap)"
-                      >
-                        {{ capabilityLabel(cap) }}
-                      </span>
-                    </div>
-                    <div
-                      v-if="refPriceLine(m.reference_pricing)"
-                      class="mt-1 text-xs text-gray-500"
-                    >
-                      {{ refPriceLine(m.reference_pricing) }}
-                    </div>
-                  </button>
-                  <div class="border-t border-gray-100" />
-                  <button
-                    type="button"
-                    class="sl-dropdown-item sl-dropdown-list-item w-full px-3 text-left font-medium text-theme-secondary hover:bg-line-soft focus:bg-line-soft focus:outline-none"
-                    :class="{ 'bg-primary-50': isCustomModel }"
-                    @click="selectModel('__custom__')"
+                      {{ capabilityLabel(cap) }}
+                    </span>
+                  </span>
+                  <span
+                    v-if="modelOptionDetails.get(option.value)?.price"
+                    class="mt-1 block text-xs text-theme-muted"
                   >
-                    {{ t('llm.config.modelCustom') }}
-                  </button>
-                </div>
-              </div>
+                    {{ modelOptionDetails.get(option.value).price }}
+                  </span>
+                </template>
+              </BaseSelect>
               <div v-if="isCustomModel" class="mt-2">
                 <input
                   v-model="form.config.model"
                   type="text"
                   class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+                  :aria-label="t('llm.config.modelCustom')"
                   :placeholder="t('llm.config.modelPlaceholder')"
-                  @focus="modelDropdownOpen = false"
                 />
               </div>
             </div>
@@ -1571,8 +1561,6 @@ const formMessageSuccess = ref(false)
 const setupFormAlert = ref(null)
 const connectionTestedSuccess = ref(false)
 let connectionTestRevision = 0
-const modelDropdownOpen = ref(false)
-const modelDropdownRef = ref(null)
 const fallbackRefs = ref(['', '', ''])
 const fallbackTarget = ref(null)
 let fallbackTrigger = null
@@ -1777,29 +1765,34 @@ const defaultApiBasePlaceholder = computed(() => {
   )
 })
 
-const isCurrentModelInList = computed(() => {
+const CUSTOM_MODEL_OPTION = '__custom__'
+const selectedCatalogModel = computed(() => {
   const id = (form.config.model || '').trim()
-  if (!id) return false
-  return currentProviderModels.value.some((m) => (m.id || '').trim() === id)
-})
-
-const isCustomModel = computed(() => {
-  const list = currentProviderModels.value
-  if (list.length === 0) return true
-  return !isCurrentModelInList.value
-})
-
-const modelSelectTriggerLabel = computed(() => {
-  if (isCustomModel.value) {
-    return form.config.model
-      ? `${t('llm.config.modelCustom')} ${form.config.model}`
-      : t('llm.config.modelCustom')
-  }
-  const m = currentProviderModels.value.find(
-    (x) => (x.id || '').trim() === (form.config.model || '').trim()
+  return (
+    id && currentProviderModels.value.find((m) => (m.id || '').trim() === id)
   )
-  return m ? m.label : t('llm.config.modelSelect')
 })
+const isCustomModel = computed(() => !selectedCatalogModel.value)
+const modelSelectValue = computed(
+  () => selectedCatalogModel.value?.id ?? CUSTOM_MODEL_OPTION
+)
+const modelSelectTriggerLabel = computed(() => {
+  if (selectedCatalogModel.value) return selectedCatalogModel.value.label
+  const custom = t('llm.config.modelCustom')
+  return form.config.model ? `${custom} ${form.config.model}` : custom
+})
+const modelOptionDetails = computed(
+  () =>
+    new Map(
+      selectableModels.value.map((model) => [
+        model.id,
+        {
+          capabilities: model.capabilities || [],
+          price: refPriceLine(model.reference_pricing)
+        }
+      ])
+    )
+)
 
 const submitDisabled = computed(() => {
   if (!editingId.value && !connectionTestedSuccess.value) {
@@ -1936,11 +1929,7 @@ const markdownContentForTest = computed(() => {
 })
 
 const selectedModelInfo = computed(() => {
-  const modelId = (form.config.model || '').trim()
-  if (!modelId) return null
-  const m = currentProviderModels.value.find(
-    (x) => (x.id || '').trim() === modelId
-  )
+  const m = selectedCatalogModel.value
   if (!m) return null
   return {
     capabilities: m.capabilities || [],
@@ -1991,28 +1980,8 @@ function refPriceLine(rp) {
 }
 
 function selectModel(modelId) {
-  if (modelId === '__custom__') {
-    form.config.model = ''
-  } else {
-    form.config.model = modelId
-  }
-  modelDropdownOpen.value = false
+  form.config.model = modelId === CUSTOM_MODEL_OPTION ? '' : modelId
 }
-
-function closeModelDropdown(e) {
-  const el = modelDropdownRef.value
-  if (el && e.target && !el.contains(e.target)) {
-    modelDropdownOpen.value = false
-  }
-}
-
-watch(modelDropdownOpen, (open) => {
-  if (open) {
-    nextTick(() => document.addEventListener('click', closeModelDropdown))
-  } else {
-    document.removeEventListener('click', closeModelDropdown)
-  }
-})
 
 function getRowCapabilities(row) {
   const provider = (row.provider || '').toLowerCase()
@@ -2744,31 +2713,15 @@ onMounted(async () => {
 .llm-config-provider-model {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 14px;
 }
 .llm-config-form input:not([type='checkbox']),
-.llm-config-form .llm-config-model-trigger,
-.llm-config-form textarea,
-.llm-config-form :deep(button[role='combobox']) {
+.llm-config-form textarea {
   min-height: 34px;
   border-radius: 8px;
 }
-.llm-config-form input:not([type='checkbox']),
-.llm-config-form .llm-config-model-trigger,
-.llm-config-form :deep(button[role='combobox']) {
+.llm-config-form input:not([type='checkbox']) {
   height: 34px;
-}
-.llm-config-provider {
-  height: 34px;
-  border-radius: 8px;
-}
-.llm-config-provider :deep(button[role='combobox']) {
-  height: 100%;
-  min-height: 0;
-}
-.llm-config-form :deep(button[role='combobox']) {
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
 }
 .llm-config-form-message {
   white-space: pre-wrap;
@@ -2777,7 +2730,7 @@ onMounted(async () => {
   padding: 13px 18px;
 }
 :global(.llm-config-drawer [data-drawer-body]) {
-  padding: 16px 18px;
+  padding: 16px 18px 16px 19px;
 }
 :global(.llm-config-drawer [data-drawer-footer]) {
   padding: 11px 18px;
@@ -2923,22 +2876,14 @@ onMounted(async () => {
   }
   .llm-config-provider-model {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
   }
   .llm-config-form input:not([type='checkbox']),
-  .llm-config-form .llm-config-model-trigger,
-  .llm-config-form textarea,
-  .llm-config-form :deep(button[role='combobox']) {
+  .llm-config-form textarea {
     min-height: 44px;
   }
-  .llm-config-form input:not([type='checkbox']),
-  .llm-config-form .llm-config-model-trigger,
-  .llm-config-provider,
-  .llm-config-form :deep(button[role='combobox']) {
+  .llm-config-form input:not([type='checkbox']) {
     height: 44px;
-  }
-  .llm-config-provider :deep(button[role='combobox']) {
-    height: 100%;
-    min-height: 0;
   }
   .llm-config-form-actions > button {
     min-height: 44px;
@@ -2958,7 +2903,7 @@ onMounted(async () => {
     align-items: center;
   }
   :global(.llm-config-drawer [data-drawer-body]) {
-    padding: 16px 14px;
+    padding: 14px 12px;
   }
   :global(.llm-config-drawer [data-drawer-footer]) {
     padding: 5px 14px;
