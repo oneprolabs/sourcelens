@@ -8,7 +8,8 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("agentcore_metering", "0019_increase_cost_precision"),
-        ("lens", "0087_protected_run_delivery_and_preprocessing"),
+        # Depend on the final original key so Django rejects a partial squash.
+        ("lens", "0089_protected_run_preprocessing"),
     ]
 
     operations = [
