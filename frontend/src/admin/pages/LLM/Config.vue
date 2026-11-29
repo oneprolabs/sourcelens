@@ -881,7 +881,7 @@
         <form
           id="llm-config-form"
           ref="configFormElement"
-          class="llm-config-form space-y-4"
+          class="llm-config-form"
           @submit.prevent="submitConfigForm()"
         >
           <div
@@ -895,12 +895,13 @@
             <span>{{ formMessage }}</span>
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{
-              t('llm.config.modelType')
-            }}</label>
+            <label for="llm-config-type" class="llm-config-field-label">
+              {{ t('llm.config.modelType') }}
+            </label>
             <BaseSelect
+              id="llm-config-type"
               v-model="form.model_type"
-              :aria-label="t('llm.config.modelType')"
+              aria-describedby="llm-config-type-hint"
               :disabled="Boolean(editingId)"
               @change="onModelTypeChange"
             >
@@ -909,14 +910,14 @@
                 {{ t('llm.config.decisionModel') }}
               </option>
             </BaseSelect>
+            <p id="llm-config-type-hint" class="llm-config-field-hint">
+              {{ t('llm.config.modelTypeHint') }}
+            </p>
           </div>
           <div class="llm-config-provider-model">
             <div>
-              <label
-                for="llm-config-provider"
-                class="block text-sm font-medium text-gray-700 mb-1"
-              >
-                {{ t('llm.config.provider') }}
+              <label for="llm-config-provider" class="llm-config-field-label">
+                {{ t('llm.config.providerColumn') }}
               </label>
               <BaseSelect
                 id="llm-config-provider"
@@ -957,11 +958,8 @@
               </BaseSelect>
             </div>
             <div>
-              <label
-                for="llm-config-model"
-                class="block text-sm font-medium text-gray-700 mb-1"
-              >
-                {{ t('llm.config.model') }}
+              <label for="llm-config-model" class="llm-config-field-label">
+                {{ t('llm.config.modelName') }}
               </label>
               <BaseSelect
                 id="llm-config-model"
@@ -1020,13 +1018,104 @@
                 <input
                   v-model="form.config.model"
                   type="text"
-                  class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+                  class="llm-config-entry"
                   :aria-label="t('llm.config.modelCustom')"
                   :placeholder="t('llm.config.modelPlaceholder')"
                 />
               </div>
             </div>
           </div>
+          <div v-if="requiresAccountId">
+            <label for="llm-account-id" class="llm-config-field-label">
+              {{ t('llm.config.accountId') }}
+            </label>
+            <input
+              id="llm-account-id"
+              v-model="form.config.account_id"
+              type="text"
+              :required="!form.config.api_base"
+              pattern="[a-fA-F0-9]{32}"
+              class="llm-config-entry"
+              :placeholder="t('llm.config.accountIdPlaceholder')"
+            />
+          </div>
+          <div>
+            <label for="llm-api-base" class="llm-config-field-label">
+              {{ t('llm.config.apiBaseField') }}
+              <span v-if="!requiresApiBase" class="llm-config-field-optional">
+                {{ t('llm.config.optionalField') }}
+              </span>
+            </label>
+            <input
+              id="llm-api-base"
+              :value="form.config.api_base || accountApiBase"
+              @input="form.config.api_base = $event.target.value"
+              type="url"
+              :required="requiresApiBase"
+              class="llm-config-entry"
+              :placeholder="defaultApiBasePlaceholder"
+            />
+          </div>
+          <div v-if="requiresApiKey" class="llm-config-credential-field">
+            <label for="llm-api-key" class="llm-config-field-label">
+              {{
+                t(
+                  form.model_type === 'decision' &&
+                    form.provider === 'cloudflare'
+                    ? 'llm.config.apiToken'
+                    : 'llm.config.apiKey'
+                )
+              }}
+            </label>
+            <div class="relative">
+              <input
+                id="llm-api-key"
+                v-model="form.config.api_key"
+                :type="
+                  canRevealCredential && showCredential ? 'text' : 'password'
+                "
+                autocomplete="off"
+                spellcheck="false"
+                autocapitalize="none"
+                aria-describedby="llm-config-credential-hint"
+                class="llm-config-entry llm-config-credential-input"
+                :placeholder="
+                  t(
+                    editingId
+                      ? 'llm.config.apiKeyPlaceholder'
+                      : 'llm.config.apiCredentialPlaceholder'
+                  )
+                "
+              />
+              <button
+                type="button"
+                class="llm-config-credential-toggle"
+                :disabled="!canRevealCredential"
+                :aria-label="
+                  t(
+                    showCredential
+                      ? 'llm.config.hideCredential'
+                      : 'llm.config.showCredential'
+                  )
+                "
+                aria-controls="llm-api-key"
+                @click="showCredential = !showCredential"
+              >
+                <EyeOff v-if="showCredential" :size="14" aria-hidden="true" />
+                <Eye v-else :size="14" aria-hidden="true" />
+              </button>
+            </div>
+            <p id="llm-config-credential-hint" class="llm-config-field-hint">
+              {{
+                t(
+                  form.model_type === 'decision'
+                    ? 'llm.config.bearerCredentialHint'
+                    : 'llm.config.apiCredentialHint'
+                )
+              }}
+            </p>
+          </div>
+
           <div
             v-if="selectedModelInfo"
             class="rounded-lg border border-gray-200 bg-gray-50 p-3"
@@ -1069,76 +1158,6 @@
               {{ refPriceLine(selectedModelInfo.reference_pricing) }}
             </div>
           </div>
-          <div v-if="requiresAccountId">
-            <label
-              for="llm-account-id"
-              class="block text-sm font-medium text-gray-700 mb-1"
-              >{{ t('llm.config.accountId') }}</label
-            >
-            <input
-              id="llm-account-id"
-              v-model="form.config.account_id"
-              type="text"
-              :required="!form.config.api_base"
-              pattern="[a-fA-F0-9]{32}"
-              class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-              :placeholder="t('llm.config.accountIdPlaceholder')"
-            />
-          </div>
-          <div>
-            <label
-              for="llm-api-base"
-              class="block text-sm font-medium text-gray-700 mb-1"
-              >{{ t('llm.config.apiBase') }}</label
-            >
-            <input
-              id="llm-api-base"
-              :value="form.config.api_base || accountApiBase"
-              @input="form.config.api_base = $event.target.value"
-              type="url"
-              :required="
-                form.model_type === 'decision' &&
-                !defaultApiBaseForProvider &&
-                !requiresAccountId
-              "
-              class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-              :placeholder="defaultApiBasePlaceholder"
-            />
-          </div>
-          <div v-if="requiresApiKey">
-            <label
-              for="llm-api-key"
-              class="block text-sm font-medium text-gray-700 mb-1"
-              >{{
-                t(
-                  form.model_type === 'decision' &&
-                    form.provider === 'cloudflare'
-                    ? 'llm.config.apiToken'
-                    : 'llm.config.apiKey'
-                )
-              }}</label
-            >
-            <input
-              id="llm-api-key"
-              v-model="form.config.api_key"
-              type="password"
-              class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-              :placeholder="
-                t(
-                  editingId
-                    ? 'llm.config.apiKeyPlaceholder'
-                    : 'llm.config.apiCredentialPlaceholder'
-                )
-              "
-            />
-            <p
-              v-if="form.model_type === 'decision'"
-              class="mt-1 text-xs text-gray-500"
-            >
-              {{ t('llm.config.bearerCredentialHint') }}
-            </p>
-          </div>
-
           <div
             v-if="form.model_type !== 'decision'"
             class="rounded-xl border border-gray-200 bg-gray-50/80 p-4"
@@ -1361,6 +1380,8 @@
  */
 import {
   CirclePlay,
+  Eye,
+  EyeOff,
   GitBranch,
   KeyRound,
   Pencil,
@@ -1538,6 +1559,7 @@ const metadataReady = computed(
 
 const showConfigModal = ref(false)
 const editingApiKey = ref('')
+const showCredential = ref(false)
 const showTestModal = ref(false)
 const testConfigRow = ref(null)
 const testPrompt = ref('')
@@ -1712,6 +1734,15 @@ const requiresAccountId = computed(
 const requiresApiKey = computed(() =>
   getProviderEditableParams(form.provider).includes('api_key')
 )
+const canRevealCredential = computed(
+  () =>
+    requiresApiKey.value &&
+    Boolean(form.config.api_key) &&
+    form.config.api_key !== editingApiKey.value
+)
+watch(canRevealCredential, (canReveal) => {
+  if (!canReveal) showCredential.value = false
+})
 const accountApiBase = computed(() =>
   form.model_type === 'decision'
     ? decisionAccountApiBase(
@@ -1748,6 +1779,12 @@ const defaultApiBaseForProvider = computed(() => {
   )
   return p?.default_api_base || ''
 })
+const requiresApiBase = computed(
+  () =>
+    form.model_type === 'decision' &&
+    !defaultApiBaseForProvider.value &&
+    !requiresAccountId.value
+)
 
 const defaultApiBasePlaceholder = computed(() => {
   if (requiresAccountId.value)
@@ -2137,6 +2174,7 @@ function onModelTypeChange() {
 }
 
 function onProviderChange() {
+  showCredential.value = false
   form.config.model =
     form.model_type === 'decision'
       ? currentProviderSchema.value?.default_model || ''
@@ -2151,6 +2189,7 @@ function onProviderChange() {
 function resetForm() {
   fallbackRefs.value = ['', '', '']
   editingApiKey.value = ''
+  showCredential.value = false
   form.provider = 'openai'
   form.model_type = 'llm'
   form.config = {
@@ -2710,6 +2749,12 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.llm-config-form {
+  --llm-field-height: 34px;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
 .llm-config-provider-model {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2717,11 +2762,77 @@ onMounted(async () => {
 }
 .llm-config-form input:not([type='checkbox']),
 .llm-config-form textarea {
-  min-height: 34px;
+  min-height: var(--llm-field-height);
   border-radius: 8px;
 }
 .llm-config-form input:not([type='checkbox']) {
-  height: 34px;
+  height: var(--llm-field-height);
+}
+.llm-config-field-label {
+  display: block;
+  margin-block-end: 6px;
+  color: rgb(var(--sl-text-secondary-rgb));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.llm-config-field-optional,
+.llm-config-field-hint {
+  color: rgb(var(--sl-text-muted-rgb));
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.llm-config-field-optional {
+  margin-inline-start: 6px;
+  line-height: inherit;
+}
+.llm-config-field-hint {
+  margin-block-start: 6px;
+}
+.llm-config-form .llm-config-entry {
+  --sl-form-bg: var(--sl-bg-surface);
+  display: block;
+  width: 100%;
+  border: 1px solid rgb(var(--sl-border-strong-rgb));
+  padding: 0 10px;
+  font:
+    400 12px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+.llm-config-form .llm-config-entry:focus-visible,
+.llm-config-credential-toggle:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+.llm-config-form .llm-config-credential-input {
+  padding-inline-end: max(36px, var(--llm-field-height));
+}
+.llm-config-credential-toggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 4px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  transform: translateY(-50%);
+  place-items: center;
+  border-radius: 5px;
+  color: rgb(var(--sl-text-muted-rgb));
+}
+.llm-config-credential-toggle:hover:not(:disabled) {
+  background: rgb(var(--sl-bg-hover-rgb));
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .llm-config-form {
+    --llm-field-height: 44px;
+  }
+  .llm-config-credential-toggle {
+    inset-inline-end: 0;
+    width: 44px;
+    height: 44px;
+  }
 }
 .llm-config-form-message {
   white-space: pre-wrap;
@@ -2876,14 +2987,6 @@ onMounted(async () => {
   }
   .llm-config-provider-model {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 10px;
-  }
-  .llm-config-form input:not([type='checkbox']),
-  .llm-config-form textarea {
-    min-height: 44px;
-  }
-  .llm-config-form input:not([type='checkbox']) {
-    height: 44px;
   }
   .llm-config-form-actions > button {
     min-height: 44px;
