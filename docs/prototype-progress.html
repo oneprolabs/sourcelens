@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 07:16</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 07:29</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -102,9 +102,9 @@ window.prototypePages = [
     "name": "我的分享",
     "group": "用户端",
     "route": "对话工作台内",
-    "current": "移动首卡与桌面撤销框已对齐；实测短屏触控、批量撤销和角色隔离",
-    "evidence": "证据 §131、171–173、182–183、189–196、565–569、702–703",
-    "todo": "复核状态筛选栏的横向间距、跨浏览器、真机和实际读屏。",
+    "current": "821px 无横滚且行菜单可见；桌面页首、筛选行高与表头对齐，窄屏筛选和行菜单沿用 44px",
+    "evidence": "证据 §131、171–173、182–183、189–196、565–569、702–703、918",
+    "todo": "状态文案、移动首卡起点和分页仍有差异；跨浏览器、真机和实际读屏待核。",
     "priority": false,
     "new": true
   },
@@ -1003,23 +1003,23 @@ window.prototypeAcceptanceChecks = [
   ["myshares", [
     {
       "done": true,
-      "evidence": "§567（243）中文 1440px 表头 / 普通行为 40/56px，与原型一致。§702（375）821/1024/1440px 单条撤销确认与原型同坐标同宽高。"
+      "evidence": "§567（243）中文 1440px 表头 / 普通行为 40/56px，与原型一致。§702（375）821/1024/1440px 单条撤销确认与原型同坐标同宽高。§918（375）三档中文桌面的页首、筛选栏和表头外框与原型一致，821px 无表内横滚。"
     },
     {
       "done": true,
-      "evidence": "§702（375）撤销确认框与原型同宽贴底，按钮各高 44px。§703（375）六档移动视口三语明暗 36 组；中文首卡同坐标同宽高，390px 为 356×173.99px。390×350px 触控实测复选框和菜单的 44px 触控目标。"
+      "evidence": "§702（375）撤销确认框与原型同宽贴底，按钮各高 44px。§703（375）六档移动视口三语明暗 36 组；中文首卡同坐标同宽高，390px 为 356×173.99px。§918（375）390px 首卡仍同宽同高，筛选使用 44px 后比原型低 8px；320×340px 西语实测全宽底部选单与两处回焦。"
     },
     {
       "done": true,
-      "evidence": "§565（241）复核真实分享列表与 503 错误态三语明暗。§702（375）撤销确认框的背景、遮罩、阴影及文字与原型明暗配色一致，危险操作保留产品配色。"
+      "evidence": "§565（241）复核真实分享列表与 503 错误态三语明暗。§702（375）撤销确认框的背景、遮罩、阴影及文字与原型明暗配色一致，危险操作保留产品配色。§918（375）三语明暗 162 组，无整页或桌面表格横向溢出。"
     },
     {
       "done": true,
-      "evidence": "§569（245）普通成员真实撤销及刷新后链接 404，管理员真实撤销孤儿分享；§565（241）验证搜索、详情和焦点。§702（375）键盘批量撤销两条，原链接刷新后均为 404，未选中链接仍可访问。§703（375）模拟触控选择、打开菜单，键盘清除选择及读取完整长标题，已失效操作的可用性按实际状态区分。"
+      "evidence": "§569（245）普通成员真实撤销及刷新后链接 404，管理员真实撤销孤儿分享；§565（241）验证搜索、详情和焦点。§702（375）键盘批量撤销两条，原链接刷新后均为 404，未选中链接仍可访问。§703（375）模拟触控选择、打开菜单，键盘清除选择及读取完整长标题，已失效操作的可用性按实际状态区分。§918（375）隔离预览验证键盘筛选、清空回焦、分页、查看详情及触控撤销。"
     },
     {
       "done": true,
-      "evidence": "§566（242）注入 503，三语明暗键盘重试恢复真实列表；真实状态码与返回聊天已核验。§702（375）同批撤销返回 404 / 204，界面报出失败项名称，刷新后同步列表。"
+      "evidence": "§566（242）注入 503，三语明暗键盘重试恢复真实列表；真实状态码与返回聊天已核验。§702（375）同批撤销返回 404 / 204，界面报出失败项名称，刷新后同步列表。§918（375）320×340px 西语深色触控重试 503 后恢复列表。"
     },
     {
       "done": true,

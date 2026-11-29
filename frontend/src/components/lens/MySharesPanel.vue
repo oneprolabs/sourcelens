@@ -1,22 +1,18 @@
 <template>
-  <div
-    class="my-shares-scroll min-h-0 flex-1 overflow-y-auto bg-surface-sunken"
-  >
+  <div class="my-shares-scroll min-h-0 flex-1 overflow-y-auto">
     <div
       class="mx-auto w-full max-w-[1560px] px-3 pb-7 pt-[14px] min-[821px]:px-8 min-[821px]:pb-8 min-[821px]:pt-4"
     >
       <div
-        class="my-shares-heading mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1"
+        class="my-shares-heading mb-3 flex flex-wrap items-baseline gap-x-3.5 gap-y-1"
       >
-        <h1 class="text-[17px] font-semibold text-ink-900 min-[821px]:text-xl">
+        <h1 class="text-[17px] font-semibold min-[821px]:text-xl">
           {{ t('lens.qa.mineTitle') }}
-          <span
-            v-if="shares.length"
-            class="my-shares-count ml-1 rounded bg-surface-selected px-1.5 py-0.5 text-xs font-medium text-ink-500"
-            >{{ shares.length }}</span
-          >
+          <span v-if="shares.length" class="my-shares-count">{{
+            shares.length
+          }}</span>
         </h1>
-        <p class="text-[13px] text-ink-500">
+        <p class="text-[13px]">
           {{ t('lens.qa.mineSubtitle') }}
         </p>
       </div>
@@ -80,12 +76,12 @@
       </div>
 
       <template v-else>
-        <div class="rounded-lg border border-line bg-surface">
+        <div class="my-shares-list rounded-lg border">
           <div
-            class="my-shares-toolbar flex flex-wrap items-center gap-2 border-b border-line px-3 py-3"
+            class="my-shares-toolbar flex flex-wrap items-center gap-2 border-b"
           >
             <div
-              class="my-shares-tabs order-2 flex min-w-0 flex-wrap rounded-md bg-surface-selected p-0.5 min-[821px]:order-1"
+              class="my-shares-tabs flex min-w-0"
               role="group"
               :aria-label="t('lens.qa.status')"
             >
@@ -94,17 +90,11 @@
                 :key="tab.key"
                 type="button"
                 :aria-pressed="filterTab === tab.key"
-                class="rounded px-2.5 py-1.5 text-xs font-medium transition-colors"
-                :class="
-                  filterTab === tab.key
-                    ? 'bg-surface text-ink-900 shadow-sm'
-                    : 'text-ink-500 hover:text-ink-900'
-                "
                 @click="filterTab = tab.key"
               >
                 {{ t(tab.label) }}
                 <span
-                  class="ml-0.5"
+                  class="my-shares-tab-count"
                   :class="{
                     'hidden min-[821px]:inline':
                       tab.key === 'hidden' || tab.key === 'assistant_deleted'
@@ -113,27 +103,23 @@
                 >
               </button>
             </div>
-            <label
-              class="relative order-1 basis-full min-w-0 flex-1 min-[821px]:order-2 min-[821px]:basis-auto min-[821px]:min-w-[220px] min-[821px]:max-w-[280px]"
-            >
-              <Search
-                :size="14"
-                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400"
-                aria-hidden="true"
-              />
+            <label class="my-shares-search">
+              <Search :size="14" aria-hidden="true" />
               <input
+                ref="searchInput"
                 v-model="searchQuery"
                 type="search"
                 :placeholder="t('lens.qa.searchShares')"
                 :aria-label="t('lens.qa.searchShares')"
-                class="h-9 w-full rounded-md border border-line bg-surface-sunken pl-8 pr-3 text-xs text-ink-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"
               />
             </label>
             <BaseSelect
               v-model="accessFilter"
               :aria-label="t('lens.qa.accessMode')"
               :full-width="false"
-              class="my-shares-filter order-3 shrink-0"
+              :menu-min-width="240"
+              filter-menu
+              class="my-shares-filter shrink-0"
               :class="{ 'my-shares-filter-active': accessFilter }"
             >
               <template #selected="{ option }">
@@ -155,7 +141,9 @@
               v-model="listedFilter"
               :aria-label="t('lens.qa.listedState')"
               :full-width="false"
-              class="my-shares-filter order-4 shrink-0"
+              :menu-min-width="240"
+              filter-menu
+              class="my-shares-filter shrink-0"
               :class="{ 'my-shares-filter-active': listedFilter }"
             >
               <template #selected="{ option }">
@@ -181,7 +169,7 @@
                 listedFilter
               "
               type="button"
-              class="my-shares-clear-all order-5"
+              class="my-shares-clear-all"
               @click="clearFilters"
             >
               {{ t('lens.history.clearFilters') }}
@@ -210,14 +198,22 @@
 
           <div
             v-if="filteredShares.length"
-            class="hidden overflow-x-auto min-[821px]:block"
+            class="my-shares-table-wrap hidden min-[821px]:block"
           >
-            <table
-              class="my-shares-table w-full min-w-[600px] table-fixed text-left text-sm"
-            >
+            <table class="my-shares-table w-full table-fixed text-left text-sm">
+              <colgroup>
+                <col class="my-shares-col-check" />
+                <col />
+                <col class="my-shares-col-access" />
+                <col class="my-shares-col-listing" />
+                <col class="my-shares-col-status" />
+                <col class="my-shares-col-views" />
+                <col class="my-shares-col-date" />
+                <col class="my-shares-col-actions" />
+              </colgroup>
               <thead class="border-b border-line text-[13px] text-ink-500">
                 <tr>
-                  <th class="w-12 px-4 py-3">
+                  <th>
                     <input
                       type="checkbox"
                       :aria-label="t('lens.qa.selectPage')"
@@ -228,25 +224,25 @@
                       @change="togglePage"
                     />
                   </th>
-                  <th class="w-[28%] px-4 py-3 font-medium">
+                  <th>
                     {{ t('lens.qa.shareTitleLabel') }}
                   </th>
-                  <th class="w-[15%] px-3 py-3 font-medium">
+                  <th>
                     {{ t('lens.qa.accessMode') }}
                   </th>
-                  <th class="w-[13%] px-3 py-3 font-medium">
-                    {{ t('lens.qa.listedState') }}
+                  <th>
+                    {{ t('lens.qa.listedColumn') }}
                   </th>
-                  <th class="w-[13%] px-3 py-3 font-medium">
+                  <th>
                     {{ t('lens.qa.status') }}
                   </th>
-                  <th class="w-[10%] px-3 py-3 font-medium">
+                  <th>
                     {{ t('lens.qa.views') }}
                   </th>
-                  <th class="w-[16%] px-4 py-3 font-medium">
-                    {{ t('lens.qa.createdAt') }}
+                  <th>
+                    {{ t('lens.qa.createdColumn') }}
                   </th>
-                  <th class="w-12 px-2 py-3 text-right font-medium">
+                  <th>
                     <span class="sr-only">{{ t('common.actions') }}</span>
                   </th>
                 </tr>
@@ -261,7 +257,7 @@
                   }"
                   @click="openDetail(row)"
                 >
-                  <td class="w-12 px-4 py-3">
+                  <td>
                     <input
                       v-model="selected"
                       type="checkbox"
@@ -274,28 +270,29 @@
                       @click.stop
                     />
                   </td>
-                  <td class="max-w-[300px] px-4 py-3">
-                    <div class="flex min-w-0 items-center gap-2.5">
-                      <span
-                        class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-surface-selected text-ink-500"
-                        ><Share2 :size="15" aria-hidden="true"
+                  <td>
+                    <div class="flex min-w-0 items-center gap-3">
+                      <span class="my-shares-table-icon"
+                        ><Share2 :size="17" aria-hidden="true"
                       /></span>
                       <span class="min-w-0">
                         <button
                           type="button"
-                          class="block max-w-full truncate text-left text-[13px] font-semibold text-ink-900 hover:text-primary-600"
+                          class="my-shares-table-title"
+                          :title="row.title"
                           @click.stop="openDetail(row)"
                         >
                           {{ row.title }}
                         </button>
                         <span
-                          class="mt-0.5 block truncate font-mono text-[10.5px] text-ink-500"
+                          class="my-shares-table-by block truncate"
+                          :title="row.assistant_name"
                           >{{ row.assistant_name }}</span
                         >
                       </span>
                     </div>
                   </td>
-                  <td class="px-3 py-3 text-ink-500">
+                  <td>
                     <span
                       v-if="accessMode(row)"
                       class="inline-flex max-w-full rounded px-1.5 py-1 text-[11px] font-medium"
@@ -309,7 +306,7 @@
                     </span>
                     <span v-else>—</span>
                   </td>
-                  <td class="px-3 py-3">
+                  <td>
                     <span
                       class="inline-flex min-h-5 max-w-full items-center rounded px-[7px] py-0.5 text-[11px] font-medium"
                       :class="
@@ -324,7 +321,7 @@
                       }}</span
                     >
                   </td>
-                  <td class="px-3 py-3">
+                  <td>
                     <span
                       class="inline-flex max-w-full items-center gap-1.5 text-ink-700"
                       ><span
@@ -335,8 +332,8 @@
                       />{{ listStatusLabel(row) }}</span
                     >
                   </td>
-                  <td class="px-3 py-3 text-ink-500">{{ row.view_count }}</td>
-                  <td class="px-4 py-3 text-ink-500">
+                  <td>{{ row.view_count }}</td>
+                  <td>
                     <time
                       v-if="row.published_at"
                       :datetime="row.published_at"
@@ -345,7 +342,7 @@
                     >
                     <span v-else>—</span>
                   </td>
-                  <td class="px-2 py-3 text-right" @click.stop>
+                  <td class="text-right" @click.stop>
                     <RowActionMenu
                       :label="`${t('common.actions')} · ${row.title}`"
                       :actions="rowActions(row)"
@@ -690,6 +687,7 @@ const savingTitle = ref(false)
 const loadError = ref(false)
 const errorStatus = ref(null)
 const filterTab = ref('all')
+const searchInput = ref(null)
 const searchQuery = ref('')
 const accessFilter = ref('')
 const listedFilter = ref('')
@@ -811,6 +809,7 @@ function clearFilters() {
   searchQuery.value = ''
   accessFilter.value = ''
   listedFilter.value = ''
+  searchInput.value?.focus()
 }
 
 function accessMode(row) {
@@ -1086,28 +1085,245 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.my-shares-scroll {
+  --share-card-surface: #fff;
+  --share-card-title: #17181c;
+  --share-card-text: #43454c;
+  --share-card-muted: #6b6e77;
+  --share-card-chip: #ececf0;
+  --share-card-divider: #e8e8ec;
+  --share-card-border: #dcdce1;
+  --share-card-hover: #f1f1f4;
+  --share-card-accent: #6384f4;
+  --share-card-selected: #eff3ff;
+  --share-card-check: #fff;
+  --share-card-success: #1fa56f;
+  --share-card-listed: #146b48;
+  --share-card-listed-bg: #e6f7ef;
+  --share-card-missing: #d4503f;
+  --share-canvas: #f3f3f5;
+  --share-active: var(--share-card-surface);
+  --share-placeholder: #71747e;
+  background: var(--share-canvas);
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+}
+:global(:root[data-theme='dark'] .my-shares-scroll) {
+  --share-card-surface: #222328;
+  --share-card-title: #ececef;
+  --share-card-text: #c6c8cf;
+  --share-card-muted: #9c9fa9;
+  --share-card-chip: #2c2e35;
+  --share-card-divider: #2e3036;
+  --share-card-border: #3a3c44;
+  --share-card-hover: #26272c;
+  --share-card-accent: #849df7;
+  --share-card-selected: rgb(132 157 247 / 15%);
+  --share-card-check: #0f1530;
+  --share-card-success: #49d39a;
+  --share-card-listed: var(--share-card-success);
+  --share-card-listed-bg: rgb(73 211 154 / 14%);
+  --share-card-missing: #f2806f;
+  --share-canvas: #1b1c20;
+  --share-active: #2a2b31;
+  --share-placeholder: #9c9fa9;
+}
+.my-shares-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.my-shares-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--share-card-border);
+}
+.my-shares-heading h1 {
+  color: var(--share-card-title);
+  line-height: 1.3;
+}
+.my-shares-heading p {
+  color: var(--share-card-muted);
+  letter-spacing: 0.07px;
+}
+.my-shares-count {
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: var(--share-card-chip);
+  color: var(--share-card-muted);
+  font:
+    500 10.5px/1 ui-monospace,
+    monospace;
+}
+.my-shares-list {
+  border-color: var(--share-card-divider);
+  background: var(--share-card-surface);
+}
+.my-shares-toolbar {
+  padding: 12px 16px;
+  border-color: var(--share-card-divider);
+}
+.my-shares-tabs {
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--share-card-chip);
+  scrollbar-width: none;
+}
+.my-shares-tabs button {
+  display: inline-flex;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--share-card-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.my-shares-tabs button[aria-pressed='true'] {
+  background: var(--share-active);
+  color: var(--share-card-title);
+  font-weight: 600;
+}
+.my-shares-tab-count {
+  font:
+    500 10px/1 ui-monospace,
+    monospace;
+}
+.my-shares-search {
+  display: flex;
+  min-width: 0;
+  max-width: 280px;
+  height: var(--sl-dropdown-height);
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 1px solid var(--share-card-border);
+  border-radius: 8px;
+  background: var(--share-canvas);
+  color: var(--share-card-title);
+}
+.my-shares-search:focus-within {
+  border-color: var(--share-card-accent);
+  background: var(--share-card-surface);
+}
+.my-shares-search svg {
+  flex: none;
+  opacity: 0.6;
+}
+.my-shares-search input {
+  min-width: 0;
+  width: 100%;
+  background: transparent !important;
+  font-size: 12.5px;
+  outline: none;
+}
+.my-shares-search input::placeholder {
+  color: var(--share-placeholder);
+}
+.my-shares-table-wrap {
+  container-type: inline-size;
+}
+.my-shares-col-check {
+  width: clamp(36px, 4cqw, 44px);
+}
+.my-shares-col-access {
+  width: clamp(62px, 10.7cqw, 116px);
+}
+.my-shares-col-listing {
+  width: clamp(50px, 9.8cqw, 106px);
+}
+.my-shares-col-status {
+  width: clamp(64px, 12.6cqw, 136px);
+}
+.my-shares-col-views {
+  width: clamp(38px, 8cqw, 86px);
+}
+.my-shares-col-date {
+  width: clamp(70px, 10.7cqw, 116px);
+}
+.my-shares-col-actions {
+  width: clamp(54px, 6.3cqw, 68px);
+}
+.my-shares-table th,
+.my-shares-table td {
+  padding-inline: clamp(5px, 0.75cqw, 8px);
+  overflow-wrap: anywhere;
+}
+.my-shares-table th:first-child,
+.my-shares-table td:first-child {
+  padding-left: clamp(10px, 1.5cqw, 16px);
+}
+.my-shares-table td:last-child {
+  padding-right: clamp(5px, 1.25cqw, 14px);
+}
+.my-shares-table thead {
+  border-color: var(--share-card-divider);
+}
 .my-shares-table th {
   height: 40px;
-  padding-top: 0;
-  padding-bottom: 0;
-  color: var(--sl-text-subtle);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  color: var(--share-card-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
 }
 .my-shares-table td {
   height: 56px;
   padding-top: 7px;
   padding-bottom: 7px;
-  font-size: 12.5px;
+  color: var(--share-card-muted);
+  font-size: 13px;
   line-height: 1.4;
-  overflow-wrap: anywhere;
 }
-.my-shares-table :deep(.row-action-trigger) {
-  width: 28px;
-  height: 28px;
+.my-shares-table-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--share-card-chip);
 }
-@media (hover: hover) and (min-width: 821px) {
+.my-shares-table-title {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--share-card-title);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+}
+.my-shares-table-title:hover {
+  color: var(--share-card-accent);
+}
+.my-shares-table-by {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+@container (max-width: 690px) {
+  .my-shares-table-icon {
+    display: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
   .my-shares-table :deep(.row-action-menu) {
     opacity: 0;
     transition: opacity 0.12s;
@@ -1146,15 +1362,22 @@ onBeforeUnmount(() => {
 .my-shares-filter :deep(button[role='combobox']) {
   width: max-content;
   max-width: 100%;
-  height: 34px;
   gap: 6px;
   padding: 0 14px;
-  border: 1px dashed var(--sl-border-strong);
+  border: 1px dashed var(--share-card-border);
   border-radius: 8px;
-  background: var(--sl-bg-surface) !important;
-  color: var(--sl-text-secondary) !important;
+  background: transparent !important;
+  color: var(--share-card-muted) !important;
   font-size: 12px;
   font-weight: 500;
+  line-height: 1;
+}
+.my-shares-filter :deep(button[role='combobox']:not(:focus-visible)) {
+  box-shadow: none;
+}
+.my-shares-filter:not(.my-shares-filter-active)
+  :deep(button[role='combobox']:hover) {
+  background: var(--share-card-hover) !important;
 }
 .my-shares-filter-label {
   display: inline-flex;
@@ -1170,6 +1393,7 @@ onBeforeUnmount(() => {
   position: static;
   width: 12px;
   height: 12px;
+  color: inherit;
   transform: none;
 }
 .my-shares-filter :deep(button[aria-expanded='true'] > svg) {
@@ -1259,85 +1483,35 @@ onBeforeUnmount(() => {
   .my-shares-heading {
     display: block;
   }
-  .my-shares-heading h1 {
-    line-height: 1.3;
-  }
   .my-shares-heading p {
     margin-top: 2px;
     font-size: 12.5px;
     line-height: 1.5;
   }
-  .my-shares-count {
-    margin-left: 0;
-    padding: 4px 7px;
-    border-radius: 5px;
-    font-family: ui-monospace, monospace;
-    font-size: 10.5px;
-    line-height: 1;
-  }
   .my-shares-toolbar {
-    padding-block: 10px;
-  }
-  .my-shares-tabs {
-    max-width: 100%;
-    flex-wrap: nowrap;
-    gap: 2px;
-    overflow-x: auto;
-    padding: 3px;
-    border-radius: 8px;
-    scrollbar-width: none;
+    padding: 10px 12px;
   }
   .my-shares-tabs button {
-    flex: none;
-    height: 28px;
     padding: 0 12px;
-    border-radius: 6px;
-    white-space: nowrap;
   }
-  .my-shares-scroll::-webkit-scrollbar {
-    width: 8px;
+  .my-shares-search {
+    max-width: none;
+    height: 36px;
+    flex-basis: 100%;
   }
-  .my-shares-scroll::-webkit-scrollbar-thumb {
-    border-radius: 4px;
-    background: var(--sl-border-strong);
+  @supports (reading-flow: flex-visual) {
+    .my-shares-toolbar {
+      reading-flow: flex-visual;
+    }
+    .my-shares-search {
+      order: -1;
+    }
   }
   .my-shares-card {
-    --share-card-surface: #fff;
-    --share-card-title: #17181c;
-    --share-card-text: #43454c;
-    --share-card-muted: #6b6e77;
-    --share-card-chip: #ececf0;
-    --share-card-divider: #e8e8ec;
-    --share-card-border: #dcdce1;
-    --share-card-hover: #f1f1f4;
-    --share-card-accent: #6384f4;
-    --share-card-selected: #eff3ff;
-    --share-card-check: #fff;
-    --share-card-success: #1fa56f;
-    --share-card-listed: #146b48;
-    --share-card-listed-bg: #e6f7ef;
-    --share-card-missing: #d4503f;
     position: relative;
     padding: 12px 14px;
     border-bottom: 1px solid var(--share-card-divider);
     background: var(--share-card-surface);
-  }
-  :global(:root[data-theme='dark'] .my-shares-card) {
-    --share-card-surface: #222328;
-    --share-card-title: #ececef;
-    --share-card-text: #c6c8cf;
-    --share-card-muted: #9c9fa9;
-    --share-card-chip: #2c2e35;
-    --share-card-divider: #2e3036;
-    --share-card-border: #3a3c44;
-    --share-card-hover: #26272c;
-    --share-card-accent: #849df7;
-    --share-card-selected: rgb(132 157 247 / 15%);
-    --share-card-check: #0f1530;
-    --share-card-success: #49d39a;
-    --share-card-listed: var(--share-card-success);
-    --share-card-listed-bg: rgb(73 211 154 / 14%);
-    --share-card-missing: #f2806f;
   }
   @media (hover: hover) {
     .my-shares-card:not(.my-shares-row-selected):hover {
@@ -1473,11 +1647,8 @@ onBeforeUnmount(() => {
     height: 15px;
     transform: rotate(90deg);
   }
-  .my-shares-filter :deep(button[role='combobox']) {
-    height: 36px;
-  }
   .my-shares-clear-all {
-    min-height: 40px;
+    min-height: 44px;
   }
   .my-shares-empty-action,
   .my-shares-error-back {
