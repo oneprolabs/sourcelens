@@ -1807,3 +1807,5 @@ onUnmounted(() => {
   }
 }
 </style>
+
+<style src="./lensNodeDrawer.css"></style>

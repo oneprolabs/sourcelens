@@ -3,7 +3,7 @@
     :show="show"
     :title="node?.name || t('lensAdmin.detail.title')"
     :subtitle="nodeSubtitle"
-    panel-class="lensnode-detail-drawer"
+    panel-class="lensnode-drawer lensnode-detail-drawer"
     @close="$emit('close')"
   >
     <template #tabs>
@@ -650,18 +650,27 @@ const nodeInfoRows = computed(() => {
 <style scoped>
 .node-detail-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 18px;
   padding: 0 18px;
-  border-bottom: 1px solid var(--sl-border-default);
+  box-shadow: inset 0 -1px var(--sl-border-default);
 }
 .node-detail-tabs button {
+  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   height: 38px;
   border-bottom: 2px solid transparent;
   color: var(--sl-text-muted);
   font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+.node-detail-tabs button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
 }
 .node-detail-tab-count {
   min-width: 16px;
@@ -678,41 +687,9 @@ const nodeInfoRows = computed(() => {
   background: #2c2e35;
 }
 .node-detail-tabs button[aria-selected='true'] {
-  border-bottom-color: var(--sl-brand-strong);
+  border-bottom-color: var(--sl-accent);
   color: var(--sl-brand-strong);
   font-weight: 600;
-}
-:global(:root:has(.layout-admin) .lensnode-detail-drawer[data-drawer-panel]) {
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(.lensnode-detail-drawer [data-drawer-header]) {
-  padding: 14px 18px;
-}
-:global(.lensnode-detail-drawer [data-drawer-header] h2) {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: 1.3;
-}
-:global(.lensnode-detail-drawer [data-drawer-header] p) {
-  margin-top: 4px;
-  color: var(--sl-text-subtle);
-  font-size: 11px;
-  line-height: 1.3;
-}
-:global(.lensnode-detail-drawer [data-drawer-body]) {
-  padding: 16px 18px;
-}
-:global(.lensnode-detail-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
-  background: var(--sl-bg-surface);
-}
-:global(
-  :root:has(.layout-admin) .lensnode-detail-drawer [data-drawer-footer] button
-) {
-  border-radius: 8px;
-  padding: 0 14px;
 }
 .node-overview {
   display: flex;
@@ -786,24 +763,17 @@ const nodeInfoRows = computed(() => {
 .detail-list {
   @apply divide-y divide-line overflow-hidden rounded-lg border border-line;
 }
-@media (min-width: 821px) {
-  :global(
-    :root:has(.layout-admin) .lensnode-detail-drawer [data-drawer-footer] button
-  ) {
-    height: 34px;
-    min-height: 34px;
+@media (max-width: 820px), (pointer: coarse) {
+  .node-detail-tabs button::after {
+    position: absolute;
+    inset-block: -3px -5px;
+    left: 50%;
+    width: max(44px, 100% + 16px);
+    transform: translateX(-50%);
+    content: '';
   }
 }
 @media (max-width: 820px) {
-  :global(.lensnode-detail-drawer [data-drawer-header]) {
-    padding: 12px;
-  }
-  :global(.lensnode-detail-drawer [data-drawer-body]) {
-    padding: 14px 12px;
-  }
-  :global(.lensnode-detail-drawer [data-drawer-footer]) {
-    padding: 10px 12px;
-  }
   :global(.lensnode-detail-drawer [data-drawer-footer] button) {
     width: 100%;
   }

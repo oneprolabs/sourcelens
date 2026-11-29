@@ -7,7 +7,7 @@
         ? node?.name || ''
         : t('lensAdmin.nodeForm.enrollSubtitle')
     "
-    panel-class="lensnode-form-drawer"
+    panel-class="lensnode-drawer lensnode-form-drawer"
     @close="requestClose"
   >
     <div class="space-y-4">
@@ -454,74 +454,6 @@ watch(
 </script>
 
 <style scoped>
-:global(:root:has(.layout-admin) .lensnode-form-drawer[data-drawer-panel]) {
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(.lensnode-form-drawer [data-drawer-header]) {
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px 18px;
-}
-:global(.lensnode-form-drawer [data-drawer-header] h2) {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: 1.3;
-}
-:global(.lensnode-form-drawer [data-drawer-header] p) {
-  margin-top: 4px;
-  color: var(--sl-text-subtle);
-  font:
-    400 11px/1.3 ui-monospace,
-    monospace;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-:global(.lensnode-form-drawer [data-drawer-header] button) {
-  position: relative;
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  margin: 0;
-  padding: 0;
-  border-radius: 10px;
-  color: var(--sl-text-muted);
-}
-:global(.lensnode-form-drawer [data-drawer-header] button svg) {
-  width: 16px;
-  height: 16px;
-}
-:global(.lensnode-form-drawer [data-drawer-header] button:focus-visible) {
-  outline: 2px solid var(--sl-accent);
-  outline-offset: 2px;
-}
-:global(.lensnode-form-drawer [data-drawer-body]) {
-  padding: 16px 18px;
-}
-:global(.lensnode-form-drawer [data-drawer-body]::-webkit-scrollbar) {
-  width: 8px;
-}
-:global(.lensnode-form-drawer [data-drawer-body]::-webkit-scrollbar-thumb) {
-  border-radius: 4px;
-  background: var(--sl-border-strong);
-}
-:global(.lensnode-form-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
-  background: var(--sl-bg-surface);
-}
-:global(
-  :root:has(.layout-admin) .lensnode-form-drawer [data-drawer-footer] button
-) {
-  height: 34px;
-  min-height: 34px;
-  border-radius: 8px;
-  padding: 0 14px;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1;
-}
 .node-enroll-notice {
   --node-notice-color: #3b78d8;
   --node-notice-background: #e8f0fd;
@@ -706,28 +638,7 @@ watch(
 .compose-fade-leave-to {
   opacity: 0;
 }
-@media (min-width: 821px) {
-  :global(.lensnode-form-drawer[data-drawer-panel]) {
-    border-inline-start: 1px solid var(--sl-border-default);
-  }
-}
-@media (min-width: 821px) and (pointer: coarse) {
-  :global(.lensnode-form-drawer [data-drawer-footer]) {
-    padding-block: 7px;
-  }
-}
 @media (max-width: 820px), (pointer: coarse) {
-  :global(.lensnode-form-drawer [data-drawer-header] button::after) {
-    position: absolute;
-    inset: -7px;
-    content: '';
-  }
-  :global(
-    :root:has(.layout-admin) .lensnode-form-drawer [data-drawer-footer] button
-  ) {
-    height: 44px;
-    min-height: 44px;
-  }
   .node-compose-actions button {
     display: grid;
     width: 44px;
@@ -744,15 +655,6 @@ watch(
   }
 }
 @media (max-width: 820px) {
-  :global(.lensnode-form-drawer [data-drawer-header]) {
-    padding: 12px;
-  }
-  :global(.lensnode-form-drawer [data-drawer-body]) {
-    padding: 14px 12px;
-  }
-  :global(.lensnode-form-drawer [data-drawer-footer]) {
-    padding: 5px 12px;
-  }
   :global(.lensnode-form-drawer [data-drawer-footer] > div) {
     gap: 8px;
   }
