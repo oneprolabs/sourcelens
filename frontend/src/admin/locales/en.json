@@ -2134,7 +2134,7 @@
       "toggleActive": "Toggle enabled status",
       "menuTitle": "Channels",
       "title": "Channels",
-      "subtitle": "Manage Feishu, WeCom, DingTalk and email notification targets.",
+      "subtitle": "Feishu, WeCom, DingTalk and email",
       "noChannels": "No channels yet. Click Add Channel to create one.",
       "addChannel": "Add Channel",
       "channelType": "Type",

@@ -2134,7 +2134,7 @@
       "toggleActive": "Cambiar estado de activación",
       "menuTitle": "Canales",
       "title": "Canales",
-      "subtitle": "Administre destinos de notificación de Feishu, WeCom, DingTalk y correo electrónico.",
+      "subtitle": "Feishu, WeCom, DingTalk y correo",
       "noChannels": "Aún no hay canales. Haga clic en Agregar Canal para crear uno.",
       "addChannel": "Agregar Canal",
       "channelType": "Tipo",

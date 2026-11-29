@@ -29,7 +29,12 @@
               t('common.refresh')
             }}</span>
           </BaseButton>
-          <BaseButton variant="primary" size="sm" @click="openAddModal">
+          <BaseButton
+            class="channels-create"
+            variant="primary"
+            size="sm"
+            @click="openAddModal"
+          >
             <Plus :size="14" aria-hidden="true" />{{
               t('notificationManagement.channels.addChannel')
             }}
@@ -77,6 +82,7 @@
                   <button
                     type="button"
                     class="channel-name"
+                    :title="row.name"
                     @click="openEditModal(row)"
                   >
                     {{ row.name || '–' }}
@@ -100,9 +106,13 @@
                   <span />
                 </button>
                 <RowActionMenu
+                  compact
+                  mobile-sheet
                   :actions="rowActions"
                   :label="t('common.moreActions') + ' — ' + row.name"
-                  @select="handleRowAction($event, row)"
+                  @select="
+                    (action, trigger) => handleRowAction(action, row, trigger)
+                  "
                 />
               </div>
               <div class="channel-meta">
@@ -162,12 +172,11 @@
           </div>
           <PaginationBar
             prototype
+            numbered
             v-model:page-size="pageSize"
-            :current-page="currentPage"
+            v-model:current-page="currentPage"
             :total="list.length"
             @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
           />
         </template>
       </template>
@@ -185,7 +194,7 @@
         <form
           id="notification-channel-form"
           @submit.prevent="submitForm"
-          class="channel-form space-y-4"
+          class="channel-form space-y-3.5"
         >
           <p v-if="editingId" class="text-xs text-gray-500 mb-2">
             {{ t('notificationManagement.channels.editSaveHint') }}
@@ -928,16 +937,6 @@ function handlePageSizeChange() {
   currentPage.value = 1
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-}
-
-function goNextPage() {
-  if (currentPage.value >= totalPages.value) return
-  currentPage.value += 1
-}
-
 watch(
   () => [form.channel_type, form.config?.url, form.config?.sign_secret],
   () => {
@@ -1292,10 +1291,12 @@ function confirmDelete(row) {
   showDeleteConfirm.value = true
 }
 
-async function handleRowAction(action, row) {
+async function handleRowAction(action, row, trigger) {
   if (mutating.value) return
-  if (action === 'edit') return openEditModal(row)
-  if (action === 'delete') return confirmDelete(row)
+  if (action === 'edit' || action === 'delete') {
+    trigger?.focus()
+    return action === 'edit' ? openEditModal(row) : confirmDelete(row)
+  }
   mutating.value = true
   try {
     if (action === 'test') {
@@ -1383,16 +1384,11 @@ onBeforeUnmount(() => {
   outline-offset: -3px;
   border-radius: 6px;
 }
-@media (max-width: 480px) {
-  .channel-form-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .channels-page {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
 }
 .channels-load-error {
   border: 1px solid var(--sl-border-default);
@@ -1401,27 +1397,46 @@ onBeforeUnmount(() => {
 }
 .channels-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
 }
+.channels-actions :deep(button[data-ui-button]) {
+  height: 36px;
+  min-width: 36px;
+  border-radius: 999px;
+}
+.channels-actions :deep(button[data-variant='ghost']) {
+  width: 36px;
+  padding: 0;
+}
+.channels-actions :deep(.channels-create) {
+  padding: 0 18px;
+  border: 0;
+  background: linear-gradient(180deg, #7c99f8, #6384f4);
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+  font-size: 12.5px;
+  font-weight: 600;
+}
 :global(:root:has(.layout-admin) [data-drawer-panel].channel-form-drawer) {
   width: 100%;
-  max-width: 620px;
+  max-width: 619px;
   border-radius: 0;
 }
 :global(.channel-form-drawer [data-drawer-header]) {
-  min-height: 58px;
+  min-height: 59px;
   padding: 10px 18px;
 }
 :global(.channel-form-drawer [data-drawer-body]) {
   padding: 16px 18px;
 }
 :global(.channel-form-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
+  padding: 11px 18px;
   background: var(--sl-bg-surface);
 }
 :global(.channel-form-drawer .channel-form-actions) {
   justify-content: flex-start;
+  gap: 8px;
 }
 .channel-form-feedback {
   flex: 1 1 100%;
@@ -1442,7 +1457,25 @@ onBeforeUnmount(() => {
   color: #67d6a2;
 }
 :global(.channel-form-drawer .channel-form-actions [data-ui-button]) {
-  border-radius: 8px;
+  min-height: 36px;
+  height: auto;
+  padding: 4px 16px;
+  border-radius: 999px;
+  line-height: 1.25;
+}
+#notification-channel-form > div > label,
+.channel-form-row > div > label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.channel-form input:not([type='checkbox']) {
+  height: 34px;
+  padding-block: 0;
+  border-radius: 12px;
+}
+.channel-form :deep(.sl-dropdown-trigger) {
+  border-radius: 12px;
 }
 :global(
   :root[data-theme='dark']
@@ -1494,7 +1527,7 @@ onBeforeUnmount(() => {
 }
 .channels-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
 }
 .channel-card {
@@ -1509,7 +1542,7 @@ onBeforeUnmount(() => {
 }
 .channel-card-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   min-width: 0;
 }
@@ -1534,17 +1567,21 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
+  gap: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.2;
   color: var(--sl-text-muted, #8b8e9a);
 }
 .channel-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.3;
   color: var(--sl-text-primary);
 }
 .channel-name:hover {
@@ -1555,7 +1592,6 @@ onBeforeUnmount(() => {
   flex: none;
   width: 34px;
   height: 20px;
-  margin-top: 3px;
   border-radius: 20px;
   background: #dadbe1;
 }
@@ -1585,11 +1621,13 @@ onBeforeUnmount(() => {
 .channel-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.3;
   color: var(--sl-text-muted, #8b8e9a);
 }
 .channel-dot {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1656,19 +1694,76 @@ onBeforeUnmount(() => {
   color: #9c9fa9;
   background: #2c2e35;
 }
-@media (max-width: 1100px) {
-  .channels-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 820px) {
+  .channels-page .admin-page-heading {
+    gap: 10px;
+  }
+  .channels-page .admin-heading-copy p {
+    margin-top: 2px;
+  }
+  .channels-actions {
+    width: 100%;
+  }
+  .channels-actions :deep(.channels-create) {
+    flex: 1;
+  }
   .channels-grid {
     grid-template-columns: 1fr;
   }
-  .channel-toggle {
+  .channel-card,
+  .channels-empty {
+    border-radius: 18px;
+  }
+  .channel-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .channel-identity {
+    gap: 2px;
+    font-size: 10.5px;
+  }
+  .channel-name {
+    font-size: 13px;
+  }
+  :global(:root:has(.layout-admin) [data-drawer-panel].channel-form-drawer) {
+    max-width: none;
+  }
+  :global(.channel-form-drawer [data-drawer-header]) {
+    min-height: 55px;
+    padding: 5px 12px;
+  }
+  :global(.channel-form-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+  :global(.channel-form-drawer [data-drawer-footer]) {
+    padding: 5px 12px;
+  }
+  .channel-form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .channel-form input:not([type='checkbox']) {
+    height: 42px;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .channels-actions :deep(button[data-ui-button]),
+  .channels-empty :deep(button[data-ui-button]),
+  :global(.channel-form-drawer .channel-form-actions [data-ui-button]),
+  :global(.channel-form-drawer [data-drawer-header] > button) {
     min-width: 44px;
     min-height: 44px;
-    margin: -9px -5px;
+  }
+  :global(.channel-form-drawer .channel-form-actions [data-ui-button]) {
+    padding-inline: 10px;
+    white-space: normal;
+  }
+  :global(.channel-form-drawer [data-drawer-header] > button) {
+    display: grid;
+    place-items: center;
+  }
+  .channel-toggle {
+    width: 44px;
+    height: 44px;
     background-clip: content-box;
     padding: 12px 5px;
   }

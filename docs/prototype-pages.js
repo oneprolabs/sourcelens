@@ -301,9 +301,9 @@ window.prototypePages = [
     "name": "通知渠道",
     "group": "租户管理",
     "route": "/management/notifier/channels",
-    "current": "三语渠道入口与租户隔离已复测",
-    "evidence": "证据 §65、246、294–297、640",
-    "todo": "复核各供应商结果、窄桌面卡片列数及读屏。",
+    "current": "卡片列数、首个表单输入和下拉高度已对照；分页与关闭回焦已复测",
+    "evidence": "证据 §65、246、294–297、640、826",
+    "todo": "复核各供应商结果、其他表单字段、真机和读屏。",
     "priority": false,
     "new": true
   },

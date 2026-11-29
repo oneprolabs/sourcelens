@@ -2134,7 +2134,7 @@
       "toggleActive": "切换启用状态",
       "menuTitle": "通知渠道",
       "title": "通知渠道",
-      "subtitle": "管理飞书、企业微信、钉钉及邮件通知目标。",
+      "subtitle": "飞书、企业微信、钉钉和邮件",
       "noChannels": "暂无渠道，请点击「添加渠道」创建。",
       "addChannel": "添加渠道",
       "channelType": "渠道类型",
