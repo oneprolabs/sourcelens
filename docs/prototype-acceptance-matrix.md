@@ -1,6 +1,6 @@
 # 全站原型验收清单
 
-更新：2026-11-24。原型来源：`https://hyperbdr.github.io/product-prototypes/products/sourcelens/prototypes/fullsite-prototype/`。在 ego-browser 任务空间 208 读取原型页面选择器：共 52 个页面 / 视图。以下路径来自当前前端路由；抽屉和页内视图标为所属页面，不虚构独立路由。证据中的 § 指 [原型差距记录](prototype-multitenancy-gap.md) 的章节，记录是历史局部验证，不代表页面全部状态已通过。
+更新：2026-11-30。原型来源：`https://hyperbdr.github.io/product-prototypes/products/sourcelens/prototypes/fullsite-prototype/`。在 ego-browser 任务空间 208 读取原型页面选择器：共 52 个页面 / 视图。以下路径来自当前前端路由；抽屉和页内视图标为所属页面，不虚构独立路由。证据中的 § 指 [原型差距记录](prototype-multitenancy-gap.md) 的章节，记录是历史局部验证，不代表页面全部状态已通过。
 
 ## 统计口径
 
@@ -77,7 +77,7 @@
 | catalog-conn 连接器 | `/management/platform/catalog/connectors` | §64、110–111、245、333–334、432、434、438、441、637、815–818、874–875 | 局部 |
 | llm-data 历史记录清理设置 | `/management/platform/llm/data-settings` | §93、455、570–571、638、819、876 | 局部 |
 | task-stats 任务统计 | `/management/platform/tasks/stats` | §92、336–337、348–349、482、484、488、493、496、498、502、504、506–507、820 | 局部 |
-| tasks 任务列表 | `/management/platform/tasks/list` | §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898 | 局部 |
+| tasks 任务列表 | `/management/platform/tasks/list` | §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898、899 | 局部 |
 | task-set 任务设置 | `/management/platform/tasks/settings` | §90、335、431、475、572、638、820 | 局部 |
 | n-stats 通知发送统计 | `/management/platform/notifications/stats` | §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821 | 局部 |
 | n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843 | 局部 |

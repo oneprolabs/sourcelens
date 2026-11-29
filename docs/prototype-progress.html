@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 01:06</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 03:25</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -518,8 +518,8 @@ window.prototypePages = [
     "name": "任务列表",
     "group": "平台控制台",
     "route": "/management/platform/tasks/list",
-    "current": "状态分段用真实计数；移动筛选布局和 34／44px 下拉高度保持稳定",
-    "evidence": "证据 §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898",
+    "current": "状态分段用真实计数；移动筛选布局和 34／44px 下拉高度保持稳定；768–820px 列表可滚至末条并打开详情",
+    "evidence": "证据 §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898、899",
     "todo": "继续核对真机、剩余像素差异及重试与撤销契约。",
     "priority": false,
     "new": true
@@ -1835,11 +1835,11 @@ window.prototypeAcceptanceChecks = [
   ["tasks", [
     {
       "done": true,
-      "evidence": "§338（122）在含 1440px 的原型对照中核验真实任务列表、56px 行高、860px 详情；§339（123）补桌面骨架及错误面板。§819（375）821/1024px 表头起点为 y=214px，1280/1440px 为 y=172px，均与原型一致。§878（375）对齐 860px 抽屉外框与失败提示。§879（375）821px 任务名起点 x=331px 对齐，桌面横向溢出 30→0 组。§880（375）1161px 起默认单行 59px，表头 y=172px 与原型一致。"
+      "evidence": "§338（122）在含 1440px 的原型对照中核验真实任务列表、56px 行高、860px 详情；§339（123）补桌面骨架及错误面板。§819（375）821/1024px 表头起点为 y=214px，1280/1440px 为 y=172px，均与原型一致。§878（375）对齐 860px 抽屉外框与失败提示。§879（375）821px 任务名起点 x=331px 对齐，桌面横向溢出 30→0 组。§880（375）1161px 起默认单行 59px，表头 y=172px 与原型一致。§899（375）821px 桌面保持表格内部滚动，末行完整可见。"
     },
     {
       "done": true,
-      "evidence": "§550（227）六档三语明暗复测筛选顺序；§551 对照移动任务行标题与失败状态位置。§877（375）选中长任务类型时 320px 从八行溢出改为单行省略，触发器 44px，菜单完整显示选项。§878（375）390px 详情页头 64.09px、底栏 55px，与原型一致。§881（375）560／561px 筛选统一为 153px，640／720／820px 收至 105px，原型为 101px；下拉仍高 44px。§882（375）增添状态计数后三语各档栏高不变。"
+      "evidence": "§550（227）六档三语明暗复测筛选顺序；§551 对照移动任务行标题与失败状态位置。§877（375）选中长任务类型时 320px 从八行溢出改为单行省略，触发器 44px，菜单完整显示选项。§878（375）390px 详情页头 64.09px、底栏 55px，与原型一致。§881（375）560／561px 筛选统一为 153px，640／720／820px 收至 105px，原型为 101px；下拉仍高 44px。§882（375）增添状态计数后三语各档栏高不变。§899（375）768／800／820px 主区从无法滚动改为可滚至最后一张卡片，无横向溢出。"
     },
     {
       "done": true,
@@ -1847,7 +1847,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§550（227）复测三语组合筛选和断点焦点；§552 验证六种状态；§558–559（234、235）复测移动与桌面菜单位置、390/821px 键盘及 390px 模拟触控；§877（375）用键盘选中真实长任务类型并查看匹配记录，收起后摘要保留全名，清空回焦搜索。§878（375）核验任务详情页签、320×395px 短屏的长结果与 traceback 键盘滚动，以及打开和关闭回焦。§879（375）三语 821px 验证展开筛选后仍可直接打开行菜单，侧栏收起恢复次要列，保留真实筛选和回焦。§880（375）三语复测用户和日期筛选的实际查询、收起摘要、侧栏与视口焦点。§881（375）移动组合筛选请求、短视口菜单及日期跨断点焦点通过。§882（375）验证三语的状态计数、跨页、零结果和状态变更后刷新；重试及撤销契约未明确。§898（375）模块筛选触发器完全裁切时收起；表格内部滚动保持菜单可用。"
+      "evidence": "§550（227）复测三语组合筛选和断点焦点；§552 验证六种状态；§558–559（234、235）复测移动与桌面菜单位置、390/821px 键盘及 390px 模拟触控；§877（375）用键盘选中真实长任务类型并查看匹配记录，收起后摘要保留全名，清空回焦搜索。§878（375）核验任务详情页签、320×395px 短屏的长结果与 traceback 键盘滚动，以及打开和关闭回焦。§879（375）三语 821px 验证展开筛选后仍可直接打开行菜单，侧栏收起恢复次要列，保留真实筛选和回焦。§880（375）三语复测用户和日期筛选的实际查询、收起摘要、侧栏与视口焦点。§881（375）移动组合筛选请求、短视口菜单及日期跨断点焦点通过。§882（375）验证三语的状态计数、跨页、零结果和状态变更后刷新；重试及撤销契约未明确。§898（375）模块筛选触发器完全裁切时收起；表格内部滚动保持菜单可用。§899（375）800px 用实际滚轮滚到末条，打开详情核对任务，Escape 回到同一卡片和滚动位置。"
     },
     {
       "done": true,

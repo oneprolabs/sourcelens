@@ -1,6 +1,6 @@
 <template>
   <AdminLayout>
-    <div class="task-list-page flex h-auto min-h-0 flex-col md:h-full">
+    <div class="task-list-page flex h-auto min-h-0 flex-col min-[821px]:h-full">
       <header class="admin-page-heading task-list-heading mb-4">
         <div class="admin-heading-copy">
           <h1>
