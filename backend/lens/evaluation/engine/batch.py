@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from collections import Counter
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -36,6 +37,7 @@ from lens.evaluation.snapshots import (
     freeze_run_result,
     trace_summary_from_events,
 )
+from lens.evaluation.verdicts import ResultVerdict, with_result_verdict
 from lens.lensnode_auth import requires_protected_run_start
 from lens.models import (
     EvaluationMetric,
@@ -1151,10 +1153,11 @@ def build_report(evaluation_run):
     """Return the live report payload for one batch."""
 
     results = list(
-        evaluation_results(evaluation_run).select_related("case")
+        with_result_verdict(evaluation_results(evaluation_run)).select_related("case")
         .prefetch_related("calibrations")
         .order_by("created_at", "uuid")
     )
+    verdict_counts = Counter(result.verdict for result in results)
     summary = aggregate_results(
         results,
         _metric_configs_from_snapshot(evaluation_run),
@@ -1217,7 +1220,8 @@ def build_report(evaluation_run):
             "retryable_cases": _retryable_evaluation_results(evaluation_run).count(),
             "passed_cases": summary["passed_cases"],
             "failed_cases": summary["failed_cases"],
-            "inconclusive_cases": summary["inconclusive_cases"],
+            "inconclusive_cases": verdict_counts[ResultVerdict.INCONCLUSIVE],
+            "unjudged_cases": verdict_counts[ResultVerdict.NOT_RUN] + verdict_counts[ResultVerdict.UNJUDGED],
             "aggregate_score": summary["aggregate_score"],
             "quality_score": summary["quality_score"],
             "health_score": summary["health_score"],

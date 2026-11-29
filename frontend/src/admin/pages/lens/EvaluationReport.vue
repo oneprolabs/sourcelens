@@ -220,6 +220,14 @@
                       count: summary.completed_cases
                     })
                   }}
+                  <span v-if="summary.unjudged_cases > 0">
+                    ·
+                    {{
+                      t('evaluation.report.unjudgedCases', {
+                        count: n(summary.unjudged_cases)
+                      })
+                    }}
+                  </span>
                 </p>
               </div>
               <div class="admin-metric-card">
@@ -623,9 +631,9 @@
                         </span>
                         <span
                           class="eval-status evaluation-result-verdict"
-                          :class="verdictClass(row.passed)"
+                          :class="verdictClass(row)"
                         >
-                          {{ verdictLabel(row.passed) }}
+                          {{ verdictLabel(row) }}
                         </span>
                       </td>
                       <td
@@ -866,7 +874,7 @@
               <div>
                 <h3 class="text-sm font-semibold">
                   {{ t('evaluation.comparison.current') }} ·
-                  {{ item.left ? verdictLabel(item.left.passed) : '—' }}
+                  {{ item.left ? verdictLabel(item.left) : '—' }}
                 </h3>
                 <pre
                   class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs"
@@ -876,7 +884,7 @@
               <div>
                 <h3 class="text-sm font-semibold">
                   {{ t('evaluation.comparison.otherLabel') }} ·
-                  {{ item.right ? verdictLabel(item.right.passed) : '—' }}
+                  {{ item.right ? verdictLabel(item.right) : '—' }}
                 </h3>
                 <pre
                   class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs"
@@ -927,8 +935,8 @@
         <section class="evaluation-result-section">
           <h3>{{ t('evaluation.report.verdict') }}</h3>
           <div class="evaluation-result-verdict-items">
-            <span class="eval-status" :class="verdictClass(detail.passed)">
-              {{ verdictLabel(detail.passed) }}
+            <span class="eval-status" :class="verdictClass(detail)">
+              {{ verdictLabel(detail) }}
             </span>
             <ul
               v-if="detail.issues?.length"
@@ -1500,15 +1508,20 @@ function runStatusClass(status) {
   return RUN_STATUS_CLASSES[status] || RUN_STATUS_CLASSES.queued
 }
 
-function verdictClass(passed) {
-  if (passed === true) return 'bg-success-50 text-success-700'
-  if (passed === false) return 'bg-danger-50 text-danger-700'
+function verdictClass(result) {
+  if (result.passed === true) return 'bg-success-50 text-success-700'
+  if (result.passed === false) return 'bg-danger-50 text-danger-700'
+  if (result.verdict === 'not_run' || result.verdict === 'unjudged') {
+    return 'bg-surface-sunken text-ink-600'
+  }
   return 'bg-warning-50 text-warning-700'
 }
 
-function verdictLabel(passed) {
-  if (passed === true) return t('evaluation.report.verdictPassed')
-  if (passed === false) return t('evaluation.report.failed')
+function verdictLabel(result) {
+  if (result.passed === true) return t('evaluation.report.verdictPassed')
+  if (result.passed === false) return t('evaluation.report.failed')
+  if (result.verdict === 'not_run') return t('evaluation.report.notRun')
+  if (result.verdict === 'unjudged') return t('evaluation.report.unjudged')
   return t('evaluation.report.inconclusive')
 }
 
@@ -1598,6 +1611,7 @@ async function loadResults({ quiet = false } = {}) {
     if (verdictFilter.value !== 'all') {
       params.passed = verdictFilter.value
     }
+    if (verdictFilter.value === 'null') params.verdict = 'inconclusive'
     if (issueFilter.value) params.issue = issueFilter.value
     const data = await listEvaluationResults(runUuid.value, params)
     if (version !== resultsRequestVersion || disposed) return

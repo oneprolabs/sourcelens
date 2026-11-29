@@ -5,7 +5,7 @@ import uuid as uuid_module
 from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -62,6 +62,7 @@ from lens.evaluation.serializers import (
     EvaluationRunDetailSerializer,
     EvaluationRunListSerializer,
 )
+from lens.evaluation.verdicts import ResultVerdict, with_result_verdict
 from lens.models import Message, Run
 from lens.run_access import CanInspectTenantRuns, can_inspect_run_evidence, scope_run_queryset
 
@@ -532,15 +533,18 @@ class EvaluationRunViewSet(EvaluationEvidenceProjectionMixin, viewsets.ReadOnlyM
             }
         )
 
+    @extend_schema(parameters=[OpenApiParameter("verdict", str, enum=ResultVerdict.values)])
     @action(detail=True, methods=["get"], url_path="results")
     def results(self, request, uuid=None):
         """Return paginated case results filtered by verdict and issue code."""
 
         evaluation_run = self.get_object()
-        queryset = evaluation_results(evaluation_run).select_related("case", "evaluation_run")
+        queryset = with_result_verdict(evaluation_results(evaluation_run)).select_related("case", "evaluation_run")
         passed = request.query_params.get("passed")
         if passed in {"true", "false", "null"}:
             queryset = queryset.filter(passed=None if passed == "null" else passed == "true")
+        if (verdict := request.query_params.get("verdict")) in ResultVerdict.values:
+            queryset = queryset.filter(verdict=verdict)
         if issue := request.query_params.get("issue"):
             queryset = filter_evaluation_result_issue(queryset, issue)
         queryset = queryset.order_by("created_at", "uuid")
@@ -555,7 +559,7 @@ class EvaluationRunViewSet(EvaluationEvidenceProjectionMixin, viewsets.ReadOnlyM
 
         evaluation_run = self.get_object()
         result = (
-            evaluation_results(evaluation_run).select_related("case", "evaluation_run")
+            with_result_verdict(evaluation_results(evaluation_run)).select_related("case", "evaluation_run")
             .filter(uuid=result_uuid)
             .first()
         )

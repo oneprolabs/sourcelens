@@ -258,6 +258,48 @@ class EvaluationApiTests(TestCase):
         cluster = next(item for item in report.json()["data"]["failure_clusters"] if item["code"] == "timeout")
         self.assertEqual(cluster["count"], page["count"])
 
+    def test_report_distinguishes_unjudged_cases_from_inconclusive_verdicts(self):
+        """A placeholder and a durable inconclusive verdict must not count alike."""
+        dataset = self._create_dataset()
+        batch = EvaluationRun.objects.create(dataset_id=dataset["uuid"], status=EvaluationRun.Status.CANCELLED)
+        cases = {}
+        for verdict, fields in (
+            ("not_run", {}),
+            ("unjudged", {"source_run_uuid": uuid.uuid4()}),
+            ("inconclusive", {"scores": {"answer_correctness": {"status": "inconclusive", "score": None}}}),
+            ("legacy_inconclusive", {"issues": [{"code": "missing_citation"}]}),
+            ("failed", {"passed": False, "dispatch_attempts": 3}),
+            ("passed", {"passed": True}),
+        ):
+            case = EvaluationCase.objects.create(dataset_id=dataset["uuid"], input=verdict)
+            result = EvaluationResult.objects.create(evaluation_run=batch, case=case, **fields)
+            cases[verdict] = str(result.pk)
+        url = f"/api/lens/admin/evaluation/runs/{batch.pk}/"
+
+        summary = self.client.get(url + "report/").json()["data"]["summary"]
+        self.assertEqual(summary["total_cases"], 6)
+        self.assertEqual(summary["inconclusive_cases"], 2)
+        self.assertEqual(summary["unjudged_cases"], 2)
+
+        page = self.client.get(url + "results/", {"verdict": "inconclusive", "page_size": 1}).json()["data"]
+        self.assertEqual(page["count"], 2)
+        self.assertEqual([(row["uuid"], row["verdict"]) for row in page["results"]], [
+            (cases["inconclusive"], "inconclusive"),
+        ])
+        raw_null = self.client.get(url + "results/", {"passed": "null"}).json()["data"]
+        self.assertEqual(raw_null["count"], 4)
+        self.assertEqual([row["verdict"] for row in raw_null["results"]], [
+            "not_run", "unjudged", "inconclusive", "inconclusive",
+        ])
+        unjudged = self.client.get(url + f"results/{cases['not_run']}/").json()["data"]
+        self.assertEqual(unjudged["verdict"], "not_run")
+        self.assertIsNone(unjudged["passed"])
+
+        comparison = self.client.get(url + "compare/", {"other": str(batch.pk)}).json()["data"]
+        self.assertCountEqual([row["left"]["verdict"] for row in comparison["cases"]], [
+            "not_run", "unjudged", "inconclusive", "inconclusive", "failed", "passed",
+        ])
+
     def test_report_retry_count_matches_requeued_cases(self):
         """Count what the retry action will requeue, including eligible ungraded cases."""
         dataset = self._create_dataset()

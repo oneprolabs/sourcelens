@@ -2,6 +2,7 @@
 
 from lens.evaluation.evidence import prepare_evaluation_evidence, project_result_evidence
 from lens.evaluation.scope import evaluation_results
+from lens.evaluation.verdicts import with_result_verdict
 
 
 def compare_batches(left, right):
@@ -39,8 +40,8 @@ def compare_batches(left, right):
     if left.status != "completed" or right.status != "completed":
         reasons.append("batch_not_completed")
     reasons.append("runtime_environment_not_fully_frozen")
-    left_results = {str(result.case_id): result for result in evaluation_results(left)}
-    right_results = {str(result.case_id): result for result in evaluation_results(right)}
+    left_results = {str(result.case_id): result for result in with_result_verdict(evaluation_results(left))}
+    right_results = {str(result.case_id): result for result in with_result_verdict(evaluation_results(right))}
     prepare_evaluation_evidence([*left_results.values(), *right_results.values()])
     ids = sorted(set(left_results) | set(right_results))
 
@@ -49,6 +50,7 @@ def compare_batches(left, right):
             return None
         return project_result_evidence(result, {
             "passed": result.passed,
+            "verdict": result.verdict,
             "output": result.output_snapshot,
             "scores": result.scores,
             "execution_metrics": result.execution_metrics,

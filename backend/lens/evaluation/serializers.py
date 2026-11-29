@@ -19,6 +19,7 @@ from lens.evaluation.models import (
 )
 from lens.evaluation.scope import evaluation_run_queryset
 from lens.evaluation.scoring import EVALUATION_SCORING_VERSION
+from lens.evaluation.verdicts import ResultVerdict
 from lens.models import Assistant
 
 CASE_LIST_FIELDS = (
@@ -275,6 +276,7 @@ class EvaluationResultListSerializer(serializers.ModelSerializer):
     case_input = serializers.SerializerMethodField()
     source_run = serializers.UUIDField(source="source_run_uuid", read_only=True)
     output_excerpt = serializers.SerializerMethodField()
+    verdict = serializers.ChoiceField(choices=ResultVerdict.choices, read_only=True)
 
     def to_representation(self, instance):
         """Consumer answers and scores do not grant access to provider evidence."""
@@ -289,6 +291,7 @@ class EvaluationResultListSerializer(serializers.ModelSerializer):
             "case_input",
             "source_run",
             "passed",
+            "verdict",
             "scores",
             "issues",
             "execution_metrics",
