@@ -288,6 +288,9 @@
                 <div
                   v-if="chart.key !== 'total-tokens'"
                   class="stats-chart-legend"
+                  :class="{
+                    'stats-chart-legend--cost': chart.key === 'model-cost'
+                  }"
                 >
                   <button
                     v-for="series in chart.data.datasets"
@@ -850,6 +853,7 @@ const seriesByModelOutputTpsChartData = computed(() =>
 const lineChartOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  elements: { line: { borderWidth: 2 } },
   interaction: { mode: 'index', intersect: false },
   plugins: {
     legend: { display: false },
@@ -857,22 +861,26 @@ const lineChartOptions = computed(() => ({
   },
   scales: {
     x: {
-      grid: { display: false },
+      border: { display: false },
+      grid: { display: false, drawTicks: false },
       ticks: {
         maxRotation: 0,
         maxTicksLimit: 8,
+        padding: 3,
         font: { size: 10 },
         color: isDarkTheme.value ? '#9c9fa9' : '#6b6e77'
       }
     },
     y: {
       beginAtZero: true,
+      border: { display: false, dash: [3, 4] },
       grid: {
-        color: isDarkTheme.value
-          ? 'rgba(198, 200, 207, 0.14)'
-          : 'rgba(0,0,0,0.06)'
+        drawTicks: false,
+        color: isDarkTheme.value ? '#2e3036' : '#ececef'
       },
       ticks: {
+        maxTicksLimit: 5,
+        padding: 3,
         font: { size: 10 },
         color: isDarkTheme.value ? '#9c9fa9' : '#6b6e77'
       }
@@ -1208,6 +1216,8 @@ watch(usageTimezone, fetchStats)
 
 .stats-trend-grid {
   display: grid;
+  --stats-plot-inset: 16px;
+  --stats-legend-top: 8px;
   --stats-chart-height: clamp(164px, calc(31.25cqw + 82px), 334px);
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -1268,7 +1278,6 @@ watch(usageTimezone, fetchStats)
 }
 
 .stats-trend-heading p {
-  margin-top: 1px;
   color: var(--sl-text-muted);
   font-size: 11.5px;
   font-weight: 400;
@@ -1276,9 +1285,15 @@ watch(usageTimezone, fetchStats)
 
 .stats-trend-heading {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding-inline: var(--stats-plot-inset);
+}
+
+.stats-trend-heading h2 {
+  line-height: 1.3;
 }
 
 .stats-cost-currency {
@@ -1286,12 +1301,23 @@ watch(usageTimezone, fetchStats)
   flex: none;
 }
 
+@media (max-width: 820px), (pointer: coarse) {
+  .stats-trend-heading:has(.stats-cost-currency) {
+    padding-block: 7px;
+  }
+}
+
 .stats-chart-legend {
   display: flex;
+  flex: none;
   gap: 10px;
-  margin: 0 16px;
+  margin: var(--stats-legend-top) var(--stats-plot-inset) 0;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+
+.stats-chart-legend--cost {
+  margin-top: 4px;
 }
 
 .stats-chart-legend button {
@@ -1299,10 +1325,11 @@ watch(usageTimezone, fetchStats)
   max-width: min(45%, 14rem);
   flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
-  padding: 4px 2px;
+  gap: 6px;
+  padding-block: 4px;
   color: var(--sl-text-secondary);
-  font-size: 11px;
+  font-size: 11.5px;
+  line-height: 1;
 }
 
 .stats-chart-legend button:focus-visible {
@@ -1316,18 +1343,27 @@ watch(usageTimezone, fetchStats)
 }
 
 .stats-chart-legend .stats-legend-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   flex: none;
-  border-radius: 50%;
+  border-radius: 2px;
 }
 
 .stats-trend-chart {
   position: relative;
+  min-width: 0;
   min-height: 0;
   flex: 1;
-  margin: 8px 16px 12px;
+  margin: var(--stats-plot-inset);
   overflow: hidden;
+}
+
+.stats-chart-legend + .stats-trend-chart {
+  margin-top: 0;
+}
+
+.stats-chart-legend--cost + .stats-trend-chart {
+  margin-block: 0 8px;
 }
 
 .stats-model-panel {
@@ -1399,6 +1435,8 @@ watch(usageTimezone, fetchStats)
 
 @media (max-width: 820px) {
   .stats-trend-grid {
+    --stats-plot-inset: 12px;
+    --stats-legend-top: 4px;
     --stats-chart-height: clamp(164px, calc(31.25cqw + 77px), 334px);
     grid-template-columns: minmax(0, 1fr);
   }
