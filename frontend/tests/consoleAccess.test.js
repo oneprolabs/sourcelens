@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { adminRoutes } from '../src/admin/routes.js'
 
 import {
-  getConsoleRedirect,
+  getProtectedRouteRedirect,
   getManagementEntry,
   hasFeature,
   hasPermission
@@ -30,17 +30,27 @@ test('built-in admin roles can open their console without legacy staff', () => {
   assert.equal(getManagementEntry(admin), '/management/overview')
 })
 
-test('tenant staff cannot enter the platform console', () => {
+test('tenant staff and regular members reach the forbidden page when denied', () => {
   assert.equal(
-    getConsoleRedirect({ ...admin, is_staff: true }, { console: 'platform' }),
-    '/'
+    getProtectedRouteRedirect(
+      { ...admin, is_staff: true },
+      { console: 'platform' }
+    ),
+    '/403'
   )
-  assert.equal(getConsoleRedirect(platform, { console: 'platform' }), null)
+  assert.equal(
+    getProtectedRouteRedirect({ tenant_role: 'member' }, { console: 'tenant' }),
+    '/403'
+  )
+  assert.equal(
+    getProtectedRouteRedirect(platform, { console: 'platform' }),
+    null
+  )
 })
 
 test('platform users need active delegation to enter tenant content', () => {
   assert.equal(
-    getConsoleRedirect(platform, { console: 'tenant' }),
+    getProtectedRouteRedirect(platform, { console: 'tenant' }),
     '/management/platform/tenants'
   )
   const active = {
@@ -48,11 +58,11 @@ test('platform users need active delegation to enter tenant content', () => {
     expires_at: '2099-01-01T00:00:00Z'
   }
   assert.equal(
-    getConsoleRedirect(platform, { console: 'tenant' }, active),
+    getProtectedRouteRedirect(platform, { console: 'tenant' }, active),
     null
   )
   assert.equal(
-    getConsoleRedirect(
+    getProtectedRouteRedirect(
       platform,
       { console: 'tenant', tenantIdentityOnly: true },
       active
@@ -60,7 +70,7 @@ test('platform users need active delegation to enter tenant content', () => {
     '/management/lens/assistants'
   )
   assert.equal(
-    getConsoleRedirect(
+    getProtectedRouteRedirect(
       platform,
       { console: 'tenant' },
       { ...active, expires_at: '2000-01-01T00:00:00Z' }
@@ -69,17 +79,41 @@ test('platform users need active delegation to enter tenant content', () => {
   )
 })
 
+test('route feature and permission gates deny independently of the console role', () => {
+  const meta = {
+    console: 'tenant',
+    requiredFeature: 'run_evaluations',
+    requiredPermission: 'lens.read_project',
+    requiredAnyPermission: ['lens.edit_project', 'lens.manage_projects']
+  }
+  const allowed = {
+    tenant_role: 'member',
+    access_profile: { visible_features: ['admin_console', 'run_evaluations'] },
+    permissions: ['lens.read_project', 'lens.manage_projects']
+  }
+  assert.equal(getProtectedRouteRedirect(allowed, meta), null)
+  for (const user of [
+    { ...allowed, access_profile: { visible_features: ['admin_console'] } },
+    { ...allowed, permissions: ['lens.manage_projects'] },
+    { ...allowed, permissions: ['lens.read_project'] }
+  ]) {
+    assert.equal(getProtectedRouteRedirect(user, meta), '/403')
+  }
+})
+
 test('legacy task URLs redirect to guarded platform pages and retain filters', async () => {
   for (const section of ['list', 'stats', 'settings']) {
     for (const user of [platform, { ...admin, is_staff: true }]) {
       const router = createRouter({
         history: createMemoryHistory(),
         routes: [
-          { path: '/', component: {} },
+          { path: '/403', component: {} },
           ...adminRoutes.map((route) => ({ ...route, component: {} }))
         ]
       })
-      router.beforeEach((to) => getConsoleRedirect(user, to.meta) || true)
+      router.beforeEach(
+        (to) => getProtectedRouteRedirect(user, to.meta) || true
+      )
       await router.push(
         `/management/task-management/${section}?execution_id=42#details`
       )
@@ -90,7 +124,7 @@ test('legacy task URLs redirect to guarded platform pages and retain filters', a
         assert.equal(current.query.execution_id, '42')
         assert.equal(current.hash, '#details')
       } else {
-        assert.equal(current.path, '/')
+        assert.equal(current.fullPath, '/403')
       }
     }
   }

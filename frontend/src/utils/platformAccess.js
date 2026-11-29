@@ -70,19 +70,31 @@ export function getManagementEntry(user) {
     : '/management/overview'
 }
 
-export function getConsoleRedirect(user, meta, delegation = null) {
-  if (meta.console === 'platform') return isPlatformAdmin(user) ? null : '/'
-  if (meta.console !== 'tenant') return null
-  if (isPlatformAdmin(user)) {
-    if (
-      !delegation?.delegation_id ||
-      !(Date.parse(delegation.expires_at) > Date.now())
-    ) {
-      return '/management/platform/tenants'
+export function getProtectedRouteRedirect(user, meta, delegation = null) {
+  const platformAdmin = isPlatformAdmin(user)
+  if (meta.console === 'platform' && !platformAdmin) return '/403'
+  if (meta.console === 'tenant') {
+    if (platformAdmin) {
+      if (
+        !delegation?.delegation_id ||
+        !(Date.parse(delegation.expires_at) > Date.now())
+      ) {
+        return '/management/platform/tenants'
+      }
+      if (meta.tenantIdentityOnly) return '/management/lens/assistants'
+    } else if (!hasFeature(user, 'admin_console')) {
+      return '/403'
     }
-    return meta.tenantIdentityOnly ? '/management/lens/assistants' : null
   }
-  return hasFeature(user, 'admin_console') ? null : '/'
+
+  if (
+    (meta.requiredFeature && !hasFeature(user, meta.requiredFeature)) ||
+    !hasPermission(user, meta.requiredPermission) ||
+    !hasAnyPermission(user, meta.requiredAnyPermission)
+  ) {
+    return '/403'
+  }
+  return null
 }
 
 export function normalizeFeatureKeys(values) {

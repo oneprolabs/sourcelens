@@ -1562,6 +1562,10 @@
     "title": "This assistant is offline",
     "description": "An administrator archived “{name}”. You can switch to another assistant to keep asking questions."
   },
+  "forbiddenPage": {
+    "title": "Access denied",
+    "description": "Your account can’t open this page. Contact an administrator for access."
+  },
   "notFound": {
     "title": "404",
     "pageTitle": "Page not found",

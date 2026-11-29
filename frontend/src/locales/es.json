@@ -1562,6 +1562,10 @@
     "title": "Asistente fuera de servicio",
     "description": "Se archivó «{name}». Cambia de asistente para seguir preguntando."
   },
+  "forbiddenPage": {
+    "title": "Acceso denegado",
+    "description": "Tu cuenta no tiene acceso a esta página. Pide acceso a un administrador."
+  },
   "notFound": {
     "title": "404",
     "pageTitle": "Página no encontrada",

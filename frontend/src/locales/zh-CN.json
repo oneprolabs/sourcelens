@@ -1562,6 +1562,10 @@
     "title": "这个助手已下线",
     "description": "管理员已归档「{name}」。你可以切换到其他助手继续提问。"
   },
+  "forbiddenPage": {
+    "title": "没有访问权限",
+    "description": "当前账号没有访问此页面的权限。如需访问，请联系管理员。"
+  },
   "notFound": {
     "title": "404",
     "pageTitle": "页面不存在",

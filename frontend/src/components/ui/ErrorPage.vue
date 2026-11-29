@@ -3,7 +3,8 @@
     class="error-page"
     :class="{
       'error-page-failure': code === 500,
-      'error-page-archived': code === 410
+      'error-page-archived': code === 410,
+      'error-page-forbidden': code === 403
     }"
   >
     <div class="error-page-content">
@@ -23,6 +24,10 @@
           <template v-else-if="code === 410">
             <rect x="5" y="8" width="14" height="11" rx="3" />
             <path d="M12 4v4M9 13h.01M15 13h.01" />
+          </template>
+          <template v-else-if="code === 403">
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
           </template>
           <template v-else>
             <circle cx="11" cy="11" r="7" />
@@ -71,6 +76,8 @@ onMounted(() => heading.value?.focus())
   --error-page-description: #6b6e77;
   --error-page-danger: #d4503f;
   --error-page-danger-soft: #fdeceb;
+  --error-page-warning: #c27a0a;
+  --error-page-warning-soft: #fff4de;
   display: flex;
   min-height: 100vh;
   min-height: 100dvh;
@@ -89,6 +96,8 @@ onMounted(() => heading.value?.focus())
   --error-page-description: #9c9fa9;
   --error-page-danger: #f2806f;
   --error-page-danger-soft: rgb(242 128 111 / 14%);
+  --error-page-warning: #efb04c;
+  --error-page-warning-soft: rgb(239 176 76 / 14%);
 }
 .error-page-content {
   display: flex;
@@ -120,6 +129,10 @@ onMounted(() => heading.value?.focus())
 .error-page-failure .error-page-icon {
   color: var(--error-page-danger);
   background: var(--error-page-danger-soft);
+}
+.error-page-forbidden .error-page-icon {
+  color: var(--error-page-warning);
+  background: var(--error-page-warning-soft);
 }
 .error-page-content h1 {
   margin: 0;
@@ -206,11 +219,11 @@ onMounted(() => heading.value?.focus())
     padding-block: 0;
   }
 
-  .error-page-archived {
+  :is(.error-page-archived, .error-page-forbidden) {
     padding-inline: 16px;
   }
 
-  .error-page-archived .error-page-content {
+  :is(.error-page-archived, .error-page-forbidden) .error-page-content {
     gap: 7px;
     padding-inline: 4px;
   }

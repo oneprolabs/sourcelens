@@ -3,10 +3,7 @@ import { useUserStore } from '@/store/user'
 import { adminRoutes } from '@/admin/routes'
 import {
   getLandingPath,
-  getConsoleRedirect,
-  hasAnyPermission,
-  hasFeature,
-  hasPermission
+  getProtectedRouteRedirect
 } from '@/utils/platformAccess'
 
 const routes = [
@@ -180,14 +177,20 @@ const routes = [
   },
   ...adminRoutes,
   {
+    path: '/403',
+    name: 'Forbidden',
+    component: () => import('@/pages/NavigationError.vue'),
+    props: { code: 403 }
+  },
+  {
     path: '/404',
     name: 'NotFound',
-    component: () => import('@/pages/NotFound.vue')
+    component: () => import('@/pages/NavigationError.vue')
   },
   {
     path: '/:pathMatch(.*)*',
     name: 'CatchAll',
-    component: () => import('@/pages/NotFound.vue')
+    component: () => import('@/pages/NavigationError.vue')
   }
 ]
 
@@ -225,38 +228,12 @@ router.beforeEach(async (to, from, next) => {
       }
     }
 
-    if (getConsoleRedirect(userStore.userInfo, to.meta, userStore.delegation)) {
-      next(
-        getConsoleRedirect(userStore.userInfo, to.meta, userStore.delegation)
-      )
-      return
-    }
-
-    if (
-      to.meta.requiredFeature &&
-      !hasFeature(userStore.userInfo, to.meta.requiredFeature)
-    ) {
-      next(getLandingPath(userStore.userInfo))
-      return
-    }
-
-    if (
-      to.meta.requiredPermission &&
-      !hasPermission(userStore.userInfo, to.meta.requiredPermission)
-    ) {
-      next(getLandingPath(userStore.userInfo))
-      return
-    }
-
-    if (
-      to.meta.requiredAnyPermission &&
-      !hasAnyPermission(userStore.userInfo, to.meta.requiredAnyPermission)
-    ) {
-      next(getLandingPath(userStore.userInfo))
-      return
-    }
-
-    next()
+    const destination = getProtectedRouteRedirect(
+      userStore.userInfo,
+      to.meta,
+      userStore.delegation
+    )
+    destination ? next(destination) : next()
   } else if (to.meta.requiresGuest && userStore.isAuthenticated) {
     next(getLandingPath(userStore.userInfo))
   } else {
