@@ -3107,7 +3107,7 @@
       "total": "Conexiones totales",
       "activeCount": "Activas",
       "pluginCount": "Plugins en uso",
-      "emptyHint": "Crea una conexión para compartir el acceso entre fuentes y asistentes.",
+      "emptyHint": "Elige un sistema externo en Conectores del Marketplace e introduce tus credenciales.",
       "unknownPlugin": "Plugin desconocido",
       "connectionOverview": "Resumen de configuración de la conexión",
       "scope": "Alcance permitido",
@@ -3173,6 +3173,9 @@
       "allowAllPublicRepositories": "Permitir todos los repositorios públicos",
       "allowAllPublicRepositoriesHint": "Introduce las direcciones de repositorios públicos al crear una fuente de datos.",
       "repositoryAddress": "Dirección del repositorio",
+      "needNewConnection": "¿Necesitas una conexión nueva?",
+      "noConnections": "Aún no hay conexiones",
+      "addConnectionFromMarketplace": "Añadir una conexión desde Marketplace",
       "addFromMarketplace": "Añadir desde Marketplace",
       "forKnowledge": "Para bases de conocimiento",
       "forAssistant": "Para asistentes"

@@ -3107,7 +3107,7 @@
       "total": "连接总数",
       "activeCount": "启用中",
       "pluginCount": "已接入插件",
-      "emptyHint": "创建一个连接，让数据源和助手复用同一份授权。",
+      "emptyHint": "到能力市场的「连接器」里选一个外部系统，填写你的凭证。",
       "unknownPlugin": "未知插件",
       "connectionOverview": "连接配置概览",
       "scope": "允许范围",
@@ -3173,6 +3173,9 @@
       "allowAllPublicRepositories": "允许所有公共仓库",
       "allowAllPublicRepositoriesHint": "创建数据源时填写公共仓库地址，无需逐个预先授权。",
       "repositoryAddress": "仓库地址",
+      "needNewConnection": "需要新的连接？",
+      "noConnections": "还没有连接",
+      "addConnectionFromMarketplace": "去能力市场添加连接",
       "addFromMarketplace": "去能力市场添加",
       "forKnowledge": "知识库用",
       "forAssistant": "助手用"

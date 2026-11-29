@@ -63,15 +63,15 @@
             {{ t('common.tryAgain') }}
           </BaseButton>
         </div>
-        <router-link
-          v-if="connections.length"
-          class="connections-market-link"
-          :to="{
-            path: '/management/lens/resources/marketplace',
-            query: { kind: 'connector' }
-          }"
-          >{{ t('lensAdmin.connections.addFromMarketplace') }} ›</router-link
-        >
+        <p class="connections-market-hint">
+          {{ t('lensAdmin.connections.needNewConnection') }}
+          <router-link
+            class="connections-market-link"
+            :to="connectorMarketRoute"
+          >
+            {{ t('lensAdmin.connections.addFromMarketplace') }} ›
+          </router-link>
+        </p>
         <div v-if="connections.length" class="connections-view-toolbar">
           <div
             class="catalog-segments"
@@ -89,6 +89,7 @@
             </button>
           </div>
           <button
+            ref="connectionFilterToggle"
             type="button"
             class="connections-filter-toggle"
             :aria-expanded="showConnectionFilters"
@@ -105,6 +106,7 @@
           class="connections-toolbar"
         >
           <input
+            ref="connectionSearchInput"
             v-model="connectionSearch"
             class="connection-toolbar-input"
             type="search"
@@ -149,7 +151,9 @@
           <h2>
             {{
               t(
-                connections.length ? 'catalog.noFilterResults' : 'common.noData'
+                connections.length
+                  ? 'catalog.noFilterResults'
+                  : 'lensAdmin.connections.noConnections'
               )
             }}
           </h2>
@@ -165,12 +169,9 @@
             <p>{{ t('lensAdmin.connections.emptyHint') }}</p>
             <router-link
               class="connections-market-link connection-empty-link"
-              :to="{
-                path: '/management/lens/resources/marketplace',
-                query: { kind: 'connector' }
-              }"
+              :to="connectorMarketRoute"
               >{{
-                t('lensAdmin.connections.addFromMarketplace')
+                t('lensAdmin.connections.addConnectionFromMarketplace')
               }}
               ›</router-link
             >
@@ -778,7 +779,7 @@ import { Info, KeyRound, ListFilter, RefreshCw, Search } from '@lucide/vue'
 import CatalogTile from './components/CatalogTile.vue'
 import ListResultState from './components/ListResultState.vue'
 import { normalizeGitHubRepositoryAddress } from '@/utils/githubRepository'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -861,6 +862,12 @@ const connectionPluginFilter = ref('all')
 const connectionStatusFilter = ref('all')
 const connectionUsageFilter = ref('all')
 const showConnectionFilters = ref(false)
+const connectionFilterToggle = ref(null)
+const connectionSearchInput = ref(null)
+const connectorMarketRoute = {
+  path: '/management/lens/resources/marketplace',
+  query: { kind: 'connector' }
+}
 const pluginIconUrls = ref({})
 const connectionDetailOpen = ref(false)
 const detailConnection = ref(null)
@@ -915,11 +922,14 @@ const filteredConnections = computed(() => {
   })
 })
 
-function clearConnectionFilters() {
+async function clearConnectionFilters() {
   connectionSearch.value = ''
   connectionPluginFilter.value = 'all'
   connectionStatusFilter.value = 'all'
   connectionUsageFilter.value = 'all'
+  await nextTick()
+  if (showConnectionFilters.value) connectionSearchInput.value?.focus()
+  else connectionFilterToggle.value?.focus()
 }
 
 const detailScopeValues = computed(() =>
@@ -1584,6 +1594,14 @@ onBeforeUnmount(() => {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.connections-market-hint {
+  color: var(--sl-text-subtle);
+  font-size: 12.5px;
+  line-height: 1.38;
+}
+.connections-toolbar > * {
+  min-width: 0;
+}
 .connection-manifest-notice {
   display: flex;
   flex-wrap: wrap;
@@ -1609,8 +1627,8 @@ onBeforeUnmount(() => {
   width: 44px;
   height: 44px;
   place-items: center;
-  border-radius: 12px;
-  background: var(--sl-bg-hover);
+  border-radius: 50%;
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-subtle);
 }
 .connection-list-empty h2 {
@@ -1621,7 +1639,7 @@ onBeforeUnmount(() => {
   letter-spacing: -0.015em;
 }
 .connection-list-empty p {
-  max-width: 46ch;
+  max-width: 70ch;
   color: var(--sl-text-muted);
   font-size: 12.5px;
   line-height: 1.65;
@@ -1629,7 +1647,23 @@ onBeforeUnmount(() => {
 .connection-empty-link {
   display: inline-flex;
   align-items: center;
-  padding: 4px 0;
+  margin-top: 4px;
+  line-height: 1.57;
+}
+.connections-market-hint + .connection-list-empty {
+  margin-top: 16px;
+}
+@media (min-width: 821px) {
+  .connections-market-hint + .connections-view-toolbar {
+    margin-top: 10px;
+  }
+  .connections-page > .admin-page-heading {
+    min-height: 26px;
+  }
+  .connections-page .catalog-header-actions {
+    align-self: flex-start;
+    height: 26px;
+  }
 }
 @media (max-width: 600px), (min-width: 821px) and (max-width: 1100px) {
   .connection-catalog-row {
@@ -1668,13 +1702,29 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 820px) {
   .connections-page > .catalog-grid {
-    margin-top: 6px;
+    margin-top: -4px;
   }
+  .connections-market-hint
+    + :is(.connections-view-toolbar, .connection-list-empty) {
+    margin-top: -8px;
+  }
+  .connections-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .connection-toolbar-input {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
   .connections-page .connections-market-link,
   .connection-list-empty > button {
     display: inline-flex;
     min-height: 44px;
     align-items: center;
+  }
+  .connections-view-toolbar
+    :is(.catalog-segments button, .connections-filter-toggle) {
+    min-height: 44px;
   }
 }
 @media (max-width: 390px) {
@@ -1699,5 +1749,7 @@ onBeforeUnmount(() => {
     text-ink-900 shadow-sm transition-colors placeholder:text-ink-400
     hover:border-ink-300 focus:border-brand-500 focus:outline-none
     focus:ring-2 focus:ring-brand-500/20;
+  height: var(--sl-dropdown-height);
+  padding-block: 0;
 }
 </style>

@@ -334,8 +334,8 @@ window.prototypePages = [
     "name": "能力市场",
     "group": "租户管理",
     "route": "/management/lens/resources/marketplace",
-    "current": "技能、MCP 启停与三语代管权限已复测",
-    "evidence": "证据 §22、86、163、471、585–587、641",
+    "current": "窄屏分类与可用性筛选同行，技能、MCP 启停与代管已复测",
+    "evidence": "证据 §22、86、163、471、585–587、641、830",
     "todo": "复核外部服务、全部连接器状态和实际读屏。",
     "priority": true,
     "new": true
@@ -345,8 +345,8 @@ window.prototypePages = [
     "name": "连接",
     "group": "租户管理",
     "route": "/management/lens/resources/connections",
-    "current": "连接卡片收紧，三语及代管权限已复测",
-    "evidence": "证据 §19、86、471、591–592、641",
+    "current": "连接引导与空态已对照，插件和状态下拉统一高度",
+    "evidence": "证据 §19、86、471、591–592、641、830",
     "todo": "复核外部连接、持久校验状态及关联知识库名称。",
     "priority": true,
     "new": true

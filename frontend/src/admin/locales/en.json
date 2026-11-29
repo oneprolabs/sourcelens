@@ -3107,7 +3107,7 @@
       "total": "Total connections",
       "activeCount": "Active",
       "pluginCount": "Plugins in use",
-      "emptyHint": "Create a connection to share access across data sources and assistants.",
+      "emptyHint": "Choose an external system under Connectors in Marketplace and enter your credentials.",
       "unknownPlugin": "Unknown plugin",
       "connectionOverview": "Connection configuration overview",
       "scope": "Allowed scope",
@@ -3173,6 +3173,9 @@
       "allowAllPublicRepositories": "Allow all public repositories",
       "allowAllPublicRepositoriesHint": "Enter public repository addresses when creating a datasource.",
       "repositoryAddress": "Repository address",
+      "needNewConnection": "Looking for a new connection?",
+      "noConnections": "No connections yet",
+      "addConnectionFromMarketplace": "Add a connection from Marketplace",
       "addFromMarketplace": "Add from Marketplace",
       "forKnowledge": "For knowledge bases",
       "forAssistant": "For assistants"
