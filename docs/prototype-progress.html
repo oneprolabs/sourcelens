@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 06:14</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 06:27</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -47,8 +47,8 @@ window.prototypePages = [
     "name": "重置密码",
     "group": "用户端",
     "route": "/reset-password/:uid/:token，找回密码由登录页进入",
-    "current": "成功卡七档尺寸对齐；三语从隔离 SMTP 邮件改密并重新登录；短屏找回表单已复核",
-    "evidence": "证据 §125、291、356、408、639、665、667、912（找回表单）",
+    "current": "强、弱密码表单的中文桌面卡片和控件位置对齐；320×340px 三语可见初始主按钮",
+    "evidence": "证据 §125、291、356、408、639、665、667、912（找回表单）、914",
     "todo": "复核实际邮件供应商、邀请完整激活、实体设备和实际读屏。",
     "priority": false,
     "new": true
@@ -899,15 +899,15 @@ window.prototypeAcceptanceChecks = [
   ["reset", [
     {
       "done": true,
-      "evidence": "§125（85）对照 1440px 表单；§639（325）失效卡在 821/1024/1440px 同为 380×331.63px；§665（351）成功卡三档均对齐至 380×279.63px。"
+      "evidence": "§125（85）对照 1440px 表单；§639（325）失效卡在 821/1024/1440px 同为 380×331.63px；§665（351）成功卡三档均对齐至 380×279.63px。§914（375）普通指针 821／1440px 明暗的中文强、弱表单卡片、标题、字段、显隐、提示条和主按钮均与原型同位同尺寸。"
     },
     {
       "done": true,
-      "evidence": "§639（325）验证失效态四档及 320px 西语模拟触控；§665（351）成功卡在 320/390/768/820px 尺寸对齐，补 44px 输入与显隐操作，在四档模拟触控复测。"
+      "evidence": "§639（325）验证失效态四档及 320px 西语模拟触控；§665（351）成功卡在 320/390/768/820px 尺寸对齐，补 44px 输入与显隐操作，在四档模拟触控复测。§914（375）390／420／421／820px 中文重置表单的卡片、标题和按钮与原型同位同尺寸；320×340px 三语初始及合规时主按钮完整可见。"
     },
     {
       "done": true,
-      "evidence": "§125（85）复核明暗表单；§639（325）对照失效卡与系统深色标志；§665（351）三语明暗对照成功与弱态，成功图形、卡面与主按钮明暗样式对齐。"
+      "evidence": "§125（85）复核明暗表单；§639（325）对照失效卡与系统深色标志；§665（351）三语明暗对照成功与弱态，成功图形、卡面与主按钮明暗样式对齐。§914（375）1440px 中文标题及两个状态的首输入上缘裁片浅、深均逐像素一致；合规态主按钮浅／深精确 RGB 相同率为 99.93%／100%。"
     },
     {
       "done": true,
@@ -915,7 +915,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§639（325）、§665（351）实测失效链接、键盘找回与弱密码校验；§667（353）验证未知邮箱仍显示相同确认、503 后邮箱保留及实际重试。"
+      "evidence": "§639（325）、§665（351）实测失效链接、键盘找回与弱密码校验；§667（353）验证未知邮箱仍显示相同确认、503 后邮箱保留及实际重试。§914（375）受控响应下核验实时密码规则、不一致的修正、503 后保留输入并重试成功、失效后清空及回焦；未创建账户。"
     },
     {
       "done": true,

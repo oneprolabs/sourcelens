@@ -237,19 +237,27 @@ test('password guidance tracks policy boundaries and corrected confirmation', as
     getFirstApiError,
     getPasswordPolicyError
   })
-  assert.equal(run('policyProgress.value'), 0)
+  assert.equal(run('policyHint.value'), 'password.reset.policySummary')
   run("form.newPassword1 = 'abc'")
-  assert.equal(run('policyProgress.value'), 2)
+  assert.equal(run('policyState.value'), 'weak')
+  assert.equal(run('policyHint.value'), 'password.reset.passwordTooShort')
   run("form.newPassword2 = 'different'")
   assert.equal(
     run('confirmationError.value'),
     'password.reset.passwordMismatch'
   )
-  run("form.newPassword1 = 'abcdefgh1'; form.newPassword2 = form.newPassword1")
-  assert.equal(run('policyProgress.value'), 4)
+  run("form.newPassword1 = 'abcdefg1'; form.newPassword2 = form.newPassword1")
+  assert.equal(run('policyState.value'), 'valid')
+  assert.equal(run('policyHint.value'), 'password.reset.policyValid')
   assert.equal(run('confirmationError.value'), '')
+  assert.equal(run('validateForm()'), true)
+  run(
+    "form.newPassword1 = 'a'.repeat(31) + '1'; form.newPassword2 = form.newPassword1"
+  )
+  assert.equal(run('validateForm()'), true)
   run("form.newPassword1 = 'a'.repeat(32) + '1'")
-  assert.equal(run('policyProgress.value'), 3)
+  assert.equal(run('policyState.value'), 'weak')
+  assert.equal(run('policyHint.value'), 'password.reset.passwordTooLong')
   assert.equal(run('validateForm()'), false)
   run('form.newPassword2 = form.newPassword1')
   assert.equal(run('validateForm()'), false)
@@ -263,6 +271,10 @@ test('password guidance tracks policy boundaries and corrected confirmation', as
     run('confirmationError.value'),
     'password.reset.passwordMismatch'
   )
+  run("form.newPassword1 = 'abcdefgh'; form.newPassword2 = form.newPassword1")
+  assert.equal(run('policyState.value'), 'weak')
+  assert.equal(run('policyHint.value'), 'password.reset.passwordRequirements')
+  assert.equal(run('validateForm()'), false)
 })
 
 test('expired invitation stays on the password form and asks for a new invitation', async () => {

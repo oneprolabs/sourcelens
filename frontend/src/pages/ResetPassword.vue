@@ -1,8 +1,5 @@
 <template>
-  <div
-    class="reset-page"
-    :class="{ 'reset-page-result': resetComplete || resetLinkInvalid }"
-  >
+  <div class="reset-page">
     <div
       class="reset-card"
       :class="{
@@ -92,53 +89,48 @@
 
       <form
         v-if="!resetComplete && !resetLinkInvalid"
-        class="space-y-4"
+        class="reset-form"
         novalidate
         @submit.prevent="handleSubmit"
       >
         <div>
-          <div class="reset-password-field">
-            <BaseInput
-              v-model="form.newPassword1"
-              :label="t('password.reset.newPassword')"
-              :type="passwordVisible ? 'text' : 'password'"
-              autocomplete="new-password"
-              :placeholder="t('password.reset.newPasswordPlaceholder')"
-              :error="fieldErrors.newPassword1"
-              :disabled="submitting"
-              required
-              @update:model-value="clearPasswordErrors"
-            />
-            <button
-              type="button"
-              class="reset-password-toggle"
-              :aria-label="
-                passwordVisible
-                  ? t('common.hidePassword')
-                  : t('common.showPassword')
-              "
-              @click="passwordVisible = !passwordVisible"
-            >
-              <EyeOff v-if="passwordVisible" :size="16" aria-hidden="true" />
-              <Eye v-else :size="16" aria-hidden="true" />
-            </button>
+          <BaseInput
+            v-model="form.newPassword1"
+            class="reset-password-field"
+            :label="t('password.reset.newPassword')"
+            :type="passwordVisible ? 'text' : 'password'"
+            autocomplete="new-password"
+            :placeholder="t('password.reset.newPasswordPlaceholder')"
+            :error="fieldErrors.newPassword1"
+            :disabled="submitting"
+            required
+            @update:model-value="clearPasswordErrors"
+          >
+            <template #rightIcon>
+              <button
+                type="button"
+                class="reset-password-toggle"
+                :aria-label="
+                  passwordVisible
+                    ? t('common.hidePassword')
+                    : t('common.showPassword')
+                "
+                @click="passwordVisible = !passwordVisible"
+              >
+                <EyeOff v-if="passwordVisible" :size="16" aria-hidden="true" />
+                <Eye v-else :size="16" aria-hidden="true" />
+              </button>
+            </template>
+          </BaseInput>
+          <div class="reset-policy" :data-state="policyState">
+            <div class="reset-policy-meter" aria-hidden="true">
+              <span v-for="index in 4" :key="index" />
+            </div>
+            <p class="reset-policy-hint" role="status">
+              <span v-if="policyState === 'valid'" aria-hidden="true">✓</span>
+              {{ t(policyHint) }}
+            </p>
           </div>
-          <div class="reset-policy-meter" aria-hidden="true">
-            <span
-              v-for="index in 4"
-              :key="index"
-              :class="{
-                active: index <= policyProgress,
-                valid: policyProgress === 4
-              }"
-            />
-          </div>
-          <p class="reset-policy-hint">
-            {{ t('password.reset.requirements') }}
-            {{ t('password.reset.requirement1') }} ·
-            {{ t('password.reset.requirement2') }} ·
-            {{ t('password.reset.requirement3') }}
-          </p>
         </div>
 
         <BaseInput
@@ -220,15 +212,18 @@ const resetLinkInvalid = ref(false)
 const expiredTitle = ref(null)
 const successTitle = ref(null)
 const passwordVisible = ref(false)
-const policyProgress = computed(() => {
-  const password = form.newPassword1
-  if (!password) return 0
-  return [
-    password.length >= 8,
-    password.length <= 32,
-    /[a-zA-Z]/.test(password),
-    /[0-9]/.test(password)
-  ].filter(Boolean).length
+const policyKeys = {
+  tooShort: 'password.reset.passwordTooShort',
+  tooLong: 'password.reset.passwordTooLong',
+  requirements: 'password.reset.passwordRequirements'
+}
+const policyError = computed(() => getPasswordPolicyError(form.newPassword1))
+const policyState = computed(() =>
+  !form.newPassword1 ? 'empty' : policyError.value ? 'weak' : 'valid'
+)
+const policyHint = computed(() => {
+  if (policyState.value === 'empty') return 'password.reset.policySummary'
+  return policyKeys[policyError.value] || 'password.reset.policyValid'
 })
 const confirmationError = computed(() => {
   if (fieldErrors.newPassword2) return fieldErrors.newPassword2
@@ -263,14 +258,8 @@ const validateForm = () => {
     return false
   }
 
-  const policyError = getPasswordPolicyError(form.newPassword1)
-  if (policyError) {
-    const policyKeys = {
-      tooShort: 'password.reset.passwordTooShort',
-      tooLong: 'password.reset.passwordTooLong',
-      requirements: 'password.reset.passwordRequirements'
-    }
-    fieldErrors.newPassword1 = t(policyKeys[policyError])
+  if (policyError.value) {
+    fieldErrors.newPassword1 = t(policyKeys[policyError.value])
     return false
   }
 
@@ -338,43 +327,68 @@ const handleSubmit = async () => {
 
 <style scoped>
 .reset-page {
+  --reset-canvas: #f3f3f5;
+  --reset-surface: #fff;
+  --reset-border: #e8e8ec;
+  --reset-input-border: #dcdce1;
+  --reset-text: #17181c;
+  --reset-label: #43454c;
+  --reset-muted: #6b6e77;
+  --reset-accent: #6384f4;
+  --reset-error: #d4503f;
+  --reset-positive: #1fa56f;
   display: flex;
   min-height: 100vh;
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--sl-bg-canvas);
+  background: var(--reset-canvas);
+  color: var(--reset-text);
 }
-.reset-page-result {
-  background: #f3f3f5;
-}
-:global([data-theme='dark'] .reset-page-result) {
-  background: #1b1c20;
+:global([data-theme='dark'] .reset-page) {
+  --reset-canvas: #1b1c20;
+  --reset-surface: #222328;
+  --reset-border: #2e3036;
+  --reset-input-border: #3a3c44;
+  --reset-text: #ececef;
+  --reset-label: #c6c8cf;
+  --reset-muted: #9c9fa9;
+  --reset-accent: #849df7;
+  --reset-error: #f2806f;
+  --reset-positive: #49d39a;
 }
 .reset-card {
   width: 100%;
   max-width: 380px;
   padding: 28px;
-  border: 1px solid var(--sl-border-default);
+  border: 1px solid var(--reset-border);
   border-radius: 16px;
-  background: var(--sl-bg-surface);
+  background: var(--reset-surface);
+}
+.reset-card:not(.reset-card-result) {
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
 }
 .reset-card-result {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  border-color: #e8e8ec;
-  color: #17181c;
 }
 .reset-card-result .reset-header {
   margin-bottom: 4px;
 }
 .reset-card-result .reset-logo {
   margin-bottom: 0;
-}
-.reset-card-result .reset-header :deep(.reset-logo img) {
-  width: auto;
-  height: 20px;
 }
 .reset-expired,
 .reset-success {
@@ -446,11 +460,6 @@ const handleSubmit = async () => {
 .reset-login:hover {
   text-decoration: underline;
 }
-:global([data-theme='dark'] .reset-card-result) {
-  border-color: #2e3036;
-  background: #222328;
-  color: #ececef;
-}
 :global([data-theme='dark'] .reset-expired-icon) {
   background: rgb(239 176 76 / 14%);
   color: #efb04c;
@@ -493,11 +502,10 @@ const handleSubmit = async () => {
   margin-bottom: 20px;
 }
 .reset-header :deep(.reset-logo img) {
-  width: 130px;
-  height: auto;
+  width: auto;
+  height: 20px;
 }
 .reset-header h1 {
-  color: var(--sl-text-primary);
   font-size: 24px;
   font-weight: 700;
   line-height: 1.3;
@@ -505,47 +513,57 @@ const handleSubmit = async () => {
 }
 .reset-header p {
   margin-top: 8px;
-  color: var(--sl-text-muted);
+  color: var(--reset-muted);
   font-size: 13px;
   line-height: 1.5;
 }
-.reset-card form :deep(label) {
-  color: var(--sl-text-secondary);
+.reset-form {
+  display: grid;
+  gap: 16px;
+}
+.reset-form :deep(label) {
+  color: var(--reset-label);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
 }
-.reset-card form :deep(label + .relative) {
+.reset-form :deep(label span) {
+  display: none;
+}
+.reset-form :deep(label + .relative) {
   margin-top: 6px;
 }
-.reset-card form :deep(input) {
+.reset-form :deep(input) {
+  --sl-form-bg: var(--reset-surface);
+  --sl-form-text: var(--reset-text);
   height: 34px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-color: var(--reset-input-border);
+  border-radius: 12px;
   font-size: 13px;
   line-height: 1;
   box-shadow: none;
 }
-.reset-card form :deep(input:focus-visible) {
-  box-shadow: 0 0 0 2px rgb(99 132 244 / 25%);
+.reset-form :deep(input:focus-visible) {
+  border-color: var(--reset-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--reset-accent) 16%, transparent);
 }
-.reset-card form :deep(input[aria-invalid='true']) {
-  border-color: #d4503f;
+.reset-form :deep(input[aria-invalid='true']) {
+  border-color: var(--reset-error);
 }
-.reset-card form :deep(input[aria-invalid='true']:focus) {
-  border-color: #d4503f;
-  box-shadow: 0 0 0 2px rgb(212 80 63 / 16%);
+.reset-form :deep(input[aria-invalid='true']:focus) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--reset-error) 16%, transparent);
 }
-.reset-card form :deep(p.text-danger-700) {
+.reset-form :deep(p.text-danger-700) {
   display: flex;
   align-items: flex-start;
   gap: 6px;
   margin-top: 6px;
-  color: #d4503f;
+  color: var(--reset-error);
   font-size: 11.5px;
   line-height: 1.4;
 }
-.reset-card form :deep(p.text-danger-700)::before {
+.reset-form :deep(p.text-danger-700)::before {
   width: 12px;
   height: 12px;
   flex: none;
@@ -555,54 +573,47 @@ const handleSubmit = async () => {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 21h20L12 3Z'/%3E%3Cpath d='M12 9v4m0 4h.01'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
-:global([data-theme='dark'] .reset-card form input[aria-invalid='true']),
-:global([data-theme='dark'] .reset-card form input[aria-invalid='true']:focus) {
-  border-color: #f2806f;
-}
-:global([data-theme='dark'] .reset-card form p.text-danger-700) {
-  color: #f2806f;
-}
-.reset-password-field {
-  position: relative;
-}
-.reset-password-field :deep(input) {
-  padding-right: 36px;
+.reset-form .reset-password-field :deep(input) {
+  padding-inline-end: 36px;
 }
 .reset-password-toggle {
   display: grid;
   position: absolute;
-  top: 25px;
-  right: 4px;
+  inset-inline-end: 4px;
   width: 28px;
   height: 28px;
   place-items: center;
-  border-radius: 6px;
-  color: var(--sl-text-muted);
+  border-radius: 5px;
+  color: var(--reset-muted);
+  pointer-events: auto;
 }
 .reset-password-toggle:focus-visible {
-  outline: 2px solid #6384f4;
+  outline: 2px solid var(--reset-accent);
+  outline-offset: -2px;
+}
+.reset-policy {
+  margin-top: 14px;
 }
 .reset-policy-meter {
   display: flex;
   gap: 4px;
-  margin-top: 8px;
 }
 .reset-policy-meter span {
   height: 4px;
   flex: 1;
   border-radius: 2px;
-  background: var(--sl-border-default);
+  background: var(--reset-input-border);
 }
-.reset-policy-meter span.active {
-  background: #dc604f;
+.reset-policy[data-state='weak'] .reset-policy-meter span:first-child {
+  background: var(--reset-error);
 }
-.reset-policy-meter span.valid {
-  background: #1fa56f;
+.reset-policy[data-state='valid'] .reset-policy-meter span {
+  background: var(--reset-positive);
 }
 .reset-policy-hint {
   margin-top: 6px;
-  color: var(--sl-text-muted);
-  font-size: 11px;
+  color: var(--reset-muted);
+  font-size: 11.5px;
   line-height: 1.5;
 }
 .reset-card :deep([data-ui-button][data-variant='primary']) {
@@ -611,36 +622,69 @@ const handleSubmit = async () => {
   border-radius: 999px;
   background: linear-gradient(#7c99f8, #6384f4);
 }
+.reset-form :deep([data-ui-button][data-variant='primary']) {
+  padding-inline: 22px;
+  border: 1px solid transparent;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+}
 .reset-card .reset-success-action[data-ui-button] {
   padding: 0 22px;
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
 }
+:global(
+  [data-theme='dark'] .reset-form [data-ui-button][data-variant='primary']
+),
 :global([data-theme='dark'] .reset-card .reset-success-action[data-ui-button]) {
   background: #849df7;
   color: #0f1530;
   box-shadow: none;
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .reset-card form :deep(input) {
+  .reset-form :deep(input) {
     height: 44px;
+    font-size: 15px;
   }
   .reset-password-toggle {
-    top: 22px;
-    right: 0;
+    inset-inline-end: 0;
     width: 44px;
     height: 44px;
   }
-  .reset-password-field :deep(input) {
-    padding-right: 44px;
+  .reset-form .reset-password-field :deep(input) {
+    padding-inline-end: 50px;
   }
 }
-@media (max-width: 420px) {
-  .reset-page:not(.reset-page-result) {
-    padding: 16px;
+@media (max-width: 820px) {
+  .reset-header p {
+    font-size: 12.5px;
+  }
+  .reset-policy {
+    margin-top: 10px;
+  }
+}
+@media (max-width: 820px) and (max-height: 400px) {
+  .reset-page:has(.reset-form) {
+    padding: 8px 16px;
   }
   .reset-card:not(.reset-card-result) {
-    padding: 24px;
+    padding: 12px 16px;
+  }
+  .reset-card:not(.reset-card-result) .reset-header {
+    margin-bottom: 8px;
+  }
+  .reset-card:not(.reset-card-result) .reset-logo {
+    margin-bottom: 8px;
+  }
+  .reset-header p {
+    margin-top: 4px;
+  }
+  .reset-form {
+    gap: 8px;
+  }
+  .reset-policy {
+    margin-top: 8px;
   }
 }
 </style>
