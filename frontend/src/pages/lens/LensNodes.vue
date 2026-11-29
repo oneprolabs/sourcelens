@@ -29,13 +29,9 @@
         </div>
       </header>
 
-      <section
-        v-if="sharedUnhealthyCount > 0"
-        class="lensnode-health-alert"
-        role="status"
-      >
+      <section v-if="sharedUnhealthyCount > 0" class="lensnode-health-alert">
         <WifiOff :size="16" aria-hidden="true" />
-        <p>
+        <p role="status">
           <strong>{{
             t('lensAdmin.pages.lensnodes.sharedUnhealthyTitle', {
               count: sharedUnhealthyCount
@@ -48,7 +44,11 @@
             })
           }}
         </p>
-        <button type="button" @click="showSharedUnhealthy">
+        <button
+          type="button"
+          :aria-pressed="statusFilter === 'shared_unhealthy'"
+          @click="toggleSharedUnhealthy"
+        >
           {{ t('lensAdmin.pages.lensnodes.showUnhealthy') }}
         </button>
       </section>
@@ -61,7 +61,8 @@
         <form
           v-if="
             !loadError &&
-            (totalLensNodes ||
+            (totalFleetNodes ||
+              totalLensNodes ||
               search ||
               searchInput ||
               statusFilter ||
@@ -106,61 +107,75 @@
               <X :size="14" aria-hidden="true" />
             </button>
           </div>
-          <BaseSelect
-            id="lensnode-visibility-filter"
-            v-model="visibilityFilter"
-            class="admin-filter-chip"
-            :class="{ 'is-set': visibilityFilter }"
-            :full-width="false"
-            :menu-min-width="238"
-            :aria-label="t('lensAdmin.pages.lensnodes.visibility')"
-            @update:model-value="applySearch"
-          >
-            <template #selected="{ option }">
-              <span class="admin-filter-label">
-                <Plus v-if="!visibilityFilter" :size="12" aria-hidden="true" />
-                {{ t('lensAdmin.pages.lensnodes.visibility')
-                }}<template v-if="visibilityFilter"
-                  >：{{ option?.label }}</template
-                >
-              </span>
-            </template>
-            <template #option="{ option }">
-              <span class="lensnode-filter-option">{{ option.label }}</span>
-            </template>
-            <option value="">
-              {{ t('lensAdmin.pages.lensnodes.visibilityAll') }}
-            </option>
-            <option value="all">
-              {{ t('lensAdmin.pages.lensnodes.visibilityAllTenants') }}
-            </option>
-            <option value="blacklist">
-              {{ t('lensAdmin.pages.lensnodes.visibilityBlacklist') }}…
-            </option>
-            <option value="whitelist">
-              {{ t('lensAdmin.pages.lensnodes.visibilityWhitelist') }}
-            </option>
-            <option value="partial">
-              {{ t('lensAdmin.pages.lensnodes.visibilityPartial') }}
-            </option>
-            <option value="none">
-              {{ t('lensAdmin.pages.lensnodes.visibilityNone') }}
-            </option>
-            <option value="private">
-              {{ t('lensAdmin.pages.lensnodes.visibilityPrivate') }}
-            </option>
-            <option value="unapproved">
-              {{ t('lensAdmin.pages.lensnodes.visibilityUnapproved') }}
-            </option>
-          </BaseSelect>
-          <button
-            v-if="searchInput || search || statusFilter || visibilityFilter"
-            type="button"
-            class="lensnode-clear-filters"
-            @click="resetFilters"
-          >
-            {{ t('catalog.clearAll') }}
-          </button>
+          <div class="lensnode-filter-actions">
+            <BaseSelect
+              id="lensnode-visibility-filter"
+              v-model="visibilityFilter"
+              class="admin-filter-chip"
+              :class="{ 'is-set': visibilityFilter }"
+              :full-width="false"
+              :menu-min-width="238"
+              aria-labelledby="lensnode-visibility-filter-label"
+              @update:model-value="applySearch"
+            >
+              <template #selected="{ option }">
+                <span class="admin-filter-label">
+                  <Plus
+                    v-if="!visibilityFilter"
+                    :size="12"
+                    aria-hidden="true"
+                  />
+                  <span
+                    id="lensnode-visibility-filter-label"
+                    class="admin-filter-label-text"
+                  >
+                    {{ t('lensAdmin.pages.lensnodes.visibility')
+                    }}<template v-if="visibilityFilter"
+                      >：{{ option?.label }}</template
+                    >
+                  </span>
+                </span>
+              </template>
+              <template #option="{ option }">
+                <span class="lensnode-filter-option">{{ option.label }}</span>
+              </template>
+              <option value="">
+                {{ t('lensAdmin.pages.lensnodes.visibilityAll') }}
+              </option>
+              <option value="all">
+                {{ t('lensAdmin.pages.lensnodes.visibilityAllTenants') }}
+              </option>
+              <option value="blacklist">
+                {{ t('lensAdmin.pages.lensnodes.visibilityBlacklist') }}…
+              </option>
+              <option value="whitelist">
+                {{ t('lensAdmin.pages.lensnodes.visibilityWhitelist') }}
+              </option>
+              <option value="partial">
+                {{ t('lensAdmin.pages.lensnodes.visibilityPartial') }}
+              </option>
+              <option value="none">
+                {{ t('lensAdmin.pages.lensnodes.visibilityNone') }}
+              </option>
+              <option value="private">
+                {{ t('lensAdmin.pages.lensnodes.visibilityPrivate') }}
+              </option>
+              <option value="unapproved">
+                {{ t('lensAdmin.pages.lensnodes.visibilityUnapproved') }}
+              </option>
+            </BaseSelect>
+            <button
+              v-if="searchInput || search || statusFilter || visibilityFilter"
+              type="button"
+              class="lensnode-clear-filters"
+              :aria-label="t('catalog.clearAll')"
+              :title="t('catalog.clearAll')"
+              @click="resetFilters"
+            >
+              <X :size="16" aria-hidden="true" />
+              <span>{{ t('catalog.clearAll') }}</span>
+            </button>
+          </div>
         </form>
         <BaseLoading v-if="loading && !lensnodes.length" />
         <ListResultState
@@ -764,7 +779,11 @@ function selectStatus(value) {
   applySearch()
 }
 
-function showSharedUnhealthy() {
+function toggleSharedUnhealthy() {
+  if (statusFilter.value === 'shared_unhealthy') {
+    selectStatus('')
+    return
+  }
   clearTimeout(searchTimer)
   searchInput.value = ''
   search.value = ''
@@ -782,6 +801,7 @@ function resetFilters() {
   visibilityFilter.value = ''
   currentPage.value = 1
   load()
+  searchField.value?.focus()
 }
 
 async function handleRowAction(row, action) {
@@ -1100,9 +1120,6 @@ onUnmounted(() => {
   --node-alert-color: #f2806f;
   background: rgb(242 128 111 / 14%);
 }
-:global(:root[data-theme='dark'] .lensnode-health-alert button) {
-  background: var(--sl-bg-surface);
-}
 .lensnode-health-alert > svg {
   flex-shrink: 0;
 }
@@ -1117,15 +1134,32 @@ onUnmounted(() => {
   font-weight: 600;
 }
 .lensnode-health-alert button {
+  position: relative;
   flex-shrink: 0;
+  max-width: calc(100% - 26px);
   min-height: 30px;
+  margin-inline-start: auto;
   padding: 0 13px;
   border: 1px solid var(--sl-border-strong);
   border-radius: 999px;
-  background: var(--sl-bg-hover);
+  background: var(--sl-bg-surface);
   color: var(--sl-text-secondary);
   font-size: 11.5px;
   font-weight: 600;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.lensnode-health-alert button:hover {
+  background: var(--sl-bg-hover);
+}
+.lensnode-health-alert button[aria-pressed='true'] {
+  border-color: currentColor;
+  color: var(--node-alert-color);
+}
+.lensnode-health-alert button:focus-visible,
+.lensnode-clear-filters:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
 }
 .lensnode-table-wrap {
   max-width: 100%;
@@ -1363,6 +1397,17 @@ onUnmounted(() => {
   min-width: 0;
   max-width: 100%;
 }
+.lensnode-toolbar .admin-filter-label {
+  max-width: 100%;
+}
+.lensnode-toolbar .admin-filter-label > svg {
+  flex-shrink: 0;
+}
+.lensnode-toolbar .admin-filter-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .lensnode-filter-option {
   overflow-wrap: anywhere;
 }
@@ -1447,13 +1492,22 @@ onUnmounted(() => {
   }
 }
 .lensnode-clear-filters {
+  display: inline-flex;
   height: 28px;
+  align-items: center;
+  justify-content: center;
   padding: 0 9px;
   border-radius: 10px;
   color: var(--sl-text-muted);
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
+}
+.lensnode-filter-actions {
+  display: contents;
+}
+.lensnode-clear-filters > svg {
+  display: none;
 }
 .lensnode-clear-filters:hover {
   background: var(--sl-bg-hover);
@@ -1495,6 +1549,33 @@ onUnmounted(() => {
 .lensnode-empty > button {
   margin-top: 4px;
 }
+@media (max-width: 820px), (pointer: coarse) {
+  .lensnode-health-alert button::after {
+    position: absolute;
+    inset: -8px 0;
+    border-radius: inherit;
+    content: '';
+  }
+  .lensnode-filter-actions {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    gap: 8px;
+  }
+  .lensnode-clear-filters {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    padding: 0;
+  }
+  .lensnode-clear-filters > svg {
+    display: block;
+  }
+  .lensnode-clear-filters > span {
+    display: none;
+  }
+}
 @media (max-width: 820px) {
   .lensnode-heading {
     gap: 10px;
@@ -1522,10 +1603,11 @@ onUnmounted(() => {
     padding-inline: 6px;
   }
   .lensnode-health-alert {
-    align-items: flex-start;
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
-  .lensnode-health-alert button {
-    align-self: center;
+  .lensnode-health-alert p {
+    flex-basis: min(11.5em, 100% - 26px);
   }
   .lensnode-table {
     min-width: 0;

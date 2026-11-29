@@ -78,7 +78,7 @@ test('filters request the first page and ignore late responses', async () => {
   assert.equal(vm.runInContext('fleetSummaryData.value.offline', context), null)
 })
 
-test('unhealthy shortcut clears search and requests affected shared nodes', async () => {
+test('unhealthy shortcut requests affected shared nodes and can be turned off', async () => {
   const requests = []
   const context = await createPage(async (params) => {
     requests.push(params)
@@ -93,7 +93,7 @@ test('unhealthy shortcut clears search and requests affected shared nodes', asyn
     }
   })
   vm.runInContext(
-    "currentPage.value = 3; visibilityFilter.value = 'private'; searchInput.value = 'other'; queueSearch(); showSharedUnhealthy()",
+    "currentPage.value = 3; visibilityFilter.value = 'private'; searchInput.value = 'other'; queueSearch(); toggleSharedUnhealthy()",
     context
   )
   await new Promise(setImmediate)
@@ -105,6 +105,14 @@ test('unhealthy shortcut clears search and requests affected shared nodes', asyn
   assert.equal(vm.runInContext('sharedUnhealthyCount.value', context), 2)
   assert.equal(vm.runInContext('sharedUnhealthyTenants.value', context), '1')
   assert.equal(vm.runInContext('sharedUnhealthyAssistants.value', context), '3')
+
+  vm.runInContext(
+    "searchInput.value = 'still applied'; toggleSharedUnhealthy()",
+    context
+  )
+  await new Promise(setImmediate)
+  assert.equal(requests[1].search, 'still applied')
+  assert.equal(requests[1].status, undefined)
 })
 
 test('visibility filter is sent with other filters and reset clears it', async () => {
