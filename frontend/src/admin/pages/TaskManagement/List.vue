@@ -23,7 +23,7 @@
           <RefreshCw :size="14" aria-hidden="true" /> {{ t('common.refresh') }}
         </BaseButton>
       </header>
-      <div class="task-list-panel">
+      <div ref="taskListPanelRef" class="task-list-panel">
         <div
           v-if="
             (hasLoaded || !loading) &&
@@ -31,6 +31,7 @@
           "
           ref="filterToolbarRef"
           class="task-list-toolbar"
+          :data-extra-compact="extraFiltersCompact"
         >
           <div v-if="!mobileToolbar" class="task-list-status-row">
             <div
@@ -144,7 +145,7 @@
             id="task-list-secondary-selects"
             class="task-list-secondary-selects"
             :data-open="secondaryFiltersOpen"
-            @focusin="secondaryFiltersOpen = true"
+            @focusin="compactFilters && (secondaryFiltersOpen = true)"
           >
             <BaseSelect
               v-model="filterModule"
@@ -202,7 +203,27 @@
                 <span class="task-list-option">{{ option.label }}</span>
               </template>
             </BaseSelect>
+            <BaseButton
+              v-if="extraFiltersCompact"
+              class="task-list-extra-toggle"
+              variant="outline"
+              size="sm"
+              :aria-expanded="secondaryFiltersOpen"
+              aria-controls="task-list-owner-filter task-list-secondary-dates"
+              :aria-describedby="
+                !secondaryFiltersOpen && toolbarFilterSummary.length
+                  ? 'task-list-filter-summary'
+                  : undefined
+              "
+              :title="!secondaryFiltersOpen ? extraFilterTitle : undefined"
+              @click="secondaryFiltersOpen = !secondaryFiltersOpen"
+            >
+              {{ t('lensRuns.moreFilters') }}
+              <ChevronDown :size="14" aria-hidden="true" />
+            </BaseButton>
             <BaseSelect
+              v-show="!extraFiltersCompact || secondaryFiltersOpen"
+              id="task-list-owner-filter"
               v-model="filterUserId"
               :aria-label="t('taskManagement.list.userFilter')"
               class="admin-filter-chip"
@@ -235,6 +256,7 @@
           <div class="task-list-date-actions" :data-open="secondaryFiltersOpen">
             <div
               v-if="!mobileToolbar || compactFilters"
+              v-show="!extraFiltersCompact || secondaryFiltersOpen"
               id="task-list-secondary-dates"
               class="task-list-dates"
               role="group"
@@ -258,13 +280,16 @@
               />
             </div>
             <dl
-              v-if="secondaryFilterSummary.length"
+              v-if="toolbarFilterSummary.length"
               id="task-list-filter-summary"
               class="task-list-filter-summary"
-              :class="{ 'task-list-filter-summary-full': summaryNeedsFullRow }"
+              :class="{
+                'task-list-filter-summary-full': summaryNeedsFullRow,
+                'sr-only': extraFiltersCompact && !extraFiltersCustomized
+              }"
             >
               <div
-                v-for="{ key, label, value } in secondaryFilterSummary"
+                v-for="{ key, label, value } in toolbarFilterSummary"
                 :key="key"
               >
                 <dt>{{ label }}:</dt>
@@ -276,9 +301,14 @@
               class="task-list-clear-filters task-list-clear-filters-wide"
               variant="ghost"
               size="sm"
+              :aria-label="
+                extraFiltersCompact ? t('catalog.clearAll') : undefined
+              "
+              :title="extraFiltersCompact ? t('catalog.clearAll') : undefined"
               @click="clearFilters"
             >
-              {{ t('catalog.clearAll') }}
+              <X v-if="extraFiltersCompact" :size="16" aria-hidden="true" />
+              <template v-else>{{ t('catalog.clearAll') }}</template>
             </BaseButton>
           </div>
         </div>
@@ -492,12 +522,22 @@ const hasLoaded = ref(false)
 const tasks = ref([])
 const searchQuery = ref('')
 const searchInputRef = ref(null)
+const taskListPanelRef = ref(null)
+const taskListPanelWidth = ref(0)
 const filterToolbarRef = ref(null)
 const { isMobile: smallPhone } = useIsMobile(561)
 const { isMobile: mobileToolbar } = useIsMobile(821)
 const { isMobile: narrowToolbar } = useIsMobile(941)
 const compactFilters = computed(
   () => smallPhone.value || (!mobileToolbar.value && narrowToolbar.value)
+)
+// Keep the prototype's single row until the full product toolbar fits.
+const extraFiltersCompact = computed(
+  () =>
+    !mobileToolbar.value &&
+    !compactFilters.value &&
+    taskListPanelWidth.value >= 813 &&
+    taskListPanelWidth.value < 1092
 )
 const refreshButtonRef = ref(null)
 const loadErrorRef = ref(null)
@@ -563,6 +603,24 @@ const secondaryFilterSummary = computed(() => {
 })
 const summaryNeedsFullRow = computed(() =>
   secondaryFilterSummary.value.some(({ key }) => key !== 'dates')
+)
+const toolbarFilterSummary = computed(() =>
+  extraFiltersCompact.value
+    ? secondaryFilterSummary.value.filter(
+        ({ key }) => key === 'owner' || key === 'dates'
+      )
+    : secondaryFilterSummary.value
+)
+const extraFilterTitle = computed(() =>
+  toolbarFilterSummary.value
+    .map(({ label, value }) => `${label}: ${value}`)
+    .join(' · ')
+)
+const extraFiltersCustomized = computed(
+  () =>
+    !!filterUserId.value ||
+    filterStartDate.value !== defaultDateRange.startDate ||
+    filterEndDate.value !== defaultDateRange.endDate
 )
 const moduleOptions = ref([])
 const taskNameOptions = ref([])
@@ -975,6 +1033,47 @@ async function openInitialExecution() {
   if (!executionId) return
   await handlePreview({ id: executionId })
 }
+
+watch(
+  taskListPanelRef,
+  (panel, _previous, onCleanup) => {
+    if (!panel) return
+    taskListPanelWidth.value = panel.clientWidth
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => {
+      taskListPanelWidth.value = entry.contentRect.width
+    })
+    observer.observe(panel)
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post' }
+)
+
+watch(extraFiltersCompact, (isCompact) => {
+  const toolbar = filterToolbarRef.value
+  const doc = toolbar?.ownerDocument
+  const focused = doc?.activeElement
+  if (!focused || !toolbar.contains(focused)) return
+
+  if (
+    isCompact &&
+    focused.matches('#task-list-owner-filter, .task-list-dates input')
+  ) {
+    secondaryFiltersOpen.value = true
+  }
+  if (isCompact || !focused.matches('.task-list-extra-toggle')) return
+
+  nextTick(() => {
+    if (filterToolbarRef.value !== toolbar || extraFiltersCompact.value) return
+    if (doc.activeElement !== focused && doc.activeElement !== doc.body) return
+    const target = toolbar.querySelector(
+      compactFilters.value
+        ? '.task-list-more-filters'
+        : '#task-list-owner-filter'
+    )
+    ;(target ?? searchInputRef.value)?.focus()
+  })
+})
 
 watch(mobileToolbar, (isMobile) => {
   const toolbar = filterToolbarRef.value
@@ -1660,5 +1759,67 @@ onBeforeUnmount(() => {
   .task-list-dates {
     width: clamp(216px, calc(20vw - 40px), 240px);
   }
+}
+@media (min-width: 1240px) and (pointer: coarse) {
+  .task-list-toolbar .admin-toolbar-search {
+    flex-basis: 96px;
+  }
+}
+.task-list-toolbar[data-extra-compact='true'] {
+  column-gap: 6px;
+}
+.task-list-toolbar[data-extra-compact='true'] .admin-status-tabs button {
+  padding-inline: 5px;
+}
+.task-list-toolbar[data-extra-compact='true'] .admin-toolbar-search {
+  flex-basis: 100px;
+  min-width: 100px;
+  max-width: 280px;
+}
+.task-list-toolbar[data-extra-compact='true'] .admin-filter-chip {
+  flex: 0 1 90px;
+}
+.task-list-toolbar[data-extra-compact='true'] .admin-filter-chip:nth-child(2) {
+  flex-basis: 114px;
+}
+.task-list-toolbar[data-extra-compact='true'] .task-list-extra-toggle {
+  flex-shrink: 0;
+  gap: 4px;
+  min-height: var(--task-list-filter-height);
+  height: var(--task-list-filter-height);
+  padding-inline: 8px;
+}
+.task-list-extra-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.task-list-toolbar[data-extra-compact='true'] .task-list-clear-filters {
+  width: var(--task-list-filter-height);
+  min-width: var(--task-list-filter-height);
+  padding: 0;
+}
+.task-list-toolbar[data-extra-compact='true']
+  .task-list-date-actions[data-open='false'] {
+  display: contents;
+}
+.task-list-toolbar[data-extra-compact='true']
+  .task-list-date-actions[data-open='false']
+  .task-list-filter-summary {
+  display: block;
+  order: 1;
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 0;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.task-list-toolbar[data-extra-compact='true'] .task-list-filter-summary dt,
+.task-list-toolbar[data-extra-compact='true'] .task-list-filter-summary dd {
+  display: inline;
+}
+.task-list-toolbar[data-extra-compact='true'] .task-list-filter-summary dd {
+  margin-inline-start: 4px;
+  color: var(--sl-text-primary);
 }
 </style>
