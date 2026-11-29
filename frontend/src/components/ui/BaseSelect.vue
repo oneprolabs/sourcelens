@@ -93,7 +93,7 @@
         :aria-labelledby="attrs['aria-labelledby'] || selectId"
         :style="menuStyle"
         :class="{ 'base-select-filter-menu': filterMenu }"
-        class="sl-dropdown-panel fixed z-[120] overflow-y-auto p-1"
+        class="sl-dropdown-panel fixed z-[120] overflow-y-auto overscroll-y-contain p-1"
         @mousedown.prevent
       >
         <li
@@ -107,10 +107,8 @@
           @click="selectOption(option, index)"
           @mouseenter="activateOption(option, index)"
         >
-          <span class="min-w-0 flex-1">
-            <slot name="option" :option="option">
-              <span class="whitespace-nowrap">{{ option.label }}</span>
-            </slot>
+          <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <slot name="option" :option="option">{{ option.label }}</slot>
           </span>
 
           <svg
@@ -379,8 +377,9 @@ function openMenu(direction) {
     )
   }
 
-  nextTick(() => {
+  nextTick(async () => {
     updateMenuPosition()
+    await nextTick()
     scrollActiveOptionIntoView()
   })
 }
@@ -507,9 +506,17 @@ function clearTypeahead() {
 }
 
 function scrollActiveOptionIntoView() {
-  if (!menuRef.value || activeIndex.value < 0) return
+  const menu = menuRef.value
+  if (!menu || activeIndex.value < 0) return
   const option = document.getElementById(optionId(activeIndex.value))
-  option?.scrollIntoView({ block: 'nearest' })
+  if (!option) return
+
+  const top = option.offsetTop
+  const bottom = top + option.offsetHeight
+  if (top < menu.scrollTop) menu.scrollTop = top
+  else if (bottom > menu.scrollTop + menu.clientHeight) {
+    menu.scrollTop = Math.min(top, bottom - menu.clientHeight)
+  }
 }
 
 function updateMenuPosition() {
@@ -524,10 +531,30 @@ function updateMenuPosition() {
   const viewportMargin = 8
   const menuGap = 4
   const maximumHeight = 256
-  const availableBelow = window.innerHeight - rect.bottom - menuGap
-  const availableAbove = rect.top - menuGap
+  const availableBelow =
+    window.innerHeight - rect.bottom - menuGap - viewportMargin
+  const availableAbove = rect.top - menuGap - viewportMargin
   const opensAbove = availableBelow < 160 && availableAbove > availableBelow
   const availableHeight = opensAbove ? availableAbove : availableBelow
+  const oneRowHeight = rect.height + 12
+  // In a short viewport, overlap the trigger so a full option still fits.
+  const overlapTrigger = availableHeight < oneRowHeight
+  const positionFromTop = overlapTrigger ? opensAbove : !opensAbove
+  const position = overlapTrigger
+    ? viewportMargin
+    : positionFromTop
+      ? rect.bottom + menuGap
+      : window.innerHeight - rect.top + menuGap
+  const maxHeight = Math.max(
+    0,
+    Math.min(
+      maximumHeight,
+      window.innerHeight - viewportMargin * 2,
+      overlapTrigger
+        ? Math.max(oneRowHeight, window.innerHeight / 2)
+        : availableHeight
+    )
+  )
   const width = Math.min(
     Math.max(props.menuMinWidth, rect.width),
     window.innerWidth - viewportMargin * 2
@@ -538,12 +565,9 @@ function updateMenuPosition() {
   )
 
   menuStyle.value = {
-    bottom: opensAbove
-      ? `${window.innerHeight - rect.top + menuGap}px`
-      : 'auto',
+    [positionFromTop ? 'top' : 'bottom']: `${position}px`,
     left: `${left}px`,
-    maxHeight: `${Math.max(96, Math.min(maximumHeight, availableHeight))}px`,
-    top: opensAbove ? 'auto' : `${rect.bottom + menuGap}px`,
+    maxHeight: `${maxHeight}px`,
     width: `${width}px`
   }
 }

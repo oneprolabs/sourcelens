@@ -55,6 +55,7 @@
           <BaseSelect
             v-model="filters.assistant_slug"
             class="admin-filter-chip"
+            :menu-min-width="224"
             :aria-label="t('evaluation.datasets.assistant')"
             @change="applyFilters"
           >
