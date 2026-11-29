@@ -109,7 +109,12 @@
               t('management.apiKeyInsights.clearFilter')
             }}</BaseButton>
           </div>
-          <div class="admin-list-toolbar run-list-toolbar">
+          <div
+            class="admin-list-toolbar run-list-toolbar"
+            :class="{
+              'admin-list-toolbar-compact-touch': historyView === 'history'
+            }"
+          >
             <div
               v-if="historyView === 'history'"
               class="admin-status-tabs run-result-tabs"
@@ -121,6 +126,12 @@
                 :key="item.key"
                 type="button"
                 :aria-pressed="filters.result === item.key"
+                @focus="
+                  $event.currentTarget.scrollIntoView({
+                    block: 'nearest',
+                    inline: 'nearest'
+                  })
+                "
                 @click="setResultFilter(item.key)"
               >
                 {{ item.label
@@ -151,6 +162,7 @@
             <label class="admin-toolbar-search">
               <Search :size="14" aria-hidden="true" />
               <input
+                ref="keywordSearch"
                 v-model="filters.q"
                 type="search"
                 :aria-label="t('common.search')"
@@ -2347,6 +2359,7 @@ const statusSummary = ref(null)
 const resultSummary = ref(null)
 const monitorSummary = ref(null)
 const monitorStatusGroup = ref(null)
+const keywordSearch = ref(null)
 const stalledRunCount = ref(0)
 const historyView = ref('history')
 let listRequestVersion = 0
@@ -2895,6 +2908,8 @@ function resetFilters() {
   fetchRuns()
   if (historyView.value === 'monitor') {
     nextTick(() => monitorStatusGroup.value?.querySelector('button')?.focus())
+  } else {
+    keywordSearch.value?.focus()
   }
 }
 
@@ -3528,6 +3543,11 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   }
   .is-history-view .run-more-filters {
     min-width: 44px;
+  }
+}
+@media (max-width: 390px) and (pointer: coarse) {
+  .is-history-view .run-result-tabs button {
+    padding-inline: 8px;
   }
 }
 .run-history-table table {

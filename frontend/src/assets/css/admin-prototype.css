@@ -1429,6 +1429,19 @@
   align-items: center;
   gap: 7px;
 }
+@media (max-width: 820px) and (pointer: coarse) {
+  .admin-list-toolbar-compact-touch {
+    row-gap: 4px;
+  }
+  .admin-list-toolbar-compact-touch > .admin-status-tabs {
+    padding-block: 0;
+  }
+  .admin-list-toolbar-compact-touch > .admin-status-tabs button {
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .admin-status-active {
   background: #1fa56f;
 }

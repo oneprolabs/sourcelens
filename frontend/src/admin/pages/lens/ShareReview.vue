@@ -34,7 +34,10 @@
         </div>
       </div>
       <section class="admin-list-panel">
-        <div v-if="!hasNoShares" class="admin-list-toolbar">
+        <div
+          v-if="!hasNoShares"
+          class="admin-list-toolbar admin-list-toolbar-compact-touch"
+        >
           <div
             class="admin-status-tabs"
             role="group"
@@ -45,6 +48,12 @@
               :key="tab.key"
               type="button"
               :aria-pressed="activeTab === tab.key"
+              @focus="
+                $event.currentTarget.scrollIntoView({
+                  block: 'nearest',
+                  inline: 'nearest'
+                })
+              "
               @click="setTab(tab.key)"
             >
               {{ tab.label }}
@@ -56,6 +65,7 @@
           <div class="admin-toolbar-search platform-list-search">
             <Search :size="14" aria-hidden="true" />
             <input
+              ref="searchInput"
               v-model="searchQuery"
               type="search"
               :placeholder="t('lens.qa.searchPlaceholder')"
@@ -617,6 +627,7 @@ const activeTab = computed(() => {
   return typeof tab === 'string' && Object.hasOwn(TAB_PARAMS, tab) ? tab : 'all'
 })
 const searchQuery = ref('')
+const searchInput = ref(null)
 const assistantFilter = ref('')
 const assistants = ref([])
 const statusCounts = ref({})
@@ -787,12 +798,14 @@ function filterAssistant() {
 function clearSearch() {
   searchQuery.value = ''
   currentPage.value = 1
+  searchInput.value?.focus()
   load()
 }
 
 function resetFilters() {
   searchQuery.value = ''
   assistantFilter.value = ''
+  searchInput.value?.focus()
   if (activeTab.value !== 'all') return setTab('all')
   currentPage.value = 1
   load()
@@ -1861,6 +1874,11 @@ tbody tr:last-child .table-cell {
   .share-review-refresh,
   .share-review-page .platform-list-search-clear {
     min-width: 44px;
+  }
+}
+@media (max-width: 390px) and (pointer: coarse) {
+  .share-review-page .admin-status-tabs button {
+    padding-inline: 8px;
   }
 }
 </style>

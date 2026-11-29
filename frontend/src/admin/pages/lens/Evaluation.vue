@@ -29,9 +29,13 @@
         </div>
       </div>
       <section class="admin-list-panel">
-        <form class="admin-list-toolbar" @submit.prevent="applyFilters">
+        <form
+          class="admin-list-toolbar admin-list-toolbar-compact-touch"
+          @submit.prevent="applyFilters"
+        >
           <label class="admin-toolbar-search"
             ><Search :size="14" aria-hidden="true" /><input
+              ref="searchInput"
               v-model="filters.q"
               type="search"
               :aria-label="t('common.search')"
@@ -382,6 +386,7 @@ const hasLoaded = ref(false)
 const loadError = ref('')
 const listError = ref(null)
 const listHeading = ref(null)
+const searchInput = ref(null)
 const filters = reactive({ q: '', status: '', assistant_slug: '' })
 let requestVersion = 0
 let searchTimer
@@ -427,6 +432,7 @@ function setStatus(status) {
 }
 function resetFilters() {
   Object.assign(filters, { q: '', status: '', assistant_slug: '' })
+  searchInput.value?.focus()
   applyFilters()
 }
 const total = ref(0)
