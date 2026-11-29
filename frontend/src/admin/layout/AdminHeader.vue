@@ -8,24 +8,27 @@
       :aria-label="t('management.openNavigation')"
       @click="$emit('open-menu')"
     >
-      <Menu :size="16" aria-hidden="true" />
+      <AdminNavIcon name="menu" width="16" height="16" />
     </button>
     <nav class="admin-breadcrumb" :aria-label="t('management.breadcrumb')">
-      <span class="admin-breadcrumb-context">{{ consoleTitle }}</span>
-      <span class="admin-breadcrumb-context admin-breadcrumb-separator">/</span>
-      <span v-if="sectionTitle" class="admin-breadcrumb-context">{{
-        sectionTitle
-      }}</span>
-      <span
-        v-if="sectionTitle"
-        class="admin-breadcrumb-context admin-breadcrumb-separator"
-        >/</span
-      >
-      <strong>{{ pageTitle }}</strong>
+      <span class="admin-breadcrumb-context">
+        <span class="admin-breadcrumb-label" :title="consoleTitle">{{
+          consoleTitle
+        }}</span>
+        <span class="admin-breadcrumb-separator">/</span>
+        <template v-if="sectionTitle">
+          <span class="admin-breadcrumb-label" :title="sectionTitle">{{
+            sectionTitle
+          }}</span>
+          <span class="admin-breadcrumb-separator">/</span>
+        </template>
+      </span>
+      <strong aria-current="page" :title="pageTitle">{{ pageTitle }}</strong>
     </nav>
     <router-link
       :to="assistantReturnPath"
       :aria-label="t('management.backToUserPlatform')"
+      :title="t('management.backToUserPlatform')"
       class="admin-workbench-link"
       @click="clearAssistantReturnPath"
     >
@@ -36,7 +39,7 @@
 </template>
 
 <script setup>
-import { ArrowLeft, Menu } from '@lucide/vue'
+import { ArrowLeft } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -45,6 +48,7 @@ import {
   consumeAdminReturnPath,
   getAdminReturnPath
 } from '@/utils/platformAccess'
+import AdminNavIcon from './AdminNavIcon.vue'
 
 defineProps({ showMobileMenu: { type: Boolean, default: false } })
 defineEmits(['open-menu'])

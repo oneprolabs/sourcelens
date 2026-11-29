@@ -51,6 +51,7 @@ const paths = {
   layers: 'm12 3 9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5',
   chart: 'M5 20V10M12 20V4M19 20v-7',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  menu: 'M4 6h16M4 12h16M4 18h16',
   send: 'M5 12 20 4l-4 16-4-7z',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'
 }

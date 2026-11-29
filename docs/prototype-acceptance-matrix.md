@@ -59,7 +59,7 @@
 | a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829 | 局部 |
 | a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827 | 局部 |
 | hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641、830、832 | 局部 |
-| connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641、830–831、833–837 | 局部 |
+| connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641、830–831、833–837、841 | 局部 |
 
 ## 平台控制台（20）
 
@@ -68,7 +68,7 @@
 | p-overview 全局概览 | `/management/platform/overview` | §57、101、122–123、325–327、579、715–716、799–806 | 局部 |
 | tenants 租户与代管 | `/management/platform/tenants` | §55、100、251–253、318–319、362–363、422、442–443、447–448、643、656–657、710–714、807–809 | 局部 |
 | p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634、718–721、723、811 | 局部 |
-| p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583、794–796、798、803 | 局部 |
+| p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841 | 局部 |
 | p-members 成员总览 | `/management/platform/members` | §58、102–103、215、263、322、579–580、656–657、717–718、810 | 局部 |
 | shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813 | 局部 |
 | nodeset 节点设置 | `/management/platform/node-settings` | §61、128、330、364、419、574、814 | 局部 |
