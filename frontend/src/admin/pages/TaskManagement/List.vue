@@ -1592,10 +1592,12 @@ onBeforeUnmount(() => {
     padding-block: 12px;
   }
 }
-@media (max-width: 820px), (pointer: coarse) {
+@media (min-width: 821px) and (pointer: coarse) {
   .task-list-page .task-list-heading > [data-ui-button] {
     min-height: 44px;
   }
+}
+@media (max-width: 820px), (pointer: coarse) {
   .task-list-toolbar {
     --task-list-filter-height: 44px;
   }
@@ -1626,9 +1628,25 @@ onBeforeUnmount(() => {
   .task-list-toolbar .admin-toolbar-search {
     flex: 0 0 100%;
     max-width: none;
+    padding-inline: 14px;
+  }
+  .task-list-toolbar .admin-toolbar-search > svg {
+    flex-shrink: 0;
+  }
+  .task-list-toolbar .admin-toolbar-search input {
+    padding-inline-start: 7px;
   }
   .task-list-toolbar .admin-status-tabs {
     padding-block: 0;
+  }
+  @media (pointer: fine) {
+    .task-list-toolbar .admin-status-tabs {
+      gap: 2px;
+      padding: 3px;
+    }
+    .task-list-toolbar .admin-status-tabs button {
+      height: 28px;
+    }
   }
   .task-list-primary-selects {
     display: flex;
@@ -1678,7 +1696,16 @@ onBeforeUnmount(() => {
   }
   .task-list-heading {
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 10px;
+  }
+  .task-list-heading > [data-ui-button] {
+    position: relative;
+  }
+  .task-list-heading > [data-ui-button]::after {
+    position: absolute;
+    inset: -3px -1px;
+    border-radius: inherit;
+    content: '';
   }
   .task-list-table-wrap {
     display: none;
