@@ -100,7 +100,7 @@
                     class="form-input"
                   />
                 </div>
-                <div class="admin-setting-row">
+                <div class="admin-setting-row admin-tenant-logo-row">
                   <div>
                     <p class="text-sm font-medium text-ink-800">
                       {{ t('management.tenantLogo') }}
@@ -543,6 +543,7 @@ onBeforeUnmount(() => {
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.3;
+  letter-spacing: -0.012em;
 }
 
 .admin-settings-panel-heading p {
@@ -570,8 +571,21 @@ onBeforeUnmount(() => {
 }
 
 .admin-setting-row > div:first-child > p:not(:first-child) {
-  margin-top: 2px;
+  display: inline;
+  margin: 0;
   line-height: 1.5;
+}
+
+.admin-setting-row :is(input.form-input, textarea.form-input) {
+  padding-inline: 10px;
+}
+
+.admin-setting-row textarea.form-input {
+  line-height: 18px;
+}
+
+.admin-setting-row > .form-input:has(button) {
+  height: auto;
 }
 
 .admin-setting-row .form-input[aria-invalid='true'] {
@@ -647,10 +661,10 @@ onBeforeUnmount(() => {
 }
 
 .tenant-status-note {
-  margin-top: 10px;
-  color: var(--sl-text-muted);
+  margin-top: 14px;
+  color: var(--sl-text-subtle);
   font-size: 11.5px;
-  line-height: 1.7;
+  line-height: 1.5;
 }
 
 .tenant-save-error {
@@ -682,25 +696,61 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px) {
+  .admin-heading-copy p {
+    margin-top: 2px;
+  }
+
   .admin-settings-panel {
     border-radius: 18px;
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%),
+      0 4px 16px rgb(23 24 28 / 4%);
+  }
+
+  :global(:root[data-theme='dark']) .admin-settings-panel {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%),
+      0 4px 16px rgb(0 0 0 / 18%);
   }
 
   .admin-settings-panel-heading {
     padding-inline: 12px;
+    column-gap: 10px;
   }
 
   .admin-setting-row {
-    gap: 10px;
+    gap: 14px;
+  }
+
+  .admin-setting-row > div:first-child {
+    width: 100%;
+  }
+
+  .admin-setting-row:has(> .form-input button) {
+    padding-block-end: 11px;
+  }
+
+  .admin-tenant-logo-row {
+    gap: 7px;
+    padding-block-end: 6px;
   }
 
   .admin-settings-rows {
     padding-inline: 12px;
+    padding-bottom: 12px;
+  }
+
+  .admin-setting-row :is(input.form-input, textarea.form-input) {
+    min-height: 42px;
+  }
+
+  .admin-setting-row textarea.form-input {
+    padding-block: 9px;
+    line-height: 21px;
   }
 
   .admin-setting-row :is(input.form-input, textarea.form-input),
   .admin-setting-row :deep(button[role='combobox']) {
-    min-height: 42px;
     font-size: 15px;
   }
 

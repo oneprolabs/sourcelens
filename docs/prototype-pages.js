@@ -246,9 +246,9 @@ window.prototypePages = [
     "name": "租户信息",
     "group": "租户管理",
     "route": "/management/tenant",
-    "current": "桌面首卡及窄屏保存栏已对齐；Logo 失败后可重试并保留草稿",
-    "evidence": "证据 §152、257、292、629、776",
-    "todo": "移动首卡仍高 7.2px；复核实际读屏及真机触控。",
+    "current": "390–1440px 多档三张卡片边框盒同位同尺寸；语言和时区下拉统一占位，保存及 Logo 恢复已复测",
+    "evidence": "证据 §152、257、292、629、776、840",
+    "todo": "复核公共页头、已保存状态视觉差异、真机触控及实际读屏。",
     "priority": false,
     "new": true
   },
