@@ -345,8 +345,8 @@ window.prototypePages = [
     "name": "连接",
     "group": "租户管理",
     "route": "/management/lens/resources/connections",
-    "current": "连接引导与空态已对照，插件和状态下拉统一高度",
-    "evidence": "证据 §19、86、471、591–592、641、830",
+    "current": "编辑抽屉桌面尺寸对齐，筛选与编辑保留窄屏触区",
+    "evidence": "证据 §19、86、471、591–592、641、830–831",
     "todo": "复核外部连接、持久校验状态及关联知识库名称。",
     "priority": true,
     "new": true

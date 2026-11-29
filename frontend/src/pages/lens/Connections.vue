@@ -16,6 +16,7 @@
         </div>
         <div class="catalog-header-actions">
           <BaseButton
+            ref="connectionRefresh"
             size="sm"
             variant="ghost"
             :loading="loading"
@@ -177,9 +178,15 @@
             >
           </template>
         </div>
-        <ul v-else class="catalog-grid" :aria-busy="loading">
+        <ul
+          v-else
+          ref="connectionList"
+          class="catalog-grid"
+          :aria-busy="loading"
+        >
           <li v-for="row in filteredConnections" :key="row.uuid">
             <button
+              :id="`connection-row-${row.uuid}`"
               type="button"
               class="catalog-row connection-catalog-row"
               :aria-label="`${t('common.viewDetails')}: ${row.name}`"
@@ -461,7 +468,9 @@
       :panel-class="
         setupLayout
           ? 'connection-form-drawer setup-connection-drawer setup-form-drawer'
-          : 'connection-form-drawer'
+          : connectionEditLayout
+            ? 'connection-form-drawer connection-edit-drawer'
+            : 'connection-form-drawer'
       "
       :title="
         mode === 'create'
@@ -470,18 +479,38 @@
                 ? 'tenantSetup.addConnection'
                 : 'lensAdmin.connections.createTitle'
             )
-          : t('lensAdmin.connections.editTitle')
+          : connectionEditLayout
+            ? t('lensAdmin.connections.editNamedTitle', { name: editingName })
+            : t('lensAdmin.connections.editTitle')
       "
-      :subtitle="setupLayout ? t('tenantSetup.connectionSubtitle') : ''"
+      :subtitle="
+        setupLayout
+          ? t('tenantSetup.connectionSubtitle')
+          : connectionEditLayout
+            ? editSubtitle
+            : ''
+      "
       @close="!saving && closeDrawer()"
     >
       <fieldset
-        :class="setupLayout ? 'setup-connection-fields' : 'min-w-0 space-y-5'"
+        :class="[
+          'min-w-0',
+          setupLayout
+            ? 'setup-connection-fields'
+            : { 'space-y-5': !connectionEditLayout }
+        ]"
         :disabled="loading || saving || readonly"
       >
         <p v-if="setupLayout" class="setup-drawer-info">
           <Info :size="16" aria-hidden="true" />
           <span>{{ t('tenantSetup.connectionHint') }}</span>
+        </p>
+        <p
+          v-else-if="connectionEditLayout"
+          class="connection-form-lead connection-edit-lead"
+        >
+          <ShieldCheck :size="15" aria-hidden="true" />
+          <span>{{ t('lensAdmin.connections.editAccessHint') }}</span>
         </p>
         <div
           v-else-if="manifest"
@@ -514,11 +543,11 @@
         <div
           class="connection-form-layout grid gap-5 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start xl:grid-cols-[minmax(0,1fr)_22rem]"
         >
-          <div class="space-y-5">
+          <div :class="{ 'space-y-5': !connectionEditLayout }">
             <section
               class="connection-basic rounded-xl border border-line bg-surface p-4"
             >
-              <div v-if="!setupLayout" class="mb-4">
+              <div v-if="!setupLayout && !connectionEditLayout" class="mb-4">
                 <h3 class="text-sm font-semibold text-ink-900">
                   {{ t('lensAdmin.connections.basicSection') }}
                 </h3>
@@ -612,7 +641,10 @@
                     required
                   />
                 </label>
-                <div v-if="mode === 'edit'" class="block">
+                <div
+                  v-if="mode === 'edit' && !connectionEditLayout"
+                  class="block"
+                >
                   <span class="mb-1.5 block text-sm font-medium text-ink-700">
                     {{ t('lensAdmin.connections.pluginLabel') }}
                   </span>
@@ -634,7 +666,7 @@
             <section
               class="connection-access rounded-xl border border-line bg-surface p-4"
             >
-              <div v-if="!setupLayout" class="mb-4">
+              <div v-if="!setupLayout && !connectionEditLayout" class="mb-4">
                 <h3 class="text-sm font-semibold text-ink-900">
                   {{ t('lensAdmin.connections.accessSection') }}
                 </h3>
@@ -644,6 +676,7 @@
               </div>
               <ManifestSchemaForm
                 v-if="manifest?.connection_schema"
+                class="connection-manifest-fields"
                 :model-value="form"
                 :normalize-custom-resource="
                   form.plugin_key === 'github'
@@ -701,7 +734,9 @@
                 </template>
               </ManifestSchemaForm>
               <p
-                v-if="mode === 'edit'"
+                v-if="
+                  mode === 'edit' && (!connectionEditLayout || hasStoredSecret)
+                "
                 class="mt-3 rounded-lg bg-surface-sunken px-3 py-2 text-xs leading-5 text-ink-600"
               >
                 {{ t('lensAdmin.connections.tokenEditHint') }}
@@ -729,13 +764,31 @@
         <p v-if="anonymousAllScope" class="text-sm text-ink-600">
           {{ t('lensAdmin.connections.publicAccessHint') }}
         </p>
-        <p v-if="formError" role="alert" class="text-sm text-danger-700">
+        <p
+          v-if="formError && !connectionEditLayout"
+          role="alert"
+          class="text-sm text-danger-700"
+        >
           {{ formError }}
         </p>
       </fieldset>
       <template #footer>
+        <p
+          v-if="formError && connectionEditLayout"
+          ref="editErrorAlert"
+          role="alert"
+          tabindex="-1"
+          class="connection-edit-error"
+        >
+          {{ formError }}
+        </p>
         <div class="connection-form-actions flex flex-wrap justify-end gap-2">
-          <BaseButton variant="outline" :disabled="saving" @click="closeDrawer">
+          <BaseButton
+            v-if="!connectionEditLayout"
+            variant="outline"
+            :disabled="saving"
+            @click="closeDrawer"
+          >
             {{ t('common.cancel') }}
           </BaseButton>
           <BaseButton
@@ -758,6 +811,14 @@
           >
             {{ continueLabel }}
           </BaseButton>
+          <BaseButton
+            v-if="connectionEditLayout"
+            variant="outline"
+            :disabled="saving"
+            @click="closeDrawer"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
         </div>
       </template>
     </BaseDrawer>
@@ -775,7 +836,14 @@
 </template>
 
 <script setup>
-import { Info, KeyRound, ListFilter, RefreshCw, Search } from '@lucide/vue'
+import {
+  Info,
+  KeyRound,
+  ListFilter,
+  RefreshCw,
+  Search,
+  ShieldCheck
+} from '@lucide/vue'
 import CatalogTile from './components/CatalogTile.vue'
 import ListResultState from './components/ListResultState.vue'
 import { normalizeGitHubRepositoryAddress } from '@/utils/githubRepository'
@@ -854,6 +922,11 @@ const validationResults = ref({})
 const drawerOpen = ref(false)
 const mode = ref('create')
 const formError = ref('')
+const editErrorAlert = ref(null)
+const editingName = ref('')
+const connectionEditLayout = computed(
+  () => !props.embedded && !props.setupLayout && mode.value === 'edit'
+)
 const form = ref(defaultForm())
 const discoveringResources = ref(false)
 const connectionResourceCandidates = ref([])
@@ -864,6 +937,8 @@ const connectionUsageFilter = ref('all')
 const showConnectionFilters = ref(false)
 const connectionFilterToggle = ref(null)
 const connectionSearchInput = ref(null)
+const connectionList = ref(null)
+const connectionRefresh = ref(null)
 const connectorMarketRoute = {
   path: '/management/lens/resources/marketplace',
   query: { kind: 'connector' }
@@ -957,6 +1032,29 @@ const manifest = computed(
 const localizedManifest = computed(() =>
   localizePluginManifest(manifest.value, t, te)
 )
+const editSubtitle = computed(() => {
+  const schema = localizedManifest.value?.connection_schema
+  const fields = Object.entries(schema?.properties || {}).filter(
+    ([, field]) => field.format === 'password'
+  )
+  const [key, field] = fields[0] || []
+  const credential =
+    fields.length === 1
+      ? schema.required?.includes(key)
+        ? field.title
+        : t('lensAdmin.connections.optionalField', {
+            field: field.title || key
+          })
+      : ''
+  const version = manifest.value?.version
+  return [
+    pluginDisplayName(form.value.plugin_key),
+    credential,
+    version && t('lensAdmin.connections.pluginVersion', { version })
+  ]
+    .filter(Boolean)
+    .join(' · ')
+})
 const connectionResourceField = computed(() =>
   Object.entries(manifest.value?.connection_schema?.properties || {}).find(
     ([, field]) =>
@@ -1245,11 +1343,19 @@ function closeConnectionDetail() {
   detailConnection.value = null
 }
 
-function editDetailConnection() {
+function connectionRow(uuid) {
+  return connectionList.value?.querySelector(`#connection-row-${uuid}`)
+}
+
+async function editDetailConnection() {
   if (readonly.value || loading.value || saving.value || validatingUuid.value)
     return
   const row = detailConnection.value
-  if (row && startEdit(row)) closeConnectionDetail()
+  if (!row || !connectionSchema(row.plugin_key)) return
+  closeConnectionDetail()
+  await nextTick()
+  connectionRow(row.uuid)?.focus()
+  startEdit(row)
 }
 
 function removeDetailConnection() {
@@ -1283,6 +1389,7 @@ function startEdit(row) {
   const schema = connectionSchema(row.plugin_key)
   if (readonly.value || loading.value || !schema) return false
   mode.value = 'edit'
+  editingName.value = row.name
   const nextForm = {
     uuid: row.uuid,
     name: row.name,
@@ -1348,9 +1455,11 @@ async function discoverConnectionResources() {
 
 async function save(advance = false) {
   if (saving.value || !canSave.value) return
+  const restoreRow = connectionEditLayout.value
   saving.value = true
   formError.value = ''
   let validating = false
+  let savedRowId = ''
   try {
     const payload = buildConnectionPayload()
     const saved =
@@ -1376,7 +1485,10 @@ async function save(advance = false) {
         advance
       })
     closeDrawer()
-    if (!props.embedded) await load()
+    if (!props.embedded) {
+      await load()
+      if (restoreRow) savedRowId = saved.uuid
+    }
   } catch (error) {
     clearSecretFields()
     formError.value = extractErrorMessage(
@@ -1387,9 +1499,17 @@ async function save(advance = false) {
       formError.value = t('lensAdmin.connections.validationFailedAfterSave', {
         error: formError.value
       })
-    showError(formError.value)
+    if (connectionEditLayout.value) {
+      await nextTick()
+      editErrorAlert.value?.focus()
+    } else showError(formError.value)
   } finally {
     saving.value = false
+    if (savedRowId) {
+      await nextTick()
+      const trigger = connectionRow(savedRowId) || connectionRefresh.value?.$el
+      trigger?.focus()
+    }
   }
 }
 
@@ -1751,5 +1871,170 @@ onBeforeUnmount(() => {
     focus:ring-2 focus:ring-brand-500/20;
   height: var(--sl-dropdown-height);
   padding-block: 0;
+}
+
+.connection-edit-drawer[data-drawer-panel] {
+  --sl-form-bg: var(--sl-bg-surface);
+  max-width: 860px;
+  border-radius: 0;
+}
+.connection-edit-drawer [data-drawer-header] {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 18px;
+}
+.connection-edit-drawer [data-drawer-header] h2 {
+  color: var(--sl-text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.connection-edit-drawer [data-drawer-header] :is(h2, p) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.connection-edit-drawer [data-drawer-header] p {
+  margin-top: 4px;
+  color: var(--sl-text-subtle);
+  font:
+    400 11px/1.3 ui-monospace,
+    monospace;
+}
+.connection-edit-drawer [data-drawer-header] button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  margin-left: 0;
+  padding: 0;
+  place-items: center;
+}
+.connection-edit-drawer [data-drawer-header] button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+.connection-edit-drawer [data-drawer-body] {
+  padding: 16px 18px;
+}
+.connection-edit-drawer .connection-form-lead.connection-edit-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid rgb(var(--sl-connection-info-rgb) / 0.22);
+  border-radius: 8px;
+  background: #e8f0fd;
+  color: rgb(var(--sl-connection-info-rgb));
+  font-size: 12.5px;
+  line-height: 1.55;
+  --sl-connection-info-rgb: 59 120 216;
+}
+:root[data-theme='dark']
+  .connection-edit-drawer
+  .connection-form-lead.connection-edit-lead {
+  --sl-connection-info-rgb: 127 176 245;
+  background: rgb(var(--sl-connection-info-rgb) / 0.14);
+}
+.connection-edit-lead svg {
+  margin-top: 2px;
+  flex: none;
+}
+.connection-edit-drawer .connection-form-layout {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 16px;
+}
+.connection-edit-drawer .connection-form-layout aside {
+  position: static;
+  max-height: none;
+}
+.connection-edit-drawer :is(.connection-basic, .connection-access) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.connection-edit-drawer .connection-access {
+  margin-top: 14px;
+}
+.connection-edit-drawer .connection-name-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.connection-edit-drawer
+  :is(
+    .connection-name-row label > span,
+    .connection-manifest-fields > div > label
+  ) {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.connection-edit-drawer
+  .connection-manifest-fields
+  > div.space-y-1
+  > label
+  + * {
+  margin-top: 6px;
+}
+.connection-edit-drawer .connection-form-input {
+  height: 34px;
+  min-width: 0;
+  padding: 0 10px;
+  border-color: var(--sl-border-strong);
+  background: var(--sl-form-bg);
+  font-size: 13px;
+}
+.connection-edit-drawer .connection-form-input:focus-visible {
+  border-color: var(--sl-accent);
+}
+.connection-edit-drawer [data-drawer-footer] {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+.connection-edit-drawer .connection-form-actions {
+  justify-content: space-between;
+}
+.connection-edit-drawer .connection-form-actions [data-ui-button] {
+  height: 34px;
+  min-height: 34px;
+  padding-inline: 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.connection-edit-error {
+  margin-bottom: 8px;
+  color: rgb(var(--sl-error-rgb));
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 821px) {
+  .connection-edit-drawer[data-drawer-panel] {
+    border-inline-start: 1px solid var(--sl-border-default);
+  }
+}
+@media (max-width: 820px) {
+  .connection-edit-drawer [data-drawer-header] {
+    padding: 12px;
+  }
+  .connection-edit-drawer [data-drawer-body] {
+    padding: 14px 12px;
+  }
+  .connection-edit-drawer [data-drawer-footer] {
+    padding: 5px 12px;
+  }
+  .connection-edit-drawer .connection-form-input {
+    height: 42px;
+  }
+  .connection-edit-drawer .connection-form-actions [data-ui-button] {
+    flex: 1;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .connection-edit-drawer [data-drawer-header] button {
+    width: 44px;
+    height: 44px;
+  }
+  .connection-edit-drawer .connection-form-actions [data-ui-button] {
+    min-height: 44px;
+  }
 }
 </style>

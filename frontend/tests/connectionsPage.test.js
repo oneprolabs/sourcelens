@@ -205,7 +205,7 @@ test('a missing manifest keeps tenant connections visible and disables only unsa
   assert.equal(await state.run('load()'), true)
   assert.equal(state.run('manifestLoadFailed.value'), false)
   assert.equal(state.run('connectionUsageTabs.value[2].count'), 2)
-  state.run('editDetailConnection()')
+  await state.run('editDetailConnection()')
   assert.equal(state.run('drawerOpen.value'), true)
   assert.equal(state.run('canSave.value'), true)
   state.stop()

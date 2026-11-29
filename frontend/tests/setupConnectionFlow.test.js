@@ -26,6 +26,7 @@ test('embedded connection validates the created resource and retries without ano
   const events = []
   const state = {
     props: { embedded: true },
+    connectionEditLayout: ref(false),
     saving: ref(false),
     canSave: ref(true),
     mode: ref('create'),
