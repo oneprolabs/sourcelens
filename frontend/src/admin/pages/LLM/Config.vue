@@ -1205,6 +1205,22 @@
           </div>
 
           <div
+            v-if="formMessage && formMessageIsTest"
+            ref="testResultElement"
+            class="llm-config-test-result"
+            :class="{ 'is-success': formMessageSuccess }"
+            :role="formMessageSuccess ? 'status' : 'alert'"
+          >
+            <CircleCheck
+              v-if="formMessageSuccess"
+              :size="16"
+              aria-hidden="true"
+            />
+            <TriangleAlert v-else :size="16" aria-hidden="true" />
+            <span>{{ formMessage }}</span>
+          </div>
+
+          <div
             v-if="
               selectedModelInfo?.max_input_tokens ||
               selectedModelInfo?.max_output_tokens ||
@@ -1230,26 +1246,18 @@
               type="button"
               size="sm"
               variant="outline"
+              class="llm-config-test-trigger"
               :aria-disabled="testLoading"
               :aria-busy="testLoading"
               @click="testConnection"
             >
               <RefreshCw
-                v-if="testLoading"
                 :size="14"
-                class="motion-safe:animate-spin"
+                :class="{ 'motion-safe:animate-spin': testLoading }"
                 aria-hidden="true"
               />
               {{ t('llm.config.testConnection') }}
             </BaseButton>
-            <div
-              v-if="formMessage && formMessageIsTest"
-              class="llm-config-form-message llm-config-setup-test-result"
-              :class="{ 'is-success': formMessageSuccess }"
-              :role="formMessageSuccess ? 'status' : 'alert'"
-            >
-              <span>{{ formMessage }}</span>
-            </div>
           </div>
 
           <div
@@ -1335,7 +1343,7 @@
         </form>
         <template #footer>
           <div
-            v-if="!embedded && formMessage"
+            v-if="!embedded && formMessage && !formMessageIsTest"
             class="llm-config-form-message"
             :class="{ 'is-success': formMessageSuccess }"
             :role="formMessageSuccess ? 'status' : 'alert'"
@@ -1373,10 +1381,16 @@
               v-if="!embedded"
               type="button"
               variant="outline"
-              :loading="testLoading"
+              class="llm-config-test-trigger"
+              :aria-disabled="testLoading"
+              :aria-busy="testLoading"
               @click="testConnection"
             >
-              <RefreshCw v-if="!testLoading" :size="14" aria-hidden="true" />
+              <RefreshCw
+                :size="14"
+                :class="{ 'motion-safe:animate-spin': testLoading }"
+                aria-hidden="true"
+              />
               {{ t('llm.config.testConnection') }}
             </BaseButton>
             <BaseButton
@@ -1409,6 +1423,7 @@
  * API Base URL below model selection; defaults to official URL for the provider.
  */
 import {
+  CircleCheck,
   CirclePlay,
   Eye,
   EyeOff,
@@ -1608,6 +1623,7 @@ const editingId = ref(null)
 const originalDefault = ref(false)
 const formSaving = ref(false)
 const testLoading = ref(false)
+const testResultElement = ref(null)
 const formMessage = ref('')
 const formMessageIsTest = ref(false)
 const formMessageSuccess = ref(false)
@@ -1702,7 +1718,7 @@ const form = reactive({
 function invalidateConnectionTest() {
   connectionTestRevision += 1
   connectionTestedSuccess.value = false
-  if (formMessageSuccess.value) formMessage.value = ''
+  if (formMessageIsTest.value) formMessage.value = ''
 }
 
 watch(
@@ -2510,14 +2526,17 @@ function buildFormConfigPayload(includeEmpty = false) {
   return payload
 }
 
-async function testConnection() {
+async function testConnection(event) {
   if (
     !canManageModels.value ||
     testLoading.value ||
     !configFormElement.value?.reportValidity()
   )
     return
+  const trigger = event?.currentTarget
   const revision = connectionTestRevision
+  const isCurrentTest = () =>
+    revision === connectionTestRevision && formMessageIsTest.value
   connectionTestedSuccess.value = false
   testLoading.value = true
   formMessage.value = ''
@@ -2547,7 +2566,7 @@ async function testConnection() {
       }
     }
     const res = await llmAdminApi.postLLMConfigTest(payload)
-    if (revision !== connectionTestRevision) return
+    if (!isCurrentTest()) return
     if (res?.ok) {
       formMessage.value = t('llm.config.testSuccess')
       formMessageSuccess.value = true
@@ -2557,11 +2576,21 @@ async function testConnection() {
       formMessageSuccess.value = false
     }
   } catch (e) {
-    if (revision !== connectionTestRevision) return
+    if (!isCurrentTest()) return
     formMessage.value = formErrorMessage(e, t('llm.config.testFailed'))
     formMessageSuccess.value = false
   } finally {
     testLoading.value = false
+    if (trigger && isCurrentTest()) {
+      await nextTick()
+      if (
+        isCurrentTest() &&
+        (document.activeElement === trigger ||
+          document.activeElement === document.body)
+      ) {
+        testResultElement.value?.scrollIntoView({ block: 'nearest' })
+      }
+    }
   }
 }
 
@@ -3100,29 +3129,50 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
 }
-.llm-config-setup-test > button[aria-busy='true'] {
+.llm-config-test-trigger[aria-busy='true'] {
   opacity: 0.65;
   cursor: wait;
 }
-.llm-config-form-message.llm-config-setup-test-result {
+.llm-config-test-result {
+  --llm-test-tone: #d4503f;
+  --llm-test-text: #a1281b;
+  --llm-test-background: #fdeceb;
   display: flex;
   min-width: 0;
-  max-height: none;
-  align-items: baseline;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: 12px;
+  margin-block-start: 2px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--llm-test-tone) 22%, transparent);
+  border-radius: 8px;
+  background: var(--llm-test-background);
+  color: var(--llm-test-text, var(--llm-test-tone));
+  font-size: 12.5px;
+  line-height: 1.55;
 }
-.llm-config-setup-test-result::before {
-  width: 6px;
-  height: 6px;
+.llm-config-test-result.is-success {
+  --llm-test-tone: #1fa56f;
+  --llm-test-text: #106a49;
+  --llm-test-background: #e6f7ef;
+  font-weight: 600;
+}
+:global(:root[data-theme='dark'] .llm-config-test-result) {
+  --llm-test-tone: #f2806f;
+  --llm-test-text: var(--llm-test-tone);
+  --llm-test-background: rgba(242, 128, 111, 0.14);
+}
+:global(:root[data-theme='dark'] .llm-config-test-result.is-success) {
+  --llm-test-tone: #49d39a;
+  --llm-test-background: rgba(73, 211, 154, 0.14);
+}
+.llm-config-test-result > svg {
   flex: none;
-  border-radius: 50%;
-  background: currentColor;
-  content: '';
+  margin-block-start: 2px;
+}
+.llm-config-test-result > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .llm-config-form-message.llm-config-setup-alert {
   display: flex;

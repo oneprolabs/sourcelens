@@ -138,6 +138,10 @@ test('mobile model summaries describe catalogued modalities without guessing fro
 
 test('changing model parameters invalidates both pending and completed connection tests', async () => {
   const requests = []
+  const revealed = []
+  const trigger = {}
+  const otherField = {}
+  const document = { activeElement: trigger, body: {} }
   const connectionTestedSuccess = ref(false)
   const canManageModels = ref(false)
   const context = vm.createContext({
@@ -149,6 +153,12 @@ test('changing model parameters invalidates both pending and completed connectio
     connectionTestRevision: 0,
     configFormElement: ref({ reportValidity: () => true }),
     testLoading: ref(false),
+    testResultElement: ref({
+      scrollIntoView: (options) => revealed.push(options.block)
+    }),
+    nextTick: async () => {},
+    trigger,
+    document,
     formMessage: ref(''),
     formMessageIsTest: ref(false),
     formMessageSuccess: ref(false),
@@ -165,7 +175,7 @@ test('changing model parameters invalidates both pending and completed connectio
       source.indexOf('const providersFromModels')
     ) +
       source.slice(
-        source.indexOf('async function testConnection()'),
+        source.indexOf('async function testConnection('),
         source.indexOf('async function submitConfigForm')
       ),
     context
@@ -183,10 +193,15 @@ test('changing model parameters invalidates both pending and completed connectio
   await staleTest
   assert.equal(connectionTestedSuccess.value, false)
 
-  const currentTest = vm.runInContext('testConnection()', context)
+  const currentTest = vm.runInContext(
+    'testConnection({ currentTarget: trigger })',
+    context
+  )
   requests.shift()({ ok: true })
   await currentTest
   assert.equal(connectionTestedSuccess.value, true)
+  assert.deepEqual(revealed, ['nearest'])
+  assert.equal(document.activeElement, trigger)
 
   context.fallbackRefs.value[0] = 'other-model'
   assert.equal(connectionTestedSuccess.value, false)
@@ -195,9 +210,18 @@ test('changing model parameters invalidates both pending and completed connectio
   const successfulRetest = vm.runInContext('testConnection()', context)
   requests.shift()({ ok: true })
   await successfulRetest
-  const failedRetest = vm.runInContext('testConnection()', context)
+  const failedRetest = vm.runInContext(
+    'testConnection({ currentTarget: trigger })',
+    context
+  )
+  document.activeElement = otherField
   requests.shift()({ ok: false, detail: 'offline' })
   await failedRetest
   assert.equal(connectionTestedSuccess.value, false)
   assert.equal(context.formMessage.value, 'offline')
+  assert.deepEqual(revealed, ['nearest'])
+  form.is_default = true
+  assert.equal(context.formMessage.value, 'offline')
+  form.config.api_key = 'different-placeholder'
+  assert.equal(context.formMessage.value, '')
 })
