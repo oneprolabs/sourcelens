@@ -346,7 +346,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/resources/connections",
     "current": "直达编辑，首字段和仓库地址对齐；抽屉显示真实关联、校验反馈和凭证指引",
-    "evidence": "证据 §19、86、471、591–592、641、830–831、833–837、841",
+    "evidence": "证据 §19、86、471、591–592、641、830–831、833–837、841–842",
     "todo": "复核外部连接、校验结果持久化及各插件的展开指引。",
     "priority": true,
     "new": true
@@ -390,7 +390,7 @@ window.prototypePages = [
     "group": "平台控制台",
     "route": "/management/platform/tenant-stats",
     "current": "中文页头与主滚动区已对齐，窄桌面固定租户名与行操作，普通与粗指针均可操作",
-    "evidence": "证据 §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841",
+    "evidence": "证据 §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841–842",
     "todo": "复核滚动七天日期边界、真实设备、读屏和其余整页像素差异。",
     "priority": false
   },

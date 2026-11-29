@@ -6,10 +6,7 @@
     ]"
   >
     <label class="relative block">
-      <Search
-        class="pointer-events-none absolute left-3 top-3 h-4 w-4 text-ink-400"
-        aria-hidden="true"
-      />
+      <AdminNavIcon name="search" class="admin-menu-search-icon" />
       <kbd class="admin-search-shortcut" aria-hidden="true">/</kbd>
       <input
         ref="input"
@@ -18,7 +15,7 @@
         autocomplete="off"
         :aria-label="t('management.searchMenu')"
         :placeholder="t('management.searchMenu')"
-        class="min-h-11 w-full rounded-lg border border-ink-700 bg-ink-800 py-2 pl-9 pr-3 text-sm text-white placeholder:text-ink-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+        class="w-full focus:outline-none focus:ring-1 focus:ring-brand-400"
         @keydown="handleInputKeydown"
       />
     </label>
@@ -53,9 +50,9 @@
 </template>
 
 <script setup>
-import { Search } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AdminNavIcon from './AdminNavIcon.vue'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },

@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="showMobileMenu && isMobile"
-    class="fixed inset-0 z-40 bg-ink-950/55 lg:hidden"
+    class="layout-admin-overlay fixed inset-0 z-40 lg:hidden"
     @click="$emit('close')"
   />
   <aside
@@ -69,12 +69,7 @@
             :key="item.path"
             :to="item.path"
             :aria-current="route.path === item.path ? 'page' : undefined"
-            :class="[
-              'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm',
-              route.path === item.path
-                ? 'bg-brand-500/90 text-white'
-                : 'text-ink-300 hover:bg-white/10 hover:text-white'
-            ]"
+            class="platform-nav-item"
             @click="(selectGroup(group.label, $event), $emit('close'))"
           >
             <component

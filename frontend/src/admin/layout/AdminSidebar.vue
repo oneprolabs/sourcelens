@@ -10,7 +10,7 @@
     <div
       v-if="showMobileMenu && isMobile"
       @click="$emit('close')"
-      class="layout-admin-overlay fixed inset-0 z-40 bg-ink-950/55 lg:hidden"
+      class="layout-admin-overlay fixed inset-0 z-40 lg:hidden"
     />
   </Transition>
 
@@ -931,8 +931,6 @@ const preloadRoute = (path) => {
 
 <style scoped>
 .admin-sidebar-navigation {
-  scrollbar-width: thin;
-  scrollbar-color: var(--sl-border-strong) transparent;
   padding: 8px;
 }
 .admin-nav-item {
@@ -945,6 +943,7 @@ const preloadRoute = (path) => {
   color: var(--admin-nav-fg);
   font-size: 14px;
   font-weight: 500;
+  line-height: 1;
   transition: background-color 150ms;
 }
 .admin-nav-item:hover {
@@ -955,15 +954,13 @@ const preloadRoute = (path) => {
   background: var(--admin-nav-selected);
   color: var(--admin-nav-on);
   font-weight: 600;
-  box-shadow:
-    0 1px 2px rgba(40, 50, 90, 0.08),
-    0 2px 8px rgba(40, 50, 90, 0.05);
+  box-shadow: var(--admin-nav-selected-shadow);
 }
 .admin-nav-item-parent {
-  min-height: 33px;
+  min-height: 32px;
   border-radius: 0;
   padding: 14px 8px 6px;
-  color: var(--sl-text-subtle);
+  color: var(--admin-nav-muted);
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
@@ -976,6 +973,9 @@ const preloadRoute = (path) => {
   height: 12px;
   margin-left: auto;
 }
+.admin-nav-item-parent[aria-expanded='true'] {
+  margin-bottom: 1px;
+}
 .admin-nav-item-child {
   margin: 0;
 }
@@ -983,6 +983,9 @@ const preloadRoute = (path) => {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
+}
+.admin-nav-item:not(.admin-nav-item-parent) svg {
+  opacity: 0.85;
 }
 .menu-group {
   margin: 1px 0 0;
@@ -998,11 +1001,10 @@ const preloadRoute = (path) => {
   margin-bottom: 0;
 }
 .overview-heading {
-  min-height: 23px;
-  margin-bottom: 1px;
+  min-height: 22px;
   padding-top: 4px;
 }
-@media (max-width: 820px) {
+@media (max-width: 820px), (pointer: coarse) {
   .admin-nav-item {
     min-height: 44px;
   }
