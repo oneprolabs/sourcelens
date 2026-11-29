@@ -2481,6 +2481,7 @@
       },
       "coverage": "用例覆盖度",
       "metricCoverageTitle": "指标覆盖度",
+      "unscoredMetrics": "未评分指标：{count}",
       "metricCoverage": "用例覆盖 {percent}",
       "metrics": "指标",
       "metric": "指标",

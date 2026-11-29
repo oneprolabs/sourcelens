@@ -214,7 +214,7 @@
                   {{ t('evaluation.report.totalCases') }}
                 </p>
                 <p class="admin-metric-value">{{ summary.total_cases }}</p>
-                <p class="evaluation-metric-detail">
+                <p class="evaluation-metric-detail text-ink-500">
                   {{
                     t('evaluation.report.completedCases', {
                       count: summary.completed_cases
@@ -240,7 +240,11 @@
                 <p
                   v-if="summary.total_cases > 0"
                   class="evaluation-metric-detail"
-                  :class="{ 'evaluation-pass-share': summary.passed_cases > 0 }"
+                  :class="
+                    summary.passed_cases > 0
+                      ? 'text-success-700'
+                      : 'text-ink-500'
+                  "
                 >
                   {{
                     formatPercent(summary.passed_cases / summary.total_cases)
@@ -282,6 +286,16 @@
                 <p class="admin-metric-value">
                   {{ summary.coverage?.scored_metrics ?? 0 }}/{{
                     summary.coverage?.expected_metrics ?? 0
+                  }}
+                </p>
+                <p
+                  v-if="isTerminal && unscoredMetrics > 0"
+                  class="evaluation-metric-detail text-warning-800"
+                >
+                  {{
+                    t('evaluation.report.unscoredMetrics', {
+                      count: n(unscoredMetrics)
+                    })
                   }}
                 </p>
               </div>
@@ -1344,6 +1358,10 @@ async function selectHeaderAction(key, trigger) {
 }
 
 const summary = computed(() => report.value?.summary || {})
+const unscoredMetrics = computed(() => {
+  const coverage = summary.value.coverage
+  return (coverage?.expected_metrics ?? 0) - (coverage?.scored_metrics ?? 0)
+})
 const retryableCases = computed(() =>
   isTerminal.value ? (summary.value.retryable_cases ?? 0) : 0
 )
@@ -2086,25 +2104,24 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 18px 20px;
   border-radius: 16px;
+  box-shadow: none;
   overflow-wrap: anywhere;
 }
 
 .evaluation-metric-label,
 .evaluation-metric-detail {
-  @apply font-medium text-ink-500;
+  @apply font-medium;
   line-height: 1.3;
 }
 
 .evaluation-metric-label {
+  @apply text-ink-500;
   font-size: 12px;
 }
 
 .evaluation-metric-detail {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 11.5px;
-}
-
-.evaluation-pass-share {
-  @apply text-success-700;
 }
 
 .evaluation-report-notes {
@@ -2484,10 +2501,16 @@ onBeforeUnmount(() => {
 
   .evaluation-report-metrics .admin-metric-card {
     padding: 12px;
+    border-radius: 18px;
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%),
+      0 4px 16px rgb(23 24 28 / 4%);
   }
 
-  .evaluation-report-metrics .admin-metric-card {
-    border-radius: 18px;
+  :global([data-theme='dark'] .evaluation-report-metrics .admin-metric-card) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%),
+      0 4px 16px rgb(0 0 0 / 18%);
   }
 
   .evaluation-report-metrics .admin-metric-value {

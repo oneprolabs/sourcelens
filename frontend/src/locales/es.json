@@ -2481,6 +2481,7 @@
       },
       "coverage": "Cobertura de casos",
       "metricCoverageTitle": "Cobertura de métricas",
+      "unscoredMetrics": "{count} sin puntuar",
       "metricCoverage": "{percent} de los casos",
       "metrics": "Métricas",
       "metric": "Métrica",
