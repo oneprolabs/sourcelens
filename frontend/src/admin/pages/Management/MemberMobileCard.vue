@@ -142,4 +142,15 @@ function select() {
 .admin-group-card-heading > span:last-child {
   flex: 1;
 }
+
+@media (max-width: 820px) {
+  .admin-group-card-heading {
+    gap: 10px;
+  }
+  .admin-group-card-actions :deep(.row-action-trigger svg) {
+    width: 15px;
+    height: 15px;
+    transform: rotate(90deg);
+  }
+}
 </style>

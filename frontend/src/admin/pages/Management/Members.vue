@@ -26,6 +26,7 @@
           >
             <div
               class="admin-status-tabs"
+              role="group"
               :aria-label="t('management.memberStatus')"
             >
               <button
@@ -240,7 +241,7 @@
           </div>
 
           <div v-else class="admin-list-table relative min-h-0 min-w-0">
-            <div class="member-mobile-list space-y-3 lg:hidden">
+            <div class="member-mobile-list lg:hidden">
               <label
                 class="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink-700"
               >
@@ -1793,8 +1794,18 @@ onMounted(() => {
   }
 }
 @media (max-width: 820px) {
+  .member-list-toolbar {
+    reading-flow: flex-visual;
+  }
   .member-list-toolbar .admin-toolbar-search {
     height: 36px;
+    padding-inline: 14px;
+  }
+  .member-list-toolbar .admin-toolbar-search > svg {
+    flex-shrink: 0;
+  }
+  .member-list-toolbar .admin-toolbar-search input {
+    padding-inline-start: 7px;
   }
   .member-list-toolbar .admin-status-tabs {
     gap: 2px;
@@ -1806,10 +1817,6 @@ onMounted(() => {
   .member-list-toolbar .admin-status-tabs button:focus-visible {
     outline: 2px solid var(--sl-accent);
     outline-offset: -2px;
-  }
-  .member-list-toolbar .admin-filter-chip :deep(button[role='combobox']) {
-    height: 36px;
-    min-height: 36px;
   }
   .member-list-toolbar .platform-list-search-clear {
     width: 32px;
@@ -1856,10 +1863,12 @@ onMounted(() => {
 @media (max-width: 820px) and (pointer: coarse) {
   .member-list-toolbar .admin-toolbar-search,
   .member-list-toolbar .admin-status-tabs button,
-  .member-list-toolbar .admin-filter-chip :deep(button[role='combobox']),
   .member-detail-groups label,
   .member-page-error button {
     min-height: 44px;
+  }
+  .member-list-toolbar .admin-status-tabs {
+    padding-block: 0;
   }
   .member-list-toolbar .platform-list-search-clear {
     width: 44px;
