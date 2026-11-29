@@ -2342,6 +2342,7 @@
       "open": "Abrir",
       "backToList": "Volver a los conjuntos",
       "detailTitle": "Conjunto",
+      "caseCount": "{count} caso | {count} casos",
       "namePlaceholder": "p. ej. Prueba de calidad de soporte",
       "assistantPlaceholder": "Selecciona un asistente",
       "nameRequired": "Introduce el nombre del conjunto.",
@@ -2407,7 +2408,7 @@
     "runs": {
       "tab": "Ejecuciones",
       "batchLabel": "Ejecución {id}",
-      "activeProgress": "Casos completados: {completed}/{total}.",
+      "activeProgress": "Casos completados: {completed}/{total}. Se actualiza cada {seconds} s.",
       "cancelFailed": "No se pudo cancelar la ejecución. Inténtalo de nuevo.",
       "launch": "Ejecutar evaluación",
       "started": "Ejecución iniciada",

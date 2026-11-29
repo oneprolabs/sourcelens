@@ -31,17 +31,20 @@
               class="evaluation-detail-subtitle"
               :title="dataset.assistant_name"
             >
-              {{ dataset.assistant_name }} · {{ caseTotal }}
-              {{ t('evaluation.cases.tab') }}
+              {{ dataset.assistant_name }} ·
+              {{
+                t(
+                  'evaluation.datasets.caseCount',
+                  { count: n(caseTotal) },
+                  caseTotal
+                )
+              }}
             </p>
           </div>
         </div>
         <div
           class="evaluation-detail-actions"
-          :class="{
-            'evaluation-detail-case-actions':
-              canWriteEvaluations && activeTab === 'cases'
-          }"
+          :class="{ 'evaluation-detail-case-actions': canWriteEvaluations }"
         >
           <BaseButton
             variant="outline"
@@ -61,7 +64,7 @@
             {{ t('evaluation.revisions.title') }}
           </BaseButton>
           <div
-            v-if="canWriteEvaluations && activeTab === 'cases'"
+            v-if="canWriteEvaluations"
             class="evaluation-detail-case-buttons"
           >
             <BaseButton variant="outline" size="sm" @click="openImport">
@@ -79,7 +82,7 @@
               class="evaluation-detail-launch"
               size="sm"
               :loading="launching"
-              :disabled="!caseTotal || emptyCases"
+              :disabled="!caseTotal"
               @click="launchRun"
             >
               <Play :size="14" aria-hidden="true" />
@@ -112,7 +115,8 @@
           {{
             t('evaluation.runs.activeProgress', {
               completed: n(activeBatch.completed_cases),
-              total: n(activeBatch.total_cases)
+              total: n(activeBatch.total_cases),
+              seconds: n(batchPollSeconds)
             })
           }}
         </p>
@@ -849,6 +853,7 @@ const dataset = ref(null)
 const activeBatch = computed(() => dataset.value?.active_run)
 const activeBatchBanner = ref(null)
 const cancellingBatch = ref(false)
+const batchPollSeconds = 5
 let datasetRequest = 0
 let batchPollTimer
 const detailHeading = ref(null)
@@ -1019,7 +1024,9 @@ function joinList(value) {
 
 function scheduleBatchPoll() {
   clearTimeout(batchPollTimer)
-  if (activeBatch.value) batchPollTimer = setTimeout(pollActiveBatch, 5000)
+  if (activeBatch.value) {
+    batchPollTimer = setTimeout(pollActiveBatch, batchPollSeconds * 1000)
+  }
 }
 
 async function pollActiveBatch() {
@@ -1532,6 +1539,7 @@ onBeforeUnmount(() => {
 
 .evaluation-detail-back {
   @apply inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[10px] border border-line bg-surface text-ink-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
+  border-color: var(--sl-border-strong);
 }
 
 .evaluation-detail-back:hover {
@@ -1540,6 +1548,7 @@ onBeforeUnmount(() => {
 
 .evaluation-detail-title {
   @apply flex flex-wrap items-center gap-1.5;
+  min-height: 27px;
 }
 
 .evaluation-detail-title h1 {
@@ -1551,8 +1560,16 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.evaluation-detail-version {
-  @apply rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-500;
+.evaluation-detail-version,
+.eval-status {
+  @apply inline-flex h-[22px] items-center whitespace-nowrap rounded px-2.5 text-xs font-medium leading-none;
+}
+
+.evaluation-detail-version,
+.evaluation-detail-status-draft,
+.evaluation-detail-status-archived {
+  @apply text-ink-500;
+  background: rgb(var(--sl-bg-selected-rgb));
 }
 
 .evaluation-detail-count {
@@ -1562,12 +1579,8 @@ onBeforeUnmount(() => {
 }
 
 .evaluation-detail-status-active {
-  @apply bg-success-50 text-success-700;
-}
-
-.evaluation-detail-status-draft,
-.evaluation-detail-status-archived {
-  @apply bg-surface-sunken text-ink-500;
+  @apply text-success-700;
+  background: #e6f7ef;
 }
 
 .evaluation-detail-tabs {
@@ -2042,6 +2055,15 @@ onBeforeUnmount(() => {
     font-size: 17px;
   }
 
+  .evaluation-detail-title {
+    min-height: 23px;
+  }
+
+  .evaluation-detail-version,
+  .eval-status {
+    @apply h-5 px-[7px] text-[11px];
+  }
+
   .evaluation-detail-subtitle {
     margin-top: 2px;
     font-size: 12.5px;
@@ -2072,13 +2094,8 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
   }
 
-  .evaluation-detail-actions :deep(button),
-  .evaluation-detail-more :deep(.row-action-trigger) {
+  .evaluation-detail-actions :deep([data-ui-button]) {
     min-height: 44px;
-  }
-
-  .evaluation-detail-more :deep(.row-action-trigger) {
-    min-width: 44px;
   }
 
   .evaluation-case-toolbar {
@@ -2299,9 +2316,5 @@ onBeforeUnmount(() => {
 
 :global(:root[data-theme='dark'] .evaluation-case-tags span) {
   background: var(--sl-bg-raised);
-}
-
-.eval-status {
-  @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
 }
 </style>

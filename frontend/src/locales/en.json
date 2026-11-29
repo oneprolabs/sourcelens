@@ -2342,6 +2342,7 @@
       "open": "Open",
       "backToList": "Back to datasets",
       "detailTitle": "Dataset",
+      "caseCount": "{count} case | {count} cases",
       "namePlaceholder": "e.g. Support quality smoke",
       "assistantPlaceholder": "Select an assistant",
       "nameRequired": "Enter a dataset name.",
@@ -2407,7 +2408,7 @@
     "runs": {
       "tab": "Runs",
       "batchLabel": "Run {id}",
-      "activeProgress": "Cases completed: {completed}/{total}.",
+      "activeProgress": "Cases completed: {completed}/{total}. Refreshes every {seconds}s.",
       "cancelFailed": "Could not cancel the run. Try again.",
       "launch": "Run evaluation",
       "started": "Evaluation run started",
