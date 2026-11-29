@@ -512,11 +512,14 @@
           </div>
 
           <PaginationBar
+            v-if="activeTab === 'cases' || total > pageSizeOptions[0]"
+            prototype
+            numbered
             :current-page="page"
             :page-size="pageSize"
+            :page-size-options="pageSizeOptions"
             :total="total"
-            @prev="goPrev"
-            @next="goNext"
+            @update:current-page="goToPage"
             @update:page-size="changePageSize"
           />
         </div>
@@ -909,6 +912,7 @@ const caseSearch = ref('')
 const caseSearchInput = ref(null)
 const total = ref(0)
 const page = ref(1)
+const pageSizeOptions = [10, 20, 50, 100]
 const pageSize = ref(20)
 const loading = ref(true)
 const launching = ref(false)
@@ -1195,15 +1199,9 @@ function handleTabKeydown(event, key) {
     [index]?.focus()
 }
 
-function goPrev() {
-  if (page.value <= 1) return
-  page.value -= 1
-  loadRows()
-}
-
-function goNext() {
-  if (page.value * pageSize.value >= total.value) return
-  page.value += 1
+function goToPage(target) {
+  if (target === page.value) return
+  page.value = target
   loadRows()
 }
 
@@ -2008,13 +2006,13 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (950px <= width < 1120px) {
+@media (924px <= width < 1120px) {
   .evaluation-detail-title {
     column-gap: 4px;
   }
 
   .evaluation-detail-actions :deep([data-ui-button]) {
-    padding-inline: 8px;
+    padding-inline: 7px;
   }
 }
 
@@ -2095,10 +2093,6 @@ onBeforeUnmount(() => {
 
   .evaluation-detail-case-actions :deep([data-ui-button] > svg) {
     flex-shrink: 0;
-  }
-
-  .evaluation-detail-actions :deep([data-ui-button]) {
-    min-height: 44px;
   }
 
   .evaluation-case-toolbar {
@@ -2237,6 +2231,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px), (pointer: coarse) {
+  .evaluation-detail-actions :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+
   .evaluation-dataset-active-batch {
     padding-block: 3px;
   }
@@ -2278,6 +2276,13 @@ onBeforeUnmount(() => {
 
   .evaluation-detail-empty-actions :deep([data-ui-button]) {
     min-height: 44px;
+  }
+}
+
+@media (width > 820px) and (pointer: coarse) {
+  .evaluation-detail-heading,
+  .evaluation-detail-actions {
+    row-gap: 4px;
   }
 }
 
