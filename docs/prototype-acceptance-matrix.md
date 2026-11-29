@@ -71,7 +71,7 @@
 | p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841–842 | 局部 |
 | p-members 成员总览 | `/management/platform/members` | §58、102–103、215、263、322、579–580、656–657、717–718、810、865 | 局部 |
 | shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813、866–872 | 局部 |
-| nodeset 节点设置 | `/management/platform/node-settings` | §61、128、330、364、419、574、814 | 局部 |
+| nodeset 节点设置 | `/management/platform/node-settings` | §61、128、330、364、419、574、814、873 | 局部 |
 | catalog-skill 技能 | `/management/platform/catalog/skills` | §62、146、150、239–240、331、432、434、436–439、637、815–818 | 局部 |
 | catalog-mcp MCP Servers | `/management/platform/catalog/mcp` | §63、147、149、239–240、331、432、434–436、438–439、637、815–817 | 局部 |
 | catalog-conn 连接器 | `/management/platform/catalog/connectors` | §64、110–111、245、333–334、432、434、438、441、637、815–818 | 局部 |
@@ -83,7 +83,7 @@
 | n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843 | 局部 |
 | n-set 通知设置 | `/management/platform/notifications/settings` | §71、98、314、573、638、821 | 局部 |
 | a-msgs 消息发布 | `/management/platform/notifications/messages` | §68、117、121、309–310、370、640、824 | 局部 |
-| lenset 全局配置 | `/management/platform/settings` | §94、153、472、489、510、520、522、530–531、538、577、814、825 | 局部 |
+| lenset 全局配置 | `/management/platform/settings` | §94、153、472、489、510、520、522、530–531、538、577、814、825、873 | 局部 |
 | p-audit 审计日志 | `/management/platform/audit` | §72–73、108–109、261、323、365、478–480、483、635、812 | 局部 |
 
 ## 横向验收与主要未闭合项

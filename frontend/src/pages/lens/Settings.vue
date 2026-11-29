@@ -64,7 +64,7 @@
               <div
                 v-for="grp in groupedSettings"
                 :key="grp.group"
-                class="overflow-hidden rounded-lg border border-line"
+                class="settings-group-card overflow-hidden border border-line"
               >
                 <div
                   class="node-settings-group-heading border-b border-line bg-surface-sunken px-4 py-2.5"
@@ -77,7 +77,7 @@
                   </span>
                 </div>
                 <table
-                  class="settings-table min-w-full table-fixed divide-y divide-line"
+                  class="settings-table min-w-full table-fixed"
                   :class="{
                     'settings-table-wide': grp.items.some(
                       (setting) => setting.type === 'text'
@@ -88,7 +88,7 @@
                     <col class="w-[48%]" />
                     <col class="w-[52%]" />
                   </colgroup>
-                  <tbody class="divide-y divide-line bg-surface">
+                  <tbody>
                     <tr
                       v-for="setting in grp.items"
                       :key="setting.field?.key || setting.key"
@@ -287,7 +287,7 @@
           >
             {{ formError }}
           </p>
-          <span class="mr-auto text-sm text-ink-500" role="status">
+          <span :class="{ 'settings-dirty': hasChanges }" role="status">
             {{
               hasChanges
                 ? t('management.settingsUnsaved')
@@ -295,7 +295,7 @@
             }}
           </span>
           <BaseButton
-            variant="secondary"
+            variant="outline"
             size="sm"
             :disabled="saving || !hasChanges"
             @click="resetSettingsForm"
@@ -938,8 +938,20 @@ onBeforeRouteUpdate(confirmNavigation)
 <style scoped>
 :is(.node-settings, .global-settings) {
   --sl-form-bg: var(--sl-bg-surface);
+  --settings-card-shadow:
+    0 1px 2px rgb(23 24 28 / 3%), 0 4px 16px rgb(23 24 28 / 4%);
+  --settings-footer-shadow:
+    0 6px 20px rgb(23 24 28 / 10%), 0 18px 48px rgb(23 24 28 / 8%);
+  --settings-dirty-color: #c27a0a;
   height: auto;
   padding: 0;
+}
+:global(:root[data-theme='dark'] :is(.node-settings, .global-settings)) {
+  --settings-card-shadow:
+    0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 18%);
+  --settings-footer-shadow:
+    0 8px 24px rgb(0 0 0 / 50%), 0 20px 48px rgb(0 0 0 / 40%);
+  --settings-dirty-color: #efb04c;
 }
 :global(.admin-main:has(.node-settings, .global-settings)) {
   padding-bottom: 12px;
@@ -989,24 +1001,29 @@ onBeforeRouteUpdate(confirmNavigation)
 .node-settings .node-settings-group-heading {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   min-height: 42px;
   padding: 12px 16px;
   background: var(--sl-bg-surface);
 }
-.node-settings .node-settings-group-heading h3 {
+:is(.node-settings, .global-settings) .node-settings-group-heading h3 {
   font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.012em;
   line-height: 17.55px;
 }
-.node-settings .settings-page-content > .space-y-4 > div {
+.settings-group-card {
   border-radius: 16px;
+  background: var(--sl-bg-surface);
 }
-.node-settings .settings-page-content > .space-y-4 > div + div {
+.settings-group-card + .settings-group-card {
   margin-top: 12px;
 }
 .node-settings-group-hint {
   color: var(--sl-text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 .node-settings .settings-table {
   width: calc(100% - 32px);
@@ -1014,17 +1031,17 @@ onBeforeRouteUpdate(confirmNavigation)
   margin: 6px 16px 16px;
   table-layout: auto;
 }
-.node-settings .settings-table tbody {
-  border-top: 0;
+.settings-table tr:not(:last-child) {
+  border-bottom: 1px solid var(--sl-border-soft);
 }
 .node-settings .settings-table .table-cell {
   padding: 13px 0;
   vertical-align: middle;
 }
-.node-settings .settings-table .table-cell p {
+:is(.node-settings, .global-settings) .settings-table .table-cell p {
+  margin-top: 0;
   font-size: 12px;
-  line-height: 18px;
-  margin-top: 2px;
+  line-height: 19.6px;
 }
 .node-settings .settings-table .table-cell:first-child > div {
   font-size: 13px;
@@ -1050,7 +1067,7 @@ onBeforeRouteUpdate(confirmNavigation)
     width: 180px;
   }
   .node-settings .settings-table-wide col:last-child {
-    width: min(420px, 55cqw);
+    width: clamp(180px, 100cqw - 250px, 420px);
   }
   .node-settings .settings-table .table-cell:first-child {
     padding-right: 12px;
@@ -1076,15 +1093,26 @@ onBeforeRouteUpdate(confirmNavigation)
   padding: 16px;
   border: 1px solid var(--sl-border-default);
   border-radius: 16px;
-  box-shadow: 0 4px 18px rgb(17 24 39 / 0.1);
+  box-shadow: var(--settings-footer-shadow);
 }
 :is(.node-settings, .global-settings) .settings-save-error {
   grid-column: 1 / -1;
 }
 :is(.node-settings, .global-settings) .settings-page-footer > [role='status'] {
   margin: 0;
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
-  line-height: 18px;
+}
+.settings-dirty::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  background: var(--settings-dirty-color);
+  content: '';
 }
 :is(.node-settings, .global-settings)
   .settings-page-footer
@@ -1092,22 +1120,15 @@ onBeforeRouteUpdate(confirmNavigation)
   height: auto;
   min-width: 0;
   min-height: 36px;
-  padding: 4px 16px;
+  padding: 3px 18px;
   overflow-wrap: anywhere;
   white-space: normal;
-  line-height: 16px;
+  line-height: 1.2;
 }
 :is(.node-settings, .global-settings)
   .settings-page-footer
-  :deep(button[data-variant='secondary']) {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-:is(.node-settings, .global-settings)
-  .settings-page-footer
-  :deep(button[data-variant='secondary']:hover:not(:disabled)) {
-  background: var(--sl-bg-hover);
+  :deep(button[data-variant='outline']) {
+  border-color: var(--sl-border-strong);
 }
 @media (max-width: 820px), (pointer: coarse) {
   :is(.node-settings, .global-settings)
@@ -1115,6 +1136,18 @@ onBeforeRouteUpdate(confirmNavigation)
     :deep(button[data-ui-button]) {
     min-width: 44px;
     min-height: 44px;
+    padding-inline: 12px;
+  }
+}
+@media (min-width: 821px) and (pointer: coarse) {
+  :is(.node-settings, .global-settings) .settings-page-footer {
+    padding-block: 12px;
+  }
+}
+@media (max-width: 420px) {
+  :is(.node-settings, .global-settings)
+    .settings-page-footer
+    :deep(button[data-ui-button]) {
     padding-inline: 8px;
   }
 }
@@ -1142,12 +1175,6 @@ onBeforeRouteUpdate(confirmNavigation)
   padding: 0;
   container-type: inline-size;
 }
-.global-settings .settings-page-content > .space-y-4 > div {
-  border-radius: 16px;
-}
-.global-settings .settings-page-content > .space-y-4 > div + div {
-  margin-top: 12px;
-}
 .global-settings .node-settings-group-heading {
   display: flex;
   align-items: center;
@@ -1157,26 +1184,14 @@ onBeforeRouteUpdate(confirmNavigation)
   padding-block: 12px;
   background: var(--sl-bg-surface);
 }
-.global-settings .node-settings-group-heading h3 {
-  font-size: 13.5px;
-  line-height: 17.55px;
-}
 .global-settings .settings-table {
   width: calc(100% - 32px);
   min-width: 0;
   margin: 6px 16px 16px;
 }
-.global-settings .settings-table tbody {
-  border-top: 0;
-}
 .global-settings .settings-table .table-cell {
   padding: 13px 0;
   vertical-align: middle;
-}
-.global-settings .settings-table .table-cell p {
-  font-size: 12px;
-  line-height: 18px;
-  margin-top: 2px;
 }
 .global-settings .settings-table .table-cell:first-child > div {
   font-size: 13px;
@@ -1330,10 +1345,6 @@ onBeforeRouteUpdate(confirmNavigation)
     line-height: 1.4;
   }
 
-  .global-settings .settings-table .table-cell:first-child > p {
-    margin-top: 3px;
-  }
-
   .global-settings .settings-table .table-cell:last-child {
     padding: 0 0 13px;
   }
@@ -1357,12 +1368,9 @@ onBeforeRouteUpdate(confirmNavigation)
     height: 42px;
   }
 
-  .global-settings .settings-page-content > .space-y-4 > div {
+  .settings-group-card {
     border-radius: 18px;
-  }
-
-  .global-settings .settings-page-footer > [role='status'] {
-    font-size: 12px;
+    box-shadow: var(--settings-card-shadow);
   }
 
   .scheduled-tasks {
@@ -1446,10 +1454,6 @@ onBeforeRouteUpdate(confirmNavigation)
     gap: 8px;
     padding: 8px 12px;
     border-radius: 18px;
-  }
-  .node-settings .settings-page-footer > [role='status'] {
-    font-size: 12px;
-    line-height: 16px;
   }
 }
 @media (821px <= width <= 1100px) {

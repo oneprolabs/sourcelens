@@ -421,8 +421,8 @@ window.prototypePages = [
     "name": "节点设置",
     "group": "平台控制台",
     "route": "/management/platform/node-settings",
-    "current": "共享滚动区、34/42px 输入与贴底操作区已对照；设置和任务开关有实际保存证据",
-    "evidence": "证据 §61、128、330、364、419、574、814",
+    "current": "共享表单与贴底栏已对照；1024px 部署输入同位同宽，短屏可校验、重置和重试",
+    "evidence": "证据 §61、128、330、364、419、574、814、873",
     "todo": "复核窄桌面表单、字体和其余像素差异，以及实际任务执行、真机和读屏。",
     "priority": false
   },
@@ -552,8 +552,8 @@ window.prototypePages = [
     "name": "全局配置",
     "group": "平台控制台",
     "route": "/management/platform/settings",
-    "current": "共用下拉高度及贴底栏；宽桌面首输入、三语和短屏焦点已复测",
-    "evidence": "证据 §94、153、472、489、510、520、522、530–531、538、577、825",
+    "current": "共用设置分组和保存底栏；执行池下拉保持 34/44px，短屏可键盘操作",
+    "evidence": "证据 §94、153、472、489、510、520、522、530–531、538、577、825、873",
     "todo": "复核窄桌面页头、剩余字段、真机和读屏。",
     "priority": true,
     "new": true
