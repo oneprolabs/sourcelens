@@ -710,6 +710,7 @@
                 "
                 :resources="connectionResourceOptions"
                 control-class="connection-form-input"
+                :compact-resource-scope="compactConnectionLayout"
                 :password-placeholder="storedSecretPlaceholder"
                 :empty-resource-text="
                   t('lensAdmin.connections.resourceTreeEmpty')
@@ -737,9 +738,10 @@
                 "
                 @update:model-value="updateConnectionForm"
               >
-                <template #field-actions="{ field }">
+                <template #[connectionResourceActions]="{ field }">
                   <BaseButton
                     v-if="field.key === connectionResourceField?.[0]"
+                    class="connection-discover-resources"
                     size="sm"
                     variant="outline"
                     :loading="discoveringResources"
@@ -961,6 +963,9 @@ const connectionEditLayout = computed(
 )
 const compactConnectionLayout = computed(
   () => props.marketplaceLayout || connectionEditLayout.value
+)
+const connectionResourceActions = computed(() =>
+  compactConnectionLayout.value ? 'resource-actions' : 'field-actions'
 )
 const form = ref(defaultForm())
 const editedConnection = computed(() =>
@@ -2151,6 +2156,50 @@ onBeforeUnmount(() => {
 .connection-compact-drawer .connection-form-input:focus-visible {
   border-color: var(--sl-accent);
 }
+.connection-compact-drawer .manifest-resource-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.connection-compact-drawer .manifest-resource-entry > * {
+  grid-area: 1 / 1;
+}
+.connection-compact-drawer .manifest-resource-entry input {
+  align-self: center;
+  padding-inline-end: var(--sl-dropdown-height);
+}
+.connection-compact-drawer .manifest-resource-entry button {
+  z-index: 1;
+  display: grid;
+  width: var(--sl-dropdown-height);
+  height: var(--sl-dropdown-height);
+  place-items: center;
+  align-self: center;
+  justify-self: end;
+  padding: 0;
+  border-color: transparent;
+  color: var(--sl-text-secondary);
+}
+.connection-compact-drawer
+  .manifest-resource-entry
+  button:not(:disabled):hover {
+  color: var(--sl-accent);
+}
+.connection-compact-drawer .manifest-resource-entry button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -3px;
+}
+.connection-compact-drawer .manifest-resource-search {
+  height: var(--sl-dropdown-height);
+  padding-block: 0;
+}
+.connection-compact-drawer .manifest-field-description {
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.connection-compact-drawer .connection-discover-resources {
+  height: var(--sl-dropdown-height);
+  min-height: var(--sl-dropdown-height);
+}
 .connection-compact-drawer [data-drawer-footer] {
   padding: 12px 18px;
   background: var(--sl-bg-surface);
@@ -2201,6 +2250,9 @@ onBeforeUnmount(() => {
   }
   .connection-compact-drawer .connection-form-input {
     height: 42px;
+  }
+  .connection-compact-drawer .manifest-resource-entry button {
+    margin-block: -1px;
   }
   .connection-compact-drawer .connection-form-actions [data-ui-button] {
     flex: 1;

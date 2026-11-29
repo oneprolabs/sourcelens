@@ -13,6 +13,41 @@
       </label>
 
       <div
+        v-if="
+          isTreeField(field) &&
+          field.allow_custom &&
+          !readOnly &&
+          !isAllowAll(field)
+        "
+        class="manifest-resource-entry flex gap-2"
+      >
+        <input
+          :id="fieldId(field)"
+          v-model="customResources[field.key]"
+          :aria-label="customResourceLabel"
+          :placeholder="customResourcePlaceholder"
+          :class="[controlClass, 'min-w-0 flex-1']"
+          @keydown.enter.prevent="addCustomResource(field)"
+        />
+        <button
+          type="button"
+          class="rounded-md border border-line px-3 py-2 text-sm disabled:opacity-40"
+          :aria-label="addArrayItemLabel"
+          :disabled="
+            !customResources[field.key]?.trim() || !canAddArrayItem(field)
+          "
+          @click="addCustomResource(field)"
+        >
+          <PlusIcon
+            v-if="compactResourceScope"
+            class="h-4 w-4"
+            aria-hidden="true"
+          />
+          <template v-else>{{ addArrayItemLabel }}</template>
+        </button>
+      </div>
+      <slot v-if="isTreeField(field)" name="resource-actions" :field="field" />
+      <div
         v-if="isTreeField(field) && shouldRenderTree(field)"
         class="overflow-hidden rounded-xl border border-line bg-surface"
       >
@@ -44,7 +79,12 @@
             </span>
           </label>
         </div>
-        <template v-if="!isAllowAll(field)">
+        <template
+          v-if="
+            !isAllowAll(field) &&
+            (!compactResourceScope || optionsFor(field).length)
+          "
+        >
           <div class="space-y-2.5 border-b border-line bg-surface-sunken p-3">
             <div class="relative">
               <svg
@@ -71,7 +111,7 @@
                 :id="`${fieldId(field)}-search`"
                 :value="treeSearchQuery(field)"
                 type="search"
-                class="w-full rounded-lg border border-line bg-surface py-2 pl-9 pr-3 text-sm text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                class="manifest-resource-search w-full rounded-lg border border-line bg-surface py-2 pl-9 pr-3 text-sm text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                 :placeholder="treeSearchPlaceholder"
                 @input="setTreeSearch(field, $event.target.value)"
               />
@@ -187,12 +227,14 @@
           </div>
         </template>
       </div>
-      <div
-        v-else-if="isTreeField(field)"
-        class="rounded-xl border border-dashed border-line bg-surface-sunken px-4 py-6 text-center text-sm text-ink-500"
-      >
-        {{ emptyResourceText }}
-      </div>
+      <template v-else-if="isTreeField(field)">
+        <p
+          v-if="!compactResourceScope || !field.allow_custom"
+          class="rounded-xl border border-dashed border-line bg-surface-sunken px-4 py-6 text-center text-sm text-ink-500"
+        >
+          {{ emptyResourceText }}
+        </p>
+      </template>
       <div
         v-else-if="isArrayField(field) && !isTreeField(field)"
         class="space-y-2"
@@ -279,33 +321,6 @@
         :placeholder="inputPlaceholder(field)"
         @input="setField(field, normalizeInput(field, $event.target.value))"
       />
-      <div
-        v-if="
-          isTreeField(field) &&
-          field.allow_custom &&
-          !readOnly &&
-          !isAllowAll(field)
-        "
-        class="flex gap-2"
-      >
-        <input
-          v-model="customResources[field.key]"
-          :aria-label="customResourceLabel"
-          :placeholder="customResourcePlaceholder"
-          :class="[controlClass, 'min-w-0 flex-1']"
-          @keydown.enter.prevent="addCustomResource(field)"
-        />
-        <button
-          type="button"
-          class="rounded-md border border-line px-3 py-2 text-sm disabled:opacity-40"
-          :disabled="
-            !customResources[field.key]?.trim() || !canAddArrayItem(field)
-          "
-          @click="addCustomResource(field)"
-        >
-          {{ addArrayItemLabel }}
-        </button>
-      </div>
       <p v-if="isInvalid(field)" class="text-xs text-danger-600">
         {{ requiredFieldError }}
       </p>
@@ -319,7 +334,7 @@
         v-if="
           field.description && (!isTreeField(field) || shouldRenderTree(field))
         "
-        class="text-xs leading-5 text-ink-500"
+        class="manifest-field-description text-xs leading-5 text-ink-500"
       >
         {{ field.description }}
       </p>
@@ -359,6 +374,7 @@ const props = defineProps({
   loadingOptionsLabel: { type: String, default: 'Loading options…' },
   invalidFields: { type: Array, default: () => [] },
   requiredFieldError: { type: String, default: 'This field is required.' },
+  compactResourceScope: { type: Boolean, default: false },
   controlClass: { type: String, default: 'manifest-schema-control' },
   readOnly: { type: Boolean, default: false }
 })

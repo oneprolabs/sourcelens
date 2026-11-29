@@ -345,8 +345,8 @@ window.prototypePages = [
     "name": "连接",
     "group": "租户管理",
     "route": "/management/lens/resources/connections",
-    "current": "连接卡片直达编辑，390px 首字段与原型同位同尺寸，触控按钮 44px",
-    "evidence": "证据 §19、86、471、591–592、641、830–831、833–835",
+    "current": "直达编辑，手机首字段和仓库地址对齐原型，有可选资源才显示搜索树",
+    "evidence": "证据 §19、86、471、591–592、641、830–831、833–836",
     "todo": "复核外部连接、持久校验状态及关联知识库名称。",
     "priority": true,
     "new": true
