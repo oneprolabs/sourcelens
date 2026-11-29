@@ -39,7 +39,7 @@ test('LensNode page exposes node workload and health data', async () => {
 
 test('node workload only shows non-zero resume counts and marks missing metrics', async () => {
   const contents = await source()
-  const render = renderCell(contents, 'lensAdmin.columns.workload')
+  const render = renderCell(contents, 'lensAdmin.pages.lensnodes.cardWorkload')
   const { formatOperationMetric, hasOperationMetric } = await import(
     '../src/admin/utils/operationsSummary.js'
   )
@@ -86,7 +86,10 @@ test('node workload only shows non-zero resume counts and marks missing metrics'
 
 test('node concurrency distinguishes unlimited, a configured limit and missing data', async () => {
   const contents = await source()
-  const render = renderCell(contents, 'lensAdmin.columns.tenantConcurrency')
+  const render = renderCell(
+    contents,
+    'lensAdmin.pages.lensnodes.cardConcurrency'
+  )
   const output = (row) =>
     renderToString(
       vue.createSSRApp({
@@ -111,13 +114,7 @@ test('node concurrency distinguishes unlimited, a configured limit and missing d
 
 test('node visibility shows policy intent and counts excluded tenants', async () => {
   const contents = await source()
-  const start = contents.indexOf(
-    '<td :data-label="t(\'lensAdmin.pages.lensnodes.visibility\')">'
-  )
-  const end = contents.indexOf('</td>', start) + '</td>'.length
-  const render = vue.compile(
-    `<table><tbody><tr>${contents.slice(start, end)}</tr></tbody></table>`
-  )
+  const render = renderCell(contents, 'lensAdmin.pages.lensnodes.visibility')
   const output = async (visibility) =>
     renderToString(
       vue.createSSRApp({

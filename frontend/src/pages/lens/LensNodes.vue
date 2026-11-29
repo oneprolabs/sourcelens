@@ -294,7 +294,7 @@
                   :key="row.uuid"
                   @click="openDetail(row)"
                 >
-                  <td>
+                  <td class="lensnode-identity-cell">
                     <div class="lensnode-identity">
                       <span class="lensnode-icon"
                         ><svg
@@ -329,7 +329,10 @@
                       </div>
                     </div>
                   </td>
-                  <td :data-label="t('lensAdmin.columns.runtimeStatus')">
+                  <td
+                    class="lensnode-runtime-cell"
+                    :data-label="t('lensAdmin.pages.lensnodes.cardStatus')"
+                  >
                     <div class="lensnode-status-cell">
                       <span
                         class="lensnode-status"
@@ -351,7 +354,10 @@
                       >
                     </div>
                   </td>
-                  <td :data-label="t('lensAdmin.pages.lensnodes.visibility')">
+                  <td
+                    class="lensnode-scope-cell"
+                    :data-label="t('lensAdmin.pages.lensnodes.visibility')"
+                  >
                     <span
                       v-if="row.visibility?.kind === 'shared'"
                       class="lensnode-visibility-summary"
@@ -429,7 +435,7 @@
                     <span v-else>{{ EMPTY_VALUE }}</span>
                   </td>
                   <td
-                    class="lensnode-metric"
+                    class="lensnode-metric lensnode-assistants-cell"
                     :data-label="t('lensAdmin.pages.lensnodes.inUse')"
                   >
                     <span
@@ -447,8 +453,8 @@
                     >
                   </td>
                   <td
-                    class="lensnode-metric"
-                    :data-label="t('lensAdmin.columns.workload')"
+                    class="lensnode-metric lensnode-workload-cell"
+                    :data-label="t('lensAdmin.pages.lensnodes.cardWorkload')"
                   >
                     <span class="lensnode-workload">
                       {{ formatOperationMetric(row.active_run_count) }} /
@@ -474,8 +480,8 @@
                     </span>
                   </td>
                   <td
-                    class="lensnode-metric"
-                    :data-label="t('lensAdmin.columns.tenantConcurrency')"
+                    class="lensnode-metric lensnode-concurrency-cell"
+                    :data-label="t('lensAdmin.pages.lensnodes.cardConcurrency')"
                   >
                     <span class="lensnode-concurrency-limit">
                       {{
@@ -491,14 +497,14 @@
                     </span>
                   </td>
                   <td
-                    :data-label="t('lensAdmin.columns.version')"
+                    :data-label="t('lensAdmin.pages.lensnodes.cardVersion')"
                     class="lensnode-version-cell whitespace-nowrap text-ink-600"
                   >
                     <div class="lensnode-version-values">
                       <span
                         class="lensnode-version"
                         :title="row.agent_version || EMPTY_VALUE"
-                        ><span class="min-[821px]:sr-only">{{
+                        ><span class="sr-only">{{
                           t('lensAdmin.table.runtimeVersion')
                         }}</span>
                         {{ row.agent_version || EMPTY_VALUE }}</span
@@ -1315,7 +1321,7 @@ onUnmounted(() => {
 }
 .lensnode-status.is-offline::before,
 .lensnode-status.is-unresponsive::before {
-  background: #d4503f;
+  background: var(--lensnode-offline-dot, #d4503f);
 }
 .lensnode-status.is-draining::before {
   background: #c27a0a;
@@ -1665,7 +1671,14 @@ onUnmounted(() => {
   }
   .lensnode-table tr {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 44px;
+    grid-template-areas:
+      'identity identity identity identity'
+      'runtime runtime runtime runtime'
+      'scope scope scope scope'
+      'version version version version'
+      'assistants workload concurrency actions'
+      'assistants workload concurrency actions';
     column-gap: 8px;
     padding: 11px 14px;
     border-top: 1px solid var(--sl-border-default);
@@ -1674,45 +1687,66 @@ onUnmounted(() => {
     display: flex;
     min-width: 0;
     height: auto;
-    grid-column: 1 / -1;
     align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
     padding: 3px 0;
     border: 0;
     font-size: 12.5px;
-    line-height: 1.35;
-    text-align: right;
+    line-height: 1.4;
+    text-align: left;
+  }
+  .lensnode-identity-cell {
+    grid-area: identity;
+  }
+  .lensnode-runtime-cell {
+    grid-area: runtime;
+  }
+  .lensnode-scope-cell {
+    grid-area: scope;
+  }
+  .lensnode-version-cell {
+    grid-area: version;
+  }
+  .lensnode-assistants-cell {
+    grid-area: assistants;
+  }
+  .lensnode-workload-cell {
+    grid-area: workload;
+  }
+  .lensnode-concurrency-cell {
+    grid-area: concurrency;
+  }
+  .lensnode-actions {
+    grid-area: actions;
   }
   .lensnode-table td.lensnode-metric {
     display: grid;
-    min-width: 0;
-    grid-column: auto;
     grid-template-rows: subgrid;
-    grid-row: span 2;
-    justify-content: stretch;
-    gap: 0 2px;
-    text-align: left;
+    gap: 0;
     overflow-wrap: anywhere;
   }
-  .lensnode-table td[data-label]:not(.lensnode-metric, .lensnode-version-cell) {
+  .lensnode-table .lensnode-assistant-count {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .lensnode-table td[data-label]:not(.lensnode-metric) {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
-    column-gap: 10px;
-    text-align: left;
   }
   .lensnode-table td.whitespace-nowrap {
     white-space: normal;
   }
   .lensnode-version-values {
+    display: flex;
     min-width: 0;
-  }
-  .lensnode-table td.lensnode-version-cell {
-    display: block;
-    grid-column: 1 / 3;
-    text-align: left;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 8px;
   }
   .lensnode-table .lensnode-version {
+    min-width: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
     overflow-wrap: anywhere;
     white-space: normal;
   }
@@ -1724,18 +1758,49 @@ onUnmounted(() => {
     line-height: 1.5;
     text-align: left;
   }
-  .lensnode-table td:first-child {
-    justify-content: flex-start;
-    padding-bottom: 5px;
-    text-align: left;
+  .lensnode-table .lensnode-identity-cell {
+    padding-bottom: 6px;
+  }
+  .lensnode-identity {
+    gap: 10px;
+  }
+  .lensnode-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .lensnode-icon svg {
+    width: 14px;
+    height: 14px;
+  }
+  .lensnode-name {
+    font-size: 13px;
+    line-height: 1.3;
   }
   .lensnode-name,
   .lensnode-owner {
     overflow-wrap: anywhere;
     white-space: normal;
   }
+  .lensnode-status-cell {
+    flex-direction: row;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+  }
+  .lensnode-status {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+  }
+  :global(:root[data-theme='dark'] .lensnode-table) {
+    --lensnode-offline-dot: #f2806f;
+  }
+  .lensnode-visibility-summary .lensnode-visibility {
+    min-height: 20px;
+    padding-inline: 9px;
+    font-size: 11px;
+  }
   .lensnode-table td.lensnode-actions {
-    grid-column: 3;
     align-items: center;
     justify-content: flex-end;
     padding: 0;
