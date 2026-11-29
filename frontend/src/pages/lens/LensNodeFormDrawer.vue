@@ -23,7 +23,7 @@
         <input
           id="lensnode-name"
           v-model="name"
-          class="form-input"
+          class="node-form-input"
           :disabled="creating"
           required
           @change="onNameChange"
@@ -46,7 +46,7 @@
           <input
             id="lensnode-host-path"
             v-model="workspacePath"
-            class="form-input"
+            class="node-form-input"
           />
           <p class="node-form-hint mt-1 text-ink-500">
             {{ t('lensAdmin.nodeForm.mountHint') }}
@@ -95,6 +95,7 @@
               <button
                 type="button"
                 :disabled="creating"
+                :aria-label="t('lensAdmin.compose.copy')"
                 :title="
                   copied
                     ? t('lensAdmin.compose.copied')
@@ -114,6 +115,7 @@
               <button
                 type="button"
                 :disabled="creating"
+                :aria-label="t('lensAdmin.compose.download')"
                 :title="t('lensAdmin.compose.download')"
                 class="rounded-md p-1.5 text-ink-400 transition-colors hover:bg-surface-sunken hover:text-primary-600"
                 @click="downloadCompose"
@@ -183,11 +185,7 @@
           :disabled="creating || saving"
           @click="requestClose"
         >
-          {{
-            created || mode === 'create'
-              ? t('lensAdmin.nodeForm.finish')
-              : t('common.cancel')
-          }}
+          {{ created ? t('lensAdmin.nodeForm.finish') : t('common.cancel') }}
         </BaseButton>
         <BaseButton
           v-if="mode === 'create' && !created"
@@ -461,7 +459,9 @@ watch(
   border-radius: 0;
 }
 :global(.lensnode-form-drawer [data-drawer-header]) {
-  padding: 15px 18px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 18px;
 }
 :global(.lensnode-form-drawer [data-drawer-header] h2) {
   font-size: 16px;
@@ -470,11 +470,42 @@ watch(
   line-height: 1.3;
 }
 :global(.lensnode-form-drawer [data-drawer-header] p) {
-  font-size: 11px;
-  line-height: 1.3;
+  margin-top: 4px;
+  color: var(--sl-text-subtle);
+  font:
+    400 11px/1.3 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+:global(.lensnode-form-drawer [data-drawer-header] button) {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--sl-text-muted);
+}
+:global(.lensnode-form-drawer [data-drawer-header] button svg) {
+  width: 16px;
+  height: 16px;
+}
+:global(.lensnode-form-drawer [data-drawer-header] button:focus-visible) {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
 }
 :global(.lensnode-form-drawer [data-drawer-body]) {
   padding: 16px 18px;
+}
+:global(.lensnode-form-drawer [data-drawer-body]::-webkit-scrollbar) {
+  width: 8px;
+}
+:global(.lensnode-form-drawer [data-drawer-body]::-webkit-scrollbar-thumb) {
+  border-radius: 4px;
+  background: var(--sl-border-strong);
 }
 :global(.lensnode-form-drawer [data-drawer-footer]) {
   padding: 12px 18px;
@@ -483,8 +514,13 @@ watch(
 :global(
   :root:has(.layout-admin) .lensnode-form-drawer [data-drawer-footer] button
 ) {
+  height: 34px;
+  min-height: 34px;
   border-radius: 8px;
   padding: 0 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
 }
 .node-enroll-notice {
   --node-notice-color: #3b78d8;
@@ -633,17 +669,28 @@ watch(
   background: #151619;
   color: #c6c8cf;
 }
-.form-input {
-  @apply w-full rounded-md border border-line bg-surface text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
+.node-form-input {
+  display: block;
+  width: 100%;
   height: 34px;
   padding: 0 10px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
   font-size: 13px;
+  line-height: 1;
+}
+.node-form-input:focus-visible {
+  border-color: var(--sl-accent);
+  outline: 2px solid var(--sl-brand-soft);
+  outline-offset: 2px;
 }
 .node-form-label {
   margin-bottom: 6px;
   font-size: 12px;
   font-weight: 600;
-  line-height: 16px;
+  line-height: 1.3;
 }
 .node-form-hint {
   font-size: 11.5px;
@@ -660,14 +707,27 @@ watch(
   opacity: 0;
 }
 @media (min-width: 821px) {
+  :global(.lensnode-form-drawer[data-drawer-panel]) {
+    border-inline-start: 1px solid var(--sl-border-default);
+  }
+}
+@media (min-width: 821px) and (pointer: coarse) {
+  :global(.lensnode-form-drawer [data-drawer-footer]) {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  :global(.lensnode-form-drawer [data-drawer-header] button::after) {
+    position: absolute;
+    inset: -7px;
+    content: '';
+  }
   :global(
     :root:has(.layout-admin) .lensnode-form-drawer [data-drawer-footer] button
   ) {
-    height: 34px;
-    min-height: 34px;
+    height: 44px;
+    min-height: 44px;
   }
-}
-@media (max-width: 820px) {
   .node-compose-actions button {
     display: grid;
     width: 44px;
@@ -678,9 +738,12 @@ watch(
     padding-top: 54px;
     padding-right: 13px;
   }
-  .form-input {
+  .node-form-input {
     height: 44px;
+    font-size: 15px;
   }
+}
+@media (max-width: 820px) {
   :global(.lensnode-form-drawer [data-drawer-header]) {
     padding: 12px;
   }
@@ -688,7 +751,7 @@ watch(
     padding: 14px 12px;
   }
   :global(.lensnode-form-drawer [data-drawer-footer]) {
-    padding: 10px 12px;
+    padding: 5px 12px;
   }
   :global(.lensnode-form-drawer [data-drawer-footer] > div) {
     gap: 8px;
