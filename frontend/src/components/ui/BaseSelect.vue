@@ -221,6 +221,8 @@ const menuStyle = ref({})
 const generatedId = ref(`select-${Math.random().toString(36).substring(2, 11)}`)
 let typeaheadQuery = ''
 let typeaheadTimer
+let triggerObserver
+let triggerIsVisible = true
 
 const selectId = computed(() => attrs.id || generatedId.value)
 const nativeSelectId = computed(() => `${selectId.value}-native`)
@@ -519,11 +521,19 @@ function scrollActiveOptionIntoView() {
   }
 }
 
+function usesFilterSheet() {
+  return props.filterMenu && window.matchMedia('(max-width: 820px)').matches
+}
+
 function updateMenuPosition() {
   const trigger = triggerRef.value
-  if (!trigger) return
-  if (props.filterMenu && window.matchMedia('(max-width: 820px)').matches) {
+  if (!isOpen.value || !trigger) return
+  if (usesFilterSheet()) {
     menuStyle.value = {}
+    return
+  }
+  if (!triggerIsVisible) {
+    closeMenu()
     return
   }
 
@@ -592,23 +602,30 @@ function handleChange(event) {
 }
 
 function handleOpenResize() {
-  if (!props.filterMenu) {
+  requestAnimationFrame(async () => {
     updateMenuPosition()
-    return
-  }
-  // The sidebar switches after the browser reports the viewport resize.
-  requestAnimationFrame(() => {
-    if (isOpen.value) updateMenuPosition()
+    await nextTick()
+    if (isOpen.value) scrollActiveOptionIntoView()
   })
 }
 
 function addOpenListeners() {
+  triggerIsVisible = true
+  if (triggerRef.value) {
+    triggerObserver = new IntersectionObserver(([entry]) => {
+      triggerIsVisible = entry.isIntersecting
+      if (!triggerIsVisible && !usesFilterSheet()) closeMenu()
+    })
+    triggerObserver.observe(triggerRef.value)
+  }
   document.addEventListener('pointerdown', handleOutsidePointer)
   window.addEventListener('resize', handleOpenResize)
   window.addEventListener('scroll', updateMenuPosition, true)
 }
 
 function removeOpenListeners() {
+  triggerObserver?.disconnect()
+  triggerObserver = undefined
   document.removeEventListener('pointerdown', handleOutsidePointer)
   window.removeEventListener('resize', handleOpenResize)
   window.removeEventListener('scroll', updateMenuPosition, true)
