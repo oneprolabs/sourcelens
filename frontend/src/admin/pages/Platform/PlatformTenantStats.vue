@@ -104,6 +104,7 @@
               <div class="admin-toolbar-search platform-list-search">
                 <Search :size="14" aria-hidden="true" />
                 <input
+                  ref="searchInput"
                   v-model="search"
                   type="search"
                   :aria-label="t('common.search')"
@@ -503,6 +504,7 @@ const rows = ref([])
 const loading = ref(false)
 const error = ref('')
 const search = ref('')
+const searchInput = ref(null)
 const statusFilter = ref('')
 const sortKey = ref('run_count')
 const sortDir = ref('desc')
@@ -712,6 +714,7 @@ function setStatusFilter(value) {
 function clearSearch() {
   search.value = ''
   page.value = 1
+  searchInput.value?.focus()
 }
 
 function clearFilters() {
@@ -1331,6 +1334,29 @@ onMounted(fetchStats)
   .tenant-stats-list .admin-status-tabs button {
     flex-direction: column;
     gap: 3px;
+  }
+}
+@media (max-width: 820px) and (pointer: fine) {
+  .tenant-stats-list .admin-toolbar-search {
+    height: 36px;
+    min-height: 0;
+  }
+  .tenant-stats-list .platform-list-search-clear {
+    height: 34px;
+  }
+  .tenant-stats-list .admin-status-tabs {
+    min-width: 272px;
+  }
+  .tenant-stats-list .admin-status-tabs button {
+    height: 28px;
+    min-height: 0;
+  }
+}
+@media (max-width: 480px) and (pointer: fine) {
+  .tenant-stats-list .admin-status-tabs {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: min(272px, 100%);
   }
 }
 </style>

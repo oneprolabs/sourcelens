@@ -68,7 +68,7 @@
 | p-overview 全局概览 | `/management/platform/overview` | §57、101、122–123、325–327、579、715–716、799–806 | 局部 |
 | tenants 租户与代管 | `/management/platform/tenants` | §55、100、251–253、318–319、362–363、422、442–443、447–448、643、656–657、710–714、807–809、850、864、906 | 局部 |
 | p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634、718–721、723、811、906 | 局部 |
-| p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841–842、906 | 局部 |
+| p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841–842、906、907 | 局部 |
 | p-members 成员总览 | `/management/platform/members` | §58、102–103、215、263、322、579–580、656–657、717–718、810、865、906 | 局部 |
 | shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813、866–872、906 | 局部 |
 | nodeset 节点设置 | `/management/platform/node-settings` | §61、128、330、364、419、574、814、873 | 局部 |
@@ -80,7 +80,7 @@
 | tasks 任务列表 | `/management/platform/tasks/list` | §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898、899、900–901、904 | 局部 |
 | task-set 任务设置 | `/management/platform/tasks/settings` | §90、335、431、475、572、638、820 | 局部 |
 | n-stats 通知发送统计 | `/management/platform/notifications/stats` | §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821 | 局部 |
-| n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843、906 | 局部 |
+| n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843、906、907 | 局部 |
 | n-set 通知设置 | `/management/platform/notifications/settings` | §71、98、314、573、638、821 | 局部 |
 | a-msgs 消息发布 | `/management/platform/notifications/messages` | §68、117、121、309–310、370、640、824 | 局部 |
 | lenset 全局配置 | `/management/platform/settings` | §94、153、472、489、510、520、522、530–531、538、577、814、825、873 | 局部 |

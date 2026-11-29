@@ -1551,4 +1551,28 @@ watch(
     min-height: var(--sl-dropdown-height);
   }
 }
+@media (max-width: 820px) and (pointer: fine) {
+  .admin-list-toolbar {
+    row-gap: 8px;
+  }
+  .admin-list-toolbar .admin-toolbar-search {
+    height: 36px;
+  }
+  .admin-list-toolbar .platform-list-search-clear {
+    height: 34px;
+  }
+  .admin-list-toolbar .admin-status-tabs {
+    padding-block: 3px;
+  }
+  .admin-list-toolbar .admin-status-tabs button {
+    height: 28px;
+    min-height: 0;
+    line-height: 1;
+  }
+}
+@media (560px < width < 684px) and (pointer: fine) {
+  .admin-list-toolbar .admin-status-tabs {
+    flex-basis: 100%;
+  }
+}
 </style>
