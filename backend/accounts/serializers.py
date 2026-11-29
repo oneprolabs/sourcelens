@@ -1,10 +1,12 @@
 import logging
 import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.contrib.auth.models import Group, User
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils.http import urlsafe_base64_decode
 from django.utils.translation import gettext_lazy as _
 
@@ -537,9 +539,8 @@ class UserDetailsSerializer(serializers.ModelSerializer):
     display_name = serializers.SerializerMethodField(
         read_only=True,
         help_text=_(
-            "User-friendly display name, prioritizing "
-            "first_name + last_name from OAuth providers, "
-            "falling back to username"
+            "User-friendly display name, prioritizing the profile nickname, "
+            "then the account name and username"
         )
     )
 
@@ -564,10 +565,17 @@ class UserDetailsSerializer(serializers.ModelSerializer):
     profile_timezone = serializers.CharField(
         write_only=True,
         required=False,
+        max_length=Profile._meta.get_field('timezone').max_length,
         help_text=_(
             "User's timezone for backend logic "
             "and date/time display"
         )
+    )
+    profile_nickname = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        max_length=Profile._meta.get_field('nickname').max_length,
     )
 
     auth_info = serializers.SerializerMethodField(
@@ -612,6 +620,7 @@ class UserDetailsSerializer(serializers.ModelSerializer):
             'profile',
             'profile_language',
             'profile_timezone',
+            'profile_nickname',
             'auth_info',
             'is_staff',
             'is_superuser',
@@ -641,17 +650,14 @@ class UserDetailsSerializer(serializers.ModelSerializer):
         ]
 
     def get_display_name(self, obj):
-        """
-        Get user-friendly display name.
+        """Prefer the editable nickname while preserving the account name."""
 
-        Priority order:
-        1. first_name + last_name (from OAuth providers like Google)
-        2. first_name only (if last_name is empty)
-        3. username (fallback)
-
-        This provides a more friendly name display for OAuth users
-        who typically have proper first_name and last_name from their provider.
-        """
+        try:
+            nickname = obj.profile.nickname.strip()
+        except Profile.DoesNotExist:
+            nickname = ''
+        if nickname:
+            return nickname
         if obj.first_name and obj.last_name:
             return f"{obj.first_name} {obj.last_name}".strip()
         elif obj.first_name:
@@ -793,51 +799,37 @@ class UserDetailsSerializer(serializers.ModelSerializer):
         ).values_list('platform_role', flat=True).first()
         return platform_role or Profile.PlatformRole.NONE
 
+    def validate_profile_timezone(self, value):
+        """Require a timezone recognized by the server's date formatters."""
+
+        try:
+            ZoneInfo(value)
+        except (ValueError, ZoneInfoNotFoundError) as error:
+            raise serializers.ValidationError(_("Choose a valid time zone.")) from error
+        return value
+
+    @transaction.atomic
     def update(self, instance, validated_data):
-        """
-        Update user instance and profile language/timezone if provided.
-        """
-        profile_language = validated_data.pop('profile_language', None)
-        profile_timezone = validated_data.pop('profile_timezone', None)
+        """Update only the account and profile fields supplied by the caller."""
 
-        # Update user fields
-        instance = super().update(instance, validated_data)
-
-        # Update profile language and/or timezone if provided
-        if profile_language is not None or profile_timezone is not None:
+        profile_updates = {}
+        for field in ('language', 'timezone', 'nickname'):
+            api_field = f'profile_{field}'
+            if api_field in validated_data:
+                profile_updates[field] = validated_data.pop(api_field)
+        if 'language' in profile_updates:
+            profile_updates['language'] = normalize_language_code(profile_updates['language'])
+        if validated_data:
+            instance = super().update(instance, validated_data)
+        if profile_updates:
             try:
                 profile = instance.profile
-                update_fields = []
-                if profile_language is not None:
-                    normalized_lang = normalize_language_code(
-                        profile_language
-                    )
-                    profile.language = normalized_lang
-                    update_fields.append('language')
-                if profile_timezone is not None:
-                    tz_value = (
-                        profile_timezone.strip() or 'Asia/Shanghai'
-                    )
-                    profile.timezone = tz_value
-                    update_fields.append('timezone')
-                if update_fields:
-                    profile.save(update_fields=update_fields)
             except Profile.DoesNotExist:
-                default_lang = (
-                    normalize_language_code(profile_language)
-                    if profile_language
-                    else Profile._meta.get_field('language').default
-                )
-                default_tz = (
-                    profile_timezone.strip()
-                    if profile_timezone
-                    else 'Asia/Shanghai'
-                )
-                Profile.objects.create(
-                    user=instance,
-                    language=default_lang,
-                    timezone=default_tz
-                )
+                profile, _created = Profile.objects.get_or_create(user=instance)
+                instance.profile = profile
+            for field, value in profile_updates.items():
+                setattr(profile, field, value)
+            profile.save(update_fields=profile_updates)
         return instance
 
 

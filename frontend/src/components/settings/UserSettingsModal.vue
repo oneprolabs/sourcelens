@@ -164,51 +164,8 @@
                 "
               >
                 <!-- Profile section -->
-                <div v-if="activeSection === 'profile'" class="space-y-5">
-                  <div class="flex items-center gap-4">
-                    <div
-                      class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-xl font-semibold text-white"
-                      :class="avatarBgColor"
-                    >
-                      {{ userInitials }}
-                    </div>
-                    <div class="min-w-0">
-                      <div class="truncate text-base font-semibold text-theme">
-                        {{ displayName }}
-                      </div>
-                      <div class="mt-0.5 truncate text-sm text-theme-muted">
-                        {{
-                          userStore.userInfo?.email ||
-                          t('settings.modal.noEmail')
-                        }}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    class="divide-y divide-line rounded-xl border border-line"
-                  >
-                    <div class="space-y-1 px-3 py-3 min-[821px]:px-4">
-                      <div class="text-xs font-medium text-theme-muted">
-                        {{ t('settings.modal.username') }}
-                      </div>
-                      <div
-                        class="break-all text-sm font-medium leading-snug text-theme"
-                      >
-                        {{ userStore.userInfo?.username || '—' }}
-                      </div>
-                    </div>
-                    <div class="space-y-1 px-3 py-3 min-[821px]:px-4">
-                      <div class="text-xs font-medium text-theme-muted">
-                        {{ t('settings.modal.email') }}
-                      </div>
-                      <div
-                        class="break-all text-sm font-medium leading-snug text-theme"
-                      >
-                        {{ userStore.userInfo?.email || '—' }}
-                      </div>
-                    </div>
-                  </div>
+                <div v-show="activeSection === 'profile'" class="space-y-3.5">
+                  <AccountProfileSettings />
 
                   <button
                     type="button"
@@ -363,6 +320,7 @@ import {
   Terminal,
   UserRound
 } from '@lucide/vue'
+import AccountProfileSettings from '@/components/settings/AccountProfileSettings.vue'
 import AnswerNotificationSettings from '@/components/settings/AnswerNotificationSettings.vue'
 import AgentIntegrationSettings from '@/components/settings/AgentIntegrationSettings.vue'
 import PasswordChangeSettings from '@/components/settings/PasswordChangeSettings.vue'
@@ -460,32 +418,6 @@ const sections = computed(() => [
     icon: Globe2
   }
 ])
-
-const displayName = computed(() => {
-  const userInfo = userStore.userInfo
-  if (!userInfo) return 'User'
-  if (userInfo.display_name) return userInfo.display_name
-  if (userInfo.first_name && userInfo.last_name)
-    return `${userInfo.first_name} ${userInfo.last_name}`
-  if (userInfo.first_name) return userInfo.first_name
-  return userInfo.username || 'User'
-})
-
-const userInitials = computed(
-  () => displayName.value.trim().charAt(0).toUpperCase() || 'U'
-)
-
-const avatarBgColor = computed(() => {
-  const colors = [
-    'bg-blue-500',
-    'bg-indigo-500',
-    'bg-emerald-500',
-    'bg-rose-500',
-    'bg-amber-500',
-    'bg-cyan-500'
-  ]
-  return colors[userInitials.value.charCodeAt(0) % colors.length]
-})
 
 const selectLanguage = async (language) => {
   await userStore.updateLanguage(language)
@@ -647,6 +579,10 @@ onBeforeUnmount(closeDialog)
 .settings-content:focus-visible {
   outline: 2px solid var(--settings-accent);
   outline-offset: -2px;
+}
+
+.settings-profile .settings-nav {
+  background: var(--sl-bg-canvas);
 }
 
 @media (max-width: 820px) {

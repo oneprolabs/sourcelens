@@ -18,9 +18,7 @@ export const useUserStore = defineStore('user', () => {
   const delegation = ref(
     (() => {
       try {
-        return JSON.parse(
-          sessionStorage.getItem('tenant_delegation') || 'null'
-        )
+        return JSON.parse(sessionStorage.getItem('tenant_delegation') || 'null')
       } catch {
         return null
       }
@@ -38,9 +36,17 @@ export const useUserStore = defineStore('user', () => {
   const landingPath = computed(() => getLandingPath(user.value))
 
   const loadUserPreferences = async () => {
-    const language = user.value?.profile?.language
+    const { language, timezone } = user.value?.profile || {}
     if (language && !localStorage.getItem('userLanguage')) {
       await preferencesStore.setLanguage(language)
+    }
+    if (timezone) {
+      try {
+        new Intl.DateTimeFormat(undefined, { timeZone: timezone })
+      } catch {
+        return
+      }
+      preferencesStore.setTimezone(timezone)
     }
   }
 

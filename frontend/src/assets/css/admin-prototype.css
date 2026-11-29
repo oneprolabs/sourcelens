@@ -1,5 +1,6 @@
 /* Values and dimensions follow the fullsite prototype's soft theme. */
-:root:has(.layout-admin) {
+:root:has(.layout-admin),
+.settings-profile {
   --admin-font-family:
     Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC',
     'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
@@ -40,7 +41,8 @@
   --sl-form-border: #dcdce1;
 }
 
-:root[data-theme='dark']:has(.layout-admin) {
+:root[data-theme='dark']:has(.layout-admin),
+:root[data-theme='dark'] .settings-profile {
   --sl-bg-canvas: #1b1c20;
   --sl-bg-canvas-rgb: 27 28 32;
   --sl-bg-surface: #222328;
