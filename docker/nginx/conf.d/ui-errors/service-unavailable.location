@@ -1,0 +1,21 @@
+# Intercept only errors on the frontend proxy. API, authentication, and health
+# locations keep their own response contracts.
+proxy_intercept_errors on;
+error_page 500 502 503 504 /_sourcelens_ui_error/$status.html;
+
+location ~ ^/_sourcelens_ui_error/(?<ui_error_code>500|502|503|504)\.html$ {
+    internal;
+    alias /etc/nginx/conf.d/ui-errors/service-unavailable.html;
+    ssi on;
+
+    set $ui_error_reload yes;
+    if ($request !~ "^(GET|HEAD) ") {
+        set $ui_error_reload no;
+    }
+
+    add_header Cache-Control "no-store" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+    add_header X-Accel-Buffering "no" always;
+}

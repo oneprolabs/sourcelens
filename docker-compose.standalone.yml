@@ -185,6 +185,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./docker/nginx/default.standalone.conf:/etc/nginx/conf.d/default.conf
+      - ./docker/nginx/conf.d/ui-errors:/etc/nginx/conf.d/ui-errors:ro
       - ./docker/nginx/certs:/etc/nginx/certs:ro
       - ./data/django/staticfiles:/staticfiles:ro
       - ./data/storage:/opt/storage:ro

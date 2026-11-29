@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 14:50</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-29 15:07</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -57,10 +57,10 @@ window.prototypePages = [
     "id": "404",
     "name": "错误页",
     "group": "用户端",
-    "route": "/404、/403、应用错误边界、/lens/assistants/:slug/chat 的归档分支、/dashboard 的 API 5xx",
-    "current": "404、403、410、应用异常及工作台 API 5xx 共用布局；已实测三语短屏、诊断编号和重试恢复",
-    "evidence": "证据 §126、357、440、575、664、844–847",
-    "todo": "核验代理返回的首屏文档 5xx、反馈入口、实体设备及实际读屏。",
+    "route": "/404、/403、应用错误边界、/lens/assistants/:slug/chat 的归档分支、/dashboard 的 API 5xx、nginx 首屏文档 5xx",
+    "current": "404、403、410、应用异常及工作台 API 5xx 共用布局；已实测三语短屏、诊断编号、重试恢复和 nginx 独立错误页",
+    "evidence": "证据 §126、357、440、575、664、844–848",
+    "todo": "核验外层代理对错误页的处理、反馈入口、实体设备及实际读屏。",
     "priority": false,
     "new": true
   },
@@ -612,23 +612,23 @@ window.prototypeAcceptanceChecks = [
   ["404", [
     {
       "done": true,
-      "evidence": "§664（350）404 桌面 44×44 图标区像素一致。§844–846（375）500、410 和 403 在 390/820/1440px 中文数字、图标、标题及按钮纵向与校正版对齐。§847（375）工作台 HTTP 500 在相同三档加入诊断行后仍纵向对齐。"
+      "evidence": "§664（350）404 桌面 44×44 图标区像素一致。§844–846（375）500、410 和 403 在 390/820/1440px 中文数字、图标、标题及按钮纵向与校正版对齐。§847（375）工作台 HTTP 500 在相同三档加入诊断行后仍纵向对齐。§848（375）nginx 首屏 500 在同三档纵向对齐。"
     },
     {
       "done": true,
-      "evidence": "§664（350）及 §844–846（375）在 320×340px 核验 404、应用异常 500、归档 410 和页面拒绝 403 的三语双按钮，均在首屏，高 44px。§847（375）带诊断编号的 500 同样保持三语双按钮。"
+      "evidence": "§664（350）及 §844–846（375）在 320×340px 核验 404、应用异常 500、归档 410 和页面拒绝 403 的三语双按钮，均在首屏，高 44px。§847（375）带诊断编号的 500 同样保持三语双按钮。§848（375）nginx 独立页也通过 320×340px 检查。"
     },
     {
       "done": true,
-      "evidence": "§440（208）对照 404 明暗按钮；§845（375）390/1440px 的 410 明暗机器人图标裁片逐像素一致。§846（375）同两档的 403 浅色锁图标逐像素一致，深色各通道最大差 1/255。§847（375）同两档 500 明暗警示图标的精确 RGB 相同率 98.71%–100%。"
+      "evidence": "§440（208）对照 404 明暗按钮；§845（375）390/1440px 的 410 明暗机器人图标裁片逐像素一致。§846（375）同两档的 403 浅色锁图标逐像素一致，深色各通道最大差 1/255。§847（375）同两档 500 明暗警示图标的精确 RGB 相同率 98.71%–100%；§848（375）独立页同档图标相同率 98.71%–100%。"
     },
     {
       "done": true,
-      "evidence": "§664（350）复测 404 同站历史、站外来路及键盘。§844–845（375）核验 500/410 三语重试、工作台返回；§846（375）实测 403 键盘返回上页、工作台及无来路回退。§847（375）实测键盘重试、故障恢复及延迟期间离开错误页。"
+      "evidence": "§664（350）复测 404 同站历史、站外来路及键盘。§844–845（375）核验 500/410 三语重试、工作台返回；§846（375）实测 403 键盘返回上页、工作台及无来路回退。§847（375）实测键盘重试、故障恢复及延迟期间离开错误页。§848（375）首屏故障恢复后按 Enter 重试并保留原 URL，失败表单改用 GET。"
     },
     {
       "done": true,
-      "evidence": "§844–846（375）实测实际未知地址、前端渲染异常、真实归档后恢复及管理页面拒绝。停用助手历史仍可访问；§847（375）实测 500、502、503、504 的实际状态与诊断编号，编号能对应服务日志，无头部的 502 不显示编号；反馈和代理首屏文档 5xx 仍未验。"
+      "evidence": "§844–846（375）实测实际未知地址、前端渲染异常、真实归档后恢复及管理页面拒绝。停用助手历史仍可访问；§847（375）实测 500、502、503、504 的实际状态与诊断编号，编号能对应服务日志，无头部的 502 不显示编号；§848（375）核验生产 nginx 两种拓扑的真实首屏 5xx；反馈及外层代理呈现仍未验。"
     },
     {
       "done": true,
