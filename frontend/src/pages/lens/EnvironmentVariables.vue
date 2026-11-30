@@ -2102,12 +2102,6 @@ onBeforeUnmount(() => {
   .table-head .env-checkbox {
     margin-inline-end: 16px;
   }
-}
-
-@container env-list (width > 760px) {
-  .env-table .table-cell:first-child {
-    padding-inline-end: 0;
-  }
 
   .env-name {
     display: -webkit-box;
@@ -2115,6 +2109,27 @@ onBeforeUnmount(() => {
     -webkit-line-clamp: 2;
     overflow-wrap: anywhere;
     white-space: normal;
+  }
+}
+
+@container env-list (max-width: 900px) {
+  .env-name {
+    -webkit-line-clamp: 3;
+  }
+}
+
+@container env-list (max-width: 840px) {
+  .env-identity {
+    gap: 6px;
+  }
+
+  .env-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .env-identity .env-checkbox {
+    margin-inline-end: 0;
   }
 }
 
@@ -2133,19 +2148,6 @@ onBeforeUnmount(() => {
   .env-table .table-cell {
     padding-inline: 8px;
     overflow-wrap: anywhere;
-  }
-
-  .env-identity {
-    gap: 6px;
-  }
-
-  .env-icon {
-    width: 26px;
-    height: 26px;
-  }
-
-  .env-identity .env-checkbox {
-    margin-inline-end: 0;
   }
 
   .env-table .env-keys-cell {
@@ -2175,8 +2177,31 @@ onBeforeUnmount(() => {
 }
 
 @container env-list (max-width: 560px) {
+  .env-table {
+    --env-assistants-width: 58px;
+    --env-status-width: 74px;
+    --env-updated-width: 68px;
+    --env-actions-width: 52px;
+    --env-name-share: 0.58;
+  }
+
+  .env-table .table-head,
+  .env-table .table-cell {
+    padding-inline: 6px;
+  }
+
+  .env-key {
+    padding-inline: 6px;
+  }
+
   .env-icon {
     display: none;
+  }
+}
+
+@media (min-width: 821px) {
+  .env-table .table-cell:first-child {
+    padding-inline-end: 0;
   }
 }
 

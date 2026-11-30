@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 04:57</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 05:09</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -234,8 +234,8 @@ window.prototypePages = [
     "name": "环境变量",
     "group": "租户管理",
     "route": "/management/lens/environment-variables",
-    "current": "页首、骨架和空态对齐；桌面删除确认 480px，移动端为全宽底部弹层；被引用时可展开真实绑定；显示明文时草稿保持掩码；多页列表支持直接跳页及回焦。 窄屏编辑排布更贴近原型，保留粗指针热区。",
-    "evidence": "证据 §281–284、625、766、792–793、902、921、978、983、985、989、990、991、993、995、997、999、1000",
+    "current": "页首、骨架和空态对齐；桌面删除确认 480px，移动端为全宽底部弹层；被引用时可展开真实绑定；显示明文时草稿保持掩码；多页列表支持直接跳页及回焦。 窄屏编辑排布更贴近原型，保留粗指针热区；窄桌面按容器分配列宽，变量集名可换行。",
+    "evidence": "证据 §281–284、625、766、792–793、902、921、978、983、985、989、990、991、993、995、997、999、1000、1002",
     "todo": "继续复核真实角色与海量数据；保留移动触区和实际引用入口，原型加载失败演示仍有差距。",
     "new": true,
     "priority": false
@@ -1315,7 +1315,7 @@ window.prototypeAcceptanceChecks = [
   ["envvars", [
     {
       "done": true,
-      "evidence": "§281–283（空间 68–70）对照 1440px 空态和编辑；§625（313）实测 821/1440px 桌面表格、860px 宽抽屉以及 821px 表内横滑消除。§766（375）821/1024/1440px 编辑行和底栏分别为 51/59px，与原型一致。§792（375）六档中文桌面表头同为 40px；1440px 同名同键的单键/三键样本同为 56/75px，助手使用、状态和更新列起点相同。§902（375）页首去除 16px 顶部留白；821px 换行后与原型同高 117px。§993（375）普通桌面抽屉头、基本输入与首行起点和原型一致。 §995（375）普通桌面可删态外框同为 480px，横纵坐标与原型相同。 §997（375）桌面隐藏明文按钮同位同为 88×28px。 §999（375）桌面多页列表页脚与原型同宽、同高 53px。"
+      "evidence": "§281–283（空间 68–70）对照 1440px 空态和编辑；§625（313）实测 821/1440px 桌面表格、860px 宽抽屉以及 821px 表内横滑消除。§766（375）821/1024/1440px 编辑行和底栏分别为 51/59px，与原型一致。§792（375）六档中文桌面表头同为 40px；1440px 同名同键的单键/三键样本同为 56/75px，助手使用、状态和更新列起点相同。§902（375）页首去除 16px 顶部留白；821px 换行后与原型同高 117px。§993（375）普通桌面抽屉头、基本输入与首行起点和原型一致。 §995（375）普通桌面可删态外框同为 480px，横纵坐标与原型相同。 §997（375）桌面隐藏明文按钮同位同为 88×28px。 §999（375）桌面多页列表页脚与原型同宽、同高 53px。 §1002（375）16 种桌面布局核对同批 12 条记录；821px 首行完整显示 34 字符，仍与原型同高 107px。"
     },
     {
       "done": true,
@@ -1327,7 +1327,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§281、§283（空间 68、70）实际创建、删除、增量编辑；§625（313）保存说明后仍掩码且保留值，引用中的变量集仍不可删除。§766（375）用手机搜索被隐藏的键，键盘替换后聚焦输入框，保存和重开保留掩码。§792–793（375）从键盘行菜单进长名称编辑及删除确认，取消后保留记录；行菜单和分页单行高 34/44px。§902（375）新建入口跨宽度保留焦点，Enter 打开并按 Escape 回原控件。§921（375）复测 204px 桌面弹层，窄屏保留 44px 并用模拟触控打开和关闭编辑。§983（375）三项手机菜单与原型同为 161px，390px 明暗裁片精确 RGB 相同率 96.05%／96.36%；模拟触控复测编辑入口。§985（375）同为 12 条记录复测；桌面菜单统一左右留白、字重、图标及分隔线，手机像素不变。 §989（375）同为 12 条记录比较 30 组明暗视图；1024／1440px 菜单水平对齐，保留 34／44px 热区。三语复测触控编辑、短屏向上展开、侧栏重排，以及只读掩码与 Escape 回焦。 §990（375）24 组验证按移动隐藏键搜索、清除状态和搜索、恢复零结果与键盘回焦。 §999（375）三语复测 60 条直达、数量改变、筛选与刷新；160 条验证第 8 页及末页计数。 §1000（375）三语明暗 36 组核验长键、操作热区和 Escape 回焦；短屏复测替换、临时行移除及增量保存。"
+      "evidence": "§281、§283（空间 68、70）实际创建、删除、增量编辑；§625（313）保存说明后仍掩码且保留值，引用中的变量集仍不可删除。§766（375）用手机搜索被隐藏的键，键盘替换后聚焦输入框，保存和重开保留掩码。§792–793（375）从键盘行菜单进长名称编辑及删除确认，取消后保留记录；行菜单和分页单行高 34/44px。§902（375）新建入口跨宽度保留焦点，Enter 打开并按 Escape 回原控件。§921（375）复测 204px 桌面弹层，窄屏保留 44px 并用模拟触控打开和关闭编辑。§983（375）三项手机菜单与原型同为 161px，390px 明暗裁片精确 RGB 相同率 96.05%／96.36%；模拟触控复测编辑入口。§985（375）同为 12 条记录复测；桌面菜单统一左右留白、字重、图标及分隔线，手机像素不变。 §989（375）同为 12 条记录比较 30 组明暗视图；1024／1440px 菜单水平对齐，保留 34／44px 热区。三语复测触控编辑、短屏向上展开、侧栏重排，以及只读掩码与 Escape 回焦。 §990（375）24 组验证按移动隐藏键搜索、清除状态和搜索、恢复零结果与键盘回焦。 §999（375）三语复测 60 条直达、数量改变、筛选与刷新；160 条验证第 8 页及末页计数。 §1000（375）三语明暗 36 组核验长键、操作热区和 Escape 回焦；短屏复测替换、临时行移除及增量保存。 §1002（375）三语明暗 36 组复测窄桌面菜单、编辑、回焦及停用状态，另测只读代管和切换侧栏。"
     },
     {
       "done": true,
