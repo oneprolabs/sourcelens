@@ -1,7 +1,83 @@
-import { trajectoryToolMessage } from '../../../utils/runFailureMessages.js'
+import {
+  runFailureMessage,
+  trajectoryToolMessage
+} from '../../../utils/runFailureMessages.js'
 
 export function eventCategory(event) {
   return String(event?.event_type || '').split('.', 1)[0] || 'other'
+}
+
+const NOTICE_REASON_KEYS = new Map([
+  ['execution_failed', 'lensRuns.termination.reason.execution_failed'],
+  ['model_length_capped', 'lensRuns.termination.reason.model_length_capped'],
+  ['invalid_summary', 'lensRuns.termination.reason.context_compaction_failed'],
+  ['tool_protocol_error', 'lensRuns.trajectoryNoticeReason.protocol'],
+  ['timeout', 'lensRuns.trajectoryState_timeout']
+])
+
+const RECOVERY_TYPES = new Set([
+  'capability',
+  'configuration',
+  'policy',
+  'transient',
+  'request',
+  'tool',
+  'verification'
+])
+
+export function trajectoryNoticeReason(value, t) {
+  const key = NOTICE_REASON_KEYS.get(value)
+  return key
+    ? t(key)
+    : runFailureMessage(value, t, t('lensRuns.trajectoryNoticeReason.unknown'))
+}
+
+export function trajectoryNoticePayload(event, t) {
+  const payload = event?.payload
+  if (
+    !payload ||
+    (!payload.agent_event &&
+      event.event_type !== 'model.recovered' &&
+      !['retry', 'compaction'].includes(eventCategory(event)))
+  ) {
+    return payload
+  }
+
+  const fields = { ...payload }
+  // Runtime logs can repeat diagnostic details in free text.
+  delete fields.message
+  if (fields.reason) fields.reason = trajectoryNoticeReason(fields.reason, t)
+
+  const errorType = RECOVERY_TYPES.has(fields.error_type)
+    ? fields.error_type
+    : 'tool'
+  if (fields.error_type) {
+    fields.error_type = t(`lensRuns.termination.errorType.${errorType}`)
+  }
+  if (fields.recovery) {
+    fields.recovery = t(`lens.chat.runtime.recovery.${errorType}`)
+  }
+
+  for (const key of [
+    'warning',
+    'warnings',
+    'exception',
+    'traceback',
+    'error_detail',
+    'errors'
+  ]) {
+    const value = fields[key]
+    if (Array.isArray(value)) {
+      fields[key] = [
+        ...new Set(
+          value.filter(Boolean).map((item) => trajectoryNoticeReason(item, t))
+        )
+      ]
+    } else if (value) {
+      fields[key] = trajectoryNoticeReason(value, t)
+    }
+  }
+  return fields
 }
 
 export const ACTIVE_TRAJECTORY_RUN_STATUSES = new Set([

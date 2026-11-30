@@ -1959,11 +1959,7 @@
                             class="text-xs text-gray-500"
                             data-testid="output-file-status"
                           >
-                            {{
-                              t(
-                                `lensRuns.fileStatus.${file.status || 'published'}`
-                              )
-                            }}
+                            {{ outputFileStatusLabel(file.status) }}
                           </span>
                           <dl
                             class="mt-2 grid gap-x-4 gap-y-1 text-xs text-gray-500 sm:grid-cols-3"
@@ -2689,6 +2685,13 @@ const visionFailureReason = computed(() => {
       )
     : ''
 })
+
+function outputFileStatusLabel(status) {
+  const value = status === '' || status == null ? 'published' : status
+  return ['candidate', 'published', 'superseded'].includes(value)
+    ? t(`lensRuns.fileStatus.${value}`)
+    : t('common.status.unknown')
+}
 
 const plannedEvidence = computed(() => detail.value?.planned_evidence || {})
 const hasPlannedEvidence = computed(

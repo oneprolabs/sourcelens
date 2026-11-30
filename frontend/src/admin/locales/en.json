@@ -206,6 +206,10 @@
     "trajectoryState_awaiting_user_input": "Awaiting input",
     "trajectoryState_timeout": "Timeout fallback",
     "trajectoryState_fallback": "Fallback",
+    "trajectoryNoticeReason": {
+      "protocol": "The model response could not be read.",
+      "unknown": "The reason is unavailable."
+    },
     "trajectorySummaryHistoryPreserved": "Summary failed; history preserved",
     "trajectoryState_degraded": "Degraded",
     "trajectoryState_healthy": "Healthy",

@@ -24,12 +24,13 @@ import {
   evaluationJudgePresentation,
   evaluationRequestFailureMessage
 } from '../src/admin/pages/lens/evaluationFailureMessages.js'
+import { trajectoryNoticePayload } from '../src/admin/pages/lens/runTrajectory.js'
 
 const internal = 'PRIVATE_MCP_TOKEN=fixture-value at /private/config/provider'
 const locales = ['zh-CN', 'en', 'es']
-const translate = (locale) => {
+const translate = (locale, catalog = 'locales') => {
   const messages = JSON.parse(
-    readFileSync(new URL(`../src/locales/${locale}.json`, import.meta.url))
+    readFileSync(new URL(`../src/${catalog}/${locale}.json`, import.meta.url))
   )
   return (key, params = {}) => {
     const template = key
@@ -39,6 +40,60 @@ const translate = (locale) => {
     return template.replace(/\{(\w+)\}/g, (_, name) => params[name])
   }
 }
+
+test('runtime notices translate retry and recovery reasons and omit stored diagnostics', () => {
+  for (const locale of locales) {
+    const common = translate(locale)
+    const admin = translate(locale, 'admin/locales')
+    const t = (key) => (key.startsWith('lensRuns.') ? admin(key) : common(key))
+    assert.deepEqual(
+      trajectoryNoticePayload(
+        {
+          event_type: 'retry.started',
+          payload: { reason: 'tool_protocol_error' }
+        },
+        t
+      ),
+      { reason: t('lensRuns.trajectoryNoticeReason.protocol') }
+    )
+    const payload = {
+      agent_event: 'deepagents.capability.exhausted',
+      reason: 'execution_failed',
+      error_type: 'configuration',
+      recovery: internal,
+      warning: `MCP_ENVIRONMENT_REQUIRED: ${internal}`,
+      exception: internal,
+      message: internal,
+      current: 29
+    }
+    const event = { event_type: 'step.event', payload }
+    assert.deepEqual(trajectoryNoticePayload(event, t), {
+      agent_event: 'deepagents.capability.exhausted',
+      reason: t('lensRuns.termination.reason.execution_failed'),
+      error_type: t('lensRuns.termination.errorType.configuration'),
+      recovery: t('lens.chat.runtime.recovery.configuration'),
+      warning: t('lensNodeErrors.mcpEnvironmentRequired'),
+      exception: t('lensRuns.trajectoryNoticeReason.unknown'),
+      current: 29
+    })
+    assert.equal(
+      trajectoryNoticePayload(
+        { ...event, payload: { ...payload, reason: internal } },
+        t
+      ).reason,
+      t('lensRuns.trajectoryNoticeReason.unknown')
+    )
+    assert.equal(payload.recovery, internal)
+    const output = { reason: 'Business reason', message: 'Business message' }
+    assert.deepEqual(
+      trajectoryNoticePayload(
+        { event_type: 'tool.completed', payload: output },
+        t
+      ),
+      output
+    )
+  }
+})
 
 function requestError(payload) {
   return Object.assign(new Error(internal), { response: { data: payload } })

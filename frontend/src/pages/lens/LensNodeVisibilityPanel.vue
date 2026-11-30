@@ -299,7 +299,9 @@ const description = computed(() =>
 )
 
 function statusLabel(status) {
-  return t(`lensAdmin.detail.tenantStatuses.${status}`, status)
+  return ['active', 'pending', 'suspended'].includes(status)
+    ? t(`lensAdmin.detail.tenantStatuses.${status}`)
+    : t('common.status.unknown')
 }
 
 async function load() {

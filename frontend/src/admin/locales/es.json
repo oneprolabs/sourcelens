@@ -206,6 +206,10 @@
     "trajectoryState_awaiting_user_input": "Esperando al usuario",
     "trajectoryState_timeout": "Alternativa por tiempo agotado",
     "trajectoryState_fallback": "Alternativa aplicada",
+    "trajectoryNoticeReason": {
+      "protocol": "No se pudo leer la respuesta del modelo.",
+      "unknown": "El motivo no está disponible."
+    },
     "trajectorySummaryHistoryPreserved": "Resumen fallido; historial conservado",
     "trajectoryState_degraded": "Con incidencias",
     "trajectoryState_healthy": "Normal",

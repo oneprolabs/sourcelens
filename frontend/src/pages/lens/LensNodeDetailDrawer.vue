@@ -48,8 +48,8 @@
           <dd>
             <StatusBadge
               class="node-overview-status"
-              :data-status="node.status"
-              :status="node.status"
+              :data-status="runtimeStatus"
+              :status="runtimeStatus"
             />
           </dd>
           <template
@@ -434,22 +434,29 @@ const heartbeat = computed(() =>
       formatDateTime(props.node.last_heartbeat_at)
     : t('lensAdmin.detail.notReported')
 )
+const runtimeStatus = computed(() => {
+  const status = props.node?.status
+  return ['online', 'offline', 'unresponsive', 'draining'].includes(status)
+    ? status
+    : 'unknown'
+})
 
 const datasourceSearch = ref('')
 const datasourceType = ref('')
 const showAllDatasources = ref(false)
-const datasourceTypes = computed(() =>
-  [
-    ...new Set(
-      (props.node?.datasources || []).map((source) => source.source_type)
+const datasourceTypes = computed(() => [
+  ...new Set(
+    (props.node?.datasources || []).map((source) =>
+      publicDatasourceType(source.source_type)
     )
-  ].filter(Boolean)
-)
+  )
+])
 const filteredDatasources = computed(() => {
   const query = datasourceSearch.value.trim().toLocaleLowerCase()
   return (props.node?.datasources || []).filter(
     (source) =>
-      (!datasourceType.value || source.source_type === datasourceType.value) &&
+      (!datasourceType.value ||
+        publicDatasourceType(source.source_type) === datasourceType.value) &&
       source.name.toLocaleLowerCase().includes(query)
   )
 })
@@ -506,17 +513,29 @@ onUnmounted(() => {
   usageCountRequestVersion += 1
 })
 
+function publicDatasourceType(type) {
+  return ['git', 'feishu', 'jira', 'managed_workspace', 'upload'].includes(type)
+    ? type
+    : 'unknown'
+}
+
 function datasourceTypeLabel(type) {
-  return t(`lensAdmin.detail.datasourceTypes.${type}`, type)
+  const knownType = publicDatasourceType(type)
+  if (knownType === 'upload')
+    return t('lensAdmin.datasourceWizard.fileUploadTitle')
+  return knownType === 'unknown'
+    ? t('common.status.unknown')
+    : t(`lensAdmin.detail.datasourceTypes.${knownType}`)
 }
 
 const metricValue = (keys) => {
   const metrics = props.node?.last_metrics || {}
   const value = keys
     .map((key) => metrics[key])
-    .find((item) => item !== undefined && item !== null)
-  if (value === undefined) return t('lensAdmin.detail.notReported')
-  return typeof value === 'number' ? `${Math.round(value)}%` : String(value)
+    .find((item) => Number.isFinite(item) && item >= 0 && item <= 100)
+  return value === undefined
+    ? t('lensAdmin.detail.notReported')
+    : `${Math.round(value)}%`
 }
 const resourceCards = computed(() => [
   {
@@ -540,18 +559,28 @@ const resourceCards = computed(() => [
 ])
 const supportedTasks = computed(() => {
   const tasks = Array.isArray(props.node?.tasks) ? props.node.tasks : []
-  return tasks
-    .map((task) => (typeof task === 'string' ? task : task.name || task.title))
-    .filter(Boolean)
+  return [
+    ...new Set(
+      tasks
+        .map((task) =>
+          typeof task === 'string' ? task : task?.name || task?.title
+        )
+        .filter(Boolean)
+        .map((task) => (Object.hasOwn(TASK_LABELS, task) ? task : 'unknown'))
+    )
+  ]
 })
 
+const TASK_LABELS = {
+  knowledge_qa: 'knowledgeQa',
+  code_analysis: 'codeAnalysis',
+  general_chat: 'generalChat'
+}
+
 function taskLabel(task) {
-  const labels = {
-    knowledge_qa: 'knowledgeQa',
-    code_analysis: 'codeAnalysis',
-    general_chat: 'generalChat'
-  }
-  return labels[task] ? t(`lensAdmin.assistantTypes.${labels[task]}`) : task
+  return Object.hasOwn(TASK_LABELS, task)
+    ? t(`lensAdmin.assistantTypes.${TASK_LABELS[task]}`)
+    : t('common.status.unknown')
 }
 
 function formatBytes(value) {

@@ -903,6 +903,8 @@ import {
   trajectoryEventOutput,
   trajectoryHealth,
   trajectoryLifecycleSuffix,
+  trajectoryNoticePayload,
+  trajectoryNoticeReason,
   trajectoryStepNumber,
   workspaceRelativePath
 } from './runTrajectory'
@@ -1464,7 +1466,7 @@ function spanSummary(span, showTiming = true) {
     if (payload.fallback_reason) {
       parts.push(
         t('lensRuns.trajectorySummaryFallback', {
-          reason: runFailureMessage(payload.fallback_reason, t)
+          reason: trajectoryNoticeReason(payload.fallback_reason, t)
         })
       )
     } else if (payload.verdict) {
@@ -1753,14 +1755,7 @@ function failureOutput(event, status) {
 function eventPayload(event) {
   const failure = failedEventStatus(event)
   if (failure) return { error: failureOutput(event, failure) }
-  const payload = event?.payload
-  // Runtime log lines repeat structured fields and can contain raw diagnostics.
-  if (payload?.agent_event && Object.hasOwn(payload, 'message')) {
-    const structuredPayload = { ...payload }
-    delete structuredPayload.message
-    return localizedPayload(structuredPayload)
-  }
-  return localizedPayload(payload)
+  return localizedPayload(trajectoryNoticePayload(event, t))
 }
 
 function localizedPayload(value) {
@@ -1774,10 +1769,11 @@ function localizedPayload(value) {
         )
         return [key, [...new Set(labels)]]
       }
+      if (key === 'fallback_reason' && data) {
+        return [key, trajectoryNoticeReason(data, t)]
+      }
       if (
-        /^(?:error|error_message|error_code|failure_reason|fallback_reason)$/i.test(
-          key
-        ) &&
+        /^(?:error|error_message|error_code|failure_reason)$/i.test(key) &&
         data
       ) {
         return [key, runFailureMessage(data, t)]
