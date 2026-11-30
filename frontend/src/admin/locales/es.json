@@ -4643,7 +4643,8 @@
       "assistant_created": "Se creó el asistente «{name}»",
       "datasource_created": "Se creó la fuente «{name}»",
       "member_joined": "Un nuevo miembro se ha unido a la organización",
-      "datasource_synced": "Se sincronizó la fuente «{name}»"
+      "datasource_synced": "Se sincronizó la fuente «{name}»",
+      "unknown": "Detalles de la actividad no disponibles"
     },
     "pendingShares": "{count} enlaces pendientes de revisión",
     "attentionHint": "Elementos que requieren atención; selecciona para gestionar",

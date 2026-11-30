@@ -216,22 +216,10 @@
                 <p>{{ t('tenantOverview.activityHint') }}</p>
               </div>
             </header>
-            <ol
-              v-if="overview.recent_activity.length"
-              class="tenant-overview-activity"
-            >
-              <li
-                v-for="(event, index) in overview.recent_activity"
-                :key="index"
-              >
+            <ol v-if="recentActivity.length" class="tenant-overview-activity">
+              <li v-for="(event, index) in recentActivity" :key="index">
                 <i aria-hidden="true" :data-kind="event.kind" />
-                <p>
-                  {{
-                    t(`tenantOverview.events.${event.kind}`, {
-                      name: event.name
-                    })
-                  }}
-                </p>
+                <p>{{ event.label }}</p>
                 <time :datetime="event.at" :title="formatTime(event.at)">
                   {{ formatActivityTime(event.at) }}
                 </time>
@@ -292,6 +280,19 @@ const refreshButton = ref(null)
 const overview = ref(null)
 const loading = ref(false)
 const error = ref('')
+const activityKinds = new Set([
+  'assistant_created',
+  'datasource_created',
+  'datasource_synced',
+  'member_joined'
+])
+const recentActivity = computed(() =>
+  (overview.value?.recent_activity || []).map(({ at, kind, name }) =>
+    activityKinds.has(kind)
+      ? { at, kind, label: t(`tenantOverview.events.${kind}`, { name }) }
+      : { at, kind: 'unknown', label: t('tenantOverview.events.unknown') }
+  )
+)
 const overviewSubtitle = computed(() => {
   const delegation = userStore.delegation
   const tenant = delegation?.tenant?.name || overview.value?.tenant?.name

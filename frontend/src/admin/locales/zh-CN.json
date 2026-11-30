@@ -4643,7 +4643,8 @@
       "assistant_created": "创建了助手「{name}」",
       "datasource_created": "创建了知识库「{name}」",
       "member_joined": "新成员已加入租户",
-      "datasource_synced": "知识库「{name}」同步完成"
+      "datasource_synced": "知识库「{name}」同步完成",
+      "unknown": "暂无法查看活动详情"
     },
     "pendingShares": "{count} 条分享待审核",
     "attentionHint": "需要你处理的事项，点击直达",

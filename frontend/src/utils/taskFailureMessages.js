@@ -130,17 +130,30 @@ export function taskResultPresentation(result, t) {
     notices.add(runFailureMessage(value, t, fallback))
 
   const inspect = (value) => {
-    if (Array.isArray(value)) {
+    if (typeof value === 'string' && /^(?:\{|\[)/.test(value.trimStart())) {
+      let parsed
+      try {
+        parsed = JSON.parse(value)
+      } catch {
+        return
+      }
+      inspect(parsed)
+    } else if (Array.isArray(value)) {
       value.forEach(inspect)
     } else if (value && typeof value === 'object') {
       const {
         diagnostic,
         diagnostics,
         error,
+        errorCode,
         error_code,
+        errorMessage,
         error_message,
+        errorDetail,
         error_detail,
+        failureReason,
         failure_reason,
+        lastError,
         last_error,
         exception,
         traceback,
@@ -151,11 +164,16 @@ export function taskResultPresentation(result, t) {
       } = value
       const failure =
         error_code ||
+        errorCode ||
         error ||
         failure_reason ||
+        failureReason ||
         error_message ||
+        errorMessage ||
         error_detail ||
+        errorDetail ||
         last_error ||
+        lastError ||
         exception ||
         traceback
       if (failure) addNotice(failure)
@@ -183,8 +201,10 @@ export function taskResultPresentation(result, t) {
       Object.values(data).forEach(inspect)
     }
   }
-  if (typeof result === 'string' && result.trim()) addNotice(result)
-  else inspect(result)
+  inspect(result)
+  if (!notices.size && typeof result === 'string' && result.trim()) {
+    addNotice(result)
+  }
   return {
     output: notices.size ? null : result,
     notices: [...notices]
@@ -222,6 +242,10 @@ export function datasourceSyncNotices(result, t) {
 }
 
 export function taskProgressMessage(task, t, fallback = '') {
+  if (datasourceTaskKind(task)) {
+    const failure = datasourceTaskFailureMessage(task, t)
+    if (failure) return failure
+  }
   const progress = task?.metadata ?? task
   const code = progress?.progress_message_code
   if (PROGRESS_MESSAGE_CODES.has(code)) {

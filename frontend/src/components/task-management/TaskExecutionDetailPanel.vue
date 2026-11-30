@@ -159,6 +159,7 @@ import {
   datasourceConversionNotices,
   datasourceConversionSummary,
   datasourceSyncNotices,
+  datasourceTaskFailureMessage,
   datasourceTaskKind,
   taskFailureMessage,
   taskResultPresentation
@@ -176,7 +177,9 @@ const emit = defineEmits(['close', 'load-details'])
 
 const { t } = useI18n()
 const failureMessage = computed(() =>
-  taskFailureMessage(props.task?.error || props.task?.metadata?.error, t)
+  datasourceTaskKind(props.task)
+    ? datasourceTaskFailureMessage(props.task, t)
+    : taskFailureMessage(props.task?.error || props.task?.metadata?.error, t)
 )
 const preferencesStore = usePreferencesStore()
 const tabId = useId()

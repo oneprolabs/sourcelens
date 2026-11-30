@@ -196,6 +196,53 @@ test('legacy nested task diagnostics are localized even when the task status is 
   }
 })
 
+test('task results recognize serialized diagnostics without hiding clean serialized output', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const failed = {
+      responses: [
+        JSON.stringify({
+          errorCode: 'MCP_ENVIRONMENT_REQUIRED',
+          errorMessage: internal
+        }),
+        JSON.stringify([{ ok: false, detail: internal }])
+      ]
+    }
+    assert.deepEqual(taskResultPresentation(failed, t), {
+      output: null,
+      notices: [
+        t('lensNodeErrors.mcpEnvironmentRequired'),
+        t('taskManagement.list.resultWarning')
+      ]
+    })
+    const clean = { responses: [JSON.stringify({ processed: 3 })] }
+    assert.deepEqual(taskResultPresentation(clean, t), {
+      output: clean,
+      notices: []
+    })
+  }
+})
+
+test('paused upload progress takes precedence over a stored success message', () => {
+  const upload = {
+    module: 'lens_datasource_upload',
+    status: 'FAILURE',
+    error: `DATASOURCE_DISABLED: ${internal}`,
+    metadata: { progress_message_code: 'datasource_upload_duplicate' }
+  }
+  for (const locale of locales) {
+    const t = translate(locale, 'admin/locales')
+    assert.equal(
+      taskProgressMessage(upload, t),
+      t('lensAdmin.messages.uploadPaused')
+    )
+    assert.equal(
+      taskProgressMessage({ ...upload, status: 'SUCCESS', error: '' }, t),
+      t('lensAdmin.taskProgress.datasource_upload_duplicate')
+    )
+  }
+})
+
 test('task result notices cover singular warnings, stored errors and coded failures', () => {
   for (const locale of locales) {
     const t = translate(locale)

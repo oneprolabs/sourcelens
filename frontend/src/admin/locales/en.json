@@ -4643,7 +4643,8 @@
       "assistant_created": "Created assistant “{name}”",
       "datasource_created": "Created knowledge source “{name}”",
       "member_joined": "A new member joined the tenant",
-      "datasource_synced": "Knowledge source “{name}” synced"
+      "datasource_synced": "Knowledge source “{name}” synced",
+      "unknown": "Activity details unavailable"
     },
     "pendingShares": "{count} shares awaiting review",
     "attentionHint": "Items requiring your attention; select to manage",
