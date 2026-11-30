@@ -6,6 +6,7 @@ import { setImmediate } from 'node:timers/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import * as vue from 'vue'
+import { lensConfigurationErrorMessage } from '../src/utils/lensConfigurationErrors.js'
 
 const sourceFor = (file) =>
   readFile(new URL(`../src/${file}`, import.meta.url), 'utf8')
@@ -394,6 +395,7 @@ for (const file of ['Skills.vue', 'Mcp.vue']) {
       showSuccess() {},
       showError() {},
       extractErrorMessage: (error) => error.message,
+      lensConfigurationErrorMessage,
       skillErrorMessage: (error) => error.message,
       buildPayload: () => ({ name: 'kept draft' }),
       saveByMode: async () => {
@@ -408,7 +410,10 @@ for (const file of ['Skills.vue', 'Mcp.vue']) {
     await run('save()')
     assert.equal(state.form.value.name, 'kept draft')
     assert.equal(state.showModal.value, true)
-    assert.equal(state.formError.value, 'rejected')
+    assert.equal(
+      state.formError.value,
+      file === 'Mcp.vue' ? 'lensAdmin.messages.saveFailed' : 'rejected'
+    )
     assert.equal(events.length, 0)
     const saving = run('save()')
     run('closeModal()')

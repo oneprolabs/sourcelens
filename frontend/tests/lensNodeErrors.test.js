@@ -83,3 +83,21 @@ test('explains why a queued question cannot run after disabling its assistant', 
     'lensNodeErrors.assistantDisabled'
   )
 })
+
+test('recognizes runtime environment failures without interpolating names or values', () => {
+  const t = (key, params) => {
+    assert.equal(params, undefined)
+    return key
+  }
+  assert.equal(
+    lensNodeErrorMessage(
+      'Missing MCP environment variable: PRIVATE_MCP_TOKEN',
+      t
+    ),
+    'lensNodeErrors.mcpEnvironmentRequired'
+  )
+  assert.equal(
+    lensNodeErrorMessage('SKILL_ENVIRONMENT_REQUIRED:PRIVATE_SKILL_TOKEN', t),
+    'lensNodeErrors.skillEnvironmentRequired'
+  )
+})

@@ -86,7 +86,10 @@ test('does not reopen the delete dialog during replacement loading', async () =>
 test('shows a retryable node-offline error when run creation is unavailable', async () => {
   const source = await chatSource()
 
-  assert.match(source, /const errorCode = err\?\.response\?\.data\?\.detail/)
+  assert.match(
+    source,
+    /const errorCode\s*=\s*err\?\.response\?\.data\?\.detail/
+  )
   assert.match(source, /lensNodeErrorMessage\(errorCode, t\)/)
 })
 

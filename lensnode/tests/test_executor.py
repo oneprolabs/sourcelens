@@ -1137,8 +1137,8 @@ def test_mcp_environment_expands_runtime_placeholders_only(tmp_path):
 def test_mcp_environment_rejects_unresolved_placeholders():
     with pytest.raises(
         ValueError,
-        match="Missing MCP environment variable: MCP_TOKEN",
-    ):
+        match="^MCP_ENVIRONMENT_REQUIRED$",
+    ) as failure:
         _expand_mcp_environment(
             {
                 "headers": {
@@ -1147,6 +1147,7 @@ def test_mcp_environment_rejects_unresolved_placeholders():
             },
             {},
         )
+    assert failure.value.code == "MCP_ENVIRONMENT_REQUIRED"
 
 
 def test_mcp_environment_preserves_preexpanded_values(tmp_path):

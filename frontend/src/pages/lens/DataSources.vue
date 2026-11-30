@@ -856,7 +856,10 @@ import { createFeishuResourceValidation } from './feishuResourceValidation'
 import { extractErrorMessage } from '@/utils/api'
 import { formatRelativeTime } from '@/utils/timezone'
 import { DATASOURCE_UPLOAD_ACCEPT, isSupportedUploadFile } from '@/utils/lens'
-import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
+import {
+  lensNodeErrorMessage,
+  lensRequestErrorCode
+} from '@/utils/lensNodeErrors'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
@@ -2281,19 +2284,27 @@ async function save(advance = false) {
   const filesToUpload = isFileUpload
     ? pendingUploadFiles.value.filter((file) => !file.existing)
     : []
+  const showUploadValidationError = (message) => {
+    formError.value = message
+    showError(message)
+  }
   try {
     if (filesToUpload.length) {
       const limits = await getDataSourceUploadLimits()
       for (const file of filesToUpload) {
         if (!isSupportedUploadFile(file.name)) {
-          throw new Error(t('lensAdmin.messages.uploadUnsupportedType'))
+          showUploadValidationError(
+            t('lensAdmin.messages.uploadUnsupportedType')
+          )
+          return
         }
         if (file.size > limits.max_bytes) {
-          throw new Error(
+          showUploadValidationError(
             t('lensAdmin.messages.uploadTooLarge', {
               size: limits.max_bytes / (1024 * 1024)
             })
           )
+          return
         }
       }
     }
@@ -2727,25 +2738,22 @@ function validateFeishuResources() {
     connectionUuid,
     datasourceConfig.value.resource_urls,
     async (url) => {
-      try {
-        const result = await validateConnectionDatasource(connectionUuid, {
-          datasource_config: { ...config, resource_urls: [url] }
-        })
-        const resource = result.resources?.find((item) => item.url === url)
-        if (resource?.accessible === false) {
-          throw new Error(
-            resource.error || t('lensAdmin.credentials.validationFailed')
-          )
-        }
-        return t('lensAdmin.credentials.validationSuccess')
-      } catch (error) {
+      const result = await validateConnectionDatasource(connectionUuid, {
+        datasource_config: { ...config, resource_urls: [url] }
+      }).catch((error) => {
         throw new Error(
-          extractErrorMessage(
-            error,
+          lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
             t('lensAdmin.credentials.validationFailed')
-          )
+        )
+      })
+      const resource = result.resources?.find((item) => item.url === url)
+      if (resource?.accessible === false) {
+        throw new Error(
+          lensNodeErrorMessage(resource.error, t) ||
+            t('lensAdmin.credentials.validationFailed')
         )
       }
+      return t('lensAdmin.credentials.validationSuccess')
     },
     t('lensAdmin.datasourceWizard.duplicateResourceUrl')
   )
@@ -2870,8 +2878,7 @@ async function testDatasourceConnection({ automatic = false } = {}) {
         message: result.valid
           ? ''
           : githubDatasourceAccessError({ response: { data: result } }) ||
-            result.resources?.find((item) => !item.accessible)?.error ||
-            '',
+            t('lensAdmin.credentials.validationFailed'),
         details: {
           resources: {
             ...previousResources,
@@ -2920,7 +2927,15 @@ async function testDatasourceConnection({ automatic = false } = {}) {
     )
     if (requestId !== datasourceConnectionRequestId) return
     applyDatasourceConnectionResult(result)
-    datasourceConnectionResult.value = result
+    datasourceConnectionResult.value =
+      result?.status === 'failed'
+        ? {
+            ...result,
+            message:
+              lensNodeErrorMessage(result.code || result.message, t) ||
+              t('lensAdmin.credentials.validationFailed')
+          }
+        : result
     datasourceConnectionBaseSignature.value =
       datasourceConnectionSignature(true)
   } catch (error) {
@@ -2931,8 +2946,8 @@ async function testDatasourceConnection({ automatic = false } = {}) {
       message:
         githubDatasourceAccessError(error) ||
         feishuDatasourceAccessError(error) ||
-        lensNodeErrorMessage(error.response?.data?.detail, t) ||
-        extractErrorMessage(error, t('lensAdmin.messages.loadFailed'))
+        lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+        t('lensAdmin.credentials.validationFailed')
     }
   } finally {
     if (requestId === datasourceConnectionRequestId) {
@@ -3353,8 +3368,8 @@ async function sync(row) {
     await load()
   } catch (error) {
     showError(
-      lensNodeErrorMessage(error.response?.data?.detail, t) ||
-        extractErrorMessage(error, t('lensAdmin.messages.syncFailed'))
+      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+        t('lensAdmin.messages.syncFailed')
     )
   }
 }
@@ -3388,8 +3403,8 @@ async function confirmReprocess() {
     await load()
   } catch (error) {
     showError(
-      lensNodeErrorMessage(error.response?.data?.detail, t) ||
-        extractErrorMessage(error, t('lensAdmin.messages.reprocessFailed'))
+      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+        t('lensAdmin.messages.reprocessFailed')
     )
   } finally {
     reprocessing.value = false
@@ -3439,14 +3454,16 @@ async function handleDirectUpload(event) {
     const limits = await getDataSourceUploadLimits()
     for (const file of files) {
       if (!isSupportedUploadFile(file.name)) {
-        throw new Error(t('lensAdmin.messages.uploadUnsupportedType'))
+        showError(t('lensAdmin.messages.uploadUnsupportedType'))
+        return
       }
       if (file.size > limits.max_bytes) {
-        throw new Error(
+        showError(
           t('lensAdmin.messages.uploadTooLarge', {
             size: limits.max_bytes / (1024 * 1024)
           })
         )
+        return
       }
     }
     showInfo(t('lensAdmin.upload.uploading'))

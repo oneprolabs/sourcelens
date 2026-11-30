@@ -997,7 +997,10 @@ import {
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import { extractErrorMessage } from '@/utils/api'
-import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
+import {
+  lensNodeErrorMessage,
+  lensRequestErrorCode
+} from '@/utils/lensNodeErrors'
 import {
   localizePluginManifest,
   pluginDisplayName as translatedPluginDisplayName
@@ -1674,7 +1677,8 @@ async function discoverConnectionResources() {
     if (!Array.isArray(form.value[key])) form.value[key] = []
   } catch (error) {
     showError(
-      extractErrorMessage(error, t('lensAdmin.connections.discoveryFailed'))
+      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+        t('lensAdmin.connections.discoveryFailed')
     )
   } finally {
     discoveringResources.value = false
@@ -1719,14 +1723,12 @@ async function save(advance = false) {
     }
   } catch (error) {
     clearSecretFields()
-    formError.value = extractErrorMessage(
-      error,
-      t('lensAdmin.connections.saveFailed')
-    )
-    if (validating)
-      formError.value = t('lensAdmin.connections.validationFailedAfterSave', {
-        error: formError.value
-      })
+    const message = lensNodeErrorMessage(lensRequestErrorCode(error), t)
+    formError.value = validating
+      ? t('lensAdmin.connections.validationFailedAfterSave', {
+          error: message || t('lensAdmin.connections.validationFailed')
+        })
+      : message || t('lensAdmin.connections.saveFailed')
     if (compactConnectionLayout.value) {
       await nextTick()
       connectionFormErrorAlert.value?.focus()
@@ -1805,10 +1807,9 @@ async function validateRow(row) {
     validationResults.value[row.uuid] = {
       ok: false,
       updatedAt,
-      message: extractErrorMessage(
-        error,
+      message:
+        lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
         t('lensAdmin.connections.validationFailed')
-      )
     }
   } finally {
     validatingUuid.value = ''

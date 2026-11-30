@@ -2635,6 +2635,14 @@
         "githubInvalid": "The GitHub Skill source is invalid. Check the URL and repository."
       }
     },
+    "environmentErrors": {
+      "setUnavailable": "The selected variable set is unavailable. Choose an enabled variable set.",
+      "requiredValues": "Required environment variables are missing. Choose a set that provides them or fill in the missing values for the Skill or MCP server.",
+      "undeclaredValues": "Some variables are not declared by the Skill or MCP server. Check its declarations and remove any extra variables.",
+      "declareReferences": "The MCP configuration references undeclared environment variables. Declare them in the environment variable list before saving.",
+      "setNameTooLong": "The variable set name must be 160 characters or fewer.",
+      "invalidValues": "Check that variable names use uppercase letters, digits, and underscores, are unique, and have text, number, or boolean values."
+    },
     "environmentVariables": {
       "setColumn": "Variable set",
       "keysColumn": "Variable names (values hidden)",

@@ -2635,6 +2635,14 @@
         "githubInvalid": "GitHub Skill 来源无效，请检查 URL 和仓库。"
       }
     },
+    "environmentErrors": {
+      "setUnavailable": "所选变量集不可用，请重新选择一个已启用的变量集。",
+      "requiredValues": "缺少必填环境变量。请为 Skill 或 MCP 选择包含所需变量的配置集，或补齐变量值。",
+      "undeclaredValues": "提交了 Skill 或 MCP 未声明的变量。请检查工具声明并移除多余的变量。",
+      "declareReferences": "MCP 配置引用了未声明的环境变量。请先在环境变量列表中声明这些变量。",
+      "setNameTooLong": "变量集名称不能超过 160 个字符。",
+      "invalidValues": "环境变量格式不正确。请检查变量名是否由大写字母、数字和下划线组成、是否重复，以及变量值是否为文本、数字或布尔值。"
+    },
     "environmentVariables": {
       "setColumn": "变量集",
       "keysColumn": "变量名（值不显示）",

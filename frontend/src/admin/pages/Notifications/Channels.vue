@@ -1064,12 +1064,8 @@ async function validateForm() {
     formMessage.value = t('notificationManagement.channels.validateSuccess')
     formMessageSuccess.value = true
     validationSuccess.value = true
-  } catch (err) {
-    const msg = err?.message || ''
-    formMessage.value =
-      msg && msg !== 'Request failed with status code 400'
-        ? msg
-        : t('notificationManagement.channels.validateFailed')
+  } catch {
+    formMessage.value = t('notificationManagement.channels.validateFailed')
     formMessageSuccess.value = false
   } finally {
     validating.value = false
@@ -1108,12 +1104,8 @@ async function confirmValidateEmail() {
     formMessageSuccess.value = true
     validationSuccess.value = true
     closeValidateEmailModal()
-  } catch (err) {
-    const msg = err?.message || ''
-    formMessage.value =
-      msg && msg !== 'Request failed with status code 400'
-        ? msg
-        : t('notificationManagement.channels.validateFailed')
+  } catch {
+    formMessage.value = t('notificationManagement.channels.validateFailed')
     formMessageSuccess.value = false
     closeValidateEmailModal()
   } finally {
@@ -1301,23 +1293,22 @@ async function handleRowAction(action, row, trigger) {
   try {
     if (action === 'test') {
       const result = await notificationsAdminApi.testChannel(row.uuid)
-      if (!result.success)
-        throw new Error(
-          result.error || t('notificationManagement.channels.validateFailed')
-        )
-      showSuccess(t('notificationManagement.channels.testSent'))
+      if (result.success) {
+        showSuccess(t('notificationManagement.channels.testSent'))
+      } else {
+        showError(t('notificationManagement.channels.validateFailed'))
+      }
     } else if (action === 'toggle') {
       await notificationsAdminApi.putChannel(row.uuid, {
         is_active: !row.is_active
       })
       await loadList()
     }
-  } catch (error) {
+  } catch {
     showError(
-      error?.response?.data?.data?.error ||
-        error?.response?.data?.error ||
-        error?.message ||
-        t('common.error')
+      action === 'test'
+        ? t('notificationManagement.channels.validateFailed')
+        : t('notificationManagement.channels.saveFailed')
     )
   } finally {
     if (action === 'test') await loadList()

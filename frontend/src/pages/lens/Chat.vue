@@ -5476,9 +5476,12 @@ function handleEvent(event) {
     appendAnswerDelta(event.content)
   }
   if (event.type === 'error') {
-    streamError.value = event.error?.code
-      ? mapRunError(event.error.code)
-      : event.error?.message || event.error || t('lens.chat.events.error')
+    const error = event.error
+    const code = error?.code || error?.message || error
+    streamError.value =
+      typeof code === 'string' && code
+        ? mapRunError(code)
+        : t('lens.chat.events.error')
   }
 
   // Runtime activity and progress cards can grow without producing answer
@@ -5828,7 +5831,8 @@ async function submit() {
     if (oversizedAttachment && requestRejected && !attachmentMissing) {
       deleteAttachment(oversizedAttachment.uuid).catch(() => {})
     }
-    const errorCode = err?.response?.data?.detail
+    const errorCode =
+      err?.response?.data?.detail?.code || extractErrorMessage(err, '')
     showError(lensNodeErrorMessage(errorCode, t) || t('lens.chat.submitFailed'))
   } finally {
     if (!keepAttachments) {

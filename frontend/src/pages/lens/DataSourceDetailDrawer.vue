@@ -1789,8 +1789,10 @@ const datasourceSyncDetails = computed(() => {
 })
 
 const datasourceSyncError = computed(() => {
-  const row = props.datasource
-  return lensNodeErrorMessage(row?.last_error, t) || row?.last_error || ''
+  const error = props.datasource?.last_error
+  return error
+    ? lensNodeErrorMessage(error, t) || t('lensNodeErrors.datasourceSyncFailed')
+    : ''
 })
 
 function syncStatusLabel(status) {

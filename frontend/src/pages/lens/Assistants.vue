@@ -740,6 +740,7 @@ import apiClient from '@/api/index'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
 import { copyToClipboard } from '@/utils/clipboard'
 import { extractErrorMessage } from '@/utils/api'
+import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 import { assistantChatUrl } from '@/utils/lens'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
@@ -1799,8 +1800,9 @@ async function save(advance = false) {
     closeDrawer()
     await load()
   } catch (error) {
-    formError.value = extractErrorMessage(
+    formError.value = lensConfigurationErrorMessage(
       error,
+      t,
       t('lensAdmin.messages.saveFailed')
     )
     showError(formError.value)

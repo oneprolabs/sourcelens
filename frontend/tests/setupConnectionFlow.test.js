@@ -3,13 +3,22 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { computed, nextTick, ref } from 'vue'
+import {
+  lensNodeErrorMessage,
+  lensRequestErrorCode
+} from '../src/utils/lensNodeErrors.js'
 
 async function handler(file, names, state) {
   const source = await readFile(
     new URL(`../src/pages/lens/${file}`, import.meta.url),
     'utf8'
   )
-  const context = vm.createContext({ nextTick, ...state })
+  const context = vm.createContext({
+    nextTick,
+    lensNodeErrorMessage,
+    lensRequestErrorCode,
+    ...state
+  })
   for (const name of names) {
     const body = source.match(
       new RegExp(`(?:async )?function ${name}\\([^]*?\\n}`)
@@ -57,7 +66,8 @@ test('embedded connection validates the created resource and retries without ano
       return { uuid, has_secret: true }
     },
     validateConnection: async () => {
-      if (++validations === 1) throw new Error('Provider unavailable')
+      if (++validations === 1)
+        throw new Error('Provider error: INTERNAL_CONNECTION_TOKEN')
     },
     clearSecretFields: () => {
       state.form.value.secret_value = ''
@@ -80,7 +90,10 @@ test('embedded connection validates the created resource and retries without ano
   assert.equal(state.form.value.uuid, 'created')
   assert.equal(state.form.value.name, 'Draft')
   assert.equal(state.form.value.secret_value, '')
-  assert.equal(state.formError.value, 'Saved: Provider unavailable')
+  assert.equal(
+    state.formError.value,
+    'Saved: lensAdmin.connections.validationFailed'
+  )
   await run('save(true)')
   assert.equal(creates, 1)
   assert.equal(validations, 2)

@@ -704,6 +704,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { extractErrorMessage } from '@/utils/api'
+import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 
 import BooleanRow from './components/BooleanRow.vue'
 import CatalogEnvironment from './components/CatalogEnvironment.vue'
@@ -1095,8 +1096,9 @@ async function save() {
     if (props.embedded) emit('saved')
     else await load()
   } catch (error) {
-    formError.value = extractErrorMessage(
+    formError.value = lensConfigurationErrorMessage(
       error,
+      t,
       t('lensAdmin.messages.saveFailed')
     )
     showError(formError.value)

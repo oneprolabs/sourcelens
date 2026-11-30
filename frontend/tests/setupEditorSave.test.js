@@ -8,6 +8,7 @@ import {
   isFileUploadDatasource
 } from '../src/pages/lens/datasourceHelpers.js'
 import { extractErrorMessage } from '../src/utils/api.js'
+import { lensConfigurationErrorMessage } from '../src/utils/lensConfigurationErrors.js'
 
 async function handler(file, name, extras = {}) {
   const source = await readFile(
@@ -30,6 +31,7 @@ async function handler(file, name, extras = {}) {
     showError() {},
     extractErrorMessage: (error) => error.message,
     datasourceUploadErrorMessage,
+    lensConfigurationErrorMessage,
     ...extras
   })
   vm.runInContext(body, context)
@@ -120,7 +122,17 @@ test('assistant save failure retains inputs and does not signal continuation', a
     createAssistant() {},
     updateAssistant() {},
     saveByMode: async () => {
-      throw new Error('Invalid skill binding')
+      throw Object.assign(new Error('Invalid skill binding'), {
+        response: {
+          data: {
+            data: {
+              mcp_bindings: [
+                'Add values for the required environment variables for "Internal": PRIVATE_MCP_TOKEN.'
+              ]
+            }
+          }
+        }
+      })
     },
     closeDrawer: () => {
       closed = true
@@ -135,7 +147,10 @@ test('assistant save failure retains inputs and does not signal continuation', a
   await run('save(true)')
   assert.equal(closed, false)
   assert.equal(state.form.value.name, 'Kept draft')
-  assert.equal(state.formError.value, 'Invalid skill binding')
+  assert.equal(
+    state.formError.value,
+    'lensAdmin.environmentErrors.requiredValues'
+  )
   assert.equal(events.length, 0)
 })
 
@@ -171,7 +186,8 @@ test('file upload without a plugin key skips connection and keeps the draft for 
     uploadDataSourceFile: async (uuid) => {
       assert.equal(uuid, 'created-upload')
       uploadCount++
-      if (uploadCount === 1) throw new Error('Upload interrupted')
+      if (uploadCount === 1)
+        throw new Error('DATASOURCE_UPLOAD_SESSION_NOT_FOUND')
     },
     deleteDataSourceUpload() {},
     closeDrawer: () => {
@@ -190,7 +206,10 @@ test('file upload without a plugin key skips connection and keeps the draft for 
   assert.equal(state.form.value.uuid, 'created-upload')
   assert.equal(state.pendingUploadFiles.value.length, 1)
   assert.equal(events.length, 0)
-  assert.equal(state.formError.value, 'Upload interrupted')
+  assert.equal(
+    state.formError.value,
+    'lensNodeErrors.datasourceUploadInterrupted'
+  )
   await run('save(true)')
   assert.equal(createCount, 1)
   assert.equal(uploadCount, 2)
@@ -243,4 +262,35 @@ test('paused knowledge uploads show a localized recovery message in both upload 
   assert.equal(state.pendingUploadFiles.value.length, 1)
   assert.equal(drawer.events.length, 0)
   assert.equal(state.uploadTarget.value, null)
+})
+
+test('upload retries explain a missing session and mask unknown backend details', () => {
+  const t = (key) => key
+  const error = (detail) => ({
+    response: { data: { data: { detail } } }
+  })
+  assert.equal(
+    datasourceUploadErrorMessage(
+      error('DATASOURCE_UPLOAD_SESSION_NOT_FOUND'),
+      'Upload failed',
+      t
+    ),
+    'lensNodeErrors.datasourceUploadInterrupted'
+  )
+  assert.equal(
+    datasourceUploadErrorMessage(
+      error('Provider error: INTERNAL_STORAGE_TOKEN'),
+      'Upload failed',
+      t
+    ),
+    'Upload failed'
+  )
+  assert.equal(
+    datasourceUploadErrorMessage(
+      new Error('Provider error: INTERNAL_STORAGE_TOKEN'),
+      'Upload failed',
+      t
+    ),
+    'Upload failed'
+  )
 })

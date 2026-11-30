@@ -651,6 +651,7 @@ import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import { extractErrorMessage } from '@/utils/api'
+import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 import { formatRelativeDate } from '@/utils/timezone'
 
 import BooleanRow from './components/BooleanRow.vue'
@@ -1115,8 +1116,9 @@ async function save() {
         staleEdit.value = true
         formError.value = t('lensAdmin.environmentVariables.staleEdit')
       } else {
-        formError.value = extractErrorMessage(
+        formError.value = lensConfigurationErrorMessage(
           error,
+          t,
           t('lensAdmin.messages.saveFailed')
         )
       }

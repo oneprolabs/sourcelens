@@ -1448,6 +1448,8 @@ import { useTableSelection } from '@/composables/useTableSelection'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import { extractErrorMessage } from '@/utils/api'
+import { modelErrorMessage } from '@/utils/modelErrors'
+import { lensRequestErrorCode } from '@/utils/lensNodeErrors'
 
 const props = defineProps({
   embedded: Boolean,
@@ -1876,7 +1878,11 @@ const testModalTitle = computed(() => {
 
 const testCallOk = computed(() => testCallResult.value?.ok === true)
 const testCallContent = computed(() => testCallResult.value?.content ?? '')
-const testCallDetail = computed(() => testCallResult.value?.detail ?? '')
+const testCallDetail = computed(
+  () =>
+    modelErrorMessage(testCallResult.value?.detail, t) ||
+    t('llm.config.testFailed')
+)
 const testCallUsage = computed(() => testCallResult.value?.usage ?? null)
 
 const statusTabs = computed(() => [
@@ -2485,7 +2491,7 @@ async function sendTestCall() {
     } else {
       testCallResult.value = {
         ok: false,
-        detail: formErrorMessage(e, t('llm.config.testFailed')),
+        detail: lensRequestErrorCode(e),
         streaming: testStreaming.value
       }
     }
@@ -2569,12 +2575,15 @@ async function testConnection(event) {
       formMessageSuccess.value = true
       connectionTestedSuccess.value = true
     } else {
-      formMessage.value = res?.detail || t('llm.config.testFailed')
+      formMessage.value =
+        modelErrorMessage(res?.detail, t) || t('llm.config.testFailed')
       formMessageSuccess.value = false
     }
   } catch (e) {
     if (!isCurrentTest()) return
-    formMessage.value = formErrorMessage(e, t('llm.config.testFailed'))
+    formMessage.value =
+      modelErrorMessage(lensRequestErrorCode(e), t) ||
+      t('llm.config.testFailed')
     formMessageSuccess.value = false
   } finally {
     testLoading.value = false

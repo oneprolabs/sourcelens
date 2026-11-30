@@ -6,7 +6,10 @@
  * sub-components.
  */
 
-import { extractErrorMessage } from '../../utils/api.js'
+import {
+  lensNodeErrorMessage,
+  lensRequestErrorCode
+} from '../../utils/lensNodeErrors.js'
 import { EMPTY_VALUE } from './adminHelpers.js'
 
 export function isFileUploadDatasource(datasource) {
@@ -19,10 +22,10 @@ export function isFileUploadDatasource(datasource) {
 }
 
 export function datasourceUploadErrorMessage(error, fallback, t) {
-  const message = extractErrorMessage(error, fallback)
-  return message === 'DATASOURCE_DISABLED'
-    ? t('lensAdmin.messages.uploadPaused')
-    : message
+  const message = lensRequestErrorCode(error)
+  if (message === 'DATASOURCE_DISABLED')
+    return t('lensAdmin.messages.uploadPaused')
+  return lensNodeErrorMessage(message, t) || fallback
 }
 
 export function formatDocIds(docIds) {

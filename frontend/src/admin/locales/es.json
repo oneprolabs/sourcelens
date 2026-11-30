@@ -2635,6 +2635,14 @@
         "githubInvalid": "La fuente de la Skill de GitHub no es válida. Verifica la URL y el repositorio."
       }
     },
+    "environmentErrors": {
+      "setUnavailable": "El conjunto de variables seleccionado no está disponible. Elige un conjunto habilitado.",
+      "requiredValues": "Faltan variables de entorno obligatorias. Elige un conjunto que las incluya o completa los valores de la Skill o del servidor MCP.",
+      "undeclaredValues": "Hay variables que la Skill o el servidor MCP no declara. Revisa la declaración y elimina las variables que sobran.",
+      "declareReferences": "La configuración de MCP hace referencia a variables de entorno no declaradas. Decláralas en la lista de variables antes de guardar.",
+      "setNameTooLong": "El nombre del conjunto de variables no puede superar los 160 caracteres.",
+      "invalidValues": "Comprueba que los nombres de las variables sean únicos y usen mayúsculas, dígitos y guiones bajos, y que sus valores sean texto, números o valores booleanos."
+    },
     "environmentVariables": {
       "setColumn": "Conjunto",
       "keysColumn": "Variables (valores ocultos)",

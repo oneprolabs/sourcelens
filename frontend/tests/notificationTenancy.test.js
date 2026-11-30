@@ -40,11 +40,11 @@ test('channel toggle changes only active status and refreshes owned channels', a
   assert.equal(context.mutating.value, false)
 })
 
-test('saved-channel test displays provider rejection and unlocks actions', async () => {
+test('saved-channel test localizes provider rejection and unlocks actions', async () => {
   const { context, calls } = await handlerContext({
-    testChannel: async uuid => ({ success: false, error: `Disabled: ${uuid}` })
+    testChannel: async () => ({ success: false, error: 'Provider error: INTERNAL_WEBHOOK_TOKEN' })
   })
   await vm.runInContext("handleRowAction('test', { uuid: 'owned' })", context)
-  assert.deepEqual(calls, [['error', 'Disabled: owned'], ['reload']])
+  assert.deepEqual(calls, [['error', 'notificationManagement.channels.validateFailed'], ['reload']])
   assert.equal(context.mutating.value, false)
 })

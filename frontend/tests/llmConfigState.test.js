@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 
 import { useTableSelection } from '../src/composables/useTableSelection.js'
+import { modelErrorMessage } from '../src/utils/modelErrors.js'
 
 const source = await readFile(
   new URL('../src/admin/pages/LLM/Config.vue', import.meta.url),
@@ -167,6 +168,7 @@ test('changing model parameters invalidates both pending and completed connectio
     formMessageSuccess: ref(false),
     editingId: ref(null),
     buildFormConfigPayload: () => ({ model: 'qa-model' }),
+    modelErrorMessage,
     llmAdminApi: {
       postLLMConfigTest: () => new Promise((resolve) => requests.push(resolve))
     },
@@ -218,13 +220,16 @@ test('changing model parameters invalidates both pending and completed connectio
     context
   )
   document.activeElement = otherField
-  requests.shift()({ ok: false, detail: 'offline' })
+  requests.shift()({
+    ok: false,
+    detail: 'Provider error: INTERNAL_MODEL_TOKEN'
+  })
   await failedRetest
   assert.equal(connectionTestedSuccess.value, false)
-  assert.equal(context.formMessage.value, 'offline')
+  assert.equal(context.formMessage.value, 'llm.config.testFailed')
   assert.deepEqual(revealed, ['nearest'])
   form.is_default = true
-  assert.equal(context.formMessage.value, 'offline')
+  assert.equal(context.formMessage.value, 'llm.config.testFailed')
   form.config.api_key = 'different-placeholder'
   assert.equal(context.formMessage.value, '')
 })

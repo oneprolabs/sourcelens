@@ -2239,17 +2239,7 @@ const connectionResultMessage = computed(() => {
     const key = `lensAdmin.datasourceWizard.connectionStatus.${code}`
     const translated = t(key)
     if (translated !== key) {
-      const error = props.connectionResult.details?.error
-      const attempts = props.connectionResult.details?.attempts
-      if (Array.isArray(attempts) && attempts.length) {
-        const detail = attempts
-          .map((item) =>
-            [item.service, item.error || item.url].filter(Boolean).join(': ')
-          )
-          .join('；')
-        return detail ? `${translated} ${detail}` : translated
-      }
-      return error ? `${translated} ${error}` : translated
+      return translated
     }
   }
   return props.connectionResult.message || ''

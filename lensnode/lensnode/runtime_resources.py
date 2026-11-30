@@ -53,6 +53,15 @@ FEATURE_FLAG_MAPPING = {
 }
 
 
+class McpEnvironmentRequiredError(ValueError):
+    """Report a missing MCP value without exposing its variable name."""
+
+    code = "MCP_ENVIRONMENT_REQUIRED"
+
+    def __init__(self):
+        super().__init__(self.code)
+
+
 def _apply_feature_flags(config, features):
     """Return a config with per-run feature flags applied.
 
@@ -1211,7 +1220,7 @@ def _expand_mcp_environment(value, environment, *, require_all=True):
         name = match.group(1)
         if name not in environment:
             if require_all:
-                raise ValueError(f"Missing MCP environment variable: {name}")
+                raise McpEnvironmentRequiredError()
             return match.group(0)
         return str(environment[name])
 

@@ -1,3 +1,5 @@
+import { extractErrorMessage } from './api.js'
+
 const LENSNODE_ERROR_KEYS = {
   ASSISTANT_ARCHIVED: 'assistantArchived',
   ASSISTANT_DISABLED: 'assistantDisabled',
@@ -12,8 +14,6 @@ const LENSNODE_ERROR_KEYS = {
   LENSNODE_RESULT_TIMEOUT: 'resultTimeout',
   LENS_CHANNEL_LAYER_UNAVAILABLE: 'channelUnavailable',
   GENERAL_CHAT_SKILL_REQUIRED: 'skillRequired',
-  SKILL_ENVIRONMENT_REQUIRED: 'skillEnvironmentRequired',
-  MCP_ENVIRONMENT_REQUIRED: 'mcpEnvironmentRequired',
   DOCUMENT_ATTACHMENTS_UNSUPPORTED_BY_LENSNODE: 'documentUnsupported',
   DOCUMENT_ATTACHMENT_STATE_UNAVAILABLE: 'documentStateUnavailable',
   DOCUMENT_ATTACHMENT_UNAVAILABLE: 'documentUnavailable',
@@ -33,6 +33,12 @@ const LENSNODE_ERROR_KEYS = {
   DATASOURCE_UPLOAD_ORPHANED: 'datasourceUploadOrphaned',
   DATASOURCE_UPLOAD_TIMEOUT: 'datasourceUploadTimeout',
   DATASOURCE_UPLOAD_FAILED: 'datasourceUploadFailed',
+  DATASOURCE_UPLOAD_FILENAME_INVALID: 'datasourceUploadFilenameInvalid',
+  DATASOURCE_UPLOAD_FILE_TYPE_UNSUPPORTED: 'datasourceUploadTypeUnsupported',
+  DATASOURCE_UPLOAD_SESSION_NOT_FOUND: 'datasourceUploadInterrupted',
+  DATASOURCE_UPLOAD_OFFSET_INVALID: 'datasourceUploadInterrupted',
+  DATASOURCE_UPLOAD_SIZE_MISMATCH: 'datasourceUploadInterrupted',
+  DATASOURCE_UPLOAD_ALREADY_COMPLETED: 'datasourceUploadAlreadyCompleted',
   DATASOURCE_UPLOAD_CONTENT_INVALID: 'datasourceUploadContentInvalid',
   DATASOURCE_UPLOAD_TOO_LARGE: 'datasourceUploadTooLarge',
   DATASOURCE_UPLOAD_FILE_LIMIT: 'datasourceUploadFileLimit',
@@ -51,9 +57,29 @@ const LENSNODE_ERROR_KEYS = {
 const DATASOURCE_UNAVAILABLE_PREFIX = 'DATASOURCE_UNAVAILABLE'
 const DATASOURCE_TARGET_UNAVAILABLE_PREFIX = 'DATASOURCE_TARGET_UNAVAILABLE'
 
+export function lensRequestErrorCode(error) {
+  const payload = error?.response?.data
+  const details = payload?.data || payload
+  return (
+    details?.detail?.code ||
+    details?.error?.code ||
+    (error && extractErrorMessage(error, ''))
+  )
+}
+
 export function lensNodeErrorMessage(code, t) {
   const raw = String(code || '').trim()
   const normalized = raw.toUpperCase()
+  if (/^SKILL_ENVIRONMENT_REQUIRED(?::|$)/.test(normalized)) {
+    return t('lensNodeErrors.skillEnvironmentRequired')
+  }
+  if (
+    /^(?:MCP_ENVIRONMENT_REQUIRED(?::|$)|MISSING MCP ENVIRONMENT VARIABLE:)/.test(
+      normalized
+    )
+  ) {
+    return t('lensNodeErrors.mcpEnvironmentRequired')
+  }
   if (
     normalized === DATASOURCE_UNAVAILABLE_PREFIX ||
     normalized.startsWith(`${DATASOURCE_UNAVAILABLE_PREFIX}:`)
