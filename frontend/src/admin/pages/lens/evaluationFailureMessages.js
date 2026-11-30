@@ -38,6 +38,46 @@ export function evaluationRequestFailureMessage(error, t) {
   )
 }
 
+const JUDGE_NOTICE_STATUSES = new Set([
+  'not_configured',
+  'skipped',
+  'judge_failed'
+])
+const CALIBRATION_VERDICTS = new Set(['pass', 'fail', 'inconclusive'])
+
+export function calibrationVerdictLabel(verdict, t) {
+  const key = CALIBRATION_VERDICTS.has(verdict) ? verdict : 'unknown'
+  return t(`evaluation.calibration.verdict.${key}`)
+}
+
+export function evaluationJudgePresentation(evidence, t) {
+  if (!evidence) return null
+  if (evidence.status !== 'ok') {
+    const key = JUDGE_NOTICE_STATUSES.has(evidence.status)
+      ? evidence.status
+      : 'unknown'
+    return {
+      notice: t(`evaluation.report.judgeStatus.${key}`),
+      model: '',
+      dimensions: []
+    }
+  }
+  return {
+    notice: '',
+    model: evidence.model?.model_ref || '',
+    dimensions: ['answer', 'evidence']
+      .filter((name) => evidence[name])
+      .map((name) => {
+        const { verdict, rationale } = evidence[name]
+        return {
+          name,
+          verdict: calibrationVerdictLabel(verdict, t),
+          rationale: CALIBRATION_VERDICTS.has(verdict) ? rationale : ''
+        }
+      })
+  }
+}
+
 const IMPORT_ERRORS = new Map([
   ['empty payload', 'importEmpty'],
   ['no rows found', 'importEmpty'],

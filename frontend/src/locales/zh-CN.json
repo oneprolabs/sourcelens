@@ -2340,7 +2340,8 @@
       "verdict": {
         "pass": "通过",
         "fail": "失败",
-        "inconclusive": "无法判定"
+        "inconclusive": "无法判定",
+        "unknown": "判定不可用"
       }
     },
     "comparison": {
@@ -2604,7 +2605,8 @@
       "judgeStatus": {
         "not_configured": "尚未配置 Judge 模型。",
         "skipped": "该用例被 Judge 跳过（没有可判定的回答）。",
-        "judge_failed": "Judge 调用或输出失败；确定性分数不受影响。"
+        "judge_failed": "Judge 调用或输出失败；确定性分数不受影响。",
+        "unknown": "裁判结果暂不可用，确定性评分不受影响。"
       }
     }
   }

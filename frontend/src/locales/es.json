@@ -2340,7 +2340,8 @@
       "verdict": {
         "pass": "Aprobado",
         "fail": "Fallido",
-        "inconclusive": "No concluyente"
+        "inconclusive": "No concluyente",
+        "unknown": "Veredicto no disponible"
       }
     },
     "comparison": {
@@ -2604,7 +2605,8 @@
       "judgeStatus": {
         "not_configured": "El modelo Judge no está configurado.",
         "skipped": "El Judge omitió este caso (no hay respuesta que juzgar).",
-        "judge_failed": "La llamada o la salida del Judge falló; las puntuaciones deterministas no se ven afectadas."
+        "judge_failed": "La llamada o la salida del Judge falló; las puntuaciones deterministas no se ven afectadas.",
+        "unknown": "El resultado del juez no está disponible; las puntuaciones deterministas no cambian."
       }
     }
   }

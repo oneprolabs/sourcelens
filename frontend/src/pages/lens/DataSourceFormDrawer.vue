@@ -354,9 +354,9 @@
                       feishuResourceStatus(index) === 'success',
                     'text-danger-600': feishuResourceStatus(index) === 'failed'
                   }"
-                  :title="feishuResourceResult(index)?.message"
+                  :title="feishuResourceLabel(index)"
                   role="status"
-                  :aria-label="feishuResourceResult(index)?.message"
+                  :aria-label="feishuResourceLabel(index)"
                 >
                   <LoaderCircleIcon
                     v-if="feishuResourceStatus(index) === 'checking'"
@@ -853,18 +853,19 @@
             v-if="
               connectionResult &&
               connectionResult.status !== 'success' &&
-              connectionResult.message &&
+              connectionFailureLabel &&
               !testingConnection &&
               form.plugin_key !== 'feishu'
             "
-            class="rounded-md border p-3 text-sm"
+            class="whitespace-pre-line rounded-md border p-3 text-sm"
+            role="alert"
             :class="
               connectionResult.status === 'success'
                 ? 'border-success-200 bg-success-50 text-success-800'
                 : 'border-danger-200 bg-danger-50 text-danger-800'
             "
           >
-            {{ connectionResult.message }}
+            {{ connectionFailureLabel }}
           </div>
         </div>
 
@@ -1755,7 +1756,10 @@ import { DATASOURCE_UPLOAD_ACCEPT } from '@/utils/lens'
 import { localizePluginManifest } from '@/utils/pluginI18n'
 
 import { formatLLMConfigLabel } from './adminHelpers'
-import { isFileUploadDatasource } from './datasourceHelpers.js'
+import {
+  datasourceAccessMessage,
+  isFileUploadDatasource
+} from './datasourceHelpers.js'
 
 const props = defineProps({
   show: Boolean,
@@ -2477,17 +2481,33 @@ function handleFileUploadDrop(event) {
   emitUploadFiles(event.dataTransfer?.files)
 }
 
+const connectionFailureLabel = computed(() => {
+  const result = props.connectionResult
+  return result?.accessFailure
+    ? datasourceAccessMessage(result.accessFailure, props.form.plugin_key, t)
+    : result?.message || ''
+})
+
 function feishuResourceResult(index) {
   const url = String(props.config.resource_urls?.[index] || '').trim()
-  if (!url) return null
-  const resources = props.connectionResult?.details?.resources
-  return Array.isArray(resources)
-    ? resources.find((resource) => resource.url === url)
-    : null
+  const result = props.connectionResult?.details?.resources?.[index]
+  return url && result?.url === url ? result : null
 }
 
 function feishuResourceStatus(index) {
   return feishuResourceResult(index)?.status || ''
+}
+
+function feishuResourceLabel(index) {
+  const result = feishuResourceResult(index)
+  if (result?.duplicate)
+    return t('lensAdmin.datasourceWizard.duplicateResourceUrl')
+  if (result?.status === 'success')
+    return t('lensAdmin.credentials.validationSuccess')
+  if (result?.status === 'failed') {
+    return datasourceAccessMessage(result.failure, 'feishu', t)
+  }
+  return ''
 }
 
 function credentialOptionLabel(credential) {

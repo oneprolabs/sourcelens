@@ -10,6 +10,7 @@ import {
   lensNodeErrorMessage,
   lensRequestErrorCode
 } from '../../utils/lensNodeErrors.js'
+import { failureCode } from '../../utils/runFailureMessages.js'
 import { EMPTY_VALUE } from './adminHelpers.js'
 
 export function isFileUploadDatasource(datasource) {
@@ -35,6 +36,87 @@ export function datasourceOperationErrorMessage(error, fallback, t) {
   if (code === 'DATASOURCE_SYNC_IN_PROGRESS')
     return t('lensAdmin.knowledgeBulk.reasons.running')
   return lensNodeErrorMessage(code, t) || fallback
+}
+
+const ACCESS_FAILURE_KEYS = new Map([
+  ['CONNECTION_DISABLED', 'connections.validationConnectionPaused'],
+  ['SECRET_VERSION_DISABLED', 'connections.validationCredentialUnavailable'],
+  ['SECRET_MATERIAL_DISABLED', 'connections.validationCredentialUnavailable'],
+  ['SECRET_UNAVAILABLE', 'connections.validationCredentialUnavailable'],
+  ['FEISHU_ACCESS_DENIED', 'datasourceWizard.feishuResourcesInaccessible'],
+  [
+    'FEISHU_RESOURCE_ACCESS_DENIED',
+    'datasourceWizard.feishuResourcesInaccessible'
+  ]
+])
+
+const REPOSITORY_FAILURE_KEYS = new Map([
+  ['NOT_FOUND', 'notFound'],
+  ['ACCESS_DENIED', 'accessDenied'],
+  ['RATE_LIMITED', 'rateLimited'],
+  ['REQUEST_FAILED', 'requestFailed']
+])
+
+export function datasourceAccessMessage(payload, plugin, t, fallback = '') {
+  const data = payload?.data ?? payload
+  const provider = { github: 'GitHub', gitlab: 'GitLab' }
+  const repositoryPlugin = Object.hasOwn(provider, plugin)
+  const defaultMessage = fallback || t('lensAdmin.connections.validationFailed')
+  const translate = (value) => {
+    const code = failureCode(value)
+    const key = ACCESS_FAILURE_KEYS.get(code)
+    if (key) return t(`lensAdmin.${key}`)
+    const nodeMessage = lensNodeErrorMessage(code, t)
+    if (nodeMessage) return nodeMessage
+    if (!repositoryPlugin) return ''
+    const prefix = `${plugin.toUpperCase()}_`
+    const repositoryKey = code.startsWith(prefix)
+      ? REPOSITORY_FAILURE_KEYS.get(code.slice(prefix.length))
+      : [
+            'PROJECT IS OUTSIDE CONNECTION SCOPE',
+            'REPOSITORY IS OUTSIDE CONNECTION SCOPE'
+          ].includes(code)
+        ? 'outsideScope'
+        : /^(?:REPOSITORY (?:IS REQUIRED|MUST BE|MUST USE)|GITLAB PROJECT URL IS INVALID)/.test(
+              code
+            )
+          ? 'invalidRepository'
+          : ''
+    return repositoryKey
+      ? t(`lensAdmin.datasourceWizard.githubErrors.${repositoryKey}`, {
+          provider: provider[plugin]
+        })
+      : ''
+  }
+  const failures = Array.isArray(data?.resources)
+    ? data.resources.filter((item) => item?.accessible === false)
+    : []
+  if (failures.length) {
+    return [
+      ...new Set(
+        failures.map((item) => translate(item.error) || defaultMessage)
+      )
+    ].join('\n')
+  }
+  return (
+    [
+      data?.error_code,
+      payload?.error_code,
+      data?.detail,
+      data?.error,
+      data?.code,
+      data?.message,
+      data
+    ]
+      .map(translate)
+      .find(Boolean) || defaultMessage
+  )
+}
+
+export function verifiedRepositoryPreviews(result) {
+  return Array.isArray(result?.resources)
+    ? result.resources.filter((item) => item?.accessible === true)
+    : []
 }
 
 export function datasourceCheckMessage(result, kind, t) {

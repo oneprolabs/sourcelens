@@ -18,8 +18,10 @@ import {
 } from '../src/utils/taskFailureMessages.js'
 import { getVerificationErrorMessage } from '../src/utils/verificationError.js'
 import {
+  calibrationVerdictLabel,
   evaluationFailureMessage,
   evaluationImportErrorMessage,
+  evaluationJudgePresentation,
   evaluationRequestFailureMessage
 } from '../src/admin/pages/lens/evaluationFailureMessages.js'
 
@@ -267,6 +269,68 @@ test('evaluation import keeps actionable row errors without showing parser excep
     assert.equal(
       evaluationImportErrorMessage(internal, t),
       t('evaluation.errors.importInvalidRow')
+    )
+  }
+})
+
+test('evaluation judge and calibration use localized states and hide incomplete judge output', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const contaminated = {
+      model: { model_ref: internal },
+      answer: { verdict: 'pass', rationale: internal },
+      raw_response: internal
+    }
+    for (const status of [
+      internal,
+      '',
+      'constructor',
+      'judge_failed',
+      'skipped',
+      'not_configured'
+    ]) {
+      const key = ['judge_failed', 'skipped', 'not_configured'].includes(status)
+        ? status
+        : 'unknown'
+      assert.deepEqual(
+        evaluationJudgePresentation({ ...contaminated, status }, t),
+        {
+          notice: t(`evaluation.report.judgeStatus.${key}`),
+          model: '',
+          dimensions: []
+        }
+      )
+    }
+    assert.deepEqual(
+      evaluationJudgePresentation(
+        {
+          status: 'ok',
+          model: { model_ref: 'Fixture judge' },
+          answer: { verdict: 'pass', rationale: 'Checked the answer.' },
+          evidence: { verdict: internal, rationale: internal }
+        },
+        t
+      ),
+      {
+        notice: '',
+        model: 'Fixture judge',
+        dimensions: [
+          {
+            name: 'answer',
+            verdict: t('evaluation.calibration.verdict.pass'),
+            rationale: 'Checked the answer.'
+          },
+          {
+            name: 'evidence',
+            verdict: t('evaluation.calibration.verdict.unknown'),
+            rationale: ''
+          }
+        ]
+      }
+    )
+    assert.equal(
+      calibrationVerdictLabel(internal, t),
+      t('evaluation.calibration.verdict.unknown')
     )
   }
 })

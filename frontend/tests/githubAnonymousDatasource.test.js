@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
-import { datasourceCheckMessage } from '../src/pages/lens/datasourceHelpers.js'
+import {
+  datasourceCheckMessage,
+  verifiedRepositoryPreviews
+} from '../src/pages/lens/datasourceHelpers.js'
 import { normalizeGitHubRepositoryAddress } from '../src/utils/githubRepository.js'
 
 const source = await readFile(
@@ -20,10 +23,6 @@ const functions = [
   ),
   source.slice(
     source.indexOf('async function testDatasourceConnection('),
-    source.indexOf('function githubDatasourceAccessError(')
-  ),
-  source.slice(
-    source.indexOf('async function loadPluginResourceOptions('),
     source.indexOf('function shouldUseDatasourceCredential()')
   )
 ].join('\n')
@@ -49,6 +48,7 @@ function setup(overrides = {}) {
     loadingMorePluginRepositories: { value: false },
     connections: { value: [] },
     loadingPluginResourceOptions: { value: '' },
+    verifiedRepositoryPreviews,
     feishuValidation: { reset() {} },
     isPluginSourceType: () => true,
     datasourceConnectionSignature: () => 'signature',
@@ -60,7 +60,7 @@ function setup(overrides = {}) {
     }),
     validateConnectionDatasource: async () => ({
       valid: true,
-      resources: [{ repository: 'owner/repo' }]
+      resources: [{ repository: 'owner/repo', accessible: true }]
     }),
     ...overrides
   })
@@ -81,7 +81,9 @@ test('manually entered repositories must pass the access check', async () => {
       request = { connection, payload }
       return {
         valid: true,
-        resources: [{ repository: 'owner/repo', default_branch: 'main' }]
+        resources: [
+          { repository: 'owner/repo', default_branch: 'main', accessible: true }
+        ]
       }
     }
   })
@@ -264,10 +266,6 @@ test('repository discovery failure does not block manual access validation', asy
       validations++
       return { valid: true, resources: [] }
     },
-    githubDatasourceAccessError: () => '',
-    feishuDatasourceAccessError: () => '',
-    lensNodeErrorMessage: () => '',
-    extractErrorMessage: (error) => error.message,
     t: (key) => key
   })
   await context.testDatasourceConnection()

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
+import { calibrationVerdictLabel } from '../src/admin/pages/lens/evaluationFailureMessages.js'
 
 const pages = {
   Evaluation: ['openCreate', 'submitCreate', 'askDelete', 'confirmDelete'],
@@ -148,6 +149,7 @@ test('case edit and import controls disappear while calibration history remains 
   const calibration = (node) => node.tag === 'section' && node.loc.source.includes('evaluation.calibration.title')
   const history = await renderRegion('EvaluationReport', calibration, {
     canWriteEvaluations: false, userStore: { delegation: { mode: 'readonly' } },
+    calibrationVerdictLabel,
     calibrations: [{ id: 1, reviewer: 'Private reviewer', explanation: 'Review retained', created_at: 'Today',
       answer_verdict: 'pass', evidence_verdict: 'pass' }]
   })

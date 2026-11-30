@@ -2340,7 +2340,8 @@
       "verdict": {
         "pass": "Pass",
         "fail": "Fail",
-        "inconclusive": "Inconclusive"
+        "inconclusive": "Inconclusive",
+        "unknown": "Verdict unavailable"
       }
     },
     "comparison": {
@@ -2604,7 +2605,8 @@
       "judgeStatus": {
         "not_configured": "Judge model is not configured.",
         "skipped": "Judge skipped this case (no answer to judge).",
-        "judge_failed": "Judge call or its output failed; deterministic scores are unaffected."
+        "judge_failed": "Judge call or its output failed; deterministic scores are unaffected.",
+        "unknown": "Judge result is unavailable; deterministic scores are unaffected."
       }
     }
   }

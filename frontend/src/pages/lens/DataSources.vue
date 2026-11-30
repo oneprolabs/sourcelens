@@ -923,6 +923,7 @@ import {
   dataSourceProgressPercent,
   dataSourceStorageLabel,
   dataSourceRepository,
+  datasourceAccessMessage,
   datasourceCheckMessage,
   datasourceOperationErrorMessage,
   datasourceUploadErrorMessage,
@@ -930,7 +931,8 @@ import {
   isDataSourceSyncing,
   isFileUploadDatasource,
   latestUploadTasksByFilename,
-  syncTagClass
+  syncTagClass,
+  verifiedRepositoryPreviews
 } from './datasourceHelpers'
 import {
   directoryRefreshPaths,
@@ -2342,7 +2344,14 @@ async function save(advance = false) {
     showSaveError(
       filesToUpload.length
         ? datasourceUploadErrorMessage(error, fallback, t)
-        : datasourceOperationErrorMessage(error, fallback, t)
+        : ['github', 'gitlab', 'feishu'].includes(form.value.plugin_key)
+          ? datasourceAccessMessage(
+              error?.response?.data,
+              form.value.plugin_key,
+              t,
+              datasourceOperationErrorMessage(error, fallback, t)
+            )
+          : datasourceOperationErrorMessage(error, fallback, t)
     )
   } finally {
     saving.value = false
@@ -2728,25 +2737,10 @@ function validateFeishuResources() {
   feishuValidation.update(
     connectionUuid,
     datasourceConfig.value.resource_urls,
-    async (url) => {
-      const result = await validateConnectionDatasource(connectionUuid, {
+    (url) =>
+      validateConnectionDatasource(connectionUuid, {
         datasource_config: { ...config, resource_urls: [url] }
-      }).catch((error) => {
-        throw new Error(
-          lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
-            t('lensAdmin.credentials.validationFailed')
-        )
       })
-      const resource = result.resources?.find((item) => item.url === url)
-      if (resource?.accessible === false) {
-        throw new Error(
-          lensNodeErrorMessage(resource.error, t) ||
-            t('lensAdmin.credentials.validationFailed')
-        )
-      }
-      return t('lensAdmin.credentials.validationSuccess')
-    },
-    t('lensAdmin.datasourceWizard.duplicateResourceUrl')
   )
 }
 
@@ -2865,11 +2859,8 @@ async function testDatasourceConnection({ automatic = false } = {}) {
           })
       if (requestId !== datasourceConnectionRequestId) return
       datasourceConnectionResult.value = {
-        status: result.valid ? 'success' : 'failed',
-        message: result.valid
-          ? ''
-          : githubDatasourceAccessError({ response: { data: result } }) ||
-            t('lensAdmin.connections.validationFailed'),
+        status: result?.valid === true ? 'success' : 'failed',
+        accessFailure: result?.valid === true ? null : (result ?? {}),
         details: {
           resources: {
             ...previousResources,
@@ -2877,9 +2868,9 @@ async function testDatasourceConnection({ automatic = false } = {}) {
           },
           next_cursor:
             datasourceConnectionResult.value?.details?.next_cursor || '',
-          validatedRepositories: result.resources || [],
-          normalizedConfig: result.datasource_config,
-          endpoint: result.endpoint,
+          validatedRepositories: verifiedRepositoryPreviews(result),
+          normalizedConfig: result?.datasource_config,
+          endpoint: result?.endpoint,
           connection_uuid: form.value.connection_uuid
         }
       }
@@ -2935,70 +2926,33 @@ async function testDatasourceConnection({ automatic = false } = {}) {
       datasourceConnectionSignature(true)
   } catch (error) {
     if (requestId !== datasourceConnectionRequestId) return
+    const plugin = form.value.plugin_key
+    const payload = error?.response?.data
+    const repositoryPlugin = ['github', 'gitlab'].includes(plugin)
     datasourceConnectionResult.value = {
       status: 'failed',
-      details: { resources: previousResources },
-      message:
-        githubDatasourceAccessError(error) ||
-        feishuDatasourceAccessError(error) ||
-        lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
-        t('lensAdmin.connections.validationFailed')
+      details: {
+        resources: previousResources,
+        validatedRepositories: repositoryPlugin
+          ? verifiedRepositoryPreviews(payload?.data ?? payload)
+          : []
+      },
+      accessFailure: repositoryPlugin ? (payload ?? {}) : null,
+      message: repositoryPlugin
+        ? ''
+        : datasourceCheckMessage(
+            {
+              message: lensRequestErrorCode(error)
+            },
+            'connection',
+            t
+          )
     }
   } finally {
     if (requestId === datasourceConnectionRequestId) {
       testingDatasourceConnection.value = false
     }
   }
-}
-
-function githubDatasourceAccessError(error) {
-  if (!['github', 'gitlab'].includes(form.value.plugin_key)) return ''
-  const payload = error.response?.data
-  const data = payload?.data || payload || {}
-  const codes = {
-    GITHUB_NOT_FOUND: 'notFound',
-    GITHUB_ACCESS_DENIED: 'accessDenied',
-    GITHUB_RATE_LIMITED: 'rateLimited',
-    GITHUB_REQUEST_FAILED: 'requestFailed',
-    GITLAB_NOT_FOUND: 'notFound',
-    GITLAB_ACCESS_DENIED: 'accessDenied',
-    GITLAB_RATE_LIMITED: 'rateLimited',
-    GITLAB_REQUEST_FAILED: 'requestFailed',
-    'project is outside connection scope': 'outsideScope',
-    'repository is outside connection scope': 'outsideScope'
-  }
-  const failures = Array.isArray(data.resources)
-    ? data.resources.filter((item) => !item.accessible)
-    : []
-  if (failures.length) {
-    return failures
-      .map(
-        (item) =>
-          `${item.repository}: ${t(`lensAdmin.datasourceWizard.githubErrors.${codes[item.error] || 'requestFailed'}`)}`
-      )
-      .join('\n')
-  }
-  const code = codes[data.detail]
-  if (code) return t(`lensAdmin.datasourceWizard.githubErrors.${code}`)
-  if (String(data.detail || '').startsWith('repository ')) {
-    return t('lensAdmin.datasourceWizard.githubErrors.invalidRepository')
-  }
-  return ''
-}
-
-function feishuDatasourceAccessError(error) {
-  if (form.value.plugin_key !== 'feishu') return ''
-  const payload = error.response?.data
-  const data =
-    payload?.data && typeof payload.data === 'object' ? payload.data : payload
-  const failures = Array.isArray(data?.resources)
-    ? data.resources.filter((item) => item?.accessible === false)
-    : []
-  const urls = failures.map((item) => item.url).filter(Boolean)
-  if (!urls.length) return ''
-  return t('lensAdmin.datasourceWizard.feishuResourcesInaccessible', {
-    urls: urls.join(', ')
-  })
 }
 
 async function loadPluginResourceOptions({ resource, selectedValues }) {

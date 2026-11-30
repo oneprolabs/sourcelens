@@ -1055,45 +1055,28 @@
           </p>
         </section>
 
-        <section v-if="detail.judge_evidence">
+        <section v-if="judgeDetail">
           <h3 class="text-sm font-semibold text-ink-900">
             {{ t('evaluation.report.judgeTitle') }}
           </h3>
-          <p class="mt-1 text-xs text-ink-500">
-            {{
-              detail.judge_evidence.model?.model_ref ||
-              t('evaluation.report.judgeNotConfigured')
-            }}
+          <p v-if="judgeDetail.model" class="mt-1 text-xs text-ink-500">
+            {{ judgeDetail.model }}
           </p>
           <div
-            v-for="dimension in ['answer', 'evidence']"
-            :key="dimension"
+            v-for="dimension in judgeDetail.dimensions"
+            :key="dimension.name"
             class="mt-2 text-xs text-ink-700"
           >
-            <template v-if="detail.judge_evidence[dimension]">
-              <span class="font-medium">
-                {{ t(`evaluation.calibration.${dimension}`) }}:
-              </span>
-              {{
-                t(
-                  `evaluation.calibration.verdict.${detail.judge_evidence[dimension].verdict}`
-                )
-              }}
-              <p class="mt-1 whitespace-pre-wrap">
-                {{ detail.judge_evidence[dimension].rationale }}
-              </p>
-            </template>
+            <span class="font-medium">
+              {{ t(`evaluation.calibration.${dimension.name}`) }}:
+            </span>
+            {{ dimension.verdict }}
+            <p v-if="dimension.rationale" class="mt-1 whitespace-pre-wrap">
+              {{ dimension.rationale }}
+            </p>
           </div>
-          <p
-            v-if="
-              detail.judge_evidence.status &&
-              detail.judge_evidence.status !== 'ok'
-            "
-            class="mt-2 text-xs text-warning-700"
-          >
-            {{
-              t(`evaluation.report.judgeStatus.${detail.judge_evidence.status}`)
-            }}
+          <p v-if="judgeDetail.notice" class="mt-2 text-xs text-warning-700">
+            {{ judgeDetail.notice }}
           </p>
         </section>
 
@@ -1161,9 +1144,9 @@
               >{{ row.reviewer || '—' }} · </span
             >{{ formatDate(row.created_at) }} ·
             {{ t('evaluation.calibration.answer') }}:
-            {{ t(`evaluation.calibration.verdict.${row.answer_verdict}`) }} ·
+            {{ calibrationVerdictLabel(row.answer_verdict, t) }} ·
             {{ t('evaluation.calibration.evidence') }}:
-            {{ t(`evaluation.calibration.verdict.${row.evidence_verdict}`) }}
+            {{ calibrationVerdictLabel(row.evidence_verdict, t) }}
             <p class="mt-1 whitespace-pre-wrap">{{ row.explanation }}</p>
           </div>
         </section>
@@ -1182,7 +1165,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
+  calibrationVerdictLabel,
   evaluationFailureMessage,
+  evaluationJudgePresentation,
   evaluationRequestFailureMessage
 } from './evaluationFailureMessages.js'
 import {
@@ -1248,6 +1233,9 @@ const verdictFilter = ref('all')
 const issueFilter = ref('')
 const detailOpen = ref(false)
 const detail = ref(null)
+const judgeDetail = computed(() =>
+  evaluationJudgePresentation(detail.value?.judge_evidence, t)
+)
 const detailScores = computed(() => {
   const isQuality = (score) =>
     ['correctness', 'groundedness'].includes(score?.category)
