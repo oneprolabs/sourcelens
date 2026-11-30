@@ -469,6 +469,7 @@ import {
   datasourceTaskKind,
   taskConversionReason,
   taskFailureMessage,
+  taskSyncItemReason,
   taskProgressMessage
 } from '@/utils/taskFailureMessages'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
@@ -732,9 +733,7 @@ const itemResults = computed(() => {
 })
 
 const syncChangedItems = computed(() => {
-  return metricDetails(syncSummary.value, 'changed', {
-    legacyItems: syncSummary.value.changed_items
-  }).map((item) => ({
+  return syncChangedItemDetails.value.map((item) => ({
     status: item.status === 'synced' ? 'done' : item.status || 'done',
     item_name: item.name || item.path || '-',
     item_type: item.extension || item.source_type || '-',
@@ -745,7 +744,7 @@ const syncChangedItems = computed(() => {
 })
 
 const syncChangedItemDetails = computed(() => {
-  return metricDetails(syncSummary.value, 'changed', {
+  return syncMetricDetails('changed', {
     legacyItems: syncSummary.value.changed_items
   })
 })
@@ -765,7 +764,7 @@ const syncStats = computed(() => {
       key: 'scanned',
       label: t('taskManagement.list.scannedItems'),
       value: summary.scanned ?? totalItemEvents.value,
-      details: metricDetails(summary, 'scanned')
+      details: syncMetricDetails('scanned')
     },
     {
       key: 'changed',
@@ -777,43 +776,43 @@ const syncStats = computed(() => {
       key: 'skipped',
       label: t('taskManagement.list.skippedItems'),
       value: summary.skipped ?? skipped,
-      details: metricDetails(summary, 'skipped')
+      details: syncMetricDetails('skipped')
     },
     {
       key: 'success',
       label: t('taskManagement.list.successItems'),
       value: successCount(summary, done),
-      details: metricDetails(summary, 'success')
+      details: syncMetricDetails('success')
     },
     {
       key: 'failed',
       label: t('taskManagement.list.failedItems'),
       value: summary.failed ?? failed,
-      details: metricDetails(summary, 'failed')
+      details: syncMetricDetails('failed')
     },
     {
       key: 'deleted',
       label: t('taskManagement.list.deletedItems'),
       value: summary.deleted ?? 0,
-      details: metricDetails(summary, 'deleted')
+      details: syncMetricDetails('deleted')
     },
     {
       key: 'folders',
       label: t('taskManagement.list.folders'),
       value: summary.folders ?? 0,
-      details: metricDetails(summary, 'folders')
+      details: syncMetricDetails('folders')
     },
     {
       key: 'documents',
       label: t('taskManagement.list.documents'),
       value: summary.documents ?? 0,
-      details: metricDetails(summary, 'documents')
+      details: syncMetricDetails('documents')
     },
     {
       key: 'files',
       label: t('taskManagement.list.files'),
       value: summary.files ?? done,
-      details: metricDetails(summary, 'files')
+      details: syncMetricDetails('files')
     }
   ]
 })
@@ -1204,22 +1203,32 @@ function selectMetricDetail(group, item) {
   selectedMetric.value = next
 }
 
-function metricDetails(summary, key, options = {}) {
-  const grouped = summary?.details?.[key]
-  if (Array.isArray(grouped) && grouped.length > 0) {
-    return detailItemsFromArray(grouped)
-  }
-  return detailItemsFromArray(options.legacyItems)
+function syncMetricDetails(key, options = {}) {
+  return metricDetails(syncSummary.value, key, {
+    ...options,
+    reasonLabel: taskSyncItemReason
+  })
 }
 
-function detailItemsFromArray(items) {
+function metricDetails(
+  summary,
+  key,
+  { legacyItems, reasonLabel = taskConversionReason } = {}
+) {
+  const grouped = summary?.details?.[key]
+  const items =
+    Array.isArray(grouped) && grouped.length > 0 ? grouped : legacyItems
+  return detailItemsFromArray(items, reasonLabel)
+}
+
+function detailItemsFromArray(items, reasonLabel) {
   if (!Array.isArray(items)) return []
   return items
     .map((item) => ({
       status: item.status || '',
       path: item.path || item.file || '',
       name: item.name || item.path || item.file || '',
-      reason: taskConversionReason(item.reason, t),
+      reason: reasonLabel(item.reason, t),
       extension: item.extension || extensionFromPath(item.path || item.file),
       stats: item.stats || {}
     }))

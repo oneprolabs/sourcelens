@@ -138,7 +138,7 @@
               {{ t('alertManagement.events.allEvents') }}
             </option>
             <option v-for="value in eventOptions" :key="value" :value="value">
-              {{ t(`alertManagement.unified.events.${value}`) }}
+              {{ alertEventTypeLabel(value, t) }}
             </option>
           </BaseSelect>
           <BaseSelect
@@ -224,9 +224,7 @@
                     :title="alertEventTitle(row, t)"
                     @click="openDetail(row)"
                   >
-                    <span>{{
-                      t(`alertManagement.unified.events.${row.event_type}`)
-                    }}</span>
+                    <span>{{ alertEventTypeLabel(row.event_type, t) }}</span>
                     <span class="event-secondary">{{
                       alertEventTitle(row, t)
                     }}</span>
@@ -334,7 +332,8 @@ import AlertEventDetail from './AlertEventDetail.vue'
 import {
   alertApiError,
   alertEventSource,
-  alertEventTitle
+  alertEventTitle,
+  alertEventTypeLabel
 } from './alertOptions'
 
 const { t, locale } = useI18n()

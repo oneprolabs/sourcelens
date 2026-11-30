@@ -134,7 +134,7 @@ test('notification detail ignores obsolete responses and allows retry after fail
     new URL('../src/admin/pages/Notifications/Records.vue', import.meta.url),
     'utf8'
   )
-  const start = source.indexOf('async function fetchDetail()')
+  const start = source.indexOf('async function fetchDetail(')
   const end = source.indexOf('\nasync function fetchRecords()', start)
   const openStart = source.indexOf('function openDetail(')
   const openEnd = source.indexOf('\nfunction closeDetail()', openStart)
@@ -188,6 +188,14 @@ test('notification detail ignores obsolete responses and allows retry after fail
   assert.equal(context.detailRecord.value.uuid, 'second')
   assert.equal(context.detailError.value, '')
   assert.equal(context.detailLoading.value, false)
+
+  const oldLanguage = vm.runInContext('fetchDetail()', context)
+  const newLanguage = vm.runInContext('fetchDetail({ refresh: true })', context)
+  requests[4].resolve({ uuid: 'second', title: 'Nuevo título' })
+  await newLanguage
+  requests[3].resolve({ uuid: 'second', title: 'Old title' })
+  await oldLanguage
+  assert.equal(context.detailRecord.value.title, 'Nuevo título')
 })
 
 test('changing filters invalidates pending results before the debounce', async () => {

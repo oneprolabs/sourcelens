@@ -13,7 +13,8 @@ import {
   taskConversionReason,
   taskFailureMessage,
   taskProgressMessage,
-  taskResultPresentation
+  taskResultPresentation,
+  taskSyncItemReason
 } from '../src/utils/taskFailureMessages.js'
 import { getVerificationErrorMessage } from '../src/utils/verificationError.js'
 import {
@@ -180,6 +181,25 @@ test('partial datasource sync results show only localized warnings and reasons',
       ]
     )
     assert.deepEqual(datasourceSyncNotices({ files: 3 }, t), [])
+  }
+})
+
+test('sync metric rows localize node errors separately from conversion reasons', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    assert.equal(
+      taskSyncItemReason(`LENS_SOURCE_CREDENTIAL_INVALID: ${internal}`, t),
+      t('lensNodeErrors.datasourceCredentialInvalid')
+    )
+    assert.equal(
+      taskSyncItemReason('UNCHANGED', t),
+      t('taskManagement.list.conversionReasons.unchanged')
+    )
+    assert.equal(
+      taskSyncItemReason(internal, t),
+      t('taskManagement.list.syncNotices.itemUnavailable')
+    )
+    assert.equal(taskSyncItemReason('', t), '')
   }
 })
 

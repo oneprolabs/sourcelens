@@ -115,9 +115,10 @@
               </span>
               {{
                 item.title ||
-                t(
-                  `alertManagement.unified.events.${item.event_type}`,
-                  t('notificationManagement.inbox.title')
+                alertEventTypeLabel(
+                  item.event_type,
+                  t,
+                  'notificationManagement.inbox.title'
                 )
               }}
             </p>
@@ -151,6 +152,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { alertsAdminApi } from '@/admin/api/alertsAdmin'
+import { alertEventTypeLabel } from '@/admin/pages/Alerts/alertOptions'
 import { usePreferencesStore } from '@/store/preferences'
 import { formatRelativeTime, formatZonedTimestamp } from '@/utils/timezone'
 import AdminNavIcon from './AdminNavIcon.vue'

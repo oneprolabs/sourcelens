@@ -866,8 +866,8 @@ function goNextPage() {
   fetchRecords()
 }
 
-async function fetchDetail() {
-  if (!selectedRecordUuid.value || detailLoading.value) return
+async function fetchDetail({ refresh = false } = {}) {
+  if (!selectedRecordUuid.value || (detailLoading.value && !refresh)) return
   const requestId = ++detailRequestId
   detailLoading.value = true
   try {
@@ -932,6 +932,11 @@ onBeforeUnmount(() => {
   cancelDebouncedFetch()
   listRequestId++
   detailRequestId++
+})
+
+watch(locale, () => {
+  fetchRecords()
+  if (detailVisible.value) fetchDetail({ refresh: true })
 })
 
 watch(

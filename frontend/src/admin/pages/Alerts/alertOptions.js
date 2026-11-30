@@ -1,4 +1,4 @@
-import { lensNodeErrorMessage } from '../../../utils/lensNodeErrors.js'
+import { runFailureMessage } from '../../../utils/runFailureMessages.js'
 
 const runningEvents = new Set(['token_exceeded', 'rounds_exceeded', 'run_slow'])
 const runEventOrder = [
@@ -8,6 +8,30 @@ const runEventOrder = [
   'rounds_exceeded',
   'run_slow'
 ]
+
+const alertEventTypes = new Set([
+  ...runEventOrder,
+  'run_partial',
+  'run_token_limit',
+  'run_round_limit',
+  'sync_failed',
+  'sync_partial',
+  'sync_timeout',
+  'processing_failed',
+  'processing_partial',
+  'processing_timeout',
+  'message_published'
+])
+
+export function alertEventTypeLabel(
+  code,
+  t,
+  fallbackKey = 'alertManagement.events.eventType'
+) {
+  if (alertEventTypes.has(code))
+    return t(`alertManagement.unified.events.${code}`)
+  return fallbackKey ? t(fallbackKey) : ''
+}
 
 export function alertEventTitle(event, t) {
   const detail = event.detail || {}
@@ -21,7 +45,7 @@ export function alertEventTitle(event, t) {
         : ''
   )
   if (title) return title
-  const eventLabel = t(`alertManagement.unified.events.${event.event_type}`)
+  const eventLabel = alertEventTypeLabel(event.event_type, t)
   const resource = normalize(
     detail.assistant_name ||
       detail.datasource_name ||
@@ -241,9 +265,9 @@ export function alertPublicationError(error, t) {
 }
 
 export function alertEventErrorMessage(error, t) {
-  const code = String(error ?? '').split(':', 1)[0]
-  return (
-    lensNodeErrorMessage(code, t) ||
+  return runFailureMessage(
+    error,
+    t,
     t('alertManagement.events.errorUnavailable')
   )
 }

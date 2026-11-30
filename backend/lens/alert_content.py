@@ -81,6 +81,11 @@ EVENT_TEXT = {
         "Umbral de rondas superado",
     ),
 }
+DEFAULT_ALERT_HEADING = {
+    "en-US": "Alert notification",
+    "zh-CN": "告警通知",
+    "es": "Notificación de alerta",
+}
 LABEL_TEXT = {
     "en-US": (
         "Subscription",
@@ -303,13 +308,19 @@ def notification_language(subscription):
     return normalize_answer_language(subscription.language)
 
 
+def _notification_diagnosis(delivery):
+    """Include diagnosis only for the delivery phases that publish one."""
+
+    mode = delivery.event.rule_snapshot.get("diagnosis_mode", "direct")
+    return delivery.diagnosis if mode == "diagnose_first" or delivery.phase == "diagnosis" else None
+
+
 def _diagnosis_sections(delivery, language):
     """Share localized diagnostic content between text and structured cards."""
 
     labels = dict(zip(LABEL_KEYS, LABEL_TEXT[language]))
-    diagnosis = delivery.diagnosis
-    mode = delivery.event.rule_snapshot.get("diagnosis_mode", "direct")
-    if not diagnosis or (mode != "diagnose_first" and delivery.phase != "diagnosis"):
+    diagnosis = _notification_diagnosis(delivery)
+    if not diagnosis:
         return []
     if diagnosis.status != "completed" or diagnosis.language != language:
         return [(labels["diagnosis"], labels["timed_out" if diagnosis.status == "timed_out" else "failed"])]
@@ -337,12 +348,40 @@ def _question_excerpt(detail, *, has_diagnosis):
     return question if len(question) <= limit else question[:limit] + "…"
 
 
+def _matched_event_labels(detail, language):
+    """Translate known event identifiers without displaying arbitrary values."""
+
+    codes = detail.get("matched_events")
+    if not isinstance(codes, list):
+        return ""
+    labels = dict(zip(EVENT_KEYS, EVENT_TEXT[language]))
+    return ", ".join(labels[value] for value in codes if isinstance(value, str) and value in labels)
+
+
+def notification_title(delivery, language):
+    """Localize a linked event title, with a safe fallback for missing snapshots."""
+
+    language = normalize_answer_language(language)
+    heading = DEFAULT_ALERT_HEADING[language]
+    if delivery:
+        event = delivery.event
+        heading = dict(zip(EVENT_KEYS, EVENT_TEXT[language])).get(event.event_type, heading)
+        if event.subject == "message":
+            detail = event.detail
+            translated = (detail.get("translations") or {}).get(language, {})
+            heading = translated.get("title") or detail.get("title") or heading
+        diagnosis = _notification_diagnosis(delivery)
+        if diagnosis and diagnosis.status == "completed" and diagnosis.language == language:
+            label = dict(zip(LABEL_KEYS, LABEL_TEXT[language]))["diagnosis"]
+            heading = f"{heading} · {label}"
+    return f"[SourceLens] {heading}"
+
+
 def notification_card_content(delivery, language):
     """Describe business fields and sections without parsing user-authored plain text."""
 
     language = normalize_answer_language(language)
     labels = dict(zip(LABEL_KEYS, LABEL_TEXT[language]))
-    events = dict(zip(EVENT_KEYS, EVENT_TEXT[language]))
     event, detail = delivery.event, delivery.event.detail
     fields = []
     sections = []
@@ -383,7 +422,7 @@ def notification_card_content(delivery, language):
             if event.subject == "message"
             else "red" if event.event_type.endswith(("_failed", "_timeout")) else "orange"
         ),
-        "summary": ", ".join(events.get(value, value) for value in detail.get("matched_events", [])),
+        "summary": _matched_event_labels(detail, language),
         "fields": fields,
         "metrics": metrics,
         "sections": sections,
@@ -395,12 +434,10 @@ def render_notification(delivery, language):
     """Render bounded plain text while retaining user-authored names and messages."""
 
     language = normalize_answer_language(language)
-    events = dict(zip(EVENT_KEYS, EVENT_TEXT[language]))
     labels = dict(zip(LABEL_KEYS, LABEL_TEXT[language]))
     event, detail = delivery.event, delivery.event.detail
     translated = (detail.get("translations") or {}).get(language, {}) if event.subject == "message" else {}
-    heading = translated.get("title") or detail.get("title") or events.get(event.event_type, event.event_type)
-    title = f"[SourceLens] {heading}"
+    title = notification_title(delivery, language)
     time_label, time_value = _notification_time_field(event, labels)
     lines = [
         title,
@@ -408,7 +445,7 @@ def render_notification(delivery, language):
         f"{labels['assistant'] if event.subject == 'run' else labels['resource']}: "
         f"{detail.get('assistant_name') or detail.get('datasource_name') or '-'}",
         f"{time_label}: {time_value}",
-        f"{labels['conditions']}: {', '.join(events.get(value, value) for value in detail.get('matched_events', []))}",
+        f"{labels['conditions']}: {_matched_event_labels(detail, language)}",
     ]
     if event.subject == "run":
         username = detail.get("username") or ""
@@ -432,10 +469,7 @@ def render_notification(delivery, language):
         question = _question_excerpt(detail, has_diagnosis=bool(diagnosis_sections))
         lines.extend(["", f"{labels['question']}:\n{question}"])
     if diagnosis_sections:
-        if delivery.diagnosis.status == "completed" and delivery.diagnosis.language == language:
-            title = f"{title} · {labels['diagnosis']}"
         lines.extend(["", *(f"{label}: {content}" for label, content in diagnosis_sections)])
-    lines[0] = title
     personal = bool(delivery.subscription and delivery.subscription.personal)
     url = run_detail_url(event, personal=personal)
     footer = f"\n\n{run_link_label(language, personal=personal)}: {url}" if url else ""

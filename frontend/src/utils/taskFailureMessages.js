@@ -27,6 +27,17 @@ export function taskConversionReason(value, t) {
   return t(`taskManagement.list.conversionReasons.${key}`)
 }
 
+export function taskSyncItemReason(value, t) {
+  if (!value) return ''
+  return CONVERSION_REASON_KEYS.has(failureCode(value))
+    ? taskConversionReason(value, t)
+    : runFailureMessage(
+        value,
+        t,
+        t('taskManagement.list.syncNotices.itemUnavailable')
+      )
+}
+
 export function datasourceTaskKind(task) {
   switch (task?.module) {
     case 'lens_datasource':

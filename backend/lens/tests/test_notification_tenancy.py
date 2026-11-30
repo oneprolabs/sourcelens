@@ -502,13 +502,16 @@ class NotificationTenancyTests(TestCase):
         self.assertEqual(self.client.get(ROOT + "notification-stats/").data["summary"]["total"], 1)
 
     def test_alert_history_uses_viewer_language_without_returning_old_transport_fields(self):
+        diagnostic = "PRIVATE_CONNECTOR_TOKEN=fixture-value at /private/config"
         event = AlertEvent.objects.create(
             tenant=self.a,
             subject="sync",
             event_type="sync_failed",
             detail={
                 "datasource_name": "Visible knowledge base",
-                "error": "DATASOURCE_DISABLED: PRIVATE_CONNECTOR_TOKEN=fixture-value at /private/config",
+                "error": f"DATASOURCE_DISABLED: {diagnostic}",
+                "title": diagnostic,
+                "matched_events": ["sync_failed", diagnostic],
             },
         )
         delivery = AlertDelivery.objects.create(event=event)
@@ -520,28 +523,65 @@ class NotificationTenancyTests(TestCase):
             provider_type="email",
             locale="en",
             status="success",
-            payload={"subject": "Old alert", "body": "PRIVATE_CONNECTOR_TOKEN=fixture-value"},
+            payload={"subject": diagnostic, "body": diagnostic},
         )
         url = ROOT + f"notification-records/{record.uuid}/"
-        for language, expected in (
-            ("zh-CN", "数据源已停用，请先恢复数据源。"),
-            ("en", "The datasource is disabled. Resume it before retrying."),
-            ("es", "La fuente de datos está desactivada. Reactívela antes de reintentar."),
+        for language, title, expected in (
+            ("zh-CN", "同步失败", "数据源已停用，请先恢复数据源。"),
+            ("en", "Sync failed", "The datasource is disabled. Resume it before retrying."),
+            ("es", "Error de sincronización", "La fuente de datos está desactivada. Reactívela antes de reintentar."),
         ):
             with self.subTest(language=language):
+                history = self.client.get(ROOT + "notification-records/", HTTP_ACCEPT_LANGUAGE=language)
+                self.assertEqual(history.status_code, 200)
+                self.assertEqual(history.data["results"][0]["title"], f"[SourceLens] {title}")
+                self.assertNotIn("PRIVATE_CONNECTOR_TOKEN", str(history.data))
                 response = self.client.get(url, HTTP_ACCEPT_LANGUAGE=language)
                 self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["title"], f"[SourceLens] {title}")
                 self.assertIn(expected, response.data["payload"]["body"])
                 self.assertIn("Visible knowledge base", response.data["payload"]["body"])
                 self.assertNotIn("PRIVATE_CONNECTOR_TOKEN", str(response.data))
                 self.assertNotIn("DATASOURCE_DISABLED", str(response.data))
 
         AlertEvent.objects.filter(pk=event.pk).update(tenant=self.b)
-        response = self.client.get(url)
+        response = self.client.get(url, HTTP_ACCEPT_LANGUAGE="es")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["payload"], {})
+        self.assertEqual(response.data["title"], "[SourceLens] Notificación de alerta")
         self.assertNotIn("Visible knowledge base", str(response.data))
         self.assertNotIn("PRIVATE_CONNECTOR_TOKEN", str(response.data))
+        history = self.client.get(ROOT + "notification-records/", HTTP_ACCEPT_LANGUAGE="es")
+        self.assertEqual(history.data["results"][0]["title"], response.data["title"])
+
+        NotificationRecord.objects.filter(pk=record.pk).update(source_id=diagnostic)
+        for path in (url, ROOT + "notification-records/"):
+            self.assertNotIn("PRIVATE_CONNECTOR_TOKEN", str(self.client.get(path).data))
+
+    def test_alert_history_preserves_the_localized_title_of_a_published_message(self):
+        event = AlertEvent.objects.create(
+            tenant=self.a,
+            subject="message",
+            event_type="message_published",
+            detail={
+                "title": "Release notes",
+                "body": "Update available",
+                "translations": {"es": {"title": "Novedades"}},
+            },
+        )
+        delivery = AlertDelivery.objects.create(event=event)
+        record = NotificationRecord.objects.create(
+            channel_link=self.ca,
+            source_app="lens",
+            source_type="alert",
+            source_id=str(delivery.uuid),
+            provider_type="email",
+            payload={"subject": "Old delivery title"},
+        )
+        listing = self.client.get(ROOT + "notification-records/", HTTP_ACCEPT_LANGUAGE="es")
+        detail = self.client.get(ROOT + f"notification-records/{record.uuid}/", HTTP_ACCEPT_LANGUAGE="es")
+        self.assertEqual(listing.data["results"][0]["title"], "[SourceLens] Novedades")
+        self.assertEqual(detail.data["title"], "[SourceLens] Novedades")
 
     def test_record_title_search_and_status_totals_remain_tenant_scoped(self):
         for tenant_channel, status, payload in (

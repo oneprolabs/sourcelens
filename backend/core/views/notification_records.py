@@ -31,7 +31,7 @@ from accounts.delegation import is_delegated_request
 from accounts.permissions import HasPlatformSuperAdmin
 from core.services.notification_config import NotificationConfigSerializer, effective_config, update_config
 from core.views.notification_targets import target_dict
-from lens.alert_content import render_notification
+from lens.alert_content import notification_title, render_notification
 from lens.models import AlertDelivery, NotificationChannelScope
 from lens.notification_scope import HasNotificationAccess, channel_queryset, notification_audit, notification_tenant
 
@@ -95,7 +95,34 @@ def filtered_records(queryset, params, zone=None):
     return queryset
 
 
-def record_dict(record, detail=False):
+def is_alert_record(record):
+    """Identify records whose content can be rebuilt from an alert snapshot."""
+
+    return record.source_app == "lens" and record.source_type == "alert"
+
+
+def alert_source_uuid(record):
+    """A Lens alert record references a delivery UUID, not transport text."""
+
+    try:
+        return UUID(str(record.source_id))
+    except (TypeError, ValueError):
+        return None
+
+
+def alert_deliveries(record_list, tenant):
+    """Resolve deliveries for a page in one query and only within its scope."""
+
+    delivery_uuids = {alert_source_uuid(record) for record in record_list if is_alert_record(record)} - {None}
+    return {
+        delivery.uuid: delivery
+        for delivery in AlertDelivery.objects.filter(uuid__in=delivery_uuids, event__tenant=tenant).select_related(
+            "event__run__session__assistant", "subscription", "diagnosis"
+        )
+    }
+
+
+def record_dict(record, language, deliveries, *, detail=False):
     """Return a stable record contract with only business content in details."""
 
     data = {
@@ -132,6 +159,15 @@ def record_dict(record, detail=False):
         # Provider responses and transport targets can contain credentials.
         data.update(target={}, source_metadata={}, content_metadata={}, metadata={}, response=None)
         data["error_message"] = "Delivery failed" if record.error_message else None
+    if is_alert_record(record):
+        source_uuid = alert_source_uuid(record)
+        delivery = deliveries.get(source_uuid)
+        data.update(source_id=str(source_uuid) if source_uuid else "", title=notification_title(delivery, language))
+        if detail:
+            data["payload"] = {}
+            if delivery:
+                title, body = render_notification(delivery, language)
+                data["payload"] = {"title": title, "body": body}
     return data
 
 
@@ -153,6 +189,8 @@ class NotificationRecordListView(APIView):
         size = _safe_int(request.query_params.get("page_size"), default=20, min_value=1, max_value=100)
         start = (page - 1) * size
         end = start + size
+        page_records = list(queryset[start:end])
+        deliveries = alert_deliveries(page_records, notification_tenant(request))
         providers = (
             scoped_records.exclude(provider_type="")
             .order_by("provider_type")
@@ -172,7 +210,7 @@ class NotificationRecordListView(APIView):
                 "provider_types": sorted({"wecom" if provider == "wechat" else provider for provider in providers}),
                 "page": page,
                 "page_size": size,
-                "results": [record_dict(item) for item in queryset[start:end]],
+                "results": [record_dict(item, request.LANGUAGE_CODE, deliveries) for item in page_records],
             }
         )
 
@@ -186,23 +224,8 @@ class NotificationRecordDetailView(APIView):
         """Do not expose any other tenant's record by guessed UUID."""
 
         record = get_object_or_404(records(request), uuid=uuid)
-        data = record_dict(record, detail=True)
-        if record.source_app == "lens" and record.source_type == "alert":
-            # Historical transport payloads can contain untranslated diagnostics.
-            data["payload"] = {}
-            try:
-                delivery_uuid = UUID(str(record.source_id))
-            except (TypeError, ValueError):
-                return Response(data)
-            delivery = (
-                AlertDelivery.objects.filter(uuid=delivery_uuid, event__tenant=notification_tenant(request))
-                .select_related("event__run__session__assistant", "subscription", "diagnosis")
-                .first()
-            )
-            if delivery:
-                title, body = render_notification(delivery, request.LANGUAGE_CODE)
-                data.update(title=title, payload={"title": title, "body": body})
-        return Response(data)
+        deliveries = alert_deliveries([record], notification_tenant(request))
+        return Response(record_dict(record, request.LANGUAGE_CODE, deliveries, detail=True))
 
 
 class NotificationUsersView(APIView):

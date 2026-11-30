@@ -223,14 +223,10 @@
             </div>
           </dl>
           <p
-            v-if="event.detail?.matched_events?.length"
+            v-if="matchedEvents.length"
             class="break-words text-xs leading-4 text-theme-muted"
           >
-            {{
-              event.detail.matched_events
-                .map((value) => t(`alertManagement.unified.events.${value}`))
-                .join(' · ')
-            }}
+            {{ matchedEvents.join(' · ') }}
           </p>
         </div>
       </section>
@@ -278,7 +274,8 @@ import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
 import AlertStatusBadge from './AlertStatusBadge.vue'
 import {
   alertDeliveryErrorMessage,
-  alertEventErrorMessage
+  alertEventErrorMessage,
+  alertEventTypeLabel
 } from './alertOptions'
 
 const props = defineProps({
@@ -310,6 +307,12 @@ const diagnosisState = computed(() => {
 function formatDate(value) {
   return value ? new Date(value).toLocaleString() : '–'
 }
+const matchedEvents = computed(() => {
+  const codes = props.event?.detail?.matched_events
+  return Array.isArray(codes)
+    ? codes.map((value) => alertEventTypeLabel(value, t, '')).filter(Boolean)
+    : []
+})
 const overview = computed(() => {
   const event = props.event
   if (!event) return []

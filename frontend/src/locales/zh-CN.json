@@ -1816,6 +1816,7 @@
         "partial": "部分仓库未能同步。请查看同步详情后重试。",
         "conversion": "部分文件未能转换。请查看转换结果。",
         "unknown": "同步已结束，还有一项未能识别的提示。",
+        "itemUnavailable": "此项目未能同步，请检查连接后重试。",
         "repository": "有仓库同步失败。请检查连接后重试。"
       },
       "conversionReasons": {

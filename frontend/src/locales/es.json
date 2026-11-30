@@ -1816,6 +1816,7 @@
         "partial": "No se pudieron sincronizar algunos repositorios. Revise los detalles y vuelva a intentarlo.",
         "conversion": "No se pudieron convertir algunos archivos. Revise los resultados de la conversión.",
         "unknown": "La sincronización terminó con una advertencia adicional.",
+        "itemUnavailable": "No se pudo sincronizar este elemento. Revise la conexión y vuelva a intentarlo.",
         "repository": "No se pudo sincronizar un repositorio. Revise su conexión y vuelva a intentarlo."
       },
       "conversionReasons": {

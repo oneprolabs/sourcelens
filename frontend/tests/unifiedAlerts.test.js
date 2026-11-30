@@ -6,6 +6,7 @@ import {
   alertDeliveryErrorMessage,
   alertEventErrorMessage,
   alertPublicationError,
+  alertEventTypeLabel,
   alertEventTitle,
   alertEventSource,
   eventsForSubject,
@@ -68,6 +69,22 @@ test('notification titles identify business content and fall back to named resou
     '运维助手 · 问答失败'
   )
   assert.equal(alertEventTitle({ event_type: 'run_failed' }, t), '问答失败')
+})
+
+test('unknown alert identifiers never become visible labels or translation keys', () => {
+  const t = (key) => {
+    const labels = {
+      'alertManagement.unified.events.sync_failed': 'Error de sincronización',
+      'alertManagement.events.eventType': 'Tipo de evento'
+    }
+    assert.ok(Object.hasOwn(labels, key), `Unexpected translation key: ${key}`)
+    return labels[key]
+  }
+  const raw = 'PRIVATE_CONNECTOR_TOKEN=fixture-value at /private/config'
+  assert.equal(alertEventTypeLabel(raw, t), 'Tipo de evento')
+  assert.equal(alertEventTypeLabel(raw, t, ''), '')
+  assert.equal(alertEventTypeLabel('sync_failed', t), 'Error de sincronización')
+  assert.equal(alertEventTitle({ event_type: raw }, t), 'Tipo de evento')
 })
 
 test('running reminders exclude terminal failures and budget termination', () => {
