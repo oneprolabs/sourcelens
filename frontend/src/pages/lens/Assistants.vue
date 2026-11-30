@@ -739,7 +739,6 @@ import { useI18n } from 'vue-i18n'
 import apiClient from '@/api/index'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
 import { copyToClipboard } from '@/utils/clipboard'
-import { extractErrorMessage } from '@/utils/api'
 import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 import { assistantChatUrl } from '@/utils/lens'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -1242,10 +1241,7 @@ async function load() {
   if (!result.current) return
   loading.value = false
   if (result.error) {
-    listError.value = extractErrorMessage(
-      result.error,
-      t('lensAdmin.messages.loadFailed')
-    )
+    listError.value = t('lensAdmin.messages.loadFailed')
     showError(listError.value)
     return
   }
@@ -1484,8 +1480,8 @@ async function startCreate() {
   form.value = defaultForm()
   formBaseline.value = serializeForm(form.value)
   showDrawer.value = true
-  loadFormResources().catch((error) => {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+  loadFormResources().catch(() => {
+    showError(t('lensAdmin.messages.loadFailed'))
   })
 }
 
@@ -1501,8 +1497,8 @@ function openAssistantEditor(assistant, step = 'basic') {
   form.value = formFromRow(assistant)
   formBaseline.value = serializeForm(form.value)
   showDrawer.value = true
-  loadFormResources().catch((error) => {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+  loadFormResources().catch(() => {
+    showError(t('lensAdmin.messages.loadFailed'))
   })
 }
 
@@ -1511,9 +1507,7 @@ async function openDetails(row) {
   const result = await detailRequests.run(() => getAssistant(row.uuid, params))
   if (!result.current) return
   if (result.error) {
-    showError(
-      extractErrorMessage(result.error, t('lensAdmin.messages.loadFailed'))
-    )
+    showError(t('lensAdmin.messages.loadFailed'))
   } else {
     detailAssistant.value = result.value
   }
@@ -1568,9 +1562,7 @@ async function editDatasourcesFromDetail(assistant) {
   if (!result.current || detailAssistant.value !== assistant || readonly.value)
     return
   if (result.error) {
-    showError(
-      extractErrorMessage(result.error, t('lensAdmin.messages.loadFailed'))
-    )
+    showError(t('lensAdmin.messages.loadFailed'))
     return
   }
   closeDetails()
@@ -1962,7 +1954,7 @@ async function archive(row) {
     archiveConfirmRow.value = null
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.archiveFailed')))
+    showError(t('lensAdmin.messages.archiveFailed'))
   } finally {
     actionUuid.value = ''
   }
@@ -1978,7 +1970,7 @@ async function restore(row) {
       detailAssistant.value = await getAssistant(row.uuid)
     }
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.restoreFailed')))
+    showError(t('lensAdmin.messages.restoreFailed'))
   } finally {
     actionUuid.value = ''
   }

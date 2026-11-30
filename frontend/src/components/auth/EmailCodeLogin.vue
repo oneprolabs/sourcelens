@@ -184,12 +184,12 @@ const handleSendCode = async () => {
     infoMessage.value = 'auth.codeLogin.codeSent'
     startCooldown(60)
   } catch (error) {
-    const response = error.response?.data || {}
-    const details = response.data || response
-    errorMessage.value =
-      details.error_code === 'DELIVERY_FAILED'
-        ? t('auth.codeLogin.sendFailed')
-        : details.message || response.message || t('auth.codeLogin.sendFailed')
+    if (disposed) return
+    errorMessage.value = getVerificationErrorMessage(
+      error,
+      t,
+      'auth.codeLogin.sendFailed'
+    )
     turnstilePassed.value = false
     turnstileRef.value?.reset?.()
   } finally {

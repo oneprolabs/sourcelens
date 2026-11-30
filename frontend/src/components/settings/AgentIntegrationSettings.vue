@@ -110,7 +110,7 @@ import { generateAgentToken } from '@/api/auth'
 import AgentTokenList from '@/components/settings/AgentTokenList.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage, extractResponseData } from '@/utils/api'
+import { extractResponseData } from '@/utils/api'
 import { copyToClipboard } from '@/utils/clipboard'
 import { publicBaseUrl } from '@/utils/lens'
 
@@ -164,9 +164,7 @@ async function generatePrompt() {
     })
     await tokenList.value?.refresh()
   } catch (error) {
-    showError(
-      extractErrorMessage(error, t('settings.modal.agentIntegrationFailed'))
-    )
+    showError(t('settings.modal.agentIntegrationFailed'))
   } finally {
     generating.value = false
   }

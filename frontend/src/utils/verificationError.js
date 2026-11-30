@@ -2,6 +2,7 @@ const ERROR_TRANSLATIONS = {
   INVALID: 'auth.codeLogin.invalidCode',
   EXPIRED: 'auth.codeLogin.expiredCode',
   TOO_MANY_ATTEMPTS: 'auth.codeLogin.tooManyAttempts',
+  RATE_LIMITED: 'auth.codeLogin.sendRateLimited',
   TURNSTILE_FAILED: 'auth.codeLogin.turnstileRequired'
 }
 
@@ -31,7 +32,7 @@ export const getVerificationErrorMessage = (
       return translate('auth.passwordLock.remaining', { count })
   }
 
-  if (ERROR_TRANSLATIONS[errorCode]) {
+  if (Object.hasOwn(ERROR_TRANSLATIONS, errorCode)) {
     return translate(ERROR_TRANSLATIONS[errorCode])
   }
 

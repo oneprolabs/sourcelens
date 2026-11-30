@@ -4278,6 +4278,7 @@
       "uploadTooLarge": "Cada archivo debe tener como máximo {size} MiB.",
       "archiveSuccess": "Asistente archivado",
       "archiveFailed": "Error al archivar asistente",
+      "assistantSelectionChanged": "Los asistentes seleccionados cambiaron. Actualiza y revisa la selección antes de volver a intentarlo.",
       "restoreSuccess": "Asistente restaurado",
       "restoreFailed": "Error al restaurar el asistente",
       "deleteSuccess": "Eliminado con éxito",

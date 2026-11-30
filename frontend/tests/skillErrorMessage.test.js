@@ -69,8 +69,8 @@ test('uses the localized operation fallback for unknown API details', () => {
   )
 })
 
-test('preserves localized client-side validation errors', () => {
-  const error = new Error('请先选择 Skill zip 压缩包。')
+test('uses a localized fallback for unexpected errors without an API response', () => {
+  const error = new Error('MCP_API_TOKEN=fixture-only')
 
-  assert.equal(skillErrorMessage(error, t, fallback), error.message)
+  assert.equal(skillErrorMessage(error, t, fallback), fallback)
 })

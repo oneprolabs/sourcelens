@@ -66,6 +66,10 @@ import { computed } from 'vue'
 import { useUserStore } from '@/store/user'
 import { isPlatformAdmin } from '@/utils/platformAccess'
 import { useI18n } from 'vue-i18n'
+import {
+  taskFailureMessage,
+  taskProgressMessage
+} from '@/utils/taskFailureMessages'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 
 const props = defineProps({
@@ -76,16 +80,6 @@ const props = defineProps({
 
 const { t } = useI18n()
 const userStore = useUserStore()
-
-const SYNC_ERROR_KEYS = {
-  LENS_SOURCE_RESOURCE_LIMIT_EXCEEDED: 'datasourceResourceLimit',
-  LENS_SOURCE_SYNC_TIMEOUT: 'datasourceSyncTimeout',
-  LENS_SOURCE_CREDENTIAL_INVALID: 'datasourceCredentialInvalid',
-  LENS_SOURCE_CONFIG_INVALID: 'datasourceConfigInvalid',
-  LENS_SOURCE_TARGET_PATH_INVALID: 'datasourceTargetPathInvalid',
-  LENS_SOURCE_TARGET_PATH_REQUIRED: 'datasourceTargetPathRequired',
-  LENS_SOURCE_GIT_LAYOUT_MIGRATION_REQUIRED: 'datasourceGitLayoutMigration'
-}
 
 const STATUS_MAP = {
   PENDING: 'pending',
@@ -119,18 +113,12 @@ const progressWidth = computed(() => {
   if (n == null) return '0%'
   return `${Math.max(0, Math.min(100, n))}%`
 })
-const progressText = computed(() => {
-  const step = readField(props.task, 'metadata.progress_step')
-  const msg = readField(props.task, 'metadata.progress_message')
-  if (step && msg) return `${step} · ${msg}`
-  return msg || step || ''
-})
-const errorText = computed(() => {
-  const raw = props.task?.error || readField(props.task, 'metadata.error') || ''
-  const code = String(raw).split(':', 1)[0].trim().toUpperCase()
-  const key = SYNC_ERROR_KEYS[code]
-  return key ? t(`lensNodeErrors.${key}`) : raw
-})
+const errorText = computed(() =>
+  taskFailureMessage(props.task?.error || props.task?.metadata?.error, t)
+)
+const progressText = computed(() =>
+  errorText.value ? '' : taskProgressMessage(props.task, t)
+)
 const itemResults = computed(() => {
   const steps = readField(props.task, 'metadata.steps')
   const logs = readField(props.task, 'metadata.logs')

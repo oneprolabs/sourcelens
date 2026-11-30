@@ -39,11 +39,11 @@
         tabindex="0"
         class="task-detail-content"
       >
-        <div v-if="task.error" class="task-detail-error">
+        <div v-if="failureMessage" class="task-detail-error">
           <TriangleAlert aria-hidden="true" />
           <p>
             <strong>{{ t('taskManagement.list.error') }}:</strong>
-            {{ task.error }}
+            {{ failureMessage }}
           </p>
         </div>
         <section>
@@ -76,7 +76,14 @@
             </div>
           </dl>
         </section>
-        <section v-if="task.result !== undefined && task.result !== null">
+        <section
+          v-if="
+            !failureMessage &&
+            task.status !== 'FAILURE' &&
+            task.result !== undefined &&
+            task.result !== null
+          "
+        >
           <h3 class="task-detail-section-title">
             {{ t('taskManagement.list.result') }}
           </h3>
@@ -131,6 +138,7 @@ import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { usePreferencesStore } from '@/store/preferences'
 import { formatDuration } from '@/utils/formatting'
 import { formatZonedTimestamp } from '@/utils/timezone'
+import { taskFailureMessage } from '@/utils/taskFailureMessages'
 import TaskDetailsContent from './TaskDetailsContent.vue'
 import TaskExecutionStatus from './TaskExecutionStatus.vue'
 
@@ -143,6 +151,9 @@ const props = defineProps({
 const emit = defineEmits(['close', 'load-details'])
 
 const { t } = useI18n()
+const failureMessage = computed(() =>
+  taskFailureMessage(props.task?.error || props.task?.metadata?.error, t)
+)
 const preferencesStore = usePreferencesStore()
 const tabId = useId()
 const tabs = [

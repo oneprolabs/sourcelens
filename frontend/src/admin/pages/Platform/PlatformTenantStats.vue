@@ -836,8 +836,7 @@ async function fetchStats() {
     page.value = 1
     error.value = ''
   } catch (err) {
-    error.value =
-      err?.response?.data?.detail || t('management.platformStatsLoadFailed')
+    error.value = t('management.platformStatsLoadFailed')
   } finally {
     loading.value = false
   }

@@ -424,7 +424,6 @@ import { llmAdminApi } from '@/admin/api'
 import { DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS } from '@/admin/api/llmTimeout'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { extractErrorMessage } from '@/utils/api'
 import {
   MAX_FALLBACK_MODELS,
   eligibleFallbacks,
@@ -607,7 +606,7 @@ async function loadOrder(event) {
     conflicted.value = false
     preview.value = false
   } catch (err) {
-    error.value = extractErrorMessage(err, t('llm.config.loadError'))
+    error.value = t('llm.config.loadError')
   } finally {
     loading.value = false
   }
@@ -707,7 +706,7 @@ async function save() {
     conflicted.value = err?.response?.status === 409
     error.value = conflicted.value
       ? t('llm.config.fallbackConflict')
-      : extractErrorMessage(err, t('llm.config.saveError'))
+      : t('llm.config.saveError')
   } finally {
     saving.value = false
   }
@@ -722,10 +721,7 @@ async function resetCircuit() {
     await llmAdminApi.resetFallbackCircuit(current.value.uuid)
     current.value = { ...current.value, fallback_circuit_open: false }
   } catch (err) {
-    error.value = extractErrorMessage(
-      err,
-      t('llm.config.fallbackCircuitResetError')
-    )
+    error.value = t('llm.config.fallbackCircuitResetError')
   } finally {
     saving.value = false
   }

@@ -44,7 +44,10 @@ test('task list ignores stale responses and allows retry after failure', async (
     },
     extractResponseData: (data) => data,
     extractErrorMessage: () => 'Failed',
-    t: () => 'Failed'
+    t: (key) =>
+      key === 'taskManagement.list.invalidSearch'
+        ? 'Revise the search.'
+        : 'Failed'
   })
   vm.runInContext(
     functionSource('loadTasks()', 'async function refreshProcessingTasks()'),
@@ -82,10 +85,13 @@ test('task list ignores stale responses and allows retry after failure', async (
   assert.equal(context.statusCounts.value, null)
   const invalid = vm.runInContext('loadTasks()', context)
   requests[4].reject({
-    response: { status: 400, data: { keyword: 'Invalid search' } }
+    response: {
+      status: 400,
+      data: { keyword: 'Invalid search: SEARCH_INTERNAL_PATH=/private/fixture' }
+    }
   })
   await invalid
-  assert.equal(context.loadError.value, 'Invalid search')
+  assert.equal(context.loadError.value, 'Revise the search.')
 })
 
 test('changing the preferred timezone reloads page one without replacing selected dates', () => {

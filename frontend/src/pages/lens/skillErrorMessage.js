@@ -1,4 +1,4 @@
-import { extractErrorMessage } from '../../utils/api.js'
+import { readApiErrorDetail } from '../../utils/api.js'
 
 const EXACT_ERROR_KEYS = {
   'Skill is still bound to assistants.': 'skillBound',
@@ -57,17 +57,13 @@ const ERROR_RULES = [
 ]
 
 function errorKey(message) {
-  if (EXACT_ERROR_KEYS[message]) {
+  if (Object.hasOwn(EXACT_ERROR_KEYS, message)) {
     return EXACT_ERROR_KEYS[message]
   }
   return ERROR_RULES.find(([pattern]) => pattern.test(message))?.[1] || ''
 }
 
 export function skillErrorMessage(error, t, fallback) {
-  const message = extractErrorMessage(error, fallback)
-  if (!error?.response?.data) {
-    return message
-  }
-  const key = errorKey(message)
+  const key = errorKey(readApiErrorDetail(error))
   return key ? t(`lensAdmin.skills.errors.${key}`) : fallback
 }

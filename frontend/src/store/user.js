@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authApi } from '@/api/auth'
+import i18n from '@/i18n'
+import { getVerificationErrorMessage } from '@/utils/verificationError'
 import { usePreferencesStore } from '@/store/preferences'
 import {
   getAvailablePlatforms,
@@ -82,10 +84,11 @@ export const useUserStore = defineStore('user', () => {
 
       return data
     } catch (err) {
-      error.value =
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        'Login failed'
+      error.value = getVerificationErrorMessage(
+        err,
+        i18n.global.t,
+        'auth.loginError'
+      )
       throw err
     } finally {
       loading.value = false
@@ -117,10 +120,7 @@ export const useUserStore = defineStore('user', () => {
 
       return user.value
     } catch (err) {
-      error.value =
-        err.response?.data?.message ||
-        err.response?.data?.detail ||
-        'Login failed'
+      error.value = getVerificationErrorMessage(err, i18n.global.t)
       throw err
     } finally {
       loading.value = false
@@ -238,7 +238,7 @@ export const useUserStore = defineStore('user', () => {
       user.value = data
       return data
     } catch (err) {
-      error.value = err.response?.data?.message || 'Update failed'
+      error.value = i18n.global.t('settings.modal.profileSaveFailed')
       throw err
     } finally {
       loading.value = false

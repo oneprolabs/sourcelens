@@ -182,7 +182,6 @@ import {
 import { onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage } from '@/utils/api'
 import { llmAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -249,7 +248,7 @@ async function loadConfig() {
   try {
     assignFromValue(await llmAdminApi.getMeteringConfig())
   } catch (error) {
-    loadError.value = extractErrorMessage(error, t('common.error'))
+    loadError.value = t('common.loadFailed')
   } finally {
     loading.value = false
   }
@@ -280,9 +279,12 @@ async function saveConfig(event) {
     saveSuccess.value = true
     showSuccess(t('llm.dataSettings.saveSuccess'))
   } catch (error) {
-    saveError.value = extractErrorMessage(
-      error,
-      t('llm.dataSettings.saveFailed')
+    const payload = error?.response?.data
+    const fields = payload?.data ?? payload
+    saveError.value = t(
+      fields?.cleanup_crontab || fields?.aggregation_crontab
+        ? 'llm.dataSettings.invalidSchedule'
+        : 'llm.dataSettings.saveFailed'
     )
     showError(saveError.value)
   } finally {

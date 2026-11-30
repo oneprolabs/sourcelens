@@ -333,8 +333,7 @@ async function fetchOverview() {
     overview.value = await getPlatformOverview()
     error.value = ''
   } catch (err) {
-    error.value =
-      err?.response?.data?.detail || t('management.platformOverviewLoadFailed')
+    error.value = t('management.platformOverviewLoadFailed')
   } finally {
     loading.value = false
   }

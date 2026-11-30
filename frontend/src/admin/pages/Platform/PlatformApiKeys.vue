@@ -742,8 +742,7 @@ async function fetchKeys() {
     error.value = ''
   } catch (err) {
     if (version !== requestVersion) return
-    error.value =
-      err?.response?.data?.detail || t('management.apiKeyLoadFailed')
+    error.value = t('management.apiKeyLoadFailed')
   } finally {
     if (version === requestVersion) loading.value = false
   }

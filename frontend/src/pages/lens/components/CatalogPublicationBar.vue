@@ -61,7 +61,6 @@ import { bulkCatalogPublication } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage } from '@/utils/api'
 
 const props = defineProps({
   kind: { type: String, required: true },
@@ -100,7 +99,7 @@ async function submit() {
     error.value =
       err?.response?.status === 409 || err?.response?.status === 404
         ? t('catalog.publication.stale')
-        : extractErrorMessage(err, t('lensAdmin.messages.saveFailed'))
+        : t('lensAdmin.messages.saveFailed')
   } finally {
     saving.value = false
   }

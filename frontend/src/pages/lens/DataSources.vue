@@ -849,11 +849,14 @@ import {
   X as XIcon
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import {
+  taskFailureMessage,
+  taskProgressMessage
+} from '@/utils/taskFailureMessages'
 
 import { useRoute, useRouter } from 'vue-router'
 
 import { createFeishuResourceValidation } from './feishuResourceValidation'
-import { extractErrorMessage } from '@/utils/api'
 import { formatRelativeTime } from '@/utils/timezone'
 import { DATASOURCE_UPLOAD_ACCEPT, isSupportedUploadFile } from '@/utils/lens'
 import {
@@ -1432,15 +1435,7 @@ function datasourceTaskKind(row) {
 }
 
 function localizedTaskProgress(task, fallback = '') {
-  const code = task?.progress_message_code
-  if (code) {
-    const key = `lensAdmin.taskProgress.${code}`
-    const translated = t(key)
-    if (translated !== key) return translated
-  }
-  const errorMessage = lensNodeErrorMessage(task?.error, t)
-  if (errorMessage) return errorMessage
-  return task?.progress_message || fallback
+  return taskProgressMessage(task, t, fallback)
 }
 
 function formatTaskBytes(bytes) {
@@ -1557,9 +1552,7 @@ function completedTaskStatusText(task) {
   if (status === 'REVOKED') {
     return t('lensAdmin.taskProgress.datasource_task_cancelled')
   }
-  const message = lensNodeErrorMessage(task.error, t)
-  if (message) return message
-  return task.progress_message || t('common.status.failed')
+  return taskFailureMessage(task.error, t) || t('common.status.failed')
 }
 
 function completedTaskLabel(row) {
@@ -1994,7 +1987,7 @@ async function refreshConnections() {
     connections.value = normalizeList(await listConnections())
     return true
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+    showError(t('lensAdmin.messages.loadFailed'))
     return false
   }
 }
@@ -2624,7 +2617,7 @@ async function checkDatasourcePath() {
       status: 'blocked',
       message:
         lensNodeErrorMessage(error.response?.data?.detail, t) ||
-        extractErrorMessage(error, t('lensAdmin.messages.loadFailed'))
+        t('lensAdmin.messages.loadFailed')
     }
   } finally {
     checkingDatasourcePath.value = false
@@ -2804,7 +2797,7 @@ async function loadMorePluginRepositories() {
     }
   } catch (error) {
     if (requestId === datasourceConnectionRequestId) {
-      showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+      showError(t('lensAdmin.messages.loadFailed'))
     }
   } finally {
     loadingMorePluginRepositories.value = false
@@ -3055,7 +3048,7 @@ async function loadPluginResourceOptions({ resource, selectedValues }) {
     if (requestId === pluginResourceRequestId) {
       showError(
         lensNodeErrorMessage(error.response?.data?.detail, t) ||
-          extractErrorMessage(error, t('lensAdmin.messages.loadFailed'))
+          t('lensAdmin.messages.loadFailed')
       )
     }
   } finally {
@@ -3083,7 +3076,7 @@ async function refreshCredentials() {
   try {
     credentials.value = normalizeList(await listCredentials())
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+    showError(t('lensAdmin.messages.loadFailed'))
   } finally {
     refreshingCredentials.value = false
   }
@@ -3114,7 +3107,7 @@ async function refreshDirectories() {
         : item
     )
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+    showError(t('lensAdmin.messages.loadFailed'))
   } finally {
     refreshingDirectories.value = false
   }

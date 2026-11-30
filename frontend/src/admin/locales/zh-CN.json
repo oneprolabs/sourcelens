@@ -4278,6 +4278,7 @@
       "uploadTooLarge": "单个文件不能超过 {size} MiB。",
       "archiveSuccess": "助手已归档",
       "archiveFailed": "助手归档失败",
+      "assistantSelectionChanged": "所选助手已变更，请刷新并核对后重试。",
       "restoreSuccess": "助手已恢复",
       "restoreFailed": "助手恢复失败",
       "deleteSuccess": "删除成功",

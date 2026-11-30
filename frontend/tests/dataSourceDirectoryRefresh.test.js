@@ -62,10 +62,7 @@ test('data source parent refreshes directories for the selected LensNode', async
   assert.match(contents, /mergeRefreshedDirectories\(/)
   assert.match(contents, /available_dirs: directories/)
   assert.match(contents, /refreshingDirectories\.value = true/)
-  assert.match(
-    contents,
-    /showError\(extractErrorMessage\(error, t\('lensAdmin\.messages\.loadFailed'\)\)\)/
-  )
+  assert.match(contents, /showError\(t\('lensAdmin\.messages\.loadFailed'\)\)/)
   assert.match(contents, /refreshingDirectories\.value = false/)
 })
 

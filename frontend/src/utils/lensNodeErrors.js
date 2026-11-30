@@ -1,4 +1,4 @@
-import { extractErrorMessage } from './api.js'
+import { readApiErrorDetail } from './api.js'
 
 const LENSNODE_ERROR_KEYS = {
   ASSISTANT_ARCHIVED: 'assistantArchived',
@@ -20,6 +20,8 @@ const LENSNODE_ERROR_KEYS = {
   ATTACHMENT_UNREADABLE: 'attachmentUnreadable',
   DATASOURCE_CONVERSION_TYPE_REQUIRED: 'datasourceConversionTypeRequired',
   DATASOURCE_CONVERSION_NOT_SUPPORTED: 'datasourceConversionNotSupported',
+  LENS_SOURCE_RESOURCE_LIMIT_EXCEEDED: 'datasourceResourceLimit',
+  LENS_SOURCE_GIT_LAYOUT_MIGRATION_REQUIRED: 'datasourceGitLayoutMigration',
   LENS_SOURCE_SYNC_TIMEOUT: 'datasourceSyncTimeout',
   LENS_SOURCE_CREDENTIAL_INVALID: 'datasourceCredentialInvalid',
   LENS_SOURCE_CONFIG_INVALID: 'datasourceConfigInvalid',
@@ -59,12 +61,9 @@ const DATASOURCE_UNAVAILABLE_PREFIX = 'DATASOURCE_UNAVAILABLE'
 const DATASOURCE_TARGET_UNAVAILABLE_PREFIX = 'DATASOURCE_TARGET_UNAVAILABLE'
 
 export function lensRequestErrorCode(error) {
-  const payload = error?.response?.data
-  const details = payload?.data || payload
   return (
-    details?.detail?.code ||
-    details?.error?.code ||
-    (error && extractErrorMessage(error, ''))
+    readApiErrorDetail(error) ||
+    (typeof error?.message === 'string' ? error.message : '')
   )
 }
 
@@ -85,16 +84,15 @@ export function lensNodeErrorMessage(code, t) {
     normalized === DATASOURCE_UNAVAILABLE_PREFIX ||
     normalized.startsWith(`${DATASOURCE_UNAVAILABLE_PREFIX}:`)
   ) {
-    const name = raw
-      .slice(DATASOURCE_UNAVAILABLE_PREFIX.length)
-      .replace(/^:/, '')
-    return name
-      ? t('lensNodeErrors.datasourceUnavailable', { name })
+    return normalized.length > DATASOURCE_UNAVAILABLE_PREFIX.length + 1
+      ? t('lensNodeErrors.datasourceUnavailable')
       : t('lensNodeErrors.datasourceUploadRequired')
   }
   if (normalized.startsWith(DATASOURCE_TARGET_UNAVAILABLE_PREFIX)) {
     return t('lensNodeErrors.datasourceUploadRequired')
   }
-  const key = LENSNODE_ERROR_KEYS[normalized]
+  const key = Object.hasOwn(LENSNODE_ERROR_KEYS, normalized)
+    ? LENSNODE_ERROR_KEYS[normalized]
+    : undefined
   return key ? t(`lensNodeErrors.${key}`) : ''
 }

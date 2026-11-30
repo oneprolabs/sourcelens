@@ -303,7 +303,7 @@ async function loadDetail() {
     detail.value = await getAdminUserAccessDetail(props.user.id)
   } catch (e) {
     detail.value = null
-    error.value = e?.response?.data?.detail || e?.message || t('common.error')
+    error.value = t('common.error')
   } finally {
     loading.value = false
   }

@@ -171,9 +171,12 @@ test('visibility submission pins versions, preserves draft on conflict, and gate
   assert.equal(calls[0].assistants[0].updated_at, 'version')
   assert.equal(calls[0].visibility, 'tenant')
   assert.equal(events.length, 0)
-  reject(new Error('Conflict'))
+  reject({ response: { status: 409, data: { detail: 'FIXTURE_TOKEN=value' } } })
   await save
-  assert.equal(run('error.value'), 'Conflict')
+  assert.equal(
+    run('error.value'),
+    'lensAdmin.messages.assistantSelectionChanged'
+  )
   assert.equal(run('visibility.value'), 'tenant')
   assert.equal(events.length, 0)
 })
@@ -337,7 +340,7 @@ test('failed lists retain known rows and expose a retryable error', async () => 
   run("assistants.value = [{uuid:'known', status:'active'}]")
   await run('load()')
   assert.equal(run('assistants.value[0].uuid'), 'known')
-  assert.equal(run('listError.value'), 'Offline')
+  assert.equal(run('listError.value'), 'lensAdmin.messages.loadFailed')
   assert.equal(run('loading.value'), false)
 })
 
@@ -509,9 +512,12 @@ test('enablement pins versions, prevents repeats and closing, and retains a conf
   assert.equal(calls[0].enabled, false)
   assert.equal(calls[0].assistants[0].updated_at, 'version')
   assert.equal(events.length, 0)
-  reject(new Error('Conflict'))
+  reject({ response: { status: 409, data: { detail: 'FIXTURE_TOKEN=value' } } })
   await saving
-  assert.equal(run('error.value'), 'Conflict')
+  assert.equal(
+    run('error.value'),
+    'lensAdmin.messages.assistantSelectionChanged'
+  )
   assert.equal(run('result.value'), null)
 })
 
@@ -658,7 +664,10 @@ test('deletion conflict requires a fresh explicit review and new slug input', as
   )
   await run('save()')
   assert.equal(run('review.value'), null)
-  assert.equal(run('error.value'), 'Changed')
+  assert.equal(
+    run('error.value'),
+    'lensAdmin.messages.assistantSelectionChanged'
+  )
   await run('save()')
   assert.equal(calls.length, 1)
   await run('loadPreview(true)')
@@ -679,7 +688,7 @@ test('deletion network failure retains review and confirmation inputs', async ()
   await run('save()')
   assert.equal(run('confirmations.value.a'), 'exact')
   assert.equal(run('review.value.confirmation_token'), 'signed')
-  assert.equal(run('error.value'), 'Offline')
+  assert.equal(run('error.value'), 'lensAdmin.messages.saveFailed')
   assert.equal(events.length, 0)
 })
 

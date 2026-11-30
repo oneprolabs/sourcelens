@@ -248,7 +248,7 @@
                       {{ item.path || '-' }}
                     </td>
                     <td class="px-3 py-2 text-gray-600">
-                      {{ item.status || '-' }}
+                      {{ stepStatusText(item) || '-' }}
                     </td>
                     <td class="px-3 py-2 text-gray-600">
                       {{ item.reason || detailStatsText(item.stats) || '-' }}
@@ -356,9 +356,9 @@
                   <div
                     v-if="item.error"
                     class="mt-1 max-w-xs truncate text-xs text-red-700"
-                    :title="item.error"
+                    :title="taskFailureMessage(item.error, t)"
                   >
-                    {{ item.error }}
+                    {{ taskFailureMessage(item.error, t) }}
                   </div>
                 </td>
                 <td class="px-3 py-2 font-mono text-xs text-gray-600">
@@ -423,20 +423,18 @@
                   v-if="item.step || item.name"
                   class="text-xs font-semibold text-gray-700"
                 >
-                  {{ item.step || item.name }}
+                  {{ publicStepName(item.step || item.name) }}
                 </span>
                 <span v-if="item.timestamp" class="text-xs text-gray-500">
                   {{ formatStepTime(item.timestamp) }}
                 </span>
               </div>
-              <p class="text-sm text-gray-800 whitespace-pre-wrap break-words">
-                {{ item.message }}
-              </p>
-              <pre
-                v-if="item.exception"
-                class="mt-2 text-xs font-mono text-red-700 whitespace-pre-wrap bg-red-50 p-2 rounded border border-red-100"
-                >{{ item.exception }}</pre
+              <p
+                v-if="item.status || item.error || item.level"
+                class="text-sm text-gray-800"
               >
+                {{ stepStatusText(item) }}
+              </p>
             </div>
           </div>
         </div>
@@ -448,13 +446,6 @@
     >
       {{ t('taskManagement.list.noStepsOrLogs') }}
     </p>
-
-    <section v-if="task?.traceback" class="mt-4">
-      <h3 class="task-detail-section-title">
-        {{ t('taskManagement.list.traceback') }}
-      </h3>
-      <pre class="task-detail-code">{{ task.traceback }}</pre>
-    </section>
   </div>
 </template>
 
@@ -464,6 +455,11 @@ import { useI18n } from 'vue-i18n'
 import { format } from 'date-fns'
 import { ChevronDown, ChevronRight } from '@lucide/vue'
 
+import {
+  taskConversionReason,
+  taskFailureMessage,
+  taskProgressMessage
+} from '@/utils/taskFailureMessages'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 
 const props = defineProps({
@@ -485,7 +481,6 @@ const detailSteps = computed(() => {
       step: s.step ?? s.name,
       name: s.name ?? s.step,
       status: s.status,
-      message: s.message ?? s.description ?? '',
       timestamp: s.timestamp ?? s.time,
       category: s.category,
       kind: s.kind,
@@ -501,9 +496,8 @@ const detailSteps = computed(() => {
   if (Array.isArray(meta.logs) && meta.logs.length > 0) {
     return meta.logs.map((log) => ({
       level: log.level,
-      message: log.message ?? '',
-      timestamp: log.timestamp,
-      exception: log.exception
+      error: log.level === 'ERROR' ? log.exception || log.message : '',
+      timestamp: log.timestamp
     }))
   }
   return []
@@ -518,21 +512,7 @@ const latestStepSummary = computed(() => {
   return latestStep.value?.summary || {}
 })
 
-const currentProgressText = computed(() => {
-  const meta = metadata.value
-  const percent = meta.progress_percent
-  const msg = meta.progress_message
-  const step = meta.progress_step
-  if (percent != null && (msg || step)) {
-    const parts = []
-    if (step) parts.push(step)
-    if (msg) parts.push(msg)
-    return parts.join(' · ')
-  }
-  if (msg) return msg
-  if (step) return step
-  return ''
-})
+const currentProgressText = computed(() => taskProgressMessage(props.task, t))
 
 const progressPercent = computed(() => {
   const meta = metadata.value
@@ -1094,7 +1074,15 @@ const conversionSecondaryStats = computed(() => conversionStats.value.slice(6))
 
 const conversionWarnings = computed(() => {
   const warnings = conversionSummary.value.warnings
-  return Array.isArray(warnings) ? warnings.filter(Boolean) : []
+  return Array.isArray(warnings)
+    ? [
+        ...new Set(
+          warnings
+            .filter(Boolean)
+            .map((warning) => taskConversionReason(warning, t))
+        )
+      ]
+    : []
 })
 
 const conversionTokenCount = computed(() => {
@@ -1227,7 +1215,7 @@ function detailItemsFromArray(items) {
       status: item.status || '',
       path: item.path || item.file || '',
       name: item.name || item.path || item.file || '',
-      reason: item.reason || '',
+      reason: taskConversionReason(item.reason, t),
       extension: item.extension || extensionFromPath(item.path || item.file),
       stats: item.stats || {}
     }))
@@ -1282,6 +1270,27 @@ function formatStepTime(value) {
   } catch {
     return String(value)
   }
+}
+
+function publicStepName(name) {
+  return typeof name === 'string' && /^[a-z][a-z_]{0,59}$/.test(name)
+    ? name
+    : ''
+}
+
+function stepStatusText(item) {
+  if (item.error) return taskFailureMessage(item.error, t)
+  if (item.status) {
+    const status = mapStepStatus(item.status)
+    if (
+      ['processing', 'success', 'failed', 'cancelled', 'pending'].includes(
+        status
+      )
+    ) {
+      return t(`common.status.${status}`)
+    }
+  }
+  return ''
 }
 
 function mapStepStatus(status) {

@@ -182,7 +182,7 @@ test('enablement waits for acceptance, rejects duplicates and preserves state af
   )
   await state.run('toggle(rows.value[0])')
   assert.equal(state.run('rows.value[0].tenant_enabled'), true)
-  assert.deepEqual(state.errors, ['rejected'])
+  assert.deepEqual(state.errors, ['lensAdmin.messages.saveFailed'])
   assert.equal(state.run('saving.value'), '')
   state.stop()
 })
@@ -230,7 +230,7 @@ test('closing and switching details invalidate old requests; failed details can 
   const failing = state.run('openDetail({kind:"skill", uuid:"retry"})')
   requests[3].reject(new Error('unavailable'))
   await failing
-  assert.equal(state.run('detailError.value'), 'unavailable')
+  assert.equal(state.run('detailError.value'), 'lensAdmin.messages.loadFailed')
   const retry = state.run('openDetail(detail.value)')
   requests[4].resolve({ name: 'recovered' })
   await retry

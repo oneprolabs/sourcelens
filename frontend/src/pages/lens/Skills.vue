@@ -2015,7 +2015,9 @@ async function save() {
   try {
     if (mode.value === 'create' && createMethod.value === 'upload') {
       if (!packageFile.value) {
-        throw new Error(t('lensAdmin.skills.packageFileRequired'))
+        formError.value = t('lensAdmin.skills.packageFileRequired')
+        showError(formError.value)
+        return
       }
       const environment = environmentChanged.value
         ? buildSkillEnvironment(form.value.environment)

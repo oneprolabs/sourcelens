@@ -214,7 +214,10 @@ test('audit filters preserve an empty result and retry a failed request', async 
   await new Promise(setImmediate)
   assert.equal(vm.runInContext('hasFilters.value', context), true)
   assert.equal(vm.runInContext('rows.value.length', context), 0)
-  assert.equal(vm.runInContext('error.value', context), 'Unavailable')
+  assert.equal(
+    vm.runInContext('error.value', context),
+    'management.platformAuditLoadFailed'
+  )
   failed = false
   await vm.runInContext('fetchAudit()', context)
   assert.equal(vm.runInContext('error.value', context), '')

@@ -306,7 +306,6 @@ import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage } from '@/utils/api'
 
 import { formatLLMConfigLabel, normalizeList } from './adminHelpers'
 import {
@@ -487,7 +486,7 @@ async function submit() {
       error.value = t(`${prefix}.conflict`)
       emit('refresh')
     } else {
-      error.value = extractErrorMessage(err, t('lensAdmin.messages.saveFailed'))
+      error.value = t('lensAdmin.messages.saveFailed')
     }
   } finally {
     busy.value = false
@@ -500,7 +499,7 @@ onMounted(async () => {
       await llmAdminApi.getLLMConfigAll({ scope: 'global', model_type: 'all' })
     )
   } catch (err) {
-    error.value = extractErrorMessage(err, t('lensAdmin.messages.loadFailed'))
+    error.value = t('lensAdmin.messages.loadFailed')
   } finally {
     loading.value = false
   }

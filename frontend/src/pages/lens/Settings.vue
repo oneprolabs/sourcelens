@@ -324,7 +324,7 @@ import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 
 import { llmAdminApi } from '@/admin/api/llmAdmin'
-import { extractErrorMessage } from '@/utils/api'
+import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
   getSystemHealth,
@@ -774,8 +774,9 @@ async function load() {
   } catch (error) {
     if (requestId !== loadRequestId) return
     loadError.value = true
-    formError.value = extractErrorMessage(
+    formError.value = lensConfigurationErrorMessage(
       error,
+      t,
       t('lensAdmin.messages.loadFailed')
     )
     showError(formError.value)
@@ -829,33 +830,34 @@ async function saveSettings(event) {
   const saveButton = event.currentTarget
   const ownerDocument = saveButton.ownerDocument
   const hadSaveFocus = ownerDocument.activeElement === saveButton
-  saving.value = true
   formError.value = ''
-  try {
-    for (const setting of settingDefinitions.value) {
-      if (setting.type === 'history_budget') {
-        const invalid = invalidHistoryBudgetField(
-          settingsForm.value[setting.key]
-        )
-        if (invalid)
-          throw new Error(
-            t('lensAdmin.settings.historyInvalid', {
-              field: t(`lensAdmin.settings.historyFields.${invalid.key}.title`),
-              min: invalid.min,
-              max: invalid.max
-            })
-          )
-      }
-      if (
-        setting.type === 'number' &&
-        (!Number.isInteger(Number(settingsForm.value[setting.key])) ||
-          Number(settingsForm.value[setting.key]) < 1)
-      ) {
-        throw new Error(
-          t('management.settingPositiveInteger', { setting: setting.label })
-        )
+  for (const setting of settingDefinitions.value) {
+    if (setting.type === 'history_budget') {
+      const invalid = invalidHistoryBudgetField(settingsForm.value[setting.key])
+      if (invalid) {
+        formError.value = t('lensAdmin.settings.historyInvalid', {
+          field: t(`lensAdmin.settings.historyFields.${invalid.key}.title`),
+          min: invalid.min,
+          max: invalid.max
+        })
       }
     }
+    if (setting.type === 'number') {
+      const value = Number(settingsForm.value[setting.key])
+      if (!Number.isInteger(value) || value < 1) {
+        formError.value = t('management.settingPositiveInteger', {
+          setting: setting.label
+        })
+      }
+    }
+    if (formError.value) {
+      showError(formError.value)
+      return
+    }
+  }
+
+  saving.value = true
+  try {
     for (const setting of settingDefinitions.value) {
       if (
         JSON.stringify(settingsForm.value[setting.key]) ===
@@ -868,14 +870,6 @@ async function saveSettings(event) {
           : setting.type === 'select'
             ? settingsForm.value[setting.key] || defaultSettings[setting.key]
             : settingsForm.value[setting.key] || ''
-      if (
-        setting.type === 'number' &&
-        (!Number.isInteger(value) || value < 1)
-      ) {
-        throw new Error(
-          t('management.settingPositiveInteger', { setting: setting.label })
-        )
-      }
       const payload = {
         key: setting.key,
         value,
@@ -889,8 +883,9 @@ async function saveSettings(event) {
     await load()
     return
   } catch (error) {
-    formError.value = extractErrorMessage(
+    formError.value = lensConfigurationErrorMessage(
       error,
+      t,
       t('lensAdmin.messages.saveFailed')
     )
     showError(formError.value)
@@ -918,7 +913,13 @@ async function updateScheduledTaskEnabled(taskType, enabled) {
     ]
     showSuccess(t('lensAdmin.messages.saveSuccess'))
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.saveFailed')))
+    showError(
+      lensConfigurationErrorMessage(
+        error,
+        t,
+        t('lensAdmin.messages.saveFailed')
+      )
+    )
   } finally {
     taskSaving.value = { ...taskSaving.value, [taskType]: false }
   }

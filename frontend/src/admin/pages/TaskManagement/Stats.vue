@@ -328,7 +328,7 @@ import { useRouter } from 'vue-router'
 import { useToast } from '@/composables/useToast'
 import { usePreferencesStore } from '@/store/preferences'
 import { hasStatisticsData } from '@/admin/utils/statisticsState'
-import { extractResponseData, extractErrorMessage } from '@/utils/api'
+import { extractResponseData } from '@/utils/api'
 import { taskManagementApi } from '@/admin/api'
 import { Doughnut, Bar } from 'vue-chartjs'
 import { calendarDateInTimeZone } from '@/utils/timezone'
@@ -690,9 +690,7 @@ async function fetchStats() {
     error.value = ''
   } catch (e) {
     if (currentRequest !== requestId) return
-    error.value = e?.response
-      ? extractErrorMessage(e, t('management.platformOverviewRetryHint'))
-      : t('management.platformOverviewRetryHint')
+    error.value = t('management.platformOverviewRetryHint')
     stats.value = null
   } finally {
     if (currentRequest === requestId) loading.value = false

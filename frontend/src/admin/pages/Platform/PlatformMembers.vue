@@ -554,8 +554,7 @@ async function fetchMembers() {
     error.value = ''
   } catch (err) {
     if (request !== membersRequest) return
-    error.value =
-      err?.response?.data?.detail || t('management.platformMembersLoadFailed')
+    error.value = t('management.platformMembersLoadFailed')
   } finally {
     if (request === membersRequest) loading.value = false
   }

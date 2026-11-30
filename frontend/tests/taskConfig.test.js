@@ -83,7 +83,7 @@ test('load failure remains retryable and never presents loaded defaults', async 
     }
   })
   await run('loadConfig()')
-  assert.equal(run('loadError.value'), 'offline')
+  assert.equal(run('loadError.value'), 'common.error')
   assert.equal(run('Object.keys(form).length'), 0)
   await run('loadConfig()')
   assert.equal(run('loadError.value'), '')
@@ -100,7 +100,7 @@ test('failed save keeps edited inputs and warns on page close', async () => {
   await run('loadConfig()')
   run("form.cleanup_crontab = 'invalid'")
   await run('saveConfig()')
-  assert.equal(run('saveError.value'), 'Invalid cron')
+  assert.equal(run('saveError.value'), 'taskManagement.settings.saveFailed')
   assert.equal(run('dirty.value'), true)
   assert.equal(run('saving.value'), false)
   assert.equal(

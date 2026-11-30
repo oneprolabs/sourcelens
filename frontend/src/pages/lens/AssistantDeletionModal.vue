@@ -75,7 +75,6 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { useUserStore } from '@/store/user'
-import { extractErrorMessage } from '@/utils/api'
 
 const props = defineProps({ assistants: { type: Array, required: true } })
 const emit = defineEmits(['close', 'updated'])
@@ -114,24 +113,27 @@ async function loadPreview(refresh = false) {
   review.value = null
   confirmations.value = {}
   try {
-    if (props.assistants.length > 100) throw new Error(t(`${prefix}.limit`))
+    if (props.assistants.length > 100) {
+      error.value = t(`${prefix}.limit`)
+      return
+    }
     let rows = props.assistants
     if (refresh) {
       const current = await listAssistants({ managed: true, archived: 'all' })
       rows = props.assistants.map((row) =>
         current.find((item) => item.uuid === row.uuid)
       )
-      if (rows.some((row) => !row)) throw new Error(t(`${prefix}.unavailable`))
+      if (rows.some((row) => !row)) {
+        error.value = t(`${prefix}.unavailable`)
+        return
+      }
     }
     review.value = await bulkDeleteAssistants({
       assistants: rows.map(({ uuid, updated_at }) => ({ uuid, updated_at })),
       preview: true
     })
   } catch (failure) {
-    error.value = extractErrorMessage(
-      failure,
-      t('lensAdmin.messages.loadFailed')
-    )
+    error.value = t('lensAdmin.messages.loadFailed')
   } finally {
     busy.value = false
   }
@@ -155,11 +157,12 @@ async function save() {
     })
     emit('updated', result.value)
   } catch (failure) {
-    error.value = extractErrorMessage(
-      failure,
-      t('lensAdmin.messages.saveFailed')
+    error.value = t(
+      failure?.response?.status === 409
+        ? 'lensAdmin.messages.assistantSelectionChanged'
+        : 'lensAdmin.messages.saveFailed'
     )
-    if ([400, 409].includes(failure.response?.status)) review.value = null
+    if ([400, 409].includes(failure?.response?.status)) review.value = null
   } finally {
     busy.value = false
   }

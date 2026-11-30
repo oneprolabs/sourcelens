@@ -107,7 +107,7 @@ import { taskManagementApi } from '@/admin/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage, extractResponseData } from '@/utils/api'
+import { extractResponseData } from '@/utils/api'
 
 const { t } = useI18n()
 const { showSuccess } = useToast()
@@ -186,7 +186,7 @@ async function loadConfig() {
   try {
     applyConfig(extractResponseData(await taskManagementApi.getConfig()))
   } catch (error) {
-    loadError.value = extractErrorMessage(error, t('common.error'))
+    loadError.value = t('common.error')
   } finally {
     loading.value = false
   }
@@ -215,10 +215,7 @@ async function saveConfig(event) {
     )
     showSuccess(t('taskManagement.settings.saveSuccess'))
   } catch (error) {
-    saveError.value = extractErrorMessage(
-      error,
-      t('taskManagement.settings.saveFailed')
-    )
+    saveError.value = t('taskManagement.settings.saveFailed')
   } finally {
     saving.value = false
   }

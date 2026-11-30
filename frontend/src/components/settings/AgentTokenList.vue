@@ -137,7 +137,7 @@ import {
   updateAgentTokenDescription
 } from '@/api/auth'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage, extractResponseData } from '@/utils/api'
+import { extractResponseData } from '@/utils/api'
 
 const emit = defineEmits(['revoked'])
 const { t, locale } = useI18n()
@@ -196,12 +196,7 @@ async function saveDescription(id) {
     editingId.value = null
     editingDescription.value = ''
   } catch (error) {
-    const fallback = t('settings.modal.agentIntegrationDescriptionFailed')
-    showError(
-      error.response?.status >= 500
-        ? fallback
-        : extractErrorMessage(error, fallback)
-    )
+    showError(t('settings.modal.agentIntegrationDescriptionFailed'))
   } finally {
     savingId.value = null
   }
@@ -214,12 +209,7 @@ async function revoke(id) {
     tokens.value = tokens.value.filter((token) => token.id !== id)
     emit('revoked', id)
   } catch (error) {
-    showError(
-      extractErrorMessage(
-        error,
-        t('settings.modal.agentIntegrationRevokeFailed')
-      )
-    )
+    showError(t('settings.modal.agentIntegrationRevokeFailed'))
   } finally {
     revokingId.value = null
   }

@@ -2575,7 +2575,7 @@ import {
   isPreviewable
 } from '@/utils/filePreview'
 import { downloadQaPdf } from '@/utils/qaPdf'
-import { extractErrorMessage } from '@/utils/api'
+import { readApiErrorDetail } from '@/utils/api'
 import { copyToClipboard } from '@/utils/clipboard'
 import { stripSourceMarkers } from '@/utils/inlineReferences'
 import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
@@ -4707,7 +4707,7 @@ async function selectSearchedSession(session) {
 }
 
 function sessionCreateErrorMessage(error) {
-  const message = extractErrorMessage(error, '')
+  const message = readApiErrorDetail(error)
   if (message.includes('SMART_COLLABORATION_MODEL_NOT_CONFIGURED')) {
     return t('lens.chat.errorSmartCollaborationModelNotConfigured')
   }
@@ -5832,7 +5832,7 @@ async function submit() {
       deleteAttachment(oversizedAttachment.uuid).catch(() => {})
     }
     const errorCode =
-      err?.response?.data?.detail?.code || extractErrorMessage(err, '')
+      err?.response?.data?.detail?.code || readApiErrorDetail(err)
     showError(lensNodeErrorMessage(errorCode, t) || t('lens.chat.submitFailed'))
   } finally {
     if (!keepAttachments) {

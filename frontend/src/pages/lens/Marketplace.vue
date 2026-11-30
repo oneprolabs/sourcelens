@@ -782,7 +782,6 @@ import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
-import { extractErrorMessage } from '@/utils/api'
 import { localizePluginManifest } from '@/utils/pluginI18n'
 import CatalogCard from './components/CatalogCard.vue'
 import CatalogConfigurationDetails from './components/CatalogConfigurationDetails.vue'
@@ -1138,7 +1137,7 @@ async function toggle(row) {
     if (detail.value?.kind === row.kind && detail.value?.uuid === row.uuid)
       detail.value.tenant_enabled = result.tenant_enabled
   } catch (err) {
-    showError(extractErrorMessage(err, t('lensAdmin.messages.saveFailed')))
+    showError(t('lensAdmin.messages.saveFailed'))
   } finally {
     saving.value = ''
   }
@@ -1173,10 +1172,7 @@ async function openDetail(row, initialTab = 'overview') {
       }
   } catch (err) {
     if (requestId === detailRequestId)
-      detailError.value = extractErrorMessage(
-        err,
-        t('lensAdmin.messages.loadFailed')
-      )
+      detailError.value = t('lensAdmin.messages.loadFailed')
   } finally {
     if (requestId === detailRequestId) detailLoading.value = false
   }

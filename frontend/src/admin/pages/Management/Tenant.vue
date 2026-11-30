@@ -425,8 +425,7 @@ async function fetchTenant() {
     applyTenant(await getCurrentTenant())
     await refreshLogo()
   } catch (err) {
-    error.value =
-      err?.response?.data?.detail || t('management.tenantLoadFailed')
+    error.value = t('management.tenantLoadFailed')
   } finally {
     loading.value = false
   }
@@ -467,7 +466,7 @@ async function save() {
     if (payload?.name) {
       nameError.value = t('management.tenantNameRequired')
     } else {
-      error.value = payload?.detail || t('management.tenantSaveFailed')
+      error.value = t('management.tenantSaveFailed')
     }
     showError(t('management.tenantSaveFailed'))
   } finally {

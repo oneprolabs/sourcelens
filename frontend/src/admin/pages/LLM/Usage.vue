@@ -549,12 +549,20 @@
               >
                 <pre
                   class="text-xs font-mono text-red-800 whitespace-pre-wrap break-words"
-                  >{{ selectedDetail.error }}</pre
+                  >{{
+                    runFailureMessage(
+                      selectedDetail.error,
+                      t,
+                      t('llm.usage.failed')
+                    )
+                  }}</pre
                 >
               </div>
             </div>
             <div
               v-if="
+                selectedDetail.success &&
+                !selectedDetail.error &&
                 selectedDetail.metadata &&
                 Object.keys(selectedDetail.metadata).length
               "
@@ -606,7 +614,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useDebounce } from '@/composables/useDebounce'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage } from '@/utils/api'
+import { runFailureMessage } from '@/utils/runFailureMessages'
 import { formatNumLocale, formatCostLocale } from '@/utils/formatting'
 import { llmAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -1020,7 +1028,7 @@ async function fetchList() {
     total.value = data?.total ?? 0
   } catch (err) {
     if (requestId !== listRequestId) return
-    error.value = extractErrorMessage(err, t('llm.usage.loadFailed'))
+    error.value = t('llm.usage.loadFailed')
     items.value = []
     total.value = 0
   } finally {

@@ -7,6 +7,12 @@ import {
   runRequestFailureMessage
 } from '../src/utils/runFailureMessages.js'
 import {
+  taskConversionReason,
+  taskFailureMessage,
+  taskProgressMessage
+} from '../src/utils/taskFailureMessages.js'
+import { getVerificationErrorMessage } from '../src/utils/verificationError.js'
+import {
   evaluationFailureMessage,
   evaluationImportErrorMessage,
   evaluationRequestFailureMessage
@@ -115,5 +121,66 @@ test('evaluation import keeps actionable row errors without showing parser excep
       evaluationImportErrorMessage(internal, t),
       t('evaluation.errors.importInvalidRow')
     )
+  }
+})
+
+test('saved task failures and progress do not restore internal text to the UI', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    assert.equal(
+      taskFailureMessage(
+        { code: 'MCP_ENVIRONMENT_REQUIRED', message: internal },
+        t
+      ),
+      t('lensNodeErrors.mcpEnvironmentRequired')
+    )
+    assert.equal(taskFailureMessage(internal, t), t('common.status.failed'))
+    assert.equal(
+      taskConversionReason(`CONVERSION_MAX_IMAGES_EXCEEDED: ${internal}`, t),
+      t('taskManagement.list.conversionReasons.imageLimit')
+    )
+    assert.equal(
+      taskConversionReason(internal, t),
+      t('taskManagement.list.conversionReasons.incomplete')
+    )
+    assert.equal(
+      taskProgressMessage(
+        {
+          status: 'STARTED',
+          progress_message_code: internal,
+          progress_message: internal
+        },
+        t
+      ),
+      t('common.status.processing')
+    )
+    assert.equal(
+      taskProgressMessage(
+        { metadata: { error: internal, progress_step: internal } },
+        t
+      ),
+      t('common.status.failed')
+    )
+  }
+})
+
+test('sending a code localizes throttling and hides provider failures', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const fallback = 'auth.codeLogin.sendFailed'
+    for (const [error_code, key] of [
+      ['RATE_LIMITED', 'auth.codeLogin.sendRateLimited'],
+      ['DELIVERY_FAILED', fallback],
+      ['UNKNOWN_CODE', fallback]
+    ]) {
+      assert.equal(
+        getVerificationErrorMessage(
+          requestError({ data: { error_code, message: internal } }),
+          t,
+          fallback
+        ),
+        t(key)
+      )
+    }
   }
 })

@@ -1179,8 +1179,7 @@ async function fetchKeys() {
     }
   } catch (err) {
     if (request !== keyRequest) return
-    error.value =
-      err?.response?.data?.detail || t('management.apiKeyLoadFailed')
+    error.value = t('management.apiKeyLoadFailed')
   } finally {
     if (request === keyRequest) loading.value = false
   }

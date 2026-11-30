@@ -1337,8 +1337,7 @@ async function fetchMembers(
     return true
   } catch (err) {
     if (requestId !== memberRequest) return false
-    error.value =
-      err?.response?.data?.detail || t('management.memberLoadFailed')
+    error.value = t('management.memberLoadFailed')
     failedLoad.value = { page, size, keepPage }
     return false
   } finally {
@@ -1494,7 +1493,7 @@ async function saveDetail() {
     } else if (payload?.status === 'CANNOT_DISABLE_SELF') {
       detailError.value = t('management.cannotDisableSelf')
     } else {
-      detailError.value = payload?.detail || t('management.memberSaveFailed')
+      detailError.value = t('management.memberSaveFailed')
     }
     showError(detailError.value)
   } finally {
@@ -1527,7 +1526,7 @@ async function confirmDisable(disableKeys) {
         ? t('management.lastAdminRequired')
         : payload?.status === 'CANNOT_DISABLE_SELF'
           ? t('management.cannotDisableSelf')
-          : payload?.detail || t('management.memberSaveFailed')
+          : t('management.memberSaveFailed')
     showError(disableError.value)
   } finally {
     disableSaving.value = false

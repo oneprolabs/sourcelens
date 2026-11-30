@@ -4278,6 +4278,7 @@
       "uploadTooLarge": "Each file must be {size} MiB or smaller.",
       "archiveSuccess": "Assistant archived",
       "archiveFailed": "Failed to archive assistant",
+      "assistantSelectionChanged": "The selected assistants changed. Refresh and review your selection before trying again.",
       "restoreSuccess": "Assistant restored",
       "restoreFailed": "Failed to restore assistant",
       "deleteSuccess": "Deleted successfully",

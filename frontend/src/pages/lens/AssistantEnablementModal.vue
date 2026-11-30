@@ -54,7 +54,6 @@ import { bulkUpdateAssistantEnablement } from '@/api/lens'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useUserStore } from '@/store/user'
-import { extractErrorMessage } from '@/utils/api'
 
 const props = defineProps({
   assistants: { type: Array, required: true },
@@ -92,9 +91,10 @@ async function save() {
     })
     emit('updated', result.value)
   } catch (failure) {
-    error.value = extractErrorMessage(
-      failure,
-      t('lensAdmin.messages.saveFailed')
+    error.value = t(
+      failure?.response?.status === 409
+        ? 'lensAdmin.messages.assistantSelectionChanged'
+        : 'lensAdmin.messages.saveFailed'
     )
   } finally {
     busy.value = false

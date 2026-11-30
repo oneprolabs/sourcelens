@@ -318,7 +318,7 @@ const handleSubmit = async () => {
     errorMessage.value =
       props.invitation && message === 'INVITATION_INVALID_OR_EXPIRED'
         ? t('invitation.invalid')
-        : message || t('password.reset.unknownError')
+        : t('password.reset.unknownError')
   } finally {
     submitting.value = false
   }

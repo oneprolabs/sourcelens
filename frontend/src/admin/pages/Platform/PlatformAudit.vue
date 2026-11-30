@@ -571,8 +571,7 @@ async function fetchAudit() {
     error.value = ''
   } catch (err) {
     if (id !== requestId) return
-    error.value =
-      err?.response?.data?.detail || t('management.platformAuditLoadFailed')
+    error.value = t('management.platformAuditLoadFailed')
   } finally {
     if (id === requestId) loading.value = false
   }

@@ -1004,7 +1004,7 @@ async function fetchGroups() {
     currentPage.value = 1
   } catch (err) {
     if (request !== listRequest) return
-    error.value = err?.response?.data?.detail || t('management.groupLoadFailed')
+    error.value = t('management.groupLoadFailed')
   } finally {
     if (request === listRequest) loading.value = false
   }
@@ -1141,8 +1141,7 @@ async function loadDetail(groupUuid) {
   } catch (err) {
     if (request !== detailRequest || detailGroup.value?.uuid !== groupUuid)
       return
-    detailError.value =
-      err?.response?.data?.detail || t('management.groupLoadFailed')
+    detailError.value = t('management.groupLoadFailed')
   } finally {
     if (request === detailRequest) detailLoading.value = false
   }

@@ -156,7 +156,7 @@
     "datasourceSyncTimeout": "Tiempo de espera agotado al sincronizar.",
     "datasourceSyncNotSupported": "Esta fuente de datos no admite la sincronización programada ni manual.",
     "datasourceUploadRequired": "Suba archivos a esta fuente antes de preguntar.",
-    "datasourceUnavailable": "La fuente de datos vinculada \"{name}\" no tiene archivos disponibles. Contacte con un administrador.",
+    "datasourceUnavailable": "Una base de conocimiento vinculada a este asistente no tiene archivos disponibles. Ponte en contacto con un administrador.",
     "datasourceDisabled": "La fuente seleccionada está desactivada.",
     "datasourceResourceLimit": "El origen de datos supera el límite de recursos. Elimine archivos grandes o aumente el límite de bytes de Git y vuelva a intentarlo.",
     "datasourceCredentialInvalid": "Las credenciales del origen de datos no son válidas. Actualícelas y vuelva a intentarlo.",
@@ -845,6 +845,7 @@
       "switchToCode": "Usa código de correo electrónico",
       "turnstileRequired": "Por favor complete la verificación humana",
       "sendFailed": "Error al enviar el código, por favor intente más tarde",
+      "sendRateLimited": "Espera antes de solicitar otro código.",
       "invalidCode": "El código de verificación no es correcto. Inténtalo de nuevo.",
       "expiredCode": "Este código de verificación ha caducado. Solicita uno nuevo.",
       "tooManyAttempts": "Demasiados intentos fallidos. Solicita un código nuevo.",
@@ -1798,6 +1799,7 @@
       "aggregationCrontabDesc": "Una tarea agrega series de hora, día y mes cada vez que se ejecuta.",
       "aggregationCrontabPlaceholder": "p.ej. 5 * * * * (cada hora a :05)",
       "crontabHelp": "5 campos: minuto hora día mes día de la semana",
+      "invalidSchedule": "Introduce una programación válida para la limpieza y la agregación.",
       "reset": "Restablecer",
       "saveChanges": "Guardar cambios",
       "saveSuccess": "Guardado con éxito",
@@ -1807,6 +1809,18 @@
   "taskManagement": {
     "menuTitle": "Tareas",
     "list": {
+      "invalidSearch": "Revisa los términos de búsqueda e inténtalo de nuevo.",
+      "conversionReasons": {
+        "unchanged": "El archivo no ha cambiado.",
+        "unsupported": "Este tipo de archivo no es compatible con el procesamiento.",
+        "visionRequired": "Configura un modelo de visión para procesar este archivo.",
+        "noText": "No se pudo extraer texto.",
+        "sizeLimit": "El archivo supera el límite de tamaño para el procesamiento.",
+        "pageLimit": "El documento supera el límite de páginas para el procesamiento.",
+        "imageLimit": "Se omitieron algunas imágenes porque se alcanzó el límite de procesamiento.",
+        "spreadsheetLimit": "Solo se procesó una parte de la hoja de cálculo.",
+        "incomplete": "No se pudo procesar todo el archivo."
+      },
       "title": "Todas las tareas",
       "subtitle": "Ver y filtrar registros de ejecución de tareas",
       "taskName": "Nombre de la Tarea",

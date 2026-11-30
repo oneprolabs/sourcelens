@@ -73,13 +73,13 @@ test('dashboard keeps its last data after a failed refresh and allows one retry 
   run('overview.value = { run_count_7d: 42 }')
   await run('fetchOverview()')
   assert.equal(run('overview.value.run_count_7d'), 42)
-  assert.equal(run('error.value'), 'Unavailable')
+  assert.equal(run('error.value'), 'management.platformOverviewLoadFailed')
   assert.equal(run('loading.value'), false)
 
   const retry = run('fetchOverview()')
   await run('fetchOverview()')
   assert.equal(requests, 2)
-  assert.equal(run('error.value'), 'Unavailable')
+  assert.equal(run('error.value'), 'management.platformOverviewLoadFailed')
   assert.equal(run('loading.value'), true)
   resolveRequest({ run_count_7d: 7 })
   await retry

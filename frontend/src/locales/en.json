@@ -156,7 +156,7 @@
     "datasourceSyncTimeout": "Timed out waiting for datasource sync. Retry later.",
     "datasourceSyncNotSupported": "This datasource does not support scheduled or manual sync.",
     "datasourceUploadRequired": "Upload files to this datasource before asking.",
-    "datasourceUnavailable": "The bound datasource \"{name}\" has no available files. Contact an administrator.",
+    "datasourceUnavailable": "A knowledge base linked to this assistant has no available files. Contact an administrator.",
     "datasourceDisabled": "The selected datasource is disabled. Contact an administrator.",
     "datasourceResourceLimit": "The datasource exceeds its resource limit. Remove large files or increase the Git byte limit, then try again.",
     "datasourceCredentialInvalid": "The datasource credentials are invalid. Update them and try again.",
@@ -845,6 +845,7 @@
       "switchToCode": "Use email code",
       "turnstileRequired": "Please complete the human verification",
       "sendFailed": "Failed to send the code, please try again later",
+      "sendRateLimited": "Please wait before requesting another code.",
       "invalidCode": "Incorrect verification code. Please try again.",
       "expiredCode": "This verification code has expired. Request a new code.",
       "tooManyAttempts": "Too many failed attempts. Request a new code.",
@@ -1798,6 +1799,7 @@
       "aggregationCrontabDesc": "One task aggregates hour, day and month series each run.",
       "aggregationCrontabPlaceholder": "e.g. 5 * * * * (every hour at :05)",
       "crontabHelp": "5 fields: minute hour day month weekday",
+      "invalidSchedule": "Enter a valid schedule for cleanup and aggregation.",
       "reset": "Reset",
       "saveChanges": "Save Changes",
       "saveSuccess": "Saved successfully",
@@ -1807,6 +1809,18 @@
   "taskManagement": {
     "menuTitle": "Tasks",
     "list": {
+      "invalidSearch": "Check the search terms and try again.",
+      "conversionReasons": {
+        "unchanged": "The file is unchanged.",
+        "unsupported": "This file type is not supported for processing.",
+        "visionRequired": "Configure a vision model to process this file.",
+        "noText": "No text could be extracted.",
+        "sizeLimit": "The file exceeds the processing size limit.",
+        "pageLimit": "The document exceeds the processing page limit.",
+        "imageLimit": "Some images were skipped because the processing limit was reached.",
+        "spreadsheetLimit": "Only part of the spreadsheet was processed.",
+        "incomplete": "The file could not be fully processed."
+      },
       "title": "All Tasks",
       "subtitle": "View and filter task execution records",
       "taskName": "Task Name",

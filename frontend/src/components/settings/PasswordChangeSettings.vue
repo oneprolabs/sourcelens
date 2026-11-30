@@ -82,11 +82,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { passwordManagementMessages } from '@/locales/passwordManagement'
 import { useUserStore } from '@/store/user'
-import {
-  getApiErrorData,
-  getFirstApiError,
-  getPasswordPolicyError
-} from '@/utils/password'
+import { getApiErrorData, getPasswordPolicyError } from '@/utils/password'
 
 const { t } = useI18n({
   useScope: 'local',
@@ -183,8 +179,7 @@ const handleSubmit = async () => {
     if (oldPasswordError) {
       errors.currentPassword = t('passwordManagement.security.wrongCurrent')
     } else {
-      statusMessage.value =
-        getFirstApiError(error) || t('passwordManagement.security.error')
+      statusMessage.value = t('passwordManagement.security.error')
     }
   } finally {
     loading.value = false

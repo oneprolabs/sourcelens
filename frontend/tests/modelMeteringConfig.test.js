@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { computed, reactive, ref } from 'vue'
-import { extractErrorMessage } from '../src/utils/api.js'
 
 const source = await readFile(
   new URL('../src/admin/pages/LLM/DataSettings.vue', import.meta.url),
@@ -25,7 +24,6 @@ function setup(api, extra = {}) {
     computed,
     reactive,
     ref,
-    extractErrorMessage,
     onMounted() {},
     onBeforeUnmount() {},
     onBeforeRouteLeave() {},
@@ -43,13 +41,21 @@ function setup(api, extra = {}) {
 test('metering settings reject invalid edits without changing the persisted state', async () => {
   const run = setup({
     updateMeteringConfig: async () => {
-      throw { response: { data: { cleanup_crontab: ['Invalid cron'] } } }
+      throw {
+        response: {
+          data: {
+            cleanup_crontab: [
+              'Invalid cron: CELERY_SCHEDULE_TOKEN=fixture-only'
+            ]
+          }
+        }
+      }
     }
   })
   run(`assignFromValue(${JSON.stringify(config)})`)
   run("form.cleanup_crontab = '99 99 * * *'; form.cleanup_enabled = false")
   await run('saveConfig()')
-  assert.match(run('saveError.value'), /Invalid cron/)
+  assert.equal(run('saveError.value'), 'llm.dataSettings.invalidSchedule')
   assert.equal(run('dirty.value'), true)
   run('resetForm()')
   assert.equal(run('form.cleanup_enabled'), true)

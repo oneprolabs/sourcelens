@@ -760,7 +760,7 @@ import { useUserStore } from '@/store/user'
 import api from '@/api'
 import { listDataSourceSyncTasks } from '@/api/lens'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
-import { extractErrorMessage, extractResponseData } from '@/utils/api'
+import { extractResponseData } from '@/utils/api'
 import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
 import { formatDuration } from '@/utils/formatting'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -934,6 +934,7 @@ const TASK_METADATA_FIELDS = [
   'progress_counts',
   'last_substantive_progress_at',
   'progress_step',
+  'progress_message_code',
   'progress_message',
   'sync_summary',
   'conversion_summary',
@@ -1285,7 +1286,7 @@ async function loadTasks(options = {}) {
       resetTaskList()
       stopProcessingRefresh()
     }
-    tasksError.value = extractErrorMessage(e, t('common.error'))
+    tasksError.value = t('common.error')
     return false
   } finally {
     if (requestSeq === taskRequestSeq.value) {
@@ -1406,7 +1407,7 @@ async function loadExpandedTask(id) {
     }
   } catch (e) {
     if (requestSeq === expandedTaskSequence)
-      expandedTaskError.value = extractErrorMessage(e, t('common.error'))
+      expandedTaskError.value = t('common.error')
   } finally {
     if (requestSeq === expandedTaskSequence)
       expandedTaskDetailLoading.value = false

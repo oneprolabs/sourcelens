@@ -156,7 +156,7 @@
     "datasourceSyncTimeout": "等待数据源同步超时，请稍后重试。",
     "datasourceSyncNotSupported": "此知识库不支持定时或手动同步。",
     "datasourceUploadRequired": "数据源没有可用文件，请先上传文件。",
-    "datasourceUnavailable": "当前绑定的数据源「{name}」没有可用的文件内容，请联系管理员。",
+    "datasourceUnavailable": "此助手关联的知识库没有可用文件，请联系管理员。",
     "datasourceDisabled": "所选数据源已停用，请联系管理员。",
     "datasourceResourceLimit": "数据源超过资源上限，请清理大文件或提高 Git 字节上限后重试。",
     "datasourceCredentialInvalid": "数据源凭证无效，请更新后重试。",
@@ -845,6 +845,7 @@
       "switchToCode": "使用邮箱验证码登录",
       "turnstileRequired": "请先完成人机验证",
       "sendFailed": "验证码发送失败，请稍后重试",
+      "sendRateLimited": "请稍候再请求验证码。",
       "invalidCode": "验证码错误，请重新输入",
       "expiredCode": "验证码已过期，请重新获取",
       "tooManyAttempts": "验证码错误次数过多，请重新获取",
@@ -1798,6 +1799,7 @@
       "aggregationCrontabDesc": "一次执行会同时汇总按小时、按天、按月的序列。",
       "aggregationCrontabPlaceholder": "如 5 * * * *（每小时第 5 分）",
       "crontabHelp": "5 段：分 时 日 月 周",
+      "invalidSchedule": "请检查清理和汇总任务的定时规则。",
       "reset": "重置",
       "saveChanges": "保存",
       "saveSuccess": "保存成功",
@@ -1807,6 +1809,18 @@
   "taskManagement": {
     "menuTitle": "任务管理",
     "list": {
+      "invalidSearch": "请检查搜索条件后重试。",
+      "conversionReasons": {
+        "unchanged": "文件未变更。",
+        "unsupported": "不支持处理此文件类型。",
+        "visionRequired": "请配置视觉模型后再处理此文件。",
+        "noText": "未能提取到文本。",
+        "sizeLimit": "文件超过处理大小上限。",
+        "pageLimit": "文档超过处理页数上限。",
+        "imageLimit": "已达到处理上限，部分图片已跳过。",
+        "spreadsheetLimit": "仅处理了电子表格的部分内容。",
+        "incomplete": "文件未能完整处理。"
+      },
       "title": "任务列表",
       "subtitle": "查看与筛选任务执行记录",
       "taskName": "任务名称",

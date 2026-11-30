@@ -672,8 +672,7 @@ async function fetchTenants() {
     tenants.value = data?.results || []
     error.value = ''
   } catch (err) {
-    error.value =
-      err?.response?.data?.detail || t('management.platformTenantsLoadFailed')
+    error.value = t('management.platformTenantsLoadFailed')
   } finally {
     loading.value = false
   }

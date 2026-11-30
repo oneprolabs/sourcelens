@@ -147,7 +147,7 @@ test('authorization list removes a revoked token only after the server confirms'
     ['one', 'two']
   )
   assert.deepEqual(events, [])
-  assert.deepEqual(errors, ['Request failed'])
+  assert.deepEqual(errors, ['settings.modal.agentIntegrationRevokeFailed'])
   fails = false
   await list.revoke('one')
   assert.deepEqual(
@@ -198,7 +198,7 @@ test('editing descriptions preserves data on failure and applies the saved value
   await list.saveDescription('one')
   assert.equal(list.tokens.value[0].description, 'Original')
   assert.equal(list.editingId.value, 'one')
-  assert.deepEqual(errors, ['Save failed'])
+  assert.deepEqual(errors, ['settings.modal.agentIntegrationDescriptionFailed'])
   fails = false
   await list.saveDescription('one')
   assert.equal(list.tokens.value[0].description, 'Laptop')

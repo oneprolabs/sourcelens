@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 17:00</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 17:27</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -496,8 +496,8 @@ window.prototypePages = [
     "name": "历史记录清理设置",
     "group": "平台控制台",
     "route": "/management/platform/llm/data-settings",
-    "current": "设置表单对齐断点位置；两张卡展示实际清理和汇总的调度状态、Cron、时区与最近调度",
-    "evidence": "证据 §93、455、570–571、638、819、876",
+    "current": "设置表单对齐断点位置；两张卡展示实际清理和汇总的调度状态、Cron、时区与最近调度；无效规则提示支持三语",
+    "evidence": "证据 §93、455、570–571、638、819、876、951",
     "todo": "复核执行结果与下一次调度的接口口径、额外保留策略、真实设备及读屏。",
     "priority": true,
     "new": true
@@ -518,8 +518,8 @@ window.prototypePages = [
     "name": "任务列表",
     "group": "平台控制台",
     "route": "/management/platform/tasks/list",
-    "current": "390px 普通指针的首卡与原型同位，刷新保留 44px 触区；数字分页支持直达页码",
-    "evidence": "证据 §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898、899、900–901、904",
+    "current": "390px 普通指针的首卡与原型同位，刷新保留 44px 触区；数字分页支持直达页码，失败历史仅展示本地化说明",
+    "evidence": "证据 §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898、899、900–901、904、951",
     "todo": "继续核对真机、剩余像素差异及重试与撤销契约。",
     "priority": false,
     "new": true
@@ -1799,7 +1799,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§93（52）验证读取失败与重试；§571（247）无效 Cron 保留草稿、恢复保存焦点且不抢用户主动切换的焦点。§876（375）复验保留天数 0 被拦截、重置，以及配置读取失败时隐藏卡片、重试成功恢复。"
+      "evidence": "§93（52）验证读取失败与重试；§571（247）无效 Cron 保留草稿、恢复保存焦点且不抢用户主动切换的焦点。§876（375）复验保留天数 0 被拦截、重置，以及配置读取失败时隐藏卡片、重试成功恢复。§951（375）三语实测无效 Cron 提示，保留草稿且不展示内部信息。"
     },
     {
       "done": true,
@@ -1851,7 +1851,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§496：阻断实际读取请求，Enter 重试后恢复真实记录和焦点。§878（375）首次详情失败后可重开，日志读取失败可在原页签重试并回到正文。§901（375）读取第 2 页失败时回焦重试，成功后保留第 2 页，可按页码返回第 1 页。"
+      "evidence": "§496：阻断实际读取请求，Enter 重试后恢复真实记录和焦点。§878（375）首次详情失败后可重开，日志读取失败可在原页签重试并回到正文。§901（375）读取第 2 页失败时回焦重试，成功后保留第 2 页，可按页码返回第 1 页。§951（375）三语实测搜索错误可恢复、失败历史不展示原文、成功结果可读。"
     },
     {
       "done": true,

@@ -141,7 +141,6 @@ import {
   bulkUpdateAssistantVisibility,
   listAssistantAccessSubjects
 } from '@/api/lens'
-import { extractErrorMessage } from '@/utils/api'
 import { useUserStore } from '@/store/user'
 import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -204,10 +203,7 @@ async function loadSubjects(page = 1) {
   if (!result.current || !canManageAccessGrants.value) return
   subjectsLoading.value = false
   if (result.error) {
-    subjectsError.value = extractErrorMessage(
-      result.error,
-      t('lensAdmin.messages.loadFailed')
-    )
+    subjectsError.value = t('lensAdmin.messages.loadFailed')
     return
   }
   const pages = [result.value.users, result.value.groups]
@@ -257,9 +253,10 @@ async function save() {
     showSuccess(t(`${prefix}.result`, result))
     emit('updated', result)
   } catch (failure) {
-    error.value = extractErrorMessage(
-      failure,
-      t('lensAdmin.messages.saveFailed')
+    error.value = t(
+      failure?.response?.status === 409
+        ? 'lensAdmin.messages.assistantSelectionChanged'
+        : 'lensAdmin.messages.saveFailed'
     )
   } finally {
     busy.value = false

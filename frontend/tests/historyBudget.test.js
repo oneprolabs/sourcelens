@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
+import { lensConfigurationErrorMessage } from '../src/utils/lensConfigurationErrors.js'
 import { nextTick, ref as vueRef, watch } from 'vue'
 
 import {
@@ -66,7 +67,7 @@ test('settings save validates all fields before sending and keeps budget as an o
     }),
     invalidHistoryBudgetField,
     t: (key) => key,
-    extractErrorMessage: (error) => error.message,
+    lensConfigurationErrorMessage,
     showError: () => {},
     showSuccess: () => {},
     updateGlobalSetting: async (key, payload) =>
@@ -109,7 +110,7 @@ test('settings loading ignores stale responses and retries after a failure', asy
     llmAdminApi: {},
     normalizeList: (value) => value,
     hydrateSettingsForm: () => {},
-    extractErrorMessage: (error) => error.message,
+    lensConfigurationErrorMessage,
     showError: () => {},
     t: (key) => key
   })
@@ -128,7 +129,7 @@ test('settings loading ignores stale responses and retries after a failure', asy
   requests[2].reject(new Error('offline'))
   await failing
   assert.equal(context.loadError.value, true)
-  assert.equal(context.formError.value, 'offline')
+  assert.equal(context.formError.value, 'lensAdmin.messages.loadFailed')
   const retry = vm.runInContext('load()', context)
   requests[3].resolve([{ key: 'recovered' }])
   await retry
@@ -169,7 +170,7 @@ function saveFixture() {
     settingsForm: vueRef({ [key]: 91 }),
     initialSettings: vueRef({ [key]: 90 }),
     t: (key) => key,
-    extractErrorMessage: (error) => error.message,
+    lensConfigurationErrorMessage,
     showError: () => {},
     showSuccess: () => {},
     load: async () => {},
@@ -205,7 +206,7 @@ test('a failed save re-enables and refocuses Save while preserving the unsaved d
   request.reject(new Error('Temporarily unavailable'))
   await pending
 
-  assert.equal(context.formError.value, 'Temporarily unavailable')
+  assert.equal(context.formError.value, 'lensAdmin.messages.saveFailed')
   assert.equal(context.settingsForm.value[key], 91)
   assert.equal(context.initialSettings.value[key], 90)
   assert.equal(document.activeElement, button)

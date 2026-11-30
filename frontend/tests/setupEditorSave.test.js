@@ -8,7 +8,6 @@ import {
   datasourceUploadErrorMessage,
   isFileUploadDatasource
 } from '../src/pages/lens/datasourceHelpers.js'
-import { extractErrorMessage } from '../src/utils/api.js'
 import { lensConfigurationErrorMessage } from '../src/utils/lensConfigurationErrors.js'
 
 async function handler(file, name, extras = {}) {
@@ -240,7 +239,6 @@ test('paused knowledge uploads show a localized recovery message in both upload 
         response: { data: { data: { detail: 'DATASOURCE_DISABLED' } } }
       })
     },
-    extractErrorMessage,
     showError: (message) => messages.push(message),
     input: { target: { files: [file], value: 'guide.md' } },
     t: (key) =>

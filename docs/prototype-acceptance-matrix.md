@@ -75,9 +75,9 @@
 | catalog-skill 技能 | `/management/platform/catalog/skills` | §62、146、150、239–240、331、432、434、436–439、637、815–818、874–875、903、906、911 | 局部 |
 | catalog-mcp MCP Servers | `/management/platform/catalog/mcp` | §63、147、149、239–240、331、432、434–436、438–439、637、815–817、874–875、903、906、911 | 局部 |
 | catalog-conn 连接器 | `/management/platform/catalog/connectors` | §64、110–111、245、333–334、432、434、438、441、637、815–818、874–875、903、906、911 | 局部 |
-| llm-data 历史记录清理设置 | `/management/platform/llm/data-settings` | §93、455、570–571、638、819、876 | 局部 |
+| llm-data 历史记录清理设置 | `/management/platform/llm/data-settings` | §93、455、570–571、638、819、876、951 | 局部 |
 | task-stats 任务统计 | `/management/platform/tasks/stats` | §92、336–337、348–349、482、484、488、493、496、498、502、504、506–507、820 | 局部 |
-| tasks 任务列表 | `/management/platform/tasks/list` | §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898、899、900–901、904 | 局部 |
+| tasks 任务列表 | `/management/platform/tasks/list` | §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898、899、900–901、904、951 | 局部 |
 | task-set 任务设置 | `/management/platform/tasks/settings` | §90、335、431、475、572、638、820 | 局部 |
 | n-stats 通知发送统计 | `/management/platform/notifications/stats` | §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821 | 局部 |
 | n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843、906、907、950 | 局部 |

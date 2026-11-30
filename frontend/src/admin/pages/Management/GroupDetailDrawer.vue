@@ -292,7 +292,7 @@ async function loadDetail({ membersOnly = false } = {}) {
   } catch (e) {
     if (!membersOnly) {
       detail.value = null
-      error.value = e?.response?.data?.detail || e?.message || t('common.error')
+      error.value = t('common.error')
     }
   } finally {
     loading.value = false

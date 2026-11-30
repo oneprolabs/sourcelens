@@ -518,7 +518,7 @@ import { formatZonedTimestamp } from '@/utils/timezone'
 import { useDebounce } from '@/composables/useDebounce'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useToast } from '@/composables/useToast'
-import { extractResponseData, extractErrorMessage } from '@/utils/api'
+import { extractResponseData } from '@/utils/api'
 import { formatDuration } from '@/utils/formatting'
 import { taskManagementApi } from '@/admin/api'
 import { defaultUsageDateRange } from '@/admin/utils/llmUsageDates'
@@ -766,15 +766,12 @@ async function loadTasks() {
       currentPage.value = 1
       return await loadTasks()
     }
-    const fallback = t('management.platformOverviewRetryHint')
     const response = e?.response
     const fields = response?.data?.data ?? response?.data
     loadError.value =
-      response?.status === 400 && typeof fields?.keyword === 'string'
-        ? fields.keyword
-        : response
-          ? extractErrorMessage(e, fallback)
-          : fallback
+      response?.status === 400 && fields?.keyword
+        ? t('taskManagement.list.invalidSearch')
+        : t('management.platformOverviewRetryHint')
     tasks.value = []
     statusCounts.value = null
     totalCount.value = 0
@@ -1018,7 +1015,7 @@ async function handlePreview(task) {
     showPreviewModal.value = true
   } catch (e) {
     if (!mounted || requestId !== previewRequestId) return
-    showError(extractErrorMessage(e, t('common.error')))
+    showError(t('common.error'))
   }
 }
 
@@ -1061,10 +1058,7 @@ async function loadSelectedTaskDetails(options = {}) {
     selectedTaskDetailsError.value = ''
   } catch (e) {
     if (!options.silent && mounted && requestId === previewRequestId) {
-      selectedTaskDetailsError.value = extractErrorMessage(
-        e,
-        t('common.loadFailed')
-      )
+      selectedTaskDetailsError.value = t('common.loadFailed')
     }
   } finally {
     if (selectedTaskDetailsRequestId === requestId) {
