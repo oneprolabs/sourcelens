@@ -586,6 +586,8 @@
       "continuationFallback": "No se pudo reanudar el checkpoint; se continuó como una nueva ejecución",
       "sessionHistoryLoadFailed": "No se pudo cargar el historial de la conversación.",
       "loadFailed": "Error al cargar chat de Lens.",
+      "guestMeta": "Público · {slug} · Invitado",
+      "guestBanner": "Estás viendo un asistente público como invitado. Inicia sesión para hacer preguntas, guardar conversaciones y consultar tu historial.",
       "loginRequired": "Inicia sesión para empezar a explorar.",
       "assistantUnavailable": "Este asistente no está disponible o no tienes acceso. Contacta con tu administrador.",
       "assistantPausedTitle": "Asistente deshabilitado por un administrador",

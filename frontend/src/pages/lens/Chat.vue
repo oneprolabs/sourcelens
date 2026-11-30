@@ -41,6 +41,7 @@
     </Transition>
 
     <aside
+      v-if="!isAnonymous"
       id="chat-sidebar"
       ref="sidebarElement"
       class="sidebar"
@@ -401,7 +402,7 @@
     </aside>
 
     <BaseModal
-      :show="sessionSearchOpen"
+      :show="!isAnonymous && sessionSearchOpen"
       :title="t('lens.chat.searchSessions')"
       @close="closeSessionSearch"
     >
@@ -441,10 +442,32 @@
     <main
       class="main-shell"
       :class="{
-        'main-shell-empty': isEmptyConversation && !mySharesOpen && !historyOpen
+        'main-shell-empty':
+          isEmptyConversation && !mySharesOpen && !historyOpen,
+        'main-shell-guest': isAnonymous
       }"
     >
-      <div v-if="isMobile" ref="mobileTopbar" class="mobile-topbar">
+      <header v-if="isAnonymous" class="chat-header chat-guest-header">
+        <span class="chat-guest-brand" aria-hidden="true">
+          <BrandLogo variant="mark" />
+        </span>
+        <div class="chat-guest-identity">
+          <div class="chat-header-title" :title="publicAssistant?.name">
+            {{ publicAssistant?.name || 'SourceLens' }}
+          </div>
+          <p
+            v-if="publicAssistant"
+            class="chat-guest-meta"
+            :title="publicAssistant.slug"
+          >
+            {{ t('lens.chat.guestMeta', { slug: publicAssistant.slug }) }}
+          </p>
+        </div>
+        <button type="button" class="chat-guest-login" @click="requireLogin">
+          {{ t('auth.login') }}
+        </button>
+      </header>
+      <div v-else-if="isMobile" ref="mobileTopbar" class="mobile-topbar">
         <button
           v-if="mySharesOpen || historyOpen"
           type="button"
@@ -523,7 +546,7 @@
         </button>
       </div>
       <header
-        v-if="!isMobile && (mySharesOpen || historyOpen || assistantName)"
+        v-else-if="mySharesOpen || historyOpen || assistantName"
         ref="desktopHeader"
         class="chat-header"
         :class="{ 'chat-header-list': mySharesOpen || historyOpen }"
@@ -720,30 +743,50 @@
           <div v-if="!booted && !assistantLoadRetrying" class="thread-loading">
             <BaseLoading />
           </div>
+          <section
+            v-else-if="isAnonymous && publicAssistant"
+            class="chat-guest-overview"
+            aria-labelledby="chat-guest-title"
+          >
+            <div class="chat-guest-banner">
+              <Info :size="16" aria-hidden="true" />
+              <p class="min-w-0 flex-1">{{ t('lens.chat.guestBanner') }}</p>
+              <button
+                type="button"
+                class="chat-guest-login"
+                @click="requireLogin"
+              >
+                {{ t('auth.login') }}
+              </button>
+            </div>
+            <div class="chat-guest-about">
+              <h1 id="chat-guest-title" class="chat-welcome-title">
+                {{ assistantName }}
+              </h1>
+              <p v-if="assistantDescription" class="chat-welcome-description">
+                {{ assistantDescription }}
+              </p>
+              <router-link
+                :to="{
+                  name: 'PublicQaList',
+                  params: { slug: publicAssistant.slug }
+                }"
+                class="chat-header-link chat-guest-public-link"
+              >
+                <MessagesSquare :size="15" aria-hidden="true" />
+                {{ t('lens.qa.publicListLink') }}
+              </router-link>
+            </div>
+          </section>
           <div
             v-else-if="
-              isAnonymous &&
-              (hasAssistant || assistantError === 'lens.chat.assistantNotFound')
+              isAnonymous && assistantError === 'lens.chat.assistantNotFound'
             "
             class="thread-loading"
           >
-            <div class="max-w-md px-6 py-12 text-center" role="status">
-              <h1
-                v-if="hasAssistant"
-                class="text-2xl font-semibold text-ink-900"
-              >
-                {{ assistantName }}
-              </h1>
-              <p v-if="assistantDescription" class="mt-3 text-sm text-ink-500">
-                {{ assistantDescription }}
-              </p>
-              <p class="mt-6 text-base text-ink-500">
-                {{ t('lens.chat.loginRequired') }}
-              </p>
-              <BaseButton class="mt-4" @click="requireLogin">
-                {{ t('auth.login') }}
-              </BaseButton>
-            </div>
+            <p class="px-4 text-center text-theme-muted" role="status">
+              {{ t('lens.chat.loginRequired') }}
+            </p>
           </div>
           <AssistantEmptyState
             v-else-if="
@@ -2484,6 +2527,7 @@ import {
   Eye,
   FileText,
   History,
+  Info,
   LoaderCircle,
   MessageSquare,
   Pencil,
@@ -6746,6 +6790,75 @@ onBeforeUnmount(() => {
   border-color: var(--sl-border-default);
 }
 
+.main-shell-guest {
+  background: var(--chat-pane-surface, var(--sl-bg-surface));
+}
+
+.chat-guest-header {
+  min-height: 56px;
+  padding: 0 16px;
+}
+
+.chat-guest-brand {
+  @apply grid h-[30px] w-[30px] shrink-0 place-items-center;
+}
+
+.chat-guest-brand :deep(svg),
+.chat-guest-brand :deep(img) {
+  @apply h-[18px] w-[18px];
+}
+
+.chat-guest-identity {
+  @apply flex min-w-0 flex-1 flex-col gap-[3px];
+}
+
+.chat-guest-meta {
+  @apply truncate;
+  color: var(--chat-muted-ink);
+  font:
+    400 11px/1.2 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.chat-guest-login {
+  @apply inline-flex h-[30px] shrink-0 items-center justify-center rounded-full px-[13px] text-xs font-semibold
+    transition-colors;
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+}
+
+.chat-guest-login:hover {
+  background: var(--sl-brand-strong);
+}
+
+.chat-guest-overview {
+  @apply flex min-h-full flex-col;
+}
+
+.chat-guest-about {
+  @apply mx-auto my-auto w-full max-w-[640px] px-5 py-8 text-center;
+  overflow-wrap: anywhere;
+}
+
+.chat-guest-public-link {
+  margin-top: 16px;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .chat-guest-login,
+  .chat-guest-public-link {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 820px) {
+  .chat-guest-header {
+    padding-inline: 8px;
+  }
+}
+
 .chat-header-title {
   @apply min-w-0 truncate;
 }
@@ -6892,11 +7005,24 @@ onBeforeUnmount(() => {
 }
 
 .chat-connection-banner,
-.chat-assistant-disabled {
+.chat-assistant-disabled,
+.chat-guest-banner {
   @apply mx-5 mt-2.5 flex shrink-0 items-center gap-2.5 border px-3.5 py-2.5;
   border-radius: 14px;
   font-size: 12.5px;
   line-height: 1.55;
+}
+
+.chat-guest-banner {
+  background: #e8f0fd;
+  border-color: rgb(59 120 216 / 22%);
+  color: #255aa2;
+}
+
+:global(:root[data-theme='dark'] .chat-guest-banner) {
+  background: rgb(127 176 245 / 14%);
+  border-color: rgb(127 176 245 / 22%);
+  color: #a4caff;
 }
 
 .chat-connection-banner {
@@ -6911,7 +7037,8 @@ onBeforeUnmount(() => {
 }
 
 .chat-connection-banner svg,
-.chat-assistant-disabled svg {
+.chat-assistant-disabled svg,
+.chat-guest-banner svg {
   flex: none;
 }
 
