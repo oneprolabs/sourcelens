@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { ref } from 'vue'
+import { isFileUploadDatasource } from '../src/pages/lens/datasourceHelpers.js'
 
 async function handler(file, name, extras = {}) {
   const source = await readFile(
@@ -133,7 +134,7 @@ test('assistant save failure retains inputs and does not signal continuation', a
   assert.equal(events.length, 0)
 })
 
-test('file upload failure keeps the created source and draft for retry before continuing', async () => {
+test('file upload without a plugin key skips connection and keeps the draft for retry', async () => {
   let createCount = 0
   let uploadCount = 0
   let closed = false
@@ -143,13 +144,14 @@ test('file upload failure keeps the created source and draft for retry before co
     mode: ref('create'),
     form: ref({
       name: 'Draft upload',
-      plugin_key: 'file_upload',
       source_type: 'upload'
     }),
     pendingUploadFiles: ref([{ name: 'guide.md', size: 3 }]),
     uploadBaselineNames: ref([]),
     dataSources: ref([]),
-    canSaveDatasource: () => true,
+    isFileUploadDatasource,
+    canSaveDatasource: () =>
+      assert.fail('File uploads do not use a connection'),
     buildCreatePayloads: async () => [{ name: 'Draft upload' }],
     buildPayload: () => ({ name: 'Draft upload' }),
     getDataSourceUploadLimits: async () => ({ max_bytes: 100 }),

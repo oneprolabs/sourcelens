@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
+import { isFileUploadDatasource } from '../src/pages/lens/datasourceHelpers.js'
 
 async function wizard(overrides = {}) {
   const source = await readFile(
@@ -40,7 +41,8 @@ async function wizard(overrides = {}) {
       (...args) =>
         events.push(args),
     useI18n: () => ({ t: (key) => key, te: () => false }),
-    localizePluginManifest: (value) => value || {}
+    localizePluginManifest: (value) => value || {},
+    isFileUploadDatasource
   })
   vm.runInContext(script, context)
   const run = (code) => vm.runInContext(code, context)
@@ -138,6 +140,31 @@ test('upload skips connection in both directions and requires an online approved
   assert.equal(run('activeStepKey.value'), 'sync')
   run('prevWizardStep()')
   assert.equal(run('activeStepKey.value'), 'content')
+})
+
+test('editing an upload without a plugin key shows one upload option and skips connection', async () => {
+  const { run } = await wizard({
+    mode: 'edit',
+    form: {
+      source_type: 'upload',
+      name: 'Uploads',
+      lensnode_uuid: 'node'
+    },
+    plugins: [{ key: 'file_upload' }, { key: 'github' }],
+    pluginManifest: null,
+    lensnodes: [{ uuid: 'node', status: 'online' }]
+  })
+  assert.deepEqual(
+    Array.from(run('sourceTypes.value.map(({ value }) => value)')),
+    ['plugin:github', 'upload']
+  )
+  run('nextWizardStep()')
+  assert.equal(run('activeStepKey.value'), 'content')
+  assert.equal(run('isFileUpload.value'), true)
+  assert.equal(run('canTestConnection.value'), false)
+  assert.equal(run('canProceedWizard.value'), true)
+  run('nextWizardStep()')
+  assert.equal(run('activeStepKey.value'), 'sync')
 })
 
 test('saving freezes source selection, step navigation and forward actions', async () => {

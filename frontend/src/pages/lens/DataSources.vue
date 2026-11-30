@@ -919,6 +919,7 @@ import {
   dataSourceRepository,
   isDataSourceEnabled,
   isDataSourceSyncing,
+  isFileUploadDatasource,
   latestUploadTasksByFilename,
   syncTagClass
 } from './datasourceHelpers'
@@ -1575,6 +1576,7 @@ function isGitSourceType(sourceType) {
 }
 
 function normalizedSourceType(sourceType) {
+  if (sourceType === 'plugin:file_upload') return 'upload'
   if (isPluginSourceType(sourceType)) {
     return currentPluginManifest.value?.datasource_source_type || ''
   }
@@ -1598,6 +1600,7 @@ function knowledgeSourceIcon(key) {
 }
 
 function uiSourceTypeFromRow(row) {
+  if (isFileUploadDatasource(row)) return 'upload'
   if (row?.plugin_key && row?.connection) {
     return `plugin:${row.plugin_key}`
   }
@@ -1944,7 +1947,7 @@ async function startEdit(row) {
   form.value = formFromRow(row)
   pendingUploadFiles.value = []
   uploadBaselineNames.value = []
-  if (row?.plugin_key === 'file_upload' && row.uuid) {
+  if (isFileUploadDatasource(row) && row.uuid) {
     try {
       const tasks = await listDataSourceSyncTasks(row.uuid)
       const latestFiles = latestUploadTasksByFilename(tasks)
@@ -2273,11 +2276,11 @@ async function save(advance = false) {
   if (saving.value) return
   saving.value = true
   formError.value = ''
-  const filesToUpload = pendingUploadFiles.value.filter(
-    (file) => !file.existing
-  )
+  const isFileUpload = isFileUploadDatasource(form.value)
+  const filesToUpload = isFileUpload
+    ? pendingUploadFiles.value.filter((file) => !file.existing)
+    : []
   try {
-    const isFileUpload = form.value.plugin_key === 'file_upload'
     if (filesToUpload.length) {
       const limits = await getDataSourceUploadLimits()
       for (const file of filesToUpload) {
@@ -2382,7 +2385,7 @@ function buildPayload() {
     payload.plugin_key = ''
     payload.datasource_config = {}
   }
-  if (normalizedSourceType(form.value.source_type) === 'upload') {
+  if (sourceType === 'upload') {
     payload.plugin_key = 'file_upload'
     payload.connection_uuid = null
     payload.datasource_config = {}

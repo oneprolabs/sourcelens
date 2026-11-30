@@ -1755,6 +1755,7 @@ import { DATASOURCE_UPLOAD_ACCEPT } from '@/utils/lens'
 import { localizePluginManifest } from '@/utils/pluginI18n'
 
 import { formatLLMConfigLabel } from './adminHelpers'
+import { isFileUploadDatasource } from './datasourceHelpers.js'
 
 const props = defineProps({
   show: Boolean,
@@ -1979,12 +1980,14 @@ const drawerSubtitle = computed(() =>
 )
 
 const sourceTypes = computed(() => {
+  const nativeUpload = props.form.source_type === 'upload'
   const types = [
     ...props.plugins.map((plugin) => {
       const localized = localizePluginManifest(plugin, t, te)
       const fileUploadPlugin = plugin.key === 'file_upload'
       return {
-        value: `plugin:${plugin.key}`,
+        value:
+          fileUploadPlugin && nativeUpload ? 'upload' : `plugin:${plugin.key}`,
         label: fileUploadPlugin
           ? t('lensAdmin.datasourceWizard.fileUploadTitle')
           : localized.display_name,
@@ -1996,7 +1999,7 @@ const sourceTypes = computed(() => {
       }
     })
   ]
-  if (props.mode === 'edit' && props.form.source_type === 'upload') {
+  if (nativeUpload && !types.some((type) => type.value === 'upload')) {
     types.push({
       value: 'upload',
       label: t('lensAdmin.datasourceWizard.fileUploadTitle'),
@@ -2004,19 +2007,10 @@ const sourceTypes = computed(() => {
     })
   }
   if (props.mode === 'edit' && props.form.source_type === 'managed_workspace') {
-    const fileUpload = props.form.plugin_key === 'file_upload'
     types.push({
       value: 'managed_workspace',
-      label: t(
-        fileUpload
-          ? 'lensAdmin.datasourceWizard.fileUploadTitle'
-          : 'lensAdmin.datasourceWizard.managedWorkspace'
-      ),
-      description: t(
-        fileUpload
-          ? 'lensAdmin.datasourceWizard.fileUploadDesc'
-          : 'lensAdmin.datasourceWizard.managedWorkspaceDesc'
-      )
+      label: t('lensAdmin.datasourceWizard.managedWorkspace'),
+      description: t('lensAdmin.datasourceWizard.managedWorkspaceDesc')
     })
   }
   if (
@@ -2041,7 +2035,8 @@ const sourceTypes = computed(() => {
     'plugin:github',
     'plugin:gitlab',
     'plugin:feishu',
-    'plugin:file_upload'
+    'plugin:file_upload',
+    'upload'
   ]
   return types.sort((a, b) => {
     const rank = (value) =>
@@ -2069,9 +2064,12 @@ const pluginResources = computed(
   () => props.connectionResult?.details?.resources || {}
 )
 
+const isFileUpload = computed(() => isFileUploadDatasource(props.form))
+
 const isManagedWorkspace = computed(
   () =>
-    ['managed_workspace', 'upload'].includes(props.form.source_type) ||
+    isFileUpload.value ||
+    props.form.source_type === 'managed_workspace' ||
     ['managed_workspace', 'upload'].includes(
       localizedPluginManifest.value?.datasource_source_type
     )
@@ -2079,12 +2077,11 @@ const isManagedWorkspace = computed(
 
 const showTargetPath = computed(
   () =>
-    props.form.source_type === 'managed_workspace' ||
-    localizedPluginManifest.value?.datasource_source_type ===
-      'managed_workspace'
+    !isFileUpload.value &&
+    (props.form.source_type === 'managed_workspace' ||
+      localizedPluginManifest.value?.datasource_source_type ===
+        'managed_workspace')
 )
-
-const isFileUpload = computed(() => props.form.plugin_key === 'file_upload')
 
 const wizardStepsMeta = computed(() => {
   return [

@@ -8,6 +8,15 @@
 
 import { EMPTY_VALUE } from './adminHelpers.js'
 
+export function isFileUploadDatasource(datasource) {
+  return (
+    datasource?.source_type === 'upload' ||
+    datasource?.source_type === 'plugin:file_upload' ||
+    (datasource?.source_type === 'managed_workspace' &&
+      datasource?.plugin_key === 'file_upload')
+  )
+}
+
 export function formatDocIds(docIds) {
   if (Array.isArray(docIds)) {
     return docIds.join(', ')
