@@ -4253,6 +4253,7 @@
       "saveFailed": "保存失败",
       "uploadStarted": "上传任务已开始",
       "uploadFailed": "上传失败",
+      "uploadPaused": "此知识库已暂停，请先恢复，再上传文件。",
       "uploadUnsupportedType": "该文件类型不支持手动上传。",
       "uploadTooLarge": "单个文件不能超过 {size} MiB。",
       "archiveSuccess": "助手已归档",

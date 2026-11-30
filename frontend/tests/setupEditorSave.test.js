@@ -3,7 +3,11 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { ref } from 'vue'
-import { isFileUploadDatasource } from '../src/pages/lens/datasourceHelpers.js'
+import {
+  datasourceUploadErrorMessage,
+  isFileUploadDatasource
+} from '../src/pages/lens/datasourceHelpers.js'
+import { extractErrorMessage } from '../src/utils/api.js'
 
 async function handler(file, name, extras = {}) {
   const source = await readFile(
@@ -25,6 +29,7 @@ async function handler(file, name, extras = {}) {
     showInfo() {},
     showError() {},
     extractErrorMessage: (error) => error.message,
+    datasourceUploadErrorMessage,
     ...extras
   })
   vm.runInContext(body, context)
@@ -191,4 +196,51 @@ test('file upload without a plugin key skips connection and keeps the draft for 
   assert.equal(uploadCount, 2)
   assert.equal(closed, true)
   assert.deepEqual(events, [{ event: 'saved', payload: { advance: true } }])
+})
+
+test('paused knowledge uploads show a localized recovery message in both upload paths', async () => {
+  const file = { name: 'guide.md', size: 3 }
+  const row = { uuid: 'paused-upload', source_type: 'upload' }
+  const messages = []
+  const state = {
+    saving: ref(false),
+    formError: ref(''),
+    mode: ref('edit'),
+    form: ref(row),
+    pendingUploadFiles: ref([file]),
+    uploadTarget: ref(row),
+    isFileUploadDatasource,
+    getDataSourceUploadLimits: async () => ({ max_bytes: 100 }),
+    isSupportedUploadFile: () => true,
+    buildPayload: () => ({}),
+    updateDataSource: async () => {},
+    uploadDataSourceFile: async () => {
+      throw Object.assign(new Error('Conflict'), {
+        response: { data: { data: { detail: 'DATASOURCE_DISABLED' } } }
+      })
+    },
+    extractErrorMessage,
+    showError: (message) => messages.push(message),
+    input: { target: { files: [file], value: 'guide.md' } },
+    t: (key) =>
+      key === 'lensAdmin.messages.uploadPaused'
+        ? 'Resume before uploading'
+        : key
+  }
+  const drawer = await handler('pages/lens/DataSources.vue', 'save', state)
+  const direct = await handler(
+    'pages/lens/DataSources.vue',
+    'handleDirectUpload',
+    state
+  )
+  await drawer.run('save()')
+  await direct.run('handleDirectUpload(input)')
+  assert.equal(state.formError.value, 'Resume before uploading')
+  assert.deepEqual(messages, [
+    'Resume before uploading',
+    'Resume before uploading'
+  ])
+  assert.equal(state.pendingUploadFiles.value.length, 1)
+  assert.equal(drawer.events.length, 0)
+  assert.equal(state.uploadTarget.value, null)
 })

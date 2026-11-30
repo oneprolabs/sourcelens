@@ -917,6 +917,7 @@ import {
   dataSourceProgressPercent,
   dataSourceStorageLabel,
   dataSourceRepository,
+  datasourceUploadErrorMessage,
   isDataSourceEnabled,
   isDataSourceSyncing,
   isFileUploadDatasource,
@@ -2337,10 +2338,10 @@ async function save(advance = false) {
     closeDrawer()
     await load()
   } catch (error) {
-    formError.value = extractErrorMessage(
-      error,
-      t('lensAdmin.messages.saveFailed')
-    )
+    const fallback = t('lensAdmin.messages.saveFailed')
+    formError.value = filesToUpload.length
+      ? datasourceUploadErrorMessage(error, fallback, t)
+      : extractErrorMessage(error, fallback)
     showError(formError.value)
   } finally {
     saving.value = false
@@ -3453,7 +3454,13 @@ async function handleDirectUpload(event) {
     showSuccess(t('lensAdmin.messages.uploadStarted'))
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.uploadFailed')))
+    showError(
+      datasourceUploadErrorMessage(
+        error,
+        t('lensAdmin.messages.uploadFailed'),
+        t
+      )
+    )
   } finally {
     uploadTarget.value = null
   }

@@ -4253,6 +4253,7 @@
       "saveFailed": "Error al guardar",
       "uploadStarted": "Inicio de subida",
       "uploadFailed": "La subida falló",
+      "uploadPaused": "Esta base de conocimiento está pausada. Habilítala antes de subir archivos.",
       "uploadUnsupportedType": "Este tipo de archivo no es compatible con la carga manual.",
       "uploadTooLarge": "Cada archivo debe tener como máximo {size} MiB.",
       "archiveSuccess": "Asistente archivado",

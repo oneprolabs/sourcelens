@@ -6,6 +6,7 @@
  * sub-components.
  */
 
+import { extractErrorMessage } from '../../utils/api.js'
 import { EMPTY_VALUE } from './adminHelpers.js'
 
 export function isFileUploadDatasource(datasource) {
@@ -15,6 +16,13 @@ export function isFileUploadDatasource(datasource) {
     (datasource?.source_type === 'managed_workspace' &&
       datasource?.plugin_key === 'file_upload')
   )
+}
+
+export function datasourceUploadErrorMessage(error, fallback, t) {
+  const message = extractErrorMessage(error, fallback)
+  return message === 'DATASOURCE_DISABLED'
+    ? t('lensAdmin.messages.uploadPaused')
+    : message
 }
 
 export function formatDocIds(docIds) {
