@@ -925,7 +925,6 @@ import {
   dataSourceRepository,
   datasourceAccessMessage,
   datasourceAvailabilityStatus,
-  datasourceCheckMessage,
   datasourceOperationErrorMessage,
   datasourceUploadErrorMessage,
   isDataSourceEnabled,
@@ -2614,18 +2613,11 @@ async function checkDatasourcePath() {
       source_type: normalizedSourceType(form.value.source_type),
       config: buildDatasourcePathCheckConfig()
     })
-    datasourcePathResult.value = {
-      status: result.status,
-      message: datasourceCheckMessage(result, 'path', t)
-    }
+    datasourcePathResult.value = result
   } catch (error) {
     datasourcePathResult.value = {
       status: 'blocked',
-      message: datasourceCheckMessage(
-        { code: lensRequestErrorCode(error) },
-        'path',
-        t
-      )
+      code: lensRequestErrorCode(error)
     }
   } finally {
     checkingDatasourcePath.value = false
@@ -2886,7 +2878,6 @@ async function testDatasourceConnection({ automatic = false } = {}) {
         status: ['github', 'gitlab'].includes(form.value.plugin_key)
           ? 'unchecked'
           : 'success',
-        message: '',
         details: {
           ...resources,
           connection_uuid: form.value.connection_uuid
@@ -2915,10 +2906,7 @@ async function testDatasourceConnection({ automatic = false } = {}) {
       datasourceConnectionResult.value = {
         status,
         details,
-        message:
-          status === 'success'
-            ? ''
-            : datasourceCheckMessage(result, 'connection', t)
+        checkResult: status === 'success' ? null : result
       }
     } else {
       datasourceConnectionResult.value = null
@@ -2939,15 +2927,9 @@ async function testDatasourceConnection({ automatic = false } = {}) {
           : []
       },
       accessFailure: repositoryPlugin ? (payload ?? {}) : null,
-      message: repositoryPlugin
-        ? ''
-        : datasourceCheckMessage(
-            {
-              message: lensRequestErrorCode(error)
-            },
-            'connection',
-            t
-          )
+      checkResult: repositoryPlugin
+        ? null
+        : { code: lensRequestErrorCode(error) }
     }
   } finally {
     if (requestId === datasourceConnectionRequestId) {

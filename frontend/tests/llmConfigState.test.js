@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 
 import { useTableSelection } from '../src/composables/useTableSelection.js'
+import { lensRequestErrorCode } from '../src/utils/lensNodeErrors.js'
 import { modelErrorMessage } from '../src/utils/modelErrors.js'
 
 const source = await readFile(
@@ -151,6 +152,8 @@ test('changing model parameters invalidates both pending and completed connectio
   const context = vm.createContext({
     reactive,
     watch,
+    computed,
+    ref,
     canManageModels,
     fallbackRefs: ref(['', '', '']),
     connectionTestedSuccess,
@@ -164,10 +167,9 @@ test('changing model parameters invalidates both pending and completed connectio
     trigger,
     document,
     formMessage: ref(''),
-    formMessageIsTest: ref(false),
-    formMessageSuccess: ref(false),
     editingId: ref(null),
     buildFormConfigPayload: () => ({ model: 'qa-model' }),
+    lensRequestErrorCode,
     modelErrorMessage,
     llmAdminApi: {
       postLLMConfigTest: () => new Promise((resolve) => requests.push(resolve))
@@ -176,9 +178,17 @@ test('changing model parameters invalidates both pending and completed connectio
   })
   vm.runInContext(
     source.slice(
-      source.indexOf('const form = reactive('),
-      source.indexOf('const providersFromModels')
+      source.indexOf('const connectionTestFailure'),
+      source.indexOf('let connectionTestRevision')
     ) +
+      source.slice(
+        source.indexOf('function modelTestFailureMessage'),
+        source.indexOf('const statusTabs')
+      ) +
+      source.slice(
+        source.indexOf('const form = reactive('),
+        source.indexOf('const providersFromModels')
+      ) +
       source.slice(
         source.indexOf('async function testConnection('),
         source.indexOf('async function submitConfigForm')
@@ -186,6 +196,8 @@ test('changing model parameters invalidates both pending and completed connectio
     context
   )
   const form = vm.runInContext('form', context)
+  const getMessage = () =>
+    vm.runInContext('connectionTestMessage.value', context)
   await vm.runInContext('testConnection()', context)
   assert.equal(requests.length, 0)
   canManageModels.value = true
@@ -210,7 +222,7 @@ test('changing model parameters invalidates both pending and completed connectio
 
   context.fallbackRefs.value[0] = 'other-model'
   assert.equal(connectionTestedSuccess.value, false)
-  assert.equal(context.formMessage.value, '')
+  assert.equal(getMessage(), '')
 
   const successfulRetest = vm.runInContext('testConnection()', context)
   requests.shift()({ ok: true })
@@ -226,10 +238,10 @@ test('changing model parameters invalidates both pending and completed connectio
   })
   await failedRetest
   assert.equal(connectionTestedSuccess.value, false)
-  assert.equal(context.formMessage.value, 'llm.config.testFailed')
+  assert.equal(getMessage(), 'llm.config.testFailed')
   assert.deepEqual(revealed, ['nearest'])
   form.is_default = true
-  assert.equal(context.formMessage.value, 'llm.config.testFailed')
+  assert.equal(getMessage(), 'llm.config.testFailed')
   form.config.api_key = 'different-placeholder'
-  assert.equal(context.formMessage.value, '')
+  assert.equal(getMessage(), '')
 })

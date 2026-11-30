@@ -140,7 +140,7 @@ export const llmAdminApi = {
 
   /**
    * POST test call with stream: true. Response is SSE (text/event-stream).
-   * callbacks: { onChunk(content), onReasoning(content), onDone(usage), onError(detail) }.
+   * callbacks: { onChunk(content), onReasoning(content), onDone(usage), onError(payload) }.
    * signal: optional AbortSignal to stop the stream (e.g. from AbortController).
    */
   async postLLMConfigTestCallStream(body, callbacks = {}, signal = null) {
@@ -178,12 +178,10 @@ export const llmAdminApi = {
       const err = new Error(res.statusText)
       err.response = { status: res.status }
       try {
-        const data = await res.json()
-        if (data?.detail) err.detail = data.detail
+        err.response.data = await res.json()
       } catch {
         // Ignore non-JSON error bodies.
       }
-      if (callbacks.onError) callbacks.onError(err.detail || err.message)
       throw err
     }
     const reader = res.body.getReader()
@@ -217,7 +215,7 @@ export const llmAdminApi = {
               if (payload.ok && callbacks.onDone)
                 callbacks.onDone(payload.usage || {})
               else if (!payload.ok && callbacks.onError)
-                callbacks.onError(payload.detail || 'Unknown error')
+                callbacks.onError(payload)
             }
           } catch {
             // Ignore malformed stream events.
@@ -236,18 +234,14 @@ export const llmAdminApi = {
               !payload.ok &&
               callbacks.onError
             )
-              callbacks.onError(payload.detail || 'Unknown error')
+              callbacks.onError(payload)
           } catch {
             // Ignore malformed trailing stream events.
           }
         }
       }
-    } catch (readErr) {
-      if (readErr?.name === 'AbortError' && callbacks.onError) {
-        callbacks.onError('aborted')
-      } else {
-        throw readErr
-      }
+    } finally {
+      reader.releaseLock()
     }
   },
 

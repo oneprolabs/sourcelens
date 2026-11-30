@@ -492,7 +492,6 @@ test('known connection failures explain the issue without appending provider det
     shouldUseDatasourceCredential: () => false,
     buildDatasourceConfig: () => ({}),
     applyDatasourceConnectionResult() {},
-    datasourceCheckMessage,
     testLensNodeDataSourceConnection: async () => ({
       status: 'failed',
       message_code: 'git_organization_unreachable',
@@ -500,16 +499,19 @@ test('known connection failures explain the issue without appending provider det
       details: {
         attempts: [{ service: 'GitHub', error: 'Missing INTERNAL_GIT_TOKEN' }]
       }
-    }),
-    t: (key) =>
-      key === messageKey
-        ? 'Check the namespace URL and access permissions.'
-        : key
+    })
   })
   await context.testDatasourceConnection()
-  assert.equal(context.datasourceConnectionResult.value.status, 'failed')
-  assert.equal(
-    context.datasourceConnectionResult.value.message,
-    'Check the namespace URL and access permissions.'
-  )
+  const result = context.datasourceConnectionResult.value
+  assert.equal(result.status, 'failed')
+  for (const text of [
+    'Check the namespace URL and access permissions.',
+    'Compruebe la URL del espacio de nombres y los permisos de acceso.'
+  ]) {
+    const t = (key) => (key === messageKey ? text : key)
+    assert.equal(
+      datasourceCheckMessage(result.checkResult, 'connection', t),
+      text
+    )
+  }
 })

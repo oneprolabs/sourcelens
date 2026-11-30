@@ -771,10 +771,7 @@
               }}
             </p>
             <div
-              v-if="
-                (testCallLoading && testStreaming && streamingThinking) ||
-                (testCallResult && (testCallResult.thinking || '').trim())
-              "
+              v-if="testCallThinking"
               class="mb-3 rounded-lg border border-amber-200 bg-amber-50/80"
             >
               <div
@@ -793,11 +790,7 @@
               <p
                 class="px-3 py-2 text-xs text-amber-900/90 whitespace-pre-wrap break-words font-mono leading-relaxed max-h-48 overflow-y-auto"
               >
-                {{
-                  testCallLoading && testStreaming
-                    ? streamingThinking
-                    : testCallResult && testCallResult.thinking
-                }}
+                {{ testCallThinking }}
               </p>
             </div>
             <div
@@ -809,7 +802,7 @@
                 :enable-highlight="true"
               />
             </div>
-            <p v-else class="text-sm text-red-700">
+            <p v-else class="text-sm text-red-700" role="alert">
               {{ testCallDetail }}
             </p>
             <div
@@ -887,7 +880,7 @@
           @submit.prevent="submitConfigForm()"
         >
           <div
-            v-if="embedded && formMessage && !formMessageIsTest"
+            v-if="embedded && formMessage"
             ref="setupFormAlert"
             class="llm-config-form-message llm-config-setup-alert"
             role="alert"
@@ -1193,19 +1186,19 @@
           </div>
 
           <div
-            v-if="formMessage && formMessageIsTest"
+            v-if="connectionTestMessage"
             ref="testResultElement"
             class="llm-config-test-result"
-            :class="{ 'is-success': formMessageSuccess }"
-            :role="formMessageSuccess ? 'status' : 'alert'"
+            :class="{ 'is-success': connectionTestedSuccess }"
+            :role="connectionTestedSuccess ? 'status' : 'alert'"
           >
             <CircleCheck
-              v-if="formMessageSuccess"
+              v-if="connectionTestedSuccess"
               :size="16"
               aria-hidden="true"
             />
             <TriangleAlert v-else :size="16" aria-hidden="true" />
-            <span>{{ formMessage }}</span>
+            <span>{{ connectionTestMessage }}</span>
           </div>
 
           <div
@@ -1321,7 +1314,7 @@
         </form>
         <template #footer>
           <div
-            v-if="!embedded && formMessage && !formMessageIsTest"
+            v-if="!embedded && formMessage"
             class="llm-config-form-message"
             :class="{ 'is-success': formMessageSuccess }"
             :role="formMessageSuccess ? 'status' : 'alert'"
@@ -1582,10 +1575,15 @@ const formSaving = ref(false)
 const testLoading = ref(false)
 const testResultElement = ref(null)
 const formMessage = ref('')
-const formMessageIsTest = ref(false)
 const formMessageSuccess = ref(false)
 const setupFormAlert = ref(null)
 const connectionTestedSuccess = ref(false)
+const connectionTestFailure = ref(null)
+const connectionTestMessage = computed(() => {
+  if (connectionTestedSuccess.value) return t('llm.config.testSuccess')
+  if (connectionTestFailure.value === null) return ''
+  return modelTestFailureMessage(connectionTestFailure.value)
+})
 let connectionTestRevision = 0
 const fallbackRefs = ref(['', '', ''])
 const fallbackTarget = ref(null)
@@ -1675,7 +1673,7 @@ const form = reactive({
 function invalidateConnectionTest() {
   connectionTestRevision += 1
   connectionTestedSuccess.value = false
-  if (formMessageIsTest.value) formMessage.value = ''
+  connectionTestFailure.value = null
 }
 
 watch(
@@ -1854,12 +1852,19 @@ const testModalTitle = computed(() => {
 
 const testCallOk = computed(() => testCallResult.value?.ok === true)
 const testCallContent = computed(() => testCallResult.value?.content ?? '')
-const testCallDetail = computed(
-  () =>
-    modelErrorMessage(testCallResult.value?.detail, t) ||
-    t('llm.config.testFailed')
+const testCallThinking = computed(() => {
+  const thinking = testCallResult.value?.thinking
+  return testCallOk.value && typeof thinking === 'string' ? thinking.trim() : ''
+})
+const testCallDetail = computed(() =>
+  modelTestFailureMessage(testCallResult.value)
 )
 const testCallUsage = computed(() => testCallResult.value?.usage ?? null)
+
+function modelTestFailureMessage(result) {
+  const code = lensRequestErrorCode({ response: { data: result } })
+  return modelErrorMessage(code, t) || t('llm.config.testFailed')
+}
 
 const statusTabs = computed(() => [
   { value: 'all', label: t('llm.config.all') },
@@ -2239,7 +2244,6 @@ function resetForm() {
   form.is_default = false
   originalDefault.value = false
   formMessage.value = ''
-  formMessageIsTest.value = false
   invalidateConnectionTest()
 }
 
@@ -2422,22 +2426,8 @@ async function sendTestCall() {
             testCallLoading.value = false
             testCallAbortController.value = null
           },
-          onError(detail) {
-            if (detail === 'aborted') {
-              testCallResult.value = {
-                ok: true,
-                content: streamingContent.value,
-                streaming: true,
-                stopped: true,
-                thinking: streamingThinking.value
-              }
-            } else {
-              testCallResult.value = {
-                ok: false,
-                detail: detail || t('llm.config.testFailed'),
-                streaming: true
-              }
-            }
+          onError(payload) {
+            testCallResult.value = { ...payload, ok: false, streaming: true }
             testCallLoading.value = false
             testCallAbortController.value = null
           }
@@ -2461,8 +2451,7 @@ async function sendTestCall() {
         ok: true,
         content: streamingContent.value,
         streaming: true,
-        stopped: true,
-        thinking: streamingThinking.value
+        stopped: true
       }
     } else {
       testCallResult.value = {
@@ -2513,13 +2502,11 @@ async function testConnection(event) {
   )
     return
   const trigger = event?.currentTarget
+  invalidateConnectionTest()
   const revision = connectionTestRevision
-  const isCurrentTest = () =>
-    revision === connectionTestRevision && formMessageIsTest.value
-  connectionTestedSuccess.value = false
+  const isCurrentTest = () => revision === connectionTestRevision
   testLoading.value = true
   formMessage.value = ''
-  formMessageIsTest.value = true
   try {
     const payload = {
       provider: form.provider,
@@ -2546,21 +2533,11 @@ async function testConnection(event) {
     }
     const res = await llmAdminApi.postLLMConfigTest(payload)
     if (!isCurrentTest()) return
-    if (res?.ok) {
-      formMessage.value = t('llm.config.testSuccess')
-      formMessageSuccess.value = true
-      connectionTestedSuccess.value = true
-    } else {
-      formMessage.value =
-        modelErrorMessage(res?.detail, t) || t('llm.config.testFailed')
-      formMessageSuccess.value = false
-    }
+    connectionTestedSuccess.value = res?.ok === true
+    if (!connectionTestedSuccess.value) connectionTestFailure.value = res ?? {}
   } catch (e) {
     if (!isCurrentTest()) return
-    formMessage.value =
-      modelErrorMessage(lensRequestErrorCode(e), t) ||
-      t('llm.config.testFailed')
-    formMessageSuccess.value = false
+    connectionTestFailure.value = { code: lensRequestErrorCode(e) }
   } finally {
     testLoading.value = false
     if (trigger && isCurrentTest()) {
@@ -2587,7 +2564,8 @@ async function submitConfigForm(advance = false) {
   const submittingControl = props.embedded ? document.activeElement : null
   formSaving.value = true
   formMessage.value = ''
-  formMessageIsTest.value = false
+  connectionTestRevision += 1
+  connectionTestFailure.value = null
   try {
     const body = {
       provider: form.provider,

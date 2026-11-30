@@ -906,24 +906,24 @@
                     class="h-4 w-4 shrink-0 animate-spin text-primary-600"
                   />
                   <CheckCircleIcon
-                    v-else-if="pathResult && pathResult.status !== 'blocked'"
+                    v-else-if="pathResult?.status === 'available'"
                     class="h-4 w-4 shrink-0 text-success-600"
                   />
                   <XCircleIcon
-                    v-else-if="pathResult && pathResult.status === 'blocked'"
+                    v-else-if="pathResult"
                     class="h-4 w-4 shrink-0 text-danger-600"
                   />
                 </div>
                 <p
-                  v-if="pathResult?.message"
+                  v-if="pathCheckLabel"
                   class="mt-1 text-xs"
                   :class="
-                    pathResult?.status === 'blocked'
-                      ? 'text-danger-700'
-                      : 'text-success-700'
+                    pathResult?.status === 'available'
+                      ? 'text-success-700'
+                      : 'text-danger-700'
                   "
                 >
-                  {{ pathResult.message }}
+                  {{ pathCheckLabel }}
                 </p>
               </div>
               <div class="rounded-md border border-line bg-surface">
@@ -1758,6 +1758,7 @@ import { localizePluginManifest } from '@/utils/pluginI18n'
 import { formatLLMConfigLabel } from './adminHelpers'
 import {
   datasourceAccessMessage,
+  datasourceCheckMessage,
   isFileUploadDatasource
 } from './datasourceHelpers.js'
 
@@ -2483,10 +2484,20 @@ function handleFileUploadDrop(event) {
 
 const connectionFailureLabel = computed(() => {
   const result = props.connectionResult
-  return result?.accessFailure
-    ? datasourceAccessMessage(result.accessFailure, props.form.plugin_key, t)
-    : result?.message || ''
+  if (result?.accessFailure)
+    return datasourceAccessMessage(
+      result.accessFailure,
+      props.form.plugin_key,
+      t
+    )
+  return result?.checkResult
+    ? datasourceCheckMessage(result.checkResult, 'connection', t)
+    : ''
 })
+
+const pathCheckLabel = computed(() =>
+  props.pathResult ? datasourceCheckMessage(props.pathResult, 'path', t) : ''
+)
 
 function feishuResourceResult(index) {
   const url = String(props.config.resource_urls?.[index] || '').trim()

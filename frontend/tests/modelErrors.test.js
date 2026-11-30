@@ -40,3 +40,19 @@ test('unrelated errors keep their existing handling', () => {
     ''
   )
 })
+
+test('a known model failure can carry a private diagnostic suffix', () => {
+  const t = (key) => key
+  const diagnostic = 'PRIVATE_MODEL_KEY=fake-value at /private/provider'
+  assert.equal(
+    modelErrorMessage(`MODEL_AUTHENTICATION_ERROR: ${diagnostic}`, t),
+    'lens.chat.errorModelAuthentication'
+  )
+  assert.equal(
+    modelErrorMessage(
+      `Provider said MODEL_AUTHENTICATION_ERROR: ${diagnostic}`,
+      t
+    ),
+    ''
+  )
+})
