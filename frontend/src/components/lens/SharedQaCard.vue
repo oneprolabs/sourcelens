@@ -29,7 +29,10 @@
       >
         {{ formatRelativeTime(item.published_at, locale) }}
       </time>
-      <span>{{ t('lens.qa.viewCount', { count: item.view_count }) }}</span>
+      <span class="inline-flex items-center gap-2">
+        <span v-if="item.published_at" aria-hidden="true">·</span>
+        {{ t('lens.qa.viewCount', { count: item.view_count }) }}
+      </span>
     </div>
   </router-link>
 </template>
