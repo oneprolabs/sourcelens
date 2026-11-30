@@ -472,13 +472,14 @@ function resizeTaskFilters(
 ) {
   const compactFilters = vueRef(isCompact)
   const mobileToolbar = vueRef(fromMobile)
+  const secondaryFiltersOpen = vueRef(false)
   const ownerDocument = { body: {} }
   const element = (name) => ({
     focus() {
       ownerDocument.activeElement = this
     },
     matches: (selector) =>
-      selector === name ||
+      selector.split(', ').includes(name) ||
       (selector === '.task-list-clear-filters' && name.startsWith(selector))
   })
   const more = element('.task-list-more-filters')
@@ -487,8 +488,8 @@ function resizeTaskFilters(
   const mobileClear = element('.task-list-clear-filters-mobile')
   const extra = element('.task-list-extra-toggle')
   const search = element('search')
-  const module = element('module')
-  const date = element('date')
+  const module = element('.task-list-secondary-selects button[role="combobox"]')
+  const date = element('.task-list-dates input')
   const outside = element('outside')
   const controls = {
     more,
@@ -526,6 +527,7 @@ function resizeTaskFilters(
   const context = vm.createContext({
     compactFilters,
     mobileToolbar,
+    secondaryFiltersOpen,
     filterToolbarRef: ref(toolbar),
     searchInputRef: ref(search),
     nextTick: vueNextTick,
@@ -553,6 +555,7 @@ function resizeTaskFilters(
         (button) => button !== nextClear
       )
       if (!isNarrow) removed.push(more)
+      if (isNarrow && !secondaryFiltersOpen.value) removed.push(module, date)
       if (removed.includes(ownerDocument.activeElement)) {
         ownerDocument.activeElement = ownerDocument.body
       }
@@ -571,6 +574,13 @@ function resizeTaskFilters(
     controls
   }
 }
+
+test('entering compact width keeps the focused task filter visible', async () => {
+  for (const filter of ['module', 'date']) {
+    const resized = resizeTaskFilters(false, filter, { fromMobile: true })
+    assert.equal(await resized.resize(), resized.controls[filter])
+  }
+})
 
 test('leaving compact width takes focus from More Filters to the first available filter', async () => {
   const withModule = resizeTaskFilters(true, 'more')

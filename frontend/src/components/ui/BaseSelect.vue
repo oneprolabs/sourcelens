@@ -111,9 +111,13 @@
           </span>
 
           <svg
-            v-if="isSelected(option)"
+            v-if="filterMenu || isSelected(option)"
             aria-hidden="true"
-            class="h-4 w-4 shrink-0 text-primary-600"
+            class="shrink-0 text-primary-600"
+            :class="[
+              filterMenu ? 'order-first h-3.5 w-3.5' : 'h-4 w-4',
+              { invisible: !isSelected(option) }
+            ]"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -538,7 +542,7 @@ function updateMenuPosition() {
   const rect = trigger.getBoundingClientRect()
   const viewportMargin = 8
   const menuGap = 4
-  const maximumHeight = 256
+  const maximumHeight = props.filterMenu ? 262 : 256
   const availableBelow =
     window.innerHeight - rect.bottom - menuGap - viewportMargin
   const availableAbove = rect.top - menuGap - viewportMargin
@@ -665,7 +669,9 @@ onBeforeUnmount(() => {
   padding: 5px;
 }
 .base-select-filter-menu [role='option'] {
+  gap: 9px;
   padding: 0 8px;
+  border-radius: 5px;
   color: var(--sl-text-secondary);
 }
 .base-select-filter-menu [aria-selected='true'] {
@@ -675,13 +681,22 @@ onBeforeUnmount(() => {
 .base-select-filter-menu [role='option'] + [role='option'] {
   margin-top: 1px;
 }
+@media (min-width: 821px) and (pointer: fine) {
+  .base-select-filter-menu [role='option'] {
+    font-size: 12.5px;
+  }
+}
 @media (max-width: 820px) {
   .base-select-filter-menu {
     z-index: 130;
     inset: auto 0 0;
     max-height: calc(52dvh + 2px);
-    padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 5px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-radius: 16px;
     overscroll-behavior: contain;
+  }
+  .base-select-filter-menu [role='option'] + [role='option'] {
+    margin-top: 3px;
   }
 }
 @media (max-width: 820px) and (prefers-reduced-motion: no-preference) {

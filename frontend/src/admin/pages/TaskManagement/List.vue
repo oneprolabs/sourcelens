@@ -131,7 +131,8 @@
                 :aria-label="t('taskManagement.list.module')"
                 class="admin-filter-chip"
                 :full-width="false"
-                :menu-min-width="224"
+                :menu-min-width="240"
+                filter-menu
                 :disabled="!moduleOptions.length && !filterModule"
                 @change="onFilterChange"
               >
@@ -167,7 +168,8 @@
                 :aria-label="t('taskManagement.list.taskTypeFilter')"
                 class="admin-filter-chip"
                 :full-width="false"
-                :menu-min-width="224"
+                :menu-min-width="240"
+                filter-menu
                 :disabled="!taskNameOptions.length && !filterTaskName"
                 @change="onFilterChange"
               >
@@ -251,7 +253,8 @@
               :aria-label="t('taskManagement.list.userFilter')"
               class="admin-filter-chip"
               :full-width="false"
-              :menu-min-width="224"
+              :menu-min-width="240"
+              filter-menu
               @change="onFilterChange"
             >
               <option value="">
@@ -1145,6 +1148,15 @@ watch([compactFilters, mobileToolbar], ([isCompact, isMobile]) => {
   const doc = toolbar?.ownerDocument
   const focused = doc?.activeElement
   if (!focused || !toolbar.contains(focused)) return
+
+  if (
+    isCompact &&
+    focused.matches(
+      '.task-list-secondary-selects button[role="combobox"], .task-list-dates input'
+    )
+  ) {
+    secondaryFiltersOpen.value = true
+  }
 
   const leavingDisclosure =
     !isCompact && focused.matches('.task-list-more-filters')
