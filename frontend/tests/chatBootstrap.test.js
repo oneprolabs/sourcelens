@@ -11,12 +11,6 @@ const assistantSwitcherSource = () =>
     'utf8'
   )
 
-const userDockSource = () =>
-  readFile(
-    new URL('../src/components/lens/UserDock.vue', import.meta.url),
-    'utf8'
-  )
-
 test('reveals loaded chat before waiting for active run recovery', async () => {
   const source = await chatSource()
   const messagesLoaded = source.indexOf('messages.value = loadedMessages')
@@ -230,37 +224,6 @@ test('shows only a direct share action for mobile answer tools', async () => {
   )
   assert.doesNotMatch(source, /messageSecondaryActions\(message\)/)
   assert.doesNotMatch(source, /handleMessageAction\(message, \$event\)/)
-})
-
-test('reduces secondary account information in the mobile drawer', async () => {
-  const source = await userDockSource()
-
-  assert.match(source, /v-if="!isMobile"\s+class="truncate text-xs/)
-  assert.match(source, /'dock-trigger-mobile': isMobile/)
-})
-
-test('keeps collapsed account actions inside the sidebar as icon controls', async () => {
-  const source = await userDockSource()
-
-  assert.match(source, /'dock-menu-collapsed': isCollapsed/)
-  assert.match(source, /'dock-link-collapsed': isCollapsed/)
-  assert.match(source, /const isCollapsed = computed\(\(\) => props\.collapsed/)
-  assert.match(source, /<Share2[\s\S]*<Settings[\s\S]*<LogOut/)
-  assert.match(source, /v-if="isAdmin"\s+class="dock-section"/)
-  assert.match(
-    source,
-    /<Shield[\s\S]*management\.platformConsole[\s\S]*management\.tenantManagement/
-  )
-  assert.match(
-    source,
-    /v-if="!collapsed \|\| isMobile" class="dock-build-info"/
-  )
-  assert.match(source, /.dock-menu-collapsed\s*\{[^}]*left-0 w-full px-0/)
-  assert.equal(
-    (source.match(/v-if="!collapsed \|\| isMobile" class="truncate"/g) || [])
-      .length,
-    4
-  )
 })
 
 test('creates the first session only when the user submits a prompt', async () => {

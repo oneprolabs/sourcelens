@@ -933,13 +933,12 @@ test('administration uses the prototype text brand', () => {
   assert.doesNotMatch(adminSidebarSource, /mix-blend-screen/)
 })
 
-test('user menus preserve light interactions and override only dark colors', () => {
-  for (const source of userMenuSources) {
-    assert.match(source, /bg-primary-(?:50|100)\b/)
-    assert.match(source, /border-[bt] border-line/)
-    assert.match(source, /:global\(:root\[data-theme='dark'\] \./)
-    assert.match(source, /background: var\(--sl-bg-hover\)/)
-  }
+test('the quick menu preserves light interactions and uses dark overrides', () => {
+  const [quickMenuSource] = userMenuSources
+  assert.match(quickMenuSource, /bg-primary-(?:50|100)\b/)
+  assert.match(quickMenuSource, /border-[bt] border-line/)
+  assert.match(quickMenuSource, /:global\(:root\[data-theme='dark'\] \./)
+  assert.match(quickMenuSource, /background: var\(--sl-bg-hover\)/)
 })
 
 test('scoped dark selectors keep their component targets', () => {

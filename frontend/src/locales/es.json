@@ -408,6 +408,13 @@
       "errorSubtitle": "No se pudo cargar la lista de asistentes.",
       "retry": "Reintentar"
     },
+    "dock": {
+      "guide": "Primeros pasos",
+      "guideSummary": "Aprende a usar {mention} y {thinking}",
+      "mention": "menciones con {'@'}",
+      "mentionHelp": "En Colaboración inteligente, escribe {'@'} y elige uno o varios asistentes. Solo ellos atenderán esta pregunta.",
+      "unreadBadge": "Nuevo"
+    },
     "chat": {
       "deepThinking": "Pensamiento profundo",
       "showCitations": "Mostrar citas",

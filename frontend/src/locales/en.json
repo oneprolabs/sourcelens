@@ -408,6 +408,13 @@
       "errorSubtitle": "The assistant list could not be loaded.",
       "retry": "Retry"
     },
+    "dock": {
+      "guide": "Getting started",
+      "guideSummary": "Learn to use {mention} and {thinking}",
+      "mention": "{'@'} mentions",
+      "mentionHelp": "In Smart Collaboration, type {'@'} and pick one or more assistants. Only those assistants handle this question.",
+      "unreadBadge": "New"
+    },
     "chat": {
       "deepThinking": "Deep thinking",
       "showCitations": "Show citations",

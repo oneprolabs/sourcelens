@@ -408,6 +408,13 @@
       "errorSubtitle": "无法加载助手列表",
       "retry": "重试"
     },
+    "dock": {
+      "guide": "新手指引",
+      "guideSummary": "了解 {mention} 与 {thinking} 的用法",
+      "mention": "{'@'} 引用",
+      "mentionHelp": "在智能协作对话中输入 {'@'} 并选择一个或多个助手，只有选中的助手处理本次提问。",
+      "unreadBadge": "新"
+    },
     "chat": {
       "deepThinking": "深度思考",
       "showCitations": "显示引用",

@@ -4097,7 +4097,8 @@ function handleSessionNavigationKey(event) {
     event.key === 'Escape' &&
     isMobile.value &&
     sidebarOpen.value &&
-    !sessionSearchOpen.value
+    !sessionSearchOpen.value &&
+    !event.target?.closest?.('[role="dialog"][aria-modal="true"]')
   ) {
     event.preventDefault()
     void closeMobileSidebar()
@@ -9160,7 +9161,7 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-footer {
-  @apply border-t border-line p-3;
+  @apply shrink-0 border-t border-transparent p-2;
 }
 
 @keyframes cursor-blink {
@@ -9236,10 +9237,6 @@ onBeforeUnmount(() => {
     padding-top: 4px;
   }
 
-  .sidebar-footer {
-    @apply p-2;
-  }
-
   .session-filters {
     @apply gap-0;
   }
@@ -9254,10 +9251,6 @@ onBeforeUnmount(() => {
 
   .composer-wrap {
     @apply px-4 pb-4;
-  }
-
-  .dock-menu {
-    width: 100%;
   }
 }
 
