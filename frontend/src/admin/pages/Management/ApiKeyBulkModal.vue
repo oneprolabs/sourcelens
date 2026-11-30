@@ -51,7 +51,9 @@
       <ul v-if="result.skipped_items?.length" class="api-key-bulk-list">
         <li v-for="item in result.skipped_items" :key="item.uuid">
           <strong>{{ keyName(item.uuid) }}</strong>
-          <p class="api-key-bulk-reason">{{ t(`${prefix}.${item.reason}`) }}</p>
+          <p class="api-key-bulk-reason">
+            {{ operationSkipMessage(item.reason, prefix, t) }}
+          </p>
         </li>
       </ul>
     </div>
@@ -93,6 +95,7 @@ import { bulkUpdateTenantApiKeys } from '@/api/tenant'
 import { platformBulkApiKeyAction } from '@/api/platform'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import { operationSkipMessage } from '@/utils/operationSkipMessages'
 import ApiKeyExtensionDrawer from './ApiKeyExtensionDrawer.vue'
 
 const props = defineProps({

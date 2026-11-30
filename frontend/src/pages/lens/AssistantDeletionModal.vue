@@ -5,7 +5,9 @@
       <ul v-if="result.skipped_items?.length" class="space-y-2">
         <li v-for="item in result.skipped_items" :key="item.uuid">
           <strong>{{ assistantName(item.uuid) }}</strong>
-          <p class="text-ink-600">{{ t(`${prefix}.${item.reason}`) }}</p>
+          <p class="text-ink-600">
+            {{ operationSkipMessage(item.reason, prefix, t) }}
+          </p>
         </li>
       </ul>
     </div>
@@ -23,7 +25,7 @@
             {{ row.slug }}
           </p>
           <p v-if="row.skip_reason" class="mt-2 text-ink-600">
-            {{ t(`${prefix}.${row.skip_reason}`) }}
+            {{ operationSkipMessage(row.skip_reason, prefix, t) }}
           </p>
           <template v-else>
             <p class="my-2">{{ t(`${prefix}.impact`, row.impact) }}</p>
@@ -75,6 +77,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { useUserStore } from '@/store/user'
+import { operationSkipMessage } from '@/utils/operationSkipMessages'
 
 const props = defineProps({ assistants: { type: Array, required: true } })
 const emit = defineEmits(['close', 'updated'])

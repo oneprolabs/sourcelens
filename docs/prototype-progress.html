@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 19:59</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 20:20</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -169,7 +169,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/assistants",
     "current": "已对照创建步骤的插件、可见性与底栏；实测搜索、分页和指定成员授权保存；821px 新建入口换到右侧次行，页首与原型同高 74px",
-    "evidence": "证据 §20、23–26、81、254、601–602、641、727–739、789、902、950",
+    "evidence": "证据 §20、23–26、81、254、601–602、641、727–739、789、902、950、964",
     "todo": "继续核对实际内容和产品分享策略造成的差异，以及思考模式、真机和读屏。",
     "priority": false,
     "new": true
@@ -224,7 +224,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/evaluation/runs/:uuid",
     "current": "窄屏页首按实际文案换行；同文案与原型同高，返回保留 44px 触区。终态显示未评分指标数。",
-    "evidence": "证据 §136、138–141、266、624、658–663、757–758、763–765、859–860、862–863、950",
+    "evidence": "证据 §136、138–141、266、624、658–663、757–758、763–765、859–860、862–863、950、964",
     "todo": "复核页首次要字形差异、批次真实重跑执行、真机与实际读屏。",
     "new": true,
     "priority": false
@@ -257,7 +257,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/users",
     "current": "手机首卡去掉 12px 空白，键盘顺序随布局；保留全选和 34／44px 角色、组下拉",
-    "evidence": "证据 §39–45、225–230、259、626、656–657、771–774、898、905、906",
+    "evidence": "证据 §39–45、225–230、259、626、656–657、771–774、898、905、906、964",
     "todo": "复核真实邮件投递、真机和实际读屏。",
     "new": true,
     "priority": false
@@ -290,7 +290,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/api-keys",
     "current": "创建助手范围使用真实长列表，复测短屏和键盘；行菜单、轮换与吊销及批量流程已对照；窄桌面新建入口换行；900／1024px 页首与原型同高 97.5／74px",
-    "evidence": "证据 §31–32、155–161、236、238、258、332、350、630–632、722–726、902",
+    "evidence": "证据 §31–32、155–161、236、238、258、332、350、630–632、722–726、902、964",
     "todo": "复核实际剪贴板、整页像素差异、真机和实际读屏。",
     "priority": false,
     "new": true
@@ -411,7 +411,7 @@ window.prototypePages = [
     "group": "平台控制台",
     "route": "/management/platform/api-keys",
     "current": "中文工具栏与宽桌面主要列已对照；清空租户筛选回焦搜索，下拉保持 34/44px",
-    "evidence": "证据 §59、105–107、262、321、324、414、634、718–721、723、811、906、910、958",
+    "evidence": "证据 §59、105–107、262、321、324、414、634、718–721、723、811、906、910、958、964",
     "todo": "复核外部邮件、真机、实际读屏及整页其余像素差异。",
     "new": true,
     "priority": true
@@ -1175,7 +1175,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§254（空间 41）列表加载失败重试；§729–730（375）实测断网恢复和保存冲突；§738 窄屏原草稿保存重试；§739 实测组搜索断网后重试。§950单测核验助手运行设置的必填配置错误与草稿保留。"
+      "evidence": "§254（空间 41）列表加载失败重试；§729–730（375）实测断网恢复和保存冲突；§738 窄屏原草稿保存重试；§739 实测组搜索断网后重试。§950单测核验助手运行设置的必填配置错误与草稿保留。§964（375）助手批量启用和删除的已知或未知跳过原因按三语渲染；删除预览与提交结果一致。"
     },
     {
       "done": true,
@@ -1305,7 +1305,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§624（空间 312）、§658（344）实测报告、结果列表和详情 GET 503、再次失败、解除后键盘重试与焦点恢复；§659（345）复测三语列表和详情 503。§763（375）详情重试聚焦输入标题。§764（375）阻断筛选请求后，键盘重试保留原因并聚焦结果标题。§950（375）三语核验报告的批次和用例失败显示可操作译文。"
+      "evidence": "§624（空间 312）、§658（344）实测报告、结果列表和详情 GET 503、再次失败、解除后键盘重试与焦点恢复；§659（345）复测三语列表和详情 503。§763（375）详情重试聚焦输入标题。§764（375）阻断筛选请求后，键盘重试保留原因并聚焦结果标题。§950（375）三语核验报告的批次和用例失败显示可操作译文。§964（375）评估失败聚类、用例问题及批次限制均有三语兜底，悬浮提示不展示原始诊断。"
     },
     {
       "done": true,
@@ -1383,7 +1383,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§772（375）翻页失败保留旧页和原位重试；§773（375）坏 CSV 保留草稿，投递失败可重发；§774（375）停用预览失败可重试，旧选择被拒后刷新并回焦搜索。"
+      "evidence": "§772（375）翻页失败保留旧页和原位重试；§773（375）坏 CSV 保留草稿，投递失败可重发；§774（375）停用预览失败可重试，旧选择被拒后刷新并回焦搜索。§964（375）成员删除预览与提交结果按三语区分已知和未知跳过原因。"
     },
     {
       "done": true,
@@ -1461,7 +1461,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§258（45）列表读取重试；§631（319）创建失败保留草稿；§632、722–723（320、375）批量冲突 409 后关闭回焦并可重新选择；取消未发变更请求；§724–725（375）单项网络失败在原框重试，轮换后原行消失时回焦到搜索。"
+      "evidence": "§258（45）列表读取重试；§631（319）创建失败保留草稿；§632、722–723（320、375）批量冲突 409 后关闭回焦并可重新选择；取消未发变更请求；§724–725（375）单项网络失败在原框重试，轮换后原行消失时回焦到搜索。§964（375）批量延期抽屉保留已知跳过原因，未知原因使用三语兜底。"
     },
     {
       "done": true,
@@ -1643,7 +1643,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§634（321）隔离列表 GET 503 后重试；§718–721（375）复核下钻、详情与停用重试，批量版本冲突 409 后整批不变且可重新选择。§958（375）三语验证管控通知的已知与未知错误及状态、键盘重试后更新为已发送；未接真实邮件服务。"
+      "evidence": "§634（321）隔离列表 GET 503 后重试；§718–721（375）复核下钻、详情与停用重试，批量版本冲突 409 后整批不变且可重新选择。§958（375）三语验证管控通知的已知与未知错误及状态、键盘重试后更新为已发送；未接真实邮件服务。§964（375）平台批量停用结果保留已知跳过原因，未知原因使用三语兜底。"
     },
     {
       "done": true,

@@ -480,7 +480,7 @@
                       @click="setIssueFilter(cluster.code)"
                     >
                       <span class="evaluation-cluster-line">
-                        <span :title="cluster.code">{{
+                        <span :title="clusterLabel(cluster.code)">{{
                           clusterLabel(cluster.code)
                         }}</span>
                         <span class="font-mono tabular-nums text-ink-500">{{
@@ -873,7 +873,7 @@
           </p>
           <ul class="text-xs text-ink-600">
             <li v-for="reason in comparison.limitations" :key="reason">
-              {{ t(`evaluation.comparison.limitations.${reason}`) }}
+              {{ comparisonLimitationLabel(reason) }}
             </li>
           </ul>
           <div
@@ -960,7 +960,7 @@
               <li
                 v-for="issue in detail.issues"
                 :key="issue.code"
-                :title="issue.code"
+                :title="clusterLabel(issue.code)"
                 class="eval-status bg-warning-50 text-warning-700"
               >
                 {{ clusterLabel(issue.code) }}
@@ -1421,8 +1421,13 @@ const failureClusterMax = computed(() =>
 )
 
 function clusterLabel(code) {
-  const key = `evaluation.report.clusterLabels.${code.replace(/_below_threshold$/, '')}`
-  return te(key) ? t(key) : code
+  const key = `evaluation.report.clusterLabels.${typeof code === 'string' ? code.replace(/_below_threshold$/, '') : 'unknown'}`
+  return t(te(key) ? key : 'evaluation.report.clusterLabels.unknown')
+}
+
+function comparisonLimitationLabel(code) {
+  const key = `evaluation.comparison.limitations.${typeof code === 'string' ? code : 'unknown'}`
+  return t(te(key) ? key : 'evaluation.comparison.limitations.unknown')
 }
 
 function clusterTone(code) {

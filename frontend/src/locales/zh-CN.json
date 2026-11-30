@@ -93,6 +93,7 @@
     "current": "当前",
     "active": "启用",
     "inactive": "停用",
+    "operationSkipped": "此项已跳过。请刷新列表；如仍有问题，请联系管理员。",
     "status": {
       "success": "成功",
       "failed": "失败",
@@ -2347,6 +2348,7 @@
       "otherLabel": "对照批次",
       "warning": "执行环境尚未完全冻结，仅供人工对照，不能据此判定质量变化。",
       "limitations": {
+        "unknown": "还有其他因素可能影响本次对照。",
         "different_dataset": "数据集不同",
         "dataset_revision_unknown": "数据集修订未知",
         "different_dataset_revision": "数据集修订不同",

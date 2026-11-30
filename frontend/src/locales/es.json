@@ -93,6 +93,7 @@
     "current": "Actual",
     "active": "Activo",
     "inactive": "Inactivo",
+    "operationSkipped": "Se omitió este elemento. Actualiza la lista o contacta con un administrador si el problema persiste.",
     "status": {
       "success": "Éxito",
       "failed": "Fallido",
@@ -2347,6 +2348,7 @@
       "otherLabel": "Lote de comparación",
       "warning": "El entorno no está completamente fijado. Comparación manual, no un juicio de calidad.",
       "limitations": {
+        "unknown": "Otros factores pueden limitar esta comparación.",
         "different_dataset": "Conjuntos distintos",
         "dataset_revision_unknown": "Revisión desconocida",
         "different_dataset_revision": "Revisiones distintas",

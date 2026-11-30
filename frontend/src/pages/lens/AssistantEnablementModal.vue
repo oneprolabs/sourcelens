@@ -23,7 +23,9 @@
           class="rounded-lg border border-line p-3"
         >
           <strong>{{ assistantName(item.uuid) }}</strong>
-          <p class="mt-1 text-ink-600">{{ t(`${prefix}.${item.reason}`) }}</p>
+          <p class="mt-1 text-ink-600">
+            {{ operationSkipMessage(item.reason, prefix, t) }}
+          </p>
         </li>
       </ul>
     </div>
@@ -54,6 +56,7 @@ import { bulkUpdateAssistantEnablement } from '@/api/lens'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useUserStore } from '@/store/user'
+import { operationSkipMessage } from '@/utils/operationSkipMessages'
 
 const props = defineProps({
   assistants: { type: Array, required: true },

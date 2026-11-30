@@ -66,7 +66,7 @@
           <strong>{{
             keys.find((key) => key.uuid === item.uuid)?.name || item.uuid
           }}</strong>
-          <p>{{ t(`${bulkPrefix}.${item.reason}`) }}</p>
+          <p>{{ operationSkipMessage(item.reason, bulkPrefix, t) }}</p>
         </li>
       </ul>
     </div>
@@ -105,6 +105,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import { operationSkipMessage } from '@/utils/operationSkipMessages'
 
 const props = defineProps({
   days: { type: Number, required: true },

@@ -114,6 +114,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { deleteTenantMembers, getTenantMembers } from '@/api/tenant'
+import { operationSkipMessage } from '@/utils/operationSkipMessages'
 
 const props = defineProps({ targets: { type: Array, default: () => [] } })
 const emit = defineEmits(['close', 'applied'])
@@ -144,7 +145,7 @@ function label(id) {
 }
 
 function reason(value) {
-  return t(`management.memberDelete.reasons.${value}`)
+  return operationSkipMessage(value, 'management.memberDelete.reasons', t)
 }
 
 function failure(err) {

@@ -93,6 +93,7 @@
     "current": "Current",
     "active": "Active",
     "inactive": "Inactive",
+    "operationSkipped": "This item was skipped. Refresh the list or contact an administrator if the problem persists.",
     "status": {
       "success": "Success",
       "failed": "Failed",
@@ -2347,6 +2348,7 @@
       "otherLabel": "Comparison batch",
       "warning": "The runtime environment is not fully frozen. This is a manual comparison, not a quality verdict.",
       "limitations": {
+        "unknown": "Other factors may limit this comparison.",
         "different_dataset": "Different datasets",
         "dataset_revision_unknown": "Dataset revision unknown",
         "different_dataset_revision": "Different dataset revisions",
