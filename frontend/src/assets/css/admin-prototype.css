@@ -2678,6 +2678,7 @@
 }
 .tenant-setup-intro strong {
   color: var(--sl-text-primary);
+  font-weight: 600;
 }
 .tenant-setup-page {
   --setup-issue-border: #c27a0a;
@@ -2996,6 +2997,14 @@
   }
   .tenant-setup-assistant-state {
     max-width: 26%;
+  }
+}
+@media (width > 820px) {
+  @container (340px < width <= 480px) {
+    .tenant-setup-assistant-details {
+      line-height: 18px;
+      row-gap: 4px;
+    }
   }
 }
 @container (max-width: 340px) {
