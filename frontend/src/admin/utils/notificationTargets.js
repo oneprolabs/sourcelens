@@ -11,9 +11,9 @@ const labelKeys = {
 }
 
 export function notificationTargetLabel(type, t) {
-  return labelKeys[type]
-    ? t(`notificationManagement.channels.${labelKeys[type]}`)
-    : type || '–'
+  if (!type) return '–'
+  const key = Object.hasOwn(labelKeys, type) ? labelKeys[type] : 'typeUnknown'
+  return t(`notificationManagement.channels.${key}`)
 }
 
 export function notificationChannelStats(rows) {

@@ -40,7 +40,7 @@
             aria-hidden="true"
           />
           <span>
-            {{ t(`alertManagement.diagnosis.statuses.${diagnosisState}`) }}
+            {{ alertDiagnosisStatusLabel(diagnosisState, t) }}
             · {{ t('alertManagement.diagnosis.fallbackHint') }}
           </span>
         </div>
@@ -98,7 +98,7 @@
           {{ t('alertManagement.events.noDeliveries') }}
         </p>
         <article
-          v-for="delivery in event.deliveries || []"
+          v-for="{ delivery, diagnosisResult } in deliveries"
           :key="delivery.uuid"
           class="event-delivery"
         >
@@ -127,7 +127,7 @@
             <AlertStatusBadge
               :status="delivery.status"
               class="event-delivery-status"
-              :class="`is-${delivery.status}`"
+              :class="`is-${publicAlertStatus(delivery.status)}`"
             />
           </div>
           <p
@@ -162,30 +162,27 @@
             <h4 class="font-medium text-theme">
               {{ t('alertManagement.diagnosis.title')
               }}<span class="ml-2 text-xs font-normal text-theme-muted">{{
-                t(
-                  `alertManagement.diagnosis.statuses.${delivery.diagnosis.status}`
-                )
+                alertDiagnosisStatusLabel(delivery.diagnosis.status, t)
               }}</span>
             </h4>
             <p
-              v-if="delivery.diagnosis.result?.summary"
+              v-if="diagnosisResult?.summary"
               class="whitespace-pre-wrap break-words"
             >
-              {{ delivery.diagnosis.result.summary }}
+              {{ diagnosisResult.summary }}
             </p>
             <p
-              v-if="delivery.diagnosis.result?.root_cause?.description"
+              v-if="diagnosisResult?.root_cause?.description"
               class="whitespace-pre-wrap break-words"
             >
-              {{ delivery.diagnosis.result.root_cause.description }}
+              {{ diagnosisResult.root_cause.description }}
             </p>
             <ul
-              v-if="delivery.diagnosis.result?.recommendations?.length"
+              v-if="diagnosisResult?.recommendations?.length"
               class="list-disc space-y-1 pl-5"
             >
               <li
-                v-for="(item, index) in delivery.diagnosis.result
-                  .recommendations"
+                v-for="(item, index) in diagnosisResult.recommendations"
                 :key="index"
                 class="whitespace-pre-wrap break-words"
               >
@@ -273,9 +270,12 @@ import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
 import AlertStatusBadge from './AlertStatusBadge.vue'
 import {
+  alertDiagnosisResult,
+  alertDiagnosisStatusLabel,
   alertDeliveryErrorMessage,
   alertEventErrorMessage,
-  alertEventTypeLabel
+  alertEventTypeLabel,
+  publicAlertStatus
 } from './alertOptions'
 
 const props = defineProps({
@@ -288,6 +288,12 @@ const props = defineProps({
 const emit = defineEmits(['close', 'refresh', 'retry'])
 const { t } = useI18n()
 const router = useRouter()
+const deliveries = computed(() =>
+  (props.event?.deliveries || []).map((delivery) => ({
+    delivery,
+    diagnosisResult: alertDiagnosisResult(delivery.diagnosis)
+  }))
+)
 const displayStatus = computed(() =>
   props.event?.has_diagnosing &&
   ['pending', 'dispatched'].includes(props.event.status)

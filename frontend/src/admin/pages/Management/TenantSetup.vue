@@ -497,6 +497,7 @@
                   <ul
                     v-if="overview.setup.connections?.length"
                     class="tenant-setup-sub-content tenant-setup-chips tenant-setup-connection-list"
+                    role="list"
                   >
                     <li
                       v-for="connection in overview.setup.connections"

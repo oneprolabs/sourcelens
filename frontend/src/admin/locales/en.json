@@ -1894,6 +1894,7 @@
       "title": "Diagnosis",
       "supplement": "Diagnosis follow-up",
       "statuses": {
+        "unknown": "Diagnosis status unavailable",
         "pending": "Queued",
         "running": "Analyzing",
         "completed": "Completed",
@@ -2078,6 +2079,7 @@
         "message_published": "Message published"
       },
       "statuses": {
+        "unknown": "Status unavailable",
         "diagnosing": "Waiting for diagnosis",
         "pending": "Pending",
         "sending": "Sending",
@@ -2338,6 +2340,7 @@
       "statusOptions": "Status options",
       "isActiveDesc": "When off, this channel will not be used for sending.",
       "setDefaultDesc": "Use this channel when no channel is specified.",
+      "typeUnknown": "Unknown channel type",
       "typeFeishu": "Feishu",
       "typeWecom": "WeCom",
       "typeDingtalk": "DingTalk",

@@ -1894,6 +1894,7 @@
       "title": "Diagnóstico",
       "supplement": "Seguimiento del diagnóstico",
       "statuses": {
+        "unknown": "Estado del diagnóstico no disponible",
         "pending": "En cola",
         "running": "Analizando",
         "completed": "Completado",
@@ -2078,6 +2079,7 @@
         "message_published": "Mensaje publicado"
       },
       "statuses": {
+        "unknown": "Estado no disponible",
         "diagnosing": "Esperando diagnóstico",
         "pending": "Pendiente",
         "sending": "Enviando",
@@ -2338,6 +2340,7 @@
       "statusOptions": "Opciones de estado",
       "isActiveDesc": "Cuando está desactivado, este canal no se utilizará para enviar.",
       "setDefaultDesc": "Usa este canal cuando no se especifique ningún canal.",
+      "typeUnknown": "Tipo de canal desconocido",
       "typeFeishu": "Feishu",
       "typeWecom": "WeCom",
       "typeDingtalk": "DingTalk",

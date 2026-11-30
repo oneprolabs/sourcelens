@@ -1894,6 +1894,7 @@
       "title": "诊断分析",
       "supplement": "诊断补充通知",
       "statuses": {
+        "unknown": "诊断状态未知",
         "pending": "等待诊断",
         "running": "正在分析",
         "completed": "分析完成",
@@ -2078,6 +2079,7 @@
         "message_published": "消息已发布"
       },
       "statuses": {
+        "unknown": "状态未知",
         "diagnosing": "等待诊断",
         "pending": "待发送",
         "sending": "发送中",
@@ -2338,6 +2340,7 @@
       "statusOptions": "状态选项",
       "isActiveDesc": "关闭后该渠道不会用于发送。",
       "setDefaultDesc": "未指定渠道时使用该渠道发送。",
+      "typeUnknown": "未知渠道类型",
       "typeFeishu": "飞书",
       "typeWecom": "企业微信",
       "typeDingtalk": "钉钉",

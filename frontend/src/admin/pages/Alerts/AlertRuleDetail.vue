@@ -98,7 +98,7 @@
             :key="event"
             class="rounded-md bg-surface-sunken px-2.5 py-1.5"
           >
-            {{ t(`alertManagement.unified.events.${event}`) }}
+            {{ alertEventTypeLabel(event, t) }}
           </li>
         </ul>
         <dl class="grid gap-2 sm:grid-cols-2">
@@ -236,6 +236,7 @@ import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import { alertEventTypeLabel } from './alertOptions'
 
 const props = defineProps({
   rule: { type: Object, default: null },

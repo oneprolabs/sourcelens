@@ -23,6 +23,46 @@ const alertEventTypes = new Set([
   'message_published'
 ])
 
+const alertStatuses = new Set([
+  'diagnosing',
+  'pending',
+  'sending',
+  'sent',
+  'partial',
+  'failed',
+  'skipped',
+  'suppressed',
+  'dispatched'
+])
+
+const alertDiagnosisStatuses = new Set([
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'timed_out'
+])
+
+export function publicAlertStatus(status) {
+  return alertStatuses.has(status) ? status : 'unknown'
+}
+
+export function alertStatusLabel(status, t, compact = false) {
+  const key = publicAlertStatus(status)
+  if (key === 'unknown') return t('alertManagement.unified.statuses.unknown')
+  const group = compact ? 'events.compactStatuses' : 'unified.statuses'
+  return t(`alertManagement.${group}.${key}`)
+}
+
+export function alertDiagnosisStatusLabel(status, t) {
+  const key = alertDiagnosisStatuses.has(status) ? status : 'unknown'
+  return t(`alertManagement.diagnosis.statuses.${key}`)
+}
+
+export function alertDiagnosisResult(diagnosis) {
+  return diagnosis?.status === 'completed' ? diagnosis.result : null
+}
+
 export function alertEventTypeLabel(
   code,
   t,

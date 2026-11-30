@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { notificationTargetLabel } from '../src/admin/utils/notificationTargets.js'
 import {
   alertRulePayload,
   alertApiError,
@@ -463,4 +464,49 @@ test('notification sources identify the initiating user and preserve publisher a
     ),
     '未知用户'
   )
+})
+
+test('alert statuses and diagnostic content use a safe fallback for unrecognized records', async () => {
+  const { alertStatusLabel, alertDiagnosisStatusLabel, alertDiagnosisResult } =
+    await import('../src/admin/pages/Alerts/alertOptions.js')
+  const t = (key) =>
+    ({
+      'alertManagement.unified.statuses.sent': '已受理',
+      'alertManagement.unified.statuses.unknown': '状态未知',
+      'alertManagement.events.compactStatuses.diagnosing': '诊断中',
+      'alertManagement.diagnosis.statuses.completed': '分析完成',
+      'alertManagement.diagnosis.statuses.unknown': '诊断状态未知'
+    })[key] ?? key
+  const internal = 'MISSING_PROVIDER_CONFIG: INTERNAL_ALERT_URL'
+  const report = { summary: 'Validated diagnosis' }
+  assert.equal(alertStatusLabel('sent', t), '已受理')
+  assert.equal(alertStatusLabel('diagnosing', t, true), '诊断中')
+  assert.equal(alertStatusLabel(internal, t, true), '状态未知')
+  assert.equal(alertDiagnosisStatusLabel('completed', t), '分析完成')
+  assert.equal(alertDiagnosisStatusLabel(internal, t), '诊断状态未知')
+  assert.equal(
+    alertDiagnosisResult({ status: 'completed', result: report }),
+    report
+  )
+  for (const status of ['failed', 'timed_out', internal]) {
+    assert.equal(
+      alertDiagnosisResult({ status, result: { summary: internal } }),
+      null
+    )
+  }
+})
+
+test('notification channel names do not display internal provider identifiers', () => {
+  const t = (key) =>
+    ({
+      'notificationManagement.channels.typeEmail': 'Correo',
+      'notificationManagement.channels.typeWecom': 'WeCom',
+      'notificationManagement.channels.typeUnknown': 'Tipo de canal desconocido'
+    })[key] ?? key
+  assert.equal(notificationTargetLabel('email', t), 'Correo')
+  assert.equal(notificationTargetLabel('wechat', t), 'WeCom')
+  assert.equal(notificationTargetLabel('', t), '–')
+  for (const type of ['PRIVATE_PROVIDER_URL', '__proto__']) {
+    assert.equal(notificationTargetLabel(type, t), 'Tipo de canal desconocido')
+  }
 })

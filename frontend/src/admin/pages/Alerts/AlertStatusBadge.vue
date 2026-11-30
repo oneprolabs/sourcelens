@@ -2,21 +2,16 @@
   <span
     class="inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium"
     :class="tone"
-    :title="
-      compact ? t(`alertManagement.unified.statuses.${status}`) : undefined
-    "
+    :title="compact ? alertStatusLabel(status, t) : undefined"
   >
-    {{
-      t(
-        `alertManagement.${compact ? 'events.compactStatuses' : 'unified.statuses'}.${status}`
-      )
-    }}
+    {{ alertStatusLabel(status, t, compact) }}
   </span>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { alertStatusLabel } from './alertOptions'
 
 const props = defineProps({
   status: { type: String, required: true },

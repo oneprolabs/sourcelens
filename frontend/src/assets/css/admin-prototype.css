@@ -3328,6 +3328,40 @@
     grid-row: 2;
   }
 }
+@media (384px < width < 700px) {
+  .tenant-setup-connection-row:has(> ul > li + li) {
+    display: flex;
+    flex-wrap: wrap;
+    /* The 14px gap keeps adjacent 44px targets clear of each other. */
+    gap: 14px 4px;
+  }
+  .tenant-setup-connection-row:has(> ul > li + li) > .tenant-setup-subtitle {
+    flex: 0 1 64px;
+  }
+  .tenant-setup-connection-list:has(> li + li) {
+    display: contents;
+  }
+  .tenant-setup-connection-list:has(> li + li) > li > button,
+  .tenant-setup-connection-row:has(> ul > li + li) > .tenant-setup-sub-actions {
+    margin-block: -7px;
+  }
+  .tenant-setup-connection-list:has(> li + li) > li > button > .tenant-setup-chip {
+    padding-inline: 6px;
+  }
+  .tenant-setup-connection-row:has(> ul > li + li) > .tenant-setup-sub-actions {
+    margin-inline-start: auto;
+  }
+}
+@media (384px < width < 410px) {
+  .tenant-setup-connection-row:has(> ul > li + li) > .tenant-setup-sub-actions {
+    flex-basis: 100%;
+  }
+}
+@media (560px <= width < 700px) {
+  .tenant-setup-connection-row:has(> ul > li + li) > .tenant-setup-subtitle {
+    flex-basis: 76px;
+  }
+}
 @media (max-width: 360px) {
   #setup-stage-assistant .tenant-setup-stage-actions {
     margin-block: -7px -4px;

@@ -91,7 +91,7 @@
               <BaseCheckbox
                 :model-value="form.events.includes(event)"
                 @update:model-value="setEvent(event, $event)"
-              />{{ t(`alertManagement.unified.events.${event}`) }}
+              />{{ alertEventTypeLabel(event, t) }}
             </label>
             <input
               v-if="thresholds[event] && form.events.includes(event)"
@@ -296,6 +296,7 @@ import AlertResourceScope from './AlertResourceScope.vue'
 import AlertDestinations from './AlertDestinations.vue'
 import {
   alertApiError,
+  alertEventTypeLabel,
   alertRulePayload,
   createAlertRuleForm,
   defaultEventsForSubject,

@@ -135,7 +135,7 @@
                 <td :data-label="t('alertManagement.rules.events')">
                   <div class="rule-events">
                     <span v-for="event in rule.events" :key="event">{{
-                      t(`alertManagement.unified.events.${event}`)
+                      alertEventTypeLabel(event, t)
                     }}</span>
                   </div>
                 </td>
@@ -284,7 +284,7 @@ import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import AlertRuleEditor from './AlertRuleEditor.vue'
 import AlertRuleDetail from './AlertRuleDetail.vue'
-import { alertApiError } from './alertOptions'
+import { alertApiError, alertEventTypeLabel } from './alertOptions'
 const { t } = useI18n()
 const route = useRoute()
 const isPlatform = computed(() => route.meta.console === 'platform')

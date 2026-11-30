@@ -244,12 +244,8 @@
                 <td role="cell">
                   <span
                     class="event-status"
-                    :class="'is-' + displayStatus(row)"
-                    >{{
-                      t(
-                        `alertManagement.events.compactStatuses.${displayStatus(row)}`
-                      )
-                    }}</span
+                    :class="'is-' + publicAlertStatus(displayStatus(row))"
+                    >{{ alertStatusLabel(displayStatus(row), t, true) }}</span
                   >
                 </td>
                 <td role="cell">
@@ -333,7 +329,9 @@ import {
   alertApiError,
   alertEventSource,
   alertEventTitle,
-  alertEventTypeLabel
+  alertEventTypeLabel,
+  alertStatusLabel,
+  publicAlertStatus
 } from './alertOptions'
 
 const { t, locale } = useI18n()
