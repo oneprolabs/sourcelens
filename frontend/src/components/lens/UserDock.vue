@@ -24,11 +24,24 @@
       type="button"
       @click="openGuide"
     >
-      <strong
-        ><Sparkles :size="16" aria-hidden="true" />{{
-          t('lens.dock.guide')
-        }}</strong
-      >
+      <strong>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"
+          />
+        </svg>
+        {{ t('lens.dock.guide') }}
+      </strong>
       <i18n-t keypath="lens.dock.guideSummary" tag="small" scope="global">
         <template #mention
           ><b>{{ t('lens.dock.mention') }}</b></template
@@ -57,7 +70,8 @@
       <Ellipsis
         v-if="!isCollapsed"
         class="dock-more"
-        :size="16"
+        :size="14"
+        :stroke-width="1.8"
         aria-hidden="true"
       />
     </button>
@@ -96,7 +110,7 @@
         class="dock-link sl-dropdown-item sl-dropdown-list-item"
         @click="openMyShares"
       >
-        <Share2 :size="18" aria-hidden="true" />
+        <Share2 :size="18" :stroke-width="1.8" aria-hidden="true" />
         <span>{{ t('lens.qa.mineEntry') }}</span>
       </button>
       <button
@@ -104,7 +118,21 @@
         class="dock-link sl-dropdown-item sl-dropdown-list-item"
         @click="openSettings('profile')"
       >
-        <SlidersHorizontal :size="18" aria-hidden="true" />
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="8" cy="17" r="2" />
+        </svg>
         <span>{{ t('common.settings') }}</span>
         <span
           v-if="uiStore.hasUnreadReleaseNotes"
@@ -123,7 +151,7 @@
         class="dock-link sl-dropdown-item sl-dropdown-list-item"
         @click="openSettings('appearance')"
       >
-        <Sun :size="18" aria-hidden="true" />
+        <Sun :size="18" :stroke-width="1.8" aria-hidden="true" />
         <span>{{ t('settings.modal.appearance') }}</span>
       </button>
       <button
@@ -131,7 +159,7 @@
         class="dock-link dock-logout sl-dropdown-item sl-dropdown-list-item"
         @click="handleLogout"
       >
-        <LogOut :size="18" aria-hidden="true" />
+        <LogOut :size="18" :stroke-width="1.8" aria-hidden="true" />
         <span>{{ t('common.logout') }}</span>
       </button>
     </div>
@@ -166,16 +194,7 @@ import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { onClickOutside, useElementSize } from '@vueuse/core'
-import {
-  Ellipsis,
-  LogIn,
-  LogOut,
-  Share2,
-  Shield,
-  SlidersHorizontal,
-  Sparkles,
-  Sun
-} from '@lucide/vue'
+import { Ellipsis, LogIn, LogOut, Share2, Shield, Sun } from '@lucide/vue'
 
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useUiStore } from '@/store/ui'
@@ -317,8 +336,11 @@ async function handleLogout() {
   font-size: 13.5px;
   line-height: 1.2;
 }
+.dock-guide strong svg {
+  flex: none;
+}
 .dock-guide small {
-  color: var(--dock-secondary, #6f7280);
+  color: var(--dock-secondary, #6b6e77);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -333,7 +355,7 @@ async function handleLogout() {
 }
 .dock-trigger:hover,
 .dock-trigger[aria-expanded='true']:focus-visible {
-  background: var(--dock-hover, #ececf0);
+  background: var(--dock-trigger-hover, #ebebef);
 }
 .dock-compact .dock-trigger {
   @apply mx-auto justify-center p-0;
@@ -345,6 +367,7 @@ async function handleLogout() {
 .dock-trigger-identity {
   @apply flex-1;
   gap: 4px;
+  padding-bottom: 1px;
 }
 .dock-name,
 .dock-subtitle,
@@ -357,13 +380,14 @@ async function handleLogout() {
   line-height: 1.3;
 }
 .dock-subtitle {
-  color: var(--dock-muted, #747783);
+  color: var(--dock-muted, #676a75);
   font-size: 10.5px;
-  line-height: 1.2;
+  line-height: 1.4;
 }
 .dock-more {
   @apply shrink-0;
-  color: var(--dock-muted, #747783);
+  color: var(--dock-muted, #676a75);
+  translate: 0 -2px;
 }
 
 .dock-avatar {
@@ -408,7 +432,7 @@ async function handleLogout() {
   line-height: 1.2;
 }
 .dock-identity-email {
-  color: var(--dock-muted, #747783);
+  color: var(--dock-muted, #676a75);
   font-size: 12px;
   line-height: 1.2;
 }
@@ -433,7 +457,7 @@ async function handleLogout() {
   opacity: 1;
 }
 .dock-unread-indicator {
-  @apply ml-auto shrink-0 rounded-full px-2 text-[9px] font-semibold leading-4;
+  @apply ml-auto min-w-[29px] shrink-0 rounded-full px-2 text-center text-[9px] font-semibold leading-4;
   background: var(--dock-badge-bg, #eef2ff);
   color: var(--dock-badge-ink, #3456c6);
 }
@@ -450,11 +474,12 @@ async function handleLogout() {
 
 :global(:root[data-theme='dark'] .dock-menu-wrap) {
   --dock-ink: #ececef;
-  --dock-secondary: #b3b6c1;
-  --dock-muted: #a1a4ad;
+  --dock-secondary: #9c9fa9;
+  --dock-muted: #8f929b;
   --dock-line: #2e3036;
   --dock-surface: #222328;
   --dock-raised: #2a2b31;
+  --dock-trigger-hover: #26272c;
   --dock-hover: #32333a;
   --dock-danger: #f2806f;
   --dock-badge-bg: #323b65;
