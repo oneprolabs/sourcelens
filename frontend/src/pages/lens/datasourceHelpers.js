@@ -24,9 +24,14 @@ export function isFileUploadDatasource(datasource) {
 
 export function datasourceUploadErrorMessage(error, fallback, t) {
   const message = lensRequestErrorCode(error)
-  if (message === 'DATASOURCE_DISABLED')
+  const code = failureCode(message)
+  if (code === 'DATASOURCE_DISABLED')
     return t('lensAdmin.messages.uploadPaused')
-  return lensNodeErrorMessage(message, t) || fallback
+  return (
+    lensNodeErrorMessage(message, t) ||
+    lensNodeErrorMessage(code, t) ||
+    fallback
+  )
 }
 
 export function datasourceOperationErrorMessage(error, fallback, t) {

@@ -7651,6 +7651,37 @@ class LensApiTests(TestCase):
             },
         )
 
+    def test_datasource_task_history_includes_upload_progress_code(self):
+        """Return a translatable upload outcome in tenant list and detail reads."""
+        from accounts.models import Tenant, TenantMembership
+
+        tenant = Tenant.objects.create(name="Upload tenant", slug="upload-tenant")
+        TenantMembership.objects.create(user=self.user, tenant=tenant, role="tenant_admin")
+        self.user.profile.platform_role = ""
+        self.user.profile.save(update_fields=["platform_role"])
+        self.datasource.tenant = tenant
+        self.datasource.save(update_fields=["tenant"])
+        task = TaskExecution.objects.create(
+            task_id="datasource-history-duplicate",
+            task_name="Upload a duplicate file",
+            module="lens_datasource_upload",
+            status="SUCCESS",
+            metadata={
+                "datasource_uuid": str(self.datasource.uuid),
+                "progress_message_code": "datasource_upload_duplicate",
+            },
+        )
+        path = f"/api/lens/admin/datasources/{self.datasource.uuid}/sync-tasks/"
+        params = {"task_type": "lens_datasource_all", "metadata_fields": "progress_message_code"}
+
+        history = self.client.get(path, params)
+        detail = self.client.get(f"{path}{task.pk}/", params)
+
+        self.assertEqual(history.status_code, 200, history.data)
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(history.data["results"][0]["metadata"], detail.data["metadata"])
+        self.assertEqual(detail.data["metadata"], {"progress_message_code": "datasource_upload_duplicate"})
+
     @patch("lens.views.datasources.list_datasource_files")
     def test_datasource_files_returns_manifest_catalog(self, list_files):
         list_files.return_value = {

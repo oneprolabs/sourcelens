@@ -272,6 +272,14 @@ test('upload retries explain a missing session and mask unknown backend details'
   })
   assert.equal(
     datasourceUploadErrorMessage(
+      error('DATASOURCE_DISABLED: INTERNAL_STORAGE_TOKEN /private/provider'),
+      'Upload failed',
+      t
+    ),
+    'lensAdmin.messages.uploadPaused'
+  )
+  assert.equal(
+    datasourceUploadErrorMessage(
       error('DATASOURCE_UPLOAD_SESSION_NOT_FOUND'),
       'Upload failed',
       t

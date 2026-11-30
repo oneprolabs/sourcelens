@@ -67,7 +67,7 @@ import { useUserStore } from '@/store/user'
 import { isPlatformAdmin } from '@/utils/platformAccess'
 import { useI18n } from 'vue-i18n'
 import {
-  taskFailureMessage,
+  datasourceTaskFailureMessage,
   taskProgressMessage
 } from '@/utils/taskFailureMessages'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
@@ -113,9 +113,7 @@ const progressWidth = computed(() => {
   if (n == null) return '0%'
   return `${Math.max(0, Math.min(100, n))}%`
 })
-const errorText = computed(() =>
-  taskFailureMessage(props.task?.error || props.task?.metadata?.error, t)
-)
+const errorText = computed(() => datasourceTaskFailureMessage(props.task, t))
 const progressText = computed(() =>
   errorText.value ? '' : taskProgressMessage(props.task, t)
 )

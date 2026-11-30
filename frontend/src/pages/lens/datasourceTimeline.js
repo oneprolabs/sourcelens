@@ -1,3 +1,11 @@
+import {
+  datasourceConversionNotices,
+  datasourceSyncNotices,
+  datasourceTaskFailureMessage,
+  datasourceTaskKind,
+  taskProgressMessage
+} from '../../utils/taskFailureMessages.js'
+
 /** Describe task results without inventing missing counters or failure causes. */
 export function dataSourceTaskOutcome(task) {
   const status = String(task?.status || '').toUpperCase()
@@ -19,10 +27,10 @@ export function dataSourceTaskOutcome(task) {
 
 export function dataSourceTaskSummary(task, t) {
   const metadata = task?.metadata || {}
-  const summary =
-    task?.module === 'lens_datasource_conversion'
-      ? metadata.conversion_summary || {}
-      : metadata.sync_summary || {}
+  const isConversion = datasourceTaskKind(task) === 'conversion'
+  const summary = isConversion
+    ? metadata.conversion_summary || {}
+    : metadata.sync_summary || {}
   const counts = ['changed', 'deleted', 'converted', 'skipped', 'failed']
     .filter(
       (key) =>
@@ -36,8 +44,14 @@ export function dataSourceTaskSummary(task, t) {
         { count: Number(summary[key]) }
       )
     )
-  const error = task?.error || metadata.error
-  return [counts.join(' · '), error || metadata.progress_message || '']
+  const failure = datasourceTaskFailureMessage(task, t)
+  const progress = failure || taskProgressMessage(task, t)
+  const notices = failure
+    ? []
+    : isConversion
+      ? datasourceConversionNotices(summary, t)
+      : datasourceSyncNotices(summary, t)
+  return [...new Set([...counts, progress, ...notices])]
     .filter(Boolean)
     .join(' · ')
 }

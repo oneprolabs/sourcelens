@@ -12,6 +12,7 @@ PROGRESS_FIELDS = {
     "progress_counts",
     "last_substantive_progress_at",
     "progress_step",
+    "progress_message_code",
     "progress_message",
     "sync_summary",
     "conversion_summary",

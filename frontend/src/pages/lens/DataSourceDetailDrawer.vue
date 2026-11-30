@@ -377,7 +377,7 @@
         :aria-busy="tasksLoading"
       >
         <p v-if="tasksError" role="alert" class="knowledge-settings-error">
-          {{ tasksError }}
+          {{ t('common.error') }}
         </p>
         <p
           v-if="tasksLoading && !tasks.length"
@@ -482,7 +482,7 @@
                     role="alert"
                     class="knowledge-settings-error"
                   >
-                    {{ expandedTaskError }}
+                    {{ t('common.error') }}
                   </p>
                   <template v-else>
                     <dl class="knowledge-detail-kv">
@@ -501,8 +501,12 @@
                     </dl>
                     <TaskSummaryCard
                       v-if="
-                        expandedTask?.metadata?.progress_message ||
+                        expandedTask?.status === 'FAILURE' ||
+                        expandedTask?.error ||
                         expandedTask?.metadata?.error ||
+                        expandedTask?.metadata?.progress_message_code ||
+                        expandedTask?.metadata?.progress_step ||
+                        expandedTask?.metadata?.progress_message ||
                         expandedTask?.metadata?.progress_percent != null
                       "
                       :task="expandedTask"
@@ -876,8 +880,8 @@ function formatBytes(value) {
 
 const tasks = ref([])
 const tasksLoading = ref(false)
-const tasksError = ref('')
-const expandedTaskError = ref('')
+const tasksError = ref(false)
+const expandedTaskError = ref(false)
 let expandedTaskSequence = 0
 const currentPage = ref(1)
 const totalCount = ref(0)
@@ -975,8 +979,8 @@ function formatHistoryDate(value) {
 function resetTaskList() {
   expandedTaskSequence++
   expandedTaskDetailLoading.value = false
-  expandedTaskError.value = ''
-  tasksError.value = ''
+  expandedTaskError.value = false
+  tasksError.value = false
   tasks.value = []
   totalCount.value = 0
   totalPages.value = 1
@@ -1245,7 +1249,7 @@ async function loadTasks(options = {}) {
     return false
   }
   tasksLoadInFlight.value = true
-  tasksError.value = ''
+  tasksError.value = false
   if (!options.silent) {
     tasksLoading.value = true
   }
@@ -1287,7 +1291,7 @@ async function loadTasks(options = {}) {
       resetTaskList()
       stopProcessingRefresh()
     }
-    tasksError.value = t('common.error')
+    tasksError.value = true
     return false
   } finally {
     if (requestSeq === taskRequestSeq.value) {
@@ -1375,7 +1379,7 @@ function goNextPage() {
 async function toggleTaskExpand(task) {
   if (tasksLoading.value) return
   expandedTaskSequence++
-  expandedTaskError.value = ''
+  expandedTaskError.value = false
   if (expandedTaskId.value === task.id) {
     expandedTaskId.value = null
     expandedTask.value = null
@@ -1389,7 +1393,7 @@ async function toggleTaskExpand(task) {
 async function loadExpandedTask(id) {
   const requestSeq = ++expandedTaskSequence
   const uuid = props.datasource?.uuid
-  expandedTaskError.value = ''
+  expandedTaskError.value = false
   expandedTaskDetailLoading.value = true
   try {
     const res = await api.get(
@@ -1407,8 +1411,7 @@ async function loadExpandedTask(id) {
       expandedTask.value = data
     }
   } catch (e) {
-    if (requestSeq === expandedTaskSequence)
-      expandedTaskError.value = t('common.error')
+    if (requestSeq === expandedTaskSequence) expandedTaskError.value = true
   } finally {
     if (requestSeq === expandedTaskSequence)
       expandedTaskDetailLoading.value = false

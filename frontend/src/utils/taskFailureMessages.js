@@ -58,6 +58,35 @@ export function datasourceTaskKind(task) {
   return ''
 }
 
+export function datasourceTaskFailureMessage(task, t) {
+  const progress = task?.metadata ?? task
+  const failed = task?.status === 'FAILURE'
+  const error = task?.error || progress?.error
+  if (!error && !failed) return ''
+
+  const kind = datasourceTaskKind(task)
+  const fallback =
+    {
+      upload: 'datasourceUploadFailed',
+      conversion: 'datasourceConversionFailed'
+    }[kind] || 'datasourceSyncFailed'
+  for (const diagnostic of [
+    error,
+    failed ? progress?.progress_message_code : null,
+    failed ? progress?.progress_message : null
+  ]) {
+    if (
+      kind === 'upload' &&
+      failureCode(diagnostic) === 'DATASOURCE_DISABLED'
+    ) {
+      return t('lensAdmin.messages.uploadPaused')
+    }
+    const label = runFailureMessage(diagnostic, t, '')
+    if (label) return label
+  }
+  return t(`lensNodeErrors.${fallback}`)
+}
+
 export function datasourceConversionSummary(task) {
   return (
     task?.metadata?.conversion_summary ||
@@ -195,7 +224,8 @@ export function taskProgressMessage(task, t, fallback = '') {
   if (error) return taskFailureMessage(error, t)
   if (fallback) return fallback
 
-  if (!progress?.progress_step && !progress?.progress_message) return ''
+  if (!code && !progress?.progress_step && !progress?.progress_message)
+    return ''
   const status = STATUS_KEYS.get(task?.status)
   return status ? t(`common.status.${status}`) : ''
 }
