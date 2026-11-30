@@ -578,7 +578,10 @@
               />
               <div v-else class="chat-header-title">{{ assistantName }}</div>
               <p
-                v-if="assistantDescription"
+                v-if="
+                  assistantDescription &&
+                  (!switchable || isSmartCollaborationRoute)
+                "
                 class="chat-header-description"
                 :title="assistantDescription"
               >
@@ -586,16 +589,26 @@
               </p>
             </div>
           </div>
+          <router-link
+            v-if="assistantSlug"
+            :to="`/lens/assistants/${assistantSlug}/qa`"
+            class="chat-header-link chat-header-link-public"
+            :aria-label="t('lens.qa.publicListLink')"
+            :title="t('lens.qa.publicListLink')"
+          >
+            <MessagesSquare :size="15" :stroke-width="2" aria-hidden="true" />
+            <span>{{ t('lens.qa.publicListLink') }}</span>
+          </router-link>
           <button
             v-if="!isAnonymous && selectedSession"
             type="button"
-            class="chat-header-link"
+            class="chat-header-link chat-header-link-share"
             :disabled="isSessionShareDisabled(selectedSession)"
             :aria-label="t('common.share')"
             :title="t('common.share')"
             @click="openSessionShare(selectedSession)"
           >
-            <Share2 :size="15" :stroke-width="2" aria-hidden="true" />
+            <Share2 :size="13" :stroke-width="2" aria-hidden="true" />
             <span>{{ t('common.share') }}</span>
           </button>
           <router-link
@@ -604,22 +617,11 @@
               name: 'LensAssistantHistory',
               params: { slug: assistantSlug }
             }"
-            class="chat-header-link"
+            class="chat-header-link chat-header-link-history"
             :aria-label="t('lens.history.title')"
             :title="t('lens.history.title')"
           >
             <History :size="15" :stroke-width="2" aria-hidden="true" />
-            <span>{{ t('lens.history.title') }}</span>
-          </router-link>
-          <router-link
-            v-if="assistantSlug"
-            :to="`/lens/assistants/${assistantSlug}/qa`"
-            class="chat-header-link ml-auto"
-            :aria-label="t('lens.qa.publicListLink')"
-            :title="t('lens.qa.publicListLink')"
-          >
-            <MessagesSquare :size="15" :stroke-width="2" aria-hidden="true" />
-            <span>{{ t('lens.qa.publicListLink') }}</span>
           </router-link>
         </template>
       </header>
@@ -6291,6 +6293,9 @@ onBeforeUnmount(() => {
   @apply flex h-screen w-full overflow-hidden;
   --chat-heading-ink: #17181c;
   --chat-muted-ink: #6b6e77;
+  --chat-header-ink: #43454c;
+  --chat-header-edge: #dcdce1;
+  --chat-header-hover: #f1f1f4;
   --chat-sidebar-surface: #f3f3f5;
   --chat-sidebar-search-surface: #fff;
   --chat-sidebar-search-edge: #e8e8ec;
@@ -6732,7 +6737,12 @@ onBeforeUnmount(() => {
 }
 
 .chat-header {
-  @apply flex flex-shrink-0 items-center gap-3 border-b px-5 py-3;
+  @apply flex flex-shrink-0 items-center gap-2.5 border-b px-5 py-3;
+  border-color: transparent;
+}
+
+.chat-header-list {
+  @apply gap-3;
   border-color: var(--sl-border-default);
 }
 
@@ -6776,15 +6786,20 @@ onBeforeUnmount(() => {
 }
 
 .chat-header-link {
-  @apply inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium no-underline transition-colors;
-  border-color: var(--sl-border-default);
-  color: var(--sl-text-secondary);
+  @apply inline-flex h-[30px] shrink-0 items-center justify-center gap-1.5 rounded-full border px-[13px] text-xs
+    font-medium no-underline transition-colors;
+  border-color: var(--chat-header-edge);
+  color: var(--chat-header-ink);
+}
+
+.chat-header-link-history {
+  @apply w-[30px] rounded-lg border-0 p-0;
+  color: var(--chat-muted-ink);
 }
 
 .chat-header-link:hover:not(:disabled) {
-  background: var(--sl-bg-canvas);
-  border-color: var(--sl-border-strong);
-  color: var(--sl-text-primary);
+  background: var(--chat-header-hover);
+  color: var(--chat-heading-ink);
 }
 
 .chat-header-link:disabled,
@@ -8209,6 +8224,9 @@ onBeforeUnmount(() => {
 :global(:root[data-theme='dark'] .lens-chat-page) {
   --chat-heading-ink: #ececef;
   --chat-muted-ink: #9c9fa9;
+  --chat-header-ink: #c6c8cf;
+  --chat-header-edge: #3a3c44;
+  --chat-header-hover: #26272c;
   --chat-sidebar-surface: #1b1c20;
   --chat-sidebar-search-surface: #222328;
   --chat-sidebar-search-edge: #2e3036;
@@ -8460,9 +8478,12 @@ onBeforeUnmount(() => {
   }
 
   .mobile-topbar-title :deep(.assistant-switcher-header-trigger) {
-    max-width: 100%;
-    padding-inline: 4px 8px;
     border-radius: 9999px;
+  }
+
+  .mobile-topbar-title :deep(.assistant-switcher-header-face),
+  .mobile-topbar-title :deep(.assistant-switcher-header-detail) {
+    padding-inline-start: 0;
   }
 
   .thread-scroll {
@@ -9131,15 +9152,20 @@ onBeforeUnmount(() => {
 }
 
 @media (min-width: 821px) and (max-width: 1199px) {
-  .chat-header-link {
-    width: 44px;
-    height: 44px;
-    justify-content: center;
+  .chat-header-link-public {
+    width: 30px;
     padding: 0;
   }
 
-  .chat-header-link span {
+  .chat-header-link-public span {
     display: none;
+  }
+}
+
+@media (pointer: coarse), (hover: none) {
+  .chat-header-link {
+    min-width: 44px;
+    height: 44px;
   }
 }
 

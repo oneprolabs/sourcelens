@@ -187,7 +187,10 @@
   <div
     v-if="['floating', 'menu', 'header'].includes(mode) && isVisible"
     class="relative"
-    :class="{ 'assistant-switcher-header': mode === 'header' }"
+    :class="{
+      'assistant-switcher-header': mode === 'header',
+      'assistant-switcher-header-with-detail': mode === 'header' && headerDetail
+    }"
     ref="switcherRef"
     @keydown.esc="closeFromKeyboard"
   >
@@ -196,24 +199,37 @@
       type="button"
       class="assistant-switcher-header-trigger sl-dropdown-trigger"
       :class="open ? 'assistant-switcher-header-trigger-open' : ''"
-      :aria-label="t('settings.modal.switchAssistantTitle')"
+      :aria-label="`${t('settings.modal.switchAssistantTitle')}: ${currentAssistantLabel}`"
+      :aria-description="headerAccessibleDescription || undefined"
       :aria-expanded="open"
+      :title="currentAssistantDescription || currentAssistantLabel"
       @click="toggleOpen"
     >
-      <span class="assistant-switcher-header-name">
-        {{ currentAssistantLabel }}
+      <span class="assistant-switcher-header-copy">
+        <span class="assistant-switcher-header-face">
+          <span class="assistant-switcher-header-name">
+            {{ currentAssistantLabel }}
+          </span>
+          <svg
+            class="assistant-switcher-header-chevron"
+            :class="{ 'rotate-180': open }"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            aria-hidden="true"
+          >
+            <path
+              d="m6 9 6 6 6-6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        <span v-if="headerDetail" class="assistant-switcher-header-detail">
+          {{ headerDetail }}
+        </span>
       </span>
-      <svg
-        class="assistant-switcher-header-chevron"
-        :class="{ 'rotate-180': open }"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.5"
-        aria-hidden="true"
-      >
-        <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
     </button>
 
     <button
@@ -496,14 +512,33 @@ const assistants = computed(() => lensStore.activeAssistants)
 const loading = computed(() => lensStore.loading)
 const currentAssistantSlug = computed(() => route.params.slug || '')
 const isSmartCollaboration = computed(() => route.name === 'LensSmartChat')
+const currentAssistant = computed(() =>
+  lensStore.assistants.find((item) => item.slug === currentAssistantSlug.value)
+)
 
 const currentAssistantLabel = computed(() => {
   if (isSmartCollaboration.value) return t('lens.chat.smartCollaboration')
-  const match = lensStore.assistants.find(
-    (item) => item.slug === currentAssistantSlug.value
+  return (
+    currentAssistant.value?.name ||
+    currentAssistant.value?.slug ||
+    t('settings.modal.assistantFallback')
   )
-  return match?.name || match?.slug || t('settings.modal.assistantFallback')
 })
+
+const headerDetail = computed(() => {
+  if (isSmartCollaboration.value || !currentAssistant.value?.slug) return ''
+  const { slug, visibility } = currentAssistant.value
+  if (!['public', 'tenant', 'private'].includes(visibility)) return slug
+  return `${t(`lensAdmin.assistantList.visibility.${visibility}`)} · ${slug}`
+})
+const currentAssistantDescription = computed(
+  () => currentAssistant.value?.description?.trim() || ''
+)
+const headerAccessibleDescription = computed(() =>
+  [headerDetail.value, currentAssistantDescription.value]
+    .filter(Boolean)
+    .join('. ')
+)
 
 function assistantInitial(assistant) {
   const label = (assistant?.name || assistant?.slug || '').trim()
@@ -711,13 +746,43 @@ onUnmounted(() => {
   @apply ml-auto;
 }
 
-.assistant-switcher-header-trigger {
-  @apply flex max-w-full items-center gap-1.5 rounded-lg px-2 text-left transition-colors;
+.assistant-switcher-header-with-detail {
+  @apply flex items-center;
+  min-height: 36.4px;
 }
 
-.assistant-switcher-header-trigger:hover,
-.assistant-switcher-header-trigger-open {
-  @apply bg-line-soft;
+.assistant-switcher-header-trigger {
+  @apply flex max-w-full items-center rounded-lg text-left;
+}
+
+.assistant-switcher-header-copy {
+  @apply flex min-w-0 flex-col items-start;
+}
+
+.assistant-switcher-header-with-detail .assistant-switcher-header-copy {
+  transform: translateY(-1px);
+}
+
+.assistant-switcher-header-face {
+  @apply flex max-w-full items-center gap-1.5;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+.assistant-switcher-header-trigger:hover .assistant-switcher-header-face,
+.assistant-switcher-header-trigger-open .assistant-switcher-header-face {
+  background: var(--chat-header-hover, var(--sl-bg-hover));
+}
+
+.assistant-switcher-header-detail {
+  @apply max-w-full truncate;
+  padding-inline: 8px;
+  margin-top: 3px;
+  color: var(--chat-muted-ink, var(--sl-text-muted));
+  font:
+    400 11px/1.2 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 
 .assistant-switcher-header-name {
@@ -725,7 +790,8 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-header-chevron {
-  @apply h-4 w-4 shrink-0 text-theme-subtle transition-transform;
+  @apply h-3.5 w-3.5 shrink-0 transition-transform;
+  color: var(--chat-muted-ink, var(--sl-text-muted));
 }
 
 .assistant-switcher-panel {
