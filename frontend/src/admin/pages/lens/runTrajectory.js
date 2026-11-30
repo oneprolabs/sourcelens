@@ -34,46 +34,95 @@ export function trajectoryNoticeReason(value, t) {
 
 const DIAGNOSTIC_FIELDS = new Set([
   'error',
-  'error_message',
-  'error_code',
-  'error_detail',
-  'failure_reason',
-  'last_error',
-  'warning',
-  'warnings',
+  'errormessage',
+  'errorcode',
+  'errordetail',
+  'failurereason',
+  'lasterror',
   'exception',
   'traceback',
   'errors'
 ])
+const WARNING_FIELDS = new Set([
+  'warning',
+  'warnings',
+  'diagnostic',
+  'diagnostics'
+])
+const NOTICE_TEXT_FIELDS = new Set(['message', 'detail', 'reason', 'summary'])
+const FAILURE_STATUSES = new Set(['error', 'failure', 'failed', 'timed_out'])
+const diagnosticField = (key) => key.replaceAll('_', '').toLowerCase()
+const hasDiagnostic = (value) =>
+  value && (typeof value !== 'object' || Object.keys(value).length > 0)
+
+function diagnosticTextValues(value) {
+  if (typeof value === 'string') return value.trim() ? [value.trim()] : []
+  if (Array.isArray(value)) return value.flatMap(diagnosticTextValues)
+  if (!value || typeof value !== 'object') return []
+  return ['code', ...NOTICE_TEXT_FIELDS].flatMap((key) =>
+    diagnosticTextValues(value[key])
+  )
+}
 
 export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
   const localize = (entry) => {
     if (Array.isArray(entry)) return entry.map(localizeContent)
     if (!entry || typeof entry !== 'object') return entry
-    return Object.fromEntries(
-      Object.entries(entry).map(([key, data]) => {
-        if (key === 'diagnostics' && data && diagnosticLabel) {
-          const labels = (Array.isArray(data) ? data : [data]).map(
-            diagnosticLabel
-          )
-          return [key, [...new Set(labels)]]
-        }
-        if (key === 'fallback_reason' && data) {
-          return [key, trajectoryNoticeReason(data, t)]
-        }
-        const field = key.toLowerCase()
-        if (data && DIAGNOSTIC_FIELDS.has(field)) {
-          const label = (item) => trajectoryNoticeReason(item, t)
-          return [
-            key,
-            Array.isArray(data)
-              ? [...new Set(data.filter(Boolean).map(label))]
-              : label(data)
-          ]
-        }
-        return [key, localizeContent(data)]
-      })
+    const fields = Object.entries(entry)
+    const hasError = fields.some(
+      ([key, data]) =>
+        DIAGNOSTIC_FIELDS.has(diagnosticField(key)) && hasDiagnostic(data)
     )
+    const failed =
+      entry.ok === false ||
+      entry.success === false ||
+      FAILURE_STATUSES.has(entry.status)
+    const warnings = fields
+      .filter(([key]) => WARNING_FIELDS.has(diagnosticField(key)))
+      .flatMap(([, data]) => diagnosticTextValues(data))
+    const result = fields.flatMap(([key, data]) => {
+      const field = diagnosticField(key)
+      if (field === 'code' && (hasError || failed)) return []
+      if (
+        NOTICE_TEXT_FIELDS.has(field) &&
+        (hasError ||
+          failed ||
+          (typeof data === 'string' &&
+            warnings.some((text) => data.includes(text))))
+      ) {
+        return []
+      }
+      if (field === 'fallbackreason' && data) {
+        return [[key, trajectoryNoticeReason(data, t)]]
+      }
+      if (
+        (DIAGNOSTIC_FIELDS.has(field) || WARNING_FIELDS.has(field)) &&
+        hasDiagnostic(data)
+      ) {
+        const customLabel = field === 'diagnostics' && diagnosticLabel
+        const label = customLabel || ((item) => trajectoryNoticeReason(item, t))
+        if (Array.isArray(data) || customLabel) {
+          const values = Array.isArray(data) ? data : [data]
+          return [[key, [...new Set(values.filter(Boolean).map(label))]]]
+        }
+        return [[key, label(data)]]
+      }
+      return [[key, localizeContent(data)]]
+    })
+    if (failed && !hasError) {
+      result.push([
+        'error',
+        trajectoryNoticeReason(
+          entry.code ||
+            entry.reason ||
+            entry.message ||
+            entry.detail ||
+            entry.summary,
+          t
+        )
+      ])
+    }
+    return Object.fromEntries(result)
   }
 
   function localizeContent(content) {
@@ -107,7 +156,6 @@ export function trajectoryNoticePayload(event, t, diagnosticLabel) {
   const fields = { ...payload }
   // Runtime logs can repeat diagnostic details in free text.
   delete fields.message
-  if (fields.reason) fields.reason = trajectoryNoticeReason(fields.reason, t)
 
   const errorType = RECOVERY_TYPES.has(fields.error_type)
     ? fields.error_type
@@ -119,7 +167,10 @@ export function trajectoryNoticePayload(event, t, diagnosticLabel) {
     fields.recovery = t(`lens.chat.runtime.recovery.${errorType}`)
   }
 
-  return trajectoryDisplayPayload(fields, t, diagnosticLabel)
+  const localized = trajectoryDisplayPayload(fields, t, diagnosticLabel)
+  if (payload.reason)
+    localized.reason = trajectoryNoticeReason(payload.reason, t)
+  return localized
 }
 
 export const ACTIVE_TRAJECTORY_RUN_STATUSES = new Set([

@@ -47,7 +47,7 @@ function chatContext(overrides = {}) {
     failedRunError: ref(null),
     runtimeState: ref(createRuntimeState()),
     partialAnswer: ref(''),
-    streamError: ref(''),
+    streamFailure: ref(null),
     queuePosition: ref(null),
     seenStepEventCounts: new Map(),
     streamTextBuffer: { flush() {}, clear() {} },

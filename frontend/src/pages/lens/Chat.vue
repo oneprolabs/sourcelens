@@ -2598,6 +2598,7 @@ import { copyToClipboard } from '@/utils/clipboard'
 import { stripSourceMarkers } from '@/utils/inlineReferences'
 import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
 import { modelErrorMessage } from '@/utils/modelErrors'
+import { runFailureMessage } from '@/utils/runFailureMessages'
 import { qaShareUrl } from '@/utils/lens'
 import { calendarDateInTimeZone } from '@/utils/timezone'
 import { shareWithNative, supportsNativeShare } from '@/utils/nativeShare'
@@ -2796,7 +2797,7 @@ const RUN_POLL_MAX_ATTEMPTS = 160
 const COMPOSER_MAX_HEIGHT = 200
 const TITLE_POLL_INTERVAL_MS = 2000
 const TITLE_POLL_MAX_ATTEMPTS = 15
-const streamError = ref('')
+const streamFailure = ref(null)
 const isOffline = ref(!navigator.onLine)
 const streamRetryAttempt = ref(0)
 const failedRunError = ref(null)
@@ -3376,6 +3377,13 @@ const isRunQueued = computed(() => currentRun.value?.status === 'queued')
 const canStopFromComposer = computed(
   () => isRunActive.value && !isRunQueued.value
 )
+
+const streamError = computed(() => {
+  if (streamFailure.value === null) return ''
+  return streamFailure.value
+    ? mapRunError(streamFailure.value)
+    : t('lens.chat.events.error')
+})
 
 const showLiveAnswer = computed(
   () => isRunActive.value || partialAnswer.value || streamError.value
@@ -3975,44 +3983,8 @@ const showRetryHint = computed(() => {
   })
 })
 
-// Explain known failure causes with localized, actionable messages.
 function mapRunError(code) {
-  const c = String(code || '').toUpperCase()
-  const lensNodeMessage = lensNodeErrorMessage(code, t)
-  if (lensNodeMessage) return lensNodeMessage
-  const modelMessage = modelErrorMessage(code, t)
-  if (modelMessage) return modelMessage
-  if (c.includes('IMAGE_PREPROCESSING')) {
-    return t('lens.chat.errorImagePreprocessing')
-  }
-  if (c.includes('VISION_MODEL_CONFIGURATION_INVALID')) {
-    return t('lens.chat.errorVisionModelConfiguration')
-  }
-  if (c.includes('MODEL_NOT_VISION_CAPABLE')) {
-    return t('lens.chat.errorModelNotVisionCapable')
-  }
-  if (c.includes('VISION_MODEL_NOT_CONFIGURED')) {
-    return t('lens.chat.errorVisionModelNotConfigured')
-  }
-  if (c.includes('VISION_PROVIDER_QUOTA_EXCEEDED')) {
-    return t('lens.chat.errorVisionProviderQuotaExceeded')
-  }
-  if (c.includes('VISION_PROVIDER_UNAVAILABLE')) {
-    return t('lens.chat.errorVisionProviderUnavailable')
-  }
-  if (c.includes('TIMEOUT')) {
-    return t('lens.chat.errorModelTimeout')
-  }
-  if (c.includes('MODEL_UNAVAILABLE')) {
-    return t('lens.chat.errorModelUnavailable')
-  }
-  if (c.includes('DISCONNECT') || c.includes('ORPHAN')) {
-    return t('lens.chat.errorNodeLost')
-  }
-  if (c.includes('GENERAL_CHAT_SKILL_REQUIRED')) {
-    return t('lens.chat.errorSkillRequired')
-  }
-  return t('lens.chat.errorRunFailed')
+  return runFailureMessage(code, t)
 }
 
 function isTerminalRunStatus(status) {
@@ -4164,7 +4136,7 @@ function resetStreamState() {
   streamController.value = null
   streamTextBuffer.clear()
   partialAnswer.value = ''
-  streamError.value = ''
+  streamFailure.value = null
   streamRetryAttempt.value = 0
   failedRunError.value = null
   queuePosition.value = null
@@ -5506,10 +5478,7 @@ function handleEvent(event) {
   if (event.type === 'error') {
     const error = event.error
     const code = error?.code || error?.message || error
-    streamError.value =
-      typeof code === 'string' && code
-        ? mapRunError(code)
-        : t('lens.chat.events.error')
+    streamFailure.value = typeof code === 'string' ? code.trim() : ''
   }
 
   // Runtime activity and progress cards can grow without producing answer

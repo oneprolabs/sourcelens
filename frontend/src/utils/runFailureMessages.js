@@ -2,7 +2,11 @@ import { lensNodeErrorMessage, lensRequestErrorCode } from './lensNodeErrors.js'
 import { modelErrorMessage } from './modelErrors.js'
 
 const RUN_ERROR_KEYS = new Map([
-  ['LENS_RUN_TIMEOUT', 'errorModelTimeout'],
+  ['LENS_RUN_TIMEOUT', 'errorRunTimeout'],
+  ['RUN_TIMEOUT', 'errorRunTimeout'],
+  ['NO_ACTIVITY_TIMEOUT', 'errorRunTimeout'],
+  ['LENSNODE_DISCONNECTED', 'errorNodeLost'],
+  ['LENSNODE_RESUME_EXPIRED', 'errorNodeLost'],
   ['IMAGE_ATTACHMENT_UNREADABLE', 'errorImagePreprocessing'],
   ['IMAGE_PREPROCESSING_FAILED', 'errorImagePreprocessing'],
   ['VISION_MODEL_CONFIGURATION_INVALID', 'errorVisionModelConfiguration'],

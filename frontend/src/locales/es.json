@@ -578,6 +578,7 @@
       "errorModelProtocol": "El modelo subyacente devolvió una respuesta que no cumple el protocolo de llamadas, por lo que no se pudo completar la respuesta. Reintente; si persiste, pida a un administrador que revise la configuración del modelo.",
       "errorModelCompactionFailed": "El modelo no pudo compactar el contexto de la conversación, por lo que la respuesta no pudo continuar. Reintente o acorte la entrada; si persiste, pida a un administrador que revise el servicio del modelo.",
       "errorModelTimeout": "La solicitud al modelo de lenguaje agotó el tiempo antes de completar la respuesta. Reintente más tarde; si persiste, pida a un administrador que revise el servicio y la configuración del tiempo de espera.",
+      "errorRunTimeout": "La respuesta tardó demasiado en completarse. Reintente más tarde; si el problema persiste, contacte a un administrador.",
       "errorModelUnavailable": "El servicio del modelo de lenguaje no está disponible temporalmente. Reintente más tarde o pida a un administrador que cambie el modelo.",
       "errorModelQuotaExceeded": "La cuenta del modelo de lenguaje no tiene saldo suficiente o ha agotado su cuota. Pida a un administrador que recargue la cuenta o revise la cuota antes de reintentar.",
       "errorModelAuthentication": "Falló la autenticación con el servicio del modelo de lenguaje. Pida a un administrador que compruebe si la clave API es válida o ha caducado.",

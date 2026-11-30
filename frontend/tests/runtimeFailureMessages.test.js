@@ -140,6 +140,63 @@ test('successful tool traces localize diagnostics inside structured and serializ
   }
 })
 
+test('nested trajectory records do not repeat diagnostic text in adjacent fields', () => {
+  for (const locale of locales) {
+    const common = translate(locale)
+    const admin = translate(locale, 'admin/locales')
+    const t = (key) => (key.startsWith('lensRuns.') ? admin(key) : common(key))
+    const known = t('lensNodeErrors.mcpEnvironmentRequired')
+    const unknown = t('lensRuns.trajectoryNoticeReason.unknown')
+    const event = {
+      event_type: 'tool.completed',
+      payload: {
+        result: {
+          content: JSON.stringify({
+            message: 'Business message',
+            items: [
+              {
+                status: 'failed',
+                code: 'MCP_ENVIRONMENT_REQUIRED',
+                message: internal,
+                detail: { provider: internal },
+                summary: `Lookup failed: ${internal}`,
+                count: 1
+              },
+              { ok: false, reason: internal, summary: internal },
+              {
+                warning: {
+                  code: 'MCP_ENVIRONMENT_REQUIRED',
+                  message: internal
+                },
+                detail: internal,
+                summary: `Warning: ${internal}`,
+                message: 'Partial business result',
+                count: 2
+              },
+              { error_code: 'MCP_ENVIRONMENT_REQUIRED', message: internal },
+              { errors: [], message: 'Successful business result' }
+            ]
+          })
+        }
+      }
+    }
+    const localized = JSON.parse(
+      trajectoryNoticePayload(event, t).result.content
+    )
+    assert.deepEqual(localized, {
+      message: 'Business message',
+      items: [
+        { status: 'failed', error: known, count: 1 },
+        { ok: false, error: unknown },
+        { warning: known, message: 'Partial business result', count: 2 },
+        { error_code: known },
+        { errors: [], message: 'Successful business result' }
+      ]
+    })
+    assert.match(event.payload.result.content, /PRIVATE_MCP_TOKEN/)
+  }
+})
+
 test('older successful task records display diagnostic notices without exposing their result payload', () => {
   for (const locale of locales) {
     const t = translate(locale)
@@ -311,6 +368,18 @@ test('run failures localize known errors and never echo diagnostic suffixes', ()
     assert.equal(
       runFailureMessage(`Unknown provider error: ${internal}`, t),
       fallback
+    )
+    assert.equal(
+      runFailureMessage(`PRIVATE_TIMEOUT_SETTING=${internal}`, t),
+      fallback
+    )
+    assert.equal(
+      runFailureMessage(`NO_ACTIVITY_TIMEOUT: ${internal}`, t),
+      t('lens.chat.errorRunTimeout')
+    )
+    assert.equal(
+      runFailureMessage(`LENSNODE_RESUME_EXPIRED: ${internal}`, t),
+      t('lens.chat.errorNodeLost')
     )
     assert.equal(
       runRequestFailureMessage(requestError({ detail: internal }), t),

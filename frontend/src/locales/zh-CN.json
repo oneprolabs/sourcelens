@@ -578,6 +578,7 @@
       "errorModelProtocol": "底层模型返回的内容不符合调用协议，未能完成回答。请重试；若持续出现，请联系管理员检查模型配置。",
       "errorModelCompactionFailed": "模型上下文压缩失败，未能继续回答。请重试或缩短输入；若持续出现，请联系管理员检查模型服务。",
       "errorModelTimeout": "请求大模型超时，未能完成回答。请稍后重试；若持续出现，请联系管理员检查模型服务和超时配置。",
+      "errorRunTimeout": "回答超时，未能完成。请稍后重试；若持续出现，请联系管理员。",
       "errorModelUnavailable": "大模型服务暂时不可用，未能完成回答。请稍后重试或联系管理员切换模型。",
       "errorModelQuotaExceeded": "大模型账户余额不足（欠费）或调用额度已用尽，未能完成回答。请联系管理员充值或检查模型服务配额后重试。",
       "errorModelAuthentication": "大模型服务鉴权失败，未能完成回答。请联系管理员检查 API Key 是否有效或已过期。",

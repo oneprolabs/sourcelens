@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
+import { runFailureMessage } from '../src/utils/runFailureMessages.js'
+
 const source = (path) =>
   readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
 
@@ -340,21 +342,23 @@ test('assistant resource sorting only uses the selection captured on edit open',
   )
 })
 
-test('chat exposes actionable messages for dispatch configuration failures', async () => {
-  const [chat, nodeErrors, english, chinese] = await Promise.all([
-    source('pages/lens/Chat.vue'),
-    source('utils/lensNodeErrors.js'),
-    source('locales/en.json').then(JSON.parse),
-    source('locales/zh-CN.json').then(JSON.parse)
-  ])
-
-  assert.match(chat, /GENERAL_CHAT_SKILL_REQUIRED/)
-  assert.match(nodeErrors, /LENSNODE_OFFLINE/)
-  assert.equal(
-    english.lens.chat.errorSkillRequired,
-    'This assistant has no executable Skill bound for the request. Ask an administrator to bind the required Skill.'
-  )
-  assert.match(chinese.lens.chat.errorSkillRequired, /未绑定.*Skill/)
+test('chat explains missing skills and offline nodes in the active language', async () => {
+  for (const language of ['en', 'zh-CN', 'es']) {
+    const messages = JSON.parse(await source(`locales/${language}.json`))
+    const t = (key) =>
+      key.split('.').reduce((value, segment) => value[segment], messages)
+    for (const [code, expected] of [
+      ['GENERAL_CHAT_SKILL_REQUIRED', messages.lensNodeErrors.skillRequired],
+      ['LENSNODE_OFFLINE', messages.lensNodeErrors.offline]
+    ]) {
+      const notice = runFailureMessage(
+        `${code}: fixture provider diagnostic`,
+        t
+      )
+      assert.ok(notice)
+      assert.equal(notice, expected)
+    }
+  }
 })
 
 test('MCP config masks credential values while preserving edit feedback', async () => {
