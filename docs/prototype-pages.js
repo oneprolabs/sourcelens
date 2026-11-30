@@ -203,7 +203,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/environment-variables",
     "current": "六档中文桌面表头同为 40px；长名称收成单行，编辑和只读详情显示全名；页首去除 16px 顶部留白；桌面行菜单同原型宽 204px，手机编辑入口保持 44px",
-    "evidence": "证据 §281–284、625、766、792–793、902、921",
+    "evidence": "证据 §281–284、625、766、792–793、902、921、978",
     "todo": "继续核对窄桌面多键换行和原型说明区差距，复核实际读屏、实体触屏和海量数据。",
     "new": true,
     "priority": false
@@ -258,7 +258,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/api-keys",
     "current": "创建助手范围使用真实长列表，复测短屏和键盘；行菜单、轮换与吊销及批量流程已对照；窄桌面新建入口换行；900／1024px 页首与原型同高 97.5／74px",
-    "evidence": "证据 §31–32、155–161、236、238、258、332、350、630–632、722–726、902、964",
+    "evidence": "证据 §31–32、155–161、236、238、258、332、350、630–632、722–726、902、964、978",
     "todo": "复核实际剪贴板、整页像素差异、真机和实际读屏。",
     "priority": false,
     "new": true
@@ -291,7 +291,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/llm/config",
     "current": "宽窄触屏主要字段与原型同宽，能力区差 0.35px；保留 44px 控件",
-    "evidence": "证据 §87–88、144–145、472、642、647–655、784–788、789、883–892",
+    "evidence": "证据 §87–88、144–145、472、642、647–655、784–788、789、883–892、978",
     "todo": "复核真实厂商错误、其他数据状态、真机和实际读屏。",
     "priority": true,
     "new": true
@@ -313,7 +313,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/alerts/rules",
     "current": "三语订阅列表、详情和编辑不再展示旧记录的原始事件标识；保留已知事件及现有订阅流程",
-    "evidence": "证据 §66、116、298–303、627、789、828–829、922、974",
+    "evidence": "证据 §66、116、298–303、627、789、828–829、922、974、978",
     "todo": "复核其余抽屉字段、代管、真实外部投递、真机及实际读屏。",
     "priority": false,
     "new": true
@@ -323,9 +323,9 @@ window.prototypePages = [
     "name": "通知记录",
     "group": "租户管理",
     "route": "/management/alerts/events",
-    "current": "事件与投递状态、诊断提示按界面语言显示；历史未知状态使用通用译文",
-    "evidence": "证据 §67、113–115、304–308、315–316、640、827、948、972、974",
-    "todo": "复核实际投递重试、诊断状态及真实设备。",
+    "current": "640px 中文筛选栏 175→113px，原型 101px；下拉保持 34/44px，事件与投递状态、诊断提示按界面语言显示",
+    "evidence": "证据 §67、113–115、304–308、315–316、640、827、948、972、974、978",
+    "todo": "继续核对 820px 样式差距、实际投递重试、诊断状态及真实设备。",
     "priority": false,
     "new": true
   },
@@ -542,7 +542,7 @@ window.prototypePages = [
     "group": "平台控制台",
     "route": "/management/platform/notifications/messages",
     "current": "821px 表头对齐、390px 首卡距原型不到 0.5px；译文下拉复测 34/44px",
-    "evidence": "证据 §68、117、121、309–310、370、640、824",
+    "evidence": "证据 §68、117、121、309–310、370、640、824、978",
     "todo": "复核匹配订阅后的实际派送及原型受众预览契约。",
     "priority": false,
     "new": true

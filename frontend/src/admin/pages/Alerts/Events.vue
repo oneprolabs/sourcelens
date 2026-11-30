@@ -63,52 +63,54 @@
               <small v-if="counts">{{ counts[tab.count] }}</small>
             </button>
           </div>
-          <label class="admin-toolbar-search"
-            ><Search :size="14" aria-hidden="true" /><input
-              ref="searchControl"
-              v-model="searchInput"
-              type="search"
-              :aria-label="t('common.search')"
-              :placeholder="t('alertManagement.events.search')"
-          /></label>
-          <BaseSelect
-            v-model="subject"
-            class="admin-filter-chip events-source-filter"
-            :class="{ 'is-set': subject }"
-            :aria-label="sourceFilterLabel"
-            :title="sourceFilterLabel"
-            :menu-min-width="180"
-            :full-width="false"
-            @change="resetFilters"
-          >
-            <template #selected>
-              <Layers3
-                class="events-source-icon"
-                :size="16"
-                aria-hidden="true"
-              />
-              <Plus
-                v-if="!subject"
-                class="events-source-copy"
-                :size="12"
-                :stroke-width="1.8"
-                aria-hidden="true"
-              />
-              <span class="events-source-copy truncate">{{
-                sourceFilterLabel
-              }}</span>
-            </template>
-            <option value="">
-              {{ t('alertManagement.unified.allResources') }}
-            </option>
-            <option
-              v-for="value in Object.keys(catalog)"
-              :key="value"
-              :value="value"
+          <div class="events-search-row">
+            <label class="admin-toolbar-search"
+              ><Search :size="14" aria-hidden="true" /><input
+                ref="searchControl"
+                v-model="searchInput"
+                type="search"
+                :aria-label="t('common.search')"
+                :placeholder="t('alertManagement.events.search')"
+            /></label>
+            <BaseSelect
+              v-model="subject"
+              class="admin-filter-chip events-source-filter"
+              :class="{ 'is-set': subject }"
+              :aria-label="sourceFilterLabel"
+              :title="sourceFilterLabel"
+              :menu-min-width="220"
+              :full-width="false"
+              @change="resetFilters"
             >
-              {{ t(`alertManagement.unified.subjects.${value}`) }}
-            </option>
-          </BaseSelect>
+              <template #selected>
+                <Layers3
+                  class="events-source-icon"
+                  :size="16"
+                  aria-hidden="true"
+                />
+                <Plus
+                  v-if="!subject"
+                  class="events-source-copy"
+                  :size="12"
+                  :stroke-width="1.8"
+                  aria-hidden="true"
+                />
+                <span class="events-source-copy truncate">{{
+                  sourceFilterLabel
+                }}</span>
+              </template>
+              <option value="">
+                {{ t('alertManagement.unified.allResources') }}
+              </option>
+              <option
+                v-for="value in Object.keys(catalog)"
+                :key="value"
+                :value="value"
+              >
+                {{ t(`alertManagement.unified.subjects.${value}`) }}
+              </option>
+            </BaseSelect>
+          </div>
           <BaseSelect
             v-model="eventType"
             class="admin-filter-chip"
@@ -625,6 +627,9 @@ onMounted(() => {
 .events-toolbar {
   container-type: inline-size;
 }
+.events-search-row {
+  display: contents;
+}
 .events-toolbar .admin-status-tabs {
   min-width: 0;
   max-width: 100%;
@@ -926,8 +931,35 @@ onMounted(() => {
   }
 }
 @media (max-width: 820px) {
+  .events-toolbar {
+    row-gap: 4px;
+  }
+  .events-search-row {
+    display: flex;
+    flex: 1 0 100%;
+    order: -2;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+  }
   .events-toolbar .admin-toolbar-search {
-    flex-basis: 100%;
+    flex: 1 1 0;
+    order: 0;
+    min-width: 0;
+    padding-inline: 14px;
+  }
+  .events-toolbar .admin-toolbar-search > svg {
+    flex-shrink: 0;
+  }
+  .events-toolbar .admin-toolbar-search input {
+    padding-inline-start: 7px;
+  }
+  .events-toolbar .admin-status-tabs {
+    row-gap: 4px;
+    padding-block: 0;
+  }
+  .events-toolbar .admin-status-tabs button {
+    min-width: 44px;
   }
   .events-table thead {
     position: absolute;
