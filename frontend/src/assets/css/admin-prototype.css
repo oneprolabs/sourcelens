@@ -3006,6 +3006,32 @@
       row-gap: 4px;
     }
   }
+  @container (480px < width <= 560px) {
+    .tenant-setup-assistants li {
+      gap: 12px;
+    }
+    .tenant-setup-assistant-name {
+      min-width: 4.3em;
+      max-width: 35%;
+      flex: 1 0 auto;
+      line-height: 20px;
+    }
+    .tenant-setup-assistant-details {
+      max-width: none;
+      margin-inline-start: auto;
+      gap: 4px 12px;
+      line-height: 18px;
+    }
+    .tenant-setup-assistant-state {
+      min-width: 5.75em;
+      max-width: 26%;
+      flex: none;
+      justify-content: flex-end;
+    }
+    .tenant-setup-assistant-state[data-attention] {
+      min-width: 10.75em;
+    }
+  }
 }
 @container (max-width: 340px) {
   .tenant-setup-assistants li {
