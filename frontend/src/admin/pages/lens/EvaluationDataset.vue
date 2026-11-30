@@ -574,7 +574,15 @@
             >
               <summary>{{ t('evaluation.revisions.metadata') }}</summary>
               <pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{{
-                JSON.stringify(item.config.baseline.metadata, null, 2)
+                JSON.stringify(
+                  evaluationReportEvidence(
+                    item.config.baseline.metadata,
+                    t,
+                    te
+                  ),
+                  null,
+                  2
+                )
               }}</pre>
             </details>
           </div>
@@ -819,6 +827,7 @@ import { useI18n } from 'vue-i18n'
 import {
   evaluationDatasetStatusLabel,
   evaluationImportErrorMessage,
+  evaluationReportEvidence,
   evaluationRequestFailureMessage,
   evaluationRunStatusLabel,
   publicEvaluationDatasetStatus,
@@ -873,7 +882,7 @@ import { formatRelativeTime } from '@/utils/timezone'
 
 const route = useRoute()
 const router = useRouter()
-const { t, n, locale } = useI18n()
+const { t, te, n, locale } = useI18n()
 const { showSuccess, showError, showWarning } = useToast()
 const userStore = useUserStore()
 const canWriteEvaluations = computed(

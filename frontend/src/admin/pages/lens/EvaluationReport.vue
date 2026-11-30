@@ -666,7 +666,7 @@
                         role="cell"
                         class="table-cell evaluation-result-timing tabular-nums text-xs"
                       >
-                        {{ row.execution_metrics?.total_tokens ?? '—' }}
+                        {{ metricCount(row.execution_metrics?.total_tokens) }}
                       </td>
                       <td
                         role="cell"
@@ -1001,13 +1001,13 @@
           <h3>{{ t('evaluation.report.executionMetrics') }}</h3>
           <dl class="evaluation-result-metrics">
             <dt>{{ t('evaluation.report.tokens') }}</dt>
-            <dd>{{ detail.execution_metrics?.total_tokens ?? '—' }}</dd>
+            <dd>{{ metricCount(detail.execution_metrics?.total_tokens) }}</dd>
             <dt>{{ t('evaluation.report.duration') }}</dt>
             <dd>
               {{ formatDuration(detail.execution_metrics?.duration_seconds) }}
             </dd>
             <dt>{{ t('evaluation.report.toolCalls') }}</dt>
-            <dd>{{ detail.execution_metrics?.tool_calls ?? '—' }}</dd>
+            <dd>{{ metricCount(detail.execution_metrics?.tool_calls) }}</dd>
           </dl>
           <details class="evaluation-result-raw">
             <summary>{{ t('evaluation.report.rawData') }}</summary>
@@ -1168,6 +1168,7 @@ import {
   calibrationVerdictLabel,
   evaluationFailureMessage,
   evaluationJudgePresentation,
+  evaluationReportEvidence,
   evaluationRequestFailureMessage,
   evaluationRunStatusLabel
 } from './evaluationFailureMessages.js'
@@ -1582,12 +1583,12 @@ function formatDuration(value) {
   return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`
 }
 
+function metricCount(value) {
+  return Number.isFinite(value) ? value : '—'
+}
+
 function prettyJson(value) {
-  try {
-    return JSON.stringify(value ?? {}, null, 2)
-  } catch {
-    return String(value)
-  }
+  return JSON.stringify(evaluationReportEvidence(value ?? {}, t, te), null, 2)
 }
 
 function resultScore(row) {

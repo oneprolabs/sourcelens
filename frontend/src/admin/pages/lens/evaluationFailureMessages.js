@@ -70,6 +70,75 @@ export function evaluationRequestFailureMessage(error, t) {
   )
 }
 
+const REPORT_DIAGNOSTICS = new Set([
+  'diagnostic',
+  'diagnostics',
+  'error',
+  'error_code',
+  'error_detail',
+  'error_message',
+  'errors',
+  'exception',
+  'failure_reason',
+  'last_error',
+  'traceback',
+  'warning',
+  'warnings'
+])
+
+const REPORT_NUMERIC_METRICS = new Set([
+  'duration_seconds',
+  'tool_calls',
+  'total_tokens'
+])
+
+export function evaluationReportEvidence(value, t, te) {
+  const label = (value) => {
+    const code = failureCode(value).toLowerCase()
+    if (/^[a-z_]+$/.test(code)) {
+      const reason = `evaluation.report.evidenceReason.${code}`
+      if (te(reason)) return t(reason)
+      const termination = `lensRuns.termination.reason.${code}`
+      if (te(termination)) return t(termination)
+    }
+    return evaluationFailureMessage(
+      value,
+      t,
+      t('evaluation.report.evidenceReason.unknown')
+    )
+  }
+  const walk = (entry) => {
+    if (Array.isArray(entry)) return entry.map(walk)
+    if (!entry || typeof entry !== 'object') return entry
+    return Object.fromEntries(
+      Object.entries(entry).flatMap(([key, content]) => {
+        const field = key.toLowerCase()
+        if (field === 'message') return []
+        if (
+          REPORT_NUMERIC_METRICS.has(field) &&
+          content != null &&
+          !Number.isFinite(content)
+        ) {
+          return [[key, null]]
+        }
+        if (field === 'reason' && content) {
+          return [[key, label(content)]]
+        }
+        if (field === 'path' && entry.reason === 'invalid_path') return []
+        if (REPORT_DIAGNOSTICS.has(field) && content) {
+          const values = Array.isArray(content) ? content : [content]
+          const labels = [
+            ...new Set(values.filter(Boolean).map((item) => label(item)))
+          ]
+          return [[key, Array.isArray(content) ? labels : labels[0]]]
+        }
+        return [[key, walk(content)]]
+      })
+    )
+  }
+  return walk(value)
+}
+
 const JUDGE_NOTICE_STATUSES = new Set([
   'not_configured',
   'skipped',

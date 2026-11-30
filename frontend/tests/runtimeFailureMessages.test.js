@@ -22,6 +22,7 @@ import {
   evaluationFailureMessage,
   evaluationImportErrorMessage,
   evaluationJudgePresentation,
+  evaluationReportEvidence,
   evaluationRequestFailureMessage
 } from '../src/admin/pages/lens/evaluationFailureMessages.js'
 import { trajectoryNoticePayload } from '../src/admin/pages/lens/runTrajectory.js'
@@ -416,6 +417,75 @@ test('evaluation errors preserve recoverable causes without disclosing provider 
     return missingNode
   })
   assert.equal(new Set(messages).size, locales.length)
+})
+
+test('evaluation report evidence translates nested diagnostics while keeping valid scores and metrics', () => {
+  const stored = {
+    execution_success: {
+      score: 0,
+      detail: {
+        reason: `MCP_ENVIRONMENT_REQUIRED: ${internal}`,
+        message: internal
+      }
+    },
+    latency: {
+      detail: { reason: 'duration_unavailable', budget_seconds: 600 }
+    },
+    citations: {
+      detail: { invalid: [{ path: internal, reason: 'invalid_path' }] }
+    },
+    execution_metrics: {
+      total_tokens: 23,
+      tool_calls: internal,
+      warnings: [internal]
+    },
+    metadata: {
+      provenance: { scoring_version: '4', failure_reason: 'execution_failed' }
+    }
+  }
+  for (const locale of locales) {
+    const common = translate(locale)
+    const admin = translate(locale, 'admin/locales')
+    const t = (key) => (key.startsWith('lensRuns.') ? admin(key) : common(key))
+    const knownReasons = new Set([
+      'evaluation.report.evidenceReason.duration_unavailable',
+      'evaluation.report.evidenceReason.invalid_path',
+      'lensRuns.termination.reason.execution_failed'
+    ])
+    const te = (key) => knownReasons.has(key)
+    const displayed = evaluationReportEvidence(stored, t, te)
+    assert.deepEqual(displayed, {
+      execution_success: {
+        score: 0,
+        detail: { reason: t('lensNodeErrors.mcpEnvironmentRequired') }
+      },
+      latency: {
+        detail: {
+          reason: t('evaluation.report.evidenceReason.duration_unavailable'),
+          budget_seconds: 600
+        }
+      },
+      citations: {
+        detail: {
+          invalid: [
+            { reason: t('evaluation.report.evidenceReason.invalid_path') }
+          ]
+        }
+      },
+      execution_metrics: {
+        total_tokens: 23,
+        tool_calls: null,
+        warnings: [t('evaluation.report.evidenceReason.unknown')]
+      },
+      metadata: {
+        provenance: {
+          scoring_version: '4',
+          failure_reason: t('lensRuns.termination.reason.execution_failed')
+        }
+      }
+    })
+    assert.equal(stored.execution_success.detail.message, internal)
+  }
 })
 
 test('evaluation import keeps actionable row errors without showing parser exceptions', () => {
