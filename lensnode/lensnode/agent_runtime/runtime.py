@@ -2418,7 +2418,11 @@ def _run_planned_code_analysis(
     emit_agent_event(
         "planned_evidence.metrics",
         {
-            **bundle.metrics,
+            **{
+                key: value
+                for key, value in bundle.metrics.items()
+                if key != "planner_rejection_reason"
+            },
             "sufficient": sufficiency.sufficient,
             "gap_categories": list(sufficiency.gaps),
         },

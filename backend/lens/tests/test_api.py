@@ -4369,6 +4369,53 @@ class LensApiTests(TestCase):
         self.assertIn(f"/api/lens/output-files/{output.uuid}/", chip["url"])
         output.file.delete(save=False)
 
+    def test_admin_run_detail_shows_planner_fallback_without_diagnostics(self):
+        from lens.models import RunTraceEvent
+
+        self._use_legacy_run_admin()
+        _, run = self._make_cited_run()
+        diagnostic = "Invalid plan: FIXTURE_PROVIDER_TOKEN=example in /private/fixture/config"
+        run.planned_evidence = {"planner_status": "repaired", "planner_rejection_reason": diagnostic}
+        run.save(update_fields=["planned_evidence"])
+        metrics = {
+            "agent_event": "planned_evidence.metrics",
+            "planner_status": "fallback",
+            "planner_rejection_reason": diagnostic,
+            "message": f"Planned evidence: {diagnostic}",
+            "retrieval_call_count": 2,
+        }
+        RunStep.objects.create(
+            run=run,
+            step_type=RunStep.StepType.GENERAL_CHAT,
+            status=RunStep.Status.DONE,
+            sequence=3,
+            detail={"events": [metrics]},
+        )
+        RunTraceEvent.objects.create(
+            run=run,
+            event_id=uuid.uuid4(),
+            sequence=1,
+            event_type="step.event",
+            timestamp=timezone.now(),
+            payload=metrics,
+        )
+
+        response = self.client.get(f"/api/lens/admin/runs/{run.uuid}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["planned_evidence"],
+            {"planner_status": "fallback", "retrieval_call_count": 2},
+        )
+        self.assertNotContains(response, diagnostic)
+        trajectory = self.client.get(f"/api/lens/admin/runs/{run.uuid}/trajectory/")
+        self.assertEqual(trajectory.status_code, 200)
+        self.assertEqual(trajectory.data["results"][0]["payload"]["planner_status"], "fallback")
+        self.assertNotContains(trajectory, diagnostic)
+        hidden_search = self.client.get(f"/api/lens/admin/runs/{run.uuid}/trajectory/", {"q": "FIXTURE_PROVIDER_TOKEN"})
+        self.assertEqual(hidden_search.status_code, 200)
+        self.assertEqual(hidden_search.data["results"], [])
+
     def test_admin_run_detail_includes_output_files(self):
         self._use_legacy_run_admin()
         session, run, output = self._make_output_file()

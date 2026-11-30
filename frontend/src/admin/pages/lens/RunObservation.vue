@@ -1154,14 +1154,11 @@
                         <span class="overview-label">
                           {{ t('lensRuns.terminationDetail') }}
                         </span>
-                        <span class="overview-alert-value">
-                          {{ detail.termination_detail.reason || '-' }}
-                          <span v-if="detail.termination_detail.capability">
-                            · {{ detail.termination_detail.capability }}
-                          </span>
-                          <span v-if="detail.termination_detail.error_type">
-                            · {{ detail.termination_detail.error_type }}
-                          </span>
+                        <span
+                          class="overview-alert-value"
+                          data-testid="run-termination-message"
+                        >
+                          {{ terminationMessage }}
                         </span>
                       </div>
                       <div
@@ -1851,18 +1848,11 @@
                     {{ t('lensRuns.plannedEvidence') }}
                   </h3>
                   <p
-                    v-if="plannedEvidence.planner_status === 'fallback'"
+                    v-if="plannerStatus === 'fallback'"
                     data-testid="planned-evidence-fallback"
                     class="mb-2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-800"
                   >
                     {{ t('lensRuns.plannedEvidenceFallback') }}
-                    <span
-                      v-if="plannedEvidence.planner_rejection_reason"
-                      class="mt-0.5 block font-mono"
-                      :title="plannedEvidence.planner_rejection_reason"
-                    >
-                      {{ plannedEvidence.planner_rejection_reason }}
-                    </span>
                   </p>
                   <dl class="overview-grid">
                     <div>
@@ -1871,7 +1861,7 @@
                       </dt>
                       <dd
                         class="overview-value"
-                        :data-testid="`planner-status-${plannedEvidence.planner_status || 'none'}`"
+                        :data-testid="`planner-status-${plannerStatus || 'none'}`"
                       >
                         {{ plannerStatusLabel }}
                       </dd>
@@ -2296,7 +2286,7 @@ import { useUserStore } from '@/store/user'
 const runActionIcons = { cancel: Square, retry: RotateCcw, resume: Play }
 const runActionTones = { cancel: 'error', retry: 'warning', resume: 'info' }
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const { showError, showSuccess } = useToast()
 const route = useRoute()
 const router = useRouter()
@@ -2705,13 +2695,33 @@ const plannedEvidence = computed(() => detail.value?.planned_evidence || {})
 const hasPlannedEvidence = computed(
   () => Object.keys(plannedEvidence.value).length > 0
 )
-const plannerStatusLabel = computed(() => {
+const plannerStatus = computed(() => {
   const status = plannedEvidence.value.planner_status
-  if (!status) return '-'
-  const key = { valid: 'valid', repaired: 'repaired', fallback: 'fallback' }[
-    status
-  ]
-  return key ? t(`lensRuns.plannedEvidencePlannerStatus.${key}`) : status
+  return ['valid', 'repaired', 'fallback'].includes(status) ? status : ''
+})
+const plannerStatusLabel = computed(() =>
+  plannerStatus.value
+    ? t(`lensRuns.plannedEvidencePlannerStatus.${plannerStatus.value}`)
+    : '-'
+)
+
+const terminationMessage = computed(() => {
+  const {
+    reason,
+    capability,
+    error_type: errorType
+  } = detail.value?.termination_detail || {}
+  const label = (group, value) => {
+    if (typeof value !== 'string' || !/^[a-z_]+$/.test(value)) return ''
+    const key = `lensRuns.termination.${group}.${value}`
+    return te(key) ? t(key) : ''
+  }
+  const messages = [
+    label('reason', reason) || t('lensRuns.termination.unknown'),
+    label('capability', capability),
+    label('errorType', errorType)
+  ].filter(Boolean)
+  return messages.join(' · ')
 })
 
 const AGENT_ROUNDS_KEYS = {

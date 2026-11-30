@@ -1613,10 +1613,9 @@
                   <div class="chat-model-failure-label">
                     <TriangleAlert :size="14" aria-hidden="true" />
                     {{ t('lens.chat.modelFailureTitle') }}
-                    <code>{{ modelFailure.code }}</code>
                   </div>
                   <div class="chat-model-failure-body">
-                    <p>{{ modelFailure.message }}</p>
+                    <p>{{ modelFailure }}</p>
                     <button
                       v-if="canCompose && canRetryLastQuestion()"
                       type="button"
@@ -4007,10 +4006,8 @@ const retryHintMessage = computed(() =>
 )
 
 const modelFailure = computed(() => {
-  if (isRunActive.value || currentRun.value?.status !== 'failed') return null
-  const code = String(failedRunError.value || '').toUpperCase()
-  const message = modelErrorMessage(code, t)
-  return message ? { code, message } : null
+  if (isRunActive.value || currentRun.value?.status !== 'failed') return ''
+  return modelErrorMessage(failedRunError.value, t)
 })
 
 watch(isRunActive, (active) => {
@@ -6973,12 +6970,6 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   font-weight: 500;
   line-height: 1.3;
-}
-
-.chat-model-failure-label code {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 10.5px;
 }
 
 .chat-model-failure-body {

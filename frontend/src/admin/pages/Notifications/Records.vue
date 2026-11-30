@@ -438,9 +438,7 @@
                 </span>
               </div>
               <div
-                v-if="
-                  detailRecord.status === 'failed' && detailRecord.error_message
-                "
+                v-if="detailRecord.status === 'failed'"
                 class="records-detail-error record-delivery-error"
               >
                 {{ t('notificationManagement.records.deliveryFailed') }}
@@ -511,7 +509,10 @@
               </div>
             </div>
             <div
-              v-if="detailRecord.response != null"
+              v-if="
+                detailRecord.status === 'success' &&
+                detailRecord.response != null
+              "
               class="records-detail-section"
             >
               <h3 class="records-detail-heading">

@@ -608,12 +608,13 @@ def test_planned_code_analysis_uses_bounded_fallback_for_invalid_plan(
             return responses[len(self.calls) - 1]
 
     model = Model()
+    events = {}
     result = agent_runtime._run_planned_code_analysis(
         model=model,
         command={"question": "Where is it implemented?"},
         tools=_workspace_tools(),
         mcp_tools=[],
-        emit_agent_event=lambda *_args: None,
+        emit_agent_event=lambda name, detail: events.update({name: detail}),
         workspace_root=tmp_path,
     )
 
@@ -623,6 +624,8 @@ def test_planned_code_analysis_uses_bounded_fallback_for_invalid_plan(
     assert "codegraph query must be an object" in result["planned_evidence"][
         "planner_rejection_reason"
     ]
+    assert events["planned_evidence.metrics"]["planner_status"] == "fallback"
+    assert "planner_rejection_reason" not in events["planned_evidence.metrics"]
     assert len(model.calls) == 2
 
 

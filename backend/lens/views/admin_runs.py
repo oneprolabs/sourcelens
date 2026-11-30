@@ -28,7 +28,7 @@ from accounts.permissions import HasRequiredFeature, HasRunEvaluationsAccess
 from accounts.services.api_key_lifecycle import CanManageTenantApiKeys
 from lens.assistant_management import assistant_configuration_scope
 from lens.attachments import get_session_image_attachments
-from lens.citations import public_run_citations
+from lens.citations import public_run_citations, sanitize_planned_evidence
 from lens.document_attachments import (
     document_attachment_response,
     get_run_document_attachments,
@@ -151,6 +151,18 @@ def _admin_duration_seconds(started_at, finished_at):
     return max(0, round((finished_at - started_at).total_seconds(), 1))
 
 
+def _admin_trace_payload(payload):
+    """Hide historical planner exceptions and their formatted log line."""
+
+    if isinstance(payload, dict) and payload.get("agent_event") == "planned_evidence.metrics":
+        return {
+            key: value
+            for key, value in payload.items()
+            if key not in {"planner_rejection_reason", "message"}
+        }
+    return payload
+
+
 def _admin_step_detail(step):
     """Return a mapping and object-only events from persisted step data."""
 
@@ -158,7 +170,7 @@ def _admin_step_detail(step):
     events = detail.get("events")
     if not isinstance(events, list):
         events = []
-    return detail, [event for event in events if isinstance(event, dict)]
+    return detail, [_admin_trace_payload(event) for event in events if isinstance(event, dict)]
 
 
 def _admin_run_step_counts(run):
@@ -175,7 +187,7 @@ def _admin_run_step_counts(run):
         "total_tokens": 0,
         "prompt_tokens": 0,
         "completion_tokens": 0,
-        "planned_evidence": {},
+        "planned_evidence": sanitize_planned_evidence(run.planned_evidence),
     }
     total_cost = 0.0
     has_cost = False
@@ -206,8 +218,8 @@ def _admin_run_step_counts(run):
                     total_cost += cost
                     has_cost = True
             elif agent_event == "planned_evidence.metrics":
-                counts["planned_evidence"] = {
-                    key: event.get(key)
+                counts["planned_evidence"].update(
+                    (key, event[key])
                     for key in (
                         "plan_version",
                         "planned_operation_count",
@@ -226,11 +238,10 @@ def _admin_run_step_counts(run):
                         "citation_count",
                         "unsupported_claim_count",
                         "citation_coverage_ratio",
-                        "sufficient",
-                        "gap_categories",
                     )
                     if key in event
-                }
+                )
+                counts["planned_evidence"].update(sanitize_planned_evidence(event))
         # Control-plane preprocess calls (query rewrite, vision intent)
         # record their usage on the step itself, not as node events.
         usage = detail.get("usage")
@@ -1782,7 +1793,7 @@ def _trace_event_response(
         "step": event.step,
         "call_id": event.call_id or None,
         "parent_call_id": event.parent_call_id or None,
-        "payload": event.payload,
+        "payload": _admin_trace_payload(event.payload),
         "created_at": event.created_at.isoformat(),
         "trace_run_uuid": str(trace_run.uuid) if trace_run else None,
         "trace_run_role": (
@@ -2214,7 +2225,7 @@ def _trajectory_event_matches(event, filters):
                 event.event_type or "",
                 event.call_id or "",
                 event.parent_call_id or "",
-                str(event.payload or ""),
+                str(_admin_trace_payload(event.payload) or ""),
             ]
         ).lower()
         if keyword not in haystack:
@@ -2472,7 +2483,7 @@ class AdminRunTrajectoryView(APIView):
                 for event in candidates.iterator(chunk_size=100):
                     haystack = " ".join([
                         event.event_type or "", event.call_id or "",
-                        event.parent_call_id or "", str(event.payload or ""),
+                        event.parent_call_id or "", str(_admin_trace_payload(event.payload) or ""),
                     ]).lower()
                     if needle in haystack:
                         total += 1
