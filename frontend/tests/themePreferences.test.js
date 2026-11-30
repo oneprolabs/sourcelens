@@ -966,7 +966,7 @@ test('scoped dark selectors keep their component targets', () => {
   )
 })
 
-test('user shells keep light dividers and remove them only in dark mode', () => {
+test('user shells keep light dividers on headers and account navigation', () => {
   assert.match(appSidebarSource, /border-r border-line/)
   assert.match(appSidebarSource, /border-b border-line/)
   assert.match(appHeaderSource, /border-b border-line/)
@@ -984,10 +984,7 @@ test('user shells keep light dividers and remove them only in dark mode', () => 
   assert.match(chatSidebar[1], /--sl-bg-surface/)
   assert.match(chatHeader[1], /border-b/)
   assert.match(sidebarFooter[1], /border-t/)
-  assert.match(chatLogoSource, /box-shadow: inset 1px 0 0 #e5e7eb/)
   assert.match(chatLogoSource, /:root\[data-theme='dark'\]/)
-  assert.match(chatLogoSource, /background: var\(--sl-bg-canvas\)/)
-  assert.match(chatLogoSource, /box-shadow: none/)
 })
 
 const sharedThemeFiles = [

@@ -99,13 +99,15 @@
             </span>
           </button>
           <button
-            v-if="!isMobile"
+            v-if="!isMobile && !sidebarToggleInHeader"
             ref="desktopSidebarToggle"
             class="sidebar-collapse-btn"
             type="button"
             :aria-label="
               sidebarCollapsedActive ? t('common.expand') : t('common.collapse')
             "
+            :aria-expanded="!sidebarCollapsedActive"
+            aria-controls="chat-sidebar"
             @click="sidebarCollapsed = !sidebarCollapsed"
           >
             <PanelLeftClose
@@ -122,7 +124,7 @@
             />
           </button>
           <button
-            v-else
+            v-else-if="isMobile"
             ref="mobileSidebarClose"
             class="sidebar-collapse-btn"
             type="button"
@@ -551,21 +553,38 @@
           >
         </template>
         <template v-else>
-          <div class="chat-header-assistant">
-            <AssistantSwitcher
-              v-if="switchable"
-              ref="headerAssistantSwitcher"
-              mode="header"
-            />
-            <div v-else class="chat-header-title">{{ assistantName }}</div>
-            <p
-              v-if="assistantDescription"
-              class="chat-header-description"
-              :class="{ 'pl-2': switchable }"
-              :title="assistantDescription"
+          <div class="chat-header-leading">
+            <button
+              ref="desktopSidebarToggle"
+              type="button"
+              class="sidebar-collapse-btn chat-header-sidebar-toggle"
+              :aria-label="
+                sidebarCollapsedActive
+                  ? t('common.expand')
+                  : t('common.collapse')
+              "
+              :aria-expanded="!sidebarCollapsedActive"
+              aria-controls="chat-sidebar"
+              @click="sidebarCollapsed = !sidebarCollapsed"
             >
-              {{ assistantDescription }}
-            </p>
+              <PanelLeftOpen v-if="sidebarCollapsedActive" aria-hidden="true" />
+              <PanelLeftClose v-else aria-hidden="true" />
+            </button>
+            <div class="chat-header-assistant">
+              <AssistantSwitcher
+                v-if="switchable"
+                ref="headerAssistantSwitcher"
+                mode="header"
+              />
+              <div v-else class="chat-header-title">{{ assistantName }}</div>
+              <p
+                v-if="assistantDescription"
+                class="chat-header-description"
+                :title="assistantDescription"
+              >
+                {{ assistantDescription }}
+              </p>
+            </div>
           </div>
           <button
             v-if="!isAnonymous && selectedSession"
@@ -3119,6 +3138,13 @@ const assistantSlug = computed(() => route.params.slug || '')
 
 const sidebarCollapsedActive = computed(
   () => sidebarCollapsed.value && !isMobile.value
+)
+const sidebarToggleInHeader = computed(
+  () =>
+    !isMobile.value &&
+    !mySharesOpen.value &&
+    !historyOpen.value &&
+    Boolean(assistantName.value)
 )
 
 function handleSidebarLogoClick() {
@@ -6265,12 +6291,17 @@ onBeforeUnmount(() => {
   @apply flex h-screen w-full overflow-hidden;
   --chat-heading-ink: #17181c;
   --chat-muted-ink: #6b6e77;
+  --chat-sidebar-surface: #f3f3f5;
+  --chat-sidebar-search-surface: #fff;
+  --chat-sidebar-search-edge: #e8e8ec;
+  --chat-sidebar-shortcut-surface: #ececf0;
   background: var(--sl-bg-surface);
   color: var(--sl-text-primary);
 }
 
 .mobile-topbar,
 .chat-header,
+.sidebar-search,
 .chat-welcome,
 .thread-empty-state {
   font-family:
@@ -6308,7 +6339,8 @@ onBeforeUnmount(() => {
 
 .sidebar-expanded {
   @apply w-[282px];
-  background: var(--sl-bg-canvas);
+  background: var(--chat-sidebar-surface);
+  border-right: 0;
 }
 
 .sidebar-collapsed {
@@ -6325,7 +6357,7 @@ onBeforeUnmount(() => {
   transition: height 300ms ease-in-out;
 }
 
-.sidebar-brand-collapsed {
+.sidebar-brand-collapsed:has(.sidebar-collapse-btn) {
   height: 96px;
 }
 
@@ -6434,9 +6466,9 @@ onBeforeUnmount(() => {
   @apply flex h-[38px] w-full items-center gap-2 rounded-full border px-3 text-left text-[13.5px] transition-colors;
   margin-top: 5px;
   margin-bottom: 14px;
-  background: var(--sl-bg-surface);
-  border-color: var(--sl-border-default);
-  color: var(--sl-text-muted);
+  background: var(--chat-sidebar-search-surface);
+  border-color: var(--chat-sidebar-search-edge);
+  color: var(--chat-muted-ink);
 }
 
 .sidebar-search span {
@@ -6446,7 +6478,7 @@ onBeforeUnmount(() => {
 .sidebar-search kbd {
   border-radius: 6px;
   padding: 3px 6px;
-  background: var(--sl-bg-selected);
+  background: var(--chat-sidebar-shortcut-surface);
   font:
     500 11px/1 'JetBrains Mono',
     ui-monospace,
@@ -6708,8 +6740,26 @@ onBeforeUnmount(() => {
   @apply min-w-0 truncate;
 }
 
+.chat-header-leading {
+  @apply flex min-w-0 flex-1 items-center gap-0.5;
+}
+
+.chat-header-sidebar-toggle {
+  @apply static h-[30px] w-[30px] rounded-lg transition-colors;
+  color: var(--chat-muted-ink);
+}
+
+.chat-header-sidebar-toggle svg {
+  @apply h-4 w-4;
+}
+
 .chat-header-assistant {
   @apply min-w-0 flex-1;
+}
+
+.chat-header-assistant > .chat-header-title,
+.chat-header-description {
+  padding-inline-start: 8px;
 }
 
 .chat-header-description {
@@ -8159,6 +8209,10 @@ onBeforeUnmount(() => {
 :global(:root[data-theme='dark'] .lens-chat-page) {
   --chat-heading-ink: #ececef;
   --chat-muted-ink: #9c9fa9;
+  --chat-sidebar-surface: #1b1c20;
+  --chat-sidebar-search-surface: #222328;
+  --chat-sidebar-search-edge: #2e3036;
+  --chat-sidebar-shortcut-surface: #2c2e35;
   --chat-pane-surface: #222328;
   --chat-stream-accent: #849df7;
   --chat-stream-on-accent: #0f1530;
@@ -9060,10 +9114,6 @@ onBeforeUnmount(() => {
 }
 
 @media (min-width: 821px) {
-  .main-shell {
-    box-shadow: inset 1px 0 0 #e5e7eb;
-  }
-
   .chat-header {
     min-height: 56px;
     padding: 0 16px;
@@ -9107,8 +9157,8 @@ onBeforeUnmount(() => {
   }
 }
 
-:global(:root[data-theme='dark'] .sidebar) {
-  background: var(--sl-bg-canvas);
+:global(:root[data-theme='dark'] .lens-chat-page .sidebar) {
+  background: var(--chat-sidebar-surface);
   border-right: 0;
 }
 
@@ -9122,11 +9172,5 @@ onBeforeUnmount(() => {
 :global(:root[data-theme='dark'] .chat-header),
 :global(:root[data-theme='dark'] .sidebar-footer) {
   border-color: transparent;
-}
-
-@media (min-width: 821px) {
-  :global(:root[data-theme='dark'] .main-shell) {
-    box-shadow: none;
-  }
 }
 </style>
