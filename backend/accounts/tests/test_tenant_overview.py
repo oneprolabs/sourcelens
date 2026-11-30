@@ -4,11 +4,12 @@ from datetime import timedelta
 
 from agentcore_metering.adapters.django.models import LLMConfig
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import Profile, Tenant, TenantDelegation, TenantMembership
+from accounts.models import Profile, Tenant, TenantDelegation, TenantGroup, TenantMembership
 from lens.models import (
     Assistant,
     AssistantDataSourceBinding,
@@ -60,6 +61,19 @@ class TenantOverviewTests(TestCase):
         self.assertEqual(sum(row["count"] for row in data["question_series_7d"]), 0)
         self.assertFalse(data["setup"]["complete"])
         self.assertFalse(data["setup"]["model_configured"])
+
+    def test_setup_counts_only_tenant_owned_user_groups(self):
+        self.assertEqual(self.overview()["setup"]["group_count"], 0)
+        Group.objects.create(name="unscoped-overview")
+        for tenant, label in ((self.a, "Local"), (self.b, "Private group")):
+            group = Group.objects.create(name=f"{tenant.slug}-group")
+            TenantGroup.objects.create(tenant=tenant, auth_group=group, name=label)
+        data = self.overview()
+        self.assertEqual(data["setup"]["group_count"], 1)
+        self.assertEqual(data["member_count"], 1)
+        self.assertNotIn("Private group", str(data))
+        self.assertNotIn("Local", str(data))
+        self.assertFalse(data["setup"]["complete"])
 
     def test_nonstaff_tenant_admin_can_load_assistant_decision_form_metadata(self):
         response = self.client.get("/api/lens/admin/decision-catalog/")

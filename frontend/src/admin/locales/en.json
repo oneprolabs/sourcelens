@@ -4669,7 +4669,11 @@
     "datasourceSkipped": "General chat does not need a knowledge base. You can add one when you create a knowledge Q&A or code analysis assistant.",
     "moreSources": "+{count} more knowledge bases",
     "assistantHint": "Members talk to assistants. Choose a type (Knowledge Q&A, Code Analysis, General Chat or Smart Collaboration) and follow the steps, or use quick creation to fill in the essentials and keep the recommended defaults.",
-    "membersHint": "This tenant manages its members and groups. You can configure and try the assistant on your own first.",
+    "membersHint": "Invite colleagues and assign them roles and groups. You can try the tenant on your own first. Use the assistant’s visibility and access settings to choose who can use it.",
+    "membersEmpty": "No other members yet. When they join, set who can use the assistant in its access settings.",
+    "memberTotal": "{count} member | {count} members",
+    "groupTotal": "{count} group | {count} groups",
+    "memberSummary": "{members} · {groups}",
     "required": "Required",
     "optional": "Optional",
     "knowledgeRequirement": "Required for knowledge Q&A / code analysis",
@@ -4715,12 +4719,12 @@
       }
     },
     "states": {
+      "inProgress": "In progress",
       "attention": "Needs attention",
       "done": "Complete",
       "next": "Next",
       "pending": "Not started",
-      "skipped": "Optional for general chat",
-      "optional": "Optional"
+      "skipped": "Optional for general chat"
     },
     "startStage": "Start: {stage}",
     "nodeRevoked": "Credential revoked",

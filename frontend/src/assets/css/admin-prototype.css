@@ -2847,7 +2847,8 @@
   color: var(--sl-text-muted);
   font-size: 13px;
 }
-:is(#setup-stage-model, #setup-stage-datasource) .tenant-setup-chips {
+:is(#setup-stage-model, #setup-stage-datasource, #setup-stage-members)
+  .tenant-setup-chips {
   margin-top: 0;
 }
 .tenant-setup-chips {
@@ -3170,6 +3171,9 @@
   }
 }
 @media (min-width: 375px) and (max-width: 480px) {
+  #setup-stage-members .tenant-setup-stage-title {
+    row-gap: 4px;
+  }
   #setup-stage-datasource
     .tenant-setup-stage-actions:has(> :nth-child(3))
     > *

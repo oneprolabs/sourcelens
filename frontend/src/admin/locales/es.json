@@ -4669,7 +4669,11 @@
     "datasourceSkipped": "El chat general no necesita una base de conocimiento. Puedes añadirla cuando crees un asistente de consultas de conocimiento o análisis de código.",
     "moreSources": "+{count} bases más",
     "assistantHint": "Los miembros conversan con los asistentes. Elige un tipo (preguntas sobre conocimiento, análisis de código, chat general o colaboración inteligente) y sigue los pasos. Con la creación rápida, basta con indicar los datos esenciales y usar los valores recomendados.",
-    "membersHint": "El arrendatario gestiona sus miembros y grupos. Puedes configurar y probar primero por tu cuenta.",
+    "membersHint": "Invita a tu equipo y asigna roles y grupos. Puedes probar el entorno por tu cuenta. Configura la visibilidad y el acceso de cada asistente para elegir quién puede usarlo.",
+    "membersEmpty": "Todavía no hay otros miembros. Cuando se unan, define quién puede usar el asistente en sus ajustes de acceso.",
+    "memberTotal": "{count} miembro | {count} miembros",
+    "groupTotal": "{count} grupo | {count} grupos",
+    "memberSummary": "{members} · {groups}",
     "required": "Obligatorio",
     "optional": "Opcional",
     "knowledgeRequirement": "Necesario para conocimiento / análisis de código",
@@ -4715,12 +4719,12 @@
       }
     },
     "states": {
+      "inProgress": "En curso",
       "attention": "Requiere atención",
       "done": "Completado",
       "next": "Siguiente",
       "pending": "Sin empezar",
-      "skipped": "Opcional para chat general",
-      "optional": "Opcional"
+      "skipped": "Opcional para chat general"
     },
     "startStage": "Empezar: {stage}",
     "nodeRevoked": "Credencial revocada",

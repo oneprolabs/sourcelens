@@ -168,6 +168,7 @@ def tenant_overview(tenant):
             {**row, "at": row["at"].isoformat()} for row in sorted(events, key=lambda row: row["at"], reverse=True)[:8]
         ],
         "setup": {
+            "group_count": tenant.groups.count(),
             "model_configured": model_configured,
             "model_count": models.count(),
             "knowledge_required": knowledge_required,

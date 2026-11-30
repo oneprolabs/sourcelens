@@ -4669,7 +4669,11 @@
     "datasourceSkipped": "通用对话不需要知识库。创建知识问答或代码分析助手时，再回来添加。",
     "moreSources": "另有 {count} 个知识库",
     "assistantHint": "助手是成员真正对话的对象。创建时先选类型（知识问答 / 代码分析 / 通用对话 / 智能协作），再按类型引导你完成需要的步骤；也可以“一键创建”，只填必要信息、其余用推荐默认值",
-    "membersHint": "成员与用户组由本租户管理；可以先完成配置并自己试用。",
+    "membersHint": "邀请同事加入租户，并分配角色（成员使用已授权的助手，租户管理员管理租户）和用户组。不邀请也能先自己试用；谁能用哪个助手，在助手的「可见性」和「访问授权」中设置",
+    "membersEmpty": "还没有其他成员。成员加入后，在助手的「访问授权」中设置可用范围。",
+    "memberTotal": "{count} 位成员",
+    "groupTotal": "{count} 个用户组",
+    "memberSummary": "{members} · {groups}",
     "required": "必须",
     "optional": "可选",
     "knowledgeRequirement": "知识问答 / 代码分析需要",
@@ -4715,12 +4719,12 @@
       }
     },
     "states": {
+      "inProgress": "配置中",
       "attention": "需要处理",
       "done": "已完成",
       "next": "下一步",
       "pending": "未开始",
-      "skipped": "通用对话可跳过",
-      "optional": "可选"
+      "skipped": "通用对话可跳过"
     },
     "startStage": "开始：{stage}",
     "nodeRevoked": "凭证已撤销",

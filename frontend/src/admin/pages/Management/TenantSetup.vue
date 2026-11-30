@@ -274,8 +274,8 @@
               </p>
               <p
                 v-if="
-                  stage.key !== 'assistant' &&
-                  (stage.key === 'members' || !stage.items?.length)
+                  ['model', 'datasource'].includes(stage.key) &&
+                  !stage.items?.length
                 "
                 class="tenant-setup-resource-count"
                 :data-empty="!stage.count || undefined"
@@ -292,7 +292,20 @@
                       )
                 }}
               </p>
-              <template v-if="stage.key === 'assistant'">
+              <template v-if="stage.key === 'members'">
+                <p
+                  v-if="stage.count > 1 || stage.groupCount > 0"
+                  class="tenant-setup-chips"
+                >
+                  <span class="tenant-setup-chip">{{
+                    memberSummary(stage)
+                  }}</span>
+                </p>
+                <p v-else class="tenant-setup-resource-count" data-empty="true">
+                  {{ t('tenantSetup.membersEmpty') }}
+                </p>
+              </template>
+              <template v-else-if="stage.key === 'assistant'">
                 <ul v-if="stage.items?.length" class="tenant-setup-assistants">
                   <li v-for="item in stage.items" :key="item.uuid">
                     <span class="tenant-setup-assistant-icon">
@@ -601,7 +614,7 @@ import BaseLoading from '@/components/ui/BaseLoading.vue'
 import TenantInvitationDrawer from './TenantInvitationDrawer.vue'
 import TenantNodeSelectionDrawer from './TenantNodeSelectionDrawer.vue'
 
-const { t, locale } = useI18n()
+const { t, n, locale } = useI18n()
 const userStore = useUserStore()
 const overview = ref(null)
 const loading = ref(false)
@@ -715,6 +728,7 @@ const stages = computed(() => {
       description: 'tenantSetup.membersHint',
       requirement: 'tenantSetup.optional',
       count: data.member_count || 0,
+      groupCount: setup.group_count,
       state: data.member_count > 1 ? 'done' : 'optional',
       action: 'invitations.title',
       to: '/management/users'
@@ -730,11 +744,27 @@ const nextPendingStage = computed(() =>
 const nextStage = computed(() => nextPendingStage.value?.key || '')
 function stageDisplayState(stage) {
   if (stage.attentionCount > 0) return 'attention'
+  if (stage.state === 'optional')
+    return stage.groupCount > 0 ? 'inProgress' : 'pending'
   if (stage.state === 'pending')
     return stage.key === nextStage.value ? 'next' : 'pending'
   if (stage.state === 'skipped' && !overview.value?.setup?.assistant_configured)
     return 'pending'
   return stage.state
+}
+function memberSummary(stage) {
+  const members = t(
+    'tenantSetup.memberTotal',
+    { count: n(stage.count) },
+    stage.count
+  )
+  if (!Number.isInteger(stage.groupCount)) return members
+  const groups = t(
+    'tenantSetup.groupTotal',
+    { count: n(stage.groupCount) },
+    stage.groupCount
+  )
+  return t('tenantSetup.memberSummary', { members, groups })
 }
 function focusFirstIssue() {
   const stage = attentionStages.value[0]
