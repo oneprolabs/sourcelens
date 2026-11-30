@@ -8366,7 +8366,9 @@ onBeforeUnmount(() => {
   }
 
   .mobile-topbar {
-    min-height: 56px;
+    --chat-mobile-topbar-height: 56px;
+
+    min-height: var(--chat-mobile-topbar-height);
     padding: 0.25rem 0.5rem;
     background: rgb(var(--sl-bg-surface-rgb) / 96%);
     border-color: var(--sl-border-soft);
@@ -8382,9 +8384,25 @@ onBeforeUnmount(() => {
     align-items: center;
   }
 
-  .mobile-topbar-title :deep(.relative) {
+  .mobile-topbar-title :deep(.assistant-switcher-header) {
+    position: static;
     min-width: 0;
     max-width: 100%;
+  }
+
+  .mobile-topbar-title :deep(.assistant-switcher-panel-down) {
+    inset: auto 0 0;
+    width: auto;
+    max-height: min(
+      344px,
+      calc(
+        var(--chat-viewport-height, 100dvh) - env(safe-area-inset-top) -
+          var(--chat-mobile-topbar-height)
+      )
+    );
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .mobile-topbar-title :deep(.assistant-switcher-header-trigger) {
@@ -9053,16 +9071,6 @@ onBeforeUnmount(() => {
 
   .chat-header-list {
     min-height: 48px;
-  }
-
-  .chat-header-assistant :deep(.assistant-switcher-panel-down) {
-    position: absolute;
-    top: calc(100% + 16px);
-    right: auto;
-    left: 0;
-    width: min(340px, calc(100vw - 32px));
-    max-height: calc(100dvh - 72px);
-    overflow-y: auto;
   }
 
   .chat-header-description {

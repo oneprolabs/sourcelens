@@ -187,6 +187,7 @@
   <div
     v-if="['floating', 'menu', 'header'].includes(mode) && isVisible"
     class="relative"
+    :class="{ 'assistant-switcher-header': mode === 'header' }"
     ref="switcherRef"
     @keydown.esc="closeFromKeyboard"
   >
@@ -281,7 +282,7 @@
         class="assistant-switcher-panel sl-dropdown-panel"
         :class="mode === 'header' ? 'assistant-switcher-panel-down' : ''"
       >
-        <div class="assistant-switcher-head">
+        <div v-if="mode !== 'header'" class="assistant-switcher-head">
           <div class="assistant-switcher-title">
             {{ t('settings.modal.switchAssistantTitle') }}
           </div>
@@ -297,7 +298,16 @@
           {{ t('settings.modal.assistantEmpty') }}
         </div>
         <div v-else class="assistant-switcher-list">
-          <div v-if="assistants.length > 2" class="assistant-switcher-search">
+          <div
+            v-if="assistants.length > (mode === 'header' ? 6 : 2)"
+            class="assistant-switcher-search"
+          >
+            <Search
+              v-if="mode === 'header'"
+              class="assistant-switcher-search-icon"
+              :size="15"
+              aria-hidden="true"
+            />
             <input
               v-model="query"
               type="search"
@@ -307,20 +317,31 @@
               autocapitalize="none"
               spellcheck="false"
               class="assistant-switcher-input"
-              :placeholder="t('common.search')"
+              :aria-label="t('lens.chat.searchParticipatingAssistants')"
+              :placeholder="t('lens.chat.searchParticipatingAssistants')"
             />
           </div>
-          <div class="max-h-80 space-y-0.5 overflow-y-auto px-2 pb-2 pt-1">
+          <div class="assistant-switcher-results">
+            <p
+              v-if="!showSmartCollaboration && !filteredAssistants.length"
+              class="assistant-switcher-empty"
+              role="status"
+            >
+              {{ t('lens.chat.participatingAssistantsEmpty') }}
+            </p>
             <button
+              v-if="showSmartCollaboration"
               type="button"
               class="assistant-switcher-item assistant-switcher-item-smart sl-dropdown-item sl-dropdown-list-item"
               :class="
                 isSmartCollaboration ? 'assistant-switcher-item-active' : ''
               "
+              :aria-current="isSmartCollaboration ? 'page' : undefined"
               @click="selectSmartCollaboration"
             >
               <span
                 class="assistant-switcher-item-avatar assistant-tone-violet"
+                aria-hidden="true"
               >
                 ✦
               </span>
@@ -337,6 +358,12 @@
                   {{ t('lens.chat.smartCollaborationDescription') }}
                 </span>
               </span>
+              <Check
+                v-if="mode === 'header' && isSmartCollaboration"
+                class="assistant-switcher-current-mark"
+                :size="14"
+                aria-hidden="true"
+              />
             </button>
             <button
               v-for="assistant in filteredAssistants"
@@ -348,16 +375,23 @@
                   ? 'assistant-switcher-item-active'
                   : ''
               "
+              :aria-current="
+                assistant.slug === currentAssistantSlug ? 'page' : undefined
+              "
               @click="selectAssistant(assistant.slug)"
             >
               <span
                 class="assistant-switcher-item-avatar"
                 :class="assistantToneClass(assistant)"
+                aria-hidden="true"
               >
                 {{ assistantInitial(assistant) }}
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">
+                <span
+                  class="assistant-switcher-item-name font-medium"
+                  :title="assistant.name || assistant.slug"
+                >
                   {{ assistant.name || assistant.slug }}
                 </span>
                 <span
@@ -368,8 +402,40 @@
                   {{ assistant.description }}
                 </span>
               </span>
+              <Check
+                v-if="
+                  mode === 'header' && assistant.slug === currentAssistantSlug
+                "
+                class="assistant-switcher-current-mark"
+                :size="14"
+                aria-hidden="true"
+              />
               <span
-                v-if="assistant.slug === currentAssistantSlug"
+                v-if="
+                  mode === 'header' &&
+                  ['public', 'tenant', 'private'].includes(assistant.visibility)
+                "
+                class="assistant-switcher-visibility"
+                :class="{
+                  'assistant-switcher-visibility-public':
+                    assistant.visibility === 'public'
+                }"
+                :title="
+                  t(
+                    `lensAdmin.assistantList.visibility.${assistant.visibility}`
+                  )
+                "
+              >
+                {{
+                  t(
+                    `lensAdmin.assistantList.visibility.${assistant.visibility}`
+                  )
+                }}
+              </span>
+              <span
+                v-else-if="
+                  mode !== 'header' && assistant.slug === currentAssistantSlug
+                "
                 class="assistant-switcher-pill"
               >
                 {{ t('common.current') }}
@@ -383,6 +449,7 @@
 </template>
 
 <script setup>
+import { Check, Search } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -478,8 +545,13 @@ const sortedAssistants = computed(() =>
   })
 )
 
+const searchTerm = computed(() => query.value.trim().toLowerCase())
+const showSmartCollaboration = computed(() =>
+  t('lens.chat.smartCollaboration').toLowerCase().includes(searchTerm.value)
+)
+
 const filteredAssistants = computed(() => {
-  const term = query.value.trim().toLowerCase()
+  const term = searchTerm.value
   if (!term) return assistants.value
   return assistants.value.filter((assistant) =>
     [assistant.name, assistant.slug]
@@ -492,11 +564,13 @@ const isVisible = computed(() => assistants.value.length > 0)
 
 const toggleOpen = () => {
   openedFrom = null
+  if (!open.value) query.value = ''
   open.value = !open.value
 }
 
 async function openFrom(trigger) {
   openedFrom = trigger
+  if (!open.value) query.value = ''
   open.value = true
   await nextTick()
   switcherRef.value
@@ -508,10 +582,14 @@ function closeFromKeyboard(event) {
   if (!open.value) return
   event.stopPropagation()
   event.preventDefault()
+  closeAndRestoreFocus()
+}
+
+function closeAndRestoreFocus() {
   open.value = false
   const trigger = openedFrom || switcherRef.value?.querySelector('button')
   openedFrom = null
-  trigger?.focus()
+  trigger?.focus({ preventScroll: true })
 }
 
 defineExpose({ openFrom, isOpen: open })
@@ -526,14 +604,14 @@ function clearSwitchingState(delay = 0) {
   switchingTimer.value = window.setTimeout(() => {
     switchingSlug.value = ''
     switchingStartedAt.value = 0
-    open.value = false
-    openedFrom = null
     switchingTimer.value = null
   }, remain)
 }
 
 const selectAssistant = async (slug) => {
-  if (!slug || slug === currentAssistantSlug.value) return
+  if (!slug) return
+  closeAndRestoreFocus()
+  if (slug === currentAssistantSlug.value) return
   switchingSlug.value = slug
   switchingStartedAt.value = Date.now()
   try {
@@ -544,16 +622,13 @@ const selectAssistant = async (slug) => {
 }
 
 const selectSmartCollaboration = async () => {
+  closeAndRestoreFocus()
   if (isSmartCollaboration.value) return
   await router.push('/lens/chat')
-  open.value = false
 }
 
 const handleClickOutside = (event) => {
-  if (
-    switchingSlug.value ||
-    (switcherRef.value && !switcherRef.value.contains(event.target))
-  ) {
+  if (switcherRef.value && !switcherRef.value.contains(event.target)) {
     open.value = false
     openedFrom = null
   }
@@ -658,7 +733,32 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-panel-down {
-  @apply bottom-auto top-full mb-0 mt-2;
+  @apply bottom-auto mb-0 flex flex-col;
+  --assistant-switcher-edge: #dcdce1;
+  --assistant-switcher-surface: #fff;
+  --assistant-switcher-search-bg: #f3f3f5;
+  --assistant-switcher-hover: #f1f1f4;
+  --assistant-switcher-accent: #6384f4;
+  --assistant-switcher-badge-bg: #ececf0;
+  --assistant-switcher-public-bg: #e6f7ef;
+  --assistant-switcher-public-ink: #147a50;
+
+  top: calc(100% + 6px);
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(344px, calc(var(--chat-viewport-height, 100dvh) - 64px));
+  background: var(--assistant-switcher-surface);
+  border-color: var(--assistant-switcher-edge);
+}
+
+:global(:root[data-theme='dark'] .assistant-switcher-panel-down) {
+  --assistant-switcher-edge: #3a3c44;
+  --assistant-switcher-surface: #2a2b31;
+  --assistant-switcher-search-bg: #1b1c20;
+  --assistant-switcher-hover: #26272c;
+  --assistant-switcher-accent: #849df7;
+  --assistant-switcher-badge-bg: #2c2e35;
+  --assistant-switcher-public-bg: rgb(73 211 154 / 14%);
+  --assistant-switcher-public-ink: #49d39a;
 }
 
 .assistant-switcher-head {
@@ -685,8 +785,45 @@ onUnmounted(() => {
   @apply border-primary-200;
 }
 
+.assistant-switcher-panel-down .assistant-switcher-search {
+  @apply relative shrink-0;
+  padding: 6px 6px 0;
+}
+
+.assistant-switcher-search-icon {
+  @apply pointer-events-none absolute left-4 text-theme-muted;
+  top: calc(6px + var(--sl-dropdown-height) / 2);
+  transform: translateY(-50%);
+}
+
+.assistant-switcher-panel-down .assistant-switcher-input {
+  height: var(--sl-dropdown-height);
+  padding-block: 0;
+  padding-inline-start: 33px;
+  background: var(--assistant-switcher-search-bg);
+  border-color: var(--assistant-switcher-edge);
+  border-radius: 999px;
+}
+
+.assistant-switcher-panel-down .assistant-switcher-input:focus {
+  background: var(--assistant-switcher-surface);
+  border-color: var(--assistant-switcher-accent);
+}
+
 .assistant-switcher-list {
   @apply pb-2;
+}
+
+.assistant-switcher-results {
+  @apply max-h-80 space-y-0.5 overflow-y-auto px-2 pb-2 pt-1;
+}
+
+.assistant-switcher-panel-down .assistant-switcher-list {
+  @apply flex min-h-0 flex-col pb-0;
+}
+
+.assistant-switcher-panel-down .assistant-switcher-results {
+  @apply min-h-0 max-h-none overscroll-contain px-[5px] pb-[5px];
 }
 
 .assistant-switcher-empty {
@@ -705,8 +842,43 @@ onUnmounted(() => {
   @apply bg-primary-50 text-primary-700;
 }
 
+.assistant-switcher-panel-down .assistant-switcher-item-active {
+  background: transparent;
+  color: var(--chat-heading-ink, var(--sl-text-primary));
+}
+
+.assistant-switcher-panel-down .assistant-switcher-item:hover {
+  background: var(--assistant-switcher-hover);
+}
+
+.assistant-switcher-panel-down .assistant-switcher-item:focus-visible {
+  outline: 2px solid var(--assistant-switcher-accent);
+  outline-offset: -2px;
+}
+
+.assistant-switcher-current-mark {
+  flex: none;
+  color: var(--assistant-switcher-accent);
+}
+
+.assistant-switcher-visibility {
+  @apply max-w-[42%] shrink-0 truncate rounded-full px-2 text-[11px] font-medium leading-5;
+  background: var(--assistant-switcher-badge-bg);
+  color: var(--sl-text-muted);
+}
+
+.assistant-switcher-visibility-public {
+  background: var(--assistant-switcher-public-bg);
+  color: var(--assistant-switcher-public-ink);
+}
+
 .assistant-switcher-item-avatar {
   @apply flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
+}
+
+.assistant-switcher-item-name {
+  @apply line-clamp-2;
+  overflow-wrap: anywhere;
 }
 
 .assistant-switcher-item-description {
@@ -723,16 +895,6 @@ onUnmounted(() => {
 @media (max-width: 1023px) {
   .assistant-switcher-header-name {
     @apply text-sm;
-  }
-
-  .assistant-switcher-panel-down {
-    position: fixed;
-    top: calc(env(safe-area-inset-top) + 3.5rem);
-    right: 1rem;
-    left: 1rem;
-    width: auto;
-    max-height: calc(100dvh - env(safe-area-inset-top) - 4.5rem);
-    overflow-y: auto;
   }
 }
 
