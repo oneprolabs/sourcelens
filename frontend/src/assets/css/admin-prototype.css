@@ -2868,6 +2868,10 @@
   line-height: normal;
   overflow-wrap: anywhere;
 }
+#setup-stage-model .tenant-setup-chip {
+  min-height: 22.5px;
+  align-content: center;
+}
 .tenant-setup-chip-more {
   color: var(--sl-text-muted);
 }
