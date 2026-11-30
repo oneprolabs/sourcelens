@@ -215,8 +215,17 @@ test('my shares paginates the filtered list in prototype-sized pages', async () 
   )
   assert.equal(page.run('visibleShares.value.length'), 20)
   assert.equal(page.run('totalPages.value'), 2)
-  page.run('page.value = 2')
+  await page.run(`
+    resultsScroll.value = { scrollTop: 650 }
+    resultsHeading.value = { focused: false, focus() { this.focused = true } }
+    togglePage()
+    changePage(2)
+  `)
+  assert.equal(page.run('visibleShares.value[0].uuid'), '20')
   assert.equal(page.run('visibleShares.value.length'), 1)
+  assert.equal(page.run('selected.value.length'), 0)
+  assert.equal(page.run('resultsScroll.value.scrollTop'), 0)
+  assert.equal(page.run('resultsHeading.value.focused'), true)
   page.run('requestRemove(visibleShares.value[0])')
   await page.run('confirmRemove()')
   await vue.nextTick()

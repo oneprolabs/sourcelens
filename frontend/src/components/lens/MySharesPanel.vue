@@ -1,12 +1,20 @@
 <template>
-  <div class="my-shares-scroll min-h-0 flex-1 overflow-y-auto">
+  <div
+    ref="resultsScroll"
+    class="my-shares-scroll min-h-0 flex-1 overflow-y-auto"
+  >
     <div
       class="mx-auto w-full max-w-[1560px] px-3 pb-7 pt-[14px] min-[821px]:px-8 min-[821px]:pb-8 min-[821px]:pt-4"
     >
       <div
         class="my-shares-heading mb-3 flex flex-wrap items-baseline gap-x-3.5 gap-y-1"
       >
-        <h1 class="text-[17px] font-semibold min-[821px]:text-xl">
+        <h1
+          ref="resultsHeading"
+          class="text-[17px] font-semibold min-[821px]:text-xl"
+          tabindex="-1"
+          :aria-describedby="totalPages > 1 ? pageDescriptionId : undefined"
+        >
           {{ t('lens.qa.mineTitle') }}
           <span v-if="shares.length" class="my-shares-count">{{
             shares.length
@@ -15,6 +23,11 @@
         <p class="text-[13px]">
           {{ t('lens.qa.mineSubtitle') }}
         </p>
+        <span v-if="totalPages > 1" :id="pageDescriptionId" class="sr-only">
+          {{
+            t('common.pagination.page', { current: page, total: totalPages })
+          }}
+        </span>
       </div>
 
       <BaseLoading v-if="loading && !shares.length" />
@@ -478,13 +491,14 @@
           <PaginationBar
             v-if="filteredShares.length"
             prototype
+            numbered
+            class="my-shares-pagination"
             :current-page="page"
             :page-size="pageSize"
             :total="filteredShares.length"
             :page-size-options="[10, 20, 50, 100]"
             @update:page-size="setPageSize"
-            @prev="page--"
-            @next="page++"
+            @update:current-page="changePage"
           />
         </div>
       </template>
@@ -640,7 +654,15 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertTriangle,
@@ -687,6 +709,9 @@ const savingTitle = ref(false)
 const loadError = ref(false)
 const errorStatus = ref(null)
 const filterTab = ref('all')
+const resultsScroll = ref(null)
+const resultsHeading = ref(null)
+const pageDescriptionId = useId()
 const searchInput = ref(null)
 const searchQuery = ref('')
 const accessFilter = ref('')
@@ -844,9 +869,22 @@ function accessModeLabel(row) {
   )
 }
 
+async function showPageStart() {
+  await nextTick()
+  if (resultsScroll.value) resultsScroll.value.scrollTop = 0
+  resultsHeading.value?.focus({ preventScroll: true })
+}
+
+function changePage(value) {
+  if (value < 1 || value > totalPages.value || value === page.value) return
+  page.value = value
+  return showPageStart()
+}
+
 function setPageSize(value) {
   pageSize.value = value
   page.value = 1
+  return showPageStart()
 }
 
 function togglePage() {
@@ -1152,6 +1190,24 @@ onBeforeUnmount(() => {
 .my-shares-heading p {
   color: var(--share-card-muted);
   letter-spacing: 0.07px;
+}
+.my-shares-pagination {
+  padding-block: 10px;
+  border-color: var(--share-card-divider);
+  color: var(--share-card-muted);
+  font-size: 12px;
+}
+.my-shares-pagination > span :deep(strong) {
+  color: var(--share-card-title);
+}
+.my-shares-pagination :deep(.admin-page-button:not([aria-current='page'])) {
+  color: var(--share-card-muted);
+}
+@media (pointer: coarse) {
+  .my-shares-pagination :deep(.admin-page-button) {
+    min-width: 44px;
+    height: 44px;
+  }
 }
 .my-shares-count {
   padding: 4px 7px;
@@ -1489,7 +1545,8 @@ onBeforeUnmount(() => {
     line-height: 1.5;
   }
   .my-shares-toolbar {
-    padding: 10px 12px;
+    row-gap: 6px;
+    padding: 10px 12px 6px;
   }
   .my-shares-tabs button {
     padding: 0 12px;
