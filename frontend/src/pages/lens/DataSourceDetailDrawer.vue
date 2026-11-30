@@ -787,6 +787,7 @@ import {
   dataSourcePolicyLabel,
   dataSourceRepositories,
   dataSourceRepositoryUrl,
+  datasourceTaskTriggerLabel,
   isOrganizationDataSource,
   isDataSourceSyncing,
   latestUploadTasksByFilename
@@ -1429,14 +1430,7 @@ function taskTypeLabel(task) {
 }
 
 function formatTrigger(task) {
-  const trigger = task?.trigger || task?.metadata?.trigger
-  if (trigger === 'manual') {
-    return t('lensAdmin.datasourceDetail.details.triggerManual')
-  }
-  if (trigger === 'periodic' || trigger === 'scheduled') {
-    return t('lensAdmin.datasourceDetail.details.triggerScheduled')
-  }
-  return trigger || t('lensAdmin.datasourceDetail.details.triggerSystem')
+  return datasourceTaskTriggerLabel(task?.trigger || task?.metadata?.trigger, t)
 }
 
 watch(

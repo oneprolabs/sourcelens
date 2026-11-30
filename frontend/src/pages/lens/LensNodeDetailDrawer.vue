@@ -167,9 +167,9 @@
               class="flex items-center justify-between gap-3 text-[11px] text-ink-500"
             >
               <span>{{
-                operation.operation || t('lensAdmin.detail.datasourceOperation')
+                datasourceOperationLabel(operation.operation, t)
               }}</span>
-              <span>{{ operationProgress(operation) }}</span>
+              <span>{{ datasourceOperationProgress(operation, t) }}</span>
             </div>
           </li>
         </ul>
@@ -366,6 +366,10 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { formatRelativeTime } from '@/utils/timezone'
 
+import {
+  datasourceOperationLabel,
+  datasourceOperationProgress
+} from './datasourceHelpers'
 import LensNodeVisibilityPanel from './LensNodeVisibilityPanel.vue'
 import LensNodeTenantUsagePanel from './LensNodeTenantUsagePanel.vue'
 import LensNodeLoadHistory from './LensNodeLoadHistory.vue'
@@ -609,21 +613,6 @@ const activeDatasourceOperations = computed(() => {
       )
     : []
 })
-
-function operationProgress(operation) {
-  const progress = operation.last_progress || {}
-  if (typeof progress.progress_percent === 'number') {
-    return `${Math.round(progress.progress_percent)}%`
-  }
-  if (
-    typeof progress.progress_current === 'number' &&
-    typeof progress.progress_total === 'number' &&
-    progress.progress_total > 0
-  ) {
-    return `${progress.progress_current}/${progress.progress_total}`
-  }
-  return operation.phase || t('lensAdmin.detail.notReported')
-}
 
 const nodeMetricCards = computed(() => {
   const node = props.node || {}

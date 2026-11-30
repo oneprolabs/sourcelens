@@ -43,6 +43,54 @@ export function datasourceOperationErrorMessage(error, fallback, t) {
   return lensNodeErrorMessage(code, t) || fallback
 }
 
+const DATASOURCE_OPERATION_KEYS = new Map([
+  ['sync', 'taskTypeSync'],
+  ['conversion', 'taskTypeConversion'],
+  ['upload', 'taskTypeUpload']
+])
+
+export function datasourceOperationLabel(operation, t) {
+  const key = DATASOURCE_OPERATION_KEYS.get(operation)
+  return key
+    ? t(`lensAdmin.datasourceDetail.details.${key}`)
+    : t('lensAdmin.detail.datasourceOperation')
+}
+
+export function datasourceOperationProgress(operation, t) {
+  const progress = operation.last_progress || {}
+  if (Number.isFinite(progress.progress_percent)) {
+    return `${Math.round(progress.progress_percent)}%`
+  }
+  if (
+    Number.isFinite(progress.progress_current) &&
+    Number.isFinite(progress.progress_total) &&
+    progress.progress_total > 0
+  ) {
+    return `${progress.progress_current}/${progress.progress_total}`
+  }
+  if (operation.phase === 'starting') {
+    return t('lensAdmin.detail.datasourceStarting')
+  }
+  if (operation.phase === 'receiving') {
+    return t('lensAdmin.detail.datasourceReceiving')
+  }
+  if (operation.phase === 'running') return t('common.status.running')
+  return t('lensAdmin.detail.notReported')
+}
+
+export function datasourceTaskTriggerLabel(trigger, t) {
+  if (!trigger || trigger === 'system') {
+    return t('lensAdmin.datasourceDetail.details.triggerSystem')
+  }
+  if (trigger === 'manual') {
+    return t('lensAdmin.datasourceDetail.details.triggerManual')
+  }
+  if (trigger === 'periodic' || trigger === 'scheduled') {
+    return t('lensAdmin.datasourceDetail.details.triggerScheduled')
+  }
+  return t('common.status.unknown')
+}
+
 const DATASOURCE_AVAILABILITY = new Set(['available', 'unavailable', 'error'])
 
 export function datasourceAvailabilityStatus(value) {

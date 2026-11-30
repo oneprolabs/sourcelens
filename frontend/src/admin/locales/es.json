@@ -1122,6 +1122,7 @@
     "groupDescription": "Descripción",
     "groupNoMembers": "Sin miembros",
     "tenantAdminRole": "Administrador",
+    "accountFallbackName": "Usuario",
     "memberRole": "Miembro",
     "delegatedRole": "Administración delegada",
     "memberActive": "Activo",
@@ -4129,7 +4130,9 @@
       "memory": "Memoria",
       "disk": "Disco",
       "datasourceTasks": "Tareas de fuentes",
-      "datasourceOperation": "Operación"
+      "datasourceOperation": "Operación",
+      "datasourceStarting": "Iniciando",
+      "datasourceReceiving": "Recibiendo el archivo"
     },
     "timeline": {
       "title": "Progreso de inscripción",

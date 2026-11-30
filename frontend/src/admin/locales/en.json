@@ -1122,6 +1122,7 @@
     "groupDescription": "Description",
     "groupNoMembers": "No members",
     "tenantAdminRole": "Tenant admin",
+    "accountFallbackName": "User",
     "memberRole": "Member",
     "delegatedRole": "Platform delegation",
     "memberActive": "Active",
@@ -4128,6 +4129,8 @@
       "disk": "Disk",
       "datasourceTasks": "Datasource tasks",
       "datasourceOperation": "Operation",
+      "datasourceStarting": "Starting",
+      "datasourceReceiving": "Receiving upload",
       "existingDatasources": "Existing data sources",
       "noDatasources": "No data sources"
     },

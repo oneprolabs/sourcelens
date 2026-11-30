@@ -1122,6 +1122,7 @@
     "groupDescription": "描述",
     "groupNoMembers": "暂无成员",
     "tenantAdminRole": "租户管理员",
+    "accountFallbackName": "用户",
     "memberRole": "普通用户",
     "delegatedRole": "平台代管",
     "memberActive": "正常",
@@ -4128,6 +4129,8 @@
       "disk": "硬盘",
       "datasourceTasks": "数据源任务",
       "datasourceOperation": "操作",
+      "datasourceStarting": "正在启动",
+      "datasourceReceiving": "正在接收上传文件",
       "existingDatasources": "已存在的数据源",
       "noDatasources": "暂无数据源"
     },

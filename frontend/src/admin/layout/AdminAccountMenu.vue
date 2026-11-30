@@ -2,7 +2,7 @@
   <div ref="menuRef" class="admin-account">
     <button
       type="button"
-      class="admin-account-trigger sl-dropdown-trigger"
+      class="admin-account-trigger"
       :aria-expanded="open"
       @click="open = !open"
       @keydown.esc="closeOnEscape"
@@ -71,7 +71,7 @@ const displayName = computed(() => {
     user.display_name ||
     [user.first_name, user.last_name].filter(Boolean).join(' ') ||
     user.username ||
-    'User'
+    t('management.accountFallbackName')
   )
 })
 const identity = computed(() => {
