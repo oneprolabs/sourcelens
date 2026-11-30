@@ -501,6 +501,20 @@ test('setup completion waits for pending tenant activation before claiming readi
   assert.equal(run('setupHeading.value'), 'tenantSetup.getStarted')
 })
 
+test('setup progress points to the next unfinished stage without requiring knowledge for general chat', async () => {
+  const run = await setup('TenantSetup.vue')
+  run(
+    'overview.value = { setup: { complete: false, model_configured: false } }'
+  )
+  assert.equal(run('setupHeading.value'), 'tenantSetup.getStarted')
+  assert.equal(run('nextPendingStage.value.title'), 'tenantSetup.model')
+  run('overview.value.setup.model_configured = true')
+  assert.equal(run('setupHeading.value'), 'tenantSetup.inProgress')
+  assert.equal(run('nextPendingStage.value.title'), 'tenantSetup.assistant')
+  run('overview.value.setup.knowledge_required = true')
+  assert.equal(run('nextPendingStage.value.title'), 'tenantSetup.datasource')
+})
+
 test('setup shows real resource issues separately from required configuration', async () => {
   const config = {
     model_configured: true,

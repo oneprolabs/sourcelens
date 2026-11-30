@@ -4633,6 +4633,7 @@
     "configured": "必须的配置已完成，可以开始使用了",
     "configuredPending": "必须的配置已完成，租户激活后即可开始使用",
     "getStarted": "从这里开始，一步步把租户配置到可用",
+    "inProgress": "继续完成配置",
     "progress": "必须项 {done} / {total} 已完成",
     "tryChat": "去对话试试",
     "readonly": "当前为只读代管，可查看配置进度。",
@@ -4666,8 +4667,9 @@
     "assistantSources": "{count} 个知识库",
     "assistantTools": "{count} 个技能 / MCP",
     "attention": {
-      "title": "部分配置需要处理",
-      "review": "查看异常",
+      "title": "有 {count} 项需要处理",
+      "review": "查看：{stage}",
+      "progress": "{count} 项需处理",
       "affectedStages": "有 {count} 个阶段需要处理",
       "hint": "请查看标记的阶段，以免影响助手使用。",
       "datasource": {
@@ -4689,13 +4691,16 @@
       "skipped": "通用对话可跳过",
       "optional": "可选"
     },
-    "continueSetup": "继续配置",
+    "startStage": "开始：{stage}",
     "nodeRevoked": "凭证已撤销",
     "syncNodes": "同步节点",
     "noNodes": "暂无已授权节点",
     "nodesLoadError": "节点加载失败。",
     "introTitle": "配置向导是什么？",
     "empty": "还没有配置。",
-    "intro": "配置向导把租户从零配到可用：点击每一段的按钮，在右侧抽屉中填写，保存后这里立即显示结果。最少需要配置一个模型、创建一个助手；知识问答和代码分析还需要知识库，通用对话可以跳过。连接仅在知识库需要认证时使用。"
+    "introDrawers": "所有基础配置都在这一页完成",
+    "introMinimum": "配一个模型、创建一个助手",
+    "introKnowledge": "接一个知识库",
+    "intro": "{heading}把租户从零配到可用的路线，{drawers}：点每一段的按钮，在右侧抽屉里填写，保存后这里立即显示结果。最少只要{minimum}；做「知识问答 / 代码分析」助手时还需要{knowledge}（只用「通用对话」可以跳过）。连接只在知识库需要认证时才用。创建助手时先选类型，再按类型引导（问答 / 代码分析：基础与模型 → 知识库与工作区 → 插件 → 可见性；通用对话：基础与模型 → 插件 → 可见性；智能协作：基础与模型 → 协作成员 → 可见性），也可一键创建。"
   }
 }

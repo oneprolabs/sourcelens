@@ -4633,6 +4633,7 @@
     "configured": "Basic configuration is complete",
     "configuredPending": "Basic configuration is complete; the tenant can start after activation",
     "getStarted": "Complete basic configuration to start using assistants",
+    "inProgress": "Continue setup",
     "progress": "Required: {done}/{total} complete",
     "tryChat": "Try a conversation",
     "readonly": "This delegation is read only. You can view configuration progress.",
@@ -4666,8 +4667,9 @@
     "assistantSources": "{count} knowledge sources",
     "assistantTools": "{count} skills / MCPs",
     "attention": {
-      "title": "Settings need attention",
-      "review": "Review issues",
+      "title": "{count} step needs attention | {count} steps need attention",
+      "review": "Review: {stage}",
+      "progress": "{count} to review",
       "affectedStages": "{count} step needs attention | {count} steps need attention",
       "hint": "Review the marked steps to avoid problems when using assistants.",
       "datasource": {
@@ -4689,13 +4691,16 @@
       "skipped": "Optional for general chat",
       "optional": "Optional"
     },
-    "continueSetup": "Continue setup",
+    "startStage": "Start: {stage}",
     "nodeRevoked": "Credential revoked",
     "syncNodes": "Sync nodes",
     "noNodes": "No authorized nodes",
     "nodesLoadError": "Could not load nodes.",
     "introTitle": "What is the setup guide?",
     "empty": "Nothing configured yet.",
-    "intro": "Set up this tenant in one place. Open a step to configure it in the side drawer; saved changes appear here. Start with a model and an assistant. Knowledge Q&A and code analysis also require a knowledge source; general chat can skip it. Connections are needed only for sources that require authentication."
+    "introDrawers": "complete the basic setup here",
+    "introMinimum": "configure a model and create an assistant",
+    "introKnowledge": "add a knowledge source",
+    "intro": "{heading} Follow the steps to {drawers}. Open each step in the side drawer; saved changes appear here. To get started, {minimum}. For knowledge Q&A and code analysis, {knowledge}; general chat can skip it. A connection is only needed when the source requires authentication. Choose an assistant type first: Q&A/code analysis adds knowledge and workspace before tools, general chat goes straight to tools, and smart collaboration asks for collaborators. Each path ends with visibility. You can also use quick creation."
   }
 }

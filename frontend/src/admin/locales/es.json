@@ -4633,6 +4633,7 @@
     "configured": "La configuración básica está completa",
     "configuredPending": "La configuración básica está completa; el inquilino podrá comenzar tras la activación",
     "getStarted": "Completa la configuración para usar los asistentes",
+    "inProgress": "Continúa la configuración",
     "progress": "Pasos requeridos: {done}/{total} listos",
     "tryChat": "Probar una conversación",
     "readonly": "Esta delegación es de solo lectura. Puedes ver el progreso.",
@@ -4666,8 +4667,9 @@
     "assistantSources": "{count} fuentes de conocimiento",
     "assistantTools": "{count} Skills / MCP",
     "attention": {
-      "title": "Revisa la configuración",
-      "review": "Ver alertas",
+      "title": "{count} paso requiere atención | {count} pasos requieren atención",
+      "review": "Revisar: {stage}",
+      "progress": "{count} por revisar",
       "affectedStages": "{count} paso requiere atención | {count} pasos requieren atención",
       "hint": "Revisa los pasos marcados para evitar problemas al usar los asistentes.",
       "datasource": {
@@ -4689,13 +4691,16 @@
       "skipped": "Opcional para chat general",
       "optional": "Opcional"
     },
-    "continueSetup": "Continuar configuración",
+    "startStage": "Empezar: {stage}",
     "nodeRevoked": "Credencial revocada",
     "syncNodes": "Nodos de sincronización",
     "noNodes": "No hay nodos autorizados",
     "nodesLoadError": "No se pudieron cargar los nodos.",
     "introTitle": "¿Qué es la guía de configuración?",
     "empty": "Aún no hay configuración.",
-    "intro": "Configura este tenant en un solo lugar. Abre un paso para configurarlo en el panel lateral; los cambios guardados aparecen aquí. Empieza con un modelo y un asistente. Las consultas y el análisis de código requieren una fuente de conocimiento; el chat general puede omitirla. Las conexiones solo son necesarias si la fuente requiere autenticación."
+    "introDrawers": "completar aquí la configuración básica",
+    "introMinimum": "configura un modelo y crea un asistente",
+    "introKnowledge": "añade una fuente de conocimiento",
+    "intro": "{heading} Sigue los pasos para {drawers}. Abre cada paso en el panel lateral; los cambios guardados aparecen aquí. Para empezar, {minimum}. Para consultas y análisis de código, {knowledge}; el chat general puede omitirla. Solo se necesita una conexión si la fuente requiere autenticación. Elige primero el tipo de asistente: las consultas y el análisis añaden conocimiento y espacio de trabajo antes de las herramientas, el chat general va directo a las herramientas y la colaboración inteligente pide colaboradores. Cada ruta acaba con la visibilidad. También puedes usar la creación rápida."
   }
 }

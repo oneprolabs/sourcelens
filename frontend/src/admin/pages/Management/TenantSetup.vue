@@ -1,7 +1,9 @@
 <template>
   <AdminLayout>
     <div class="tenant-setup-page">
-      <header class="admin-page-heading tenant-setup-heading">
+      <header
+        class="admin-page-heading tenant-summary-heading tenant-setup-heading"
+      >
         <div class="admin-heading-copy">
           <h1>
             {{ t('tenantSetup.title') }}
@@ -11,10 +13,13 @@
           </p>
         </div>
         <BaseButton
-          class="tenant-setup-refresh"
+          class="tenant-summary-refresh tenant-setup-refresh"
           variant="ghost"
           size="sm"
           :aria-label="t('common.refresh')"
+          :aria-describedby="
+            overview?.generated_at ? 'tenant-setup-stamp' : undefined
+          "
           :title="t('common.refresh')"
           :aria-disabled="loading || finishing"
           :aria-busy="loading"
@@ -25,7 +30,6 @@
             :class="{ 'motion-safe:animate-spin': loading }"
             aria-hidden="true"
           />
-          <span>{{ t('common.refresh') }}</span>
         </BaseButton>
       </header>
       <div
@@ -53,44 +57,56 @@
                 tabindex="-1"
                 class="font-semibold text-ink-900"
               >
-                {{ t(setupHeading) }}
+                {{ t(setupHeading, attentionStages.length) }}
               </h2>
               <p class="tenant-setup-progress-caption">
-                <span>{{
+                {{
                   t('tenantSetup.progress', {
                     done: completedRequired,
                     total: requiredCount
                   })
-                }}</span>
-                <span v-if="overview.generated_at" class="tenant-setup-stamp">
-                  {{ t('platformOverview.generatedAt') }}
-                  <time :datetime="overview.generated_at">{{
-                    formatTime(overview.generated_at)
-                  }}</time>
-                </span>
+                }}
+                <template v-if="attentionStages.length">
+                  ·
+                  {{
+                    t('tenantSetup.attention.progress', attentionStages.length)
+                  }}
+                </template>
               </p>
             </div>
             <BaseButton
               v-if="attentionStages.length"
               size="sm"
               @click="focusFirstIssue"
-              >{{ t('tenantSetup.attention.review') }}</BaseButton
             >
+              <span>{{
+                t('tenantSetup.attention.review', {
+                  stage: t(attentionStages[0].title)
+                })
+              }}</span>
+            </BaseButton>
             <router-link
               v-else-if="overview.setup.complete && !userStore.delegation"
               to="/"
               data-ui-button
               data-variant="primary"
-              class="inline-flex items-center justify-center border px-3 py-1.5 transition-colors"
-              >{{ t('tenantSetup.tryChat') }}</router-link
             >
+              <span>{{ t('tenantSetup.tryChat') }}</span>
+            </router-link>
             <BaseButton
-              v-else-if="!overview.setup.complete && !readonly"
+              v-else-if="
+                !overview.setup.complete && nextPendingStage && !readonly
+              "
               size="sm"
               :disabled="finishing || loading"
               @click="openEditor(nextStage)"
-              >{{ t('tenantSetup.continueSetup') }}</BaseButton
             >
+              <span>{{
+                t('tenantSetup.startStage', {
+                  stage: t(nextPendingStage.title)
+                })
+              }}</span>
+            </BaseButton>
           </div>
           <div
             class="tenant-setup-progress"
@@ -107,10 +123,25 @@
             />
           </div>
         </section>
-        <p class="tenant-setup-intro">
-          <strong>{{ t('tenantSetup.introTitle') }}</strong>
-          {{ t('tenantSetup.intro') }}
-        </p>
+        <i18n-t
+          keypath="tenantSetup.intro"
+          tag="p"
+          scope="global"
+          class="tenant-setup-intro"
+        >
+          <template #heading>
+            <strong>{{ t('tenantSetup.introTitle') }}</strong>
+          </template>
+          <template #drawers>
+            <strong>{{ t('tenantSetup.introDrawers') }}</strong>
+          </template>
+          <template #minimum>
+            <strong>{{ t('tenantSetup.introMinimum') }}</strong>
+          </template>
+          <template #knowledge>
+            <strong>{{ t('tenantSetup.introKnowledge') }}</strong>
+          </template>
+        </i18n-t>
         <p
           v-if="readonly"
           role="status"
@@ -410,6 +441,16 @@
             </section>
           </li>
         </ol>
+        <p
+          v-if="overview.generated_at"
+          id="tenant-setup-stamp"
+          class="tenant-setup-stamp"
+        >
+          {{ t('platformOverview.generatedAt') }}
+          <time :datetime="overview.generated_at">{{
+            formatTime(overview.generated_at)
+          }}</time>
+        </p>
       </template>
     </div>
     <component
@@ -526,7 +567,11 @@ const setupProgress = computed(() =>
 )
 const setupHeading = computed(() => {
   if (attentionStages.value.length) return 'tenantSetup.attention.title'
-  if (!overview.value?.setup?.complete) return 'tenantSetup.getStarted'
+  if (!overview.value?.setup?.complete) {
+    return completedRequired.value
+      ? 'tenantSetup.inProgress'
+      : 'tenantSetup.getStarted'
+  }
   return overview.value.tenant?.status === 'pending'
     ? 'tenantSetup.configuredPending'
     : 'tenantSetup.configured'
@@ -592,9 +637,10 @@ const stages = computed(() => {
 const attentionStages = computed(() =>
   stages.value.filter((stage) => stage.attentionCount > 0)
 )
-const nextStage = computed(
-  () => stages.value.find((stage) => stage.state === 'pending')?.key || ''
+const nextPendingStage = computed(() =>
+  stages.value.find((stage) => stage.state === 'pending')
 )
+const nextStage = computed(() => nextPendingStage.value?.key || '')
 function stageDisplayState(stage) {
   if (stage.attentionCount > 0) return 'attention'
   if (stage.state === 'pending')
