@@ -92,8 +92,8 @@ window.prototypePages = [
     "name": "公开问答列表",
     "group": "用户端",
     "route": "/lens/assistants/:slug/qa",
-    "current": "搜索与空列表图标的明暗裁片逐像素一致；三语清除搜索回焦；页头 52px，桌面续载栏 54px",
-    "evidence": "证据 §129、174–175、612、615–619、670–672",
+    "current": "固定 52px 顶栏；正文使用 8px 滚动槽；320／390／821／1024px 首卡宽度对齐；三语清除搜索回焦",
+    "evidence": "证据 §129、174–175、612、615–619、670–672、919",
     "todo": "复核群组间接授权、真实设备及读屏。",
     "priority": false,
     "new": true

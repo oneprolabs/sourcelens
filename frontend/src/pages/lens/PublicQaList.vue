@@ -1,185 +1,189 @@
 <template>
-  <div class="public-qa-list-page flex min-h-screen flex-col">
+  <div class="public-qa-list-page flex h-dvh flex-col">
     <PublicLensHeader
       :assistant-name="assistant?.name"
       :assistant-slug="assistant?.slug"
     />
-    <main
-      class="mx-auto w-full max-w-[1100px] flex-1"
-      :class="
-        accessState && !loading
-          ? 'flex flex-col justify-center p-6'
-          : 'px-3 pb-7 pt-[14px] min-[821px]:px-8 min-[821px]:pb-8 min-[821px]:pt-4'
-      "
-    >
-      <BaseLoading v-if="loading && !loaded" />
+    <div ref="listScroll" class="public-qa-list-scroll">
+      <main
+        class="mx-auto min-h-full w-full max-w-[1100px]"
+        :class="
+          accessState && !loading
+            ? 'flex flex-col justify-center p-6'
+            : 'px-3 pb-7 pt-[14px] min-[821px]:px-8 min-[821px]:pb-8 min-[821px]:pt-4'
+        "
+      >
+        <BaseLoading v-if="loading && !loaded" />
 
-      <div v-else-if="accessState" ref="accessContainer" tabindex="-1">
-        <PublicQaAccessState
-          list-view
-          :type="accessState"
-          @login="goLogin"
-          @home="goHome"
-          @retry="retryLoad"
-        />
-      </div>
-
-      <template v-else>
-        <div class="mb-3">
-          <h1
-            ref="listHeading"
-            tabindex="-1"
-            class="public-qa-heading text-[17px] font-semibold leading-[1.3] min-[821px]:text-xl/[1.3]"
-          >
-            {{ t('lens.qa.publicListTitle') }}
-          </h1>
-          <p
-            class="public-qa-caption mt-0.5 text-[12.5px] leading-normal tracking-[0.07px] min-[821px]:mt-0 min-[821px]:text-[13px]"
-          >
-            {{ t('lens.qa.publicListSubtitle', { count: total }) }}
-          </p>
-        </div>
-        <form
-          v-if="loading || total || search.trim()"
-          class="public-qa-search mb-3 rounded-[9px] border px-3 py-2.5 min-[821px]:px-4 min-[821px]:py-3"
-          @submit.prevent="load"
-        >
-          <label class="relative block">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              class="public-qa-search-icon pointer-events-none absolute left-[15px] top-1/2 -translate-y-1/2"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              ref="searchInput"
-              v-model="search"
-              type="search"
-              class="public-qa-search-input block h-9 w-full rounded-[8px] border pl-[36px] pr-[14px] text-[12.5px] leading-none min-[821px]:h-[34px]"
-              :placeholder="t('lens.qa.publicSearchPlaceholder')"
-              :aria-label="t('lens.qa.publicSearchPlaceholder')"
-              @input="queueSearch"
-            />
-          </label>
-        </form>
-
-        <BaseLoading v-if="loading" />
-        <div
-          v-else-if="!items.length"
-          ref="emptyState"
-          class="public-qa-empty flex flex-col items-center gap-[11px] rounded-[18px] border px-5 py-14 text-center min-[821px]:rounded-[16px]"
-        >
-          <span
-            class="public-qa-empty-icon grid h-11 w-11 place-items-center rounded-[22px]"
-          >
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <template v-if="search.trim()">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </template>
-              <path v-else d="M4 5h16v11H9l-5 4z" />
-            </svg>
-          </span>
-          <h2
-            class="public-qa-heading text-[15px] font-bold leading-[1.4] tracking-[-0.015em]"
-          >
-            {{ t(search.trim() ? 'lens.qa.searchEmpty' : 'lens.qa.listEmpty') }}
-          </h2>
-          <p
-            class="public-qa-caption max-w-[46ch] text-[12.5px] leading-[1.65]"
-          >
-            {{
-              t(
-                search.trim()
-                  ? 'lens.qa.searchEmptyHint'
-                  : 'lens.qa.listEmptyHint'
-              )
-            }}
-          </p>
-          <BaseButton
-            v-if="search.trim()"
-            class="public-qa-empty-action mt-1"
-            variant="outline"
-            size="md"
-            @click="clearSearch"
-          >
-            {{ t('lens.qa.clearSearch') }}
-          </BaseButton>
-          <router-link
-            v-else
-            :to="`/lens/assistants/${slug}/chat`"
-            class="public-qa-empty-action public-qa-ask mt-1"
-          >
-            {{ t('lens.qa.backToChat') }}
-          </router-link>
-        </div>
-
-        <div
-          v-else
-          ref="cardsContainer"
-          class="grid grid-cols-1 gap-3 min-[821px]:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]"
-        >
-          <SharedQaCard
-            v-for="item in items"
-            :key="item.token"
-            :item="item"
-            data-qa-card
+        <div v-else-if="accessState" ref="accessContainer" tabindex="-1">
+          <PublicQaAccessState
+            list-view
+            :type="accessState"
+            @login="goLogin"
+            @home="goHome"
+            @retry="retryLoad"
           />
         </div>
 
-        <div
-          v-if="!loading && (nextOffset !== null || items.length > PAGE_SIZE)"
-          ref="moreSection"
-          class="public-qa-more mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-2 rounded-[9px] border px-4 py-2.5 text-xs leading-none min-[821px]:justify-between min-[821px]:py-3 min-[821px]:text-[13px]"
-        >
-          <p
-            v-if="loadMoreError"
-            role="alert"
-            class="w-full text-center text-sm text-warning-700 min-[821px]:text-left"
+        <template v-else>
+          <div class="mb-3">
+            <h1
+              ref="listHeading"
+              tabindex="-1"
+              class="public-qa-heading text-[17px] font-semibold leading-[1.3] min-[821px]:text-xl/[1.3]"
+            >
+              {{ t('lens.qa.publicListTitle') }}
+            </h1>
+            <p
+              class="public-qa-caption mt-0.5 text-[12.5px] leading-normal tracking-[0.07px] min-[821px]:mt-0 min-[821px]:text-[13px]"
+            >
+              {{ t('lens.qa.publicListSubtitle', { count: total }) }}
+            </p>
+          </div>
+          <form
+            v-if="loading || total || search.trim()"
+            class="public-qa-search mb-3 rounded-[9px] border px-3 py-2.5 min-[821px]:px-4 min-[821px]:py-3"
+            @submit.prevent="load"
           >
-            {{ t('lens.qa.loadFailedDescription') }}
-          </p>
-          <p role="status">
-            {{
-              t('common.pagination.showing', {
-                from: 1,
-                to: items.length,
-                total
-              })
-            }}
-          </p>
-          <BaseButton
-            v-if="nextOffset !== null"
-            class="public-qa-more-button"
-            variant="ghost"
-            size="sm"
-            :loading="loadingMore"
-            @click="loadMore"
+            <label class="relative block">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                class="public-qa-search-icon pointer-events-none absolute left-[15px] top-1/2 -translate-y-1/2"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                ref="searchInput"
+                v-model="search"
+                type="search"
+                class="public-qa-search-input block h-9 w-full rounded-[8px] border pl-[36px] pr-[14px] text-[12.5px] leading-none min-[821px]:h-[34px]"
+                :placeholder="t('lens.qa.publicSearchPlaceholder')"
+                :aria-label="t('lens.qa.publicSearchPlaceholder')"
+                @input="queueSearch"
+              />
+            </label>
+          </form>
+
+          <BaseLoading v-if="loading" />
+          <div
+            v-else-if="!items.length"
+            ref="emptyState"
+            class="public-qa-empty flex flex-col items-center gap-[11px] rounded-[18px] border px-5 py-14 text-center min-[821px]:rounded-[16px]"
           >
-            {{ t(loadMoreError ? 'common.tryAgain' : 'lens.qa.loadMore') }}
-          </BaseButton>
-        </div>
-      </template>
-    </main>
+            <span
+              class="public-qa-empty-icon grid h-11 w-11 place-items-center rounded-[22px]"
+            >
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <template v-if="search.trim()">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </template>
+                <path v-else d="M4 5h16v11H9l-5 4z" />
+              </svg>
+            </span>
+            <h2
+              class="public-qa-heading text-[15px] font-bold leading-[1.4] tracking-[-0.015em]"
+            >
+              {{
+                t(search.trim() ? 'lens.qa.searchEmpty' : 'lens.qa.listEmpty')
+              }}
+            </h2>
+            <p
+              class="public-qa-caption max-w-[46ch] text-[12.5px] leading-[1.65]"
+            >
+              {{
+                t(
+                  search.trim()
+                    ? 'lens.qa.searchEmptyHint'
+                    : 'lens.qa.listEmptyHint'
+                )
+              }}
+            </p>
+            <BaseButton
+              v-if="search.trim()"
+              class="public-qa-empty-action mt-1"
+              variant="outline"
+              size="md"
+              @click="clearSearch"
+            >
+              {{ t('lens.qa.clearSearch') }}
+            </BaseButton>
+            <router-link
+              v-else
+              :to="`/lens/assistants/${slug}/chat`"
+              class="public-qa-empty-action public-qa-ask mt-1"
+            >
+              {{ t('lens.qa.backToChat') }}
+            </router-link>
+          </div>
+
+          <div
+            v-else
+            ref="cardsContainer"
+            class="grid grid-cols-1 gap-3 min-[821px]:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]"
+          >
+            <SharedQaCard
+              v-for="item in items"
+              :key="item.token"
+              :item="item"
+              data-qa-card
+            />
+          </div>
+
+          <div
+            v-if="!loading && (nextOffset !== null || items.length > PAGE_SIZE)"
+            ref="moreSection"
+            class="public-qa-more mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-2 rounded-[9px] border px-4 py-2.5 text-xs leading-none min-[821px]:justify-between min-[821px]:py-3 min-[821px]:text-[13px]"
+          >
+            <p
+              v-if="loadMoreError"
+              role="alert"
+              class="w-full text-center text-sm text-warning-700 min-[821px]:text-left"
+            >
+              {{ t('lens.qa.loadFailedDescription') }}
+            </p>
+            <p role="status">
+              {{
+                t('common.pagination.showing', {
+                  from: 1,
+                  to: items.length,
+                  total
+                })
+              }}
+            </p>
+            <BaseButton
+              v-if="nextOffset !== null"
+              class="public-qa-more-button"
+              variant="ghost"
+              size="sm"
+              :loading="loadingMore"
+              @click="loadMore"
+            >
+              {{ t(loadMoreError ? 'common.tryAgain' : 'lens.qa.loadMore') }}
+            </BaseButton>
+          </div>
+        </template>
+      </main>
+    </div>
   </div>
 </template>
 
@@ -212,6 +216,7 @@ const loadMoreError = ref(false)
 const accessState = ref(null)
 const loaded = ref(false)
 const search = ref('')
+const listScroll = ref(null)
 const accessContainer = ref(null)
 const listHeading = ref(null)
 const searchInput = ref(null)
@@ -378,6 +383,7 @@ watch(
   () => {
     search.value = ''
     loaded.value = false
+    if (listScroll.value) listScroll.value.scrollTop = 0
     load()
   }
 )
@@ -410,6 +416,20 @@ html[data-theme='dark'] .public-qa-list-page {
   --qa-accent: #849df7;
   --qa-focus: #aebdfb;
   --qa-card-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 18%);
+}
+.public-qa-list-scroll {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: auto;
+  scroll-padding-block: 8px;
+  overscroll-behavior-y: contain;
+}
+.public-qa-list-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.public-qa-list-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--qa-line-strong);
 }
 .public-qa-heading {
   color: var(--qa-text);
