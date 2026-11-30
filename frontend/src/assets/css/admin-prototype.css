@@ -3092,6 +3092,16 @@
   max-width: 100%;
   margin-left: auto;
 }
+@media (width > 820px) {
+  .tenant-setup-stage-actions {
+    display: contents;
+  }
+  .tenant-setup-stage-actions:not(:empty)::before {
+    content: '';
+    flex: 1 0 0;
+    margin-inline-end: -8px;
+  }
+}
 .tenant-setup-summary-top [data-ui-button] {
   height: auto;
   max-width: 100%;
