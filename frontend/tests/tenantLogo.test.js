@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { computed, reactive, ref } from 'vue'
+import { formatDate } from '../src/utils/timezone.js'
 
 async function setup(extras = {}) {
   const source = await readFile(
@@ -22,7 +23,9 @@ async function setup(extras = {}) {
     onBeforeUnmount(fn) {
       dispose = fn
     },
-    useI18n: () => ({ t: (key) => key }),
+    formatDate,
+    useI18n: () => ({ t: (key) => key, locale: ref('zh-CN') }),
+    usePreferencesStore: () => reactive({ timezone: 'Asia/Shanghai' }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
     URL: { createObjectURL: () => 'blob:new', revokeObjectURL() {} },
     ...extras
@@ -33,6 +36,37 @@ async function setup(extras = {}) {
     dispose: () => dispose()
   }
 }
+
+test('tenant creation dates follow UI language and timezone without showing malformed source data', async () => {
+  const locale = ref('zh-CN')
+  const preferences = reactive({ timezone: 'Asia/Shanghai' })
+  const { run } = await setup({
+    useI18n: () => ({ t: (key) => key, locale }),
+    usePreferencesStore: () => preferences
+  })
+  run("applyTenant({ created_at: '2026-08-12T00:00:00Z' })")
+  assert.equal(run('createdAtLabel.value'), '2026-08-12')
+  locale.value = 'en'
+  assert.equal(run('createdAtLabel.value'), '08/12/2026')
+  locale.value = 'es'
+  preferences.timezone = 'America/Los_Angeles'
+  assert.equal(run('createdAtLabel.value'), '11/08/2026')
+  run("applyTenant({ created_at: 'PRIVATE_TENANT_DATETIME_VALUE' })")
+  assert.equal(run('createdAtLabel.value'), '—')
+})
+
+test('the tenant status distinguishes explicit lifecycle states from unknown values', async () => {
+  const { run } = await setup()
+  for (const [status, label] of [
+    ['active', 'management.tenantActive'],
+    ['pending', 'management.tenantPending'],
+    ['suspended', 'management.tenantSuspended'],
+    ['MISSING_PRIVATE_STATUS_ENV', 'common.status.unknown']
+  ]) {
+    run(`applyTenant({ status: ${JSON.stringify(status)} })`)
+    assert.equal(run('statusLabel.value'), label)
+  }
+})
 
 test('uploading a logo preserves unsaved tenant edits', async () => {
   let refreshes = 0

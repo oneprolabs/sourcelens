@@ -180,6 +180,7 @@
                   <BaseSelect
                     id="tenant-language"
                     v-model="form.default_language"
+                    :menu-min-width="120"
                     class="form-input admin-tenant-language-select"
                   >
                     <option value="zh-CN">简体中文</option>
@@ -202,6 +203,7 @@
                   <BaseSelect
                     id="tenant-timezone"
                     v-model="form.timezone"
+                    :menu-min-width="224"
                     class="form-input admin-tenant-timezone-select"
                   >
                     <option value="Asia/Shanghai">
@@ -246,12 +248,12 @@
               <div class="tenant-status-body">
                 <dl class="tenant-status-grid">
                   <dt>{{ t('management.tenantSlug') }}</dt>
-                  <dd class="font-mono">{{ tenant.slug || '—' }}</dd>
+                  <dd class="tenant-status-slug">{{ tenant.slug || '—' }}</dd>
                   <dt>{{ t('management.tenantStatus') }}</dt>
                   <dd>
                     <span
                       class="tenant-status-value"
-                      :data-status="tenant.status"
+                      :data-status="tenantStatus"
                     >
                       {{ statusLabel }}
                     </span>
@@ -327,9 +329,12 @@ import {
   uploadTenantLogo
 } from '@/api/tenant'
 import { useToast } from '@/composables/useToast'
+import { usePreferencesStore } from '@/store/preferences'
+import { formatDate } from '@/utils/timezone'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
+const preferences = usePreferencesStore()
 
 const tenant = ref(null)
 const loading = ref(true)
@@ -366,18 +371,25 @@ const dirty = computed(() => {
   )
 })
 
-const statusLabel = computed(() => {
-  const value = tenant.value?.status
-  if (value === 'suspended') return t('management.tenantSuspended')
-  if (value === 'pending') return t('management.tenantPending')
-  return t('management.tenantActive')
-})
+const statusKeys = new Map([
+  ['active', 'management.tenantActive'],
+  ['pending', 'management.tenantPending'],
+  ['suspended', 'management.tenantSuspended']
+])
+const tenantStatus = computed(() =>
+  statusKeys.has(tenant.value?.status) ? tenant.value.status : 'unknown'
+)
+const statusLabel = computed(() =>
+  t(statusKeys.get(tenantStatus.value) || 'common.status.unknown')
+)
 
 const createdAtLabel = computed(() => {
-  if (!tenant.value?.created_at) return '—'
-  const date = new Date(tenant.value.created_at)
-  if (Number.isNaN(date.getTime())) return tenant.value.created_at
-  return date.toLocaleDateString()
+  const value = tenant.value?.created_at
+  if (typeof value !== 'string') return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  const pattern = locale.value === 'zh-CN' ? 'yyyy-MM-dd' : 'P'
+  return formatDate(date, preferences.timezone, pattern, locale.value) || '—'
 })
 
 const memberSummary = computed(() => {
@@ -627,15 +639,25 @@ onBeforeUnmount(() => {
 }
 
 .tenant-status-grid dt {
-  color: var(--sl-text-secondary);
+  color: var(--sl-text-muted);
   font-size: 12px;
   font-weight: 500;
 }
 
+.tenant-status-slug {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
 .tenant-status-value {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .tenant-status-value::before {
@@ -648,7 +670,12 @@ onBeforeUnmount(() => {
 }
 
 .tenant-status-value[data-status='active']::before {
-  background: var(--sl-ok, #16966c);
+  background: #1fa56f;
+}
+
+:global(:root[data-theme='dark'])
+  .tenant-status-value[data-status='active']::before {
+  background: #49d39a;
 }
 
 .tenant-status-value[data-status='pending']::before {
@@ -763,7 +790,7 @@ onBeforeUnmount(() => {
   }
 
   .tenant-status-grid {
-    grid-template-columns: 88px minmax(0, 1fr);
+    grid-template-columns: clamp(64px, calc(100% - 172px), 88px) minmax(0, 1fr);
   }
 
   .admin-settings-save {
