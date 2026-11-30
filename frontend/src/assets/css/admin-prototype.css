@@ -3578,13 +3578,14 @@
   }
 }
 @media (480px < width <= 820px) {
-  /* Leave space between the 44px targets centered on the 30px rows. */
-  .tenant-setup-connections {
-    row-gap: 14px;
-  }
   .tenant-setup-sub-actions,
   .tenant-setup-connection-list > li > button {
     margin-block: -7px;
+  }
+  /* Move the node target upward to clear the connection row's touch targets. */
+  .tenant-setup-node-row .tenant-setup-sub-actions {
+    --setup-action-pad-top: 12px;
+    margin-block: -13px -1px;
   }
   .tenant-setup-connection-list {
     row-gap: 14px;

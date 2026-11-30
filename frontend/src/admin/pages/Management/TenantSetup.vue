@@ -533,14 +533,6 @@
                     {{ t('tenantSetup.noConnections') }}
                   </p>
                   <div class="tenant-setup-sub-actions">
-                    <BaseButton
-                      size="sm"
-                      variant="outline"
-                      :disabled="readonly || finishing"
-                      @click="openConnection()"
-                    >
-                      <span>{{ t('tenantSetup.addConnection') }}</span>
-                    </BaseButton>
                     <router-link
                       to="/management/lens/resources/connections"
                       :aria-label="t('tenantSetup.connections')"
@@ -550,6 +542,14 @@
                         <Settings :size="14" aria-hidden="true" />
                       </span>
                     </router-link>
+                    <BaseButton
+                      size="sm"
+                      variant="outline"
+                      :disabled="readonly || finishing"
+                      @click="openConnection()"
+                    >
+                      <span>{{ t('tenantSetup.addConnection') }}</span>
+                    </BaseButton>
                   </div>
                 </div>
               </div>
