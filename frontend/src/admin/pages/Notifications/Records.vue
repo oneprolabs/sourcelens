@@ -495,7 +495,12 @@
             </div>
             <div
               v-if="
-                detailRecord.payload && Object.keys(detailRecord.payload).length
+                detailRecord.payload &&
+                Object.keys(detailRecord.payload).length &&
+                !(
+                  detailRecord.source_app === 'lens' &&
+                  detailRecord.source_type === 'alert'
+                )
               "
               class="records-detail-section"
             >

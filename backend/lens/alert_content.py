@@ -87,7 +87,7 @@ LABEL_TEXT = {
         "Resource",
         "Operation",
         "Conditions",
-        "Error code",
+        "Failure reason",
         "Tokens",
         "Rounds",
         "Duration (seconds)",
@@ -114,7 +114,7 @@ LABEL_TEXT = {
         "资源",
         "操作",
         "触发条件",
-        "错误代码",
+        "错误原因",
         "Token 用量",
         "轮次",
         "耗时（秒）",
@@ -141,7 +141,7 @@ LABEL_TEXT = {
         "Recurso",
         "Operación",
         "Condiciones",
-        "Código de error",
+        "Motivo del fallo",
         "Tokens",
         "Rondas",
         "Duración (segundos)",
@@ -191,6 +191,52 @@ LABEL_KEYS = (
     "view_conversation",
     "as_of_alert",
 )
+
+FAILURE_REASON_KEYS = {
+    "RUN_TIMEOUT": "timeout",
+    "LENS_RUN_TIMEOUT": "timeout",
+    "MCP_ENVIRONMENT_REQUIRED": "mcp",
+    "MISSING MCP ENVIRONMENT VARIABLE": "mcp",
+    "SKILL_ENVIRONMENT_REQUIRED": "skill",
+    "ENVIRONMENT_NOT_BOUND": "skill",
+    "ENVIRONMENT_REFERENCE_MISSING": "skill",
+    "DATASOURCE_DISABLED": "datasource_disabled",
+    "LENS_SOURCE_SYNC_TIMEOUT": "sync_timeout",
+}
+FAILURE_REASONS = {
+    "en-US": {
+        "timeout": "The Q&A request timed out.",
+        "mcp": "MCP configuration is incomplete. Contact an administrator.",
+        "skill": "Skill configuration is incomplete. Contact an administrator.",
+        "datasource_disabled": "The datasource is disabled. Resume it before retrying.",
+        "sync_timeout": "Synchronization timed out. Retry the sync.",
+        "unknown": "The operation could not be completed. Check the related record.",
+    },
+    "zh-CN": {
+        "timeout": "问答超时。",
+        "mcp": "MCP 配置不完整，请联系管理员。",
+        "skill": "Skill 配置不完整，请联系管理员。",
+        "datasource_disabled": "数据源已停用，请先恢复数据源。",
+        "sync_timeout": "同步超时，请重试同步。",
+        "unknown": "操作未能完成，请查看相关记录。",
+    },
+    "es": {
+        "timeout": "La consulta agotó el tiempo de espera.",
+        "mcp": "La configuración de MCP está incompleta. Contacte con un administrador.",
+        "skill": "La configuración de Skill está incompleta. Contacte con un administrador.",
+        "datasource_disabled": "La fuente de datos está desactivada. Reactívela antes de reintentar.",
+        "sync_timeout": "La sincronización agotó el tiempo de espera. Vuelva a sincronizar.",
+        "unknown": "No se pudo completar la operación. Consulte el registro correspondiente.",
+    },
+}
+
+
+def _failure_reason(error, language):
+    """Translate a known code without carrying diagnostic details into a notification."""
+
+    raw_code = error if isinstance(error, str) else error.get("code", "") if isinstance(error, dict) else ""
+    code = str(raw_code).split(":", 1)[0].strip().upper()
+    return FAILURE_REASONS[language][FAILURE_REASON_KEYS.get(code, "unknown")]
 
 
 def run_detail_url(event, *, personal=False) -> str:
@@ -326,7 +372,7 @@ def notification_card_content(delivery, language):
     if threshold_key and detail.get(threshold_key) is not None:
         metrics.append((labels["threshold"], str(detail[threshold_key])))
     if detail.get("error"):
-        sections.append((labels["error"], detail["error"]))
+        sections.append((labels["error"], _failure_reason(detail["error"], language)))
     diagnosis_sections = _diagnosis_sections(delivery, language)
     if event.subject == "run":
         sections.append((labels["question"], _question_excerpt(detail, has_diagnosis=bool(diagnosis_sections))))
@@ -379,7 +425,8 @@ def render_notification(delivery, language):
         ]
     for key in ("error", "total_tokens", "rounds", "duration_seconds", "failed_files"):
         if detail.get(key) is not None and detail.get(key) != "":
-            lines.append(f"{labels[key]}: {detail[key]}")
+            value = _failure_reason(detail[key], language) if key == "error" else detail[key]
+            lines.append(f"{labels[key]}: {value}")
     diagnosis_sections = _diagnosis_sections(delivery, language)
     if event.subject == "run":
         question = _question_excerpt(detail, has_diagnosis=bool(diagnosis_sections))

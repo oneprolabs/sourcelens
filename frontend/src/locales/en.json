@@ -1811,6 +1811,7 @@
     "menuTitle": "Tasks",
     "list": {
       "invalidSearch": "Check the search terms and try again.",
+      "resultWarning": "The task reported a problem. Review the task details before retrying.",
       "syncNotices": {
         "partial": "Some repositories could not be synced. Review the sync details and retry.",
         "conversion": "Some files could not be converted. Review the conversion results.",

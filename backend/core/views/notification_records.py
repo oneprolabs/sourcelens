@@ -2,6 +2,7 @@
 
 import hashlib
 from datetime import timedelta
+from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agentcore_notifier.adapters.django.models import NotificationRecord
@@ -30,7 +31,8 @@ from accounts.delegation import is_delegated_request
 from accounts.permissions import HasPlatformSuperAdmin
 from core.services.notification_config import NotificationConfigSerializer, effective_config, update_config
 from core.views.notification_targets import target_dict
-from lens.models import NotificationChannelScope
+from lens.alert_content import render_notification
+from lens.models import AlertDelivery, NotificationChannelScope
 from lens.notification_scope import HasNotificationAccess, channel_queryset, notification_audit, notification_tenant
 
 
@@ -183,7 +185,24 @@ class NotificationRecordDetailView(APIView):
     def get(self, request, uuid):
         """Do not expose any other tenant's record by guessed UUID."""
 
-        return Response(record_dict(get_object_or_404(records(request), uuid=uuid), detail=True))
+        record = get_object_or_404(records(request), uuid=uuid)
+        data = record_dict(record, detail=True)
+        if record.source_app == "lens" and record.source_type == "alert":
+            # Historical transport payloads can contain untranslated diagnostics.
+            data["payload"] = {}
+            try:
+                delivery_uuid = UUID(str(record.source_id))
+            except (TypeError, ValueError):
+                return Response(data)
+            delivery = (
+                AlertDelivery.objects.filter(uuid=delivery_uuid, event__tenant=notification_tenant(request))
+                .select_related("event__run__session__assistant", "subscription", "diagnosis")
+                .first()
+            )
+            if delivery:
+                title, body = render_notification(delivery, request.LANGUAGE_CODE)
+                data.update(title=title, payload={"title": title, "body": body})
+        return Response(data)
 
 
 class NotificationUsersView(APIView):

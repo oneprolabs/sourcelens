@@ -83,6 +83,48 @@ export function taskFailureMessage(error, t) {
   return error ? runFailureMessage(error, t, t('common.status.failed')) : ''
 }
 
+export function taskResultPresentation(result, t) {
+  const notices = new Set()
+  const fallback = t('taskManagement.list.resultWarning')
+  const addNotice = (value) =>
+    notices.add(runFailureMessage(value, t, fallback))
+
+  const inspect = (value) => {
+    if (Array.isArray(value)) {
+      value.forEach(inspect)
+    } else if (value && typeof value === 'object') {
+      const { error, error_code, error_message, errors, warnings, ...data } =
+        value
+      const failure = error_code || error || error_message
+      if (failure) addNotice(failure)
+      for (const diagnostic of [errors, warnings]) {
+        if (Array.isArray(diagnostic))
+          diagnostic.filter(Boolean).forEach(addNotice)
+        else if (diagnostic) addNotice(diagnostic)
+      }
+      if (
+        !failure &&
+        (value.ok === false ||
+          value.success === false ||
+          ['error', 'failed', 'failure'].includes(
+            String(value.status || '').toLowerCase()
+          ) ||
+          value.exception ||
+          value.traceback)
+      ) {
+        addNotice('')
+      }
+      Object.values(data).forEach(inspect)
+    }
+  }
+  if (typeof result === 'string' && result.trim()) addNotice(result)
+  else inspect(result)
+  return {
+    output: notices.size ? null : result,
+    notices: [...notices]
+  }
+}
+
 const SYNC_NOTICE_KEYS = new Map([
   ['DATASOURCE_SYNC_PARTIAL_SUCCESS', 'partial'],
   ['CONVERSION_PARTIAL_FAILED', 'conversion']

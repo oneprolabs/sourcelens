@@ -98,15 +98,14 @@
             !failureMessage &&
             task.status === 'SUCCESS' &&
             !hasStructuredDatasourceResult &&
-            task.result !== undefined &&
-            task.result !== null
+            genericResult.output != null
           "
         >
           <h3 class="task-detail-section-title">
             {{ t('taskManagement.list.result') }}
           </h3>
           <pre class="task-detail-code">{{
-            JSON.stringify(task.result, null, 2)
+            JSON.stringify(genericResult.output, null, 2)
           }}</pre>
         </section>
       </div>
@@ -161,7 +160,8 @@ import {
   datasourceConversionSummary,
   datasourceSyncNotices,
   datasourceTaskKind,
-  taskFailureMessage
+  taskFailureMessage,
+  taskResultPresentation
 } from '@/utils/taskFailureMessages'
 import TaskDetailsContent from './TaskDetailsContent.vue'
 import TaskExecutionStatus from './TaskExecutionStatus.vue'
@@ -247,21 +247,23 @@ const metadata = computed(() => props.task?.metadata || {})
 const taskKind = computed(() => datasourceTaskKind(props.task))
 const isDatasourceTask = computed(() => taskKind.value === 'sync')
 
-const hasDatasourceSyncResult = computed(() => {
-  if (!isDatasourceTask.value) return false
+const hasStructuredDatasourceResult = computed(() => {
+  if (['conversion', 'upload'].includes(taskKind.value)) return true
   const result = props.task?.result
-  return Boolean(
-    metadata.value.sync_summary ||
-      result?.partial_success !== undefined ||
-      Array.isArray(result?.failed_repositories) ||
-      Array.isArray(result?.repository_summaries)
+  return (
+    isDatasourceTask.value &&
+    Boolean(
+      metadata.value.sync_summary ||
+        metadata.value.warnings?.length ||
+        result?.partial_success !== undefined ||
+        Array.isArray(result?.failed_repositories) ||
+        Array.isArray(result?.repository_summaries) ||
+        Array.isArray(result?.warnings)
+    )
   )
 })
-
-const hasStructuredDatasourceResult = computed(
-  () =>
-    hasDatasourceSyncResult.value ||
-    ['conversion', 'upload'].includes(taskKind.value)
+const genericResult = computed(() =>
+  taskResultPresentation(props.task?.result, t)
 )
 
 const uploadNotice = computed(() => {
@@ -285,10 +287,11 @@ const resultNotices = computed(() => {
       t
     )
   }
-  if (!hasDatasourceSyncResult.value) return []
+  if (!hasStructuredDatasourceResult.value) return genericResult.value.notices
   return [
     ...new Set([
       ...datasourceSyncNotices(props.task?.result, t),
+      ...datasourceSyncNotices(metadata.value, t),
       ...datasourceSyncNotices(metadata.value.sync_summary, t)
     ])
   ]

@@ -501,6 +501,48 @@ class NotificationTenancyTests(TestCase):
         self.assertEqual(self.client.get(ROOT + f"notification-records/{other.uuid}/").status_code, 404)
         self.assertEqual(self.client.get(ROOT + "notification-stats/").data["summary"]["total"], 1)
 
+    def test_alert_history_uses_viewer_language_without_returning_old_transport_fields(self):
+        event = AlertEvent.objects.create(
+            tenant=self.a,
+            subject="sync",
+            event_type="sync_failed",
+            detail={
+                "datasource_name": "Visible knowledge base",
+                "error": "DATASOURCE_DISABLED: PRIVATE_CONNECTOR_TOKEN=fixture-value at /private/config",
+            },
+        )
+        delivery = AlertDelivery.objects.create(event=event)
+        record = NotificationRecord.objects.create(
+            channel_link=self.ca,
+            source_app="lens",
+            source_type="alert",
+            source_id=str(delivery.uuid),
+            provider_type="email",
+            locale="en",
+            status="success",
+            payload={"subject": "Old alert", "body": "PRIVATE_CONNECTOR_TOKEN=fixture-value"},
+        )
+        url = ROOT + f"notification-records/{record.uuid}/"
+        for language, expected in (
+            ("zh-CN", "数据源已停用，请先恢复数据源。"),
+            ("en", "The datasource is disabled. Resume it before retrying."),
+            ("es", "La fuente de datos está desactivada. Reactívela antes de reintentar."),
+        ):
+            with self.subTest(language=language):
+                response = self.client.get(url, HTTP_ACCEPT_LANGUAGE=language)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(expected, response.data["payload"]["body"])
+                self.assertIn("Visible knowledge base", response.data["payload"]["body"])
+                self.assertNotIn("PRIVATE_CONNECTOR_TOKEN", str(response.data))
+                self.assertNotIn("DATASOURCE_DISABLED", str(response.data))
+
+        AlertEvent.objects.filter(pk=event.pk).update(tenant=self.b)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["payload"], {})
+        self.assertNotIn("Visible knowledge base", str(response.data))
+        self.assertNotIn("PRIVATE_CONNECTOR_TOKEN", str(response.data))
+
     def test_record_title_search_and_status_totals_remain_tenant_scoped(self):
         for tenant_channel, status, payload in (
             (self.ca, "success", {"subject": "Needle email"}),

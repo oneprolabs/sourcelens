@@ -62,7 +62,7 @@ class AlertContentTests(TestCase):
             "用户: Alice Chen (alice)",
             "问答任务时间: 2026-10-19 07:30:00 UTC ～ 2026-10-19 07:35:00 UTC",
             "用户问题:\nWhy did yesterday's sync fail?",
-            "RUN_TIMEOUT",
+            "错误原因: 问答超时。",
             f"https://lens.example.test/portal/management/lens/runs?run={self.run.uuid}",
         ):
             self.assertIn(value, body)
@@ -81,6 +81,37 @@ class AlertContentTests(TestCase):
         self.assertIn(f"问答任务时间: {expected}", body)
         content = notification_card_content(self.delivery, "zh-CN")
         self.assertIn(("问答任务时间", expected), content["fields"])
+
+    def test_notification_errors_use_recipient_language_in_text_and_cards(self):
+        diagnostic = "PRIVATE_MCP_TOKEN=fixture-value at /private/config"
+        for language, label, known, fallback in (
+            ("zh-CN", "错误原因", "MCP 配置不完整，请联系管理员。", "操作未能完成，请查看相关记录。"),
+            (
+                "en-US",
+                "Failure reason",
+                "MCP configuration is incomplete. Contact an administrator.",
+                "The operation could not be completed. Check the related record.",
+            ),
+            (
+                "es",
+                "Motivo del fallo",
+                "La configuración de MCP está incompleta. Contacte con un administrador.",
+                "No se pudo completar la operación. Consulte el registro correspondiente.",
+            ),
+        ):
+            for error, expected in (
+                (f"MCP_ENVIRONMENT_REQUIRED: {diagnostic}", known),
+                (f"UNKNOWN_PROVIDER_ERROR: {diagnostic}", fallback),
+            ):
+                with self.subTest(language=language, expected=expected):
+                    self.delivery.event.detail["error"] = error
+                    _, body = render_notification(self.delivery, language)
+                    sections = notification_card_content(self.delivery, language)["sections"]
+                    self.assertIn(f"{label}: {expected}", body)
+                    self.assertIn((label, expected), sections)
+                    for marker in ("PRIVATE_MCP_TOKEN", "fixture-value", "/private/config", error.split(":")[0]):
+                        self.assertNotIn(marker, body)
+                        self.assertNotIn(marker, str(sections))
 
     def test_question_is_bounded_at_capture_and_link_survives_a_long_excerpt(self):
         self.run.input_message.content = "长问题" * 10000
@@ -117,7 +148,7 @@ class AlertContentTests(TestCase):
         )
         text = payload["markdown"]["content"]
         for value in (
-            r"RUN\_TIMEOUT",
+            "问答超时。",
             "请求在工具执行阶段超时。",
             "工具响应超过时限。",
             "检查工具状态后重试。",

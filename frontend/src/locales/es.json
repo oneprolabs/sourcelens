@@ -1811,6 +1811,7 @@
     "menuTitle": "Tareas",
     "list": {
       "invalidSearch": "Revisa los términos de búsqueda e inténtalo de nuevo.",
+      "resultWarning": "La tarea notificó un problema. Revise los detalles antes de reintentar.",
       "syncNotices": {
         "partial": "No se pudieron sincronizar algunos repositorios. Revise los detalles y vuelva a intentarlo.",
         "conversion": "No se pudieron convertir algunos archivos. Revise los resultados de la conversión.",

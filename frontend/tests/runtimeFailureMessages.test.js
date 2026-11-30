@@ -12,7 +12,8 @@ import {
   datasourceSyncNotices,
   taskConversionReason,
   taskFailureMessage,
-  taskProgressMessage
+  taskProgressMessage,
+  taskResultPresentation
 } from '../src/utils/taskFailureMessages.js'
 import { getVerificationErrorMessage } from '../src/utils/verificationError.js'
 import {
@@ -39,6 +40,35 @@ const translate = (locale) => {
 function requestError(payload) {
   return Object.assign(new Error(internal), { response: { data: payload } })
 }
+
+test('older successful task records display diagnostic notices without exposing their result payload', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const clean = { processed: 3, status: 'success' }
+    assert.deepEqual(taskResultPresentation(clean, t), {
+      output: clean,
+      notices: []
+    })
+    const legacy = {
+      processed: 3,
+      steps: [
+        { error: { code: 'MCP_ENVIRONMENT_REQUIRED', message: internal } },
+        { status: 'failed', message: internal }
+      ]
+    }
+    assert.deepEqual(taskResultPresentation(legacy, t), {
+      output: null,
+      notices: [
+        t('lensNodeErrors.mcpEnvironmentRequired'),
+        t('taskManagement.list.resultWarning')
+      ]
+    })
+    assert.deepEqual(taskResultPresentation({ warnings: [internal] }, t), {
+      output: null,
+      notices: [t('taskManagement.list.resultWarning')]
+    })
+  }
+})
 
 test('run failures localize known errors and never echo diagnostic suffixes', () => {
   const messages = locales.map((locale) => {
