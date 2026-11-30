@@ -2715,6 +2715,9 @@
   font-weight: 500;
   line-height: 1.55;
 }
+#setup-stage-datasource .tenant-setup-issue-message {
+  line-height: normal;
+}
 .tenant-setup-issue-banner svg,
 .tenant-setup-issue-message svg {
   flex: none;
@@ -3243,6 +3246,14 @@
     column-gap: 6px;
   }
 }
+@media (360px < width <= 480px) {
+  #setup-stage-datasource[data-attention='true'] .tenant-setup-stage-actions {
+    margin-block: -7px -4px;
+  }
+  #setup-stage-datasource .tenant-setup-sub-content.tenant-setup-chips {
+    row-gap: 2px;
+  }
+}
 @media (min-width: 375px) and (max-width: 480px) {
   #setup-stage-members .tenant-setup-stage-title {
     row-gap: 4px;
@@ -3257,6 +3268,18 @@
 @media (361px <= width <= 436px) {
   #setup-stage-assistant .tenant-setup-stage-actions {
     margin-block-end: -4px;
+  }
+}
+@media (360px < width <= 384px) {
+  .tenant-setup-connection-row:has(> ul) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tenant-setup-connection-row:has(> ul) > .tenant-setup-sub-actions {
+    grid-column: 2;
+  }
+  .tenant-setup-connection-row > ul {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 @media (max-width: 360px) {
@@ -3496,12 +3519,26 @@
   .tenant-setup-stage-actions {
     margin-block: -7px -4px;
   }
+}
+@media (480px < width < 720px) {
+  #setup-stage-datasource .tenant-setup-stage-title {
+    row-gap: 14px;
+  }
+  #setup-stage-datasource .tenant-setup-stage-actions {
+    margin-block: -7px -4px;
+  }
+}
+@media (480px < width <= 820px) {
+  /* Leave space between the 44px targets centered on the 30px rows. */
+  .tenant-setup-connections {
+    row-gap: 14px;
+  }
   .tenant-setup-sub-actions,
   .tenant-setup-connection-list > li > button {
-    margin-block: -4px;
+    margin-block: -7px;
   }
   .tenant-setup-connection-list {
-    row-gap: 8px;
+    row-gap: 14px;
   }
 }
 
