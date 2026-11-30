@@ -134,6 +134,8 @@ export function taskResultPresentation(result, t) {
       value.forEach(inspect)
     } else if (value && typeof value === 'object') {
       const {
+        diagnostic,
+        diagnostics,
         error,
         error_code,
         error_message,
@@ -157,20 +159,26 @@ export function taskResultPresentation(result, t) {
         exception ||
         traceback
       if (failure) addNotice(failure)
-      for (const diagnostic of [errors, warning, warnings]) {
-        if (Array.isArray(diagnostic))
-          diagnostic.filter(Boolean).forEach(addNotice)
-        else if (diagnostic) addNotice(diagnostic)
+      for (const entry of [
+        errors,
+        warning,
+        warnings,
+        diagnostic,
+        diagnostics
+      ]) {
+        if (Array.isArray(entry)) entry.filter(Boolean).forEach(addNotice)
+        else if (entry) addNotice(entry)
       }
+      const status = String(value.status || '').toLowerCase()
+      const detail = value.reason || value.message || value.detail
       if (
         !failure &&
         (value.ok === false ||
           value.success === false ||
-          ['error', 'failed', 'failure', 'timed_out'].includes(
-            String(value.status || '').toLowerCase()
-          ))
+          ['error', 'failed', 'failure', 'timed_out'].includes(status) ||
+          ((value.skipped === true || status === 'skipped') && detail))
       ) {
-        addNotice(value.reason || value.message)
+        addNotice(detail)
       }
       Object.values(data).forEach(inspect)
     }

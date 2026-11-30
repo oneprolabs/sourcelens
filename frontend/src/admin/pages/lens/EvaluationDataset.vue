@@ -985,7 +985,18 @@ const importOpen = ref(false)
 const importText = ref('')
 const importFormat = ref('jsonl')
 const importFile = ref(null)
-const importErrors = ref([])
+const importIssues = ref([])
+const importErrors = computed(() =>
+  importIssues.value.map((issue) => ({
+    line: issue.line,
+    error:
+      issue.kind === 'empty'
+        ? t('evaluation.cases.importEmpty')
+        : issue.kind === 'request'
+          ? errorMessage(issue.value)
+          : evaluationImportErrorMessage(issue.value, t)
+  }))
+)
 const importErrorNotice = ref(null)
 const importHasRowErrors = computed(() =>
   importErrors.value.slice(0, 20).some((item) => item.line > 0)
@@ -1432,7 +1443,7 @@ function openImport() {
   importText.value = ''
   importFormat.value = 'jsonl'
   importFile.value = null
-  importErrors.value = []
+  importIssues.value = []
   importOpen.value = true
 }
 
@@ -1455,7 +1466,7 @@ function onImportFile(event) {
 }
 
 async function showImportErrors(errors) {
-  importErrors.value = errors
+  importIssues.value = errors
   await nextTick()
   const notice = importErrorNotice.value
   if (!notice) return
@@ -1465,9 +1476,9 @@ async function showImportErrors(errors) {
 
 async function submitImport() {
   if (!canWriteEvaluations.value || importing.value) return
-  importErrors.value = []
+  importIssues.value = []
   if (!importText.value.trim()) {
-    await showImportErrors([{ error: t('evaluation.cases.importEmpty') }])
+    await showImportErrors([{ kind: 'empty' }])
     return
   }
   importing.value = true
@@ -1491,9 +1502,9 @@ async function submitImport() {
       Array.isArray(errors) && errors.length
         ? errors.map((item) => ({
             line: Number.isInteger(item?.line) && item.line > 0 ? item.line : 0,
-            error: evaluationImportErrorMessage(item?.error, t)
+            value: item?.error
           }))
-        : [{ error: errorMessage(error) }]
+        : [{ kind: 'request', value: error }]
     )
   } finally {
     importing.value = false

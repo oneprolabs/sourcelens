@@ -202,7 +202,10 @@ test('task result notices cover singular warnings, stored errors and coded failu
     for (const detail of [
       { warning: { code: 'MCP_ENVIRONMENT_REQUIRED', message: internal } },
       { last_error: `MCP_ENVIRONMENT_REQUIRED: ${internal}` },
-      { status: 'failed', reason: `MCP_ENVIRONMENT_REQUIRED: ${internal}` }
+      { status: 'failed', reason: `MCP_ENVIRONMENT_REQUIRED: ${internal}` },
+      { status: 'skipped', reason: `MCP_ENVIRONMENT_REQUIRED: ${internal}` },
+      { skipped: true, detail: `MCP_ENVIRONMENT_REQUIRED: ${internal}` },
+      { diagnostics: [{ code: 'MCP_ENVIRONMENT_REQUIRED', detail: internal }] }
     ]) {
       assert.deepEqual(taskResultPresentation({ steps: [detail] }, t), {
         output: null,
@@ -212,6 +215,11 @@ test('task result notices cover singular warnings, stored errors and coded failu
     const result = { ok: true, reason: 'Business reason', warning: '' }
     assert.deepEqual(taskResultPresentation(result, t), {
       output: result,
+      notices: []
+    })
+    const skipped = { status: 'skipped', processed: 0 }
+    assert.deepEqual(taskResultPresentation(skipped, t), {
+      output: skipped,
       notices: []
     })
   }
