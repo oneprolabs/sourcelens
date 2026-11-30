@@ -2718,6 +2718,7 @@
       "assistantCount": "{count} 个",
       "emptyTitle": "还没有环境变量",
       "emptyHint": "在这里保存你自己的 Token、地址等；之后在配置助手 › 技能时选用。",
+      "loadError": "暂时无法加载环境变量。请重试；如果问题持续，请联系管理员。",
       "selectPage": "选择本页全部变量集",
       "selectSet": "选择变量集 {name}",
       "selected": "已选 {count}",

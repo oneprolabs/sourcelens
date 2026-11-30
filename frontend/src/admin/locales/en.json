@@ -2718,6 +2718,7 @@
       "assistantCount": "{count} assistants",
       "emptyTitle": "No environment variables yet",
       "emptyHint": "Save your tokens and addresses here to use when configuring assistants.",
+      "loadError": "Environment variables could not be loaded. Try again. If the problem persists, contact your administrator.",
       "selectPage": "Select all variable sets on this page",
       "selectSet": "Select variable set {name}",
       "selected": "{count} selected",

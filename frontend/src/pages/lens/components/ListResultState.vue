@@ -22,10 +22,14 @@
             : t('alertManagement.events.noResults')
       }}
     </p>
-    <BaseButton v-if="error" :loading="loading" @click="$emit('retry')">
-      <slot name="retry-icon" />
-      {{ t('common.tryAgain') }}
-    </BaseButton>
+    <template v-if="error">
+      <slot name="retry-action">
+        <BaseButton :loading="loading" @click="$emit('retry')">
+          <slot name="retry-icon" />
+          {{ t('common.tryAgain') }}
+        </BaseButton>
+      </slot>
+    </template>
     <BaseButton v-else variant="outline" @click="$emit('clear')">
       {{ t('management.memberClearFilters') }}
     </BaseButton>

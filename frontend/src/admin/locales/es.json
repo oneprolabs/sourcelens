@@ -2718,6 +2718,7 @@
       "assistantCount": "{count} asistentes",
       "emptyTitle": "Todavía no hay variables de entorno",
       "emptyHint": "Guarda tus tokens y direcciones para usarlos al configurar asistentes.",
+      "loadError": "No se pudieron cargar las variables de entorno. Vuelve a intentarlo. Si el problema persiste, contacta con tu administrador.",
       "selectPage": "Seleccionar todos los conjuntos de esta página",
       "selectSet": "Seleccionar conjunto {name}",
       "selected": "{count} seleccionados",

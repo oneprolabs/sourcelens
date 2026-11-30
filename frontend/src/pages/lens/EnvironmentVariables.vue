@@ -3,7 +3,7 @@
     <div class="admin-list-page">
       <header class="admin-page-heading admin-page-heading--wrap-actions">
         <div class="admin-heading-copy">
-          <h1>
+          <h1 ref="pageTitle" tabindex="-1">
             {{ t('lensAdmin.pages.environmentVariables.title') }}
             <span
               v-if="!loading && !loadError && rows.length"
@@ -62,8 +62,52 @@
           </button>
         </div>
         <div class="env-content">
-          <BaseLoading v-if="loading" />
-          <ListResultState v-else-if="loadError" error @retry="retryList" />
+          <span v-if="loading && loadError" class="sr-only" role="status">
+            {{ t('common.loading') }}
+          </span>
+          <div
+            v-if="loading && !loadError"
+            class="env-list-skeleton"
+            role="status"
+          >
+            <span class="sr-only">{{ t('common.loading') }}</span>
+            <div
+              v-for="index in 7"
+              :key="index"
+              class="env-skeleton-row"
+              aria-hidden="true"
+            >
+              <span class="env-skeleton-block size-[30px] rounded-md" />
+              <span class="grid gap-1.5">
+                <span class="env-skeleton-block h-3 w-3/5" />
+                <span class="env-skeleton-block h-[9px] w-[35%]" />
+              </span>
+              <span class="env-skeleton-block h-3.5" />
+              <span class="env-skeleton-block h-3.5" />
+            </div>
+          </div>
+          <ListResultState
+            v-else-if="loadError"
+            class="env-list-error"
+            error
+            :error-message="t('lensAdmin.environmentVariables.loadError')"
+          >
+            <template #retry-action>
+              <BaseButton
+                size="sm"
+                class="env-retry"
+                :aria-disabled="loading"
+                @click="retryList"
+              >
+                <RefreshCw
+                  :size="14"
+                  :class="{ 'motion-safe:animate-spin': loading }"
+                  aria-hidden="true"
+                />
+                {{ t('common.tryAgain') }}
+              </BaseButton>
+            </template>
+          </ListResultState>
           <div v-else-if="rows.length === 0" class="env-empty">
             <span class="env-empty-icon"
               ><KeyRound :size="22" aria-hidden="true"
@@ -637,6 +681,7 @@ import {
   LockKeyhole,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Trash2
 } from '@lucide/vue'
@@ -688,6 +733,7 @@ const editRevealLoading = ref(false)
 const editRevealed = ref(false)
 const listPanel = ref(null)
 const searchInput = ref(null)
+const pageTitle = ref(null)
 const rows = ref([])
 const loading = ref(false)
 const loadError = ref(false)
@@ -832,34 +878,38 @@ function goNextPage() {
   currentPage.value += 1
 }
 
-async function load() {
+async function load({ retry = false } = {}) {
   loading.value = true
-  loadError.value = false
+  if (!retry) loadError.value = false
   const result = await listRequests.run(listEnvironmentVariableSets)
-  if (!result.current) return
+  if (!result.current) return false
   loading.value = false
   if (result.error) {
     rows.value = []
     loadError.value = true
-    return
+  } else {
+    loadError.value = false
+    rows.value = normalizeList(result.value)
+    currentPage.value = Math.min(currentPage.value, totalPages.value)
+    const available = new Set(rows.value.map((row) => row.uuid))
+    selectedUuids.value = selectedUuids.value.filter((uuid) =>
+      available.has(uuid)
+    )
   }
-  rows.value = normalizeList(result.value)
-  currentPage.value = Math.min(currentPage.value, totalPages.value)
-  const available = new Set(rows.value.map((row) => row.uuid))
-  selectedUuids.value = selectedUuids.value.filter((uuid) =>
-    available.has(uuid)
-  )
+  return true
 }
 
 async function retryList() {
-  await load()
+  if (loading.value || !(await load({ retry: true }))) return
   await nextTick()
   if (document.activeElement !== document.body) return
-  listPanel.value
-    ?.querySelector(
-      '.catalog-list-state button, .admin-toolbar-search input, .env-empty button:not(:disabled)'
-    )
-    ?.focus()
+  const nextFocus =
+    searchInput.value ||
+    listPanel.value?.querySelector(
+      '.env-retry, .env-empty button:not(:disabled)'
+    ) ||
+    pageTitle.value
+  nextFocus?.focus()
 }
 
 function clearFilters() {
@@ -1364,8 +1414,42 @@ onBeforeUnmount(() => {
 .env-content {
   padding-bottom: 16px;
 }
-.env-content:has(.env-empty) {
+.env-content:has(.env-empty, .env-list-skeleton, .env-list-error) {
   padding-bottom: 0;
+}
+.env-skeleton-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 80px 60px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sl-border-soft);
+}
+.env-skeleton-block {
+  border-radius: 4px;
+  background: linear-gradient(
+      90deg,
+      rgb(var(--sl-bg-selected-rgb)) 25%,
+      var(--sl-bg-hover) 50%,
+      rgb(var(--sl-bg-selected-rgb)) 75%
+    )
+    0 0 / 200% 100%;
+}
+.env-skeleton-row > .env-skeleton-block:first-child {
+  border-radius: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .env-skeleton-block {
+    animation: env-skeleton-shimmer 1.3s linear infinite;
+  }
+  @keyframes env-skeleton-shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+}
+.env-retry[aria-disabled='true'] {
+  cursor: wait;
 }
 .env-content :deep(.admin-prototype-pagination) {
   margin: 0 16px;
@@ -1570,7 +1654,8 @@ onBeforeUnmount(() => {
   background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
 }
-.env-empty button {
+.env-empty button,
+.env-retry {
   height: 36px;
   margin-top: 4px;
   padding-inline: 18px;
@@ -1578,8 +1663,9 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
 }
 @media (pointer: coarse) {
-  .env-empty button {
-    min-height: 44px;
+  .env-empty button,
+  .env-retry {
+    height: 44px;
   }
 }
 
