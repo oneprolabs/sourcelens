@@ -32,7 +32,68 @@ export function trajectoryNoticeReason(value, t) {
     : runFailureMessage(value, t, t('lensRuns.trajectoryNoticeReason.unknown'))
 }
 
-export function trajectoryNoticePayload(event, t) {
+const DIAGNOSTIC_FIELDS = new Set([
+  'error',
+  'error_message',
+  'error_code',
+  'error_detail',
+  'failure_reason',
+  'last_error',
+  'warning',
+  'warnings',
+  'exception',
+  'traceback',
+  'errors'
+])
+
+export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
+  const localize = (entry) => {
+    if (Array.isArray(entry)) return entry.map(localizeContent)
+    if (!entry || typeof entry !== 'object') return entry
+    return Object.fromEntries(
+      Object.entries(entry).map(([key, data]) => {
+        if (key === 'diagnostics' && data && diagnosticLabel) {
+          const labels = (Array.isArray(data) ? data : [data]).map(
+            diagnosticLabel
+          )
+          return [key, [...new Set(labels)]]
+        }
+        if (key === 'fallback_reason' && data) {
+          return [key, trajectoryNoticeReason(data, t)]
+        }
+        const field = key.toLowerCase()
+        if (data && DIAGNOSTIC_FIELDS.has(field)) {
+          const label = (item) => trajectoryNoticeReason(item, t)
+          return [
+            key,
+            Array.isArray(data)
+              ? [...new Set(data.filter(Boolean).map(label))]
+              : label(data)
+          ]
+        }
+        return [key, localizeContent(data)]
+      })
+    )
+  }
+
+  function localizeContent(content) {
+    if (typeof content !== 'string') return localize(content)
+    const first = content.trimStart()[0]
+    if (first !== '{' && first !== '[') return content
+    let parsed
+    try {
+      parsed = JSON.parse(content)
+    } catch {
+      return content
+    }
+    const cleaned = JSON.stringify(localize(parsed))
+    return cleaned === JSON.stringify(parsed) ? content : cleaned
+  }
+
+  return localizeContent(value)
+}
+
+export function trajectoryNoticePayload(event, t, diagnosticLabel) {
   const payload = event?.payload
   if (
     !payload ||
@@ -40,7 +101,7 @@ export function trajectoryNoticePayload(event, t) {
       event.event_type !== 'model.recovered' &&
       !['retry', 'compaction'].includes(eventCategory(event)))
   ) {
-    return payload
+    return trajectoryDisplayPayload(payload, t, diagnosticLabel)
   }
 
   const fields = { ...payload }
@@ -58,26 +119,7 @@ export function trajectoryNoticePayload(event, t) {
     fields.recovery = t(`lens.chat.runtime.recovery.${errorType}`)
   }
 
-  for (const key of [
-    'warning',
-    'warnings',
-    'exception',
-    'traceback',
-    'error_detail',
-    'errors'
-  ]) {
-    const value = fields[key]
-    if (Array.isArray(value)) {
-      fields[key] = [
-        ...new Set(
-          value.filter(Boolean).map((item) => trajectoryNoticeReason(item, t))
-        )
-      ]
-    } else if (value) {
-      fields[key] = trajectoryNoticeReason(value, t)
-    }
-  }
-  return fields
+  return trajectoryDisplayPayload(fields, t, diagnosticLabel)
 }
 
 export const ACTIVE_TRAJECTORY_RUN_STATUSES = new Set([

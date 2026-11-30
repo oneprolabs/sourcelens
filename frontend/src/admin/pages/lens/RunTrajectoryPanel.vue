@@ -899,6 +899,7 @@ import {
   isFailedTrajectoryResult,
   mergeTrajectoryEvents,
   shouldKeepTrajectoryStream,
+  trajectoryDisplayPayload,
   trajectoryEventKey,
   trajectoryEventOutput,
   trajectoryHealth,
@@ -1714,7 +1715,11 @@ function inspectorOutput(event) {
   const failure = failedEventStatus(event)
   return failure
     ? failureOutput(event, failure)
-    : localizedPayload(payloadValue(event, ['result', 'output', 'response']))
+    : trajectoryDisplayPayload(
+        payloadValue(event, ['result', 'output', 'response']),
+        t,
+        diagnosticLabel
+      )
 }
 
 function isToolEvent(event) {
@@ -1755,32 +1760,7 @@ function failureOutput(event, status) {
 function eventPayload(event) {
   const failure = failedEventStatus(event)
   if (failure) return { error: failureOutput(event, failure) }
-  return localizedPayload(trajectoryNoticePayload(event, t))
-}
-
-function localizedPayload(value) {
-  if (Array.isArray(value)) return value.map(localizedPayload)
-  if (!value || typeof value !== 'object') return value
-  return Object.fromEntries(
-    Object.entries(value).map(([key, data]) => {
-      if (key === 'diagnostics' && data) {
-        const labels = (Array.isArray(data) ? data : [data]).map(
-          diagnosticLabel
-        )
-        return [key, [...new Set(labels)]]
-      }
-      if (key === 'fallback_reason' && data) {
-        return [key, trajectoryNoticeReason(data, t)]
-      }
-      if (
-        /^(?:error|error_message|error_code|failure_reason)$/i.test(key) &&
-        data
-      ) {
-        return [key, runFailureMessage(data, t)]
-      }
-      return [key, localizedPayload(data)]
-    })
-  )
+  return trajectoryNoticePayload(event, t, diagnosticLabel)
 }
 
 function relativizeValue(value, depth = 0) {

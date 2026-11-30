@@ -110,9 +110,11 @@ export function taskResultPresentation(result, t) {
         error_message,
         error_detail,
         failure_reason,
+        last_error,
         exception,
         traceback,
         errors,
+        warning,
         warnings,
         ...data
       } = value
@@ -122,10 +124,11 @@ export function taskResultPresentation(result, t) {
         failure_reason ||
         error_message ||
         error_detail ||
+        last_error ||
         exception ||
         traceback
       if (failure) addNotice(failure)
-      for (const diagnostic of [errors, warnings]) {
+      for (const diagnostic of [errors, warning, warnings]) {
         if (Array.isArray(diagnostic))
           diagnostic.filter(Boolean).forEach(addNotice)
         else if (diagnostic) addNotice(diagnostic)
@@ -138,7 +141,7 @@ export function taskResultPresentation(result, t) {
             String(value.status || '').toLowerCase()
           ))
       ) {
-        addNotice('')
+        addNotice(value.reason || value.message)
       }
       Object.values(data).forEach(inspect)
     }

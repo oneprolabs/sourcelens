@@ -99,6 +99,46 @@ function requestError(payload) {
   return Object.assign(new Error(internal), { response: { data: payload } })
 }
 
+test('successful tool traces localize diagnostics inside structured and serialized output', () => {
+  for (const locale of locales) {
+    const common = translate(locale)
+    const admin = translate(locale, 'admin/locales')
+    const t = (key) => (key.startsWith('lensRuns.') ? admin(key) : common(key))
+    const output = {
+      content: JSON.stringify({
+        ok: true,
+        message: 'Business message',
+        warning: { code: 'MCP_ENVIRONMENT_REQUIRED', message: internal }
+      }),
+      metadata: { error_detail: internal, warnings: [internal, internal] },
+      response: JSON.stringify([{ traceback: internal }])
+    }
+    const localized = trajectoryNoticePayload(
+      { event_type: 'tool.completed', payload: { result: output } },
+      t
+    ).result
+    assert.deepEqual(JSON.parse(localized.content), {
+      ok: true,
+      message: 'Business message',
+      warning: t('lensNodeErrors.mcpEnvironmentRequired')
+    })
+    assert.equal(
+      localized.metadata.error_detail,
+      t('lensRuns.trajectoryNoticeReason.unknown')
+    )
+    assert.deepEqual(localized.metadata.warnings, [
+      t('lensRuns.trajectoryNoticeReason.unknown')
+    ])
+    assert.deepEqual(JSON.parse(localized.response), [
+      { traceback: t('lensRuns.trajectoryNoticeReason.unknown') }
+    ])
+    assert.doesNotMatch(
+      JSON.stringify(localized),
+      /PRIVATE_MCP_TOKEN|fixture-value/
+    )
+  }
+})
+
 test('older successful task records display diagnostic notices without exposing their result payload', () => {
   for (const locale of locales) {
     const t = translate(locale)
@@ -152,6 +192,27 @@ test('legacy nested task diagnostics are localized even when the task status is 
         ]
       }
     )
+  }
+})
+
+test('task result notices cover singular warnings, stored errors and coded failures', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    for (const detail of [
+      { warning: { code: 'MCP_ENVIRONMENT_REQUIRED', message: internal } },
+      { last_error: `MCP_ENVIRONMENT_REQUIRED: ${internal}` },
+      { status: 'failed', reason: `MCP_ENVIRONMENT_REQUIRED: ${internal}` }
+    ]) {
+      assert.deepEqual(taskResultPresentation({ steps: [detail] }, t), {
+        output: null,
+        notices: [t('lensNodeErrors.mcpEnvironmentRequired')]
+      })
+    }
+    const result = { ok: true, reason: 'Business reason', warning: '' }
+    assert.deepEqual(taskResultPresentation(result, t), {
+      output: result,
+      notices: []
+    })
   }
 })
 
