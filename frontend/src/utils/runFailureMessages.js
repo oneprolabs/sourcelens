@@ -42,3 +42,29 @@ export function runFailureMessage(
 export function runRequestFailureMessage(error, t, fallback) {
   return runFailureMessage(lensRequestErrorCode(error), t, fallback)
 }
+
+export function trajectoryFailureMessage(payload, output, t, fallback) {
+  const content = output?.content ?? output
+  let toolMessage = content
+  if (typeof content === 'string' && content.trimStart().startsWith('{')) {
+    try {
+      toolMessage = JSON.parse(content)
+    } catch {
+      toolMessage = null
+    }
+  }
+  for (const value of [
+    payload?.error,
+    payload?.error_code,
+    payload?.code,
+    output?.error,
+    output?.code,
+    toolMessage?.error,
+    toolMessage?.code,
+    toolMessage
+  ]) {
+    const label = runFailureMessage(value, t, '')
+    if (label) return label
+  }
+  return fallback ?? t('lens.chat.errorRunFailed')
+}

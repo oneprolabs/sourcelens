@@ -4,9 +4,11 @@ import test from 'node:test'
 
 import {
   runFailureMessage,
-  runRequestFailureMessage
+  runRequestFailureMessage,
+  trajectoryFailureMessage
 } from '../src/utils/runFailureMessages.js'
 import {
+  datasourceSyncNotices,
   taskConversionReason,
   taskFailureMessage,
   taskProgressMessage
@@ -73,6 +75,68 @@ test('run failures localize known errors and never echo diagnostic suffixes', ()
     return environment
   })
   assert.equal(new Set(messages).size, locales.length)
+})
+
+test('failed tool results recover a known reason from the stored tool message', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const result = {
+      status: 'error',
+      content: JSON.stringify({
+        error: 'MCP_ENVIRONMENT_REQUIRED',
+        message: internal
+      })
+    }
+    assert.equal(
+      trajectoryFailureMessage({ result }, result, t),
+      t('lensNodeErrors.mcpEnvironmentRequired')
+    )
+    assert.equal(
+      trajectoryFailureMessage(
+        { result },
+        { content: internal },
+        t,
+        'Fallback'
+      ),
+      'Fallback'
+    )
+    assert.equal(
+      trajectoryFailureMessage(
+        { error: `MODEL_TIMEOUT: ${internal}` },
+        { content: internal },
+        t
+      ),
+      t('lens.chat.errorModelTimeout')
+    )
+  }
+})
+
+test('partial datasource sync results show only localized warnings and reasons', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const key = 'taskManagement.list.syncNotices'
+    assert.deepEqual(
+      datasourceSyncNotices(
+        {
+          partial_success: true,
+          warnings: ['CONVERSION_PARTIAL_FAILED', internal, internal],
+          failed_repositories: [
+            { error: `LENS_SOURCE_CREDENTIAL_INVALID: ${internal}` },
+            { error: internal }
+          ]
+        },
+        t
+      ),
+      [
+        t(`${key}.partial`),
+        t(`${key}.conversion`),
+        t(`${key}.unknown`),
+        t('lensNodeErrors.datasourceCredentialInvalid'),
+        t(`${key}.repository`)
+      ]
+    )
+    assert.deepEqual(datasourceSyncNotices({ files: 3 }, t), [])
+  }
 })
 
 test('evaluation errors preserve recoverable causes without disclosing provider output', () => {

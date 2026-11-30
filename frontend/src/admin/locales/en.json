@@ -210,6 +210,7 @@
     "trajectoryState_degraded": "Degraded",
     "trajectoryState_healthy": "Healthy",
     "trajectoryState_incomplete": "Incomplete",
+    "trajectoryDiagnostic_unknown": "An unrecognized diagnostic was recorded.",
     "trajectoryDiagnostic_missing_start": "Missing start",
     "trajectoryDiagnostic_missing_end": "Run ended with an open call",
     "trajectoryDiagnostic_missing_parent": "Missing parent",

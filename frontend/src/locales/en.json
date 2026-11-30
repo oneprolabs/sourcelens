@@ -1810,6 +1810,12 @@
     "menuTitle": "Tasks",
     "list": {
       "invalidSearch": "Check the search terms and try again.",
+      "syncNotices": {
+        "partial": "Some repositories could not be synced. Review the sync details and retry.",
+        "conversion": "Some files could not be converted. Review the conversion results.",
+        "unknown": "The sync finished with an additional warning.",
+        "repository": "A repository could not be synced. Check its connection and retry."
+      },
       "conversionReasons": {
         "unchanged": "The file is unchanged.",
         "unsupported": "This file type is not supported for processing.",

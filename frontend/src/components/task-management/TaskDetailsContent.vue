@@ -508,10 +508,6 @@ const latestStep = computed(() => {
   return detailSteps.value[detailSteps.value.length - 1]
 })
 
-const latestStepSummary = computed(() => {
-  return latestStep.value?.summary || {}
-})
-
 const currentProgressText = computed(() => taskProgressMessage(props.task, t))
 
 const progressPercent = computed(() => {
@@ -825,7 +821,7 @@ const syncSecondaryStats = computed(() => syncStats.value.slice(6))
 const syncSummary = computed(() => {
   return (
     metadata.value.sync_summary ||
-    latestStepSummary.value ||
+    latestStep.value?.summary ||
     props.task?.result ||
     {}
   )

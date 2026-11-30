@@ -1810,6 +1810,12 @@
     "menuTitle": "任务管理",
     "list": {
       "invalidSearch": "请检查搜索条件后重试。",
+      "syncNotices": {
+        "partial": "部分仓库未能同步。请查看同步详情后重试。",
+        "conversion": "部分文件未能转换。请查看转换结果。",
+        "unknown": "同步已结束，还有一项未能识别的提示。",
+        "repository": "有仓库同步失败。请检查连接后重试。"
+      },
       "conversionReasons": {
         "unchanged": "文件未变更。",
         "unsupported": "不支持处理此文件类型。",

@@ -42,6 +42,36 @@ export function taskFailureMessage(error, t) {
   return error ? runFailureMessage(error, t, t('common.status.failed')) : ''
 }
 
+const SYNC_NOTICE_KEYS = new Map([
+  ['DATASOURCE_SYNC_PARTIAL_SUCCESS', 'partial'],
+  ['CONVERSION_PARTIAL_FAILED', 'conversion']
+])
+
+export function datasourceSyncNotices(result, t) {
+  const translate = (key) => t(`taskManagement.list.syncNotices.${key}`)
+  const notices = new Set()
+  if (result?.partial_success === true) notices.add(translate('partial'))
+  if (Array.isArray(result?.warnings)) {
+    for (const warning of result.warnings) {
+      if (!warning) continue
+      const key = SYNC_NOTICE_KEYS.get(failureCode(warning))
+      notices.add(
+        key
+          ? translate(key)
+          : runFailureMessage(warning, t, translate('unknown'))
+      )
+    }
+  }
+  if (Array.isArray(result?.failed_repositories)) {
+    for (const repository of result.failed_repositories) {
+      notices.add(
+        runFailureMessage(repository?.error, t, translate('repository'))
+      )
+    }
+  }
+  return [...notices]
+}
+
 export function taskProgressMessage(task, t, fallback = '') {
   const progress = task?.metadata ?? task
   const code = progress?.progress_message_code

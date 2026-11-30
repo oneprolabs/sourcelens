@@ -1810,6 +1810,12 @@
     "menuTitle": "Tareas",
     "list": {
       "invalidSearch": "Revisa los términos de búsqueda e inténtalo de nuevo.",
+      "syncNotices": {
+        "partial": "No se pudieron sincronizar algunos repositorios. Revise los detalles y vuelva a intentarlo.",
+        "conversion": "No se pudieron convertir algunos archivos. Revise los resultados de la conversión.",
+        "unknown": "La sincronización terminó con una advertencia adicional.",
+        "repository": "No se pudo sincronizar un repositorio. Revise su conexión y vuelva a intentarlo."
+      },
       "conversionReasons": {
         "unchanged": "El archivo no ha cambiado.",
         "unsupported": "Este tipo de archivo no es compatible con el procesamiento.",

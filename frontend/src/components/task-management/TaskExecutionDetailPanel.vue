@@ -76,10 +76,21 @@
             </div>
           </dl>
         </section>
+        <section v-if="syncNotices.length">
+          <h3 class="task-detail-section-title">
+            {{ t('taskManagement.list.result') }}
+          </h3>
+          <ul
+            class="list-disc space-y-1 pl-4 text-sm text-amber-700 dark:text-amber-300"
+          >
+            <li v-for="notice in syncNotices" :key="notice">{{ notice }}</li>
+          </ul>
+        </section>
         <section
           v-if="
             !failureMessage &&
             task.status !== 'FAILURE' &&
+            !hasDatasourceSyncResult &&
             task.result !== undefined &&
             task.result !== null
           "
@@ -138,7 +149,10 @@ import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { usePreferencesStore } from '@/store/preferences'
 import { formatDuration } from '@/utils/formatting'
 import { formatZonedTimestamp } from '@/utils/timezone'
-import { taskFailureMessage } from '@/utils/taskFailureMessages'
+import {
+  datasourceSyncNotices,
+  taskFailureMessage
+} from '@/utils/taskFailureMessages'
 import TaskDetailsContent from './TaskDetailsContent.vue'
 import TaskExecutionStatus from './TaskExecutionStatus.vue'
 
@@ -223,6 +237,29 @@ const metadata = computed(() => props.task?.metadata || {})
 const isDatasourceTask = computed(() => {
   const meta = metadata.value
   return props.task?.module === 'lens_datasource' || meta.type === 'datasource'
+})
+
+const hasDatasourceSyncResult = computed(() => {
+  if (!isDatasourceTask.value) return false
+  const result = props.task?.result
+  return Boolean(
+    metadata.value.sync_summary ||
+      result?.partial_success !== undefined ||
+      Array.isArray(result?.failed_repositories) ||
+      Array.isArray(result?.repository_summaries)
+  )
+})
+
+const syncNotices = computed(() => {
+  if (!hasDatasourceSyncResult.value || props.task?.status !== 'SUCCESS') {
+    return []
+  }
+  return [
+    ...new Set([
+      ...datasourceSyncNotices(props.task?.result, t),
+      ...datasourceSyncNotices(metadata.value.sync_summary, t)
+    ])
+  ]
 })
 
 const datasourceDetailRows = computed(() => {

@@ -876,7 +876,8 @@ import {
 import { useToast } from '@/composables/useToast'
 import {
   runFailureMessage,
-  runRequestFailureMessage
+  runRequestFailureMessage,
+  trajectoryFailureMessage
 } from '@/utils/runFailureMessages'
 import { isRunAccessDenied } from '@/utils/runAccess'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -913,7 +914,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['run-update'])
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const { showError, showSuccess } = useToast()
 
 const events = ref([])
@@ -1219,10 +1220,15 @@ function stateLabel(state) {
   return state ? t(`lensRuns.trajectoryState_${state}`) : '—'
 }
 
+function diagnosticLabel(code) {
+  if (typeof code !== 'string')
+    return t('lensRuns.trajectoryDiagnostic_unknown')
+  const key = `lensRuns.trajectoryDiagnostic_${code}`
+  return t(te(key) ? key : 'lensRuns.trajectoryDiagnostic_unknown')
+}
+
 function diagnosticText(span) {
-  const messages = span.diagnostics.map((code) =>
-    t(`lensRuns.trajectoryDiagnostic_${code}`)
-  )
+  const messages = span.diagnostics.map(diagnosticLabel)
   if (span.status !== 'completed' && span.status !== 'point')
     messages.unshift(stateLabel(span.status))
   return [...new Set(messages)].join(' · ')
@@ -1693,23 +1699,51 @@ function inspectorInput(event) {
 function inspectorOutput(event) {
   const output = payloadValue(event, ['result', 'output', 'response'])
   if (output === undefined) return undefined
-  if (isFailedEvent(event)) {
-    return runFailureMessage(
-      output?.error ?? output?.code ?? payloadValue(event, ['error']) ?? output,
-      t
+  const failure = failedEventStatus(event)
+  if (failure) {
+    const payload = event?.span?.endEvent?.payload ?? event?.payload
+    return trajectoryFailureMessage(
+      payload,
+      output,
+      t,
+      failureFallback(failure)
     )
   }
   return localizedPayload(output)
 }
 
-function isFailedEvent(event) {
-  return isErrorRow(event) || event?.event_type?.endsWith('.failed')
+function failedEventStatus(event) {
+  const end = event?.span?.endEvent ?? event
+  const status = event?.span?.status ?? end?.event_type?.split('.').at(-1)
+  if (status === 'interrupted') return 'interrupted'
+  if (status === 'cancelled' || status === 'canceled') return 'cancelled'
+  if (
+    ['failed', 'stopped', 'denied'].includes(status) ||
+    end?.payload?.ok === false ||
+    end?.payload?.result?.status === 'error'
+  ) {
+    return 'failed'
+  }
+  return ''
+}
+
+function failureFallback(status) {
+  return status === 'failed' ? undefined : stateLabel(status)
 }
 
 function eventPayload(event) {
   const payload = event?.payload
-  if (isFailedEvent(event)) {
-    return { error: runFailureMessage(payload?.error ?? payload, t) }
+  const failure = failedEventStatus(event)
+  if (failure) {
+    const output = payload?.result ?? payload?.output ?? payload?.response
+    return {
+      error: trajectoryFailureMessage(
+        payload,
+        output,
+        t,
+        failureFallback(failure)
+      )
+    }
   }
   return localizedPayload(payload)
 }
@@ -1718,14 +1752,23 @@ function localizedPayload(value) {
   if (Array.isArray(value)) return value.map(localizedPayload)
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(
-    Object.entries(value).map(([key, data]) => [
-      key,
-      /^(?:error|error_message|error_code|failure_reason|fallback_reason)$/i.test(
-        key
-      ) && data
-        ? runFailureMessage(data, t)
-        : localizedPayload(data)
-    ])
+    Object.entries(value).map(([key, data]) => {
+      if (key === 'diagnostics' && data) {
+        const labels = (Array.isArray(data) ? data : [data]).map(
+          diagnosticLabel
+        )
+        return [key, [...new Set(labels)]]
+      }
+      if (
+        /^(?:error|error_message|error_code|failure_reason|fallback_reason)$/i.test(
+          key
+        ) &&
+        data
+      ) {
+        return [key, runFailureMessage(data, t)]
+      }
+      return [key, localizedPayload(data)]
+    })
   )
 }
 
@@ -1764,12 +1807,12 @@ function inspectorValue(value) {
 function eventTypeLabel(event) {
   const type = String(event?.event_type || '')
   const status = type.split('.').pop()
-  if (['started', 'start'].includes(status)) return 'Started'
-  if (['completed', 'done'].includes(status)) return 'Completed'
-  if (['failed', 'cancelled', 'interrupted'].includes(status)) {
-    return status[0].toUpperCase() + status.slice(1)
-  }
-  return type.split('.').slice(-1)[0] || 'Event'
+  const failure = failedEventStatus(event)
+  if (failure) return stateLabel(failure)
+  if (['started', 'start'].includes(status))
+    return t('lensRuns.trajectoryDetailPhaseStart')
+  if (['completed', 'done'].includes(status)) return stateLabel('completed')
+  return t('lensRuns.trajectoryDetailInstantEvent')
 }
 
 function eventLifecycleLabel(event) {

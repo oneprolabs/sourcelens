@@ -210,6 +210,7 @@
     "trajectoryState_degraded": "存在异常",
     "trajectoryState_healthy": "正常",
     "trajectoryState_incomplete": "未闭合",
+    "trajectoryDiagnostic_unknown": "记录了一项未能识别的诊断。",
     "trajectoryDiagnostic_missing_start": "缺少开始记录",
     "trajectoryDiagnostic_missing_end": "任务已结束，调用未闭合",
     "trajectoryDiagnostic_missing_parent": "父级记录缺失",
