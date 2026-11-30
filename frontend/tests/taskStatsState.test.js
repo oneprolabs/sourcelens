@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 
+import { parseStatisticsCount } from '../src/admin/utils/statisticsState.js'
+
 const ref = (value) => ({ value })
 
 test('task statistics keeps the newest filter result and offers retry after an error', async () => {
@@ -17,7 +19,7 @@ test('task statistics keeps the newest filter result and offers retry after an e
   const context = vm.createContext({
     requestId: 0,
     loading: ref(false),
-    error: ref(''),
+    loadFailed: ref(false),
     stats: ref(null),
     startDate: ref('2026-01-01'),
     endDate: ref('2026-12-31'),
@@ -31,8 +33,7 @@ test('task statistics keeps the newest filter result and offers retry after an e
         )
     },
     extractResponseData: (data) => data,
-    extractErrorMessage: () => 'Network error',
-    t: () => 'Failed'
+    parseStatisticsCount
   })
   vm.runInContext(source.slice(start, end), context)
   const older = vm.runInContext('fetchStats()', context)
@@ -43,22 +44,28 @@ test('task statistics keeps the newest filter result and offers retry after an e
   requests[0].reject(new Error('late failure'))
   await older
   assert.equal(context.stats.value.total, 9)
-  assert.equal(context.error.value, '')
+  assert.equal(context.loadFailed.value, false)
   assert.equal(requests[1].params.created_by, '5')
   assert.equal(requests[1].params.timezone, 'Asia/Shanghai')
   const failed = vm.runInContext('fetchStats()', context)
   requests[2].reject(new Error('offline'))
   await failed
   assert.equal(context.stats.value, null)
-  assert.equal(context.error.value, 'Failed')
+  assert.equal(context.loadFailed.value, true)
   const retry = vm.runInContext('fetchStats()', context)
-  assert.equal(context.error.value, 'Failed')
+  assert.equal(context.loadFailed.value, true)
   assert.equal(context.loading.value, true)
   requests[3].resolve({ total: 3 })
   await retry
   assert.equal(context.stats.value.total, 3)
-  assert.equal(context.error.value, '')
+  assert.equal(context.loadFailed.value, false)
   assert.equal(context.loading.value, false)
+
+  const invalid = vm.runInContext('fetchStats()', context)
+  requests[4].resolve({ total: 'VARIABLE=fixture-value' })
+  await invalid
+  assert.equal(context.stats.value, null)
+  assert.equal(context.loadFailed.value, true)
 })
 
 test('task statistics defaults to the calendar date in the selected timezone', async () => {

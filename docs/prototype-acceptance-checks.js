@@ -1216,7 +1216,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§496：阻断实际读取请求，Enter 重试后恢复真实记录和焦点。"
+      "evidence": "§496：阻断实际读取请求，Enter 重试后恢复真实记录和焦点。 §1013（375）三语核验图表悬浮和表格、旧版趋势、异常总数、在位切换提示语言及重试回焦；受测数值不回显底层诊断。"
     },
     {
       "done": true,

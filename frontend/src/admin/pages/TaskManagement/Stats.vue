@@ -9,7 +9,7 @@
       </header>
       <section
         class="admin-filter-toolbar task-stats-toolbar"
-        aria-label="Filters"
+        :aria-label="t('common.filter')"
       >
         <div class="task-stats-filters">
           <BaseSelect
@@ -117,7 +117,11 @@
           }}</span>
         </BaseButton>
       </section>
-      <div v-if="loading && !error" class="task-stats-loading" role="status">
+      <div
+        v-if="loading && !loadFailed"
+        class="task-stats-loading"
+        role="status"
+      >
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div class="task-loading-cards" aria-hidden="true">
           <div v-for="index in 4" :key="index" class="task-loading-card">
@@ -131,11 +135,11 @@
           <div class="task-skeleton task-skeleton-chart" />
         </div>
       </div>
-      <div v-else-if="error" ref="errorRef" class="task-stats-load-error">
+      <div v-else-if="loadFailed" ref="errorRef" class="task-stats-load-error">
         <ListResultState
           error
           :loading="loading"
-          :error-message="error"
+          :error-message="t('management.platformOverviewRetryHint')"
           @retry="retryStats"
         />
       </div>
@@ -279,11 +283,11 @@
               <tbody>
                 <tr v-for="key in byModuleKeys" :key="key">
                   <td>{{ key || '-' }}</td>
-                  <td>{{ stats.by_module[key]?.total ?? 0 }}</td>
-                  <td>{{ stats.by_module[key]?.pending ?? 0 }}</td>
-                  <td>{{ stats.by_module[key]?.started ?? 0 }}</td>
-                  <td>{{ stats.by_module[key]?.success ?? 0 }}</td>
-                  <td>{{ stats.by_module[key]?.failure ?? 0 }}</td>
+                  <td>{{ formatNum(stats.by_module[key]?.total) }}</td>
+                  <td>{{ formatNum(stats.by_module[key]?.pending) }}</td>
+                  <td>{{ formatNum(stats.by_module[key]?.started) }}</td>
+                  <td>{{ formatNum(stats.by_module[key]?.success) }}</td>
+                  <td>{{ formatNum(stats.by_module[key]?.failure) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -306,11 +310,11 @@
               <tbody>
                 <tr v-for="key in byTaskNameKeys" :key="key">
                   <td>{{ key || '-' }}</td>
-                  <td>{{ stats.by_task_name[key]?.total ?? 0 }}</td>
-                  <td>{{ stats.by_task_name[key]?.pending ?? 0 }}</td>
-                  <td>{{ stats.by_task_name[key]?.started ?? 0 }}</td>
-                  <td>{{ stats.by_task_name[key]?.success ?? 0 }}</td>
-                  <td>{{ stats.by_task_name[key]?.failure ?? 0 }}</td>
+                  <td>{{ formatNum(stats.by_task_name[key]?.total) }}</td>
+                  <td>{{ formatNum(stats.by_task_name[key]?.pending) }}</td>
+                  <td>{{ formatNum(stats.by_task_name[key]?.started) }}</td>
+                  <td>{{ formatNum(stats.by_task_name[key]?.success) }}</td>
+                  <td>{{ formatNum(stats.by_task_name[key]?.failure) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -327,7 +331,10 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useToast } from '@/composables/useToast'
 import { usePreferencesStore } from '@/store/preferences'
-import { hasStatisticsData } from '@/admin/utils/statisticsState'
+import {
+  hasStatisticsData,
+  parseStatisticsCount
+} from '@/admin/utils/statisticsState'
 import { extractResponseData } from '@/utils/api'
 import { taskManagementApi } from '@/admin/api'
 import { Doughnut, Bar } from 'vue-chartjs'
@@ -358,20 +365,19 @@ ChartJS.register(
   Legend
 )
 
-const { t } = useI18n()
+const { t, n } = useI18n()
 const router = useRouter()
 const { showError } = useToast()
 const preferencesStore = usePreferencesStore()
 const isDarkTheme = computed(() => preferencesStore.resolvedTheme === 'dark')
 
 function formatNum(value) {
-  if (value == null || value === '') return '0'
-  const n = Number(value)
-  return Number.isFinite(n) ? n.toLocaleString() : '0'
+  const count = parseStatisticsCount(value)
+  return count === null ? '—' : n(count)
 }
 
 const loading = ref(false)
-const error = ref('')
+const loadFailed = ref(false)
 const errorRef = ref(null)
 const refreshButtonRef = ref(null)
 let requestId = 0
@@ -480,8 +486,21 @@ const metricCards = computed(() =>
 
 const seriesItems = computed(() => {
   const list = stats.value?.series
-  return Array.isArray(list) ? list : []
+  return Array.isArray(list)
+    ? list.filter((item) => item && typeof item === 'object')
+    : []
 })
+
+function bucketLabel(value) {
+  const patterns = {
+    day: /^(?:[01][0-9]|2[0-3]):00$/,
+    month: /^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$/,
+    year: /^[0-9]{4}-(?:0[1-9]|1[0-2])$/
+  }
+  return typeof value === 'string' && patterns[granularity.value].test(value)
+    ? value
+    : '—'
+}
 
 const seriesChartData = computed(() => {
   const list = seriesItems.value
@@ -491,11 +510,11 @@ const seriesChartData = computed(() => {
   )
   if (!hasStatusSeries) {
     return {
-      labels: list.map((item) => item.bucket || '-'),
+      labels: list.map((item) => bucketLabel(item.bucket)),
       datasets: [
         {
           label: t('taskManagement.stats.total'),
-          data: list.map((item) => item.count ?? 0),
+          data: list.map((item) => parseStatisticsCount(item.count)),
           backgroundColor: 'rgba(99, 102, 241, 0.7)',
           borderColor: 'rgb(99, 102, 241)',
           borderWidth: 1
@@ -504,11 +523,11 @@ const seriesChartData = computed(() => {
     }
   }
   return {
-    labels: list.map((r) => r.bucket || '-'),
+    labels: list.map((r) => bucketLabel(r.bucket)),
     datasets: [
       {
         label: t('taskManagement.stats.success'),
-        data: list.map((r) => r.success ?? 0),
+        data: list.map((r) => parseStatisticsCount(r.success)),
         backgroundColor: '#19b5a0',
         borderColor: '#19b5a0',
         borderWidth: 1,
@@ -517,7 +536,7 @@ const seriesChartData = computed(() => {
       },
       {
         label: t('taskManagement.stats.failure'),
-        data: list.map((r) => r.failure ?? 0),
+        data: list.map((r) => parseStatisticsCount(r.failure)),
         backgroundColor: '#d4503f',
         borderColor: '#d4503f',
         borderWidth: 1,
@@ -538,7 +557,7 @@ const seriesChartOptions = computed(() => ({
     tooltip: {
       callbacks: {
         label(ctx) {
-          return `${ctx.dataset.label}: ${ctx.raw}`
+          return `${ctx.dataset.label}: ${formatNum(ctx.raw)}`
         }
       }
     }
@@ -588,8 +607,8 @@ const statusChartData = computed(() => {
     'revoked'
   ]
   const labels = statusKeys.map((k) => t(`taskManagement.stats.${k}`))
-  const data = statusKeys.map((k) => s[k] ?? 0)
-  if (data.every((v) => v === 0)) return null
+  const data = statusKeys.map((k) => parseStatisticsCount(s[k]))
+  if (!data.some((value) => value > 0)) return null
   const colors = [
     '#f59e0b',
     '#3b82f6',
@@ -627,9 +646,15 @@ const statusChartOptions = computed(() => ({
     tooltip: {
       callbacks: {
         label(ctx) {
-          const total = ctx.dataset.data.reduce((a, b) => a + b, 0)
-          const pct = total > 0 ? ((ctx.raw / total) * 100).toFixed(1) : 0
-          return `${ctx.label}: ${ctx.raw} (${pct}%)`
+          const data = ctx.dataset.data
+          const label = `${ctx.label}: ${formatNum(ctx.raw)}`
+          if (data.includes(null)) return label
+          const total = data.reduce((sum, count) => sum + count, 0)
+          const percent = n(total > 0 ? ctx.raw / total : 0, {
+            style: 'percent',
+            maximumFractionDigits: 1
+          })
+          return `${label} (${percent})`
         }
       }
     }
@@ -640,8 +665,8 @@ const topTaskKeys = computed(() =>
   [...byTaskNameKeys.value]
     .sort(
       (a, b) =>
-        (stats.value.by_task_name[b]?.total ?? 0) -
-        (stats.value.by_task_name[a]?.total ?? 0)
+        (parseStatisticsCount(stats.value.by_task_name[b]?.total) ?? 0) -
+        (parseStatisticsCount(stats.value.by_task_name[a]?.total) ?? 0)
     )
     .slice(0, 12)
 )
@@ -649,7 +674,7 @@ const moduleMax = computed(() =>
   Math.max(
     0,
     ...byModuleKeys.value.map(
-      (key) => Number(stats.value.by_module[key]?.total) || 0
+      (key) => parseStatisticsCount(stats.value.by_module[key]?.total) ?? 0
     )
   )
 )
@@ -657,12 +682,14 @@ const taskMax = computed(() =>
   Math.max(
     0,
     ...topTaskKeys.value.map(
-      (key) => Number(stats.value.by_task_name[key]?.total) || 0
+      (key) => parseStatisticsCount(stats.value.by_task_name[key]?.total) ?? 0
     )
   )
 )
 function barPercent(value, max) {
-  return max ? Math.max(0, Math.min(100, (Number(value || 0) / max) * 100)) : 0
+  return max
+    ? Math.min(100, ((parseStatisticsCount(value) ?? 0) / max) * 100)
+    : 0
 }
 
 function goToTaskList() {
@@ -686,11 +713,13 @@ async function fetchStats() {
     params.timezone = preferencesStore.currentTimezone || 'UTC'
     const res = await taskManagementApi.getStats(params)
     if (currentRequest !== requestId) return
-    stats.value = extractResponseData(res)
-    error.value = ''
-  } catch (e) {
+    const result = extractResponseData(res)
+    loadFailed.value =
+      result?.total != null && parseStatisticsCount(result.total) === null
+    stats.value = loadFailed.value ? null : result
+  } catch {
     if (currentRequest !== requestId) return
-    error.value = t('management.platformOverviewRetryHint')
+    loadFailed.value = true
     stats.value = null
   } finally {
     if (currentRequest === requestId) loading.value = false
@@ -702,7 +731,7 @@ async function retryStats() {
   await fetchStats()
   await nextTick()
   if (restoreFocus && document.activeElement === document.body) {
-    const target = error.value
+    const target = loadFailed.value
       ? errorRef.value?.querySelector('button')
       : refreshButtonRef.value?.$el
     target?.focus()
