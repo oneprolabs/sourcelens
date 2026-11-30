@@ -467,39 +467,55 @@
           {{ t('auth.login') }}
         </button>
       </header>
-      <div v-else-if="isMobile" ref="mobileTopbar" class="mobile-topbar">
+      <div
+        v-else-if="isMobile"
+        ref="mobileTopbar"
+        class="mobile-topbar"
+        :class="{ 'mobile-topbar-panel': mySharesOpen || historyOpen }"
+      >
+        <button
+          ref="mobileSidebarToggle"
+          type="button"
+          class="sidebar-collapse-btn"
+          :aria-label="
+            t(
+              mySharesOpen || historyOpen
+                ? 'management.openNavigation'
+                : 'lens.chat.sessions'
+            )
+          "
+          :aria-expanded="sidebarOpen"
+          aria-controls="chat-sidebar"
+          @click="openMobileSidebar"
+        >
+          <Menu v-if="mySharesOpen || historyOpen" aria-hidden="true" />
+          <PanelLeftOpen
+            v-else
+            :size="20"
+            :stroke-width="2.1"
+            aria-hidden="true"
+          />
+        </button>
         <button
           v-if="mySharesOpen || historyOpen"
+          ref="mobilePanelBack"
           type="button"
           class="sidebar-collapse-btn"
           :aria-label="t('common.back')"
           @click="closePanel"
         >
-          <ArrowLeft :size="20" :stroke-width="2.1" aria-hidden="true" />
+          <ArrowLeft aria-hidden="true" />
         </button>
-        <button
-          v-else
-          ref="mobileSidebarToggle"
-          type="button"
-          class="sidebar-collapse-btn"
-          :aria-label="t('lens.chat.sessions')"
-          :aria-expanded="sidebarOpen"
-          aria-controls="chat-sidebar"
-          @click="openMobileSidebar"
-        >
-          <PanelLeftOpen :size="20" :stroke-width="2.1" aria-hidden="true" />
-        </button>
-        <div
-          class="mobile-topbar-title"
-          :class="{
-            'mobile-topbar-title-centered': mySharesOpen || historyOpen
-          }"
-        >
+        <div class="mobile-topbar-title">
           <span v-if="mySharesOpen" class="mobile-topbar-title-text">
             {{ t('lens.qa.mineTitle') }}
           </span>
-          <span v-else-if="historyOpen" class="mobile-topbar-title-text">
-            {{ t('lens.history.title') }}
+          <span
+            v-else-if="historyOpen"
+            class="mobile-topbar-title-text"
+            :title="historyPanelTitle"
+          >
+            {{ historyPanelTitle }}
           </span>
           <AssistantSwitcher
             v-else-if="switchable"
@@ -535,7 +551,7 @@
           <History :size="20" :stroke-width="2.1" aria-hidden="true" />
         </router-link>
         <button
-          v-if="hasAssistant && !isAnonymous"
+          v-if="hasAssistant && !mySharesOpen && !historyOpen"
           type="button"
           class="sidebar-collapse-btn"
           :aria-label="t('lens.chat.newSession')"
@@ -2528,6 +2544,7 @@ import {
   History,
   Info,
   LoaderCircle,
+  Menu,
   MessageSquare,
   Pencil,
   Pin,
@@ -2750,6 +2767,7 @@ const mobileTopbar = ref(null)
 const desktopHeader = ref(null)
 const headerAssistantSwitcher = ref(null)
 const mobileSidebarToggle = ref(null)
+const mobilePanelBack = ref(null)
 const mobileSidebarClose = ref(null)
 const desktopSidebarToggle = ref(null)
 const messageLoading = ref(false)
@@ -3138,6 +3156,10 @@ const assistantName = computed(() =>
     : isSmartCollaborationRoute.value
       ? t('lens.chat.smartCollaboration')
       : selectedAssistant.value?.name || publicAssistant.value?.name || ''
+)
+
+const historyPanelTitle = computed(() =>
+  [assistantName.value, t('lens.history.title')].filter(Boolean).join(' / ')
 )
 
 const assistantDescription = computed(
@@ -4521,23 +4543,30 @@ function requireLogin() {
   showLoginModal.value = true
 }
 
-function openMyShares() {
+async function openMyShares() {
   mySharesOpen.value = true
   if (isMobile.value) {
     sidebarOpen.value = false
+    await nextTick()
+    mobilePanelBack.value?.focus()
   }
 }
 
-function closePanel() {
-  mySharesOpen.value = false
-  if (historyOpen.value) {
-    router.push({
+async function closePanel() {
+  if (mySharesOpen.value) {
+    mySharesOpen.value = false
+  } else if (historyOpen.value) {
+    await router.push({
       name: 'LensAssistantChat',
       params: { slug: assistantSlug.value },
       query: selectedSessionUuid.value
         ? { session: selectedSessionUuid.value }
         : {}
     })
+  }
+  if (isMobile.value) {
+    await nextTick()
+    mobileSidebarToggle.value?.focus()
   }
 }
 
@@ -6760,10 +6789,6 @@ onBeforeUnmount(() => {
   @apply flex min-w-0 flex-1;
 }
 
-.mobile-topbar-title-centered {
-  @apply justify-center;
-}
-
 .mobile-topbar-title-text {
   @apply min-w-0 truncate;
 }
@@ -8573,6 +8598,25 @@ onBeforeUnmount(() => {
     position: static;
     border-radius: 9999px;
     transform: none;
+  }
+
+  .mobile-topbar-panel {
+    gap: 0;
+    padding-inline-start: 0;
+  }
+
+  .mobile-topbar-panel .sidebar-collapse-btn svg {
+    @apply h-4 w-4;
+  }
+
+  .mobile-topbar-panel .mobile-topbar-title {
+    padding-inline-start: 4px;
+  }
+
+  .mobile-topbar-panel .mobile-topbar-title-text {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: normal;
   }
 
   .mobile-topbar-title {

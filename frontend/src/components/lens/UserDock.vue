@@ -462,6 +462,21 @@ async function handleLogout() {
   color: var(--dock-badge-ink, #3456c6);
 }
 
+@media (min-width: 821px) and (min-height: 460px) and (pointer: fine) {
+  .dock-menu {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dock-menu > * {
+    flex-shrink: 0;
+  }
+
+  .dock-link {
+    margin-block: max(0px, calc((42px - var(--sl-dropdown-height)) / 2));
+  }
+}
+
 .anon-login-btn {
   @apply flex w-full items-center justify-center gap-2 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2.5 text-sm font-medium text-primary-700 shadow-sm transition-colors;
 }
