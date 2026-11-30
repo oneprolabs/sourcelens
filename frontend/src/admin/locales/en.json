@@ -3922,8 +3922,10 @@
         "git_update": "Existing Git repository can be updated.",
         "datasource_path_in_use": "This directory is already used by another datasource. Choose a different directory to avoid source data and incremental manifest conflicts.",
         "managed_workspace_available": "Managed workspace directory is available.",
-        "managed_workspace_missing": "Managed workspace directory does not exist."
+        "managed_workspace_missing": "Managed workspace directory does not exist.",
+        "git_layout_migration_required": "The Git directory layout is incompatible. Choose another directory or ask an administrator to migrate it."
       },
+      "pathCheckFailed": "Could not verify the target path. Check the directory and try again.",
       "feishuScopeDocuments": "Specific documents",
       "feishuScopeDriveFolder": "Drive folder",
       "feishuFolderHint": "Copy the browser URL from a Feishu Drive folder. SourceLens will recursively sync subfolders and files.",

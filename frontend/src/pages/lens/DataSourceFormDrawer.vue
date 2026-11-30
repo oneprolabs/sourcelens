@@ -853,7 +853,7 @@
             v-if="
               connectionResult &&
               connectionResult.status !== 'success' &&
-              connectionResultMessage &&
+              connectionResult.message &&
               !testingConnection &&
               form.plugin_key !== 'feishu'
             "
@@ -864,7 +864,7 @@
                 : 'border-danger-200 bg-danger-50 text-danger-800'
             "
           >
-            {{ connectionResultMessage }}
+            {{ connectionResult.message }}
           </div>
         </div>
 
@@ -914,7 +914,7 @@
                   />
                 </div>
                 <p
-                  v-if="pathResultMessage"
+                  v-if="pathResult?.message"
                   class="mt-1 text-xs"
                   :class="
                     pathResult?.status === 'blocked'
@@ -922,7 +922,7 @@
                       : 'text-success-700'
                   "
                 >
-                  {{ pathResultMessage }}
+                  {{ pathResult.message }}
                 </p>
               </div>
               <div class="rounded-md border border-line bg-surface">
@@ -2213,36 +2213,6 @@ const canTestConnection = computed(() => {
   return !!(
     hasFeishuCredential() && credentialScopeUrl(selectedCredential.value)
   )
-})
-
-const pathResultMessage = computed(() => {
-  if (!props.pathResult) {
-    return ''
-  }
-  const code = props.pathResult.message_code
-  if (code) {
-    const key = `lensAdmin.datasourceWizard.pathStatus.${code}`
-    const translated = t(key)
-    if (translated !== key) {
-      return translated
-    }
-  }
-  return props.pathResult.message || ''
-})
-
-const connectionResultMessage = computed(() => {
-  if (!props.connectionResult) {
-    return ''
-  }
-  const code = props.connectionResult.message_code
-  if (code) {
-    const key = `lensAdmin.datasourceWizard.connectionStatus.${code}`
-    const translated = t(key)
-    if (translated !== key) {
-      return translated
-    }
-  }
-  return props.connectionResult.message || ''
 })
 
 const missingDatasourceFields = computed(() => {

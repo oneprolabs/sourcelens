@@ -8,9 +8,65 @@ import {
   dataSourceRepositories,
   dataSourceRepository,
   dataSourceRepositoryUrl,
+  datasourceCheckMessage,
   isOrganizationDataSource,
   latestUploadTasksByFilename
 } from '../src/pages/lens/datasourceHelpers.js'
+
+test('node checks localize known reasons and never display unknown diagnostics', () => {
+  const translations = {
+    'lensAdmin.datasourceWizard.pathStatus.git_layout_migration_required':
+      'Choose a different directory.',
+    'lensAdmin.datasourceWizard.pathStatus.available': 'Path is available.',
+    'lensAdmin.datasourceWizard.pathCheckFailed': 'Could not verify the path.',
+    'lensAdmin.datasourceWizard.connectionStatus.git_branch_missing':
+      'Check the branch.',
+    'lensAdmin.connections.validationFailed': 'Could not validate connection.',
+    'lensNodeErrors.offline': 'The node is offline.'
+  }
+  const t = (key) => translations[key] || key
+  const message = 'PRIVATE_NODE_SETTING=fake-value at /var/lib/lensnode'
+  assert.equal(
+    datasourceCheckMessage(
+      {
+        status: 'blocked',
+        message_code: 'git_layout_migration_required',
+        message
+      },
+      'path',
+      t
+    ),
+    'Choose a different directory.'
+  )
+  assert.equal(
+    datasourceCheckMessage({ status: 'available', message }, 'path', t),
+    'Path is available.'
+  )
+  assert.equal(
+    datasourceCheckMessage({ status: 'blocked', message }, 'path', t),
+    'Could not verify the path.'
+  )
+  assert.equal(
+    datasourceCheckMessage({ message: 'git_branch_missing' }, 'connection', t),
+    'Check the branch.'
+  )
+  assert.equal(
+    datasourceCheckMessage(
+      { message_code: 'LENSNODE_OFFLINE', message },
+      'connection',
+      t
+    ),
+    'The node is offline.'
+  )
+  assert.equal(
+    datasourceCheckMessage(
+      { message_code: 'UNKNOWN_CHECK', message },
+      'connection',
+      t
+    ),
+    'Could not validate connection.'
+  )
+})
 
 test('sync progress only displays valid progress from an active task', () => {
   const row = (progress_percent) => ({

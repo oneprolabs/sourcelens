@@ -3922,8 +3922,10 @@
         "git_update": "El repositorio Git existente se puede actualizar.",
         "datasource_path_in_use": "Este directorio ya es utilizado por otra fuente de datos. Elija un directorio diferente para evitar conflictos de datos de origen y manifiestos incrementales.",
         "managed_workspace_available": "El directorio de espacio de trabajo gestionado está disponible.",
-        "managed_workspace_missing": "El directorio de espacio de trabajo gestionado no existe."
+        "managed_workspace_missing": "El directorio de espacio de trabajo gestionado no existe.",
+        "git_layout_migration_required": "La estructura de directorios de Git no es compatible. Elige otro directorio o pide a un administrador que lo migre."
       },
+      "pathCheckFailed": "No se pudo verificar la ruta de destino. Revisa el directorio e inténtalo de nuevo.",
       "feishuScopeDocuments": "Documentos específicos",
       "feishuScopeDriveFolder": "Carpeta de unidad",
       "feishuFolderHint": "Copiar la URL del navegador desde una carpeta de Feishu Drive. SourceLens sincronizará recursivamente subcarpetas y archivos.",

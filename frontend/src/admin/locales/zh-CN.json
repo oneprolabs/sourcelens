@@ -3922,8 +3922,10 @@
         "git_update": "已有 Git 仓库可以更新。",
         "datasource_path_in_use": "该目录已被其他数据源使用，请选择另一个目录，避免源数据和增量记录冲突。",
         "managed_workspace_available": "托管工作区目录可用。",
-        "managed_workspace_missing": "托管工作区目录不存在。"
+        "managed_workspace_missing": "托管工作区目录不存在。",
+        "git_layout_migration_required": "Git 目录结构不兼容。请选择其他目录，或请管理员迁移后重试。"
       },
+      "pathCheckFailed": "无法验证目标路径。请检查目录后重试。",
       "feishuScopeDocuments": "指定文档",
       "feishuScopeDriveFolder": "Drive 目录",
       "feishuFolderHint": "从飞书云文档 Drive 目录页面复制浏览器地址，系统会递归同步目录下的子目录和文件。",

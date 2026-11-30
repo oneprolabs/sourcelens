@@ -923,6 +923,7 @@ import {
   dataSourceProgressPercent,
   dataSourceStorageLabel,
   dataSourceRepository,
+  datasourceCheckMessage,
   datasourceOperationErrorMessage,
   datasourceUploadErrorMessage,
   isDataSourceEnabled,
@@ -2159,8 +2160,6 @@ function cachedDatasourceConnectionResult(row) {
   if (row.source_type === 'git' && Array.isArray(config.git_repositories)) {
     return {
       status: 'success',
-      message_code: 'git_organization_available',
-      message: 'Git organization configuration is cached.',
       details: {
         scope: 'organization',
         organization_url: config.organization_url || config.repo_url || '',
@@ -2171,8 +2170,6 @@ function cachedDatasourceConnectionResult(row) {
   if (row.source_type === 'git' && config.branch) {
     return {
       status: 'success',
-      message_code: 'git_branch_available',
-      message: 'Git repository configuration is cached.',
       details: {
         branch: config.branch,
         branches: [config.branch]
@@ -2182,8 +2179,6 @@ function cachedDatasourceConnectionResult(row) {
   if (row.source_type === 'feishu') {
     return {
       status: 'success',
-      message_code: 'feishu_folder_available',
-      message: 'Feishu configuration is cached.',
       details: {}
     }
   }
@@ -2603,21 +2598,24 @@ async function checkDatasourcePath() {
   checkingDatasourcePath.value = true
   datasourcePathResult.value = null
   try {
-    datasourcePathResult.value = await checkLensNodeDataSourcePath(
-      form.value.lensnode_uuid,
-      {
-        datasource_uuid: form.value.uuid || null,
-        target_path: datasourceTargetPath(),
-        source_type: normalizedSourceType(form.value.source_type),
-        config: buildDatasourcePathCheckConfig()
-      }
-    )
+    const result = await checkLensNodeDataSourcePath(form.value.lensnode_uuid, {
+      datasource_uuid: form.value.uuid || null,
+      target_path: datasourceTargetPath(),
+      source_type: normalizedSourceType(form.value.source_type),
+      config: buildDatasourcePathCheckConfig()
+    })
+    datasourcePathResult.value = {
+      status: result.status,
+      message: datasourceCheckMessage(result, 'path', t)
+    }
   } catch (error) {
     datasourcePathResult.value = {
       status: 'blocked',
-      message:
-        lensNodeErrorMessage(error.response?.data?.detail, t) ||
-        t('lensAdmin.messages.loadFailed')
+      message: datasourceCheckMessage(
+        { code: lensRequestErrorCode(error) },
+        'path',
+        t
+      )
     }
   } finally {
     checkingDatasourcePath.value = false
@@ -2871,7 +2869,7 @@ async function testDatasourceConnection({ automatic = false } = {}) {
         message: result.valid
           ? ''
           : githubDatasourceAccessError({ response: { data: result } }) ||
-            t('lensAdmin.credentials.validationFailed'),
+            t('lensAdmin.connections.validationFailed'),
         details: {
           resources: {
             ...previousResources,
@@ -2920,15 +2918,19 @@ async function testDatasourceConnection({ automatic = false } = {}) {
     )
     if (requestId !== datasourceConnectionRequestId) return
     applyDatasourceConnectionResult(result)
-    datasourceConnectionResult.value =
-      result?.status === 'failed'
-        ? {
-            ...result,
-            message:
-              lensNodeErrorMessage(result.code || result.message, t) ||
-              t('lensAdmin.credentials.validationFailed')
-          }
-        : result
+    if (result) {
+      const { status, details } = result
+      datasourceConnectionResult.value = {
+        status,
+        details,
+        message:
+          status === 'success'
+            ? ''
+            : datasourceCheckMessage(result, 'connection', t)
+      }
+    } else {
+      datasourceConnectionResult.value = null
+    }
     datasourceConnectionBaseSignature.value =
       datasourceConnectionSignature(true)
   } catch (error) {
@@ -2940,7 +2942,7 @@ async function testDatasourceConnection({ automatic = false } = {}) {
         githubDatasourceAccessError(error) ||
         feishuDatasourceAccessError(error) ||
         lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
-        t('lensAdmin.credentials.validationFailed')
+        t('lensAdmin.connections.validationFailed')
     }
   } finally {
     if (requestId === datasourceConnectionRequestId) {

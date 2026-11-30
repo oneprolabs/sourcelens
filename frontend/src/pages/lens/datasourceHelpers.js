@@ -37,6 +37,25 @@ export function datasourceOperationErrorMessage(error, fallback, t) {
   return lensNodeErrorMessage(code, t) || fallback
 }
 
+export function datasourceCheckMessage(result, kind, t) {
+  const pathCheck = kind === 'path'
+  const group = pathCheck ? 'pathStatus' : 'connectionStatus'
+  for (const code of [result.message_code, result.code, result.message]) {
+    if (typeof code !== 'string') continue
+    if (/^[a-z0-9_]+$/i.test(code)) {
+      const key = `lensAdmin.datasourceWizard.${group}.${code}`
+      const message = t(key, {}, { missingWarn: false, fallbackWarn: false })
+      if (message !== key) return message
+    }
+    const message = lensNodeErrorMessage(code, t)
+    if (message) return message
+  }
+  if (!pathCheck) return t('lensAdmin.connections.validationFailed')
+  return result.status === 'available'
+    ? t('lensAdmin.datasourceWizard.pathStatus.available')
+    : t('lensAdmin.datasourceWizard.pathCheckFailed')
+}
+
 export function formatDocIds(docIds) {
   if (Array.isArray(docIds)) {
     return docIds.join(', ')

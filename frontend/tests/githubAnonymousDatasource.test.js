@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
-import { computed } from 'vue'
+import { datasourceCheckMessage } from '../src/pages/lens/datasourceHelpers.js'
 import { normalizeGitHubRepositoryAddress } from '../src/utils/githubRepository.js'
 
 const source = await readFile(
@@ -485,32 +485,33 @@ for (const connectionUuid of ['', 'restricted']) {
 }
 
 test('known connection failures explain the issue without appending provider details', async () => {
-  const drawer = await readFile(
-    new URL('../src/pages/lens/DataSourceFormDrawer.vue', import.meta.url),
-    'utf8'
-  )
   const messageKey =
     'lensAdmin.datasourceWizard.connectionStatus.git_organization_unreachable'
-  const context = vm.createContext({
-    computed,
-    props: {
-      connectionResult: {
-        message_code: 'git_organization_unreachable',
-        details: {
-          attempts: [{ service: 'GitHub', error: 'Missing INTERNAL_GIT_TOKEN' }]
-        }
+  const context = setup({
+    form: { value: { source_type: 'git', lensnode_uuid: 'node' } },
+    isPluginSourceType: () => false,
+    normalizedSourceType: () => 'git',
+    shouldUseDatasourceCredential: () => false,
+    buildDatasourceConfig: () => ({}),
+    applyDatasourceConnectionResult() {},
+    datasourceCheckMessage,
+    testLensNodeDataSourceConnection: async () => ({
+      status: 'failed',
+      message_code: 'git_organization_unreachable',
+      message: 'Missing INTERNAL_GIT_TOKEN',
+      details: {
+        attempts: [{ service: 'GitHub', error: 'Missing INTERNAL_GIT_TOKEN' }]
       }
-    },
+    }),
     t: (key) =>
       key === messageKey
         ? 'Check the namespace URL and access permissions.'
         : key
   })
-  const start = drawer.indexOf('const connectionResultMessage =')
-  const end = drawer.indexOf('const missingDatasourceFields =', start)
-  vm.runInContext(drawer.slice(start, end), context)
+  await context.testDatasourceConnection()
+  assert.equal(context.datasourceConnectionResult.value.status, 'failed')
   assert.equal(
-    vm.runInContext('connectionResultMessage.value', context),
+    context.datasourceConnectionResult.value.message,
     'Check the namespace URL and access permissions.'
   )
 })
