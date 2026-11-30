@@ -1,6 +1,7 @@
 <template>
   <header
     class="public-lens-header flex h-[52px] shrink-0 items-center justify-between gap-2.5 border-b px-3 min-[821px]:px-5"
+    :class="{ 'public-lens-detail': showQaLink }"
   >
     <div class="flex min-w-0 flex-1 items-center gap-2.5">
       <router-link
@@ -33,14 +34,16 @@
       <span
         v-if="assistantName"
         :title="assistantName"
-        class="min-w-0 truncate text-sm font-bold"
+        class="public-lens-name min-w-0 text-sm font-bold"
+        :class="{ truncate: !showQaLink }"
       >
         {{ assistantName }}
       </span>
+      <slot name="badge" />
     </div>
     <div class="flex shrink-0 items-center gap-2">
       <router-link
-        v-if="assistantSlug"
+        v-if="assistantSlug && (!showQaLink || isAuthenticated)"
         :to="`/lens/assistants/${assistantSlug}/chat`"
         :class="{ 'public-lens-primary': isAuthenticated }"
         :title="t('lens.qa.headerAsk')"
@@ -58,9 +61,17 @@
       <router-link
         v-if="!isAuthenticated"
         :to="loginTarget"
-        class="public-lens-control public-lens-pill public-lens-primary"
+        class="public-lens-control public-lens-login rounded-full"
+        :class="{ 'public-lens-pill public-lens-primary': !showQaLink }"
       >
-        {{ t('auth.signIn') }}
+        <span
+          :class="{
+            'public-lens-login-label public-lens-pill public-lens-primary':
+              showQaLink
+          }"
+        >
+          {{ t('auth.signIn') }}
+        </span>
       </router-link>
     </div>
   </header>
@@ -170,6 +181,35 @@ html[data-theme='dark'] .public-lens-header {
   filter: brightness(1.08);
 }
 
+.public-lens-detail .public-lens-back {
+  margin-inline: -7px;
+}
+
+.public-lens-detail .public-lens-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  letter-spacing: 0.07px;
+  overflow-wrap: anywhere;
+}
+
+.public-lens-login-label {
+  display: inline-flex;
+  height: 30px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+}
+
+.public-lens-detail .public-lens-login:hover {
+  background: transparent;
+}
+
+.public-lens-login:hover .public-lens-login-label {
+  filter: brightness(1.08);
+}
+
 @media (width < 360px) {
   .public-lens-action {
     padding-inline: 0;
@@ -184,6 +224,10 @@ html[data-theme='dark'] .public-lens-header {
 
   .public-lens-back {
     width: 30px;
+  }
+
+  .public-lens-detail .public-lens-back {
+    margin-inline: 0;
   }
 
   .public-brand {
