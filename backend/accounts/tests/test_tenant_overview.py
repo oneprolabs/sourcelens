@@ -195,19 +195,25 @@ class TenantOverviewTests(TestCase):
         self.assertEqual(data["assistant_count"], 1)
         self.assertFalse(data["setup"]["assistant_configured"])
         self.assertFalse(data["setup"]["complete"])
+        self.assertFalse(data["setup"]["assistants"][0]["needs_attention"])
 
     def test_unbound_or_unavailable_model_does_not_mark_assistant_configured(self):
         model = self.model(self.a)
         assistant = Assistant.objects.create(tenant=self.a, name="Unbound", slug="tenant-overview-unbound")
-        self.assertFalse(self.overview()["setup"]["assistant_configured"])
+        data = self.overview()
+        self.assertFalse(data["setup"]["assistant_configured"])
+        self.assertTrue(data["setup"]["assistants"][0]["needs_attention"])
         assistant.agent_model_ref = model.uuid
         assistant.save()
-        self.assertTrue(self.overview()["setup"]["complete"])
+        data = self.overview()
+        self.assertTrue(data["setup"]["complete"])
+        self.assertFalse(data["setup"]["assistants"][0]["needs_attention"])
         model.is_active = False
         model.save()
         data = self.overview()
         self.assertFalse(data["setup"]["complete"])
         self.assertEqual(data["attention"]["assistant_attention_count"], 1)
+        self.assertTrue(data["setup"]["assistants"][0]["needs_attention"])
 
     def test_questions_use_immutable_run_tenant_and_exclude_evaluation_future(self):
         assistant = Assistant.objects.create(tenant=self.a, name="A", slug="tenant-overview-runs")

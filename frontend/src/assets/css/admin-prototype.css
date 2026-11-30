@@ -2877,18 +2877,35 @@
   background: rgba(242, 128, 111, 0.14);
   color: #f2806f;
 }
+.tenant-setup-assistant-note,
+.tenant-setup-assistant-prerequisite {
+  color: var(--sl-text-muted);
+  font-size: 13px;
+  line-height: normal;
+  overflow-wrap: anywhere;
+}
+.tenant-setup-assistant-prerequisite {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.tenant-setup-assistant-prerequisite svg {
+  flex: none;
+}
 .tenant-setup-assistants {
-  margin-top: 6px;
   border: 1px solid var(--sl-border-soft);
   border-radius: 8px;
   container-type: inline-size;
 }
+.tenant-setup-assistants + .tenant-setup-assistant-note {
+  margin-top: 6px;
+}
 .tenant-setup-assistants li {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: 12px;
   padding: 9px 12px;
   color: var(--sl-text-muted);
   font-size: 12px;
@@ -2898,10 +2915,6 @@
 .tenant-setup-assistants li + li {
   border-top: 1px solid var(--sl-border-soft);
 }
-.tenant-setup-assistants li > span {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
 .tenant-setup-assistant-icon {
   display: flex;
   width: 34px;
@@ -2910,56 +2923,91 @@
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  background: rgb(var(--sl-bg-selected-rgb));
+  background: #ececf0;
+}
+:root[data-theme='dark'] .tenant-setup-assistant-icon {
+  background: #2c2e35;
 }
 .tenant-setup-assistant-icon svg {
-  width: 17px;
-  height: 17px;
-}
-.tenant-setup-assistant-identity {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  flex: 1 1 auto;
-  align-items: flex-start;
-  gap: 12px;
+  width: 15px;
+  height: 15px;
 }
 .tenant-setup-assistant-name {
   min-width: 0;
-  align-self: center;
+  flex: 1;
   color: var(--sl-text-primary);
   font-size: 13px;
   font-weight: 500;
+}
+.tenant-setup-assistant-details {
+  display: flex;
+  min-width: 0;
+  max-width: 58%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.tenant-setup-assistant-details > span {
+  max-width: 100%;
 }
 .tenant-setup-assistant-state {
   display: flex;
   align-items: center;
   gap: 6px;
   color: var(--sl-text-secondary);
+  font-weight: 500;
+  line-height: normal;
 }
 .tenant-setup-assistant-state::before {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex: none;
   border-radius: 50%;
   background: var(--sl-text-muted);
   content: '';
 }
-.tenant-setup-assistant-state[data-enabled='true']::before {
-  background: #4ca87c;
+.tenant-setup-assistant-state[data-enabled='true']:not([data-attention])::before {
+  background: #1fa56f;
 }
-@container (min-width: 800px) {
+:root[data-theme='dark']
+  .tenant-setup-assistant-state[data-enabled='true']:not([data-attention])::before {
+  background: #49d39a;
+}
+.tenant-setup-assistant-state[data-attention] {
+  color: var(--setup-issue-ink);
+}
+.tenant-setup-assistant-state[data-attention]::before {
+  background: var(--setup-issue-border);
+}
+@container (width > 340px) and (width <= 520px) {
   .tenant-setup-assistants li {
-    flex-wrap: nowrap;
+    gap: 8px;
   }
-  .tenant-setup-assistant-identity {
-    flex: 1 1 0;
+  .tenant-setup-assistant-name {
+    min-width: 4ch;
   }
-  .tenant-setup-assistants li > span:not(.tenant-setup-assistant-model) {
-    flex: none;
+  .tenant-setup-assistant-details {
+    max-width: 51%;
+    gap: 2px 8px;
   }
-  .tenant-setup-assistants li > .tenant-setup-assistant-model {
-    max-width: 34%;
+  .tenant-setup-assistant-state {
+    max-width: 26%;
+  }
+}
+@container (max-width: 340px) {
+  .tenant-setup-assistants li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+  .tenant-setup-assistant-state {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .tenant-setup-assistant-details {
+    grid-column: 1 / -1;
+    max-width: none;
+    column-gap: 6px;
   }
 }
 .tenant-setup-stage-actions {
@@ -3303,17 +3351,9 @@
     padding: 12px;
     border-radius: 18px;
   }
-  .tenant-setup-assistants li,
-  .tenant-setup-assistant-identity {
-    column-gap: 10px;
-  }
   .tenant-setup-assistant-icon {
     width: 30px;
     height: 30px;
-  }
-  .tenant-setup-assistant-icon svg {
-    width: 15px;
-    height: 15px;
   }
   .tenant-setup-stage {
     grid-template-columns: 28px minmax(0, 1fr);

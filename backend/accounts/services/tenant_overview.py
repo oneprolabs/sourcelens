@@ -71,18 +71,20 @@ def tenant_overview(tenant):
         .exclude(Exists(bound_sources))
         .exists()
     )
-    assistant_attention = active_assistants.filter(
+    assistants_needing_attention = active_assistants.filter(
         ~Q(agent_model_ref__in=models.values("uuid"))
         | Q(agent_model_ref__isnull=True)
         | Q(lensnode__status__in=["offline", "unresponsive"])
         | Q(lensnode__token_revoked=True)
-    ).count()
+    )
+    assistant_attention = assistants_needing_attention.count()
     assistant_configured = model_bound_assistants.exists() and not missing_knowledge and not assistant_attention
     summary_assistants = assistants.exclude(status=Assistant.Status.ARCHIVED).order_by("name", "uuid")
     assistant_ids = list(summary_assistants.values_list("pk", flat=True)[:5])
     assistant_rows = list(
         summary_assistants.filter(pk__in=assistant_ids)
         .annotate(
+            needs_attention=Exists(assistants_needing_attention.filter(pk=OuterRef("pk"))),
             datasource_count=Count(
                 "datasource_bindings__datasource",
                 filter=Q(datasource_bindings__datasource__tenant=tenant),
@@ -101,7 +103,16 @@ def tenant_overview(tenant):
                 distinct=True,
             ),
         )
-        .values("uuid", "name", "is_enabled", "agent_model_ref", "datasource_count", "skill_count", "mcp_count")
+        .values(
+            "uuid",
+            "name",
+            "is_enabled",
+            "needs_attention",
+            "agent_model_ref",
+            "datasource_count",
+            "skill_count",
+            "mcp_count",
+        )
     )
     model_names = dict(
         model_queryset(tenant)

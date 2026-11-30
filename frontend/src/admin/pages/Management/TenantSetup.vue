@@ -274,8 +274,8 @@
               </p>
               <p
                 v-if="
-                  !['model', 'datasource'].includes(stage.key) ||
-                  !stage.items?.length
+                  stage.key !== 'assistant' &&
+                  (stage.key === 'members' || !stage.items?.length)
                 "
                 class="tenant-setup-resource-count"
                 :data-empty="!stage.count || undefined"
@@ -292,59 +292,73 @@
                       )
                 }}
               </p>
-              <ul
-                v-if="stage.key === 'assistant' && stage.items?.length"
-                class="tenant-setup-assistants"
-              >
-                <li v-for="item in stage.items" :key="item.uuid">
-                  <div class="tenant-setup-assistant-identity">
+              <template v-if="stage.key === 'assistant'">
+                <ul v-if="stage.items?.length" class="tenant-setup-assistants">
+                  <li v-for="item in stage.items" :key="item.uuid">
                     <span class="tenant-setup-assistant-icon">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.8"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        <rect x="5" y="8" width="14" height="11" rx="3" />
-                        <path d="M12 4v4M9 13h.01M15 13h.01" />
-                      </svg>
+                      <Bot :stroke-width="1.8" aria-hidden="true" />
                     </span>
                     <span class="tenant-setup-assistant-name">{{
                       item.name
                     }}</span>
-                  </div>
+                    <div class="tenant-setup-assistant-details">
+                      <span>{{
+                        t('tenantSetup.assistantSources', item.datasource_count)
+                      }}</span>
+                      <span>{{
+                        t(
+                          'tenantSetup.assistantTools',
+                          item.skill_count + item.mcp_count
+                        )
+                      }}</span>
+                      <span v-if="item.model_name">{{ item.model_name }}</span>
+                    </div>
+                    <span
+                      class="tenant-setup-assistant-state"
+                      :data-enabled="item.is_enabled"
+                      :data-attention="item.needs_attention || undefined"
+                    >
+                      {{
+                        t(
+                          item.needs_attention
+                            ? 'tenantSetup.states.attention'
+                            : item.is_enabled
+                              ? 'tenantSetup.assistantEnabled'
+                              : 'tenantSetup.assistantDisabled'
+                        )
+                      }}
+                    </span>
+                  </li>
+                </ul>
+                <p
+                  v-if="stage.count > (stage.items?.length ?? 0)"
+                  class="tenant-setup-assistant-note"
+                >
+                  {{
+                    t(
+                      'tenantSetup.moreAssistants',
+                      stage.count - (stage.items?.length ?? 0)
+                    )
+                  }}
+                </p>
+                <p
+                  v-else-if="!stage.items?.length && assistantPrerequisites"
+                  class="tenant-setup-assistant-prerequisite"
+                >
+                  <Lock :size="13" aria-hidden="true" />
                   <span>{{
-                    t('tenantSetup.assistantSources', {
-                      count: item.datasource_count
+                    t('tenantSetup.assistantPrerequisite', {
+                      stages: assistantPrerequisites
                     })
                   }}</span>
-                  <span>{{
-                    t('tenantSetup.assistantTools', {
-                      count: item.skill_count + item.mcp_count
-                    })
-                  }}</span>
-                  <span
-                    v-if="item.model_name"
-                    class="tenant-setup-assistant-model"
-                    >{{ item.model_name }}</span
-                  >
-                  <span
-                    class="tenant-setup-assistant-state"
-                    :data-enabled="item.is_enabled"
-                  >
-                    {{
-                      t(
-                        item.is_enabled
-                          ? 'common.status.active'
-                          : 'common.status.disabled'
-                      )
-                    }}
-                  </span>
-                </li>
-              </ul>
+                </p>
+                <p
+                  v-else-if="!stage.items?.length"
+                  class="tenant-setup-assistant-note"
+                >
+                  {{ t('tenantSetup.noAssistants') }}
+                </p>
+              </template>
               <ul v-else-if="stage.items?.length" class="tenant-setup-chips">
                 <li
                   v-for="item in stage.items"
@@ -560,6 +574,7 @@ import {
   Check,
   Database,
   KeyRound,
+  Lock,
   RefreshCw,
   Settings,
   TriangleAlert,
@@ -606,6 +621,14 @@ const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const canSkipDatasource = computed(
   () => overview.value?.setup?.knowledge_required === false
 )
+const assistantPrerequisites = computed(() => {
+  const setup = overview.value?.setup
+  const prerequisites = []
+  if (!setup?.model_configured) prerequisites.push(t('tenantSetup.model'))
+  if (setup?.knowledge_required && !setup.datasource_configured)
+    prerequisites.push(t('tenantSetup.datasource'))
+  return new Intl.ListFormat(locale.value).format(prerequisites)
+})
 const editors = {
   model: defineAsyncComponent(() => import('@/admin/pages/LLM/Config.vue')),
   connection: defineAsyncComponent(
