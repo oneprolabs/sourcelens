@@ -3664,6 +3664,30 @@
     row-gap: 14px;
   }
 }
+@media (555px <= width < 700px) {
+  /* Keep longer previews in the wrapping layout so names have more room. */
+  .tenant-setup-connection-row:has(> ul > li + li):not(
+      :has(> ul > li:nth-child(4))
+    ) {
+    display: grid;
+    gap: 4px 10px;
+
+    > .tenant-setup-connection-list {
+      /* Space for the touch padding on both sides of each visible chip. */
+      display: flex;
+      row-gap: 21.5px;
+    }
+
+    > .tenant-setup-connection-list > li > button {
+      margin-block: -10.75px;
+      padding-block: 10.75px;
+    }
+
+    > .tenant-setup-sub-actions {
+      margin-inline-start: 0;
+    }
+  }
+}
 @media (max-width: 480px) {
   /* Extend empty-row targets in opposite directions so they stay separate. */
   .tenant-setup-connections:not(:has(ul, [role='alert']))
