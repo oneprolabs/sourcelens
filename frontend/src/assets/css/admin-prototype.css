@@ -2108,22 +2108,28 @@
 }
 .admin-page-heading.tenant-summary-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: 'copy stamp refresh';
+  grid-template-columns: minmax(0, 1fr) auto;
   min-height: 0;
   margin: 0;
 }
 .tenant-summary-heading .admin-heading-copy {
-  grid-area: copy;
   overflow-wrap: anywhere;
 }
-.tenant-summary-heading .tenant-overview-stamp {
-  grid-area: stamp;
+.tenant-summary-heading h1 {
+  letter-spacing: normal;
+}
+.tenant-overview-stamp {
+  text-align: end;
   color: var(--sl-text-muted);
   font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.tenant-summary-refresh {
-  grid-area: refresh;
+.tenant-summary-heading > .tenant-summary-refresh[data-ui-button] {
+  width: 30px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
 }
 .tenant-summary-refresh[aria-disabled='true'],
 .tenant-summary-retry[aria-disabled='true'] {
@@ -3221,18 +3227,9 @@
   }
 }
 @media (max-width: 820px) {
-  .admin-page-heading.tenant-summary-heading {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'copy refresh'
-      'stamp refresh';
-    row-gap: 2px;
-  }
   .tenant-summary-heading .admin-heading-copy {
     display: block;
-  }
-  .tenant-summary-heading .tenant-overview-stamp {
-    margin-top: 0;
+    align-self: start;
   }
   .tenant-overview-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3295,15 +3292,10 @@
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .tenant-summary-heading .tenant-summary-refresh,
+  .tenant-summary-heading > .tenant-summary-refresh[data-ui-button],
   .tenant-summary-retry {
     min-width: 44px;
     min-height: 44px;
-  }
-}
-@media (max-width: 480px) {
-  .tenant-summary-refresh > span {
-    display: none;
   }
 }
 @media (max-width: 820px), (pointer: coarse) {

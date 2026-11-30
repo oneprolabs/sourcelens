@@ -6,18 +6,13 @@
           <h1>{{ t('tenantOverview.title') }}</h1>
           <p>{{ overviewSubtitle }}</p>
         </div>
-        <p v-if="overview" class="tenant-overview-stamp">
-          {{ t('platformOverview.generatedAt') }}
-          <time :datetime="overview.generated_at">{{
-            formatTime(overview.generated_at)
-          }}</time>
-        </p>
         <BaseButton
           ref="refreshButton"
           class="tenant-summary-refresh"
           variant="ghost"
           size="sm"
           :aria-label="t('common.refresh')"
+          :aria-describedby="overview ? 'tenant-overview-stamp' : undefined"
           :title="t('common.refresh')"
           :aria-disabled="loading"
           :aria-busy="loading"
@@ -28,7 +23,6 @@
             :class="{ 'motion-safe:animate-spin': loading }"
             aria-hidden="true"
           />
-          <span>{{ t('common.refresh') }}</span>
         </BaseButton>
       </header>
       <div v-if="error" role="alert" class="tenant-summary-error">
@@ -254,6 +248,12 @@
           </section>
         </div>
         <TenantOverviewMetricDefinitions />
+        <p id="tenant-overview-stamp" class="tenant-overview-stamp">
+          {{ t('platformOverview.generatedAt') }}
+          <time :datetime="overview.generated_at">{{
+            formatTime(overview.generated_at)
+          }}</time>
+        </p>
       </template>
     </div>
   </AdminLayout>
