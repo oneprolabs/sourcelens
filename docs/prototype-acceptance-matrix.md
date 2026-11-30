@@ -1,6 +1,6 @@
 # 全站原型验收清单
 
-更新：2026-11-30。原型来源：`https://hyperbdr.github.io/product-prototypes/products/sourcelens/prototypes/fullsite-prototype/`。在 ego-browser 任务空间 208 读取原型页面选择器：共 52 个页面 / 视图。以下路径来自当前前端路由；抽屉和页内视图标为所属页面，不虚构独立路由。证据中的 § 指 [原型差距记录](prototype-multitenancy-gap.md) 的章节，记录是历史局部验证，不代表页面全部状态已通过。
+更新：2026-12-01。原型来源：`https://hyperbdr.github.io/product-prototypes/products/sourcelens/prototypes/fullsite-prototype/`。在 ego-browser 任务空间 208 读取原型页面选择器：共 52 个页面 / 视图。以下路径来自当前前端路由；抽屉和页内视图标为所属页面，不虚构独立路由。证据中的 § 指 [原型差距记录](prototype-multitenancy-gap.md) 的章节，记录是历史局部验证，不代表页面全部状态已通过。
 
 ## 统计口径
 
@@ -46,10 +46,10 @@
 | eval 评估数据集 | `/management/lens/evaluation` | §82、137、266、622、757、759、898、906、908、950、981 | 局部 |
 | eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758、760–762、851–858、950、981 | 局部 |
 | eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765、859–860、862–863、950、964、976、981 | 局部 |
-| envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766、792–793、902、921、943、945、978 | 局部 |
+| envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766、792–793、902、921、943、945、978、983 | 局部 |
 | datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797、902、940、942–943、945、954、958、976、979、982 | 局部 |
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771–774、898、905、906、964 | 局部 |
-| groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628、775、793、906、921 | 局部 |
+| groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628、775、793、906、921、983 | 局部 |
 | tenantinfo 租户信息 | `/management/tenant` | §152、257、292、629、776、840 | 局部 |
 | apikeys API Key | `/management/api-keys` | §31–32、155–161、236、238、258、332、350、630–632、722–726、902、964、978、981 | 局部 |
 | llm-stats LLM 使用统计 | `/management/llm/stats` | §87、89、456、467、470、476、493、512、515–516、524、528–529、532、534、543、549、778–782、791、838、896–897 | 局部 |

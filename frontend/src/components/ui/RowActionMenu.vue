@@ -252,8 +252,13 @@ onBeforeUnmount(() => closeMenu())
 
 @media (max-width: 820px) {
   .row-action-menu-mobile-sheet {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     padding: 6px;
+  }
+  .row-action-menu-mobile-sheet > * {
+    flex-shrink: 0;
   }
   @media (prefers-reduced-motion: no-preference) {
     .row-action-menu-mobile-sheet {
@@ -262,11 +267,20 @@ onBeforeUnmount(() => closeMenu())
   }
   .row-action-menu-mobile-sheet [role='menuitem'] {
     gap: 9px;
+    margin-block: 1px;
     padding-inline: 9px;
+    font-weight: 500;
+  }
+  .row-action-menu-mobile-sheet [role='menuitem'] > span:first-child {
+    width: 14px;
   }
   .row-action-menu-mobile-sheet [role='menuitem'] svg {
     width: 14px;
     height: 14px;
+    opacity: 0.7;
+  }
+  .row-action-menu-mobile-sheet [role='separator'] {
+    margin-inline: 6px;
   }
 }
 
