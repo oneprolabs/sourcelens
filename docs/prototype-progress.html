@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 01:29</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 01:57</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -267,8 +267,8 @@ window.prototypePages = [
     "name": "组管理",
     "group": "租户管理",
     "route": "/management/groups",
-    "current": "桌面行菜单内边距、字重和图标对齐原型；手机三项菜单高 161px，重命名关闭后回焦",
-    "evidence": "证据 §193–194、223–224、231–232、236–237、256、628、775、793、906、921、983、985",
+    "current": "桌面操作菜单和图标的位置与原型对齐，列宽随侧栏和容器调整；手机三项菜单高 161px，关闭抽屉后回焦",
+    "evidence": "证据 §193–194、223–224、231–232、236–237、256、628、775、793、906、921、983、985、987",
     "todo": "复核代管、海量组、实际读屏与真机。",
     "priority": false,
     "new": true
@@ -1405,7 +1405,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§628（316）末页移除、搜索重新添加与改名；§256（43）新建；§775（375）单组删除和批量跳过，关闭后回到入口或搜索。§793（375）821px 键盘复测三项操作加一条独立分隔线，Escape 回焦。§921（375）行操作改为窄屏底部弹层，390／821px 实测键盘打开重命名后关闭回焦。§983（375）三项手机菜单与原型同为 161px，390px 明暗裁片精确 RGB 相同率 96.43%／96.76%；复测键盘及回焦。§985（375）同为 9 条记录复测；821／1024／1440px 菜单上缘与原型一致，内容间距统一。"
+      "evidence": "§628（316）末页移除、搜索重新添加与改名；§256（43）新建；§775（375）单组删除和批量跳过，关闭后回到入口或搜索。§793（375）821px 键盘复测三项操作加一条独立分隔线，Escape 回焦。§921（375）行操作改为窄屏底部弹层，390／821px 实测键盘打开重命名后关闭回焦。§983（375）三项手机菜单与原型同为 161px，390px 明暗裁片精确 RGB 相同率 96.43%／96.76%；复测键盘及回焦。§985（375）同为 9 条记录复测；821／1024／1440px 菜单上缘与原型一致，内容间距统一。 §987（375）8 档桌面菜单左上角与图标中心对齐；三语明暗复测 34／44px 热区、短屏向上展开、收起侧栏、成员及重命名抽屉回焦。"
     },
     {
       "done": true,

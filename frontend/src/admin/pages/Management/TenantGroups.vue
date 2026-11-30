@@ -150,10 +150,10 @@
               <colgroup>
                 <col class="w-11" />
                 <col />
-                <col class="w-[94px]" />
-                <col class="w-[124px]" />
-                <col class="w-[114px]" />
-                <col class="w-[66px]" />
+                <col class="w-[96px]" />
+                <col class="w-[126px]" />
+                <col class="w-[116px]" />
+                <col class="w-[68px]" />
               </colgroup>
               <thead class="sticky top-0 z-10 bg-surface-sunken">
                 <tr>
@@ -279,11 +279,9 @@
                       {{ formatGroupDate(group.created_at) }}
                     </span>
                   </td>
-                  <td
-                    class="tenant-group-actions px-4 py-3 text-right"
-                    @click.stop
-                  >
+                  <td class="tenant-group-actions text-right" @click.stop>
                     <RowActionMenu
+                      icon-anchor
                       :label="`${t('common.moreActions')} — ${group.name}`"
                       :actions="groupActions"
                       @select="
@@ -1417,16 +1415,16 @@ watch(
   min-width: 0;
 }
 
+.tenant-groups-page .admin-list-table {
+  container-type: inline-size;
+}
+
 .tenant-groups-page .tenant-group-name:focus-visible {
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
-@media (min-width: 821px) and (max-width: 1100px) {
-  .admin-group-desktop-table col:nth-child(1) {
-    width: 38px;
-  }
-
+@container (max-width: 585px) {
   .admin-group-desktop-table col:nth-child(3) {
     width: 14%;
   }
@@ -1439,18 +1437,23 @@ watch(
     width: 16%;
   }
 
-  .admin-group-desktop-table col:nth-child(6) {
-    width: 48px;
-  }
-
   .admin-group-desktop-table :is(th, td) {
-    padding-inline: 8px;
     overflow-wrap: anywhere;
   }
 
   .admin-group-desktop-table td:nth-child(2) > div {
     gap: 8px;
   }
+}
+
+.admin-group-desktop-table td.tenant-group-actions {
+  /* Keep the icon at the prototype inset with either shared hit target size. */
+  padding: 4px calc(30px - var(--sl-dropdown-height) / 2) 6px 0;
+}
+
+.tenant-group-actions :deep(.row-action-trigger svg) {
+  width: 15px;
+  height: 15px;
 }
 
 @media (hover: hover) and (min-width: 821px) {

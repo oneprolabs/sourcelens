@@ -105,6 +105,10 @@ const props = defineProps({
   prototypeDesktop: {
     type: Boolean,
     default: false
+  },
+  iconAnchor: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -138,7 +142,11 @@ function openMenu(focusFirst = false) {
   if (!rect) return
 
   const menuWidth = Math.min(204, window.innerWidth - 16)
-  const menuGap = props.prototypeDesktop ? 8 : 4
+  const menuGap = props.iconAnchor
+    ? Math.max(0, 22 - rect.height / 2)
+    : props.prototypeDesktop
+      ? 8
+      : 4
   const estimatedHeight = props.actions.reduce((height, action) => {
     const dividerHeight = action.divider ? 9 : 0
     const itemHeight = !action.divider || action.label ? rect.height : 0
@@ -149,10 +157,11 @@ function openMenu(focusFirst = false) {
   const opensUpward = estimatedHeight > below && above > below
   const rightPosition = rect.right + 4
   const leftPosition = rect.left - menuWidth - 4
+  const endAnchor = props.iconAnchor
+    ? rect.left + rect.width / 2 + 6
+    : rect.right - (props.prototypeDesktop ? 8 : 0)
   const preferredLeft =
-    props.placement === 'right'
-      ? rightPosition
-      : rect.right - menuWidth - (props.prototypeDesktop ? 8 : 0)
+    props.placement === 'right' ? rightPosition : endAnchor - menuWidth
   const fallbackLeft =
     props.placement === 'right' ? leftPosition : preferredLeft
   const boundedLeft =
