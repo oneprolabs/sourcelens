@@ -228,6 +228,18 @@ test('historical tool calls with unsuccessful results are not shown as completed
     ['tool', 'connector', { result: { status: 'error' } }, 'failed'],
     [
       'tool',
+      'execute',
+      { result: { status: 'success', artifact: { exit_code: 1 } } },
+      'failed'
+    ],
+    [
+      'tool',
+      'execute',
+      { result: { status: 'success', artifact: { exit_code: 0 } } },
+      'completed'
+    ],
+    [
+      'tool',
       'connector',
       { result: { status: 'success', content: '{"ok":true}' } },
       'completed'
@@ -263,6 +275,42 @@ test('historical tool calls with unsuccessful results are not shown as completed
       `${category}/${name}: ${JSON.stringify(payload)}`
     )
   }
+})
+
+test('timeout events close a tool span instead of leaving it running', () => {
+  const [span] = buildTrajectorySpans([
+    {
+      sequence: 1,
+      call_id: 'call',
+      event_type: 'tool.started',
+      timestamp: '2026-12-01T00:00:00Z',
+      payload: { name: 'connector' }
+    },
+    {
+      sequence: 2,
+      call_id: 'call',
+      event_type: 'tool.timeout',
+      timestamp: '2026-12-01T00:00:05Z',
+      payload: { error: 'connector did not respond' }
+    }
+  ])
+  assert.equal(span.status, 'failed')
+  assert.equal(span.lifecycle, 'failed')
+  assert.equal(span.durationMs, 5000)
+})
+
+test('standalone LensNode timeout diagnostics are failed steps', () => {
+  const [span] = buildTrajectorySpans([
+    {
+      sequence: 1,
+      event_type: 'step.event',
+      payload: {
+        name: 'tool.run_skill_transform.timeout',
+        agent_event: 'tool.run_skill_transform.timeout'
+      }
+    }
+  ])
+  assert.equal(span.status, 'failed')
 })
 
 test('trajectory rows preserve chronological parent depth', () => {

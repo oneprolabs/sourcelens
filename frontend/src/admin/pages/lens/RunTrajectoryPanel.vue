@@ -902,6 +902,7 @@ import {
   trajectoryEventKey,
   trajectoryEventOutput,
   trajectoryHealth,
+  trajectoryLifecycleSuffix,
   trajectoryStepNumber,
   workspaceRelativePath
 } from './runTrajectory'
@@ -1721,7 +1722,7 @@ function isToolEvent(event) {
 
 function failedEventStatus(event) {
   const end = event?.span?.endEvent ?? event
-  const status = event?.span?.status ?? end?.event_type?.split('.').at(-1)
+  const status = event?.span?.status ?? trajectoryLifecycleSuffix(end)
   if (status === 'interrupted') return 'interrupted'
   if (status === 'cancelled' || status === 'canceled') return 'cancelled'
   if (
@@ -1751,9 +1752,15 @@ function failureOutput(event, status) {
 
 function eventPayload(event) {
   const failure = failedEventStatus(event)
-  return failure
-    ? { error: failureOutput(event, failure) }
-    : localizedPayload(event?.payload)
+  if (failure) return { error: failureOutput(event, failure) }
+  const payload = event?.payload
+  // Runtime log lines repeat structured fields and can contain raw diagnostics.
+  if (payload?.agent_event && Object.hasOwn(payload, 'message')) {
+    const structuredPayload = { ...payload }
+    delete structuredPayload.message
+    return localizedPayload(structuredPayload)
+  }
+  return localizedPayload(payload)
 }
 
 function localizedPayload(value) {

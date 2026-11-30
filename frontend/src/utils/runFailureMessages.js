@@ -60,9 +60,12 @@ export function trajectoryFailureMessage(payload, output, t, fallback) {
     payload?.error,
     payload?.error_code,
     payload?.code,
+    payload?.failure_reason,
     output?.error,
+    output?.error_code,
     output?.code,
     toolMessage?.error,
+    toolMessage?.error_code,
     toolMessage?.code,
     toolMessage
   ]) {

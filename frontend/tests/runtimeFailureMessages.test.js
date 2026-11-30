@@ -185,6 +185,30 @@ test('failed tool results recover a known reason from the stored tool message', 
   }
 })
 
+test('trajectory failures recognize legacy codes without echoing exception data', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const label = t('lensNodeErrors.mcpEnvironmentRequired')
+    const code = `MCP_ENVIRONMENT_REQUIRED: ${internal}`
+    for (const [payload, output] of [
+      [{ failure_reason: code, message: internal }, {}],
+      [{ error: internal }, { error_code: code, stderr: internal }],
+      [
+        {},
+        {
+          content: JSON.stringify({
+            ok: false,
+            error_code: code,
+            message: internal
+          })
+        }
+      ]
+    ]) {
+      assert.equal(trajectoryFailureMessage(payload, output, t), label)
+    }
+  }
+})
+
 test('partial datasource sync results show only localized warnings and reasons', () => {
   for (const locale of locales) {
     const t = translate(locale)

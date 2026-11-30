@@ -404,7 +404,13 @@ export function isFailedTrajectoryResult(
   if (payload?.ok === false || output?.status === 'error') return true
   const category = eventCategory(event)
   if (category !== 'tool' && category !== 'subtool') return false
-  if (output?.ok === false) return true
+  if (
+    output?.ok === false ||
+    (Number.isInteger(output?.artifact?.exit_code) &&
+      output.artifact.exit_code !== 0)
+  ) {
+    return true
+  }
   if (BUILTIN_TEXT_TOOLS.has(toolName)) return false
   return trajectoryToolMessage(output?.content ?? output)?.ok === false
 }
@@ -488,12 +494,23 @@ function splitStepName(event) {
   return { base: match[1], suffix: match[2] }
 }
 
+export function trajectoryLifecycleSuffix(event) {
+  const category = eventCategory(event)
+  const step = category === 'step' ? splitStepName(event) : null
+  const suffix = step ? step.suffix : eventSuffix(event)
+  if (
+    suffix === 'timeout' &&
+    (category === 'tool' ||
+      category === 'subtool' ||
+      step?.base.startsWith('tool.'))
+  ) {
+    return 'failed'
+  }
+  return suffix
+}
+
 function spanStatus(ordered, toolName) {
-  const suffixes = ordered.map((event) =>
-    eventCategory(event) === 'step'
-      ? splitStepName(event).suffix
-      : eventSuffix(event)
-  )
+  const suffixes = ordered.map(trajectoryLifecycleSuffix)
   if (suffixes.includes('cancelled')) return 'cancelled'
   if (suffixes.includes('interrupted')) return 'interrupted'
   if (suffixes.some((suffix) => FAILED_STATUSES.has(suffix))) return 'failed'
@@ -563,8 +580,6 @@ function buildSpan({
               : eventCategory(event) === category)
         )
       : []
-  const boundarySuffix = (event) =>
-    category === 'step' ? splitStepName(event).suffix : eventSuffix(event)
   let statusEvents = boundaryEvents.length ? boundaryEvents : ordered
   if (category === 'run') {
     const latestStart = statusEvents.findLastIndex(
@@ -574,18 +589,19 @@ function buildSpan({
   }
   const started = boundaryEvents.find(
     (event) =>
-      ['start', 'started'].includes(boundarySuffix(event)) ||
+      ['start', 'started'].includes(trajectoryLifecycleSuffix(event)) ||
       ['deepagents.agent.create', 'deepagents.agent.invoke'].includes(
         event.payload?.name
       )
   )
   const finished = (recordType === 'call' ? [...statusEvents] : [])
     .reverse()
-    .find(
-      (event) =>
-        ['done', 'completed'].includes(boundarySuffix(event)) ||
-        FAILED_STATUSES.has(boundarySuffix(event))
-    )
+    .find((event) => {
+      const suffix = trajectoryLifecycleSuffix(event)
+      return (
+        ['done', 'completed'].includes(suffix) || FAILED_STATUSES.has(suffix)
+      )
+    })
   const diagnostics = [
     ...new Set(ordered.flatMap((event) => event.payload?.diagnostics || []))
   ]
