@@ -2636,6 +2636,8 @@
       }
     },
     "environmentErrors": {
+      "setInUse": "Hay asistentes que usan este conjunto de variables. Desvincúlalos antes de eliminarlo.",
+      "mcpInUse": "Hay asistentes que usan este servidor MCP. Desvincúlalos antes de eliminarlo.",
       "setUnavailable": "El conjunto de variables seleccionado no está disponible. Elige un conjunto habilitado.",
       "requiredValues": "Faltan variables de entorno obligatorias. Elige un conjunto que las incluya o completa los valores de la Skill o del servidor MCP.",
       "undeclaredValues": "Hay variables que la Skill o el servidor MCP no declara. Revisa la declaración y elimina las variables que sobran.",
@@ -4288,6 +4290,7 @@
       "syncCancelled": "Tarea de sincronización cancelada",
       "syncCancelFailed": "No se pudo cancelar la tarea de sincronización",
       "availabilityRefreshed": "Disponibilidad de la ruta actualizada",
+      "availabilityRefreshFailed": "No se pudo comprobar la disponibilidad de la ruta. Inténtalo de nuevo.",
       "reprocessTitle": "Reprocesar fuente de datos",
       "reprocessConfirm": "¿Reprocesar esta fuente de datos con su política de procesamiento actual? Los archivos ya convertidos con la misma política se omitirán.",
       "reprocessConfirmAction": "Reprocesar",

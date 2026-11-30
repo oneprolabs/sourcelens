@@ -1743,10 +1743,10 @@ async function selectDetailFile(path) {
   try {
     const result = await previewSkillFile(detailRow.value.uuid, path)
     detailFilePreview.value = result?.content || ''
-  } catch (error) {
-    detailFilePreviewError.value =
-      error?.response?.data?.detail ||
-      t('lensAdmin.skillDetail.filePreviewUnavailable')
+  } catch {
+    detailFilePreviewError.value = t(
+      'lensAdmin.skillDetail.filePreviewUnavailable'
+    )
   } finally {
     detailFilePreviewLoading.value = false
   }

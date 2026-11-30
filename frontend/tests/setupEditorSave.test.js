@@ -4,6 +4,7 @@ import test from 'node:test'
 import vm from 'node:vm'
 import { ref } from 'vue'
 import {
+  datasourceOperationErrorMessage,
   datasourceUploadErrorMessage,
   isFileUploadDatasource
 } from '../src/pages/lens/datasourceHelpers.js'
@@ -30,6 +31,7 @@ async function handler(file, name, extras = {}) {
     showInfo() {},
     showError() {},
     extractErrorMessage: (error) => error.message,
+    datasourceOperationErrorMessage,
     datasourceUploadErrorMessage,
     lensConfigurationErrorMessage,
     ...extras

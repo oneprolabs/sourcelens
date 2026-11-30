@@ -729,9 +729,8 @@ async function load() {
     overview.value = await getTenantOverview()
     error.value = ''
     return true
-  } catch (e) {
-    error.value =
-      e?.response?.data?.detail || e?.message || t('tenantOverview.loadFailed')
+  } catch {
+    error.value = t('tenantOverview.loadFailed')
     return false
   } finally {
     loading.value = false

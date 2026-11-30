@@ -2636,6 +2636,8 @@
       }
     },
     "environmentErrors": {
+      "setInUse": "This variable set is used by assistants. Remove those bindings before deleting it.",
+      "mcpInUse": "This MCP server is used by assistants. Remove those bindings before deleting it.",
       "setUnavailable": "The selected variable set is unavailable. Choose an enabled variable set.",
       "requiredValues": "Required environment variables are missing. Choose a set that provides them or fill in the missing values for the Skill or MCP server.",
       "undeclaredValues": "Some variables are not declared by the Skill or MCP server. Check its declarations and remove any extra variables.",
@@ -4288,6 +4290,7 @@
       "syncCancelled": "Sync task cancelled",
       "syncCancelFailed": "Failed to cancel sync task",
       "availabilityRefreshed": "Path availability refreshed",
+      "availabilityRefreshFailed": "Couldn't check path availability. Try again.",
       "reprocessTitle": "Reprocess data source",
       "reprocessConfirm": "Reprocess this data source with its current processing policy? Files already converted with the same policy are skipped.",
       "reprocessConfirmAction": "Reprocess",

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
+import { datasourceOperationErrorMessage } from '../src/pages/lens/datasourceHelpers.js'
 
 const source = await readFile(
   new URL('../src/pages/lens/DataSourceDetailSettings.vue', import.meta.url),
@@ -34,7 +35,7 @@ function setup(save = async () => ({ uuid: 'one' })) {
     userStore: store,
     t: (k) => k,
     dataSourcePolicyLabel: () => 'Custom',
-    extractErrorMessage: (e) => e.message,
+    datasourceOperationErrorMessage,
     emit: (...event) => events.push(event),
     saveDataSourceSettings: async (uuid, payload) => {
       calls.push([uuid, JSON.parse(JSON.stringify(payload))])
@@ -81,7 +82,8 @@ test('saving freezes the request, blocks duplicate writes and retains failed dra
   let fail = true
   const { run, calls, events } = setup(async () => {
     await pending
-    if (fail) throw new Error('Cannot save')
+    if (fail)
+      throw { response: { data: { detail: 'Missing INTERNAL_SERVICE_TOKEN' } } }
     return { uuid: 'one' }
   })
   run("preset.value = 'manual'; fileLimit.value = 25")
@@ -94,7 +96,7 @@ test('saving freezes the request, blocks duplicate writes and retains failed dra
   ])
   release()
   await first
-  assert.equal(run('error.value'), 'Cannot save')
+  assert.equal(run('error.value'), 'lensAdmin.messages.saveFailed')
   assert.equal(run('dirty.value'), true)
   assert.equal(events.filter((e) => e[0] === 'saved').length, 0)
   fail = false
@@ -167,7 +169,7 @@ test('late task details cannot replace a later datasource even when the task id 
     TASK_METADATA_FIELDS: '',
     api: { get: () => pending },
     extractResponseData: (r) => r.data,
-    extractErrorMessage: (e) => e.message,
+    datasourceOperationErrorMessage,
     t: (k) => k
   })
   vm.runInContext(

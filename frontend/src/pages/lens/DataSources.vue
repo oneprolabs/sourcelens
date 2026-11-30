@@ -920,6 +920,7 @@ import {
   dataSourceProgressPercent,
   dataSourceStorageLabel,
   dataSourceRepository,
+  datasourceOperationErrorMessage,
   datasourceUploadErrorMessage,
   isDataSourceEnabled,
   isDataSourceSyncing,
@@ -1727,12 +1728,9 @@ async function load() {
           : 'catalog'
       knowledgeViewInitialized = true
     }
-  } catch (error) {
+  } catch {
     if (requestId !== loadRequestId || !pageActive) return
-    loadError.value = extractErrorMessage(
-      error,
-      t('lensAdmin.messages.loadFailed')
-    )
+    loadError.value = t('lensAdmin.messages.loadFailed')
   } finally {
     if (requestId === loadRequestId && pageActive) {
       loading.value = false
@@ -2284,7 +2282,7 @@ async function save(advance = false) {
   const filesToUpload = isFileUpload
     ? pendingUploadFiles.value.filter((file) => !file.existing)
     : []
-  const showUploadValidationError = (message) => {
+  const showSaveError = (message) => {
     formError.value = message
     showError(message)
   }
@@ -2293,13 +2291,11 @@ async function save(advance = false) {
       const limits = await getDataSourceUploadLimits()
       for (const file of filesToUpload) {
         if (!isSupportedUploadFile(file.name)) {
-          showUploadValidationError(
-            t('lensAdmin.messages.uploadUnsupportedType')
-          )
+          showSaveError(t('lensAdmin.messages.uploadUnsupportedType'))
           return
         }
         if (file.size > limits.max_bytes) {
-          showUploadValidationError(
+          showSaveError(
             t('lensAdmin.messages.uploadTooLarge', {
               size: limits.max_bytes / (1024 * 1024)
             })
@@ -2313,11 +2309,16 @@ async function save(advance = false) {
       form.value.source_type !== 'managed_workspace' &&
       !canSaveDatasource()
     ) {
-      throw new Error(t('lensAdmin.datasourceWizard.connectionRequired'))
+      showSaveError(t('lensAdmin.datasourceWizard.connectionRequired'))
+      return
     }
     let uuid = form.value.uuid
     if (mode.value === 'create') {
       const payloads = await buildCreatePayloads()
+      if (!payloads.length) {
+        showSaveError(t('lensAdmin.datasourceWizard.gitRepositoryRequired'))
+        return
+      }
       for (const payload of payloads) {
         const created = await createDataSource(payload)
         if (isFileUpload) {
@@ -2350,10 +2351,11 @@ async function save(advance = false) {
     await load()
   } catch (error) {
     const fallback = t('lensAdmin.messages.saveFailed')
-    formError.value = filesToUpload.length
-      ? datasourceUploadErrorMessage(error, fallback, t)
-      : extractErrorMessage(error, fallback)
-    showError(formError.value)
+    showSaveError(
+      filesToUpload.length
+        ? datasourceUploadErrorMessage(error, fallback, t)
+        : datasourceOperationErrorMessage(error, fallback, t)
+    )
   } finally {
     saving.value = false
   }
@@ -2449,9 +2451,7 @@ async function buildCreatePayloads() {
     return [buildPayload()]
   }
   const repositories = buildSelectedGitRepositoryPayloads()
-  if (!repositories.length) {
-    throw new Error(t('lensAdmin.datasourceWizard.gitRepositoryRequired'))
-  }
+  if (!repositories.length) return []
   return [
     {
       ...buildPayload(),
@@ -3335,6 +3335,12 @@ function uniquePathSegment(value, usedSegments) {
   return candidate
 }
 
+function showOperationError(error, key) {
+  showError(
+    datasourceOperationErrorMessage(error, t(`lensAdmin.messages.${key}`), t)
+  )
+}
+
 async function remove(row) {
   try {
     await deleteDataSource(row.uuid)
@@ -3348,7 +3354,7 @@ async function remove(row) {
     }
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.deleteFailed')))
+    showOperationError(error, 'deleteFailed')
   }
 }
 
@@ -3367,10 +3373,7 @@ async function sync(row) {
     )
     await load()
   } catch (error) {
-    showError(
-      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
-        t('lensAdmin.messages.syncFailed')
-    )
+    showOperationError(error, 'syncFailed')
   }
 }
 
@@ -3402,10 +3405,7 @@ async function confirmReprocess() {
     reprocessConfirmRow.value = null
     await load()
   } catch (error) {
-    showError(
-      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
-        t('lensAdmin.messages.reprocessFailed')
-    )
+    showOperationError(error, 'reprocessFailed')
   } finally {
     reprocessing.value = false
   }
@@ -3417,7 +3417,7 @@ async function refreshAvailability(row) {
     showSuccess(t('lensAdmin.messages.availabilityRefreshed'))
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.saveFailed')))
+    showOperationError(error, 'availabilityRefreshFailed')
   }
 }
 
@@ -3489,7 +3489,7 @@ async function toggleDataSourceEnabled(row) {
     showSuccess(t('lensAdmin.messages.saveSuccess'))
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.saveFailed')))
+    showOperationError(error, 'saveFailed')
   }
 }
 
@@ -3504,9 +3504,7 @@ async function cancelSync(row) {
     )
     await load()
   } catch (error) {
-    showError(
-      extractErrorMessage(error, t('lensAdmin.messages.syncCancelFailed'))
-    )
+    showOperationError(error, 'syncCancelFailed')
   }
 }
 

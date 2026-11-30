@@ -294,7 +294,7 @@ test('failed setup refresh keeps existing progress available and shows a retryab
   run('overview.value = { member_count: 12 }')
   await run('load()')
   assert.equal(run('overview.value.member_count'), 12)
-  assert.equal(run('error.value'), 'Temporarily unavailable')
+  assert.equal(run('error.value'), 'tenantOverview.loadFailed')
   assert.equal(run('loading.value'), false)
 })
 
@@ -366,7 +366,9 @@ test('failed progress refresh does not advance or fabricate completion', async (
   let retriesFocused = 0
   const run = await setup('TenantSetup.vue', {
     getTenantOverview: async () => {
-      throw new Error('Unavailable')
+      throw {
+        response: { data: { detail: 'Could not load INTERNAL_SERVICE_TOKEN' } }
+      }
     },
     retryTarget: { focus: () => retriesFocused++ }
   })
@@ -376,7 +378,7 @@ test('failed progress refresh does not advance or fabricate completion', async (
   await run('saved({ advance: true })')
   assert.equal(run('editor.value'), '')
   assert.equal(run('overview.value.setup.datasource_configured'), false)
-  assert.equal(run('error.value'), 'Unavailable')
+  assert.equal(run('error.value'), 'tenantOverview.loadFailed')
   assert.equal(retriesFocused, 1)
 })
 

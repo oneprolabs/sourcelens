@@ -29,6 +29,7 @@ const LENSNODE_ERROR_KEYS = {
   DATASOURCE_QUEUE_TIMEOUT: 'datasourceQueueTimeout',
   DATASOURCE_NOT_FOUND: 'datasourceNotFound',
   DATASOURCE_DISABLED: 'datasourceDisabled',
+  DATASOURCE_SYNC_NOT_SUPPORTED: 'datasourceSyncNotSupported',
   DATASOURCE_UPLOAD_LINK_INVALID: 'datasourceUploadLinkInvalid',
   DATASOURCE_UPLOAD_ORPHANED: 'datasourceUploadOrphaned',
   DATASOURCE_UPLOAD_TIMEOUT: 'datasourceUploadTimeout',

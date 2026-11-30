@@ -28,6 +28,15 @@ export function datasourceUploadErrorMessage(error, fallback, t) {
   return lensNodeErrorMessage(message, t) || fallback
 }
 
+export function datasourceOperationErrorMessage(error, fallback, t) {
+  const code = lensRequestErrorCode(error)
+  if (code === 'DATASOURCE_DISABLED')
+    return t('lensAdmin.knowledgeBulk.reasons.disabled')
+  if (code === 'DATASOURCE_SYNC_IN_PROGRESS')
+    return t('lensAdmin.knowledgeBulk.reasons.running')
+  return lensNodeErrorMessage(code, t) || fallback
+}
+
 export function formatDocIds(docIds) {
   if (Array.isArray(docIds)) {
     return docIds.join(', ')

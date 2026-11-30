@@ -95,7 +95,7 @@ test('knowledge load failure stays visible until retry succeeds', async () => {
   const first = vm.runInContext('load()', context)
   requests[0].reject(new Error('offline'))
   await first
-  assert.equal(context.loadError.value, 'offline')
+  assert.equal(context.loadError.value, 'lensAdmin.messages.loadFailed')
   assert.deepEqual(applied, [])
   const second = vm.runInContext('load()', context)
   requests[1].resolve(['restored'])

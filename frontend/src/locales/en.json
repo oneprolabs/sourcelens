@@ -154,6 +154,7 @@
     "datasourceNoMatch": "No matching datasource. Include a project or repository name.",
     "datasourceSyncFailed": "Datasource sync failed. Check the datasource before retrying.",
     "datasourceSyncTimeout": "Timed out waiting for datasource sync. Retry later.",
+    "datasourceSyncNotSupported": "This datasource does not support scheduled or manual sync.",
     "datasourceUploadRequired": "Upload files to this datasource before asking.",
     "datasourceUnavailable": "The bound datasource \"{name}\" has no available files. Contact an administrator.",
     "datasourceDisabled": "The selected datasource is disabled. Contact an administrator.",

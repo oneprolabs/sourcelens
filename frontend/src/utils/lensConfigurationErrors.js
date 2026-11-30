@@ -1,4 +1,6 @@
 const ENVIRONMENT_ERROR_KEYS = [
+  [/^ENVIRONMENT_VARIABLE_SET_IN_USE$/, 'setInUse'],
+  [/^MCP server is still bound to assistants\.$/, 'mcpInUse'],
   [
     /^The selected environment variable set is unavailable\.$/,
     'setUnavailable'

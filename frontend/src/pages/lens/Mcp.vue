@@ -703,7 +703,6 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
-import { extractErrorMessage } from '@/utils/api'
 import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 
 import BooleanRow from './components/BooleanRow.vue'
@@ -1024,10 +1023,10 @@ async function load() {
       manifests.map((manifest) => [manifest.key, manifest])
     )
     return true
-  } catch (error) {
+  } catch {
     if (requestId === loadRequestId) {
       catalogLoadError.value = true
-      showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+      showError(t('lensAdmin.messages.loadFailed'))
     }
     return false
   } finally {
@@ -1113,7 +1112,13 @@ async function remove(row) {
     showSuccess(t('lensAdmin.messages.deleteSuccess'))
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.deleteFailed')))
+    showError(
+      lensConfigurationErrorMessage(
+        error,
+        t,
+        t('lensAdmin.messages.deleteFailed')
+      )
+    )
   }
 }
 

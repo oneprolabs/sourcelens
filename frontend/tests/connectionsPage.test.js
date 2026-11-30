@@ -3,6 +3,10 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
+import {
+  lensNodeErrorMessage,
+  lensRequestErrorCode
+} from '../src/utils/lensNodeErrors.js'
 
 const source = await readFile(
   new URL('../src/pages/lens/Connections.vue', import.meta.url),
@@ -26,7 +30,8 @@ function page(overrides = {}) {
     useUserStore: () => user,
     useToast: () => ({ showError() {}, showSuccess() {} }),
     emptyValue: '—',
-    extractErrorMessage: (error) => error.message,
+    lensNodeErrorMessage,
+    lensRequestErrorCode,
     translatedPluginDisplayName: (plugin) => plugin?.display_name,
     listConnections: async () => [],
     getConnectionUsage: async () => null,
@@ -91,7 +96,7 @@ test('a failed connection refresh removes old rows and retry keeps the filter', 
   state.run('openConnectionDetail(connections.value[0])')
   rows = null
   assert.equal(await state.run('load()'), false)
-  assert.equal(state.run('listError.value'), 'Unavailable')
+  assert.equal(state.run('listError.value'), 'lensAdmin.connections.loadFailed')
   assert.equal(state.run('connections.value.length'), 0)
   assert.equal(state.run('connectionDetailOpen.value'), false)
   rows = [

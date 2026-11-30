@@ -54,7 +54,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/store/user'
 import { saveDataSourceSettings } from '@/api/lens'
-import { extractErrorMessage } from '@/utils/api'
+import { datasourceOperationErrorMessage } from './datasourceHelpers.js'
 import { dataSourcePolicyLabel } from './datasourceHelpers'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 
@@ -193,7 +193,11 @@ async function saveSettings() {
     emit('saved', row)
   } catch (failure) {
     if (request === generation && openedBy === identity())
-      error.value = extractErrorMessage(failure, t('common.error'))
+      error.value = datasourceOperationErrorMessage(
+        failure,
+        t('lensAdmin.messages.saveFailed'),
+        t
+      )
   } finally {
     if (request === generation) {
       saving.value = false

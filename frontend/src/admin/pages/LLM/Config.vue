@@ -1447,7 +1447,7 @@ import { readFallbackOrder } from './modelFallbackOrder'
 import { useTableSelection } from '@/composables/useTableSelection'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
-import { extractErrorMessage } from '@/utils/api'
+import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 import { providerLabel } from '@/admin/utils/llmProviderLabel'
 import { modelErrorMessage } from '@/utils/modelErrors'
 import { lensRequestErrorCode } from '@/utils/lensNodeErrors'
@@ -1501,7 +1501,7 @@ const NUMERIC_PARAM_RULES = {
 }
 
 function formErrorMessage(error, fallback) {
-  return extractErrorMessage(error, fallback)
+  return lensConfigurationErrorMessage(error, t, fallback)
 }
 
 function maskApiKey(value) {
@@ -2647,7 +2647,7 @@ async function setActive(row, value) {
     await updateActive(row, value)
     await loadAll()
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    showError(formErrorMessage(e, t('llm.config.saveError')))
   }
 }
 
@@ -2720,7 +2720,7 @@ async function setAsDefault(row) {
     })
     await loadAll()
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    showError(formErrorMessage(e, t('llm.config.saveError')))
   }
 }
 
@@ -2738,7 +2738,7 @@ async function confirmDeleteConfig() {
     showSuccess(t('management.bulkDeleted', { count: 1 }))
     await loadAll()
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    showError(formErrorMessage(e, t('lensAdmin.messages.deleteFailed')))
   }
 }
 
@@ -2763,7 +2763,11 @@ async function runBulkAction(action) {
     showSuccess(t(messageKey, { count: targets.length }))
     await loadAll()
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    const key =
+      action === 'delete'
+        ? 'lensAdmin.messages.deleteFailed'
+        : 'llm.config.saveError'
+    showError(formErrorMessage(e, t(key)))
   } finally {
     bulkLoadingKey.value = ''
   }

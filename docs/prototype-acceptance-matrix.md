@@ -39,15 +39,15 @@
 | 原型 ID / 页面 | 本地入口 | 已有局部证据 | 状态 |
 |---|---|---|---|
 | overview 管理概览 | `/management/overview` | §17、358–359、584、588–590、740–743、934–936、938–939 | 局部 |
-| setup 配置向导 | `/management/setup` | §18–19、276–280、285–287、360–361、642、675–688、883–892、934、941、944 | 局部 |
+| setup 配置向导 | `/management/setup` | §18–19、276–280、285–287、360–361、642、675–688、883–892、934、941、944–945 | 局部 |
 | assistants 助手 | `/management/lens/assistants` | §20、23–26、81、254、601–602、641、727–739、789、902 | 局部 |
 | runs 问答历史 | `/management/lens/runs` | §83、267–268、593、598–600、645、746–750、752–756、906、908 | 局部 |
 | shares QA 榜单审核 | `/management/lens/shares` | §95–96、264–265、594–597、604、633、743–745、906、908 | 局部 |
 | eval 评估数据集 | `/management/lens/evaluation` | §82、137、266、622、757、759、898、906、908 | 局部 |
 | eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758、760–762、851–858 | 局部 |
 | eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765、859–860、862–863 | 局部 |
-| envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766、792–793、902、921、943 | 局部 |
-| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797、902、940、942–943 | 局部 |
+| envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766、792–793、902、921、943、945 | 局部 |
+| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797、902、940、942–943、945 | 局部 |
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771–774、898、905、906 | 局部 |
 | groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628、775、793、906、921 | 局部 |
 | tenantinfo 租户信息 | `/management/tenant` | §152、257、292、629、776、840 | 局部 |

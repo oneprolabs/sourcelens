@@ -650,7 +650,6 @@ import PaginationBar from '@/components/ui/PaginationBar.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
-import { extractErrorMessage } from '@/utils/api'
 import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 import { formatRelativeDate } from '@/utils/timezone'
 
@@ -957,9 +956,7 @@ async function toggleEditReveal() {
   if (!result.current) return
   editRevealLoading.value = false
   if (result.error) {
-    showError(
-      extractErrorMessage(result.error, t('lensAdmin.messages.loadFailed'))
-    )
+    showError(t('lensAdmin.messages.loadFailed'))
     return
   }
   const values = new Map(
@@ -1031,9 +1028,7 @@ async function toggleViewReveal() {
   if (!result.current) return
   viewLoading.value = false
   if (result.error) {
-    showError(
-      extractErrorMessage(result.error, t('lensAdmin.messages.loadFailed'))
-    )
+    showError(t('lensAdmin.messages.loadFailed'))
     return
   }
   viewValues.value = (result.value.values || []).map((item) => ({ ...item }))
@@ -1150,7 +1145,11 @@ async function confirmDelete() {
   } catch (error) {
     if (identity === currentIdentity()) {
       showError(
-        extractErrorMessage(error, t('lensAdmin.messages.deleteFailed'))
+        lensConfigurationErrorMessage(
+          error,
+          t,
+          t('lensAdmin.messages.deleteFailed')
+        )
       )
     }
   } finally {

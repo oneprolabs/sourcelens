@@ -154,6 +154,7 @@
     "datasourceNoMatch": "No se encontró una fuente de datos coincidente.",
     "datasourceSyncFailed": "La sincronización falló. Compruebe la fuente e inténtelo de nuevo.",
     "datasourceSyncTimeout": "Tiempo de espera agotado al sincronizar.",
+    "datasourceSyncNotSupported": "Esta fuente de datos no admite la sincronización programada ni manual.",
     "datasourceUploadRequired": "Suba archivos a esta fuente antes de preguntar.",
     "datasourceUnavailable": "La fuente de datos vinculada \"{name}\" no tiene archivos disponibles. Contacte con un administrador.",
     "datasourceDisabled": "La fuente seleccionada está desactivada.",

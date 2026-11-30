@@ -154,6 +154,7 @@
     "datasourceNoMatch": "未匹配到数据源，请在问题中注明项目或仓库名称。",
     "datasourceSyncFailed": "数据源同步失败，请检查数据源状态后重试。",
     "datasourceSyncTimeout": "等待数据源同步超时，请稍后重试。",
+    "datasourceSyncNotSupported": "此知识库不支持定时或手动同步。",
     "datasourceUploadRequired": "数据源没有可用文件，请先上传文件。",
     "datasourceUnavailable": "当前绑定的数据源「{name}」没有可用的文件内容，请联系管理员。",
     "datasourceDisabled": "所选数据源已停用，请联系管理员。",

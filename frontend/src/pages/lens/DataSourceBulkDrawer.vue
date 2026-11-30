@@ -115,8 +115,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { extractErrorMessage } from '@/utils/api'
 import { dataSourceBulkSkipReason } from './datasourceBulk.js'
+import { datasourceOperationErrorMessage } from './datasourceHelpers.js'
 
 const props = defineProps({
   show: Boolean,
@@ -161,8 +161,19 @@ function resultLabel(result) {
     return t('lensAdmin.knowledgeBulk.skipped', {
       reason: t(`lensAdmin.knowledgeBulk.reasons.${result.reason}`)
     })
-  if (result.status === 'failed')
-    return extractErrorMessage(result.error, t('lensAdmin.messages.saveFailed'))
+  if (result.status === 'failed') {
+    const key =
+      props.action === 'sync' || props.action === 'retry'
+        ? 'syncFailed'
+        : props.action === 'delete'
+          ? 'deleteFailed'
+          : 'saveFailed'
+    return datasourceOperationErrorMessage(
+      result.error,
+      t(`lensAdmin.messages.${key}`),
+      t
+    )
+  }
   return t(
     `lensAdmin.knowledgeBulk.${['sync', 'retry'].includes(props.action) ? 'submitted' : 'success'}`
   )

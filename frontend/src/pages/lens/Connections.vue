@@ -996,7 +996,6 @@ import {
 } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
-import { extractErrorMessage } from '@/utils/api'
 import {
   lensNodeErrorMessage,
   lensRequestErrorCode
@@ -1470,7 +1469,7 @@ async function load() {
     listError.value = ''
     void loadPluginIcons(supportedPlugins, requestId)
     return true
-  } catch (error) {
+  } catch {
     if (requestId !== loadRequestId) return false
     connections.value = []
     plugins.value = []
@@ -1478,10 +1477,7 @@ async function load() {
     manifestLoadFailed.value = false
     closeConnectionDetail()
     if (drawerOpen.value) closeDrawer()
-    listError.value = extractErrorMessage(
-      error,
-      t('lensAdmin.connections.loadFailed')
-    )
+    listError.value = t('lensAdmin.connections.loadFailed')
     if (props.embedded) showError(listError.value)
     return false
   } finally {
@@ -1769,7 +1765,10 @@ async function toggleDetailConnectionStatus() {
       form.value.status = nextStatus
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.connections.saveFailed')))
+    showError(
+      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+        t('lensAdmin.connections.saveFailed')
+    )
   } finally {
     saving.value = false
   }
@@ -1909,8 +1908,8 @@ async function confirmRemoveRow() {
     await load()
   } catch (error) {
     showError(
-      lensNodeErrorMessage(error.response?.data?.detail, t) ||
-        extractErrorMessage(error, t('lensAdmin.connections.deleteFailed'))
+      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+        t('lensAdmin.connections.deleteFailed')
     )
   } finally {
     deleting.value = false
