@@ -13,7 +13,6 @@
       :actions="actions"
       :label="label"
       :compact="prototype"
-      :mobile-sheet="prototype"
       :prototype-desktop="prototype"
       @select="handleAction"
     />

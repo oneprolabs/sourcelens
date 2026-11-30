@@ -75,6 +75,7 @@ test('row action menus open above the trigger when mobile items would overflow',
     })
     vm.runInContext(`${contents.slice(start, end)}\nopenMenu()`, context)
     assert.equal(context.open.value, true)
+    assert.equal(context.menuStyle.value.width, '204px')
     assert.equal(
       context.menuStyle.value.bottom !== undefined,
       opensUpward,
@@ -122,7 +123,7 @@ test('task mobile menu sits inside the viewport bottom while desktop remains anc
       assert.equal(style.bottom, '8px')
       assert.equal(style.width, 'auto')
     } else {
-      assert.equal(style.width, '202px')
+      assert.equal(style.width, '204px')
       assert.equal(style.top, '359px')
       assert.equal(style.right, undefined)
     }

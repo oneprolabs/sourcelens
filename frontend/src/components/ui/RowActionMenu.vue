@@ -25,7 +25,7 @@
         <div
           ref="menuRef"
           role="menu"
-          class="sl-dropdown-panel fixed z-50 max-h-[calc(100vh-1rem)] min-w-44 overflow-y-auto p-1"
+          class="sl-dropdown-panel fixed z-50 max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain p-1"
           :class="{
             'row-action-menu-compact': compact,
             'row-action-menu-mobile-sheet': mobileSheet,
@@ -57,7 +57,9 @@
               :title="action.disabledReason || action.label"
               @click="selectAction(action)"
             >
-              <span class="inline-flex h-4 w-4 items-center justify-center">
+              <span
+                class="inline-flex h-4 w-4 shrink-0 items-center justify-center"
+              >
                 <span
                   v-if="action.loading"
                   class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
@@ -70,7 +72,9 @@
                   aria-hidden="true"
                 />
               </span>
-              <span>{{ action.label }}</span>
+              <span class="min-w-0 [overflow-wrap:anywhere]">{{
+                action.label
+              }}</span>
             </button>
           </template>
         </div>
@@ -103,7 +107,7 @@ const props = defineProps({
   },
   mobileSheet: {
     type: Boolean,
-    default: false
+    default: true
   },
   prototypeDesktop: {
     type: Boolean,
@@ -140,10 +144,7 @@ function openMenu(focusFirst = false) {
   const rect = triggerRef.value?.getBoundingClientRect()
   if (!rect) return
 
-  const menuWidth = Math.min(
-    props.prototypeDesktop ? 204 : props.compact ? 202 : 176,
-    window.innerWidth - 16
-  )
+  const menuWidth = Math.min(204, window.innerWidth - 16)
   const menuGap = props.prototypeDesktop ? 8 : 4
   const estimatedHeight = props.actions.reduce((height, action) => {
     const dividerHeight = action.divider ? 9 : 0
@@ -169,7 +170,7 @@ function openMenu(focusFirst = false) {
     props.mobileSheet && window.innerWidth <= 820
       ? { left: '8px', right: '8px', bottom: '8px', width: 'auto' }
       : {
-          ...(props.compact ? { width: `${menuWidth}px`, minWidth: '0' } : {}),
+          width: `${menuWidth}px`,
           left: `${Math.max(
             8,
             Math.min(boundedLeft, window.innerWidth - menuWidth - 8)
