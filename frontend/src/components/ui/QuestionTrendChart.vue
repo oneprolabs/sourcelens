@@ -14,8 +14,13 @@
           :y2="tick.y"
           :stroke-dasharray="tick.value ? '3 4' : undefined"
         />
-        <text x="34" :y="tick.y + 3" text-anchor="end">
-          {{ axisNumbers.format(tick.value) }}
+        <text
+          class="question-trend-tick"
+          x="34"
+          :y="tick.y + 3"
+          text-anchor="end"
+        >
+          {{ formatTick(tick.value) }}
         </text>
       </g>
       <g v-for="(bar, index) in bars" :key="bar.date">
@@ -47,7 +52,7 @@
           height="156"
           fill="transparent"
           @pointerenter="showHover($event, bar)"
-          @click="selected = bar"
+          @click="selectedDate = bar.date"
         />
       </g>
     </svg>
@@ -86,9 +91,13 @@ import { useI18n } from 'vue-i18n'
 
 const props = defineProps({
   series: { type: Array, required: true },
-  label: { type: String, required: true }
+  label: { type: String, required: true },
+  scaleFromPeak: { type: Boolean, default: false }
 })
-const selected = ref(null)
+const selectedDate = ref(null)
+const selected = computed(() =>
+  props.series.find(({ date }) => date === selectedDate.value)
+)
 const { t, locale } = useI18n()
 const numbers = computed(() => new Intl.NumberFormat(locale.value))
 const axisNumbers = computed(
@@ -107,19 +116,28 @@ const barWidth = computed(() => Math.min(slotWidth.value * 0.62, 28))
 const labelInterval = computed(() =>
   Math.max(1, Math.ceil(props.series.length / 10))
 )
-const step = computed(() => {
-  const maxCount = Math.max(...props.series.map((row) => row.count))
-  const ideal = Math.max(1, maxCount / 4)
-  const scale = 10 ** Math.floor(Math.log10(ideal))
-  return [1, 2, 5, 10].find((factor) => factor >= ideal / scale) * scale
+function roundUp(value) {
+  const magnitude = 10 ** Math.floor(Math.log10(value))
+  return [1, 2, 5, 10].find((factor) => factor >= value / magnitude) * magnitude
+}
+const axis = computed(() => {
+  const peak = Math.max(1, ...props.series.map((row) => row.count))
+  if (props.scaleFromPeak && peak > 4) {
+    const top = roundUp(peak)
+    const divisions = top % 4 === 0 ? 4 : 5
+    return { step: top / divisions, divisions }
+  }
+  return { step: roundUp(Math.max(1, peak / 4)), divisions: 4 }
 })
-const toY = (value) => 166 - (value * 39) / step.value
-const ticks = computed(() =>
-  [4, 3, 2, 1, 0].map((tick) => ({
-    value: tick * step.value,
-    y: toY(tick * step.value)
-  }))
-)
+const toY = (value) =>
+  166 - (156 * value) / (axis.value.step * axis.value.divisions)
+const ticks = computed(() => {
+  const { step, divisions } = axis.value
+  return Array.from({ length: divisions + 1 }, (_, index) => {
+    const value = (divisions - index) * step
+    return { value, y: toY(value) }
+  })
+})
 const bars = computed(() =>
   props.series.map((row, index) => ({
     ...row,
@@ -127,11 +145,16 @@ const bars = computed(() =>
     y: toY(row.count)
   }))
 )
+function formatTick(value) {
+  const format = props.scaleFromPeak && value < 10_000 ? numbers : axisNumbers
+  return format.value.format(value)
+}
+
 function showHover(event, bar) {
-  if (event.pointerType !== 'touch') selected.value = bar
+  if (event.pointerType !== 'touch') selectedDate.value = bar.date
 }
 
 function clearHover(event) {
-  if (event.pointerType !== 'touch') selected.value = null
+  if (event.pointerType !== 'touch') selectedDate.value = null
 }
 </script>

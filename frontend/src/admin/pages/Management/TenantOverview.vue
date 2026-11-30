@@ -182,18 +182,14 @@
               </router-link>
             </div>
           </section>
-          <section class="tenant-overview-panel">
+        </div>
+        <div class="tenant-overview-grid">
+          <section class="tenant-overview-panel tenant-overview-trend">
             <header class="tenant-panel-heading">
               <div>
                 <h2>{{ t('tenantOverview.questions') }}</h2>
-                <p>
-                  {{
-                    t(
-                      questionChange
-                        ? 'tenantOverview.questionsWithComparisonHint'
-                        : 'tenantOverview.questionsHint'
-                    )
-                  }}
+                <p v-if="hasQuestions">
+                  {{ t('tenantOverview.questionsHint') }}
                 </p>
               </div>
             </header>
@@ -201,6 +197,7 @@
               v-if="hasQuestions"
               :series="overview.question_series_7d"
               :label="t('tenantOverview.questions')"
+              scale-from-peak
             />
             <div v-else class="tenant-overview-empty">
               <span class="tenant-empty-icon">

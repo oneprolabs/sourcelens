@@ -195,7 +195,7 @@ test('overview chart fits integer counts without losing quiet days', async () =>
   const run = await setup(
     new URL('../src/components/ui/QuestionTrendChart.vue', import.meta.url),
     {
-      defineProps: () => ({ series })
+      defineProps: () => ({ series, scaleFromPeak: true })
     }
   )
   const ticks = JSON.parse(run('JSON.stringify(ticks.value)'))
@@ -213,6 +213,44 @@ test('overview chart fits integer counts without losing quiet days', async () =>
   assert.ok(bars.every(({ x }) => x > 40 && x < 630))
   assert.equal(run('labelInterval.value'), 1)
   assert.equal(run('barWidth.value'), 28)
+})
+
+test('tenant trend uses the rounded peak and keeps all tick labels integral', async () => {
+  const props = ref({ series: [], scaleFromPeak: true })
+  const run = await setup(
+    new URL('../src/components/ui/QuestionTrendChart.vue', import.meta.url),
+    { defineProps: () => props.value }
+  )
+  for (const [peak, expected] of [
+    [530, [1000, 750, 500, 250, 0]],
+    [5, [5, 4, 3, 2, 1, 0]],
+    [49, [50, 40, 30, 20, 10, 0]],
+    [2_650_000, [5_000_000, 3_750_000, 2_500_000, 1_250_000, 0]]
+  ]) {
+    props.value.series = [{ date: '2026-11-24', count: peak }]
+    const ticks = JSON.parse(run('JSON.stringify(ticks.value)'))
+    assert.deepEqual(
+      ticks.map(({ value }) => value),
+      expected
+    )
+    assert.equal(ticks[0].y, 10)
+    assert.equal(ticks.at(-1).y, 166)
+    assert.equal(run('bars.value[0].y'), 166 - (156 * peak) / expected[0])
+  }
+})
+
+test('a selected trend day reads the current count after refresh', async () => {
+  const props = ref({ series: [{ date: '2026-11-24', count: 0 }] })
+  const run = await setup(
+    new URL('../src/components/ui/QuestionTrendChart.vue', import.meta.url),
+    { defineProps: () => props.value }
+  )
+  run("showHover({ pointerType: 'mouse' }, bars.value[0])")
+  assert.equal(run('selected.value.count'), 0)
+  props.value.series = [{ date: '2026-11-24', count: 1 }]
+  assert.equal(run('selected.value.count'), 1)
+  props.value.series = [{ date: '2026-11-25', count: 4 }]
+  assert.equal(run('selected.value'), undefined)
 })
 
 test('platform trend fits all thirty dates while spacing the visible labels', async () => {

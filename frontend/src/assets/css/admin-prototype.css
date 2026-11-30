@@ -2514,6 +2514,16 @@
     400 clamp(11px, calc(28px - 2.5cqw), 20px) ui-monospace,
     monospace;
 }
+.tenant-overview-trend .question-trend-plot {
+  overflow: visible;
+}
+.tenant-overview-trend .question-trend-plot text {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(10px, calc(40px - 6cqw), 20px);
+}
+.tenant-overview-trend .question-trend-plot .question-trend-tick {
+  font-size: clamp(10px, calc(40px - 6cqw), 17px);
+}
 @container question-trend (max-width: 360px) {
   .question-trend-date-dense {
     display: none;
@@ -2521,6 +2531,9 @@
 }
 .question-trend-bar {
   fill: var(--sl-accent);
+}
+:root[data-theme='dark'] .tenant-overview-trend .question-trend-bar {
+  fill: #7893ff;
 }
 .question-trend-tooltip {
   position: absolute;
@@ -2548,6 +2561,7 @@
   border-top: 1px solid var(--sl-border-soft);
   color: var(--sl-text-secondary);
   font-size: 13.5px;
+  line-height: 1.4;
 }
 .tenant-overview-activity li:first-child {
   border-top: 0;
@@ -2574,7 +2588,7 @@
   overflow-wrap: anywhere;
 }
 .tenant-overview-activity time {
-  color: var(--sl-text-subtle);
+  color: var(--sl-text-muted);
   font-size: 12px;
   line-height: 1.4;
   white-space: nowrap;

@@ -4538,8 +4538,7 @@
     "noSources": "Crea tu primera fuente de conocimiento para que los asistentes tengan material de referencia.",
     "noSourcesTitle": "Aún no hay fuentes de conocimiento",
     "questions": "Preguntas de los últimos 7 días",
-    "questionsHint": "Preguntas por día UTC, sin evaluaciones",
-    "questionsWithComparisonHint": "Preguntas por día UTC, sin evaluaciones. El cambio se compara con los 7 días anteriores.",
+    "questionsHint": "Recuento diario en UTC",
     "noQuestions": "La tendencia aparecerá cuando haya preguntas.",
     "noQuestionsTitle": "Aún no hay datos",
     "activity": "Actividad reciente",
@@ -4582,7 +4581,7 @@
         "source": "Registros de fuentes de conocimiento"
       },
       "questions": {
-        "definition": "Preguntas de usuarios en los últimos 7 días, en comparación con los 7 días anteriores. El gráfico abarca hoy y los 6 días naturales previos en UTC.",
+        "definition": "Preguntas de usuarios en los últimos 7 días, sin contar las evaluaciones, frente a los 7 días anteriores. El gráfico abarca hoy y los 6 días naturales previos en UTC.",
         "source": "Registros de preguntas de usuarios"
       },
       "sourceHealth": {

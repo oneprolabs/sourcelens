@@ -4538,8 +4538,7 @@
     "noSources": "Create your first knowledge source so assistants have material to reference.",
     "noSourcesTitle": "No knowledge sources yet",
     "questions": "Questions in the last 7 days",
-    "questionsHint": "User questions by UTC day, excluding evaluations",
-    "questionsWithComparisonHint": "User questions by UTC day, excluding evaluations. Change is compared with the previous 7 days.",
+    "questionsHint": "Daily counts in UTC",
     "noQuestions": "The trend will appear after someone asks a question.",
     "noQuestionsTitle": "No data yet",
     "activity": "Recent activity",
@@ -4582,7 +4581,7 @@
         "source": "Knowledge source records"
       },
       "questions": {
-        "definition": "User questions over the past 7 days, compared with the preceding 7 days. The chart uses today and the previous 6 UTC calendar days.",
+        "definition": "User questions over the past 7 days, excluding evaluation runs and compared with the preceding 7 days. The chart uses today and the previous 6 UTC calendar days.",
         "source": "User question records"
       },
       "sourceHealth": {
