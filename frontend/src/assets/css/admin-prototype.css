@@ -2847,7 +2847,7 @@
   color: var(--sl-text-muted);
   font-size: 13px;
 }
-#setup-stage-model .tenant-setup-chips {
+:is(#setup-stage-model, #setup-stage-datasource) .tenant-setup-chips {
   margin-top: 0;
 }
 .tenant-setup-chips {
@@ -2970,9 +2970,7 @@
   max-width: 100%;
   margin-left: auto;
 }
-.tenant-setup-summary-top [data-ui-button],
-.tenant-setup-node-row > [data-ui-button],
-.tenant-setup-connection-actions [data-ui-button] {
+.tenant-setup-summary-top [data-ui-button] {
   height: auto;
   max-width: 100%;
   min-height: 30px;
@@ -2981,7 +2979,7 @@
 }
 :root:has(.layout-admin)
   .tenant-setup-page
-  .tenant-setup-stage-actions
+  :is(.tenant-setup-stage-actions, .tenant-setup-sub-actions)
   > :is([data-ui-button], a) {
   display: inline-grid;
   min-width: 0;
@@ -2996,11 +2994,14 @@
   box-shadow: none;
   text-decoration: none;
 }
-.tenant-setup-stage-actions > :is(a, [data-ui-button]):focus-visible {
+:is(.tenant-setup-stage-actions, .tenant-setup-sub-actions)
+  > :is(a, [data-ui-button]):focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: 2px;
 }
-.tenant-setup-stage-actions > :is(a, [data-ui-button]) > span {
+:is(.tenant-setup-stage-actions, .tenant-setup-sub-actions)
+  > :is(a, [data-ui-button])
+  > span {
   display: inline-flex;
   min-height: 30px;
   max-width: 100%;
@@ -3030,7 +3031,7 @@
   background: transparent;
   color: var(--sl-brand-strong);
 }
-.tenant-setup-stage-actions
+:is(.tenant-setup-stage-actions, .tenant-setup-sub-actions)
   > :is(a, [data-ui-button]:not(:disabled)):hover
   > span {
   background: var(--sl-bg-hover);
@@ -3041,160 +3042,111 @@
   background: var(--sl-accent);
   filter: brightness(1.08);
 }
-.tenant-setup-connections a {
-  color: #4a68d8;
-  font-size: 12px;
-}
 .tenant-setup-connections {
+  display: grid;
+  gap: 8px;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px dashed var(--sl-border-default);
 }
-.tenant-setup-node-row {
-  display: flex;
-  flex-wrap: wrap;
+.tenant-setup-sub-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 10px;
-  margin-bottom: 8px;
-  color: var(--sl-text-secondary);
-  font-size: 12.5px;
+  gap: 4px 10px;
 }
-.tenant-setup-node-row h3 {
-  flex: none;
-  width: 76px;
-  font-weight: 500;
-}
-.tenant-setup-node-row p {
-  min-width: 0;
-  flex: 1 1 0;
+.tenant-setup-subtitle {
   color: var(--sl-text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: normal;
   overflow-wrap: anywhere;
 }
-.tenant-setup-node-list {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 0;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.tenant-setup-node-row > [data-ui-button] {
-  margin-left: auto;
-}
-.tenant-setup-node-list li {
-  max-width: 100%;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--sl-bg-hover);
-  overflow-wrap: anywhere;
-}
-.tenant-setup-connection-row,
-.tenant-setup-connection-actions,
-.tenant-setup-connection-list {
-  display: flex;
-  flex-wrap: wrap;
+.tenant-setup-sub-optional {
+  display: inline-flex;
+  min-height: 20px;
   align-items: center;
-  gap: 6px 14px;
-}
-.tenant-setup-connection-list {
-  flex: 1 1 200px;
-  min-width: 0;
-  gap: 6px;
-}
-.tenant-setup-connection-list li,
-.tenant-setup-connection-list button {
-  max-width: 100%;
-}
-.tenant-setup-connection-list button {
-  padding: 3px 10px;
-  border-radius: 999px;
+  padding-inline: 7px;
+  border-radius: 4px;
   background: var(--sl-bg-hover);
-  color: var(--sl-text-secondary);
-  font-size: 12px;
-  text-align: left;
+  font-size: 11px;
+  line-height: 1;
+}
+.tenant-setup-sub-content {
+  min-width: 0;
+  color: var(--sl-text-muted);
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
-.tenant-setup-connection-list button:disabled {
+.tenant-setup-sub-content[role='alert'] {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.tenant-setup-sub-actions {
+  display: flex;
+  grid-column: 3;
+  grid-row: 1;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+}
+.tenant-setup-sub-actions > a > .tenant-setup-sub-icon {
+  width: 30px;
+  padding-inline: 0;
+}
+.tenant-setup-connection-list {
+  align-items: center;
+}
+.tenant-setup-connection-list > li > button {
+  display: inline-grid;
+  max-width: 100%;
+  align-items: center;
+  border-radius: 999px;
+  text-align: start;
+  vertical-align: top;
+}
+.tenant-setup-connection-list > li > button:disabled {
   cursor: default;
 }
-.tenant-setup-connection-empty {
-  color: var(--sl-text-muted);
-  font-size: 12px;
+.tenant-setup-connection-list > li > button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
 }
-.tenant-setup-connection-actions {
-  justify-content: flex-end;
-  gap: 0 6px;
-  margin-left: auto;
-}
-.tenant-setup-connection-actions a {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  padding-inline: 4px;
-  overflow-wrap: anywhere;
+.tenant-setup-connection-list > li {
+  max-width: 100%;
 }
 @media (max-width: 480px) {
-  .tenant-setup-node-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 2px;
+  .tenant-setup-sub-row {
+    grid-template-columns: minmax(0, 64px) minmax(0, 1fr) auto;
+    column-gap: 6px;
   }
-  .tenant-setup-node-row h3 {
-    width: auto;
-    align-self: end;
-    overflow-wrap: anywhere;
-  }
-  .tenant-setup-node-row > p {
-    grid-column: 1;
-    grid-row: 2;
-    align-self: start;
-    overflow-wrap: anywhere;
-  }
-  .tenant-setup-node-row > [data-ui-button] {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  .tenant-setup-node-row > p[role='alert'],
-  .tenant-setup-node-list {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .tenant-setup-node-row:has(> ul, > [role='alert']) > [data-ui-button] {
-    grid-row: 1;
-  }
-  .tenant-setup-connection-row {
-    gap: 4px 8px;
-  }
-  .tenant-setup-connection-actions [data-ui-button] {
-    padding-inline: 8px;
-  }
-  .tenant-setup-connection-actions a {
-    padding-inline: 0;
+}
+@media (min-width: 375px) and (max-width: 480px) {
+  #setup-stage-datasource
+    .tenant-setup-stage-actions:has(> :nth-child(3))
+    > *
+    > span {
+    padding-inline: 10px;
   }
 }
 @media (max-width: 360px) {
-  .tenant-setup-node-row > p {
-    grid-column: 1 / -1;
+  .tenant-setup-sub-row:has(> ul) {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .tenant-setup-node-row > [data-ui-button] {
-    grid-row: 1;
+  .tenant-setup-sub-row:has(> ul) > .tenant-setup-sub-actions {
+    grid-column: 2;
+  }
+  ul.tenant-setup-sub-content {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   #setup-stage-datasource .tenant-setup-stage-actions {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-  }
-  #setup-stage-datasource
-    .tenant-setup-stage-actions
-    > :first-child:nth-last-child(3) {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
-  #setup-stage-datasource .tenant-setup-stage-actions > :not(:first-child) > span {
-    padding-inline: 6px;
+    display: contents;
   }
 }
 .tenant-setup-retry {
+  display: inline-grid;
+  place-items: center;
   color: #4a68d8;
   text-decoration: underline;
 }
@@ -3211,8 +3163,7 @@
 :root[data-theme='dark'] .tenant-setup-link svg {
   color: inherit;
 }
-:root[data-theme='dark'] .tenant-panel-heading a,
-:root[data-theme='dark'] .tenant-setup-connections a {
+:root[data-theme='dark'] .tenant-panel-heading a {
   color: #aebdfb;
 }
 :root[data-theme='dark'] .tenant-setup-retry {
@@ -3403,13 +3354,11 @@
   }
   :root:has(.layout-admin)
     .tenant-setup-page
-    .tenant-setup-stage-actions
+    :is(.tenant-setup-stage-actions, .tenant-setup-sub-actions)
     > :is([data-ui-button], a),
   .tenant-setup-page .tenant-setup-summary-top [data-ui-button],
-  .tenant-setup-page .tenant-setup-node-row > [data-ui-button],
-  .tenant-setup-page .tenant-setup-connection-actions [data-ui-button],
-  .tenant-setup-page .tenant-setup-connection-actions a,
-  .tenant-setup-page .tenant-setup-connection-list button {
+  .tenant-setup-page .tenant-setup-connection-list button,
+  .tenant-setup-page .tenant-setup-retry {
     min-width: 44px;
     min-height: 44px;
   }

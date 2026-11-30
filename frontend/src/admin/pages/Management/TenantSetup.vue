@@ -273,14 +273,23 @@
                 }}</span>
               </p>
               <p
-                v-if="stage.key !== 'model' || !stage.items?.length"
+                v-if="
+                  !['model', 'datasource'].includes(stage.key) ||
+                  !stage.items?.length
+                "
                 class="tenant-setup-resource-count"
                 :data-empty="!stage.count || undefined"
               >
                 {{
                   stage.count
                     ? t('tenantSetup.resourceCount', { count: stage.count })
-                    : t('tenantSetup.empty')
+                    : t(
+                        stage.key !== 'datasource'
+                          ? 'tenantSetup.empty'
+                          : stageDisplayState(stage) === 'skipped'
+                            ? 'tenantSetup.datasourceSkipped'
+                            : 'tenantSetup.noSources'
+                      )
                 }}
               </p>
               <ul
@@ -356,15 +365,16 @@
                   </template>
                 </li>
                 <li
-                  v-if="
-                    stage.key === 'model' && stage.count > stage.items.length
-                  "
+                  v-if="stage.count > stage.items.length"
                   class="tenant-setup-chip tenant-setup-chip-more"
                 >
                   {{
-                    t('tenantSetup.moreModels', {
-                      count: stage.count - stage.items.length
-                    })
+                    t(
+                      stage.key === 'model'
+                        ? 'tenantSetup.moreModels'
+                        : 'tenantSetup.moreSources',
+                      { count: stage.count - stage.items.length }
+                    )
                   }}
                 </li>
               </ul>
@@ -372,10 +382,18 @@
                 v-if="stage.key === 'datasource'"
                 class="tenant-setup-connections"
               >
-                <div class="tenant-setup-node-row">
-                  <h3>{{ t('tenantSetup.syncNodes') }}</h3>
-                  <p v-if="nodesLoading">{{ t('common.loading') }}</p>
-                  <p v-else-if="nodesError" role="alert">
+                <div class="tenant-setup-sub-row tenant-setup-node-row">
+                  <h3 class="tenant-setup-subtitle">
+                    {{ t('tenantSetup.syncNodes') }}
+                  </h3>
+                  <p v-if="nodesLoading" class="tenant-setup-sub-content">
+                    {{ t('common.loading') }}
+                  </p>
+                  <p
+                    v-else-if="nodesError"
+                    class="tenant-setup-sub-content"
+                    role="alert"
+                  >
                     {{ t('tenantSetup.nodesLoadError') }}
                     <button
                       type="button"
@@ -385,40 +403,47 @@
                       {{ t('common.tryAgain') }}
                     </button>
                   </p>
-                  <p v-else-if="!nodes.length">
+                  <p v-else-if="!nodes.length" class="tenant-setup-sub-content">
                     {{ t('tenantSetup.noNodes') }}
                   </p>
-                  <ul v-else class="tenant-setup-node-list">
-                    <li v-for="node in nodes" :key="node.uuid">
-                      {{ node.name }} · {{ nodeStatusLabel(node)
-                      }}<template v-if="node.is_private">
-                        · {{ t('tenantSetup.nodeSelection.private') }}</template
-                      >
+                  <ul
+                    v-else
+                    class="tenant-setup-sub-content tenant-setup-chips"
+                  >
+                    <li
+                      v-for="node in nodes"
+                      :key="node.uuid"
+                      class="tenant-setup-chip"
+                      :data-health="
+                        node.status === 'offline' || node.token_revoked
+                          ? 'failed'
+                          : undefined
+                      "
+                    >
+                      {{ nodePreviewLabel(node) }}
                     </li>
                   </ul>
-                  <BaseButton
-                    size="sm"
-                    variant="outline"
-                    :disabled="readonly || finishing"
-                    @click="nodeSelectionOpen = true"
-                  >
-                    {{ t('tenantSetup.nodeSelection.title') }}
-                  </BaseButton>
+                  <div class="tenant-setup-sub-actions">
+                    <BaseButton
+                      size="sm"
+                      variant="outline"
+                      :disabled="readonly || finishing"
+                      @click="nodeSelectionOpen = true"
+                    >
+                      <span>{{ t('tenantSetup.nodeSelection.title') }}</span>
+                    </BaseButton>
+                  </div>
                 </div>
-                <div class="tenant-setup-connection-row">
-                  <h3 class="text-sm font-medium text-ink-700">
-                    {{
-                      t('tenantSetup.connectionCount', {
-                        count: overview.setup.connection_count || 0
-                      })
-                    }}
-                    <span class="ml-2 text-xs text-ink-500">{{
+                <div class="tenant-setup-sub-row tenant-setup-connection-row">
+                  <h3 class="tenant-setup-subtitle">
+                    {{ t('tenantSetup.connectionLabel') }}
+                    <span class="tenant-setup-sub-optional">{{
                       t('tenantSetup.optional')
                     }}</span>
                   </h3>
                   <ul
                     v-if="overview.setup.connections?.length"
-                    class="tenant-setup-connection-list"
+                    class="tenant-setup-sub-content tenant-setup-chips tenant-setup-connection-list"
                   >
                     <li
                       v-for="connection in overview.setup.connections"
@@ -429,31 +454,48 @@
                         :disabled="readonly || finishing"
                         @click="openConnection(connection.uuid)"
                       >
-                        {{ connection.name }} · {{ connection.plugin_key }} ·
-                        {{ t(`common.status.${connection.status}`) }}
+                        <span class="tenant-setup-chip">
+                          {{ connection.name }} ·
+                          {{ t(`common.status.${connection.status}`) }}
+                        </span>
                       </button>
                     </li>
+                    <li
+                      v-if="
+                        overview.setup.connection_count >
+                        overview.setup.connections.length
+                      "
+                      class="tenant-setup-chip tenant-setup-chip-more"
+                    >
+                      {{
+                        t('tenantSetup.moreConnections', {
+                          count:
+                            overview.setup.connection_count -
+                            overview.setup.connections.length
+                        })
+                      }}
+                    </li>
                   </ul>
-                  <p
-                    v-else-if="overview.setup.connection_count === 0"
-                    class="tenant-setup-connection-empty"
-                  >
+                  <p v-else class="tenant-setup-sub-content">
                     {{ t('tenantSetup.noConnections') }}
                   </p>
-                  <div class="tenant-setup-connection-actions">
+                  <div class="tenant-setup-sub-actions">
                     <BaseButton
                       size="sm"
                       variant="outline"
                       :disabled="readonly || finishing"
                       @click="openConnection()"
                     >
-                      {{ t('tenantSetup.addConnection') }}
+                      <span>{{ t('tenantSetup.addConnection') }}</span>
                     </BaseButton>
                     <router-link
                       to="/management/lens/resources/connections"
-                      class="text-sm text-brand-700 hover:underline"
+                      :aria-label="t('tenantSetup.connections')"
+                      :title="t('tenantSetup.connections')"
                     >
-                      {{ t('tenantSetup.advanced') }}
+                      <span class="tenant-setup-sub-icon">
+                        <Settings :size="14" aria-hidden="true" />
+                      </span>
                     </router-link>
                   </div>
                 </div>
@@ -519,6 +561,7 @@ import {
   Database,
   KeyRound,
   RefreshCw,
+  Settings,
   TriangleAlert,
   Users
 } from '@lucide/vue'
@@ -688,6 +731,16 @@ function nodeStatusLabel(node) {
     status
   )
   return t(`management.createTenant.nodeStatus.${known ? status : 'unknown'}`)
+}
+function nodePreviewLabel(node) {
+  const label = `${node.name} · ${nodeStatusLabel(node)}`
+  if (typeof node.is_private !== 'boolean') return label
+  return t('tenantSetup.nodeScopeLabel', {
+    label,
+    scope: t(
+      node.is_private ? 'tenantSetup.nodePrivate' : 'tenantSetup.nodeShared'
+    )
+  })
 }
 function modelSummaryLabel(model) {
   const label = [model.name, model.provider && providerLabel(model.provider)]
