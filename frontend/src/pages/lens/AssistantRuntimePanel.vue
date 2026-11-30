@@ -129,7 +129,7 @@ import { llmAdminApi } from '@/admin/api/llmAdmin'
 import { getAssistant, updateAssistantRuntime } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { extractErrorMessage } from '@/utils/api'
+import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 
 import { formatLLMConfigLabel, normalizeList } from './adminHelpers'
 
@@ -257,7 +257,11 @@ async function save() {
     await showSaveError(
       conflict.value
         ? t('lensAdmin.assistantRuntime.conflict')
-        : extractErrorMessage(err, t('lensAdmin.messages.saveFailed'))
+        : lensConfigurationErrorMessage(
+            err,
+            t,
+            t('lensAdmin.messages.saveFailed')
+          )
     )
   } finally {
     saving.value = false

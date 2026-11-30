@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { computed, nextTick, ref } from 'vue'
+import { runRequestFailureMessage } from '../src/utils/runFailureMessages.js'
 
 import {
   formatOperationMetric,
@@ -39,7 +40,7 @@ async function createPage(
     useShortDateTime: () => () => '',
     listGlobalSettings,
     normalizeList: (payload) => payload?.results || [],
-    extractErrorMessage: () => 'error',
+    runRequestFailureMessage,
     EMPTY_VALUE: '—',
     onMounted() {},
     onUnmounted: (fn) => {

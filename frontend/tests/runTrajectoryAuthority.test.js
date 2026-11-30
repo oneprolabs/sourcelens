@@ -4,6 +4,7 @@ import test from 'node:test'
 import vm from 'node:vm'
 
 import { isRunAccessDenied } from '../src/utils/runAccess.js'
+import { runRequestFailureMessage } from '../src/utils/runFailureMessages.js'
 
 const source = await readFile(
   new URL('../src/admin/pages/lens/RunTrajectoryPanel.vue', import.meta.url),
@@ -40,7 +41,7 @@ function panel(overrides = {}) {
     clearTimeout() {},
     setTimeout: () => assert.fail('must not schedule after denial'),
     showError() {},
-    extractErrorMessage: () => 'Unavailable',
+    runRequestFailureMessage,
     t: (key) => key,
     isRunAccessDenied,
     ...overrides
@@ -93,12 +94,13 @@ test('trajectory request failure remains visible until a successful retry', asyn
     inspectorTab: ref('summary'),
     normalizeEvents: (items) => items,
     getAdminRunTrajectory: async () => {
-      if (++attempts === 1) throw new Error('Unavailable')
+      if (++attempts === 1)
+        throw new Error('PRIVATE_PROVIDER_CONFIG at /private/transport')
       return { results: [{ event_type: 'model.completed' }], summary: {} }
     }
   })
   assert.equal(await context.fetchTrajectory(), false)
-  assert.equal(context.loadError.value, 'Unavailable')
+  assert.equal(context.loadError.value, 'common.error')
   assert.equal(await context.fetchTrajectory(), true)
   assert.equal(context.loadError.value, '')
   assert.equal(context.events.value.length, 1)

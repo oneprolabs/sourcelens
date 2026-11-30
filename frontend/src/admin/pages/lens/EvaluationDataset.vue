@@ -817,6 +817,10 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
+  evaluationImportErrorMessage,
+  evaluationRequestFailureMessage
+} from './evaluationFailureMessages.js'
+import {
   Activity,
   ArrowLeft,
   ChevronDown,
@@ -1023,12 +1027,7 @@ function handleCaseAction(action, row) {
 }
 
 function errorMessage(error) {
-  return (
-    error?.response?.data?.data?.detail ||
-    error?.response?.data?.message ||
-    error?.message ||
-    String(error)
-  )
+  return evaluationRequestFailureMessage(error, t)
 }
 
 function formatScore(value) {
@@ -1473,9 +1472,15 @@ async function submitImport() {
     importOpen.value = false
     await reload()
   } catch (error) {
-    const errors = error?.response?.data?.data?.errors
+    const payload = error?.response?.data
+    const errors = payload?.data?.errors ?? payload?.errors
     await showImportErrors(
-      errors?.length ? errors : [{ error: errorMessage(error) }]
+      Array.isArray(errors) && errors.length
+        ? errors.map((item) => ({
+            line: Number.isInteger(item?.line) && item.line > 0 ? item.line : 0,
+            error: evaluationImportErrorMessage(item?.error, t)
+          }))
+        : [{ error: errorMessage(error) }]
     )
   } finally {
     importing.value = false

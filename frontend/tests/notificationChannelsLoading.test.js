@@ -45,9 +45,9 @@ test('channel refresh ignores older failures and keeps the latest list', async (
 test('channel load failure shows an error and a retry restores data', async () => {
   const { context, requests } = await loader()
   const first = vm.runInContext('loadList()', context)
-  requests[0].reject(new Error('unavailable'))
+  requests[0].reject(new Error('PRIVATE_PROVIDER_CONFIG at /private/transport'))
   await first
-  assert.equal(context.loadError.value, 'unavailable')
+  assert.equal(context.loadError.value, 'notificationManagement.loadFailed')
   assert.equal(context.list.value.length, 0)
   const retry = vm.runInContext('loadList()', context)
   requests[1].resolve({ results: [{ uuid: 'restored' }] })

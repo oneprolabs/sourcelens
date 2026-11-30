@@ -475,7 +475,7 @@ import {
 } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
-import { extractErrorMessage } from '@/utils/api'
+import { runRequestFailureMessage } from '@/utils/runFailureMessages'
 
 import EvidenceLinks from './RunDiagnosisEvidenceLinks.vue'
 
@@ -605,7 +605,7 @@ const diagnosisErrorLabel = computed(() => {
     'MODEL_CALL_FAILED'
   ])
   if (knownCodes.has(code)) return t(`lensRuns.diagnosisErrors.${code}`)
-  return `${t('lensRuns.diagnosisFailedDescription')} (${code})`
+  return t('lensRuns.diagnosisFailedDescription')
 })
 
 async function load({ quiet = false } = {}) {
@@ -620,7 +620,7 @@ async function load({ quiet = false } = {}) {
     }
   } catch (error) {
     if (!quiet && version === requestVersion) {
-      loadError.value = extractErrorMessage(error, t('common.error'))
+      loadError.value = runRequestFailureMessage(error, t, t('common.error'))
     }
   } finally {
     if (version === requestVersion) loading.value = false
@@ -649,7 +649,7 @@ async function generate() {
     }
   } catch (error) {
     if (version === requestVersion) {
-      actionError.value = extractErrorMessage(error, t('common.error'))
+      actionError.value = runRequestFailureMessage(error, t, t('common.error'))
     }
   } finally {
     if (version === requestVersion) generating.value = false
@@ -685,7 +685,7 @@ async function submitFollowUp() {
     }
   } catch (error) {
     if (version === requestVersion) {
-      actionError.value = extractErrorMessage(error, t('common.error'))
+      actionError.value = runRequestFailureMessage(error, t, t('common.error'))
     }
   } finally {
     if (version === requestVersion) submitting.value = false

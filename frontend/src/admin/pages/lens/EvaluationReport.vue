@@ -169,7 +169,7 @@
               v-if="run?.error"
               class="mb-4 rounded-lg bg-danger-50 px-4 py-3 text-sm text-danger-700"
             >
-              {{ run.error }}
+              {{ evaluationFailureMessage(run.error, t) }}
             </div>
             <div
               v-else-if="waitingReason"
@@ -633,7 +633,7 @@
                           v-if="row.error"
                           class="mt-1 text-xs text-danger-600"
                         >
-                          {{ row.error }}
+                          {{ evaluationFailureMessage(row.error, t) }}
                         </p>
                       </th>
                       <td role="cell" class="table-cell">
@@ -1182,6 +1182,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
+  evaluationFailureMessage,
+  evaluationRequestFailureMessage
+} from './evaluationFailureMessages.js'
+import {
   Activity,
   ArrowLeft,
   ChevronRight,
@@ -1544,12 +1548,7 @@ function verdictLabel(result) {
 }
 
 function errorMessage(error) {
-  return (
-    error?.response?.data?.data?.detail ||
-    error?.response?.data?.message ||
-    error?.message ||
-    String(error)
-  )
+  return evaluationRequestFailureMessage(error, t)
 }
 
 function shortUuid(value) {

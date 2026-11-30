@@ -2070,6 +2070,8 @@
     }
   },
   "notificationManagement": {
+    "invalidCleanupSchedule": "请输入有效的五段式 Cron 表达式。",
+    "loadFailed": "无法加载通知数据，请重试。",
     "inbox": {
       "title": "通知",
       "triggerUnread": "通知，{count} 条未读",

@@ -2070,6 +2070,8 @@
     }
   },
   "notificationManagement": {
+    "invalidCleanupSchedule": "Introduce una expresión cron válida de cinco campos.",
+    "loadFailed": "No se pudieron cargar los datos de notificaciones. Inténtalo de nuevo.",
     "inbox": {
       "title": "Notificaciones",
       "triggerUnread": "Notificaciones, {count} sin leer",

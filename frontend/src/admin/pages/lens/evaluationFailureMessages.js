@@ -1,0 +1,64 @@
+import { lensRequestErrorCode } from '../../../utils/lensNodeErrors.js'
+import {
+  failureCode,
+  runFailureMessage
+} from '../../../utils/runFailureMessages.js'
+
+const EVALUATION_ERRORS = new Map([
+  ['LENSNODE_EVALUATION_NODE_UNAVAILABLE', 'nodeUnavailable'],
+  ['EVALUATION_NODE_UNAVAILABLE', 'nodeUnavailable'],
+  ['EVALUATION_NODE_BUSY_TIMEOUT', 'nodeBusyTimeout'],
+  ['EVALUATION_DATASET_EMPTY', 'datasetEmpty'],
+  ['EVALUATION_CASES_INVALID', 'casesUnavailable'],
+  ['EVALUATION_CASES_MISSING', 'casesUnavailable'],
+  ['EVALUATION_DISPATCH_FAILED', 'dispatchFailed'],
+  ['EVALUATION_CANCELLED', 'cancelled'],
+  ['EVALUATION_TENANT_INACTIVE', 'tenantInactive'],
+  ['EVALUATION_RUN_ACTIVE', 'runStateChanged'],
+  ['EVALUATION_RUN_NOT_PAUSED', 'runStateChanged'],
+  ['EVALUATION_RUN_NOT_PAUSABLE', 'runStateChanged']
+])
+
+export function evaluationFailureMessage(
+  value,
+  t,
+  fallback = t('evaluation.errors.executionFailed')
+) {
+  const key = EVALUATION_ERRORS.get(failureCode(value))
+  return key
+    ? t(`evaluation.errors.${key}`)
+    : runFailureMessage(value, t, fallback)
+}
+
+export function evaluationRequestFailureMessage(error, t) {
+  return evaluationFailureMessage(
+    lensRequestErrorCode(error),
+    t,
+    t('evaluation.errors.requestFailed')
+  )
+}
+
+const IMPORT_ERRORS = new Map([
+  ['empty payload', 'importEmpty'],
+  ['no rows found', 'importEmpty'],
+  ['file must be UTF-8', 'importEncoding'],
+  ['filename must end in .csv or .jsonl', 'importFileType'],
+  ['row must be an object', 'importObjectRequired'],
+  ['input is required', 'importInputRequired'],
+  ['config: expected a JSON object', 'importConfigObjectRequired']
+])
+
+export function evaluationImportErrorMessage(value, t) {
+  if (typeof value === 'string') {
+    const limit = /^超过 (\d{1,6}) 行上限$/.exec(value)
+    if (limit)
+      return t('evaluation.errors.importRowLimit', { limit: Number(limit[1]) })
+    const key = IMPORT_ERRORS.get(value)
+    if (key) return t(`evaluation.errors.${key}`)
+    if (value.startsWith('invalid JSON ('))
+      return t('evaluation.errors.importInvalidJson')
+    if (value.startsWith('config: invalid JSON ('))
+      return t('evaluation.errors.importConfigInvalidJson')
+  }
+  return t('evaluation.errors.importInvalidRow')
+}

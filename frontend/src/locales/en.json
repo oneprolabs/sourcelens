@@ -2274,6 +2274,28 @@
   },
   "datasourceWaiting": "Preparing data sources. The answer will start after synchronization.",
   "evaluation": {
+    "errors": {
+      "requestFailed": "Could not complete the evaluation action. Try again.",
+      "executionFailed": "Evaluation failed. Try again or contact an administrator if the problem persists.",
+      "nodeUnavailable": "No evaluation node is available. Check the node status and try again.",
+      "nodeBusyTimeout": "The evaluation node stayed busy for too long. Try again later.",
+      "datasetEmpty": "Add cases to the dataset before running an evaluation.",
+      "casesUnavailable": "Some evaluation cases are unavailable. Refresh the dataset and select them again.",
+      "dispatchFailed": "Could not start this case. Check the evaluation node and try again.",
+      "cancelled": "The evaluation was cancelled.",
+      "tenantInactive": "This tenant is inactive and cannot run evaluations.",
+      "runStateChanged": "The evaluation status changed. Refresh and try again.",
+      "importEmpty": "The file contains no cases to import.",
+      "importEncoding": "Save the file as UTF-8 and import it again.",
+      "importFileType": "Choose a CSV or JSONL file.",
+      "importObjectRequired": "This row must be a JSON object.",
+      "importInputRequired": "Enter a question for this row.",
+      "importConfigObjectRequired": "The case configuration on this row must be a JSON object.",
+      "importInvalidJson": "This row contains invalid JSON.",
+      "importConfigInvalidJson": "The case configuration on this row is invalid JSON.",
+      "importRowLimit": "Import at most {limit} rows at a time.",
+      "importInvalidRow": "Could not import this row. Check its contents and try again."
+    },
     "calibration": {
       "title": "Human calibration",
       "description": "Every review is retained without overwriting the model verdict.",

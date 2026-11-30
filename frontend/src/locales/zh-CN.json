@@ -2274,6 +2274,28 @@
   },
   "datasourceWaiting": "正在准备数据源，同步完成后将自动回答。",
   "evaluation": {
+    "errors": {
+      "requestFailed": "无法完成评估操作，请重试。",
+      "executionFailed": "评估执行失败。请重试，若问题持续，请联系管理员。",
+      "nodeUnavailable": "没有可用的评估节点，请检查节点状态后重试。",
+      "nodeBusyTimeout": "评估节点长时间繁忙，请稍后重试。",
+      "datasetEmpty": "请先向数据集添加用例。",
+      "casesUnavailable": "部分评估用例已不可用，请刷新数据集后重新选择。",
+      "dispatchFailed": "无法启动此用例。请检查评估节点后重试。",
+      "cancelled": "评估已取消。",
+      "tenantInactive": "当前租户未启用，无法运行评估。",
+      "runStateChanged": "评估状态已变化，请刷新后重试。",
+      "importEmpty": "文件中没有可导入的用例。",
+      "importEncoding": "请将文件保存为 UTF-8 后重新导入。",
+      "importFileType": "请选择 CSV 或 JSONL 文件。",
+      "importObjectRequired": "这一行必须是 JSON 对象。",
+      "importInputRequired": "请为这一行填写问题。",
+      "importConfigObjectRequired": "这一行的用例配置必须是 JSON 对象。",
+      "importInvalidJson": "这一行的 JSON 格式不正确。",
+      "importConfigInvalidJson": "这一行的用例配置不是有效的 JSON。",
+      "importRowLimit": "一次最多可导入 {limit} 行。",
+      "importInvalidRow": "无法导入这一行，请检查内容后重试。"
+    },
     "calibration": {
       "title": "人工校准",
       "description": "保留每次人工审核记录，不覆盖模型判定。",

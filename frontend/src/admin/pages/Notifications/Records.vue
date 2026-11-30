@@ -562,7 +562,6 @@ import { useRoute } from 'vue-router'
 import { format, parseISO, subDays } from 'date-fns'
 import { useDebounce } from '@/composables/useDebounce'
 import { usePreferencesStore } from '@/store/preferences'
-import { extractErrorMessage } from '@/utils/api'
 import { notificationsAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -875,7 +874,7 @@ async function fetchDetail() {
       detailError.value =
         error?.response?.status === 404
           ? t('notificationManagement.records.detailNotFound')
-          : extractErrorMessage(error, t('common.error'))
+          : t('notificationManagement.loadFailed')
   } finally {
     if (requestId === detailRequestId) detailLoading.value = false
   }
@@ -910,10 +909,10 @@ async function fetchRecords() {
     total.value = data?.total ?? 0
     hasLoaded.value = true
     listError.value = ''
-  } catch (e) {
+  } catch {
     if (requestId !== listRequestId) return
     counts.value = null
-    listError.value = extractErrorMessage(e, t('common.error'))
+    listError.value = t('notificationManagement.loadFailed')
   } finally {
     if (requestId === listRequestId) loading.value = false
   }

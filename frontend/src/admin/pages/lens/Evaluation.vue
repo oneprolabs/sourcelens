@@ -339,6 +339,7 @@ import {
 import { Eye, FlaskConical, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { evaluationRequestFailureMessage } from './evaluationFailureMessages.js'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -471,13 +472,7 @@ const STATUS_CLASSES = {
 }
 
 function errorMessage(error) {
-  return (
-    error?.response?.data?.data?.detail ||
-    error?.response?.data?.detail ||
-    error?.response?.data?.message ||
-    error?.message ||
-    String(error)
-  )
+  return evaluationRequestFailureMessage(error, t)
 }
 
 function statusClass(status) {

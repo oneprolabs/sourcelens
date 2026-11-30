@@ -730,7 +730,7 @@
                   <TrajectoryValue
                     :value="
                       inspectorOutput(selectedEvent.span.end) ??
-                      selectedEvent.span.end.payload
+                      eventPayload(selectedEvent.span.end)
                     "
                   />
                 </div>
@@ -763,7 +763,7 @@
                 v-if="!hasStructuredData(selectedEvent)"
                 class="inspector-json-card"
               >
-                <JsonTree :data="selectedEvent.payload" :indent="8" />
+                <JsonTree :data="eventPayload(selectedEvent)" :indent="8" />
               </div>
             </template>
             <template v-else-if="inspectorTab === 'timing'">
@@ -874,7 +874,10 @@ import {
   streamAdminRunTrajectory
 } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage } from '@/utils/api'
+import {
+  runFailureMessage,
+  runRequestFailureMessage
+} from '@/utils/runFailureMessages'
 import { isRunAccessDenied } from '@/utils/runAccess'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
@@ -1444,7 +1447,7 @@ function spanSummary(span, showTiming = true) {
     if (payload.fallback_reason) {
       parts.push(
         t('lensRuns.trajectorySummaryFallback', {
-          reason: payload.fallback_reason
+          reason: runFailureMessage(payload.fallback_reason, t)
         })
       )
     } else if (payload.verdict) {
@@ -1457,7 +1460,7 @@ function spanSummary(span, showTiming = true) {
     return joinSummaryParts([
       payload.tool,
       failed ? '✗' : '✓',
-      failed ? payload.error : ''
+      failed ? runFailureMessage(payload.error, t) : ''
     ])
   }
   if (
@@ -1688,7 +1691,42 @@ function inspectorInput(event) {
 }
 
 function inspectorOutput(event) {
-  return payloadValue(event, ['result', 'output', 'response'])
+  const output = payloadValue(event, ['result', 'output', 'response'])
+  if (output === undefined) return undefined
+  if (isFailedEvent(event)) {
+    return runFailureMessage(
+      output?.error ?? output?.code ?? payloadValue(event, ['error']) ?? output,
+      t
+    )
+  }
+  return localizedPayload(output)
+}
+
+function isFailedEvent(event) {
+  return isErrorRow(event) || event?.event_type?.endsWith('.failed')
+}
+
+function eventPayload(event) {
+  const payload = event?.payload
+  if (isFailedEvent(event)) {
+    return { error: runFailureMessage(payload?.error ?? payload, t) }
+  }
+  return localizedPayload(payload)
+}
+
+function localizedPayload(value) {
+  if (Array.isArray(value)) return value.map(localizedPayload)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, data]) => [
+      key,
+      /^(?:error|error_message|error_code|failure_reason|fallback_reason)$/i.test(
+        key
+      ) && data
+        ? runFailureMessage(data, t)
+        : localizedPayload(data)
+    ])
+  )
 }
 
 function relativizeValue(value, depth = 0) {
@@ -2124,11 +2162,11 @@ async function fetchTrajectory(
     if (currentRequestId !== requestId) return
     if (isRunAccessDenied(error)) {
       clearTrajectoryAccess()
-      loadError.value = extractErrorMessage(error, t('common.error'))
+      loadError.value = runRequestFailureMessage(error, t, t('common.error'))
       return
     }
     if (!silent) {
-      loadError.value = extractErrorMessage(error, t('common.error'))
+      loadError.value = runRequestFailureMessage(error, t, t('common.error'))
       if (events.value.length) showError(loadError.value)
     }
     return false

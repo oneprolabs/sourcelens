@@ -214,7 +214,7 @@ import { Check, Clock3, Copy, Download, KeyRound } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import { createLensNode, getLensNode, updateLensNode } from '@/api/lens'
-import { extractErrorMessage } from '@/utils/api'
+import { runRequestFailureMessage } from '@/utils/runFailureMessages'
 import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
@@ -378,8 +378,9 @@ async function createNode() {
     created.value = await createLensNode({ name: name.value.trim() })
     emit('done')
   } catch (error) {
-    formError.value = extractErrorMessage(
+    formError.value = runRequestFailureMessage(
       error,
+      t,
       t('lensAdmin.messages.saveFailed')
     )
     showError(formError.value)
@@ -404,7 +405,9 @@ async function onNameChange() {
     created.value.name = newName
     emit('done')
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.saveFailed')))
+    showError(
+      runRequestFailureMessage(error, t, t('lensAdmin.messages.saveFailed'))
+    )
   }
 }
 
@@ -422,8 +425,9 @@ async function submitEdit() {
     emit('done')
     emit('close')
   } catch (error) {
-    formError.value = extractErrorMessage(
+    formError.value = runRequestFailureMessage(
       error,
+      t,
       t('lensAdmin.messages.saveFailed')
     )
     showError(formError.value)

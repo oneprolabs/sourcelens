@@ -61,9 +61,8 @@ test('notification records show load errors and ignore stale responses', async (
           requests.push({ params, resolve, reject })
         )
     },
-    extractErrorMessage: () => 'Network error',
     cancelDebouncedFetch: () => (pendingFilter = false),
-    t: () => 'Error'
+    t: (key) => key
   })
   vm.runInContext(source.slice(start, end), context)
   const oldRequest = vm.runInContext('fetchRecords()', context)
@@ -87,14 +86,14 @@ test('notification records show load errors and ignore stale responses', async (
   assert.equal(requests[1].params.timezone, 'Asia/Shanghai')
 
   const failed = vm.runInContext('fetchRecords()', context)
-  requests[2].reject(new Error('offline'))
+  requests[2].reject(new Error('PRIVATE_PROVIDER_CONFIG at /private/transport'))
   await failed
-  assert.equal(context.listError.value, 'Network error')
+  assert.equal(context.listError.value, 'notificationManagement.loadFailed')
   assert.equal(context.records.value[0].uuid, 'new')
   assert.deepEqual(context.providerTypes.value, ['custom', 'wecom'])
   const retry = vm.runInContext('fetchRecords()', context)
   assert.equal(context.loading.value, true)
-  assert.equal(context.listError.value, 'Network error')
+  assert.equal(context.listError.value, 'notificationManagement.loadFailed')
   requests[3].resolve({ results: [], total: 0 })
   await retry
   assert.equal(context.listError.value, '')
@@ -156,8 +155,7 @@ test('notification detail ignores obsolete responses and allows retry after fail
           requests.push({ uuid, resolve, reject })
         )
     },
-    extractErrorMessage: () => 'Network error',
-    t: () => 'Error'
+    t: (key) => key
   })
   vm.runInContext(source.slice(openStart, openEnd), context)
   vm.runInContext(source.slice(start, end), context)
@@ -173,16 +171,16 @@ test('notification detail ignores obsolete responses and allows retry after fail
     requests.map(({ uuid }) => uuid),
     ['first', 'second']
   )
-  requests[1].reject(new Error('offline'))
+  requests[1].reject(new Error('PRIVATE_PROVIDER_CONFIG at /private/transport'))
   await currentRequest
   requests[0].resolve({ uuid: 'first' })
   await oldRequest
   assert.equal(context.detailRecord.value, null)
-  assert.equal(context.detailError.value, 'Network error')
+  assert.equal(context.detailError.value, 'notificationManagement.loadFailed')
   assert.equal(context.detailLoading.value, false)
 
   const retry = vm.runInContext('fetchDetail()', context)
-  assert.equal(context.detailError.value, 'Network error')
+  assert.equal(context.detailError.value, 'notificationManagement.loadFailed')
   await vm.runInContext('fetchDetail()', context)
   assert.equal(requests.length, 3)
   requests[2].resolve({ uuid: 'second' })

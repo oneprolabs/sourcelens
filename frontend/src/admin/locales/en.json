@@ -2070,6 +2070,8 @@
     }
   },
   "notificationManagement": {
+    "invalidCleanupSchedule": "Enter a valid five-field cron expression.",
+    "loadFailed": "Could not load notification data. Try again.",
     "inbox": {
       "title": "Notifications",
       "triggerUnread": "Notifications, {count} unread",

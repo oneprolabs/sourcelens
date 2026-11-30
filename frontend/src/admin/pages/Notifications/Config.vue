@@ -178,7 +178,6 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
 import { notificationsAdminApi } from '@/admin/api'
-import { extractErrorMessage } from '@/utils/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
@@ -246,8 +245,8 @@ async function load() {
     const data = await notificationsAdminApi.getGlobalConfig()
     const raw = data?.value
     assignFromValue(raw)
-  } catch (error) {
-    loadError.value = error?.message || t('common.error')
+  } catch {
+    loadError.value = t('notificationManagement.loadFailed')
   } finally {
     loading.value = false
   }
@@ -288,11 +287,12 @@ async function saveConfig(event) {
     setTimeout(() => {
       saveSuccess.value = false
     }, 3000)
-  } catch (e) {
-    saveError.value = extractErrorMessage(
-      e,
-      t('notificationManagement.settings.saveFailed')
-    )
+  } catch (error) {
+    const payload = error?.response?.data
+    const fields = payload?.data ?? payload
+    saveError.value = fields?.cleanup_crontab
+      ? t('notificationManagement.invalidCleanupSchedule')
+      : t('notificationManagement.settings.saveFailed')
     showError(saveError.value)
   } finally {
     saving.value = false

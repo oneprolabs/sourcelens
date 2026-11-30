@@ -690,7 +690,7 @@ import {
   hasOperationMetric,
   resolveFleetSummary
 } from '@/admin/utils/operationsSummary'
-import { extractErrorMessage } from '@/utils/api'
+import { runRequestFailureMessage } from '@/utils/runFailureMessages'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
   approveLensNode,
@@ -955,8 +955,9 @@ async function load() {
       lensnodes.value = []
       fleetSummaryData.value = {}
       showError(
-        extractErrorMessage(
+        runRequestFailureMessage(
           listError ?? error,
+          t,
           t('lensAdmin.messages.loadFailed')
         )
       )
@@ -1044,7 +1045,11 @@ async function reissue(row) {
     await load()
   } catch (error) {
     showError(
-      extractErrorMessage(error, t('lensAdmin.messages.tokenIssueFailed'))
+      runRequestFailureMessage(
+        error,
+        t,
+        t('lensAdmin.messages.tokenIssueFailed')
+      )
     )
   }
 }
@@ -1056,7 +1061,11 @@ async function revokeCredential(row) {
     await load()
   } catch (error) {
     showError(
-      extractErrorMessage(error, t('lensAdmin.messages.tokenRevokeFailed'))
+      runRequestFailureMessage(
+        error,
+        t,
+        t('lensAdmin.messages.tokenRevokeFailed')
+      )
     )
   }
 }
@@ -1067,7 +1076,9 @@ async function remove(row) {
     showSuccess(t('lensAdmin.messages.deleteSuccess'))
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.deleteFailed')))
+    showError(
+      runRequestFailureMessage(error, t, t('lensAdmin.messages.deleteFailed'))
+    )
   }
 }
 
@@ -1077,7 +1088,9 @@ async function approve(row) {
     showSuccess(t('lensAdmin.messages.approveSuccess'))
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.approveFailed')))
+    showError(
+      runRequestFailureMessage(error, t, t('lensAdmin.messages.approveFailed'))
+    )
   }
 }
 
@@ -1087,7 +1100,9 @@ async function reject(row) {
     showSuccess(t('lensAdmin.messages.rejectSuccess'))
     await load()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.rejectFailed')))
+    showError(
+      runRequestFailureMessage(error, t, t('lensAdmin.messages.rejectFailed'))
+    )
   }
 }
 

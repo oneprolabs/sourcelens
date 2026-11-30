@@ -1218,9 +1218,9 @@ async function loadList() {
       config: normalizeConfig(row?.config)
     }))
     currentPage.value = Math.min(currentPage.value, totalPages.value)
-  } catch (error) {
+  } catch {
     if (requestId !== loadRequestId) return
-    loadError.value = error?.message || t('common.error')
+    loadError.value = t('notificationManagement.loadFailed')
     list.value = []
   } finally {
     if (requestId === loadRequestId) loading.value = false
@@ -1267,12 +1267,8 @@ async function submitForm() {
     }
     closeModal()
     loadList()
-  } catch (e) {
-    showError(
-      e?.response?.data?.detail ||
-        e?.message ||
-        t('notificationManagement.channels.saveFailed')
-    )
+  } catch {
+    showError(t('notificationManagement.channels.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -1325,12 +1321,8 @@ async function doDelete() {
     showDeleteConfirm.value = false
     deleteTarget.value = null
     loadList()
-  } catch (e) {
-    showError(
-      e?.response?.data?.detail ||
-        e?.message ||
-        t('notificationManagement.channels.saveFailed')
-    )
+  } catch {
+    showError(t('notificationManagement.channels.saveFailed'))
   } finally {
     deleting.value = false
   }

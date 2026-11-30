@@ -1672,7 +1672,7 @@
                     </h3>
                     <pre
                       class="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700 whitespace-pre-wrap"
-                      >{{ detail.error }}</pre
+                      >{{ runFailureMessage(detail.error, t) }}</pre
                     >
                   </section>
                 </div>
@@ -2257,7 +2257,10 @@ import {
   createEvaluationBaseline,
   listEvaluationDatasets
 } from '@/api/evaluation'
-import { extractErrorMessage } from '@/utils/api'
+import {
+  runFailureMessage,
+  runRequestFailureMessage
+} from '@/utils/runFailureMessages'
 import { copyToClipboard } from '@/utils/clipboard'
 import { fetchDeliverableBlob, isPreviewable } from '@/utils/filePreview'
 import { formatRelativeTime } from '@/utils/timezone'
@@ -2327,7 +2330,7 @@ async function openBaseline() {
     })
     baselineDatasets.value = Array.isArray(data) ? data : data?.results || []
   } catch (error) {
-    showError(extractErrorMessage(error, t('common.error')))
+    showError(runRequestFailureMessage(error, t, t('common.error')))
   } finally {
     baselineLoading.value = false
   }
@@ -2341,7 +2344,7 @@ async function saveBaseline() {
     baselineOpen.value = false
     showSuccess(t('evaluation.baseline.created'))
   } catch (error) {
-    showError(extractErrorMessage(error, t('common.error')))
+    showError(runRequestFailureMessage(error, t, t('common.error')))
   } finally {
     baselineLoading.value = false
   }
@@ -2689,7 +2692,13 @@ const visionFailureReason = computed(() => {
   const step = (detail.value?.steps || []).find(
     (item) => item.step_type === 'multimodal'
   )
-  return step?.failure_reason || ''
+  return step?.failure_reason
+    ? runFailureMessage(
+        step.failure_reason,
+        t,
+        t('lens.chat.errorImagePreprocessing')
+      )
+    : ''
 })
 
 const plannedEvidence = computed(() => detail.value?.planned_evidence || {})
@@ -2958,7 +2967,7 @@ async function confirmRunAction() {
       else runRefreshButton.value?.$el?.focus()
     }
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensRuns.actionFailed')))
+    showError(runRequestFailureMessage(error, t, t('lensRuns.actionFailed')))
   } finally {
     actionLoading.value = false
     if (pendingAction.value === action && dialog?.isConnected) {
@@ -2988,7 +2997,7 @@ async function exportRun() {
     URL.revokeObjectURL(objectUrl)
     showSuccess(t('lensRuns.exportSuccess'))
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensRuns.exportFailed')))
+    showError(runRequestFailureMessage(error, t, t('lensRuns.exportFailed')))
   }
 }
 
@@ -3095,7 +3104,7 @@ async function fetchRuns() {
     hasLoaded.value = true
   } catch (e) {
     if (requestVersion !== listRequestVersion) return
-    loadError.value = extractErrorMessage(e, t('common.error'))
+    loadError.value = runRequestFailureMessage(e, t, t('common.error'))
     showError(loadError.value)
   } finally {
     if (requestVersion === listRequestVersion) loading.value = false
@@ -3117,7 +3126,7 @@ async function fetchDetail(background = false) {
     questionExpanded.value = false
   } catch (e) {
     if (!background && selectedUuid.value === uuid) {
-      detailError.value = extractErrorMessage(e, t('common.error'))
+      detailError.value = runRequestFailureMessage(e, t, t('common.error'))
       detail.value = null
     }
   } finally {

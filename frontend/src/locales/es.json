@@ -2274,6 +2274,28 @@
   },
   "datasourceWaiting": "Preparando las fuentes de datos.",
   "evaluation": {
+    "errors": {
+      "requestFailed": "No se pudo completar la operación de evaluación. Inténtalo de nuevo.",
+      "executionFailed": "La evaluación falló. Inténtalo de nuevo o contacta con un administrador si el problema persiste.",
+      "nodeUnavailable": "No hay ningún nodo de evaluación disponible. Comprueba su estado e inténtalo de nuevo.",
+      "nodeBusyTimeout": "El nodo de evaluación estuvo ocupado demasiado tiempo. Inténtalo más tarde.",
+      "datasetEmpty": "Añade casos al conjunto de datos antes de ejecutar una evaluación.",
+      "casesUnavailable": "Algunos casos ya no están disponibles. Actualiza el conjunto de datos y vuelve a seleccionarlos.",
+      "dispatchFailed": "No se pudo iniciar este caso. Comprueba el nodo de evaluación e inténtalo de nuevo.",
+      "cancelled": "Se canceló la evaluación.",
+      "tenantInactive": "Este espacio está inactivo y no puede ejecutar evaluaciones.",
+      "runStateChanged": "El estado de la evaluación cambió. Actualiza la página e inténtalo de nuevo.",
+      "importEmpty": "El archivo no contiene casos para importar.",
+      "importEncoding": "Guarda el archivo en UTF-8 y vuelve a importarlo.",
+      "importFileType": "Selecciona un archivo CSV o JSONL.",
+      "importObjectRequired": "Esta fila debe ser un objeto JSON.",
+      "importInputRequired": "Introduce una pregunta para esta fila.",
+      "importConfigObjectRequired": "La configuración del caso de esta fila debe ser un objeto JSON.",
+      "importInvalidJson": "Esta fila contiene JSON no válido.",
+      "importConfigInvalidJson": "La configuración del caso de esta fila no contiene JSON válido.",
+      "importRowLimit": "Importa un máximo de {limit} filas a la vez.",
+      "importInvalidRow": "No se pudo importar esta fila. Revisa su contenido e inténtalo de nuevo."
+    },
     "calibration": {
       "title": "Calibración humana",
       "description": "Cada revisión se conserva sin sobrescribir el veredicto del modelo.",

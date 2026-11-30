@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 
+import { runRequestFailureMessage } from '../src/utils/runFailureMessages.js'
+
 const source = () =>
   readFile(
     new URL('../src/admin/pages/lens/RunObservation.vue', import.meta.url),
@@ -529,16 +531,17 @@ test('run detail exposes a failed request and clears the error on retry', async 
     detailError: { value: '' },
     questionExpanded: { value: false },
     getAdminRun: async () => {
-      if (++attempts === 1) throw new Error('Unavailable')
+      if (++attempts === 1)
+        throw new Error('PRIVATE_MCP_TOKEN at /private/config')
       return { uuid: 'run' }
     },
-    extractErrorMessage: (error) => error.message,
+    runRequestFailureMessage,
     t: (key) => key,
     measureQuestionOverflow: async () => {}
   })
   vm.runInContext(contents.slice(start, end), context)
   await context.fetchDetail()
-  assert.equal(context.detailError.value, 'Unavailable')
+  assert.equal(context.detailError.value, 'common.error')
   assert.equal(context.detailLoading.value, false)
   await context.fetchDetail()
   assert.equal(context.detailError.value, '')

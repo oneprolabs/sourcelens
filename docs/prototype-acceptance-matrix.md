@@ -30,7 +30,7 @@
 | chat 助手对话 | `/lens/chat`、`/lens/assistants/:slug/chat` | §134–135、293、453、603、605–611、644、692–700、708–709、736、789、797、803、916、923–927、937 | 局部 |
 | history 会话历史 | `/lens/assistants/:slug/history` | §133、170、183、185–188、562–564、701、917、930 | 局部 |
 | myshares 我的分享 | 对话工作台内 | §131、171–173、182–183、189–196、565–569、702–703、918、928–929 | 局部 |
-| settings 设置弹窗 | 用户菜单 | §132、255、423、636、704、849、927 | 局部 |
+| settings 设置弹窗 | 用户菜单 | §132、255、423、636、704、849、927、950 | 局部 |
 | publist 公开问答列表 | `/lens/assistants/:slug/qa` | §129、174–175、612、615–619、670–672、919、931 | 局部 |
 | pubqa 公开问答详情 | `/lens/qa/:token` | §130、176–180、612–614、617–621、668–669、671、673–674、920、932–933 | 局部 |
 
@@ -40,12 +40,12 @@
 |---|---|---|---|
 | overview 管理概览 | `/management/overview` | §17、358–359、584、588–590、740–743、934–936、938–939 | 局部 |
 | setup 配置向导 | `/management/setup` | §18–19、276–280、285–287、360–361、642、675–688、883–892、934、941、944–947、949 | 局部 |
-| assistants 助手 | `/management/lens/assistants` | §20、23–26、81、254、601–602、641、727–739、789、902 | 局部 |
-| runs 问答历史 | `/management/lens/runs` | §83、267–268、593、598–600、645、746–750、752–756、906、908 | 局部 |
+| assistants 助手 | `/management/lens/assistants` | §20、23–26、81、254、601–602、641、727–739、789、902、950 | 局部 |
+| runs 问答历史 | `/management/lens/runs` | §83、267–268、593、598–600、645、746–750、752–756、906、908、950 | 局部 |
 | shares QA 榜单审核 | `/management/lens/shares` | §95–96、264–265、594–597、604、633、743–745、906、908 | 局部 |
-| eval 评估数据集 | `/management/lens/evaluation` | §82、137、266、622、757、759、898、906、908 | 局部 |
-| eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758、760–762、851–858 | 局部 |
-| eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765、859–860、862–863 | 局部 |
+| eval 评估数据集 | `/management/lens/evaluation` | §82、137、266、622、757、759、898、906、908、950 | 局部 |
+| eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758、760–762、851–858、950 | 局部 |
+| eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765、859–860、862–863、950 | 局部 |
 | envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766、792–793、902、921、943、945 | 局部 |
 | datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797、902、940、942–943、945 | 局部 |
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771–774、898、905、906 | 局部 |
@@ -55,7 +55,7 @@
 | llm-stats LLM 使用统计 | `/management/llm/stats` | §87、89、456、467、470、476、493、512、515–516、524、528–529、532、534、543、549、778–782、791、838、896–897 | 局部 |
 | llm-usage LLM 使用明细 | `/management/llm/usage` | §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787、789–790、839、893–894–895、898 | 局部 |
 | llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655、784–788、789、883–892 | 局部 |
-| n-channels 通知渠道 | `/management/notifier/channels` | §65、246、294–297、640、826 | 局部 |
+| n-channels 通知渠道 | `/management/notifier/channels` | §65、246、294–297、640、826、950 | 局部 |
 | a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829、922、948 | 局部 |
 | a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827、948 | 局部 |
 | hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641、830、832 | 局部 |
@@ -70,7 +70,7 @@
 | p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634、718–721、723、811、906、910 | 局部 |
 | p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841–842、906、907 | 局部 |
 | p-members 成员总览 | `/management/platform/members` | §58、102–103、215、263、322、579–580、656–657、717–718、810、865、906、910 | 局部 |
-| shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813、866–872、906、909 | 局部 |
+| shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813、866–872、906、909、950 | 局部 |
 | nodeset 节点设置 | `/management/platform/node-settings` | §61、128、330、364、419、574、814、873 | 局部 |
 | catalog-skill 技能 | `/management/platform/catalog/skills` | §62、146、150、239–240、331、432、434、436–439、637、815–818、874–875、903、906、911 | 局部 |
 | catalog-mcp MCP Servers | `/management/platform/catalog/mcp` | §63、147、149、239–240、331、432、434–436、438–439、637、815–817、874–875、903、906、911 | 局部 |
@@ -80,8 +80,8 @@
 | tasks 任务列表 | `/management/platform/tasks/list` | §91、338–340、484、486–487、490、493、496、498、502、504、506–508、514、517、525、537、550–553、556–559、819、877–882、898、899、900–901、904 | 局部 |
 | task-set 任务设置 | `/management/platform/tasks/settings` | §90、335、431、475、572、638、820 | 局部 |
 | n-stats 通知发送统计 | `/management/platform/notifications/stats` | §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821 | 局部 |
-| n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843、906、907 | 局部 |
-| n-set 通知设置 | `/management/platform/notifications/settings` | §71、98、314、573、638、821 | 局部 |
+| n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843、906、907、950 | 局部 |
+| n-set 通知设置 | `/management/platform/notifications/settings` | §71、98、314、573、638、821、950 | 局部 |
 | a-msgs 消息发布 | `/management/platform/notifications/messages` | §68、117、121、309–310、370、640、824、948 | 局部 |
 | lenset 全局配置 | `/management/platform/settings` | §94、153、472、489、510、520、522、530–531、538、577、814、825、873 | 局部 |
 | p-audit 审计日志 | `/management/platform/audit` | §72–73、108–109、261、323、365、478–480、483、635、812、906、910 | 局部 |

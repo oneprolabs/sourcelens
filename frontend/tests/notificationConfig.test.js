@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { computed, reactive, ref } from 'vue'
-import { extractErrorMessage } from '../src/utils/api.js'
 
 const source = await readFile(
   new URL('../src/admin/pages/Notifications/Config.vue', import.meta.url),
@@ -24,7 +23,6 @@ function setup(api, extra = {}) {
     computed,
     reactive,
     ref,
-    extractErrorMessage,
     onMounted() {},
     onBeforeUnmount() {},
     onBeforeRouteLeave() {},
@@ -47,7 +45,11 @@ test('notification configuration rejection preserves the draft and displays fiel
           data: {
             code: 400,
             message: 'failed',
-            data: { cleanup_crontab: ['Invalid cron'] }
+            data: {
+              cleanup_crontab: [
+                'Invalid cron at /private/config for PRIVATE_MCP_TOKEN'
+              ]
+            }
           }
         }
       }
@@ -56,7 +58,10 @@ test('notification configuration rejection preserves the draft and displays fiel
   run(`assignFromValue(${JSON.stringify(config)})`)
   run("form.cleanup_crontab = '99 99 * * *'")
   await run('saveConfig()')
-  assert.equal(run('saveError.value'), 'Invalid cron')
+  assert.equal(
+    run('saveError.value'),
+    'notificationManagement.invalidCleanupSchedule'
+  )
   assert.equal(run('dirty.value'), true)
   assert.equal(run('saving.value'), false)
   assert.equal(run('initialValues.cleanup_crontab'), config.cleanup_crontab)

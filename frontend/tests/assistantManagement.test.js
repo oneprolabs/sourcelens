@@ -8,6 +8,7 @@ import { renderToString } from '@vue/server-renderer'
 import { normalizeList } from '../src/pages/lens/adminHelpers.js'
 import { createLatestRequestRunner } from '../src/pages/lens/assistantAccessSelectors.js'
 import { buildAssistantDetail } from '../src/pages/lens/assistantDetails.js'
+import { lensConfigurationErrorMessage } from '../src/utils/lensConfigurationErrors.js'
 
 async function setup(file, overrides = {}) {
   const source = await readFile(
@@ -33,6 +34,7 @@ async function setup(file, overrides = {}) {
     useToast: () => ({ showSuccess() {}, showError() {} }),
     useUserStore: () => ({ delegation: null }),
     createLatestRequestRunner,
+    lensConfigurationErrorMessage,
     normalizeList,
     setTimeout,
     clearTimeout,
@@ -871,4 +873,31 @@ test('drawer runtime saves only the dirty settings with their original version',
   ])
   assert.deepEqual(events, [['updated', updated, true]])
   assert.equal(run('canSave.value'), false)
+})
+
+test('runtime save localizes missing configuration and preserves the draft', async () => {
+  const { run, events } = await setup('AssistantRuntimePanel.vue', {
+    defineProps: () => ({
+      assistant: { uuid: 'a', updated_at: 'v1', agent_model_ref: 'old' },
+      editable: true
+    }),
+    defineExpose() {},
+    updateAssistantRuntime: async () => {
+      throw {
+        response: {
+          status: 400,
+          data: {
+            detail:
+              'MCP_ENVIRONMENT_REQUIRED: PRIVATE_MCP_TOKEN at /private/config'
+          }
+        }
+      }
+    }
+  })
+  run("draft.value.agent_model_ref = 'another'")
+  await run('save()')
+  assert.equal(run('error.value'), 'lensAdmin.environmentErrors.requiredValues')
+  assert.equal(run('draft.value.agent_model_ref'), 'another')
+  assert.equal(run('conflict.value'), false)
+  assert.deepEqual(events, [])
 })

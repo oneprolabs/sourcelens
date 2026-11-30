@@ -89,8 +89,8 @@ async function load() {
       personalAlertsApi.rules(),
       personalAlertsApi.subscriptions()
     ])
-  } catch (err) {
-    error.value = err?.message || t('settings.alertSubscriptions.failed')
+  } catch {
+    error.value = t('settings.alertSubscriptions.failed')
   } finally {
     loading.value = false
   }
