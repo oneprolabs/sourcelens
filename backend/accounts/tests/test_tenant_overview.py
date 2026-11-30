@@ -89,10 +89,15 @@ class TenantOverviewTests(TestCase):
 
     def test_setup_summaries_are_bounded_and_do_not_expose_provider_config(self):
         for index in range(7):
-            self.model(self.a)
+            model = self.model(self.a, is_default=index == 6)
             Assistant.objects.create(tenant=self.a, name=f"Assistant {index}", slug=f"tenant-summary-{index}")
+        self.model(self.b, is_default=True)
+        self.model(self.a, model_type="embedding", is_default=True)
         data = self.overview()
-        self.assertEqual(len(data["setup"]["models"]), 5)
+        model_rows = data["setup"]["models"]
+        self.assertEqual(len(model_rows), 5)
+        self.assertEqual(model_rows[0]["uuid"], model.uuid)
+        self.assertEqual(sum(row["is_default"] for row in model_rows), 1)
         self.assertEqual(len(data["setup"]["assistants"]), 5)
         self.assertEqual(data["setup"]["model_count"], 7)
         self.assertNotIn("private-secret", str(data))

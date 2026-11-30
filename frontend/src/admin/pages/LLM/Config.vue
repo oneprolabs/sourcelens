@@ -1448,6 +1448,7 @@ import { useTableSelection } from '@/composables/useTableSelection'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import { extractErrorMessage } from '@/utils/api'
+import { providerLabel } from '@/admin/utils/llmProviderLabel'
 import { modelErrorMessage } from '@/utils/modelErrors'
 import { lensRequestErrorCode } from '@/utils/lensNodeErrors'
 
@@ -1462,27 +1463,6 @@ const userStore = useUserStore()
 const canManageModels = computed(
   () => userStore.delegation?.mode !== 'readonly'
 )
-
-const PROVIDER_LABELS = {
-  agione: 'AGIOne',
-  openai: 'OpenAI',
-  openai_compatible: 'OpenAI Compatible',
-  azure_openai: 'Azure OpenAI',
-  gemini: 'Google Gemini',
-  anthropic: 'Anthropic',
-  mistral: 'Mistral',
-  dashscope: 'Dashscope (Qwen)',
-  deepseek: 'DeepSeek',
-  xai: 'xAI (Grok)',
-  minimax: 'MiniMax',
-  moonshot: 'Moonshot (Kimi)',
-  zai: 'Z.AI (GLM)',
-  volcengine: 'Volcengine (Doubao)',
-  meta_llama: 'Meta Llama',
-  amazon_nova: 'Amazon Nova',
-  nvidia_nim: 'NVIDIA NIM',
-  openrouter: 'OpenRouter'
-}
 
 const CORE_CONFIG_PARAMS = new Set(['api_base', 'api_key', 'model'])
 const COMMON_EDITABLE_PARAMS = [
@@ -1518,10 +1498,6 @@ const NUMERIC_PARAM_RULES = {
   temperature: { min: 0, max: 2, step: 0.1 },
   top_p: { min: 0, max: 1, step: 0.1 },
   num_retries: { min: 0, step: 1 }
-}
-
-function providerLabel(provider) {
-  return PROVIDER_LABELS[provider] || provider || '–'
 }
 
 function formErrorMessage(error, fallback) {

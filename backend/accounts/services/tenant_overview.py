@@ -164,7 +164,8 @@ def tenant_overview(tenant):
             "assistant_configured": assistant_configured,
             "complete": model_configured and assistant_configured and not missing_knowledge and not assistant_attention,
             "models": list(
-                models.order_by("created_at", "uuid").values("uuid", "provider", name=F("config__model"))[:5]
+                models.order_by("-is_default", "created_at", "uuid")
+                .values("uuid", "provider", "is_default", name=F("config__model"))[:5]
             ),
             "datasources": list(source_states.order_by("name", "uuid").values("uuid", "name", "health_state")[:5]),
             "connection_count": connections.count(),

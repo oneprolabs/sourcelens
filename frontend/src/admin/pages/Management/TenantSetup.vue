@@ -189,7 +189,8 @@
                           ? Bot
                           : Users
                   "
-                  :size="16"
+                  :size="14"
+                  :stroke-width="1.8"
                   aria-hidden="true"
                 />
                 <h2 tabindex="-1" class="font-semibold text-ink-900">
@@ -214,8 +215,9 @@
                     variant="outline"
                     :disabled="readonly || finishing"
                     @click="skipDatasource"
-                    >{{ t('tenantSetup.skipDatasource') }}</BaseButton
                   >
+                    <span>{{ t('tenantSetup.skipDatasource') }}</span>
+                  </BaseButton>
                   <BaseButton
                     v-if="
                       (stage.key !== 'members' || !userStore.delegation) &&
@@ -223,9 +225,7 @@
                     "
                     size="sm"
                     :variant="
-                      stage.attentionCount > 0 ||
-                      stage.state === 'done' ||
-                      stage.state === 'optional'
+                      stage.attentionCount > 0
                         ? 'outline'
                         : stage.key === nextStage
                           ? 'primary'
@@ -233,16 +233,17 @@
                     "
                     :disabled="readonly || finishing"
                     @click="openEditor(stage.key)"
-                    >{{ t(stage.action) }}</BaseButton
                   >
+                    <span>{{ t(stage.action) }}</span>
+                  </BaseButton>
                   <router-link
                     v-if="stage.key !== 'members' || !userStore.delegation"
                     :to="stage.to"
-                    class="text-sm text-brand-700 hover:underline"
                     :class="{
                       'tenant-setup-issue-action': stage.attentionCount > 0
                     }"
-                    >{{
+                  >
+                    <span>{{
                       stage.attentionCount > 0
                         ? t(
                             `tenantSetup.attention.${stage.key}.${readonly ? 'view' : 'manage'}`
@@ -252,8 +253,8 @@
                               ? 'tenantSetup.manageMembers'
                               : 'tenantSetup.advanced'
                           )
-                    }}</router-link
-                  >
+                    }}</span>
+                  </router-link>
                 </div>
               </div>
               <p class="tenant-setup-stage-description">
@@ -271,7 +272,11 @@
                   )
                 }}</span>
               </p>
-              <p class="tenant-setup-resource-count">
+              <p
+                v-if="stage.key !== 'model' || !stage.items?.length"
+                class="tenant-setup-resource-count"
+                :data-empty="!stage.count || undefined"
+              >
                 {{
                   stage.count
                     ? t('tenantSetup.resourceCount', { count: stage.count })
@@ -340,12 +345,27 @@
                     stage.key === 'datasource' ? item.health_state : undefined
                   "
                 >
-                  {{ item.name || item.provider }}
-                  <template
-                    v-if="stage.key === 'datasource' && sourceStatusLabel(item)"
-                  >
-                    · {{ sourceStatusLabel(item) }}
+                  <template v-if="stage.key === 'model'">
+                    {{ modelSummaryLabel(item) }}
                   </template>
+                  <template v-else>
+                    {{ item.name }}
+                    <template v-if="sourceStatusLabel(item)">
+                      · {{ sourceStatusLabel(item) }}
+                    </template>
+                  </template>
+                </li>
+                <li
+                  v-if="
+                    stage.key === 'model' && stage.count > stage.items.length
+                  "
+                  class="tenant-setup-chip tenant-setup-chip-more"
+                >
+                  {{
+                    t('tenantSetup.moreModels', {
+                      count: stage.count - stage.items.length
+                    })
+                  }}
                 </li>
               </ul>
               <div
@@ -516,6 +536,7 @@ import { listLensNodes } from '@/api/lens'
 import { getTenantOverview } from '@/api/tenant'
 import { useUserStore } from '@/store/user'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import { providerLabel } from '@/admin/utils/llmProviderLabel'
 import { getTenantSetupProgress } from '@/admin/utils/tenantSetupProgress'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
@@ -667,6 +688,12 @@ function nodeStatusLabel(node) {
     status
   )
   return t(`management.createTenant.nodeStatus.${known ? status : 'unknown'}`)
+}
+function modelSummaryLabel(model) {
+  const label = [model.name, model.provider && providerLabel(model.provider)]
+    .filter(Boolean)
+    .join(' · ')
+  return model.is_default ? t('tenantSetup.defaultModel', { label }) : label
 }
 function sourceStatusLabel(source) {
   const known = ['synced', 'running', 'failed', 'waiting', 'disabled']
