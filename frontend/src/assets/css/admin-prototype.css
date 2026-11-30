@@ -2404,11 +2404,17 @@
   line-height: 1.65;
 }
 .tenant-empty-action {
+  display: inline-grid;
+  min-height: 30px;
+  place-items: center;
+  margin-top: 4px;
+  border-radius: 999px;
+}
+.tenant-empty-action > span {
   display: inline-flex;
   min-height: 30px;
   align-items: center;
   justify-content: center;
-  margin-top: 4px;
   padding: 0 13px;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -2420,7 +2426,7 @@
   line-height: 1;
   letter-spacing: normal;
 }
-.tenant-empty-action:hover {
+.tenant-empty-action:hover > span {
   filter: brightness(1.08);
 }
 .tenant-todo-icon svg,
@@ -2432,7 +2438,7 @@
   background: #2c2e35;
   color: #7c7f89;
 }
-:root[data-theme='dark'] .tenant-empty-action {
+:root[data-theme='dark'] .tenant-empty-action > span {
   background: #849df7;
   box-shadow: none;
   color: #0f1530;
@@ -2444,6 +2450,7 @@
   }
   .tenant-empty-action {
     min-height: 44px;
+    margin-block: -3px -7px;
   }
 }
 .tenant-source-health {

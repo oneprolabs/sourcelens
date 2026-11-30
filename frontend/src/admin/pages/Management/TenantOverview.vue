@@ -111,9 +111,11 @@
                 /></span>
                 <span class="tenant-todo-copy">
                   <strong>{{
-                    t(`tenantOverview.${item.label}`, {
-                      count: formatNumber(item.count)
-                    })
+                    t(
+                      `tenantOverview.${item.label}`,
+                      { count: formatNumber(item.count) },
+                      item.count
+                    )
                   }}</strong>
                   <small>{{ t(`tenantOverview.${item.label}Hint`) }}</small>
                 </span>
@@ -178,7 +180,7 @@
                   query: { create: '1' }
                 }"
               >
-                {{ t('tenantOverview.addSource') }}
+                <span>{{ t('tenantOverview.addSource') }}</span>
               </router-link>
             </div>
           </section>
