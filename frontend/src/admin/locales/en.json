@@ -1492,7 +1492,7 @@
       "costUsd": "Cost",
       "success": "Success",
       "error": "Error",
-      "metadata": "Metadata",
+      "callFailed": "The model call failed. Check the model settings and try again.",
       "responseModel": "API response model",
       "configModel": "Config model",
       "modelIdPlaceholder": "–"

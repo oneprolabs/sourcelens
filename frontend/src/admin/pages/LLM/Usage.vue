@@ -522,7 +522,7 @@
                 </dd>
                 <dt>{{ t('llm.usage.responseModel') }}</dt>
                 <dd class="usage-detail-model">
-                  {{ selectedDetail.metadata?.response_model || '–' }}
+                  {{ detailResponseModel }}
                 </dd>
                 <dt>{{ t('llm.usage.result') }}</dt>
                 <dd>{{ t(`llm.usage.${usageResult(selectedDetail)}`) }}</dd>
@@ -538,47 +538,23 @@
               </dl>
             </section>
             <div
-              v-if="selectedDetail.error"
+              v-if="selectedDetail.success === false || selectedDetail.error"
               class="border-t border-gray-200 pt-6"
             >
               <h3 class="text-sm font-semibold text-gray-900 mb-4">
                 {{ t('llm.usage.error') }}
               </h3>
-              <div
-                class="rounded-lg border border-red-200 bg-red-50 p-4 shadow-sm"
+              <p
+                class="rounded-lg border border-danger-200 bg-danger-50 p-4 text-sm text-danger-700"
               >
-                <pre
-                  class="text-xs font-mono text-red-800 whitespace-pre-wrap break-words"
-                  >{{
-                    runFailureMessage(
-                      selectedDetail.error,
-                      t,
-                      t('llm.usage.failed')
-                    )
-                  }}</pre
-                >
-              </div>
-            </div>
-            <div
-              v-if="
-                selectedDetail.success &&
-                !selectedDetail.error &&
-                selectedDetail.metadata &&
-                Object.keys(selectedDetail.metadata).length
-              "
-              class="border-t border-gray-200 pt-6"
-            >
-              <h3 class="text-sm font-semibold text-gray-900 mb-4">
-                {{ t('llm.usage.metadata') }}
-              </h3>
-              <div
-                class="rounded-lg border border-gray-200 bg-gray-50 p-4 shadow-sm"
-              >
-                <pre
-                  class="text-xs font-mono text-gray-800 whitespace-pre-wrap break-words"
-                  >{{ JSON.stringify(selectedDetail.metadata, null, 2) }}</pre
-                >
-              </div>
+                {{
+                  runFailureMessage(
+                    selectedDetail.error,
+                    t,
+                    t('llm.usage.callFailed')
+                  )
+                }}
+              </p>
             </div>
           </div>
           <footer class="usage-detail-footer">
@@ -761,6 +737,10 @@ const detailGroups = computed(() =>
     ? ['usageMetrics', 'basicInfo']
     : ['basicInfo', 'usageMetrics']
 )
+const detailResponseModel = computed(() => {
+  const model = selectedDetail.value?.metadata?.response_model
+  return typeof model === 'string' && model.trim() ? model : '–'
+})
 const detailMetrics = computed(() => {
   const row = selectedDetail.value
   if (!row) return []

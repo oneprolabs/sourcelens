@@ -86,11 +86,14 @@ export function lensNodeErrorMessage(code, t) {
     normalized === DATASOURCE_UNAVAILABLE_PREFIX ||
     normalized.startsWith(`${DATASOURCE_UNAVAILABLE_PREFIX}:`)
   ) {
-    return normalized.length > DATASOURCE_UNAVAILABLE_PREFIX.length + 1
+    return raw.slice(DATASOURCE_UNAVAILABLE_PREFIX.length + 1).trim()
       ? t('lensNodeErrors.datasourceUnavailable')
       : t('lensNodeErrors.datasourceUploadRequired')
   }
-  if (normalized.startsWith(DATASOURCE_TARGET_UNAVAILABLE_PREFIX)) {
+  if (
+    normalized === DATASOURCE_TARGET_UNAVAILABLE_PREFIX ||
+    normalized.startsWith(`${DATASOURCE_TARGET_UNAVAILABLE_PREFIX}:`)
+  ) {
     return t('lensNodeErrors.datasourceUploadRequired')
   }
   const key = Object.hasOwn(LENSNODE_ERROR_KEYS, normalized)

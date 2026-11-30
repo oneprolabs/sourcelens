@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 04:56</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 04:57</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -246,7 +246,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/datasources",
     "current": "文件行高对齐，长目录分页支持原位重试；手动上传跳过连接测试；暂停、同步历史、连接和路径检查提示跟随界面语言",
-    "evidence": "证据 §84–85、247–250、646、767–770、789、797、902、940、942、954、958、976、979、982、996",
+    "evidence": "证据 §84–85、247–250、646、767–770、789、797、902、940、942、954、958、976、979、982、996、1001",
     "todo": "复核超大目录性能、移动表格密度、外部连接验证和实际同步执行。",
     "new": true,
     "priority": false
@@ -311,8 +311,8 @@ window.prototypePages = [
     "name": "LLM 使用明细",
     "group": "租户管理",
     "route": "/management/llm/usage",
-    "current": "821–945px 筛选顺序和换行对齐；1180／1280px 筛选栏同高 59px；模型筛选滚离视野时收起",
-    "evidence": "证据 §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787、789–790、839、893–895、898",
+    "current": "821–945px 筛选顺序和换行对齐；1180／1280px 筛选栏同高 59px；模型筛选滚离视野时收起；调用详情按当前语言显示失败原因",
+    "evidence": "证据 §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787、789–790、839、893–895、898、1001",
     "todo": "复核真实数据各状态、整页像素、真机及实际读屏。",
     "priority": true,
     "new": true
@@ -1357,7 +1357,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§247（空间 34）实际请求失败并重试恢复；§249（36）阻断摘要接口核验汇总降级；§770（375）文件清单首屏及第二页 503 可键盘重试，保留已加载行。§940（375）首传失败可重试同一记录，GitHub 公开仓库校验失败仍阻止继续。§942（375）三语从卡片及编辑抽屉上传到暂停知识库，均提示先恢复；恢复后上传通过并保留原文件。§943（375）中英西验证上传失败与历史同步错误，按界面语言给出提示且不展示内部字段。§945（375）三语批量同步同时核对暂停、未知服务端错误和成功回执，无原始码或变量名。§954（375）三语 15 组路径与连接检查显示本地译文或操作级提示，页面未出现注入的变量、值及路径。§958（375）390／1440px 三语验证文件转换的已知提示、未知状态和未知失败兜底，可见文字及悬浮提示均无原始诊断。§976（375）三语验证 GitHub／GitLab 校验、凭据失效及飞书逐条提示，成功资源仍可验证通过。§979（375）三语验证同步状态正文、悬浮提示和未知状态，以及暂停上传提示。§982（375）路径及旧版节点连接的已知和未知结果切换语言后即时更新，不重发校验。 §996（375）三语验证同步历史摘要、展开详情、读取 503 以及附带底层诊断的暂停上传；提示跟随语言，正常文件和计数保留。"
+      "evidence": "§247（空间 34）实际请求失败并重试恢复；§249（36）阻断摘要接口核验汇总降级；§770（375）文件清单首屏及第二页 503 可键盘重试，保留已加载行。§940（375）首传失败可重试同一记录，GitHub 公开仓库校验失败仍阻止继续。§942（375）三语从卡片及编辑抽屉上传到暂停知识库，均提示先恢复；恢复后上传通过并保留原文件。§943（375）中英西验证上传失败与历史同步错误，按界面语言给出提示且不展示内部字段。§945（375）三语批量同步同时核对暂停、未知服务端错误和成功回执，无原始码或变量名。§954（375）三语 15 组路径与连接检查显示本地译文或操作级提示，页面未出现注入的变量、值及路径。§958（375）390／1440px 三语验证文件转换的已知提示、未知状态和未知失败兜底，可见文字及悬浮提示均无原始诊断。§976（375）三语验证 GitHub／GitLab 校验、凭据失效及飞书逐条提示，成功资源仍可验证通过。§979（375）三语验证同步状态正文、悬浮提示和未知状态，以及暂停上传提示。§982（375）路径及旧版节点连接的已知和未知结果切换语言后即时更新，不重发校验。 §996（375）三语验证同步历史摘要、展开详情、读取 503 以及附带底层诊断的暂停上传；提示跟随语言，正常文件和计数保留。 §1001（375）复测中英西暂停上传的卡片和编辑入口，恢复后上传成功。"
     },
     {
       "done": true,
@@ -1513,7 +1513,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§89 另核验导出失败提示；§777、790（375）模型选项失败后保留结果。§839（375）键盘重试可回焦直接可用的模型筛选，高级筛选保持原状态。§894（375）1280px 西语模拟触控时请求失败后，重试回焦模型，更多条件仍折叠。"
+      "evidence": "§89 另核验导出失败提示；§777、790（375）模型选项失败后保留结果。§839（375）键盘重试可回焦直接可用的模型筛选，高级筛选保持原状态。§894（375）1280px 西语模拟触控时请求失败后，重试回焦模型，更多条件仍折叠。 §1001（375）各三语验证调用已知、未知及缺失原因，回退成功保留尝试历史且不显示原始诊断。"
     },
     {
       "done": true,

@@ -1492,7 +1492,7 @@
       "costUsd": "费用",
       "success": "成功",
       "error": "错误",
-      "metadata": "元数据",
+      "callFailed": "模型调用失败。请检查模型配置后重试。",
       "responseModel": "真实模型",
       "configModel": "配置模型",
       "modelIdPlaceholder": "–"

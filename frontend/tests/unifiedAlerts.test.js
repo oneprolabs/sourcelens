@@ -315,7 +315,7 @@ test('alert details map known reasons and hide unknown configuration and provide
   )
   assert.equal(
     alertEventErrorMessage('DATASOURCE_UNAVAILABLE:/private/workspace', t),
-    'lensNodeErrors.datasourceUploadRequired'
+    'lensNodeErrors.datasourceUnavailable'
   )
   assert.equal(
     alertEventErrorMessage('UNKNOWN_INTERNAL_ERROR:PROVIDER_ENDPOINT', t),

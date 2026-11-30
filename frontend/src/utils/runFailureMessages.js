@@ -33,6 +33,7 @@ export function runFailureMessage(
   const key = RUN_ERROR_KEYS.get(code)
   return (
     (key && t(`lens.chat.${key}`)) ||
+    lensNodeErrorMessage(typeof value === 'string' ? value : value?.code, t) ||
     lensNodeErrorMessage(code, t) ||
     modelErrorMessage(code, t) ||
     fallback

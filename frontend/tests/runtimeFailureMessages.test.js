@@ -244,6 +244,17 @@ test('run failures localize known errors and never echo diagnostic suffixes', ()
     )
     assert.equal(
       runFailureMessage(`DATASOURCE_UNAVAILABLE:${internal}`, t),
+      t('lensNodeErrors.datasourceUnavailable')
+    )
+    assert.equal(
+      runFailureMessage('DATASOURCE_UNAVAILABLE:   ', t),
+      t('lensNodeErrors.datasourceUploadRequired')
+    )
+    assert.equal(
+      runRequestFailureMessage(
+        requestError({ detail: { code: 'DATASOURCE_UNAVAILABLE' } }),
+        t
+      ),
       t('lensNodeErrors.datasourceUploadRequired')
     )
     assert.equal(
