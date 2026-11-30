@@ -2713,9 +2713,6 @@
   gap: 6px;
   margin-bottom: 10px;
   font-weight: 500;
-  line-height: 1.55;
-}
-#setup-stage-datasource .tenant-setup-issue-message {
   line-height: normal;
 }
 .tenant-setup-issue-banner svg,
@@ -3112,7 +3109,7 @@
   height: auto;
   min-height: 30px;
   place-items: center;
-  padding: 0;
+  padding: var(--setup-action-pad-top, 0) 0 0;
   border: 0;
   border-radius: 999px;
   background: none;
@@ -3249,6 +3246,7 @@
 @media (360px < width <= 480px) {
   #setup-stage-datasource[data-attention='true'] .tenant-setup-stage-actions {
     margin-block: -7px -4px;
+    margin-inline-start: 0;
   }
   #setup-stage-datasource .tenant-setup-sub-content.tenant-setup-chips {
     row-gap: 2px;
@@ -3517,7 +3515,9 @@
     row-gap: 14px;
   }
   .tenant-setup-stage-actions {
-    margin-block: -7px -4px;
+    /* Extend the touch target upward so it leaves the description clear. */
+    --setup-action-pad-top: 6px;
+    margin-block: -10px -4px;
   }
 }
 @media (480px < width < 720px) {
