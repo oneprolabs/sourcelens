@@ -2760,7 +2760,9 @@
       "viewAction": "Ver detalles de \"{name}\"",
       "viewTitle": "Detalles del conjunto de variables",
       "revealValues": "Revelar valores",
-      "hideValues": "Ocultar valores"
+      "hideValues": "Ocultar valores",
+      "revealFailed": "No se pudieron revelar los valores guardados. Inténtalo de nuevo.",
+      "revealAudited": "La consulta se registró en el historial de auditoría."
     },
     "skillDetail": {
       "title": "Detalle de la Skill",

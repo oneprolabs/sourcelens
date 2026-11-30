@@ -348,7 +348,7 @@
           id="environment-set-form"
           class="env-set-form"
           novalidate
-          @input="formError = ''"
+          @input="formFailure = null"
           @submit.prevent="save"
         >
           <div class="env-security-note">
@@ -405,9 +405,13 @@
                 required
               />
               <input
-                v-model="item.value"
+                :value="
+                  hasRevealedValue(item)
+                    ? editRevealedValues.get(item.key)
+                    : item.value
+                "
                 class="form-input font-mono"
-                :type="editRevealed ? 'text' : 'password'"
+                :type="hasRevealedValue(item) ? 'text' : 'password'"
                 autocomplete="new-password"
                 :readonly="item.existing && !item.modified"
                 :placeholder="
@@ -416,6 +420,7 @@
                     : t('lensAdmin.environmentVariables.value')
                 "
                 :aria-label="t('lensAdmin.environmentVariables.value')"
+                @input="item.value = $event.target.value"
               />
               <BaseButton
                 v-if="item.existing && !item.modified"
@@ -444,19 +449,33 @@
                 v-if="mode === 'edit' && form.originalKeys.length"
                 size="sm"
                 variant="outline"
-                :loading="editRevealLoading"
+                :aria-busy="editRevealLoading"
+                :aria-disabled="editRevealLoading"
                 @click="toggleEditReveal"
               >
-                <EyeIcon :size="14" aria-hidden="true" />
+                <LoaderCircle
+                  v-if="editRevealLoading"
+                  class="motion-safe:animate-spin"
+                  :size="14"
+                  aria-hidden="true"
+                />
+                <EyeIcon v-else :size="14" aria-hidden="true" />
                 {{
                   t(
-                    editRevealed
+                    editRevealedValues
                       ? 'lensAdmin.environmentVariables.hideValues'
                       : 'lensAdmin.environmentVariables.revealAction'
                   )
                 }}
               </BaseButton>
             </div>
+            <p
+              v-if="editRevealFailed"
+              class="text-sm text-danger-700"
+              role="alert"
+            >
+              {{ t('lensAdmin.environmentVariables.revealFailed') }}
+            </p>
           </section>
           <section v-if="editUsages.length" class="env-form-values">
             <h3>{{ t('lensAdmin.environmentVariables.usedByAssistants') }}</h3>
@@ -615,7 +634,9 @@
                 <BaseButton
                   size="sm"
                   variant="outline"
-                  :disabled="readonly || viewLoading"
+                  :disabled="readonly"
+                  :aria-busy="viewLoading"
+                  :aria-disabled="readonly || viewLoading"
                   @click="toggleViewReveal"
                 >
                   {{
@@ -625,9 +646,15 @@
                   }}
                 </BaseButton>
               </div>
-              <BaseLoading v-if="viewLoading" />
+              <p
+                v-if="viewRevealFailed"
+                class="mb-3 text-sm text-danger-700"
+                role="alert"
+              >
+                {{ t('lensAdmin.environmentVariables.revealFailed') }}
+              </p>
               <div
-                v-else-if="!viewValues.length"
+                v-if="!viewValues.length"
                 class="rounded-md border border-line bg-surface-sunken p-4 text-sm text-ink-400"
               >
                 {{ t('lensAdmin.environmentVariables.noValues') }}
@@ -695,6 +722,7 @@ import {
   Bot,
   Eye as EyeIcon,
   KeyRound,
+  LoaderCircle,
   LockKeyhole,
   Pencil,
   Plus,
@@ -715,7 +743,6 @@ import {
 } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
-import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import ListResultState from './components/ListResultState.vue'
@@ -740,14 +767,15 @@ import {
 } from './environmentVariableHelpers'
 
 const { t } = useI18n()
-const { showSuccess, showError } = useToast()
+const { showSuccess, showInfo } = useToast()
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const listRequests = createLatestRequestRunner()
 const revealRequests = createLatestRequestRunner()
 const editRequests = createLatestRequestRunner()
 const editRevealLoading = ref(false)
-const editRevealed = ref(false)
+const editRevealedValues = ref(null)
+const editRevealFailed = ref(false)
 const listPanel = ref(null)
 const searchInput = ref(null)
 const pageTitle = ref(null)
@@ -760,7 +788,16 @@ const deleting = ref(false)
 const showDrawer = ref(false)
 const mode = ref('create')
 const form = ref(defaultForm())
-const formError = ref('')
+const formFailure = ref(null)
+const formError = computed(() => {
+  if (!formFailure.value) return ''
+  if (typeof formFailure.value === 'string') return t(formFailure.value)
+  return lensConfigurationErrorMessage(
+    formFailure.value,
+    t,
+    t('lensAdmin.messages.saveFailed')
+  )
+})
 const staleEdit = ref(false)
 const editTarget = ref(null)
 const deleteTarget = ref(null)
@@ -782,6 +819,7 @@ const viewTarget = ref(null)
 const viewValues = ref([])
 const viewLoading = ref(false)
 const viewRevealed = ref(false)
+const viewRevealFailed = ref(false)
 const selectedUuids = ref([])
 const searchQuery = ref('')
 const currentPage = ref(1)
@@ -981,11 +1019,11 @@ function relativeDate(value) {
 
 function startCreate() {
   if (readonly.value) return
-  editRequests.invalidate()
+  clearEditReveal()
   mode.value = 'create'
   editTarget.value = null
   form.value = defaultForm()
-  formError.value = ''
+  formFailure.value = null
   staleEdit.value = false
   showDrawer.value = true
 }
@@ -1010,13 +1048,11 @@ function handleRowAction(row, action, trigger) {
 
 function startEdit(row) {
   if (readonly.value) return
-  editRequests.invalidate()
+  clearEditReveal()
   mode.value = 'edit'
   editTarget.value = row
-  formError.value = ''
+  formFailure.value = null
   staleEdit.value = false
-  editRevealed.value = false
-  editRevealLoading.value = false
   form.value = {
     uuid: row.uuid,
     name: row.name || '',
@@ -1036,21 +1072,37 @@ function startEdit(row) {
 
 async function replaceValue(item, event) {
   const row = event.currentTarget.closest('.env-value-row')
+  editRevealedValues.value?.delete(item.key)
   item.value = ''
   item.modified = true
   await nextTick()
   row?.querySelector('input')?.focus()
 }
 
+function hasRevealedValue(item) {
+  return (
+    item.existing && !item.modified && editRevealedValues.value?.has(item.key)
+  )
+}
+
+function clearEditReveal() {
+  editRequests.invalidate()
+  editRevealLoading.value = false
+  editRevealedValues.value = null
+  editRevealFailed.value = false
+}
+
 async function toggleEditReveal() {
-  if (readonly.value || editRevealLoading.value || !showDrawer.value) return
-  if (editRevealed.value) {
-    form.value.values
-      .filter((item) => item.existing && !item.modified)
-      .forEach((item) => {
-        item.value = ''
-      })
-    editRevealed.value = false
+  if (
+    readonly.value ||
+    editRevealLoading.value ||
+    !showDrawer.value ||
+    mode.value !== 'edit'
+  )
+    return
+  editRevealFailed.value = false
+  if (editRevealedValues.value) {
+    editRevealedValues.value = null
     return
   }
   editRevealLoading.value = true
@@ -1060,26 +1112,26 @@ async function toggleEditReveal() {
   if (!result.current) return
   editRevealLoading.value = false
   if (result.error) {
-    showError(t('lensAdmin.messages.loadFailed'))
+    editRevealFailed.value = true
     return
   }
   const values = new Map(
     (result.value.values || []).map((item) => [item.key, item.value])
   )
-  form.value.values.forEach((item) => {
-    if (item.existing && !item.modified) item.value = values.get(item.key) || ''
-  })
-  editRevealed.value = true
+  editRevealedValues.value = new Map(
+    form.value.values
+      .filter((item) => item.existing && !item.modified && values.has(item.key))
+      .map((item) => [item.key, values.get(item.key)])
+  )
+  showInfo(t('lensAdmin.environmentVariables.revealAudited'))
 }
 
 function closeDrawer() {
-  editRequests.invalidate()
-  editRevealLoading.value = false
-  editRevealed.value = false
+  clearEditReveal()
   showDrawer.value = false
   editTarget.value = null
   form.value = defaultForm()
-  formError.value = ''
+  formFailure.value = null
   if (staleEdit.value) {
     staleEdit.value = false
     load()
@@ -1096,6 +1148,7 @@ function addValue() {
 }
 
 function removeValue(index) {
+  editRevealedValues.value?.delete(form.value.values[index].key)
   form.value.values.splice(index, 1)
 }
 
@@ -1104,6 +1157,7 @@ function openView(row) {
   viewTarget.value = row
   viewRevealed.value = false
   viewLoading.value = false
+  viewRevealFailed.value = false
   viewValues.value = (row.keys || []).map((key) => ({ key, value: '' }))
 }
 
@@ -1113,10 +1167,12 @@ function closeView() {
   viewValues.value = []
   viewLoading.value = false
   viewRevealed.value = false
+  viewRevealFailed.value = false
 }
 
 async function toggleViewReveal() {
   if (readonly.value || viewLoading.value || !viewTarget.value) return
+  viewRevealFailed.value = false
   if (viewRevealed.value) {
     viewValues.value = (viewTarget.value.keys || []).map((key) => ({
       key,
@@ -1132,11 +1188,12 @@ async function toggleViewReveal() {
   if (!result.current) return
   viewLoading.value = false
   if (result.error) {
-    showError(t('lensAdmin.messages.loadFailed'))
+    viewRevealFailed.value = true
     return
   }
   viewValues.value = (result.value.values || []).map((item) => ({ ...item }))
   viewRevealed.value = true
+  showInfo(t('lensAdmin.environmentVariables.revealAudited'))
 }
 
 function usageTypeLabel(type) {
@@ -1170,12 +1227,12 @@ async function save() {
   if (readonly.value) return
   const names = form.value.values.map((item) => item.key.trim())
   if (names.some((name) => !name) || new Set(names).size !== names.length) {
-    formError.value = t('lensAdmin.environmentVariables.invalidNames')
+    formFailure.value = 'lensAdmin.environmentVariables.invalidNames'
     return
   }
   const identity = currentIdentity()
   saving.value = true
-  formError.value = ''
+  formFailure.value = null
   try {
     if (mode.value === 'create') {
       await createEnvironmentVariableSet(
@@ -1213,13 +1270,9 @@ async function save() {
         data?.data && typeof data.data === 'object' ? data.data : data
       if (details?.expected_updated_at || details?.expectedUpdatedAt) {
         staleEdit.value = true
-        formError.value = t('lensAdmin.environmentVariables.staleEdit')
+        formFailure.value = 'lensAdmin.environmentVariables.staleEdit'
       } else {
-        formError.value = lensConfigurationErrorMessage(
-          error,
-          t,
-          t('lensAdmin.messages.saveFailed')
-        )
+        formFailure.value = error
       }
     }
   } finally {

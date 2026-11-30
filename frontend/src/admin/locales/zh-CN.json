@@ -2726,7 +2726,7 @@
       "usedBy": "被 {count} 个助手使用",
       "revealAction": "显示明文（记审计）",
       "usedByAssistants": "被以下助手使用",
-      "securityHint": "变量值在本租户内加密保存。只有具备权限的管理员可以显示明文，每次查看都会记录审计。",
+      "securityHint": "变量值在本租户内加密保存。只有具备权限的管理员可在这里显示已保存值的明文，每次查看都会记录到租户审计日志。",
       "replaceValue": "替换",
       "invalidNames": "请填写不重复的变量名。",
       "staleEdit": "变量集已被其他操作修改。请复制需要保留的内容，关闭后重新打开并保存。",
@@ -2760,7 +2760,9 @@
       "viewAction": "查看「{name}」的配置详情",
       "viewTitle": "环境变量配置集详情",
       "revealValues": "显示变量值",
-      "hideValues": "隐藏变量值"
+      "hideValues": "隐藏明文",
+      "revealFailed": "暂时无法显示已保存的变量值，请重试。",
+      "revealAudited": "本次查看明文已记录到审计日志。"
     },
     "skillDetail": {
       "title": "Skill 详情",

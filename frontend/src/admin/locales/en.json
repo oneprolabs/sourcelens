@@ -2760,7 +2760,9 @@
       "viewAction": "View details of \"{name}\"",
       "viewTitle": "Variable Set Details",
       "revealValues": "Reveal values",
-      "hideValues": "Hide values"
+      "hideValues": "Hide values",
+      "revealFailed": "Could not reveal the saved values. Try again.",
+      "revealAudited": "This reveal was recorded in the audit log."
     },
     "skillDetail": {
       "title": "Skill Detail",
