@@ -510,50 +510,64 @@
 
       <BaseModal
         :show="!!deleteTarget"
-        :title="t('lensAdmin.environmentVariables.deleteTitle')"
-        @close="deleteTarget = null"
+        :title="
+          t(
+            deleteBlocked
+              ? 'lensAdmin.environmentVariables.deleteBlockedTitle'
+              : 'lensAdmin.environmentVariables.deleteTitle',
+            { name: deleteTarget?.name }
+          )
+        "
+        :icon="deleteBlocked ? LockKeyhole : Trash2"
+        :icon-type="deleteBlocked ? 'warning' : 'error'"
+        :close-on-backdrop="!deleting"
+        description-id="environment-delete-description"
+        confirmation
+        @close="closeDelete"
       >
-        <p class="text-sm text-ink-700">
+        <p id="environment-delete-description" class="confirmation-description">
           {{
-            t('lensAdmin.environmentVariables.deleteMessage', {
-              name: deleteTarget?.name
-            })
+            deleteBlocked
+              ? t('lensAdmin.environmentVariables.deleteBlocked', {
+                  count: environmentAssistantCount(deleteTarget)
+                })
+              : t('lensAdmin.environmentVariables.deleteMessage')
           }}
         </p>
-        <div
-          v-if="deleteTarget?.usages?.length"
-          class="mt-4 rounded-lg border border-warning-200 bg-warning-50 p-3"
-          role="alert"
-        >
-          <p class="text-sm font-medium text-warning-800">
-            {{
-              t('lensAdmin.environmentVariables.deleteBlocked', {
-                count: deleteTarget.usages.length
-              })
-            }}
-          </p>
-          <ul
-            class="mt-2 max-h-40 list-disc space-y-1 overflow-y-auto pl-5 text-sm text-warning-800"
-          >
+        <details v-if="deleteBlocked" class="env-delete-references">
+          <summary tabindex="0">
+            {{ t('lensAdmin.environmentVariables.deleteReferences') }}
+          </summary>
+          <ul>
             <li v-for="usage in deleteTarget.usages" :key="usageKey(usage)">
               {{ usageTitle(usage) }}
             </li>
           </ul>
-        </div>
+        </details>
+        <p v-if="deleteError" class="mt-3 text-sm text-danger-700" role="alert">
+          {{ deleteError }}
+        </p>
         <template #footer>
-          <div class="flex flex-row-reverse gap-2">
+          <BaseButton v-if="deleteBlocked" @click="closeDelete">
+            {{ t('lensAdmin.environmentVariables.deleteAcknowledge') }}
+          </BaseButton>
+          <template v-else>
             <BaseButton
-              variant="danger"
-              :loading="deleting"
-              :disabled="!!deleteTarget?.usages?.length"
-              @click="confirmDelete"
+              variant="outline"
+              :disabled="deleting"
+              @click="closeDelete"
             >
-              {{ t('lensAdmin.environmentVariables.deleteAction') }}
-            </BaseButton>
-            <BaseButton variant="outline" @click="deleteTarget = null">
               {{ t('common.cancel') }}
             </BaseButton>
-          </div>
+            <BaseButton
+              ref="deleteButton"
+              variant="danger"
+              :loading="deleting"
+              @click="confirmDelete"
+            >
+              {{ t('common.delete') }}
+            </BaseButton>
+          </template>
         </template>
       </BaseModal>
 
@@ -750,6 +764,20 @@ const formError = ref('')
 const staleEdit = ref(false)
 const editTarget = ref(null)
 const deleteTarget = ref(null)
+const deleteFailure = ref(null)
+const deleteError = computed(() =>
+  deleteFailure.value
+    ? lensConfigurationErrorMessage(
+        deleteFailure.value,
+        t,
+        t('lensAdmin.messages.deleteFailed')
+      )
+    : ''
+)
+const deleteButton = ref(null)
+const deleteBlocked = computed(() =>
+  Boolean(deleteTarget.value?.usages?.length)
+)
 const viewTarget = ref(null)
 const viewValues = ref([])
 const viewLoading = ref(false)
@@ -1201,7 +1229,12 @@ async function save() {
 
 function requestDelete(row) {
   if (readonly.value) return
+  deleteFailure.value = null
   deleteTarget.value = row
+}
+
+function closeDelete() {
+  if (!deleting.value) deleteTarget.value = null
 }
 
 async function confirmDelete() {
@@ -1210,6 +1243,7 @@ async function confirmDelete() {
     return
   }
   deleting.value = true
+  deleteFailure.value = null
   const identity = currentIdentity()
   try {
     await deleteEnvironmentVariableSet(row.uuid)
@@ -1218,18 +1252,25 @@ async function confirmDelete() {
     deleteTarget.value = null
     if (showDrawer.value && form.value.uuid === row.uuid) closeDrawer()
     await load()
+    await nextTick()
+    if (
+      identity === currentIdentity() &&
+      document.activeElement === document.body
+    ) {
+      const fallback = searchInput.value || pageTitle.value
+      fallback?.focus()
+    }
   } catch (error) {
     if (identity === currentIdentity()) {
-      showError(
-        lensConfigurationErrorMessage(
-          error,
-          t,
-          t('lensAdmin.messages.deleteFailed')
-        )
-      )
+      deleteFailure.value = error
     }
   } finally {
     deleting.value = false
+    if (deleteFailure.value) {
+      await nextTick()
+      if (document.activeElement === document.body)
+        deleteButton.value?.$el.focus()
+    }
   }
 }
 
@@ -1244,6 +1285,7 @@ watch(
     closeView()
     closeDrawer()
     deleteTarget.value = null
+    deleteFailure.value = null
     rows.value = []
     selectedUuids.value = []
     clearFilters()
@@ -1260,6 +1302,46 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+:global(
+  :root:has(.layout-admin)
+    [aria-describedby='environment-delete-description']
+    [data-modal-panel]
+) {
+  border-radius: 14px;
+}
+:global(
+  [aria-describedby='environment-delete-description'] .modal-confirmation-title
+) {
+  overflow-wrap: anywhere;
+}
+.env-delete-references {
+  margin-top: 9px;
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.env-delete-references summary {
+  width: fit-content;
+  color: var(--sl-text-primary);
+  cursor: pointer;
+}
+.env-delete-references ul {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--sl-bg-sunken);
+  overflow-wrap: anywhere;
+}
+.env-delete-references li + li {
+  margin-top: 4px;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .env-delete-references summary {
+    min-height: 44px;
+    align-content: center;
+  }
+}
+
 :global(.environment-view-drawer [data-drawer-header] p) {
   white-space: normal;
   overflow-wrap: anywhere;
