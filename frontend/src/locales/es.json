@@ -343,7 +343,7 @@
       "mineEntry": "Mis compartidos",
       "statusLinkOnly": "No listado",
       "statusListed": "Enumerado",
-      "statusHidden": "Eliminado",
+      "statusHidden": "Retirado",
       "statusAssistantDeleted": "Asistente eliminado",
       "statusAssistantDeletedHint": "El asistente asociado fue eliminado. El enlace compartido ya no funciona.",
       "statusLinkOnlyHint": "Los usuarios registrados que pueden acceder a este asistente pueden abrir el enlace. No se muestra en la lista de preguntas y respuestas compartidas del asistente.",

@@ -343,7 +343,7 @@
       "mineEntry": "My Shares",
       "statusLinkOnly": "Unlisted",
       "statusListed": "Listed",
-      "statusHidden": "Removed",
+      "statusHidden": "Taken down",
       "statusAssistantDeleted": "Assistant deleted",
       "statusAssistantDeletedHint": "The associated assistant was deleted. The shared link no longer works.",
       "statusLinkOnlyHint": "Signed-in users who can access this assistant can open the link. It isn't shown in the assistant's shared Q&A list.",

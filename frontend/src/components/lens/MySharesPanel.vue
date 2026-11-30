@@ -308,12 +308,10 @@
                   <td>
                     <span
                       v-if="accessMode(row)"
-                      class="inline-flex max-w-full rounded px-1.5 py-1 text-[11px] font-medium"
-                      :class="
-                        accessMode(row) === 'public'
-                          ? 'bg-success/10 text-success'
-                          : 'bg-surface-selected text-ink-500'
-                      "
+                      class="my-shares-pill"
+                      :class="{
+                        'my-shares-pill-positive': accessMode(row) === 'public'
+                      }"
                     >
                       {{ accessModeLabel(row) }}
                     </span>
@@ -321,12 +319,8 @@
                   </td>
                   <td>
                     <span
-                      class="inline-flex min-h-5 max-w-full items-center rounded px-[7px] py-0.5 text-[11px] font-medium"
-                      :class="
-                        row.is_listed
-                          ? 'bg-success/10 text-success'
-                          : 'bg-surface-selected text-ink-500'
-                      "
+                      class="my-shares-pill"
+                      :class="{ 'my-shares-pill-positive': row.is_listed }"
                       >{{
                         row.is_listed
                           ? t('lens.qa.statusListed')
@@ -335,17 +329,16 @@
                     >
                   </td>
                   <td>
-                    <span
-                      class="inline-flex max-w-full items-center gap-1.5 text-ink-700"
-                      ><span
-                        class="h-1.5 w-1.5 shrink-0 rounded-full"
-                        :class="
-                          !isShareAvailable(row) ? 'bg-ink-400' : 'bg-success'
-                        "
-                      />{{ listStatusLabel(row) }}</span
-                    >
+                    <span class="my-shares-status">
+                      <span
+                        class="my-shares-status-dot"
+                        :class="statusDotClass(row)"
+                        aria-hidden="true"
+                      />
+                      {{ listStatusLabel(row) }}
+                    </span>
                   </td>
-                  <td>{{ row.view_count }}</td>
+                  <td class="font-mono tabular-nums">{{ row.view_count }}</td>
                   <td>
                     <time
                       v-if="row.published_at"
@@ -412,8 +405,8 @@
                   <dt>{{ t('lens.qa.listedColumn') }}</dt>
                   <dd>
                     <span
-                      class="my-shares-card-pill"
-                      :class="{ 'my-shares-card-pill-listed': row.is_listed }"
+                      class="my-shares-pill"
+                      :class="{ 'my-shares-pill-positive': row.is_listed }"
                     >
                       {{
                         row.is_listed
@@ -425,13 +418,10 @@
                 </div>
                 <div>
                   <dt>{{ t('lens.qa.status') }}</dt>
-                  <dd class="my-shares-card-status">
+                  <dd class="my-shares-status">
                     <span
-                      class="my-shares-card-dot"
-                      :class="{
-                        'my-shares-card-dot-live': isShareAvailable(row),
-                        'my-shares-card-dot-missing': isAssistantDeleted(row)
-                      }"
+                      class="my-shares-status-dot"
+                      :class="statusDotClass(row)"
                       aria-hidden="true"
                     />
                     {{ listStatusLabel(row) }}
@@ -860,6 +850,11 @@ function listStatusLabel(row) {
   return t('lens.qa.minePublished')
 }
 
+function statusDotClass(row) {
+  if (isAssistantDeleted(row)) return 'my-shares-status-dot-missing'
+  if (isShareAvailable(row)) return 'my-shares-status-dot-live'
+}
+
 function accessModeLabel(row) {
   if (!accessMode(row)) return ''
   return t(
@@ -1203,6 +1198,11 @@ onBeforeUnmount(() => {
 .my-shares-pagination :deep(.admin-page-button:not([aria-current='page'])) {
   color: var(--share-card-muted);
 }
+@media (min-width: 821px) {
+  .my-shares-pagination {
+    font-size: 13px;
+  }
+}
 @media (pointer: coarse) {
   .my-shares-pagination :deep(.admin-page-button) {
     min-width: 44px;
@@ -1374,6 +1374,55 @@ onBeforeUnmount(() => {
   font-size: 12px;
   line-height: 1.25;
 }
+.my-shares-pill {
+  display: inline-flex;
+  min-height: 20px;
+  max-width: 100%;
+  align-items: center;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--share-card-chip);
+  color: var(--share-card-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+.my-shares-pill-positive {
+  background: var(--share-card-listed-bg);
+  color: var(--share-card-listed);
+}
+.my-shares-status {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  color: var(--share-card-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+.my-shares-status-dot {
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--share-card-muted);
+}
+.my-shares-status-dot-live {
+  background: var(--share-card-success);
+}
+.my-shares-status-dot-missing {
+  background: var(--share-card-missing);
+}
+@container (min-width: 691px) {
+  .my-shares-pill {
+    min-height: 22px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .my-shares-status {
+    font-size: 13.5px;
+  }
+}
 @container (max-width: 690px) {
   .my-shares-table-icon {
     display: none;
@@ -1536,6 +1585,16 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 @media (max-width: 820px) {
+  .my-shares-pagination:has(> nav) {
+    gap: 10px;
+  }
+  .my-shares-pagination :deep(nav + .admin-pagination-controls) {
+    justify-content: center;
+    flex-basis: 100%;
+  }
+  .my-shares-pagination :deep([role='combobox']) {
+    min-width: 44px;
+  }
   .my-shares-heading {
     display: block;
   }
@@ -1644,42 +1703,6 @@ onBeforeUnmount(() => {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .my-shares-card-pill {
-    display: inline-flex;
-    height: 20px;
-    align-items: center;
-    padding: 0 7px;
-    border-radius: 6px;
-    background: var(--share-card-chip);
-    color: var(--share-card-muted);
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1;
-  }
-  .my-shares-card-pill-listed {
-    background: var(--share-card-listed-bg);
-    color: var(--share-card-listed);
-  }
-  .my-shares-card-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1;
-  }
-  .my-shares-card-dot {
-    flex: 0 0 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--share-card-muted);
-  }
-  .my-shares-card-dot-live {
-    background: var(--share-card-success);
-  }
-  .my-shares-card-dot-missing {
-    background: var(--share-card-missing);
-  }
   .my-shares-card-date {
     color: var(--share-card-muted);
     font-size: 12px;
@@ -1710,6 +1733,11 @@ onBeforeUnmount(() => {
   .my-shares-empty-action,
   .my-shares-error-back {
     height: 44px;
+  }
+}
+@media (min-width: 561px) and (max-width: 820px) {
+  .my-shares-toolbar {
+    row-gap: 4px;
   }
 }
 :global(:root[data-theme='dark'] .my-shares-empty-action) {
