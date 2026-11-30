@@ -4,8 +4,7 @@ from importlib import import_module
 
 from django.db import migrations
 
-
-combined = import_module(".0088_model_failover_and_alert_inbox", __package__).Migration
+delivery = import_module(".0071_tenant_node_and_run_delivery", __package__).Migration
 
 
 class Migration(migrations.Migration):
@@ -16,4 +15,4 @@ class Migration(migrations.Migration):
         ("lens", "0089_protected_run_preprocessing"),
     ]
 
-    operations = combined.model_failover_operations
+    operations = delivery.model_failover_operations

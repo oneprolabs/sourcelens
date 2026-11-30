@@ -5,8 +5,7 @@ from importlib import import_module
 from django.conf import settings
 from django.db import migrations
 
-
-combined = import_module(".0088_model_failover_and_alert_inbox", __package__).Migration
+delivery = import_module(".0071_tenant_node_and_run_delivery", __package__).Migration
 
 
 class Migration(migrations.Migration):
@@ -16,4 +15,4 @@ class Migration(migrations.Migration):
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
-    operations = combined.alert_inbox_operations
+    operations = delivery.alert_inbox_operations

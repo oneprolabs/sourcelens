@@ -2,6 +2,7 @@ import uuid
 
 import django.db.models.deletion
 import django.utils.timezone
+from django.conf import settings
 from django.db import migrations, models
 
 
@@ -361,5 +362,78 @@ class Migration(migrations.Migration):
                     models.ForeignKey(null=True, on_delete=django.db.models.deletion.PROTECT, to="accounts.tenant"),
                 ),
             ],
+        ),
+    ]
+
+    # These later operations are consumed by the 0088 and 0089 migration entry points.
+    model_failover_operations = [
+        migrations.CreateModel(
+            name="ModelFailoverState",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("billing_scope", models.CharField(max_length=36)),
+                ("config_revision", models.DateTimeField()),
+                ("open_until", models.DateTimeField()),
+                ("probe_token", models.UUIDField(blank=True, null=True)),
+                ("probe_until", models.DateTimeField(blank=True, null=True)),
+                (
+                    "config",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        to="agentcore_metering.llmconfig",
+                    ),
+                ),
+            ],
+            options={
+                "constraints": [
+                    models.UniqueConstraint(
+                        fields=("config", "billing_scope"),
+                        name="lens_model_failover_scope_uniq",
+                    )
+                ],
+            },
+        ),
+    ]
+
+    alert_inbox_operations = [
+        migrations.CreateModel(
+            name="AlertEventRead",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "event",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="read_receipts",
+                        to="lens.alertevent",
+                    ),
+                ),
+                (
+                    "user",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+            ],
+            options={
+                "constraints": [models.UniqueConstraint(fields=("event", "user"), name="lens_alert_event_read_uniq")],
+            },
         ),
     ]
