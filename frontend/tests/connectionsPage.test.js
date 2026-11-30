@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
+import { datasourceAccessMessage } from '../src/pages/lens/datasourceHelpers.js'
 import {
   lensNodeErrorMessage,
   lensRequestErrorCode
@@ -32,6 +33,7 @@ function page(overrides = {}) {
     emptyValue: '—',
     lensNodeErrorMessage,
     lensRequestErrorCode,
+    datasourceAccessMessage,
     translatedPluginDisplayName: (plugin) => plugin?.display_name,
     listConnections: async () => [],
     getConnectionUsage: async () => null,
@@ -51,6 +53,61 @@ function page(overrides = {}) {
     stop: () => scope.stop()
   }
 }
+
+test('connection validation translates a saved outcome in the current locale', async (t) => {
+  const language = vue.ref('en')
+  const privateDetail = 'INTERNAL_FIXTURE_TOKEN=hidden at /srv/internal'
+  const state = page({
+    useI18n: () => ({
+      t: (key, values) =>
+        `${language.value}:${key}${values ? ':' + values.count : ''}`,
+      te: () => false
+    }),
+    listConnections: async () =>
+      ['unknown', 'known', 'working'].map((uuid) => ({
+        uuid,
+        plugin_key: 'github',
+        status: 'active',
+        updated_at: '2026-11-30'
+      })),
+    validateConnection: async (uuid) => {
+      if (uuid !== 'working')
+        throw {
+          response: {
+            data: {
+              detail:
+                uuid === 'known'
+                  ? `SECRET_VERSION_DISABLED: ${privateDetail}`
+                  : privateDetail
+            }
+          }
+        }
+    }
+  })
+  t.after(() => state.stop())
+  await state.run('load()')
+  const messages = [
+    'validationFailed',
+    'validationCredentialUnavailable',
+    'validationSuccessNoResources:0'
+  ]
+  for (const [index, message] of messages.entries()) {
+    language.value = 'en'
+    state.run(`detailConnection.value = connections.value[${index}]`)
+    await state.run('validateRow(detailConnection.value)')
+    assert.equal(
+      state.run('detailValidation.value.message'),
+      `en:lensAdmin.connections.${message}`
+    )
+    language.value = 'es'
+    assert.equal(
+      state.run('detailValidation.value.message'),
+      `es:lensAdmin.connections.${message}`
+    )
+  }
+  state.run("detailConnection.value.updated_at = '2026-12-01'")
+  assert.equal(state.run('detailValidation.value'), null)
+})
 
 test('late usage results from a closed connection do not replace the current names', async () => {
   const requests = new Map()

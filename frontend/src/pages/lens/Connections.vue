@@ -1005,6 +1005,7 @@ import {
   pluginDisplayName as translatedPluginDisplayName
 } from '@/utils/pluginI18n'
 import { EMPTY_VALUE as emptyValue } from './adminHelpers'
+import { datasourceAccessMessage } from './datasourceHelpers'
 
 const props = defineProps({
   embedded: Boolean,
@@ -1719,12 +1720,12 @@ async function save(advance = false) {
     }
   } catch (error) {
     clearSecretFields()
-    const message = lensNodeErrorMessage(lensRequestErrorCode(error), t)
+    const code = lensRequestErrorCode(error)
     formError.value = validating
       ? t('lensAdmin.connections.validationFailedAfterSave', {
-          error: message || t('lensAdmin.connections.validationFailed')
+          error: datasourceAccessMessage(code, form.value.plugin_key, t)
         })
-      : message || t('lensAdmin.connections.saveFailed')
+      : lensNodeErrorMessage(code, t) || t('lensAdmin.connections.saveFailed')
     if (compactConnectionLayout.value) {
       await nextTick()
       connectionFormErrorAlert.value?.focus()
@@ -1795,20 +1796,14 @@ async function validateRow(row) {
     validationResults.value[row.uuid] = {
       ok: true,
       updatedAt,
-      message: t(
-        hasDatasource
-          ? 'lensAdmin.connections.validationSuccess'
-          : 'lensAdmin.connections.validationSuccessNoResources',
-        { count }
-      )
+      hasDatasource,
+      count
     }
   } catch (error) {
     validationResults.value[row.uuid] = {
       ok: false,
       updatedAt,
-      message:
-        lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
-        t('lensAdmin.connections.validationFailed')
+      failure: lensRequestErrorCode(error)
     }
   } finally {
     validatingUuid.value = ''
@@ -1817,11 +1812,22 @@ async function validateRow(row) {
 
 function connectionValidation(row) {
   const result = validationResults.value[row?.uuid]
-  return row?.status === 'active' &&
-    result &&
-    result.updatedAt === row.updated_at
-    ? result
-    : null
+  if (
+    row?.status !== 'active' ||
+    !result ||
+    result.updatedAt !== row.updated_at
+  )
+    return null
+
+  const message = result.ok
+    ? t(
+        result.hasDatasource
+          ? 'lensAdmin.connections.validationSuccess'
+          : 'lensAdmin.connections.validationSuccessNoResources',
+        { count: result.count }
+      )
+    : datasourceAccessMessage(result.failure, row.plugin_key, t)
+  return { ok: result.ok, message }
 }
 
 function handlePluginChange(pluginKey) {

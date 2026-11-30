@@ -924,6 +924,7 @@ import {
   dataSourceStorageLabel,
   dataSourceRepository,
   datasourceAccessMessage,
+  datasourceAvailabilityStatus,
   datasourceCheckMessage,
   datasourceOperationErrorMessage,
   datasourceUploadErrorMessage,
@@ -1316,7 +1317,7 @@ function datasourceSyncTags(row) {
     })
   }
   if (row.source_type === 'managed_workspace') {
-    const availability = row.availability_status || 'unknown'
+    const availability = datasourceAvailabilityStatus(row.availability_status)
     tags.push({
       key: 'availability',
       label: t(`lensAdmin.availability.${availability}`),

@@ -2090,6 +2090,7 @@ import {
 } from './assistantSkills'
 
 import { toggleBinding } from './assistantDatasources'
+import { datasourceAvailabilityStatus } from './datasourceHelpers'
 
 const props = defineProps({
   show: Boolean,
@@ -2707,7 +2708,7 @@ function knowledgeSourceStatus(source) {
     return t('lensAdmin.datasourceWizard.fileUploadTitle')
   if (source.source_type === 'managed_workspace')
     return t(
-      `lensAdmin.availability.${source.availability_status || 'unknown'}`
+      `lensAdmin.availability.${datasourceAvailabilityStatus(source.availability_status)}`
     )
   if (source.current_sync || source.sync_state?.last_status === 'running')
     return t('lensAdmin.table.syncRunning')

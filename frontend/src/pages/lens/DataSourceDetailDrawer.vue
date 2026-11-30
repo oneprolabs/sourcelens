@@ -762,6 +762,7 @@ import { listDataSourceSyncTasks } from '@/api/lens'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
 import { extractResponseData } from '@/utils/api'
 import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
+import { runFailureMessage } from '@/utils/runFailureMessages'
 import { formatDuration } from '@/utils/formatting'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -1792,24 +1793,26 @@ const datasourceSyncDetails = computed(() => {
 const datasourceSyncError = computed(() => {
   const error = props.datasource?.last_error
   return error
-    ? lensNodeErrorMessage(error, t) || t('lensNodeErrors.datasourceSyncFailed')
+    ? lensNodeErrorMessage(error, t) ||
+        runFailureMessage(error, t, t('lensNodeErrors.datasourceSyncFailed'))
     : ''
 })
 
 function syncStatusLabel(status) {
-  const normalized = String(status || '').toLowerCase()
-  const statusKey = {
+  if (!status) return emptyValue
+  const normalized = String(status).toLowerCase()
+  const statusKeys = {
     running: 'processing',
     success: 'success',
     failed: 'failed',
     processing: 'processing',
     pending: 'pending',
     cancelled: 'cancelled'
-  }[normalized]
-  if (statusKey) {
-    return t(`common.status.${statusKey}`)
   }
-  return status || emptyValue
+  const key = Object.hasOwn(statusKeys, normalized)
+    ? statusKeys[normalized]
+    : 'unknown'
+  return t(`common.status.${key}`)
 }
 
 const datasourceRetrievalGroups = computed(() => {

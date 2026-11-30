@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { computed, nextTick, ref } from 'vue'
+import { datasourceAccessMessage } from '../src/pages/lens/datasourceHelpers.js'
 import {
   lensNodeErrorMessage,
   lensRequestErrorCode
@@ -15,6 +16,7 @@ async function handler(file, names, state) {
   )
   const context = vm.createContext({
     nextTick,
+    datasourceAccessMessage,
     lensNodeErrorMessage,
     lensRequestErrorCode,
     ...state

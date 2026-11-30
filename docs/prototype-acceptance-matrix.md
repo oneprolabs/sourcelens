@@ -47,7 +47,7 @@
 | eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758、760–762、851–858、950 | 局部 |
 | eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765、859–860、862–863、950、964、976 | 局部 |
 | envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766、792–793、902、921、943、945、978 | 局部 |
-| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797、902、940、942–943、945、954、958、976 | 局部 |
+| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797、902、940、942–943、945、954、958、976、979 | 局部 |
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771–774、898、905、906、964 | 局部 |
 | groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628、775、793、906、921 | 局部 |
 | tenantinfo 租户信息 | `/management/tenant` | §152、257、292、629、776、840 | 局部 |
@@ -59,7 +59,7 @@
 | a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829、922、948、974、978 | 局部 |
 | a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827、948、972、974、978 | 局部 |
 | hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641、830、832 | 局部 |
-| connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641、830–831、833–837、841–842、850 | 局部 |
+| connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641、830–831、833–837、841–842、850、979 | 局部 |
 
 ## 平台控制台（20）
 

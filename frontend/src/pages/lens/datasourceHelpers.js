@@ -38,6 +38,12 @@ export function datasourceOperationErrorMessage(error, fallback, t) {
   return lensNodeErrorMessage(code, t) || fallback
 }
 
+const DATASOURCE_AVAILABILITY = new Set(['available', 'unavailable', 'error'])
+
+export function datasourceAvailabilityStatus(value) {
+  return DATASOURCE_AVAILABILITY.has(value) ? value : 'unknown'
+}
+
 const ACCESS_FAILURE_KEYS = new Map([
   ['CONNECTION_DISABLED', 'connections.validationConnectionPaused'],
   ['SECRET_VERSION_DISABLED', 'connections.validationCredentialUnavailable'],
