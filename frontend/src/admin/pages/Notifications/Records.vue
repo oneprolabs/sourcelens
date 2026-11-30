@@ -296,9 +296,11 @@
                   <span class="record-mobile-label" aria-hidden="true">
                     {{ t('notificationManagement.records.status') }}
                   </span>
-                  <span class="record-status" :class="'is-' + r.status">{{
-                    statusLabel(r.status)
-                  }}</span>
+                  <span
+                    class="record-status"
+                    :class="'is-' + publicStatus(r.status)"
+                    >{{ statusLabel(r.status) }}</span
+                  >
                 </td>
                 <td role="cell" class="record-mobile-field">
                   <span class="record-mobile-label" aria-hidden="true">
@@ -424,7 +426,7 @@
               <div class="records-delivery-result">
                 <span
                   class="record-status"
-                  :class="'is-' + detailRecord.status"
+                  :class="'is-' + publicStatus(detailRecord.status)"
                   >{{ statusLabel(detailRecord.status) }}</span
                 >
                 <strong class="records-detail-value">
@@ -438,7 +440,10 @@
                 </span>
               </div>
               <div
-                v-if="detailRecord.status === 'failed'"
+                v-if="
+                  detailRecord.status === 'failed' ||
+                  detailRecord.has_delivery_error
+                "
                 class="records-detail-error record-delivery-error"
               >
                 {{ t('notificationManagement.records.deliveryFailed') }}
@@ -492,44 +497,6 @@
                   </dd>
                 </div>
               </dl>
-            </div>
-            <div
-              v-if="
-                detailRecord.payload &&
-                Object.keys(detailRecord.payload).length &&
-                !(
-                  detailRecord.source_app === 'lens' &&
-                  detailRecord.source_type === 'alert'
-                )
-              "
-              class="records-detail-section"
-            >
-              <h3 class="records-detail-heading">
-                {{ t('notificationManagement.records.payload') }}
-              </h3>
-              <div class="records-detail-code">
-                <pre class="records-detail-code-text">{{
-                  JSON.stringify(detailRecord.payload, null, 2)
-                }}</pre>
-              </div>
-            </div>
-            <div
-              v-if="
-                detailRecord.status === 'success' &&
-                detailRecord.response != null
-              "
-              class="records-detail-section"
-            >
-              <h3 class="records-detail-heading">
-                {{ t('notificationManagement.records.response') }}
-              </h3>
-              <div class="records-detail-code">
-                <pre class="records-detail-code-text">{{
-                  typeof detailRecord.response === 'object'
-                    ? JSON.stringify(detailRecord.response, null, 2)
-                    : detailRecord.response
-                }}</pre>
-              </div>
             </div>
           </template>
           <p v-else class="records-detail-not-found">
@@ -714,33 +681,34 @@ function formatDate(val) {
       'yyyy-MM-dd HH:mm'
     )
   } catch {
-    return String(val)
+    return '–'
   }
 }
 
+const recordStatuses = [
+  ['success', 'total_sent', 'statusSuccess'],
+  ['failed', 'total_failed', 'statusFailed'],
+  ['merged', 'total_merged', 'statusMerged'],
+  ['silenced', 'total_silenced', 'statusSilenced'],
+  ['pending', 'total_pending', 'statusPending']
+]
 const statusTabs = computed(() => [
   { value: '', count: 'total', label: t('common.all') },
-  ...[
-    ['success', 'total_sent', 'statusSuccess'],
-    ['failed', 'total_failed', 'statusFailed'],
-    ['merged', 'total_merged', 'statusMerged'],
-    ['silenced', 'total_silenced', 'statusSilenced'],
-    ['pending', 'total_pending', 'statusPending']
-  ].map(([value, count, key]) => ({
+  ...recordStatuses.map(([value, count, key]) => ({
     value,
     count,
     label: t(`notificationManagement.records.${key}`)
   }))
 ])
+function publicStatus(status) {
+  return recordStatuses.some(([value]) => value === status) ? status : 'unknown'
+}
+
 function statusLabel(status) {
-  const key = {
-    success: 'statusSuccess',
-    failed: 'statusFailed',
-    merged: 'statusMerged',
-    silenced: 'statusSilenced',
-    pending: 'statusPending'
-  }[status]
-  return key ? t(`notificationManagement.records.${key}`) : status || '–'
+  const key = recordStatuses.find(([value]) => value === status)?.[2]
+  return key
+    ? t(`notificationManagement.records.${key}`)
+    : t('common.status.unknown')
 }
 function setStatus(value) {
   filters.value.status = value
@@ -1170,24 +1138,11 @@ watch(
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.records-detail-error,
-.records-detail-code {
-  padding: 12px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 8px;
-  background: var(--sl-bg-canvas);
-}
 .records-detail-error {
-  border-color: color-mix(in srgb, #d4503f 35%, var(--sl-border-default));
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, #d4503f 35%, var(--sl-border-default));
+  border-radius: 8px;
   background: color-mix(in srgb, #d4503f 8%, var(--sl-bg-surface));
-}
-.records-detail-code-text {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  color: var(--sl-text-secondary);
 }
 .records-detail-not-found {
   color: var(--sl-text-muted);

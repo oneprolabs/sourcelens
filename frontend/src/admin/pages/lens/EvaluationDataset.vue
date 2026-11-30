@@ -21,9 +21,9 @@
               <span
                 v-if="dataset"
                 class="eval-status"
-                :class="`evaluation-detail-status-${dataset.status}`"
+                :class="`evaluation-detail-status-${publicEvaluationDatasetStatus(dataset.status)}`"
               >
-                {{ t(`evaluation.status.${dataset.status}`) }}
+                {{ evaluationDatasetStatusLabel(dataset.status, t) }}
               </span>
             </div>
             <p
@@ -110,7 +110,7 @@
                 id: shortUuid(activeBatch.uuid)
               })
             }}
-            · {{ t(`evaluation.runStatus.${activeBatch.status}`) }}
+            · {{ evaluationRunStatusLabel(activeBatch.status, t) }}
           </strong>
           {{
             t('evaluation.runs.activeProgress', {
@@ -452,7 +452,7 @@
               :key="row.uuid"
               :to="`/management/lens/evaluation/runs/${row.uuid}`"
               class="evaluation-run-row"
-              :data-status="row.status"
+              :data-status="publicEvaluationRunStatus(row.status)"
             >
               <div class="evaluation-run-name">
                 <span class="font-medium text-ink-900">
@@ -505,7 +505,7 @@
                 }}</span>
                 <span class="evaluation-run-status">
                   <span class="evaluation-run-status-dot" aria-hidden="true" />
-                  {{ t(`evaluation.runStatus.${row.status}`) }}
+                  {{ evaluationRunStatusLabel(row.status, t) }}
                 </span>
               </div>
             </router-link>
@@ -817,8 +817,12 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
+  evaluationDatasetStatusLabel,
   evaluationImportErrorMessage,
-  evaluationRequestFailureMessage
+  evaluationRequestFailureMessage,
+  evaluationRunStatusLabel,
+  publicEvaluationDatasetStatus,
+  publicEvaluationRunStatus
 } from './evaluationFailureMessages.js'
 import {
   Activity,

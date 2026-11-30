@@ -1863,6 +1863,19 @@
       "detailedSteps": "Detailed Steps",
       "noStepsOrLogs": "No steps or logs recorded",
       "stepLabel": "Step",
+      "logLevels": {
+        "error": "Error",
+        "warning": "Warning",
+        "info": "Info",
+        "debug": "Debug",
+        "critical": "Critical"
+      },
+      "stepNames": {
+        "prepare": "Prepare",
+        "admission": "Wait for capacity",
+        "dispatch": "Dispatch",
+        "resume": "Resume"
+      },
       "logLevel": "Level",
       "logMessage": "Message",
       "logTime": "Time",

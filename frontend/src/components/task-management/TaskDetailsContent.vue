@@ -426,13 +426,13 @@
                   class="inline-flex px-2 py-0.5 text-xs font-medium rounded"
                   :class="logLevelClass(item.level)"
                 >
-                  {{ item.level }}
+                  {{ logLevelLabel(item.level) }}
                 </span>
                 <span
                   v-if="item.step || item.name"
                   class="text-xs font-semibold text-gray-700"
                 >
-                  {{ publicStepName(item.step || item.name) }}
+                  {{ stepNameLabel(item.step || item.name) }}
                 </span>
                 <span v-if="item.timestamp" class="text-xs text-gray-500">
                   {{ formatStepTime(item.timestamp) }}
@@ -501,14 +501,16 @@ const detailSteps = computed(() => {
       item_name: s.item_name,
       file: s.file,
       file_extension: s.file_extension,
-      error: s.error,
+      error: s.error_code || s.error || s.failure_reason || s.error_detail,
       summary: s.summary
     }))
   }
   if (Array.isArray(meta.logs) && meta.logs.length > 0) {
     return meta.logs.map((log) => ({
       level: log.level,
-      error: log.level === 'ERROR' ? log.exception || log.message : '',
+      error: ['ERROR', 'CRITICAL'].includes(log.level)
+        ? log.error_code || log.exception || log.message
+        : '',
       timestamp: log.timestamp
     }))
   }
@@ -1274,15 +1276,24 @@ function detailStatsText(stats) {
     .join(' · ')
 }
 
+const logLevels = new Map([
+  ['ERROR', ['error', 'bg-red-100 text-red-800']],
+  ['WARNING', ['warning', 'bg-amber-100 text-amber-800']],
+  ['INFO', ['info', 'bg-blue-100 text-blue-800']],
+  ['DEBUG', ['debug', 'bg-gray-100 text-gray-600']],
+  ['CRITICAL', ['critical', 'bg-red-200 text-red-900']]
+])
+const stepNames = new Set(['prepare', 'admission', 'dispatch', 'resume'])
+
 function logLevelClass(level) {
-  const map = {
-    ERROR: 'bg-red-100 text-red-800',
-    WARNING: 'bg-amber-100 text-amber-800',
-    INFO: 'bg-blue-100 text-blue-800',
-    DEBUG: 'bg-gray-100 text-gray-600',
-    CRITICAL: 'bg-red-200 text-red-900'
-  }
-  return map[level] || 'bg-gray-100 text-gray-700'
+  return logLevels.get(level)?.[1] || 'bg-gray-100 text-gray-700'
+}
+
+function logLevelLabel(level) {
+  const key = logLevels.get(level)?.[0]
+  return key
+    ? t(`taskManagement.list.logLevels.${key}`)
+    : t('common.status.unknown')
 }
 
 function formatStepTime(value) {
@@ -1290,17 +1301,17 @@ function formatStepTime(value) {
   try {
     const date =
       typeof value === 'number' ? new Date(value * 1000) : new Date(value)
-    if (Number.isNaN(date.getTime())) return String(value)
+    if (Number.isNaN(date.getTime())) return ''
     return format(date, 'yyyy-MM-dd HH:mm:ss')
   } catch {
-    return String(value)
+    return ''
   }
 }
 
-function publicStepName(name) {
-  return typeof name === 'string' && /^[a-z][a-z_]{0,59}$/.test(name)
-    ? name
-    : ''
+function stepNameLabel(name) {
+  return stepNames.has(name)
+    ? t(`taskManagement.list.stepNames.${name}`)
+    : t('taskManagement.list.stepLabel')
 }
 
 function stepStatusText(item) {
@@ -1320,6 +1331,7 @@ function stepStatusText(item) {
 
 function mapStepStatus(status) {
   const m = {
+    queued: 'pending',
     running: 'processing',
     done: 'success',
     failed: 'failed',

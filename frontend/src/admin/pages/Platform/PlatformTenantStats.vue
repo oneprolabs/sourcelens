@@ -220,9 +220,9 @@
                           </button>
                           <span
                             class="tenant-stats-status"
-                            :class="'is-' + row.status"
+                            :class="'is-' + publicTenantStatus(row.status)"
                           >
-                            {{ tenantStatusLabel(row.status) }}
+                            {{ tenantStatusLabel(row.status, t) }}
                           </span>
                         </div>
                       </div>
@@ -485,6 +485,10 @@ import {
 } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import {
+  publicTenantStatus,
+  tenantStatusLabel
+} from '@/admin/utils/tenantStatus'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -729,13 +733,6 @@ function setPageSize(value) {
 
 function tenantInitial(row) {
   return (row.name || row.slug || 'T').trim().charAt(0).toUpperCase()
-}
-
-function tenantStatusLabel(status) {
-  if (status === 'suspended') return t('management.tenantSuspended')
-  if (status === 'pending') return t('management.tenantPending')
-  if (status === 'active') return t('management.tenantActive')
-  return status || '—'
 }
 
 function failureClass(row) {

@@ -19,6 +19,38 @@ const EVALUATION_ERRORS = new Map([
   ['EVALUATION_RUN_NOT_PAUSABLE', 'runStateChanged']
 ])
 
+const DATASET_STATUSES = new Set(['draft', 'active', 'archived'])
+const RUN_STATUSES = new Set([
+  'queued',
+  'running',
+  'paused',
+  'cancelled',
+  'failed',
+  'completed'
+])
+
+export function publicEvaluationDatasetStatus(status) {
+  return DATASET_STATUSES.has(status) ? status : 'unknown'
+}
+
+export function publicEvaluationRunStatus(status) {
+  return RUN_STATUSES.has(status) ? status : 'unknown'
+}
+
+export function evaluationDatasetStatusLabel(status, t) {
+  const key = publicEvaluationDatasetStatus(status)
+  return key === 'unknown'
+    ? t('common.status.unknown')
+    : t(`evaluation.status.${key}`)
+}
+
+export function evaluationRunStatusLabel(status, t) {
+  const key = publicEvaluationRunStatus(status)
+  return key === 'unknown'
+    ? t('common.status.unknown')
+    : t(`evaluation.runStatus.${key}`)
+}
+
 export function evaluationFailureMessage(
   value,
   t,

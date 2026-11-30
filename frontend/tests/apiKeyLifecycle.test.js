@@ -7,6 +7,10 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { createI18n } from 'vue-i18n'
 import { renderToString } from '@vue/server-renderer'
 import {
+  apiKeyStatusLabel,
+  publicApiKeyStatus
+} from '../src/admin/utils/apiKeyStatus.js'
+import {
   apiKeyExpiryLabel,
   apiKeyLastUsedLabel,
   dateTimeLabel
@@ -56,6 +60,8 @@ async function component(name, overrides = {}, props = {}) {
     RefreshCw: {},
     RotateCcw: {},
     Square: {},
+    apiKeyStatusLabel,
+    publicApiKeyStatus,
     apiKeyExpiryLabel,
     apiKeyLastUsedLabel,
     dateTimeLabel,
@@ -638,8 +644,11 @@ test('platform status totals stay independent of filtered pagination', async () 
 test('platform detail keeps unknown key states neutral and opens the selected row', async () => {
   const { run } = await component('Platform/PlatformApiKeys')
   assert.equal(run("statusLabel('active')"), 'management.apiKeyActive')
-  assert.equal(run("statusLabel('unknown')"), 'unknown')
-  assert.equal(run("statusLabel('')"), '—')
+  assert.equal(
+    run("statusLabel('PRIVATE_PROVIDER_TOKEN=fixture-value')"),
+    'common.status.unknown'
+  )
+  assert.equal(run("statusLabel('')"), 'common.status.unknown')
   run("openDetail({uuid: 'one', key_display: 'slk_••••1234'})")
   await vue.nextTick()
   assert.equal(run('detail.value.uuid'), 'one')
@@ -942,10 +951,10 @@ test('tenant key detail displays the masked identifier, actual scope and unknown
     { selected: { uuid: 'one' }, revision: 0 }
   )
   run(`detail.value = {
-    status: 'future_status', key_display: 'slk_••••1234', scope: 'selected',
+    status: 'PRIVATE_WORKER_TOKEN=fixture-value', key_display: 'slk_••••1234', scope: 'selected',
     assistant_count: 2, assistants: [{ uuid: 'a' }], calls_7d: 0
   }`)
-  assert.equal(run('metadata.value[0].value'), 'future_status')
+  assert.equal(run('metadata.value[0].value'), 'common.status.unknown')
   assert.equal(run('metadata.value[1].value'), 'slk_••••1234')
   assert.equal(
     run(

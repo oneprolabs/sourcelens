@@ -544,7 +544,7 @@ const elapsedText = ref('')
 let elapsedTimer = null
 
 function stageLabel(stage) {
-  return t(`lensRuns.diagnosisStages.${stage}`, stage)
+  return t(`lensRuns.diagnosisStages.${stage}`)
 }
 
 function stepStatusClass(index) {
@@ -721,22 +721,30 @@ function confidenceText(value) {
 }
 
 function severityLabel(value) {
-  return t(`lensRuns.severity.${value}`, value || '-')
+  return Object.hasOwn(SEVERITY_CLASSES, value)
+    ? t(`lensRuns.severity.${value}`)
+    : t('common.status.unknown')
 }
 
 function kindLabel(value) {
-  return t(`lensRuns.findingKind.${value}`, value || '-')
+  return ['fact', 'hypothesis'].includes(value)
+    ? t(`lensRuns.findingKind.${value}`)
+    : t('common.status.unknown')
+}
+
+const SEVERITY_CLASSES = {
+  low: 'bg-green-100 text-green-800',
+  medium: 'bg-amber-100 text-amber-800',
+  high: 'bg-orange-100 text-orange-800',
+  critical: 'bg-red-100 text-red-800'
 }
 
 function severityClass(value) {
   const base = 'rounded-full px-2.5 py-1 text-xs font-semibold'
-  const classes = {
-    low: 'bg-green-100 text-green-800',
-    medium: 'bg-amber-100 text-amber-800',
-    high: 'bg-orange-100 text-orange-800',
-    critical: 'bg-red-100 text-red-800'
-  }
-  return `${base} ${classes[value] || 'bg-gray-100 text-gray-700'}`
+  const tone = Object.hasOwn(SEVERITY_CLASSES, value)
+    ? SEVERITY_CLASSES[value]
+    : 'bg-gray-100 text-gray-700'
+  return `${base} ${tone}`
 }
 
 function kindClass(value) {
@@ -770,7 +778,8 @@ const EVENT_STATUS_STYLES = {
 }
 
 function eventStatusLabel(status) {
-  return t(`lensRuns.timelineEventStatus.${status}`, status)
+  const key = Object.hasOwn(EVENT_STATUS_STYLES, status) ? status : 'unknown'
+  return t(`lensRuns.timelineEventStatus.${key}`)
 }
 
 function eventNodeClass(status) {

@@ -297,7 +297,7 @@
                   <td :data-label="t('management.memberStatus')">
                     <span
                       class="platform-api-keys-status"
-                      :class="'is-' + row.status"
+                      :class="'is-' + publicApiKeyStatus(row.status)"
                       >{{ statusLabel(row.status) }}</span
                     >
                   </td>
@@ -554,6 +554,10 @@ import {
   dateTimeLabel
 } from '@/admin/utils/apiKeyTime'
 import {
+  apiKeyStatusLabel,
+  publicApiKeyStatus
+} from '@/admin/utils/apiKeyStatus'
+import {
   getPlatformApiKeys,
   getPlatformTenants,
   platformApiKeyAction
@@ -697,11 +701,7 @@ function maskedKey(row) {
 }
 
 function statusLabel(status) {
-  if (status === 'disabled') return t('management.apiKeyDisabled')
-  if (status === 'revoked') return t('management.apiKeyRevoked')
-  if (status === 'expired') return t('management.apiKeyExpired')
-  if (status === 'active') return t('management.apiKeyActive')
-  return status || '—'
+  return apiKeyStatusLabel(status, t)
 }
 
 function expiryLabel(row, now = Date.now()) {

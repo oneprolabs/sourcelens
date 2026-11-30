@@ -39,11 +39,17 @@ test('task status renders distinct localized execution states', async () => {
         'utf8'
       )
     )
+    const common = JSON.parse(
+      await readFile(
+        new URL(`../src/locales/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    )
     const expected = messages.taskManagement.stats
     const i18n = createI18n({
       legacy: false,
       locale,
-      messages: { [locale]: messages }
+      messages: { [locale]: { ...messages, common: common.common } }
     })
     for (const [status, key] of [
       ['PENDING', 'pending'],
@@ -59,10 +65,15 @@ test('task status renders distinct localized execution states', async () => {
       assert.match(html, new RegExp(`task-state--${key}`))
       assert.ok(html.includes(expected[key]), `${locale}: ${status}`)
     }
-    const unknown = vue.createSSRApp(context.component, { status: 'DEFERRED' })
+    const diagnostic = 'PRIVATE_WORKER_TOKEN=fixture-value at /test/settings'
+    const unknown = vue.createSSRApp(context.component, { status: diagnostic })
     unknown.use(i18n)
     const unknownHtml = await renderToString(unknown)
     assert.match(unknownHtml, /task-state--unknown/)
-    assert.match(unknownHtml, /DEFERRED/)
+    assert.doesNotMatch(
+      unknownHtml,
+      /PRIVATE_WORKER_TOKEN|fixture-value|\/test\/settings/
+    )
+    assert.ok(unknownHtml.includes(common.common.status.unknown), locale)
   }
 })

@@ -117,7 +117,7 @@
           >
             <span
               class="assistant-progress-indicator"
-              :data-status="run.status"
+              :data-status="publicProgressStatus(run.status)"
               aria-hidden="true"
             />
             <strong :title="run.assistant_name || 'Subagent'">
@@ -1276,9 +1276,13 @@ const PROGRESS_STATUS_KEYS = {
   streaming: 'statusRunning'
 }
 
+function publicProgressStatus(status) {
+  return Object.hasOwn(PROGRESS_STATUS_KEYS, status) ? status : 'unknown'
+}
+
 function progressStatusLabel(status) {
-  const key = PROGRESS_STATUS_KEYS[status]
-  return key ? t(`lensRuns.${key}`) : status || '—'
+  const key = PROGRESS_STATUS_KEYS[publicProgressStatus(status)]
+  return key ? t(`lensRuns.${key}`) : t('common.status.unknown')
 }
 
 const timelineDomain = computed(() => {

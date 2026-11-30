@@ -2784,7 +2784,7 @@ function durationText(sec) {
 }
 
 function statusClass(status) {
-  const s = (status || '').toLowerCase()
+  const s = typeof status === 'string' ? status.toLowerCase() : ''
   const base = 'text-xs font-medium px-2 py-0.5 rounded'
   if (['completed', 'done'].includes(s)) {
     return `${base} bg-green-100 text-green-800`
@@ -2800,7 +2800,7 @@ function statusClass(status) {
 }
 
 function statusText(status) {
-  const value = (status || '').toLowerCase()
+  const value = typeof status === 'string' ? status.toLowerCase() : ''
   if (['completed', 'done'].includes(value)) return t('lensRuns.statusDone')
   if (value === 'failed') return t('lensRuns.statusFailed')
   if (['running', 'streaming'].includes(value)) {
@@ -2813,7 +2813,7 @@ function statusText(status) {
   if (value === 'awaiting_user_input') {
     return t('lensRuns.statusAwaitingInput')
   }
-  return status || '-'
+  return value ? t('common.status.unknown') : '–'
 }
 
 function resourceTypeLabel(resource) {

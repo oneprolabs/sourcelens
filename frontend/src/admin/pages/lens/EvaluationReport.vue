@@ -28,7 +28,7 @@
                 class="eval-status"
                 :class="runStatusClass(run.status)"
               >
-                {{ t(`evaluation.runStatus.${run.status}`) }}
+                {{ evaluationRunStatusLabel(run.status, t) }}
               </span>
             </div>
             <p v-if="run" class="evaluation-report-subtitle">
@@ -1168,7 +1168,8 @@ import {
   calibrationVerdictLabel,
   evaluationFailureMessage,
   evaluationJudgePresentation,
-  evaluationRequestFailureMessage
+  evaluationRequestFailureMessage,
+  evaluationRunStatusLabel
 } from './evaluationFailureMessages.js'
 import {
   Activity,

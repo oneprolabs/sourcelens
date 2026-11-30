@@ -253,6 +253,10 @@ import {
   apiKeyLastUsedLabel,
   dateTimeLabel
 } from '@/admin/utils/apiKeyTime.js'
+import {
+  apiKeyStatusLabel,
+  publicApiKeyStatus
+} from '@/admin/utils/apiKeyStatus'
 import ApiKeyRiskSummary from './ApiKeyRiskSummary.vue'
 
 const props = defineProps({
@@ -298,8 +302,18 @@ function relativeDateLabel(value) {
 
 function callStatus(call) {
   if (call.status_code >= 400) return t(`${prefix}.rejected`)
-  if (call.run_status) return t(`${prefix}.run_${call.run_status}`)
-  return t(`${prefix}.accepted`)
+  if (!call.run_status) return t(`${prefix}.accepted`)
+  return [
+    'queued',
+    'running',
+    'streaming',
+    'awaiting_user_input',
+    'done',
+    'failed',
+    'cancelled'
+  ].includes(call.run_status)
+    ? t(`${prefix}.run_${call.run_status}`)
+    : t('common.status.unknown')
 }
 
 const metadata = computed(() => {
@@ -308,16 +322,8 @@ const metadata = computed(() => {
   return [
     {
       label: t('management.memberStatus'),
-      status: key.status,
-      value:
-        {
-          active: t('management.apiKeyActive'),
-          disabled: t('management.apiKeyDisabled'),
-          expired: t('management.apiKeyExpired'),
-          revoked: t('management.apiKeyRevoked')
-        }[key.status] ||
-        key.status ||
-        '—'
+      status: publicApiKeyStatus(key.status),
+      value: apiKeyStatusLabel(key.status, t)
     },
     {
       label: t('management.apiKeyIdentifier'),

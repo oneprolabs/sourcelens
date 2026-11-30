@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import * as vue from 'vue'
 import { renderToString } from '@vue/server-renderer'
+import { publicTenantStatus } from '../src/admin/utils/tenantStatus.js'
+import { publicApiKeyStatus } from '../src/admin/utils/apiKeyStatus.js'
 import { Ban, Eye, Mail, Pause, Play, Shield, Trash2 } from '@lucide/vue'
 
 function nodes(node) {
@@ -30,7 +32,7 @@ async function renderRow(file, loop, state, directory = 'Platform') {
   const app = vue.createSSRApp({
     setup() {
       return () => {
-        tree = render(state, [])
+        tree = render({ publicTenantStatus, publicApiKeyStatus, ...state }, [])
         return tree
       }
     }

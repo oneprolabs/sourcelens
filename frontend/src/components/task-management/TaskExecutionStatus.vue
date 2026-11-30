@@ -28,7 +28,7 @@ const state = computed(() => {
 })
 const label = computed(() =>
   state.value === 'unknown'
-    ? props.status || t('common.status.unknown')
+    ? t('common.status.unknown')
     : t(`taskManagement.stats.${state.value}`)
 )
 </script>

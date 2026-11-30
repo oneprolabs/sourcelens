@@ -99,7 +99,7 @@ const taskId = computed(() => props.task?.id ?? null)
 const statusKey = computed(() => {
   const s = props.task?.status
   if (!s) return 'pending'
-  return STATUS_MAP[s] || String(s).toLowerCase() || 'pending'
+  return Object.hasOwn(STATUS_MAP, s) ? STATUS_MAP[s] : 'unknown'
 })
 const progressValue = computed(() => {
   const v = readField(props.task, 'metadata.progress_percent')

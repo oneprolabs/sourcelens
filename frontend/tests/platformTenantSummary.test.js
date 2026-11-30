@@ -4,6 +4,7 @@ import test from 'node:test'
 import vm from 'node:vm'
 import { computed, nextTick, ref } from 'vue'
 import { compileStyle, parse } from '@vue/compiler-sfc'
+import { tenantStatusLabel } from '../src/admin/utils/tenantStatus.js'
 
 async function createContext(listLensNodes, component = 'PlatformTenants.vue') {
   const source = await readFile(
@@ -18,6 +19,7 @@ async function createContext(listLensNodes, component = 'PlatformTenants.vue') {
     computed,
     nextTick,
     ref,
+    tenantStatusLabel,
     useI18n: () => ({ t: (key) => key, locale: ref('en') }),
     useRoute: () => ({ query: {} }),
     useEnterTenant: () => ({ enterTenant() {}, startingTenantId: ref(null) }),
@@ -81,10 +83,16 @@ test('tenant summary keeps real node status and does not infer availability', as
     'tenantSetup.nodeRevoked'
   )
   assert.equal(
-    vm.runInContext("nodeStatusLabel({ status: 'custom' })", context),
-    'custom'
+    vm.runInContext(
+      "nodeStatusLabel({ status: 'PRIVATE_NODE_TOKEN=fixture-value' })",
+      context
+    ),
+    'common.status.unknown'
   )
-  assert.equal(vm.runInContext("nodeStatusLabel({ status: '' })", context), '—')
+  assert.equal(
+    vm.runInContext("nodeStatusLabel({ status: '' })", context),
+    'common.status.unknown'
+  )
 })
 
 test('tenant summary formats counts without hiding zero or inventing missing values', async () => {

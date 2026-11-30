@@ -73,6 +73,33 @@ test('older successful task records display diagnostic notices without exposing 
   }
 })
 
+test('legacy nested task diagnostics are localized even when the task status is successful', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    assert.deepEqual(
+      taskResultPresentation(
+        {
+          status: 'success',
+          results: [
+            { failure_reason: 'MCP_ENVIRONMENT_REQUIRED: ' + internal },
+            { error_detail: internal },
+            { status: 'timed_out', detail: internal },
+            { traceback: internal }
+          ]
+        },
+        t
+      ),
+      {
+        output: null,
+        notices: [
+          t('lensNodeErrors.mcpEnvironmentRequired'),
+          t('taskManagement.list.resultWarning')
+        ]
+      }
+    )
+  }
+})
+
 test('run failures localize known errors and never echo diagnostic suffixes', () => {
   const messages = locales.map((locale) => {
     const t = translate(locale)

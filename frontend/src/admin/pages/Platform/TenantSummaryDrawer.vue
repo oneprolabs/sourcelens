@@ -3,7 +3,7 @@
     :show="!!tenant"
     :title="tenant?.name || ''"
     :subtitle="
-      tenant ? tenantStatusLabel(tenant.status) + ' · ' + tenant.slug : ''
+      tenant ? tenantStatusLabel(tenant.status, t) + ' · ' + tenant.slug : ''
     "
     width="2xl"
     panel-class="platform-summary-drawer tenant-summary-drawer"
@@ -90,7 +90,11 @@
             ><strong>{{ node.name }}</strong>
             <span
               class="tenant-node-status"
-              :class="node.token_revoked ? 'is-offline' : `is-${node.status}`"
+              :class="
+                node.token_revoked
+                  ? 'is-offline'
+                  : `is-${publicNodeStatus(node.status)}`
+              "
             >
               {{ nodeStatusLabel(node) }}
             </span>
@@ -124,6 +128,7 @@
 import { LockKeyhole, Shield } from '@lucide/vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { tenantStatusLabel } from '@/admin/utils/tenantStatus'
 
 import { listLensNodes } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -171,19 +176,18 @@ function tenantAdminEmails(tenant) {
   return (tenant.admin_emails || []).join(', ')
 }
 
-function tenantStatusLabel(status) {
-  if (status === 'suspended') return t('management.tenantSuspended')
-  if (status === 'pending') return t('management.tenantPending')
-  if (status === 'active') return t('management.tenantActive')
-  return status || '—'
+function publicNodeStatus(status) {
+  return ['online', 'offline', 'unresponsive', 'draining'].includes(status)
+    ? status
+    : 'unknown'
 }
 
 function nodeStatusLabel(node) {
   if (node.token_revoked) return t('tenantSetup.nodeRevoked')
-  const status = node.status
-  return ['online', 'offline', 'unresponsive', 'draining'].includes(status)
+  const status = publicNodeStatus(node.status)
+  return status !== 'unknown'
     ? t(`lensAdmin.pages.lensnodes.status.${status}`)
-    : status || '—'
+    : t('common.status.unknown')
 }
 
 function formatDate(value) {

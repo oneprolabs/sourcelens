@@ -1863,6 +1863,19 @@
       "detailedSteps": "详细步骤",
       "noStepsOrLogs": "暂无步骤或日志记录",
       "stepLabel": "步骤",
+      "logLevels": {
+        "error": "错误",
+        "warning": "警告",
+        "info": "信息",
+        "debug": "调试",
+        "critical": "严重错误"
+      },
+      "stepNames": {
+        "prepare": "准备",
+        "admission": "等待可用容量",
+        "dispatch": "派发",
+        "resume": "继续执行"
+      },
       "logLevel": "级别",
       "logMessage": "说明",
       "logTime": "时间",

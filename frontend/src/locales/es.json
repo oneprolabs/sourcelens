@@ -1863,6 +1863,19 @@
       "detailedSteps": "Pasos detallados",
       "noStepsOrLogs": "No se registraron pasos ni registros",
       "stepLabel": "Paso",
+      "logLevels": {
+        "error": "Error",
+        "warning": "Advertencia",
+        "info": "Información",
+        "debug": "Depuración",
+        "critical": "Crítico"
+      },
+      "stepNames": {
+        "prepare": "Preparación",
+        "admission": "Espera de capacidad",
+        "dispatch": "Envío",
+        "resume": "Reanudación"
+      },
       "logLevel": "Nivel",
       "logMessage": "Mensaje",
       "logTime": "Tiempo",

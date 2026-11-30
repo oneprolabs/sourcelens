@@ -104,9 +104,26 @@ export function taskResultPresentation(result, t) {
     if (Array.isArray(value)) {
       value.forEach(inspect)
     } else if (value && typeof value === 'object') {
-      const { error, error_code, error_message, errors, warnings, ...data } =
-        value
-      const failure = error_code || error || error_message
+      const {
+        error,
+        error_code,
+        error_message,
+        error_detail,
+        failure_reason,
+        exception,
+        traceback,
+        errors,
+        warnings,
+        ...data
+      } = value
+      const failure =
+        error_code ||
+        error ||
+        failure_reason ||
+        error_message ||
+        error_detail ||
+        exception ||
+        traceback
       if (failure) addNotice(failure)
       for (const diagnostic of [errors, warnings]) {
         if (Array.isArray(diagnostic))
@@ -117,11 +134,9 @@ export function taskResultPresentation(result, t) {
         !failure &&
         (value.ok === false ||
           value.success === false ||
-          ['error', 'failed', 'failure'].includes(
+          ['error', 'failed', 'failure', 'timed_out'].includes(
             String(value.status || '').toLowerCase()
-          ) ||
-          value.exception ||
-          value.traceback)
+          ))
       ) {
         addNotice('')
       }

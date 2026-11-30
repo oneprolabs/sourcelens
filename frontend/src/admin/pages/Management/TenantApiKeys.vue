@@ -913,6 +913,7 @@ import {
   apiKeyLastUsedLabel,
   dateTimeLabel
 } from '@/admin/utils/apiKeyTime'
+import { apiKeyStatusLabel } from '@/admin/utils/apiKeyStatus'
 import {
   createTenantApiKey,
   getTenantApiKeys,
@@ -1061,15 +1062,8 @@ async function closeBulk(refresh = false) {
   }
 }
 
-const statusLabels = computed(() => ({
-  active: t('management.apiKeyActive'),
-  disabled: t('management.memberDisabled'),
-  expired: t('management.apiKeyExpired'),
-  revoked: t('management.apiKeyRevoked')
-}))
-
-function statusLabel(value) {
-  return statusLabels.value[value] || value
+function statusLabel(status) {
+  return apiKeyStatusLabel(status, t)
 }
 
 function expiryLabel(key, now = Date.now()) {

@@ -223,8 +223,11 @@
                     </button>
                   </td>
                   <td :data-label="t('management.memberStatus')">
-                    <span class="tenant-status" :class="'is-' + tenant.status">
-                      {{ tenantStatusLabel(tenant.status) }}
+                    <span
+                      class="tenant-status"
+                      :class="'is-' + publicTenantStatus(tenant.status)"
+                    >
+                      {{ tenantStatusLabel(tenant.status, t) }}
                     </span>
                   </td>
                   <td
@@ -433,6 +436,10 @@ import {
 } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import {
+  publicTenantStatus,
+  tenantStatusLabel
+} from '@/admin/utils/tenantStatus'
 import { useRoute } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -524,7 +531,7 @@ const statusTabs = computed(() => [
   { value: '', label: t('common.all'), count: tenants.value.length },
   ...['active', 'pending', 'suspended'].map((value) => ({
     value,
-    label: tenantStatusLabel(value),
+    label: tenantStatusLabel(value, t),
     count: tenants.value.filter((tenant) => tenant.status === value).length
   }))
 ])
@@ -655,13 +662,6 @@ function setPageSize(value) {
 
 function tenantInitial(tenant) {
   return (tenant.name || tenant.slug || 'T').trim().charAt(0).toUpperCase()
-}
-
-function tenantStatusLabel(status) {
-  if (status === 'suspended') return t('management.tenantSuspended')
-  if (status === 'pending') return t('management.tenantPending')
-  if (status === 'active') return t('management.tenantActive')
-  return status || '—'
 }
 
 async function fetchTenants() {
