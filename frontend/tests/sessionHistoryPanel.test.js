@@ -97,7 +97,7 @@ test('history pagination selector requests the selected size on page one', async
       (statement, module) => {
         if (module === 'vue') return statement
         if (module === 'vue-i18n')
-          return 'const useI18n = () => ({t: (key) => key})'
+          return 'const useI18n = () => ({t: (key) => key, n: String})'
         if (module === '@lucide/vue')
           return 'const ChevronLeft = "i", ChevronRight = "i"'
         if (module === './BaseSelect.vue')
@@ -138,6 +138,32 @@ test('history pagination selector requests the selected size on page one', async
   await Promise.resolve()
   assert.equal(calls.at(-1).options.page, 1)
   assert.equal(calls.at(-1).options.pageSize, 10)
+})
+
+test('history loads a requested page before returning scroll and focus to the heading', async () => {
+  const calls = []
+  const view = await panel({
+    list: async (_, options) => {
+      calls.push(options)
+      return { count: 180, results: [{ uuid: `page-${options.page}` }] }
+    }
+  })
+  await view.run('load()')
+  view.run(`
+    panel.value = { scrollTop: 760 }
+    heading.value = { focused: false, focus() { this.focused = true } }
+    selected.value = ['page-1']
+  `)
+
+  await view.run('changePage(9)')
+  assert.equal(calls.at(-1).page, 9)
+  assert.equal(view.run('rows.value[0].uuid'), 'page-9')
+  assert.equal(view.run('selected.value.length'), 0)
+  assert.equal(view.run('panel.value.scrollTop'), 0)
+  assert.equal(view.run('heading.value.focused'), true)
+
+  await view.run('changePage(10)')
+  assert.equal(calls.length, 2)
 })
 
 test('late results cannot replace a newer history search', async () => {

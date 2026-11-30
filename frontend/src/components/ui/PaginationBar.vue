@@ -303,6 +303,24 @@ function updatePageSize(value) {
     font-size: 13px;
   }
 }
+@media (any-pointer: coarse) {
+  .admin-pagination-touch-layout .admin-page-button {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 820px) {
+  .admin-pagination-numbered.admin-pagination-touch-layout:has(> nav) {
+    gap: 10px;
+  }
+  .admin-pagination-touch-layout nav + .admin-pagination-controls {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .admin-pagination-touch-layout :deep([role='combobox']) {
+    min-width: 44px;
+  }
+}
 @media (max-width: 820px) and (any-pointer: coarse) {
   .admin-page-button {
     min-width: 44px;

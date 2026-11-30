@@ -1,10 +1,21 @@
 <template>
-  <div class="history-panel">
+  <div ref="panel" class="history-panel">
     <div class="history-content">
       <div class="history-heading">
         <div class="history-heading-text">
-          <h1>{{ t('lens.history.title') }}</h1>
+          <h1
+            ref="heading"
+            tabindex="-1"
+            :aria-describedby="totalPages > 1 ? pageDescriptionId : undefined"
+          >
+            {{ t('lens.history.title') }}
+          </h1>
           <p>{{ assistantName }} · {{ t('lens.history.private') }}</p>
+          <span v-if="totalPages > 1" :id="pageDescriptionId" class="sr-only">
+            {{
+              t('common.pagination.page', { current: page, total: totalPages })
+            }}
+          </span>
         </div>
         <button
           type="button"
@@ -82,8 +93,15 @@
             <option value="normal">{{ t('lens.history.normal') }}</option>
             <option value="failed">{{ t('lens.history.failed') }}</option>
           </BaseSelect>
+        </div>
+        <div v-if="selected.length && !loading && !error" class="history-bulk">
+          <span>{{
+            t('lens.qa.selectedShares', { count: selected.length })
+          }}</span>
+          <button type="button" @click="clearSelection">
+            {{ t('lens.qa.clearSelection') }}
+          </button>
           <button
-            v-if="selected.length && !loading && !error"
             type="button"
             class="history-delete"
             @click="deleteTargets = [...selected]"
@@ -108,7 +126,7 @@
             <button
               type="button"
               class="history-new history-empty-action"
-              @click="load"
+              @click="load()"
             >
               <RefreshCw :size="14" aria-hidden="true" />
               {{ t('common.tryAgain') }}
@@ -180,6 +198,7 @@
                     <input
                       type="checkbox"
                       :checked="allSelected"
+                      :indeterminate="selected.length > 0 && !allSelected"
                       :aria-label="t('lens.history.selectPage')"
                       @change="togglePage"
                     />
@@ -194,7 +213,13 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in rows" :key="row.uuid">
+                <tr
+                  v-for="row in rows"
+                  :key="row.uuid"
+                  :class="{
+                    'history-row-selected': selected.includes(row.uuid)
+                  }"
+                >
                   <td class="check">
                     <input
                       v-model="selected"
@@ -221,7 +246,7 @@
                       }}</span>
                     </button>
                   </td>
-                  <td>
+                  <td class="font-mono tabular-nums">
                     {{
                       t('lens.history.messageCount', {
                         count: row.message_count
@@ -260,63 +285,97 @@
             </table>
           </div>
           <div class="history-mobile">
-            <div v-for="row in rows" :key="row.uuid" class="history-mobile-row">
-              <input
-                v-model="selected"
-                type="checkbox"
-                :value="row.uuid"
-                :aria-label="
-                  t('lens.history.selectConversation', {
-                    title: row.title || t('lens.chat.untitledSession')
-                  })
-                "
-              />
+            <article
+              v-for="row in rows"
+              :key="row.uuid"
+              class="history-mobile-row"
+              :class="{ 'history-row-selected': selected.includes(row.uuid) }"
+            >
               <button
                 type="button"
                 class="history-mobile-main"
+                :title="row.title || t('lens.chat.untitledSession')"
                 @click="$emit('open', row)"
               >
+                <span class="history-icon"
+                  ><MessageSquare :size="15" aria-hidden="true"
+                /></span>
                 <strong>{{
                   row.title || t('lens.chat.untitledSession')
                 }}</strong>
-                <span
-                  >{{
-                    t('lens.history.messageCount', { count: row.message_count })
-                  }}
-                  ·
-                  {{
-                    row.has_shared_qa
-                      ? t('lens.history.shared')
-                      : row.has_failed_runs
-                        ? t('lens.history.failed')
-                        : t('lens.history.normal')
-                  }}
-                  · {{ formatRelativeDate(row.last_activity_at) }}</span
-                >
               </button>
-              <RowActionMenu
-                mobile-sheet
-                :label="
-                  t('lens.chat.sessionActions', {
-                    title: row.title || t('lens.chat.untitledSession')
-                  })
-                "
-                :actions="rowActions(row)"
-                @select="
-                  (action, trigger) => handleRowAction(action, row, trigger)
-                "
-              />
-            </div>
+              <label class="history-mobile-select">
+                <input
+                  v-model="selected"
+                  type="checkbox"
+                  :value="row.uuid"
+                  :aria-label="
+                    t('lens.history.selectConversation', {
+                      title: row.title || t('lens.chat.untitledSession')
+                    })
+                  "
+                />
+              </label>
+              <dl class="history-mobile-meta">
+                <div>
+                  <dt>{{ t('lens.history.messages') }}</dt>
+                  <dd>
+                    <span class="font-mono tabular-nums">{{
+                      t('lens.history.messageCount', {
+                        count: row.message_count
+                      })
+                    }}</span>
+                    <span v-if="row.has_shared_qa || row.has_failed_runs">
+                      ·
+                      {{
+                        t(
+                          row.has_shared_qa
+                            ? 'lens.history.shared'
+                            : 'lens.history.failed'
+                        )
+                      }}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ t('lens.history.updated') }}</dt>
+                  <dd>
+                    <time
+                      v-if="row.last_activity_at"
+                      :datetime="row.last_activity_at"
+                      :title="formatDate(row.last_activity_at)"
+                    >
+                      {{ formatRelativeDate(row.last_activity_at) }}
+                    </time>
+                    <span v-else>—</span>
+                  </dd>
+                </div>
+              </dl>
+              <div class="history-mobile-footer">
+                <RowActionMenu
+                  :label="
+                    t('lens.chat.sessionActions', {
+                      title: row.title || t('lens.chat.untitledSession')
+                    })
+                  "
+                  :actions="rowActions(row)"
+                  @select="
+                    (action, trigger) => handleRowAction(action, row, trigger)
+                  "
+                />
+              </div>
+            </article>
           </div>
           <PaginationBar
             v-if="total > 0"
             prototype
+            numbered
+            class="admin-pagination-touch-layout history-pagination"
             :current-page="page"
             :page-size="pageSize"
             :total="total"
             :page-size-options="[10, 20, 50, 100]"
-            @prev="changePage(-1)"
-            @next="changePage(1)"
+            @update:current-page="changePage"
             @update:page-size="changePageSize"
           />
         </template>
@@ -355,7 +414,15 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertTriangle,
@@ -392,6 +459,12 @@ const statusFilter = ref('all')
 const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
+const panel = ref(null)
+const heading = ref(null)
+const pageDescriptionId = useId()
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(total.value / pageSize.value))
+)
 const loading = ref(false)
 const error = ref(false)
 const errorStatus = ref(null)
@@ -433,7 +506,8 @@ function filterOptions() {
     pageSize: pageSize.value
   }
 }
-async function load() {
+async function load({ focusPage = false } = {}) {
+  clearTimeout(timer)
   const request = ++generation
   loading.value = true
   error.value = false
@@ -458,8 +532,22 @@ async function load() {
           : null
     }
   } finally {
-    if (request === generation) loading.value = false
+    if (request === generation) {
+      loading.value = false
+      if (focusPage) {
+        await nextTick()
+        if (request === generation) focusResults()
+      }
+    }
   }
+}
+function focusResults() {
+  if (panel.value) panel.value.scrollTop = 0
+  heading.value?.focus({ preventScroll: true })
+}
+function clearSelection() {
+  selected.value = []
+  heading.value?.focus({ preventScroll: true })
 }
 function togglePage() {
   selected.value = allSelected.value ? [] : rows.value.map((row) => row.uuid)
@@ -508,14 +596,15 @@ function requestDelete(row) {
 function cancelDelete() {
   if (!deleting.value) deleteTargets.value = []
 }
-function changePage(delta) {
-  page.value += delta
-  load()
+function changePage(value) {
+  if (value < 1 || value > totalPages.value || value === page.value) return
+  page.value = value
+  return load({ focusPage: true })
 }
 function changePageSize(size) {
   pageSize.value = Number(size)
   page.value = 1
-  load()
+  return load({ focusPage: true })
 }
 function formatDate(value) {
   return value && Number.isFinite(new Date(value).getTime())
@@ -586,7 +675,10 @@ watch([timeRange, statusFilter, () => props.assistantSlug], () => {
   page.value = 1
   load()
 })
-watch(() => props.shareRevision, load)
+watch(
+  () => props.shareRevision,
+  () => load()
+)
 onMounted(load)
 onBeforeUnmount(() => {
   generation += 1
@@ -604,6 +696,7 @@ onBeforeUnmount(() => {
   --history-line-strong: #dcdce1;
   --history-hover: #f1f1f4;
   --history-danger: #d4503f;
+  --history-danger-text: #b83b28;
   --history-danger-soft: #fdeceb;
   flex: 1;
   min-height: 0;
@@ -633,6 +726,7 @@ onBeforeUnmount(() => {
   --history-line-strong: #3a3c44;
   --history-hover: #26272c;
   --history-danger: #f2806f;
+  --history-danger-text: var(--history-danger);
   --history-danger-soft: rgb(242 128 111 / 14%);
 }
 .history-panel::-webkit-scrollbar {
@@ -746,17 +840,17 @@ onBeforeUnmount(() => {
 }
 .history-table input[type='checkbox'],
 .history-mobile input[type='checkbox'] {
-  width: 16px !important;
-  height: 16px !important;
+  width: 18px !important;
+  height: 18px !important;
   appearance: none !important;
   border: 1px solid var(--history-line-strong) !important;
   border-radius: 4px;
   background: var(--history-surface) !important;
 }
-.history-table input[type='checkbox'] {
-  width: 18px !important;
-  height: 18px !important;
+.history-mobile input[type='checkbox'] {
+  border-width: 1.5px !important;
 }
+.history-table input[type='checkbox']:indeterminate,
 .history-table input[type='checkbox']:checked,
 .history-mobile input[type='checkbox']:checked {
   position: relative;
@@ -774,6 +868,13 @@ onBeforeUnmount(() => {
   border: solid white;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+.history-table input[type='checkbox']:indeterminate::after {
+  content: '';
+  position: absolute;
+  inset: 7px 3px auto;
+  height: 2px;
+  background: white;
 }
 .history-select :deep(button[role='combobox']) {
   width: max-content;
@@ -822,12 +923,36 @@ onBeforeUnmount(() => {
   color: var(--sl-brand-strong) !important;
   font-weight: 600;
 }
-.history-delete {
+.history-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--history-line);
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.history-bulk button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: #c84335;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--history-line-strong);
+  border-radius: 8px;
+  background: var(--history-surface);
   font-size: 12px;
+}
+.history-bulk .history-delete {
+  border-color: currentColor;
+  color: var(--history-danger-text);
+}
+.history-row-selected {
+  background: var(--sl-brand-soft);
+  box-shadow: inset 2px 0 var(--sl-accent);
 }
 .history-state {
   display: flex;
@@ -1010,6 +1135,10 @@ onBeforeUnmount(() => {
 .history-mobile {
   display: none;
 }
+.history-pagination {
+  border-color: var(--history-line);
+  color: var(--history-muted);
+}
 @media (max-width: 820px) {
   .history-empty-action {
     min-height: 44px;
@@ -1039,7 +1168,8 @@ onBeforeUnmount(() => {
     height: 40px;
   }
   .history-filters {
-    padding: 10px 12px;
+    row-gap: 4px;
+    padding: 10px 12px 6px;
   }
   .history-search {
     flex-basis: 100%;
@@ -1053,30 +1183,89 @@ onBeforeUnmount(() => {
     display: block;
   }
   .history-mobile-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 16px;
+    position: relative;
+    padding: 12px 14px;
     border-bottom: 1px solid var(--history-line);
   }
   .history-mobile-main {
     display: flex;
+    width: calc(100% - 30px);
     min-width: 0;
-    flex: 1;
-    flex-direction: column;
-    gap: 6px;
+    min-height: 39px;
+    align-items: center;
+    gap: 10px;
+    padding-block: 3px 6px;
     text-align: left;
   }
+  .history-mobile-main .history-icon {
+    width: 30px;
+    height: 30px;
+  }
   .history-mobile-main strong {
+    display: -webkit-box;
+    min-width: 0;
     overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     color: var(--history-ink);
     font-size: 13px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
   }
-  .history-mobile-main span {
+  .history-mobile-select {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    cursor: pointer;
+  }
+  .history-mobile-meta > div {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding-block: 3px;
+  }
+  .history-mobile-meta dt {
+    flex: 0 0 76px;
     color: var(--history-muted);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+  .history-mobile-meta dd {
+    min-width: 0;
+    color: var(--history-muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .history-mobile-meta time {
     font-size: 12px;
+  }
+  .history-mobile-footer {
+    display: flex;
+    height: 37px;
+    justify-content: flex-end;
+    padding-top: 6px;
+  }
+  .history-mobile-footer :deep(.row-action-menu) {
+    height: 28px;
+  }
+  .history-mobile-footer :deep(.row-action-trigger) {
+    margin: -8px;
+    color: var(--history-muted);
+  }
+  .history-mobile-footer :deep(.row-action-trigger svg) {
+    width: 15px;
+    height: 15px;
+    transform: rotate(90deg);
+  }
+  .history-bulk button {
+    min-height: 44px;
   }
 }
 </style>

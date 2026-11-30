@@ -482,7 +482,7 @@
             v-if="filteredShares.length"
             prototype
             numbered
-            class="my-shares-pagination"
+            class="admin-pagination-touch-layout my-shares-pagination"
             :current-page="page"
             :page-size="pageSize"
             :total="filteredShares.length"
@@ -1203,12 +1203,6 @@ onBeforeUnmount(() => {
     font-size: 13px;
   }
 }
-@media (pointer: coarse) {
-  .my-shares-pagination :deep(.admin-page-button) {
-    min-width: 44px;
-    height: 44px;
-  }
-}
 .my-shares-count {
   padding: 4px 7px;
   border-radius: 5px;
@@ -1585,16 +1579,6 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 @media (max-width: 820px) {
-  .my-shares-pagination:has(> nav) {
-    gap: 10px;
-  }
-  .my-shares-pagination :deep(nav + .admin-pagination-controls) {
-    justify-content: center;
-    flex-basis: 100%;
-  }
-  .my-shares-pagination :deep([role='combobox']) {
-    min-width: 44px;
-  }
   .my-shares-heading {
     display: block;
   }
