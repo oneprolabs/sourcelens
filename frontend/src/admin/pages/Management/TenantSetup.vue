@@ -315,16 +315,46 @@
                       item.name
                     }}</span>
                     <div class="tenant-setup-assistant-details">
-                      <span>{{
-                        t('tenantSetup.assistantSources', item.datasource_count)
-                      }}</span>
-                      <span>{{
-                        t(
-                          'tenantSetup.assistantTools',
-                          item.skill_count + item.mcp_count
-                        )
-                      }}</span>
-                      <span v-if="item.model_name">{{ item.model_name }}</span>
+                      <span class="tenant-setup-assistant-count">
+                        <span class="tenant-setup-assistant-count-label">
+                          {{
+                            t(
+                              'tenantSetup.assistantSources',
+                              item.datasource_count
+                            )
+                          }}
+                        </span>
+                        <span
+                          class="tenant-setup-assistant-count-compact"
+                          aria-hidden="true"
+                        >
+                          <Database :stroke-width="1.8" />
+                          {{ n(item.datasource_count) }}
+                        </span>
+                      </span>
+                      <span class="tenant-setup-assistant-count">
+                        <span class="tenant-setup-assistant-count-label">
+                          {{
+                            t(
+                              'tenantSetup.assistantTools',
+                              item.skill_count + item.mcp_count
+                            )
+                          }}
+                        </span>
+                        <span
+                          class="tenant-setup-assistant-count-compact"
+                          aria-hidden="true"
+                        >
+                          <Blocks :stroke-width="1.8" />
+                          {{ n(item.skill_count + item.mcp_count) }}
+                        </span>
+                      </span>
+                      <span
+                        v-if="item.model_name"
+                        class="tenant-setup-assistant-model"
+                      >
+                        {{ item.model_name }}
+                      </span>
                     </div>
                     <span
                       class="tenant-setup-assistant-state"
@@ -583,6 +613,7 @@
 
 <script setup>
 import {
+  Blocks,
   Bot,
   Check,
   Database,

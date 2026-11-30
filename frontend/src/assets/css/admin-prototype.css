@@ -2951,6 +2951,9 @@
 .tenant-setup-assistant-details > span {
   max-width: 100%;
 }
+.tenant-setup-assistant-count-compact {
+  display: none;
+}
 .tenant-setup-assistant-state {
   display: flex;
   align-items: center;
@@ -3009,6 +3012,33 @@
     grid-column: 1 / -1;
     max-width: none;
     column-gap: 6px;
+  }
+}
+@container (max-width: 280px) {
+  .tenant-setup-assistant-details {
+    line-height: 16.5px;
+  }
+  .tenant-setup-assistant-count {
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+  .tenant-setup-assistant-count-label {
+    @apply sr-only;
+  }
+  .tenant-setup-assistant-count-compact {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .tenant-setup-assistant-count-compact svg {
+    width: 12px;
+    height: 12px;
+    flex: none;
+  }
+  .tenant-setup-assistant-model {
+    min-width: 0;
+    flex: 1;
   }
 }
 .tenant-setup-stage-actions {
@@ -3182,6 +3212,10 @@
   }
 }
 @media (max-width: 360px) {
+  #setup-stage-assistant .tenant-setup-stage-actions {
+    margin-block: -7px -4px;
+    margin-inline-start: 0;
+  }
   .tenant-setup-sub-row:has(> ul) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -3412,7 +3446,7 @@
     row-gap: 14px;
   }
   .tenant-setup-stage-actions {
-    margin-block: -7px;
+    margin-block: -7px -4px;
   }
   .tenant-setup-sub-actions,
   .tenant-setup-connection-list > li > button {
