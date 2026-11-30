@@ -1815,6 +1815,8 @@
         "unsupported": "This file type is not supported for processing.",
         "visionRequired": "Configure a vision model to process this file.",
         "noText": "No text could be extracted.",
+        "passwordProtected": "Remove the file password and try again.",
+        "timedOut": "File conversion timed out. Try again.",
         "sizeLimit": "The file exceeds the processing size limit.",
         "pageLimit": "The document exceeds the processing page limit.",
         "imageLimit": "Some images were skipped because the processing limit was reached.",

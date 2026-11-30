@@ -1302,6 +1302,7 @@
       "empty": "Aún no hay avisos de control",
       "loadFailed": "No se pudo cargar el estado. Reintente.",
       "retryFailed": "No se pudo reintentar el aviso. Actualice el estado y reintente.",
+      "unknownError": "No se pudo enviar el aviso. Vuelve a intentarlo.",
       "NO_ACTIVE_ADMINS": "No hay administradores activos que puedan recibir correo.",
       "DELIVERY_FAILED": "Algunos envíos fallaron. Reintente los destinatarios pendientes."
     },

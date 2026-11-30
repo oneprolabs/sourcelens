@@ -1815,6 +1815,8 @@
         "unsupported": "Este tipo de archivo no es compatible con el procesamiento.",
         "visionRequired": "Configura un modelo de visión para procesar este archivo.",
         "noText": "No se pudo extraer texto.",
+        "passwordProtected": "Quita la contraseña del archivo y vuelve a intentarlo.",
+        "timedOut": "La conversión del archivo tardó demasiado. Vuelve a intentarlo.",
         "sizeLimit": "El archivo supera el límite de tamaño para el procesamiento.",
         "pageLimit": "El documento supera el límite de páginas para el procesamiento.",
         "imageLimit": "Se omitieron algunas imágenes porque se alcanzó el límite de procesamiento.",

@@ -140,6 +140,19 @@ test('saved task failures and progress do not restore internal text to the UI', 
       t('taskManagement.list.conversionReasons.imageLimit')
     )
     assert.equal(
+      taskConversionReason(`PASSWORD_PROTECTED: ${internal}`, t),
+      t('taskManagement.list.conversionReasons.passwordProtected')
+    )
+    for (const reason of [
+      'DOCUMENT_CONVERSION_TIMEOUT',
+      'VISUAL_UPSTREAM_TIMEOUT'
+    ]) {
+      assert.equal(
+        taskConversionReason(reason, t),
+        t('taskManagement.list.conversionReasons.timedOut')
+      )
+    }
+    assert.equal(
       taskConversionReason(internal, t),
       t('taskManagement.list.conversionReasons.incomplete')
     )

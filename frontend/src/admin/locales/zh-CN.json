@@ -1302,6 +1302,7 @@
       "empty": "暂无管控通知",
       "loadFailed": "加载通知状态失败，请重试。",
       "retryFailed": "重试通知失败，请刷新状态后重试。",
+      "unknownError": "未能发送通知，请重试。",
       "NO_ACTIVE_ADMINS": "没有可接收邮件的活动租户管理员。",
       "DELIVERY_FAILED": "部分邮件投递失败，可重试未成功的收件人。"
     },

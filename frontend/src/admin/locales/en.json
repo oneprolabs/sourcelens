@@ -1302,6 +1302,7 @@
       "empty": "No control notices yet",
       "loadFailed": "Could not load notification status. Retry.",
       "retryFailed": "Could not retry this notice. Refresh its status and try again.",
+      "unknownError": "Could not deliver the notice. Try again.",
       "NO_ACTIVE_ADMINS": "No active tenant administrators can receive email.",
       "DELIVERY_FAILED": "Some deliveries failed. Retry the recipients who have not received the notice."
     },

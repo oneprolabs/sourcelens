@@ -49,7 +49,7 @@
         >
           <span>{{ node.file?.extension || emptyValue }}</span>
           <span>{{ syncLabel }}</span>
-          <span class="truncate" :title="node.file?.conversion_error">
+          <span class="truncate" :title="conversionHint">
             {{ conversionLabel }}
           </span>
         </div>
@@ -62,7 +62,7 @@
       </span>
       <span
         class="hidden text-xs text-ink-700 sm:block"
-        :title="isDirectory ? '' : node.file?.conversion_error"
+        :title="conversionHint"
       >
         {{ conversionLabel }}
       </span>
@@ -111,6 +111,7 @@ import { computed, ref } from 'vue'
 import { ChevronRight, FileText, Folder, FolderOpen } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
+import { taskConversionReason } from '@/utils/taskFailureMessages'
 import { EMPTY_VALUE as emptyValue } from '../adminHelpers'
 import DataSourceFilePagination from './DataSourceFilePagination.vue'
 
@@ -139,11 +140,17 @@ const conversionLabel = computed(() =>
     not_converted: 'notConverted'
   })
 )
+const conversionHint = computed(
+  () =>
+    (!isDirectory.value &&
+      taskConversionReason(props.node.file?.conversion_error, t)) ||
+    undefined
+)
 
 function statusLabel(value, keys) {
-  return Object.hasOwn(keys, value)
-    ? t(`lensAdmin.datasourceDetail.files.${keys[value]}`)
-    : value || emptyValue
+  if (!value) return emptyValue
+  if (!Object.hasOwn(keys, value)) return t('common.status.unknown')
+  return t(`lensAdmin.datasourceDetail.files.${keys[value]}`)
 }
 
 function toggle() {

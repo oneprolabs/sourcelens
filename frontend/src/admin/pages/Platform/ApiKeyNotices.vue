@@ -42,7 +42,7 @@
             >
           </p>
           <p v-if="notice.error_code" class="mt-1 text-xs text-danger-700">
-            {{ t(`${prefix}.${notice.error_code}`) }}
+            {{ noticeErrorLabel(notice.error_code) }}
           </p>
         </div>
         <div class="flex items-center gap-3">
@@ -50,7 +50,7 @@
             :class="
               notice.status === 'failed' ? 'text-danger-700' : 'text-ink-600'
             "
-            >{{ t(`${prefix}.${notice.status}`) }}</span
+            >{{ noticeStatusLabel(notice.status) }}</span
           >
           <BaseButton
             v-if="notice.status === 'failed'"
@@ -98,6 +98,19 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const totalCount = ref(0)
 let requestVersion = 0
+
+function noticeStatusLabel(status) {
+  return ['pending', 'sent', 'failed'].includes(status)
+    ? t(`${prefix}.${status}`)
+    : t('common.status.unknown')
+}
+
+function noticeErrorLabel(code) {
+  if (!code) return ''
+  return t(
+    `${prefix}.${['NO_ACTIVE_ADMINS', 'DELIVERY_FAILED'].includes(code) ? code : 'unknownError'}`
+  )
+}
 
 watch(
   () => props.notices,

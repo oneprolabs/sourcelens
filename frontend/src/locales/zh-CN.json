@@ -1815,6 +1815,8 @@
         "unsupported": "不支持处理此文件类型。",
         "visionRequired": "请配置视觉模型后再处理此文件。",
         "noText": "未能提取到文本。",
+        "passwordProtected": "请移除文件密码后重试。",
+        "timedOut": "文件转换超时，请重试。",
         "sizeLimit": "文件超过处理大小上限。",
         "pageLimit": "文档超过处理页数上限。",
         "imageLimit": "已达到处理上限，部分图片已跳过。",

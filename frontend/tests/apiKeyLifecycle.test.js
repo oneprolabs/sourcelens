@@ -771,6 +771,32 @@ test('platform key and notice pagination use the selected page size', async () =
   assert.equal(requests[1].page_size, 50)
 })
 
+test('control notice errors use a translated reason or a localized fallback', async () => {
+  const known = ['NO_ACTIVE_ADMINS', 'DELIVERY_FAILED']
+  const internal = 'MAIL_PROVIDER_CREDENTIAL=fixture-value at /private/config'
+  for (const locale of ['zh-CN', 'en', 'es']) {
+    const messages = JSON.parse(
+      await readFile(
+        new URL(`../src/admin/locales/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    ).management.apiKeyNotices
+    const { run } = await component('Platform/ApiKeyNotices', {
+      useI18n: () => ({
+        t: (key) => messages[key.split('.').at(-1)] || key
+      })
+    })
+    for (const code of known) {
+      assert.equal(run(`noticeErrorLabel('${code}')`), messages[code])
+    }
+    const fallback = run(`noticeErrorLabel(${JSON.stringify(internal)})`)
+    assert.equal(fallback, messages.unknownError)
+    assert.ok(fallback)
+    assert.doesNotMatch(fallback, /MAIL_PROVIDER_CREDENTIAL|fixture-value/)
+    assert.equal(run("noticeErrorLabel('')"), '')
+  }
+})
+
 test('single platform actions require confirmation and keep the reviewed key after a failed request', async () => {
   let release
   let fail

@@ -47,7 +47,7 @@
 | eval-ds 数据集详情 | `/management/lens/evaluation/datasets/:uuid` | §136–137、142–143、266、623、757–758、760–762、851–858、950 | 局部 |
 | eval-report 评估报告 | `/management/lens/evaluation/runs/:uuid` | §136、138–141、266、624、658–663、757–758、763–765、859–860、862–863、950 | 局部 |
 | envvars 环境变量 | `/management/lens/environment-variables` | §281–284、625、766、792–793、902、921、943、945 | 局部 |
-| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797、902、940、942–943、945、954 | 局部 |
+| datasources 知识库 | `/management/lens/datasources` | §84–85、247–250、646、767–770、789、797、902、940、942–943、945、954、958 | 局部 |
 | users 成员管理 | `/management/users` | §39–45、225–230、259、626、656–657、771–774、898、905、906 | 局部 |
 | groups 组管理 | `/management/groups` | §193–194、223–224、231–232、236–237、256、628、775、793、906、921 | 局部 |
 | tenantinfo 租户信息 | `/management/tenant` | §152、257、292、629、776、840 | 局部 |
@@ -67,7 +67,7 @@
 |---|---|---|---|
 | p-overview 全局概览 | `/management/platform/overview` | §57、101、122–123、325–327、579、715–716、799–806 | 局部 |
 | tenants 租户与代管 | `/management/platform/tenants` | §55、100、251–253、318–319、362–363、422、442–443、447–448、643、656–657、710–714、807–809、850、864、906 | 局部 |
-| p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634、718–721、723、811、906、910 | 局部 |
+| p-apikeys API Key 总览 | `/management/platform/api-keys` | §59、105–107、262、321、324、414、634、718–721、723、811、906、910、958 | 局部 |
 | p-tstats 租户统计 | `/management/platform/tenant-stats` | §56、77–78、165–168、217–219、320、581–583、794–796、798、803、841–842、906、907 | 局部 |
 | p-members 成员总览 | `/management/platform/members` | §58、102–103、215、263、322、579–580、656–657、717–718、810、865、906、910 | 局部 |
 | shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813、866–872、906、909、950 | 局部 |
