@@ -5556,8 +5556,9 @@ class SharedQAFileSerializer(serializers.ModelSerializer):
 
 
 class SharedQAPublicSerializer(serializers.ModelSerializer):
-    """Authenticated, read-only snapshot of one shared Q&A turn."""
+    """Share snapshot returned to viewers who passed the link access check."""
 
+    access_policy = serializers.SerializerMethodField()
     input_attachments = serializers.SerializerMethodField()
     output_files = serializers.SerializerMethodField()
 
@@ -5575,8 +5576,15 @@ class SharedQAPublicSerializer(serializers.ModelSerializer):
             "assistant_slug",
             "view_count",
             "published_at",
+            "access_policy",
+            "is_listed",
         ]
         read_only_fields = fields
+
+    def get_access_policy(self, obj) -> str:
+        """Return the effective viewer policy without its configuration source."""
+
+        return resolve_policy(obj.assistant, share=obj)
 
     def get_input_attachments(self, obj):
         """Return snapshotted files submitted with the question."""

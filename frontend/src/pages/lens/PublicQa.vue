@@ -41,18 +41,41 @@
               {{ qa.title || qa.question }}
             </h1>
             <div
-              class="qa-detail-meta mt-0.5 flex min-h-[22px] flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]/[1.5] min-[821px]:mt-0 min-[821px]:text-[13px]/[1.5]"
+              class="qa-detail-meta mt-0.5 flex flex-wrap items-center gap-2 text-[12.5px]/[1.5] min-[821px]:mt-0 min-[821px]:text-[13px]/[1.5]"
             >
-              <time
-                v-if="qa.published_at"
-                :datetime="qa.published_at"
-                :title="formatDate(qa.published_at, 'yyyy-MM-dd HH:mm')"
+              <span
+                class="qa-detail-facts inline-flex min-h-[22px] flex-wrap items-center gap-x-2 gap-y-1"
               >
-                {{ formatRelativeTime(qa.published_at, locale) }}
-              </time>
-              <span>{{
-                t('lens.qa.viewCount', { count: qa.view_count })
-              }}</span>
+                <time
+                  v-if="qa.published_at"
+                  :datetime="qa.published_at"
+                  :title="formatDate(qa.published_at, 'yyyy-MM-dd HH:mm')"
+                >
+                  {{ formatRelativeTime(qa.published_at, locale) }}
+                </time>
+                <span class="inline-flex items-center gap-2">
+                  <span v-if="qa.published_at" aria-hidden="true">·</span>
+                  {{ t('lens.qa.viewCount', { count: qa.view_count }) }}
+                </span>
+              </span>
+              <span
+                v-if="qa.access_policy === 'public'"
+                class="qa-detail-badge qa-detail-badge-positive"
+              >
+                {{ t('lens.qa.detailPublicAccess') }}
+              </span>
+              <span
+                v-else-if="qa.access_policy === 'login'"
+                class="qa-detail-badge"
+              >
+                {{ t('lens.qa.detailLoginAccess') }}
+              </span>
+              <span
+                v-if="qa.is_listed === true"
+                class="qa-detail-badge qa-detail-badge-positive"
+              >
+                {{ t('lens.qa.detailListed') }}
+              </span>
             </div>
             <p v-if="languageMismatch" class="qa-detail-meta mt-1 text-xs">
               {{
@@ -439,6 +462,8 @@ html[data-theme='dark'] .public-qa-detail-scroll {
   --qa-detail-surface: #fff;
   --qa-detail-line: #e8e8ec;
   --qa-detail-chip: #ececf0;
+  --qa-detail-positive-bg: #e6f7ef;
+  --qa-detail-positive-text: #14764f;
   --qa-detail-shadow:
     0 6px 20px rgb(23 24 28 / 10%), 0 18px 48px rgb(23 24 28 / 8%);
   background: #f3f3f5;
@@ -455,6 +480,8 @@ html[data-theme='dark'] .qa-detail-page {
   --qa-detail-surface: #222328;
   --qa-detail-line: #2e3036;
   --qa-detail-chip: #2c2e35;
+  --qa-detail-positive-bg: rgb(73 211 154 / 14%);
+  --qa-detail-positive-text: #49d39a;
   --qa-detail-shadow: 0 8px 24px rgb(0 0 0 / 50%), 0 20px 48px rgb(0 0 0 / 40%);
   background: #1b1c20;
 }
@@ -467,6 +494,39 @@ html[data-theme='dark'] .qa-detail-page {
 
 .qa-detail-meta {
   color: var(--qa-detail-muted);
+}
+
+.qa-detail-badge {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding-inline: 9px;
+  border-radius: 999px;
+  background: var(--qa-detail-chip);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.07px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.qa-detail-badge-positive {
+  background: var(--qa-detail-positive-bg);
+  color: var(--qa-detail-positive-text);
+}
+
+@media (width < 388px) {
+  .qa-detail-meta:has(> .qa-detail-badge) > .qa-detail-facts {
+    flex-basis: 100%;
+  }
+}
+
+@media (min-width: 821px) {
+  .qa-detail-badge {
+    height: 22px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
 }
 
 .qa-file-heading {
@@ -482,6 +542,7 @@ html[data-theme='dark'] .qa-detail-page {
 }
 
 .qa-detail-title,
+.qa-detail-badge,
 .qa-question-bubble,
 .qa-detail-answer {
   font-family:

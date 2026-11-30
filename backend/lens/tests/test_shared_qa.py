@@ -522,6 +522,7 @@ class SharedQAApiTests(TestCase):
         self.client.force_authenticate(self.owner)
         resp = self.client.get(f"/api/lens/public/qa/{token}/")
         self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.data["is_listed"])
 
     def test_listed_single_counts_views_for_anonymous_and_authenticated(self):
         token = self._share().data["token"]
@@ -534,6 +535,8 @@ class SharedQAApiTests(TestCase):
         self.assertEqual(anonymous.status_code, 200)
         self.assertEqual(anonymous.data["answer"], "X is a thing.")
         self.assertEqual(anonymous.data["view_count"], 1)
+        self.assertIs(anonymous.data["is_listed"], True)
+        self.assertEqual(anonymous.data["access_policy"], "public")
 
         self.client.force_authenticate(self.other)
         resp = self.client.get(f"/api/lens/public/qa/{token}/")
@@ -552,6 +555,8 @@ class SharedQAApiTests(TestCase):
         anonymous = self.client.get(f"/api/lens/public/qa/{token}/")
         self.assertEqual(anonymous.status_code, 403)
         self.assertEqual(anonymous.data["code"], "AUTHENTICATION_REQUIRED")
+        self.assertNotIn("access_policy", anonymous.data)
+        self.assertNotIn("is_listed", anonymous.data)
 
         self.client.force_authenticate(self.other)
         denied = self.client.get(f"/api/lens/public/qa/{token}/")
@@ -562,6 +567,7 @@ class SharedQAApiTests(TestCase):
         admin = self.client.get(f"/api/lens/public/qa/{token}/")
         self.assertEqual(admin.status_code, 200)
         self.assertEqual(admin.data["question"], "What is X?")
+        self.assertEqual(admin.data["access_policy"], "login")
 
     def test_private_assistant_single_allows_user_and_group_grants(self):
         token = self._private_share_token()
@@ -964,6 +970,7 @@ class SharedQAApiTests(TestCase):
         self.client.force_authenticate(user=None)
         anonymous = self.client.get(f"/api/lens/public/qa/{token}/")
         self.assertEqual(anonymous.status_code, 200)
+        self.assertEqual(anonymous.data["access_policy"], "public")
 
     def test_configured_policy_applies_to_a_share_without_a_choice(self):
         token = self._share().data["token"]
