@@ -1601,7 +1601,8 @@
     "description": "The page is lost, but truth remains. Every detour is an opportunity to rediscover yourself.",
     "philosophy": "As Lao Tzu said: \"The way that can be spoken is not the eternal way.\"",
     "returnHome": "Back to workspace",
-    "goBack": "Go Back"
+    "goBack": "Go Back",
+    "reportProblem": "Report a problem"
   },
   "time": {
     "justNow": "Just now",

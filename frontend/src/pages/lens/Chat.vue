@@ -8,14 +8,16 @@
     "
     @workspace="router.push({ name: 'Dashboard' })"
   >
-    <BaseButton
-      class="error-retry"
-      variant="outline"
-      :aria-busy="assistantLoadRetrying"
-      @click="retryAssistantLoad"
-    >
-      {{ t('applicationError.retry') }}
-    </BaseButton>
+    <template #recovery>
+      <BaseButton
+        class="error-retry"
+        variant="ghost"
+        :aria-busy="assistantLoadRetrying"
+        @click="retryAssistantLoad"
+      >
+        {{ t('applicationError.retry') }}
+      </BaseButton>
+    </template>
   </ErrorPage>
   <div
     v-else

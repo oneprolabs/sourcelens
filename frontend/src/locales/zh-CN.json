@@ -1601,7 +1601,8 @@
     "description": "页面已迷失，但真理依然存在。每一次迷路，都是一次重新发现自我的机会。",
     "philosophy": "正如庄子所言：\"道不可闻，闻而非也；道不可见，见而非也。\"",
     "returnHome": "回到工作台",
-    "goBack": "返回上页"
+    "goBack": "返回上页",
+    "reportProblem": "反馈问题"
   },
   "time": {
     "justNow": "刚刚",

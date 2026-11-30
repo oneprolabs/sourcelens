@@ -1601,7 +1601,8 @@
     "description": "La página se ha perdido, pero la verdad permanece. Cada desvío es una oportunidad para redescubrirte.",
     "philosophy": "Como dijo Lao Tsé: \"El camino que puede ser hablado no es el camino eterno.\"",
     "returnHome": "Volver al espacio de trabajo",
-    "goBack": "Volver"
+    "goBack": "Volver",
+    "reportProblem": "Informar de un problema"
   },
   "time": {
     "justNow": "Justo ahora",

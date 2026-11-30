@@ -43,17 +43,40 @@
       </p>
       <div class="error-page-actions">
         <BaseButton variant="primary" @click="$emit('workspace')">
-          <ArrowLeft :size="14" aria-hidden="true" />
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M19 12H5M11 6l-6 6 6 6" />
+          </svg>
           {{ t('notFound.returnHome') }}
         </BaseButton>
+        <a
+          v-if="showFeedback"
+          class="error-page-feedback"
+          data-ui-button
+          data-variant="outline"
+          :href="`mailto:opensource@oneprocloud.com?subject=SourceLens%20${code}`"
+        >
+          {{ t('notFound.reportProblem') }}
+        </a>
         <slot />
+      </div>
+      <div v-if="$slots.recovery" class="error-page-recovery">
+        <slot name="recovery" />
       </div>
     </div>
   </main>
 </template>
 
 <script setup>
-import { ArrowLeft } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseButton from './BaseButton.vue'
@@ -67,6 +90,7 @@ const props = defineProps({
 defineEmits(['workspace'])
 
 const isServerError = computed(() => props.code >= 500 && props.code < 600)
+const showFeedback = computed(() => [403, 404, 410].includes(props.code))
 const { t } = useI18n()
 const heading = ref(null)
 onMounted(() => heading.value?.focus())
@@ -92,6 +116,19 @@ onMounted(() => heading.value?.focus())
   padding: 24px;
   background: var(--error-page-canvas);
   color: var(--error-page-text);
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 :global([data-theme='dark'] .error-page) {
   --error-page-canvas: #1b1c20;
@@ -157,6 +194,7 @@ onMounted(() => heading.value?.focus())
   color: var(--error-page-description);
   font-size: 12.5px;
   line-height: 1.65;
+  letter-spacing: 0.07px;
 }
 .error-page-archived .error-page-description {
   max-width: min(100%, 46ch);
@@ -198,6 +236,24 @@ onMounted(() => heading.value?.focus())
   background: #fff;
   color: #43454c;
 }
+.error-page-feedback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid;
+  text-decoration: none;
+}
+.error-page-feedback:focus-visible {
+  outline: 2px solid #6384f4;
+  outline-offset: 2px;
+}
+.error-page-actions :deep(.error-page-feedback[data-variant='outline']:hover) {
+  background: var(--error-page-chip);
+}
+.error-page-recovery :deep(button) {
+  min-height: 36px;
+  font-size: 12.5px;
+}
 :global(
   [data-theme='dark']
     .error-page-actions
@@ -222,7 +278,8 @@ onMounted(() => heading.value?.focus())
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .error-page-actions :deep([data-ui-button]) {
+  .error-page-actions :deep([data-ui-button]),
+  .error-page-recovery :deep(button) {
     min-height: 44px;
   }
 }

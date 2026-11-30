@@ -8,13 +8,16 @@
     "
     @workspace="goHome"
   >
-    <BaseButton variant="outline" @click="goBack">
-      {{ t('notFound.goBack') }}
-    </BaseButton>
+    <template v-if="canGoBack" #recovery>
+      <BaseButton variant="ghost" @click="router.back()">
+        {{ t('notFound.goBack') }}
+      </BaseButton>
+    </template>
   </ErrorPage>
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -29,15 +32,11 @@ const goHome = () => {
   router.push('/dashboard')
 }
 
-const goBack = () => {
+const canGoBack = computed(() => {
+  const { fullPath } = router.currentRoute.value
   const previous = router.options.history.state.back
-  if (typeof previous === 'string') {
-    const { name } = router.resolve(previous)
-    if (name && !['CatchAll', 'NotFound', 'Forbidden'].includes(name)) {
-      router.back()
-      return
-    }
-  }
-  router.replace('/dashboard')
-}
+  if (typeof previous !== 'string' || previous === fullPath) return false
+  const { name } = router.resolve(previous)
+  return !!name && !['CatchAll', 'NotFound', 'Forbidden'].includes(name)
+})
 </script>
