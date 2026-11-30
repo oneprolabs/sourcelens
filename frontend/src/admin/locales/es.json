@@ -4757,6 +4757,8 @@
       "hint": "Revisa los pasos marcados para evitar problemas al usar los asistentes.",
       "datasource": {
         "message": "No se pudo sincronizar {count} fuente de conocimiento. | No se pudieron sincronizar {count} fuentes de conocimiento.",
+        "credentials": "Revisa las credenciales de sincronización de {count} fuente de conocimiento. | Revisa las credenciales de sincronización de {count} fuentes de conocimiento.",
+        "namedFailure": "No se pudo sincronizar «{name}».",
         "view": "Ver fuentes de conocimiento",
         "manage": "Revisar fuentes de conocimiento"
       },

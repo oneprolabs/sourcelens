@@ -261,16 +261,12 @@
                 {{ t(stage.description) }}
               </p>
               <p
-                v-if="stage.attentionCount > 0"
+                v-for="message in stage.issueMessages"
+                :key="message"
                 class="tenant-setup-issue-message"
               >
                 <TriangleAlert :size="14" aria-hidden="true" />
-                <span>{{
-                  t(
-                    `tenantSetup.attention.${stage.key}.message`,
-                    stage.attentionCount
-                  )
-                }}</span>
+                <span>{{ message }}</span>
               </p>
               <p
                 v-if="
@@ -713,6 +709,27 @@ const stages = computed(() => {
   const data = overview.value || {}
   const setup = data.setup || {}
   const attention = data.attention || {}
+  const failedSources = attention.failed_datasource_count || 0
+  const credentialFailures = Math.min(
+    attention.datasource_credential_failure_count || 0,
+    failedSources
+  )
+  const otherFailures = failedSources - credentialFailures
+  const datasourceIssues = []
+  if (credentialFailures > 0) {
+    datasourceIssues.push(
+      t('tenantSetup.attention.datasource.credentials', credentialFailures)
+    )
+  }
+  if (otherFailures > 0) {
+    const name = attention.datasource_sync_failure_name
+    datasourceIssues.push(
+      otherFailures === 1 && name
+        ? t('tenantSetup.attention.datasource.namedFailure', { name })
+        : t('tenantSetup.attention.datasource.message', otherFailures)
+    )
+  }
+  const assistantAttention = attention.assistant_attention_count || 0
   return [
     {
       key: 'model',
@@ -731,7 +748,8 @@ const stages = computed(() => {
       description: 'tenantSetup.datasourceHint',
       requirement: 'tenantSetup.knowledgeRequirement',
       count: data.datasource_count || 0,
-      attentionCount: attention.failed_datasource_count || 0,
+      attentionCount: failedSources,
+      issueMessages: datasourceIssues,
       items: setup.datasources,
       state: setup.datasource_configured
         ? 'done'
@@ -747,7 +765,10 @@ const stages = computed(() => {
       description: 'tenantSetup.assistantHint',
       requirement: 'tenantSetup.required',
       count: data.assistant_count || 0,
-      attentionCount: attention.assistant_attention_count || 0,
+      attentionCount: assistantAttention,
+      issueMessages: assistantAttention
+        ? [t('tenantSetup.attention.assistant.message', assistantAttention)]
+        : [],
       items: setup.assistants,
       state: setup.assistant_configured ? 'done' : 'pending',
       action: 'tenantSetup.addAssistant',

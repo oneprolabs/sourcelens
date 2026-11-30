@@ -3,7 +3,7 @@
 from datetime import timedelta
 from datetime import timezone as datetime_timezone
 
-from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, Min, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -55,8 +55,21 @@ def tenant_overview(tenant):
             output_field=CharField(),
         )
     )
-    for row in source_states.order_by().values("health_state").annotate(count=Count("pk")):
+    credential_error = Q(last_error="LENS_SOURCE_CREDENTIAL_INVALID") | Q(
+        last_error__startswith="LENS_SOURCE_CREDENTIAL_INVALID:"
+    )
+    credential_failure_count = 0
+    sync_failure_name = ""
+    for row in source_states.order_by().values("health_state").annotate(
+        count=Count("pk"),
+        credential_count=Count("pk", filter=credential_error),
+        other_name=Min("name", filter=~credential_error),
+    ):
         health[row["health_state"]] = row["count"]
+        if row["health_state"] == "failed":
+            credential_failure_count = row["credential_count"]
+            if row["count"] - credential_failure_count == 1:
+                sync_failure_name = row["other_name"] or ""
     models = model_queryset(tenant).filter(is_active=True, model_type="llm")
     members = TenantMembership.objects.filter(tenant=tenant)
     knowledge_required = active_assistants.filter(capability__in=["knowledge_qa", "code_analysis"]).exists()
@@ -159,6 +172,8 @@ def tenant_overview(tenant):
         "datasource_health": health,
         "attention": {
             "failed_datasource_count": health["failed"],
+            "datasource_credential_failure_count": credential_failure_count,
+            "datasource_sync_failure_name": sync_failure_name,
             "assistant_attention_count": assistant_attention,
             "pending_share_count": scope_shares_for_moderation(SharedQA.objects.all(), tenant)
             .filter(status=SharedQA.Status.PUBLISHED, is_listed=False)

@@ -4757,6 +4757,8 @@
       "hint": "请查看标记的阶段，以免影响助手使用。",
       "datasource": {
         "message": "{count} 个知识库同步失败。",
+        "credentials": "{count} 个知识库的同步凭证无效，请检查连接。",
+        "namedFailure": "知识库「{name}」同步失败。",
         "view": "查看知识库",
         "manage": "检查知识库"
       },

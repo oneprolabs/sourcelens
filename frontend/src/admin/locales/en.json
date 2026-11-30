@@ -4757,6 +4757,8 @@
       "hint": "Review the marked steps to avoid problems when using assistants.",
       "datasource": {
         "message": "{count} knowledge source failed to sync. | {count} knowledge sources failed to sync.",
+        "credentials": "Check sync credentials for {count} knowledge source. | Check sync credentials for {count} knowledge sources.",
+        "namedFailure": "“{name}” failed to sync.",
         "view": "View knowledge sources",
         "manage": "Review knowledge sources"
       },

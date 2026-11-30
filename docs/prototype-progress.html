@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 18:16</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 18:45</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -158,7 +158,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/setup",
     "current": "桌面页头、进度卡和说明区与原型同位；成员卡使用实际租户计数，821–1440px 的三档中文样本同高；320px 完成态助手整卡差 3px，390／414px 整卡差 0.09px，保留真实模型名及 44px 触区",
-    "evidence": "证据 §18–19、276–280、285–287、360–361、642、675–688、883–892、934、941、944–947、949、952–953、955",
+    "evidence": "证据 §18–19、276–280、285–287、360–361、642、675–688、883–892、934、941、944–947、949、952–953、955、957",
     "todo": "继续核对中等屏幕的告警内容与操作区差距、外部资源、提交失败、真机和读屏。",
     "priority": false,
     "new": true
@@ -1149,7 +1149,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§679（365）390px 三语刷新 503→200；§680（366）模型连接 401 和保存 503 保留草稿；§682（368）摘要刷新 503 时不提前进入助手；§687（373）可选连接保存 503 后错误可见、名称保留、凭证清空、数据库无写入。§941（375）键盘刷新失败保留进度、时间和焦点，重试成功后更新一次生成时间。§945（375）三语加载失败提示不显示服务端内部配置。"
+      "evidence": "§679（365）390px 三语刷新 503→200；§680（366）模型连接 401 和保存 503 保留草稿；§682（368）摘要刷新 503 时不提前进入助手；§687（373）可选连接保存 503 后错误可见、名称保留、凭证清空、数据库无写入。§941（375）键盘刷新失败保留进度、时间和焦点，重试成功后更新一次生成时间。§945（375）三语加载失败提示不显示服务端内部配置。§957（375）三语验证凭证异常与同步失败分开提示、刷新更新与保焦、旧接口兜底及只读查看。"
     },
     {
       "done": true,

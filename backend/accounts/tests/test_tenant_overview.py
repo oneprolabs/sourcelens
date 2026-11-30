@@ -288,6 +288,42 @@ class TenantOverviewTests(TestCase):
         self.assertEqual(data["attention"]["failed_datasource_count"], 1)
         self.assertNotIn("private endpoint", str(data))
 
+    def test_setup_counts_credential_and_other_sync_failures_across_the_tenant(self):
+        credential_error = "LENS_SOURCE_CREDENTIAL_INVALID"
+        for index in range(6):
+            DataSource.objects.create(tenant=self.a, name=f"Healthy {index}", source_type="git")
+        DataSource.objects.create(
+            tenant=self.a,
+            name="Z credential",
+            source_type="feishu",
+            last_error=f"{credential_error}: FIXTURE_FEISHU_APP_SECRET=sample at /private/provider/config",
+        )
+        DataSource.objects.create(tenant=self.a, name="Z wiki", source_type="git", last_error="Unknown sync error")
+        DataSource.objects.create(
+            tenant=self.a, name="Disabled", source_type="git", status="disabled", last_error=credential_error
+        )
+        running = DataSource.objects.create(
+            tenant=self.a, name="Running", source_type="git", last_error=credential_error
+        )
+        ScheduledTask.objects.create(
+            name="Running sync", task_type="source_sync", target_type="datasource", target_id=running.uuid,
+            last_status="running",
+        )
+        DataSource.objects.create(tenant=self.b, name="Private source", source_type="git", last_error=credential_error)
+
+        data = self.overview()
+
+        self.assertEqual(data["attention"]["failed_datasource_count"], 2)
+        self.assertEqual(data["attention"]["datasource_credential_failure_count"], 1)
+        self.assertEqual(data["attention"]["datasource_sync_failure_name"], "Z wiki")
+        self.assertNotIn("Z wiki", {row["name"] for row in data["setup"]["datasources"]})
+        self.assertNotIn("FIXTURE_FEISHU_APP_SECRET", str(data))
+        self.assertNotIn("/private/provider", str(data))
+        self.assertNotIn("Private source", str(data))
+
+        DataSource.objects.filter(tenant=self.a, name="Z credential").update(last_error="")
+        self.assertEqual(self.overview()["attention"]["datasource_credential_failure_count"], 0)
+
     def test_member_staff_disabled_membership_and_inactive_tenant_are_denied(self):
         membership = TenantMembership.objects.get(user=self.admin)
         for role, state, tenant_state in (
