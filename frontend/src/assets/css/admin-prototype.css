@@ -3293,23 +3293,22 @@
   }
 }
 @media (360px < width <= 480px) {
-  #setup-stage-datasource[data-attention='true'] .tenant-setup-stage-actions {
+  #setup-stage-datasource .tenant-setup-stage-actions {
     margin-block: -7px -4px;
     margin-inline-start: 0;
+    row-gap: 0;
   }
   #setup-stage-datasource .tenant-setup-sub-content.tenant-setup-chips {
     row-gap: 2px;
+  }
+  .tenant-setup-connections:not(:has(ul, [role='alert'])) .tenant-setup-sub-row {
+    grid-template-columns: minmax(0, 76px) minmax(2.5em, 1fr) auto;
+    column-gap: 10px;
   }
 }
 @media (min-width: 375px) and (max-width: 480px) {
   #setup-stage-members .tenant-setup-stage-title {
     row-gap: 4px;
-  }
-  #setup-stage-datasource
-    .tenant-setup-stage-actions:has(> :nth-child(3))
-    > *
-    > span {
-    padding-inline: 10px;
   }
 }
 @media (361px <= width <= 436px) {
@@ -3589,6 +3588,21 @@
   }
   .tenant-setup-connection-list {
     row-gap: 14px;
+  }
+}
+@media (max-width: 480px) {
+  /* Extend empty-row targets in opposite directions so they stay separate. */
+  .tenant-setup-connections:not(:has(ul, [role='alert']))
+    .tenant-setup-node-row
+    .tenant-setup-sub-actions {
+    --setup-action-pad-top: 10px;
+    margin-block: -10px -4px;
+  }
+  .tenant-setup-connections:not(:has(ul, [role='alert']))
+    .tenant-setup-connection-row
+    .tenant-setup-sub-actions {
+    --setup-action-pad-top: 4px;
+    margin-block: -4px -10px;
   }
 }
 
