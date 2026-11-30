@@ -3407,6 +3407,21 @@
     min-height: 44px;
   }
 }
+@media (720px <= width <= 820px) {
+  .tenant-setup-stage-title {
+    row-gap: 14px;
+  }
+  .tenant-setup-stage-actions {
+    margin-block: -7px;
+  }
+  .tenant-setup-sub-actions,
+  .tenant-setup-connection-list > li > button {
+    margin-block: -4px;
+  }
+  .tenant-setup-connection-list {
+    row-gap: 8px;
+  }
+}
 
 .marketplace-page,
 .connections-page {

@@ -4667,7 +4667,7 @@
     "modelHint": "Models power assistants. Add at least one active chat completion model: choose a provider, enter the model name and credentials, and test the connection. Select a configured chat model when creating an assistant. Add embedding or image generation models as needed.",
     "defaultModel": "{label} (default)",
     "moreModels": "+{count} more models",
-    "datasourceHint": "Assistants search knowledge bases for information from repositories, documents and uploaded files. Your tenant’s available nodes process the content. Knowledge Q&A and code analysis assistants need a knowledge base; general chat can skip this step. Add a connection for private or authenticated sources. Public repositories and manual uploads do not need one.",
+    "datasourceHint": "Assistants use knowledge bases to search repositories, documents, and uploaded files. Available nodes sync the content. Knowledge Q&A and code analysis need a knowledge base; general chat can skip this step. Connect sources that require authentication. Public repositories and manual uploads do not need a connection.",
     "noSources": "No knowledge bases yet.",
     "datasourceSkipped": "General chat does not need a knowledge base. You can add one when you create a knowledge Q&A or code analysis assistant.",
     "moreSources": "+{count} more knowledge bases",

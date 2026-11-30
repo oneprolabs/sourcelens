@@ -4667,7 +4667,7 @@
     "modelHint": "Los modelos impulsan los asistentes. Añade al menos un modelo de chat activo: selecciona el proveedor, introduce el nombre y las credenciales, y prueba la conexión. Al crear un asistente, elige un modelo de chat configurado. Añade modelos de embeddings o generación de imágenes según lo necesites.",
     "defaultModel": "{label} (predeterminado)",
     "moreModels": "+{count} modelos más",
-    "datasourceHint": "Los asistentes consultan las bases de conocimiento para buscar información en repositorios, documentos y archivos subidos. Los nodos disponibles para tu espacio procesan el contenido. Las consultas de conocimiento y el análisis de código necesitan una base; el chat general puede omitir este paso. Añade una conexión si la fuente requiere autenticación. Los repositorios públicos y las cargas manuales no la necesitan.",
+    "datasourceHint": "Los asistentes consultan repositorios, documentos y archivos subidos en la base de conocimiento. Los nodos disponibles sincronizan el contenido. Las consultas de conocimiento y el análisis de código necesitan una base; el chat general puede omitir este paso. Conecta las fuentes que requieran autenticación. Los repositorios públicos y las cargas manuales no necesitan conexión.",
     "noSources": "Todavía no hay bases de conocimiento.",
     "datasourceSkipped": "El chat general no necesita una base de conocimiento. Puedes añadirla cuando crees un asistente de consultas de conocimiento o análisis de código.",
     "moreSources": "+{count} bases más",
