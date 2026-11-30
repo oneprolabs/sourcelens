@@ -1581,7 +1581,7 @@ onBeforeUnmount(() => {
 .env-edit-footer button svg {
   flex: none;
 }
-@media (min-width: 821px) and (pointer: fine) {
+@media (not (any-pointer: coarse)) {
   :global(
     :root:has(.layout-admin) .environment-set-drawer .env-value-actions button
   ),
@@ -1589,16 +1589,32 @@ onBeforeUnmount(() => {
     :root:has(.layout-admin) .environment-set-drawer .env-value-row button
   ) {
     height: 28px;
+    min-width: 0;
     min-height: 28px;
     gap: 6px;
     padding: 0 10px;
   }
 }
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px) and (not (any-pointer: coarse)) {
+  :global(.environment-set-drawer [data-drawer-header] > button) {
+    min-width: 30px;
+    min-height: 30px;
+    margin-block: 0;
+  }
+  :global(
+    :root:has(.layout-admin) .environment-set-drawer .env-value-row .form-input
+  ) {
+    height: 42px;
+  }
+}
+@media (any-pointer: coarse) {
   .env-value-row {
     --env-remove-width: 44px;
 
     padding-block: 7px;
+  }
+  .env-value-row + .env-value-actions {
+    margin-block: 2px -8px;
   }
   :global(
     :root:has(.layout-admin) .environment-set-drawer .env-value-row .form-input
@@ -1658,7 +1674,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   :global(.environment-set-drawer [data-drawer-header] > button) {
     min-width: 44px;
     min-height: 44px;
@@ -1676,18 +1692,22 @@ onBeforeUnmount(() => {
     min-height: 44px;
   }
 }
-@media (min-width: 821px) and (pointer: coarse) {
+@media (min-width: 821px) and (any-pointer: coarse) {
   :global(.environment-set-drawer [data-drawer-footer]) {
     padding-block: 7px;
   }
 }
 @media (max-width: 600px) {
   .env-value-row {
-    --env-key-width: minmax(0, 1fr);
     --env-value-width: minmax(76px, 1fr);
-
+  }
+}
+@media (max-width: 369px) {
+  .env-value-row {
     gap: 6px;
   }
+}
+@media (max-width: 820px) {
   .env-usage-icon {
     width: 30px;
     height: 30px;
