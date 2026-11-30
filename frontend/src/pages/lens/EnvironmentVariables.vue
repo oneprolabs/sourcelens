@@ -1,9 +1,13 @@
 <template>
   <AdminLayout>
-    <div class="admin-list-page">
+    <div class="admin-list-page env-variables-page">
       <header class="admin-page-heading admin-page-heading--wrap-actions">
         <div class="admin-heading-copy">
-          <h1 ref="pageTitle" tabindex="-1">
+          <h1
+            ref="pageTitle"
+            tabindex="-1"
+            :aria-describedby="totalPages > 1 ? 'env-page-position' : undefined"
+          >
             {{ t('lensAdmin.pages.environmentVariables.title') }}
             <span
               v-if="!loading && !loadError && rows.length"
@@ -11,6 +15,14 @@
               >{{ rows.length }}</span
             >
           </h1>
+          <span v-if="totalPages > 1" id="env-page-position" class="sr-only">
+            {{
+              t('common.pagination.page', {
+                current: n(currentPage),
+                total: n(totalPages)
+              })
+            }}
+          </span>
           <p>{{ t('lensAdmin.pages.environmentVariables.description') }}</p>
         </div>
         <BaseButton size="sm" :disabled="readonly" @click="startCreate">
@@ -315,12 +327,17 @@
           <PaginationBar
             v-if="!loading && !loadError"
             prototype
-            v-model:page-size="pageSize"
+            numbered
+            class="env-pagination"
+            :class="{
+              'env-pagination-centered':
+                totalPages > 1 && totalPages <= 3 && !selectedUuids.length
+            }"
             :current-page="currentPage"
+            :page-size="pageSize"
             :total="filteredRows.length"
-            @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
+            @update:current-page="changePage"
+            @update:page-size="changePageSize"
           >
             <template #summary>
               <span v-if="selectedUuids.length">
@@ -766,7 +783,7 @@ import {
   filterEnvironmentSets
 } from './environmentVariableHelpers'
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 const { showSuccess, showInfo } = useToast()
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
@@ -933,18 +950,23 @@ function defaultForm() {
   }
 }
 
-function handlePageSizeChange() {
+async function focusPageStart() {
+  await nextTick()
+  const scroll = listPanel.value?.closest('.admin-main')
+  if (scroll) scroll.scrollTop = 0
+  pageTitle.value?.focus({ preventScroll: true })
+}
+
+function changePage(page) {
+  if (page < 1 || page > totalPages.value || page === currentPage.value) return
+  currentPage.value = page
+  return focusPageStart()
+}
+
+function changePageSize(size) {
+  pageSize.value = size
   currentPage.value = 1
-}
-
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-}
-
-function goNextPage() {
-  if (currentPage.value >= totalPages.value) return
-  currentPage.value += 1
+  return focusPageStart()
 }
 
 async function load({ retry = false } = {}) {
@@ -1672,11 +1694,8 @@ onBeforeUnmount(() => {
   }
 }
 
-.env-content {
-  padding-bottom: 16px;
-}
-.env-content:has(.env-empty, .env-list-skeleton, .env-list-error) {
-  padding-bottom: 0;
+.env-variables-page:has(.env-pagination) {
+  padding-bottom: 32px;
 }
 .env-skeleton-row {
   display: grid;
@@ -1712,8 +1731,49 @@ onBeforeUnmount(() => {
 .env-retry[aria-disabled='true'] {
   cursor: wait;
 }
-.env-content :deep(.admin-prototype-pagination) {
-  margin: 0 16px;
+.env-content :deep(.env-pagination) {
+  padding-block: 9px;
+}
+@media (max-width: 820px) {
+  .env-variables-page:has(.env-pagination) {
+    padding-bottom: 28px;
+  }
+  .env-content :deep(.env-pagination) {
+    padding-block: 2px;
+  }
+}
+@media (390px <= width <= 820px) and (pointer: fine) {
+  .env-content :deep(.env-pagination-centered) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
+  }
+  .env-content :deep(.env-pagination-centered > span) {
+    grid-column: 2;
+  }
+  .env-content :deep(.env-pagination-centered > .admin-pagination-controls) {
+    justify-self: end;
+  }
+}
+@media (any-pointer: coarse) {
+  .env-content :deep(.env-pagination .admin-page-button) {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 420px) and (any-pointer: coarse) {
+  .env-content :deep(.env-pagination:has(> nav)) {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    column-gap: 10px;
+  }
+  .env-content :deep(.env-pagination > nav) {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+  .env-content :deep(.env-pagination nav:not(.admin-page-nav-wide) button) {
+    display: inline-flex;
+  }
 }
 .env-toolbar .admin-status-tabs {
   gap: 2px;
