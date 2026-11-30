@@ -76,21 +76,28 @@
             </div>
           </dl>
         </section>
-        <section v-if="syncNotices.length">
+        <section v-if="uploadNotice || resultNotices.length">
           <h3 class="task-detail-section-title">
             {{ t('taskManagement.list.result') }}
           </h3>
+          <p v-if="uploadNotice" class="text-sm text-theme-primary">
+            {{ uploadNotice }}
+            <span v-if="metadata.filename" class="font-medium">
+              {{ metadata.filename }}
+            </span>
+          </p>
           <ul
+            v-if="resultNotices.length"
             class="list-disc space-y-1 pl-4 text-sm text-amber-700 dark:text-amber-300"
           >
-            <li v-for="notice in syncNotices" :key="notice">{{ notice }}</li>
+            <li v-for="notice in resultNotices" :key="notice">{{ notice }}</li>
           </ul>
         </section>
         <section
           v-if="
             !failureMessage &&
-            task.status !== 'FAILURE' &&
-            !hasDatasourceSyncResult &&
+            task.status === 'SUCCESS' &&
+            !hasStructuredDatasourceResult &&
             task.result !== undefined &&
             task.result !== null
           "
@@ -150,7 +157,10 @@ import { usePreferencesStore } from '@/store/preferences'
 import { formatDuration } from '@/utils/formatting'
 import { formatZonedTimestamp } from '@/utils/timezone'
 import {
+  datasourceConversionNotices,
+  datasourceConversionSummary,
   datasourceSyncNotices,
+  datasourceTaskKind,
   taskFailureMessage
 } from '@/utils/taskFailureMessages'
 import TaskDetailsContent from './TaskDetailsContent.vue'
@@ -234,10 +244,8 @@ const overviewRows = computed(() => {
 
 const metadata = computed(() => props.task?.metadata || {})
 
-const isDatasourceTask = computed(() => {
-  const meta = metadata.value
-  return props.task?.module === 'lens_datasource' || meta.type === 'datasource'
-})
+const taskKind = computed(() => datasourceTaskKind(props.task))
+const isDatasourceTask = computed(() => taskKind.value === 'sync')
 
 const hasDatasourceSyncResult = computed(() => {
   if (!isDatasourceTask.value) return false
@@ -250,10 +258,34 @@ const hasDatasourceSyncResult = computed(() => {
   )
 })
 
-const syncNotices = computed(() => {
-  if (!hasDatasourceSyncResult.value || props.task?.status !== 'SUCCESS') {
-    return []
+const hasStructuredDatasourceResult = computed(
+  () =>
+    hasDatasourceSyncResult.value ||
+    ['conversion', 'upload'].includes(taskKind.value)
+)
+
+const uploadNotice = computed(() => {
+  if (taskKind.value !== 'upload' || props.task?.status !== 'SUCCESS') return ''
+  const duplicate =
+    metadata.value.progress_message_code === 'datasource_upload_duplicate' ||
+    metadata.value.duplicate === true ||
+    props.task.result?.duplicate === true
+  return t(
+    duplicate
+      ? 'lensAdmin.taskProgress.datasource_upload_duplicate'
+      : 'lensAdmin.taskProgress.datasource_upload_completed'
+  )
+})
+
+const resultNotices = computed(() => {
+  if (props.task?.status !== 'SUCCESS') return []
+  if (['conversion', 'upload'].includes(taskKind.value)) {
+    return datasourceConversionNotices(
+      datasourceConversionSummary(props.task),
+      t
+    )
   }
+  if (!hasDatasourceSyncResult.value) return []
   return [
     ...new Set([
       ...datasourceSyncNotices(props.task?.result, t),

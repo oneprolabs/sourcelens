@@ -1,8 +1,14 @@
 <template>
   <div>
-    <section v-if="isDatasourceTask && summaryPanelVisible" class="mb-4">
+    <section v-if="summaryPanelVisible" class="mb-4">
       <h3 class="mb-4 text-sm font-semibold text-gray-900">
-        {{ t('taskManagement.list.syncOverview') }}
+        {{
+          t(
+            isDatasourceTask
+              ? 'taskManagement.list.syncOverview'
+              : 'taskManagement.list.conversionSummary'
+          )
+        }}
       </h3>
       <div
         class="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
@@ -50,7 +56,7 @@
               />
             </div>
           </div>
-          <div class="mt-3 grid gap-2 sm:grid-cols-3">
+          <div v-if="isDatasourceTask" class="mt-3 grid gap-2 sm:grid-cols-3">
             <div
               v-for="phase in datasourcePhases"
               :key="phase.key"
@@ -129,7 +135,10 @@
 
           <section v-if="conversionSectionVisible" class="space-y-3">
             <div class="flex items-center justify-between gap-3">
-              <h3 class="text-sm font-semibold text-gray-900">
+              <h3
+                v-if="isDatasourceTask"
+                class="text-sm font-semibold text-gray-900"
+              >
                 {{ t('taskManagement.list.conversionSummary') }}
               </h3>
               <span class="text-xs text-gray-500">
@@ -456,6 +465,8 @@ import { format } from 'date-fns'
 import { ChevronDown, ChevronRight } from '@lucide/vue'
 
 import {
+  datasourceConversionSummary,
+  datasourceTaskKind,
   taskConversionReason,
   taskFailureMessage,
   taskProgressMessage
@@ -466,7 +477,7 @@ const props = defineProps({
   task: { type: Object, default: null }
 })
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 
 const changedItemsExpanded = ref(false)
 const detailStepsExpanded = ref(false)
@@ -563,10 +574,8 @@ const progressStatusClass = computed(() => {
   return map[progressStatusKey.value] || map.pending
 })
 
-const isDatasourceTask = computed(() => {
-  const meta = metadata.value
-  return props.task?.module === 'lens_datasource' || meta.type === 'datasource'
-})
+const taskKind = computed(() => datasourceTaskKind(props.task))
+const isDatasourceTask = computed(() => taskKind.value === 'sync')
 
 const datasourceSourceType = computed(() => {
   const meta = metadata.value
@@ -827,14 +836,9 @@ const syncSummary = computed(() => {
   )
 })
 
-const conversionSummary = computed(() => {
-  return (
-    metadata.value.conversion_summary ||
-    metadata.value.markdown_summary ||
-    props.task?.result?.conversion_summary ||
-    {}
-  )
-})
+const conversionSummary = computed(
+  () => datasourceConversionSummary(props.task) || {}
+)
 
 const conversionItemDetails = computed(() => {
   return metricDetails(conversionSummary.value, 'candidates', {
@@ -879,18 +883,22 @@ const conversionEnabled = computed(() => {
 })
 
 const conversionSectionVisible = computed(() => {
-  return isDatasourceTask.value
+  return (
+    isDatasourceTask.value ||
+    (['conversion', 'upload'].includes(taskKind.value) &&
+      Object.keys(conversionSummary.value).length > 0)
+  )
 })
 
 const conversionNotice = computed(() => {
-  if (!conversionEnabled.value) {
+  if (isDatasourceTask.value && !conversionEnabled.value) {
     return t('taskManagement.list.conversionDisabledNotice')
   }
   return ''
 })
 
 const conversionStats = computed(() => {
-  if (!isDatasourceTask.value) return []
+  if (!conversionSectionVisible.value) return []
   const summary = conversionSummary.value
   const cost = summary.cost || {}
   return [
@@ -1225,24 +1233,36 @@ function statDetailsTitle(details) {
     return `${item.path || item.name}${reason}`
   })
   if (details.length > lines.length) {
-    lines.push(`... ${details.length - lines.length} more`)
+    lines.push(
+      t('taskManagement.list.moreMetricDetails', {
+        count: n(details.length - lines.length)
+      })
+    )
   }
   return lines.join('\n')
 }
 
 function detailStatsText(stats) {
   if (!stats || typeof stats !== 'object') return ''
-  const parts = []
-  if (stats.rows != null) parts.push(`rows: ${stats.rows}`)
-  if (stats.sheets != null) parts.push(`sheets: ${stats.sheets}`)
-  if (stats.chars != null) parts.push(`chars: ${stats.chars}`)
-  if (stats.images_recognized != null) {
-    parts.push(`images: ${stats.images_recognized}`)
-  }
-  const cost = stats.cost || {}
-  if (cost.model_calls != null) parts.push(`calls: ${cost.model_calls}`)
-  if (cost.total_tokens != null) parts.push(`tokens: ${cost.total_tokens}`)
-  return parts.join(' · ')
+  return [
+    ['rowItems', stats.rows],
+    ['sheetItems', stats.sheets],
+    ['characterCount', stats.chars],
+    ['imagesRecognized', stats.images_recognized],
+    ['modelCalls', stats.cost?.model_calls],
+    ['totalTokens', stats.cost?.total_tokens]
+  ]
+    .filter(
+      ([, value]) =>
+        (typeof value === 'number' ||
+          (typeof value === 'string' && value.trim())) &&
+        Number.isFinite(Number(value))
+    )
+    .map(
+      ([key, value]) =>
+        `${t(`taskManagement.list.${key}`)}: ${n(Number(value))}`
+    )
+    .join(' · ')
 }
 
 function logLevelClass(level) {

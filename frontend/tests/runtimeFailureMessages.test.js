@@ -8,6 +8,7 @@ import {
   trajectoryFailureMessage
 } from '../src/utils/runFailureMessages.js'
 import {
+  datasourceConversionNotices,
   datasourceSyncNotices,
   taskConversionReason,
   taskFailureMessage,
@@ -136,6 +137,25 @@ test('partial datasource sync results show only localized warnings and reasons',
       ]
     )
     assert.deepEqual(datasourceSyncNotices({ files: 3 }, t), [])
+  }
+})
+
+test('successful file processing reports partial failures and translates conversion warnings', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const notices = datasourceConversionNotices(
+      {
+        failed: 2,
+        warnings: [`PASSWORD_PROTECTED: ${internal}`, internal, internal]
+      },
+      t
+    )
+    assert.deepEqual(notices, [
+      t('taskManagement.list.syncNotices.conversion'),
+      t('taskManagement.list.conversionReasons.passwordProtected'),
+      t('taskManagement.list.conversionReasons.incomplete')
+    ])
+    assert.deepEqual(datasourceConversionNotices({ converted: 4 }, t), [])
   }
 })
 

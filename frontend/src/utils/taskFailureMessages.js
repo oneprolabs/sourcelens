@@ -27,6 +27,47 @@ export function taskConversionReason(value, t) {
   return t(`taskManagement.list.conversionReasons.${key}`)
 }
 
+export function datasourceTaskKind(task) {
+  switch (task?.module) {
+    case 'lens_datasource':
+      return 'sync'
+    case 'lens_datasource_conversion':
+      return 'conversion'
+    case 'lens_datasource_upload':
+      return 'upload'
+  }
+  switch (task?.metadata?.type) {
+    case 'datasource':
+      return 'sync'
+    case 'datasource_conversion':
+      return 'conversion'
+    case 'datasource_upload':
+      return 'upload'
+  }
+  return ''
+}
+
+export function datasourceConversionSummary(task) {
+  return (
+    task?.metadata?.conversion_summary ||
+    task?.metadata?.markdown_summary ||
+    task?.result?.conversion_summary
+  )
+}
+
+export function datasourceConversionNotices(summary, t) {
+  const notices = new Set()
+  if (Number(summary?.failed) > 0) {
+    notices.add(t('taskManagement.list.syncNotices.conversion'))
+  }
+  if (Array.isArray(summary?.warnings)) {
+    for (const warning of summary.warnings) {
+      if (warning) notices.add(taskConversionReason(warning, t))
+    }
+  }
+  return [...notices]
+}
+
 const STATUS_KEYS = new Map([
   ['PENDING', 'pending'],
   ['RECEIVED', 'pending'],
