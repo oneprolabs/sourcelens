@@ -71,5 +71,13 @@ for (const locale of ['zh-CN', 'en', 'es']) {
       datasourceTaskTriggerLabel(undefined, t),
       t('lensAdmin.datasourceDetail.details.triggerSystem')
     )
+    assert.equal(
+      datasourceTaskTriggerLabel('initial', t),
+      t('lensAdmin.datasourceDetail.details.triggerSystem')
+    )
+    assert.equal(
+      datasourceTaskTriggerLabel('retry', t),
+      t('lensAdmin.datasourceDetail.details.triggerRetry')
+    )
   })
 }

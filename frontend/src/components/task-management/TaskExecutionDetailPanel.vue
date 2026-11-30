@@ -152,6 +152,7 @@ import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import { datasourceTaskTriggerLabel } from '@/pages/lens/datasourceHelpers'
 import { usePreferencesStore } from '@/store/preferences'
 import { formatDuration } from '@/utils/formatting'
 import { formatZonedTimestamp } from '@/utils/timezone'
@@ -162,6 +163,7 @@ import {
   datasourceTaskFailureMessage,
   datasourceTaskKind,
   taskFailureMessage,
+  taskMetricNumber,
   taskResultPresentation
 } from '@/utils/taskFailureMessages'
 import TaskDetailsContent from './TaskDetailsContent.vue'
@@ -175,7 +177,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'load-details'])
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 const failureMessage = computed(() =>
   datasourceTaskKind(props.task)
     ? datasourceTaskFailureMessage(props.task, t)
@@ -302,6 +304,7 @@ const resultNotices = computed(() => {
 
 const datasourceDetailRows = computed(() => {
   const meta = metadata.value
+  const interval = taskMetricNumber(meta.sync_interval_seconds)
   const rows = [
     detailRow(t('taskManagement.list.datasourceName'), meta.datasource_name),
     detailRow(
@@ -313,17 +316,28 @@ const datasourceDetailRows = computed(() => {
       meta.lensnode_name || meta.lensnode_uuid
     ),
     detailRow(t('taskManagement.list.targetPath'), meta.target_path, true),
-    detailRow(t('taskManagement.list.trigger'), meta.trigger),
+    detailRow(
+      t('taskManagement.list.trigger'),
+      meta.trigger ? datasourceTaskTriggerLabel(meta.trigger, t) : ''
+    ),
     detailRow(
       t('taskManagement.list.syncInterval'),
-      meta.sync_interval_seconds ? `${meta.sync_interval_seconds}s` : ''
+      interval > 0
+        ? t('lensAdmin.table.intervalSeconds', { seconds: n(interval) })
+        : ''
     )
   ]
   if (meta.source_type === 'git') {
     rows.push(
       detailRow(t('taskManagement.list.repoUrl'), meta.repo_url, true),
       detailRow(t('taskManagement.list.branch'), meta.branch || 'main', true),
-      detailRow(t('taskManagement.list.authScheme'), meta.auth_scheme),
+      detailRow(
+        t('taskManagement.list.authScheme'),
+        datasourceOptionLabel(meta.auth_scheme, {
+          none: 'authNone',
+          token: 'authToken'
+        })
+      ),
       detailRow(
         t('taskManagement.list.credential'),
         meta.credential_configured
@@ -333,7 +347,13 @@ const datasourceDetailRows = computed(() => {
     )
   } else if (meta.source_type === 'feishu') {
     rows.push(
-      detailRow(t('taskManagement.list.syncScope'), meta.sync_mode),
+      detailRow(
+        t('taskManagement.list.syncScope'),
+        datasourceOptionLabel(meta.sync_mode, {
+          document_list: 'feishuScopeDocuments',
+          drive_folder: 'feishuScopeDriveFolder'
+        })
+      ),
       detailRow(t('taskManagement.list.folderUrl'), meta.folder_url, true),
       detailRow(t('taskManagement.list.folderToken'), meta.folder_token, true),
       detailRow(t('taskManagement.list.documentUrl'), meta.document_url, true),
@@ -344,7 +364,7 @@ const datasourceDetailRows = computed(() => {
         true
       ),
       detailRow(t('taskManagement.list.recursive'), formatBool(meta.recursive)),
-      detailRow(t('taskManagement.list.maxDepth'), meta.max_depth)
+      detailRow(t('taskManagement.list.maxDepth'), formatMetric(meta.max_depth))
     )
   }
   return rows.filter((row) => row.value !== '-')
@@ -359,9 +379,22 @@ function detailRow(label, value, mono = false) {
 }
 
 function formatSourceType(sourceType) {
-  if (sourceType === 'git') return 'Git'
-  if (sourceType === 'feishu') return 'Feishu'
-  return sourceType || '-'
+  if (['git', 'feishu', 'jira', 'managed_workspace'].includes(sourceType)) {
+    return t(`lensAdmin.detail.datasourceTypes.${sourceType}`)
+  }
+  return datasourceOptionLabel(sourceType, { upload: 'fileUploadTitle' })
+}
+
+function datasourceOptionLabel(value, labels) {
+  if (!value) return ''
+  return typeof value === 'string' && Object.hasOwn(labels, value)
+    ? t(`lensAdmin.datasourceWizard.${labels[value]}`)
+    : t('common.status.unknown')
+}
+
+function formatMetric(value) {
+  const number = taskMetricNumber(value)
+  return number === null ? '' : n(number)
 }
 
 function formatDocIds(docIds) {

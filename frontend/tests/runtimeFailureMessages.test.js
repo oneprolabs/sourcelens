@@ -12,6 +12,7 @@ import {
   datasourceSyncNotices,
   taskConversionReason,
   taskFailureMessage,
+  taskMetricNumber,
   taskProgressMessage,
   taskResultPresentation,
   taskSyncItemReason
@@ -704,6 +705,24 @@ test('evaluation judge and calibration use localized states and hide incomplete 
       calibrationVerdictLabel(internal, t),
       t('evaluation.calibration.verdict.unknown')
     )
+  }
+})
+
+test('historical task metrics accept numeric strings and reject diagnostic values', () => {
+  for (const [value, expected] of [
+    ['1289', 1289],
+    [0, 0],
+    [7.5, 7.5],
+    [internal, null],
+    [{ error: internal }, null],
+    [['12'], null],
+    [true, null],
+    ['   ', null],
+    [null, null],
+    [-1, null],
+    [Infinity, null]
+  ]) {
+    assert.equal(taskMetricNumber(value), expected)
   }
 })
 

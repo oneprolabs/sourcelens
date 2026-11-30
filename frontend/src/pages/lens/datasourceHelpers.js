@@ -79,7 +79,7 @@ export function datasourceOperationProgress(operation, t) {
 }
 
 export function datasourceTaskTriggerLabel(trigger, t) {
-  if (!trigger || trigger === 'system') {
+  if (!trigger || trigger === 'system' || trigger === 'initial') {
     return t('lensAdmin.datasourceDetail.details.triggerSystem')
   }
   if (trigger === 'manual') {
@@ -87,6 +87,9 @@ export function datasourceTaskTriggerLabel(trigger, t) {
   }
   if (trigger === 'periodic' || trigger === 'scheduled') {
     return t('lensAdmin.datasourceDetail.details.triggerScheduled')
+  }
+  if (trigger === 'retry') {
+    return t('lensAdmin.datasourceDetail.details.triggerRetry')
   }
   return t('common.status.unknown')
 }

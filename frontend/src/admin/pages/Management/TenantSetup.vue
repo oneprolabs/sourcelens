@@ -510,7 +510,7 @@
                       >
                         <span class="tenant-setup-chip">
                           {{ connection.name }} ·
-                          {{ t(`common.status.${connection.status}`) }}
+                          {{ connectionStatusLabel(connection.status) }}
                         </span>
                       </button>
                     </li>
@@ -859,6 +859,10 @@ function sourceStatusLabel(source) {
   return known.includes(source.health_state)
     ? t(`tenantOverview.sourceStates.${source.health_state}`)
     : ''
+}
+function connectionStatusLabel(status) {
+  const known = ['active', 'disabled'].includes(status)
+  return t(`common.status.${known ? status : 'unknown'}`)
 }
 async function loadNodes() {
   const request = ++nodeRequest

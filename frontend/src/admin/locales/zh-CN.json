@@ -3449,6 +3449,7 @@
         "triggerManual": "手动",
         "triggerScheduled": "定时",
         "triggerSystem": "系统",
+        "triggerRetry": "重试",
         "statSuccess": "成功",
         "statFailed": "失败",
         "statFolders": "目录",

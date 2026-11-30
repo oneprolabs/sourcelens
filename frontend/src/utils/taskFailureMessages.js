@@ -1,5 +1,16 @@
 import { failureCode, runFailureMessage } from './runFailureMessages.js'
 
+export function taskMetricNumber(value) {
+  if (
+    typeof value !== 'number' &&
+    (typeof value !== 'string' || !value.trim())
+  ) {
+    return null
+  }
+  const number = Number(value)
+  return Number.isFinite(number) && number >= 0 ? number : null
+}
+
 const PROGRESS_MESSAGE_CODES = new Set([
   'datasource_upload_completed',
   'datasource_upload_duplicate'

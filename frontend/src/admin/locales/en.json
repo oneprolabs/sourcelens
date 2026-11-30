@@ -3449,6 +3449,7 @@
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
         "triggerSystem": "System",
+        "triggerRetry": "Retry",
         "statSuccess": "Success",
         "statFailed": "Failed",
         "statFolders": "Folders",

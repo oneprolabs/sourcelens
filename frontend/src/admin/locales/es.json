@@ -3449,6 +3449,7 @@
         "triggerManual": "Manual",
         "triggerScheduled": "Programado",
         "triggerSystem": "Sistema",
+        "triggerRetry": "Reintento",
         "statSuccess": "Éxito",
         "statFailed": "Fallido",
         "statFolders": "Carpetas",
