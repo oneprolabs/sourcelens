@@ -2726,7 +2726,7 @@
       "usedBy": "Usado por {count} asistentes",
       "revealAction": "Mostrar valores (con auditoría)",
       "usedByAssistants": "Usado por estos asistentes",
-      "securityHint": "Los valores se guardan cifrados. Mostrar valores se registra en auditoría.",
+      "securityHint": "Los valores se guardan cifrados en este espacio. Solo los administradores autorizados pueden mostrarlos. Cada consulta queda registrada en la auditoría.",
       "replaceValue": "Reemplazar",
       "invalidNames": "Introduce nombres de variables únicos.",
       "staleEdit": "Este conjunto de variables ha cambiado. Copia los cambios que quieras conservar, ciérralo y vuelve a abrirlo antes de guardar.",

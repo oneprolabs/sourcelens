@@ -2726,7 +2726,7 @@
       "usedBy": "Used by {count} assistants",
       "revealAction": "Reveal values (audited)",
       "usedByAssistants": "Used by these assistants",
-      "securityHint": "Values are encrypted at rest. Revealing plaintext is audited.",
+      "securityHint": "Values are encrypted within this tenant. Only authorized administrators can reveal them. Each reveal is audited.",
       "replaceValue": "Replace",
       "invalidNames": "Enter unique variable names.",
       "staleEdit": "This variable set has changed. Copy any changes you want to keep, then close and reopen it before saving.",

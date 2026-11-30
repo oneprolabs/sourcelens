@@ -341,42 +341,44 @@
         :title="drawerTitle"
         :subtitle="drawerSubtitle"
         width="5xl"
-        panel-class="environment-set-drawer"
+        panel-class="platform-summary-drawer environment-set-drawer"
         @close="closeDrawer"
       >
         <form
           id="environment-set-form"
-          class="space-y-4"
+          class="env-set-form"
           novalidate
           @input="formError = ''"
           @submit.prevent="save"
         >
           <div class="env-security-note">
-            <LockKeyhole :size="15" aria-hidden="true" />
+            <LockKeyhole :size="16" aria-hidden="true" />
             <span>{{ t('lensAdmin.environmentVariables.securityHint') }}</span>
           </div>
-          <FormRow
-            :label="t('lensAdmin.fields.name')"
-            for-id="env-set-name"
-            required
-          >
-            <input
-              id="env-set-name"
-              v-model="form.name"
-              class="form-input"
+          <div class="env-set-fields">
+            <FormRow
+              :label="t('lensAdmin.fields.name')"
+              for-id="env-set-name"
               required
-            />
-          </FormRow>
-          <FormRow
-            :label="t('lensAdmin.fields.description')"
-            for-id="env-set-description"
-          >
-            <input
-              id="env-set-description"
-              v-model="form.description"
-              class="form-input"
-            />
-          </FormRow>
+            >
+              <input
+                id="env-set-name"
+                v-model="form.name"
+                class="form-input"
+                required
+              />
+            </FormRow>
+            <FormRow
+              :label="t('lensAdmin.fields.description')"
+              for-id="env-set-description"
+            >
+              <input
+                id="env-set-description"
+                v-model="form.description"
+                class="form-input"
+              />
+            </FormRow>
+          </div>
           <section
             class="env-form-values"
             :aria-label="t('lensAdmin.environmentVariables.values')"
@@ -417,24 +419,25 @@
               />
               <BaseButton
                 v-if="item.existing && !item.modified"
+                class="env-value-replace"
                 size="sm"
                 variant="outline"
                 @click="replaceValue(item, $event)"
               >
                 {{ t('lensAdmin.environmentVariables.replaceValue') }}
               </BaseButton>
-              <span v-else class="env-replace-spacer" />
               <BaseButton
                 size="sm"
                 variant="ghost"
                 :aria-label="t('common.delete')"
                 @click="removeValue(index)"
               >
-                <Trash2 :size="14" aria-hidden="true" />
+                <Trash2 :size="13" aria-hidden="true" />
               </BaseButton>
             </div>
             <div class="env-value-actions">
               <BaseButton size="sm" variant="outline" @click="addValue">
+                <Plus :size="14" aria-hidden="true" />
                 {{ t('lensAdmin.environmentVariables.addValue') }}
               </BaseButton>
               <BaseButton
@@ -444,11 +447,12 @@
                 :loading="editRevealLoading"
                 @click="toggleEditReveal"
               >
+                <EyeIcon :size="14" aria-hidden="true" />
                 {{
                   t(
                     editRevealed
                       ? 'lensAdmin.environmentVariables.hideValues'
-                      : 'lensAdmin.environmentVariables.revealValues'
+                      : 'lensAdmin.environmentVariables.revealAction'
                   )
                 }}
               </BaseButton>
@@ -494,11 +498,10 @@
             <BaseButton
               v-if="mode === 'edit' && editTarget"
               class="ml-auto"
-              size="sm"
               variant="outline"
               @click="requestDelete(editTarget)"
             >
-              <Trash2 :size="14" class="mr-1" aria-hidden="true" />
+              <Trash2 :size="13" aria-hidden="true" />
               {{ t('common.delete') }}
             </BaseButton>
           </div>
@@ -1257,55 +1260,83 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-:global(:root:has(.layout-admin) .environment-set-drawer[data-drawer-panel]) {
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(.environment-set-drawer [data-drawer-header]) {
-  padding: 16px 20px;
-}
-:global(.environment-set-drawer [data-drawer-header] h2),
 :global(.environment-view-drawer [data-drawer-header] p) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-:global(.environment-set-drawer [data-drawer-body]) {
-  padding: 16px 20px;
+:global(.environment-set-drawer [data-drawer-header] > button) {
+  border-radius: 10px;
+  color: var(--sl-text-muted);
 }
-:global(.environment-set-drawer [data-drawer-footer]) {
-  padding: 11px 20px;
-  background: var(--sl-bg-surface);
+:global(.environment-set-drawer [data-drawer-header] > div > p) {
+  color: var(--sl-text-muted);
+}
+.env-set-form,
+.env-set-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.env-set-fields {
+  gap: 14px;
+}
+.env-set-fields :deep(label) {
+  margin-bottom: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+:global(:root:has(.layout-admin) .environment-set-drawer .form-input) {
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  line-height: 1;
 }
 .env-security-note {
+  --env-notice-ink: #3b78d8;
+
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid rgb(var(--sl-accent-rgb) / 30%);
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--env-notice-ink) 22%, transparent);
   border-radius: 8px;
-  background: rgb(var(--sl-accent-rgb) / 10%);
-  color: var(--sl-brand-strong);
-  font-size: 12px;
-  line-height: 1.5;
+  background: #e8f0fd;
+  color: #285fae;
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 .env-security-note svg {
   flex: none;
+  margin-top: 2px;
 }
-:global(:root[data-theme='dark']) .env-security-note {
-  color: #adc2ff;
+.env-security-note span {
+  min-width: 0;
+  flex: 1;
+}
+:global(:root[data-theme='dark'] .environment-set-drawer .env-security-note) {
+  --env-notice-ink: #7fb0f5;
+
+  background: rgb(127 176 245 / 14%);
+  color: var(--env-notice-ink);
 }
 .env-form-values {
   display: grid;
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .env-form-values h3 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: var(--sl-text-muted);
-  font-size: 12px;
+  font-family: var(--sl-font-mono, monospace);
+  font-size: 10px;
   font-weight: 600;
-  margin-bottom: 8px;
+  line-height: 1;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
 .env-form-values h3::after {
   content: '';
@@ -1316,16 +1347,27 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+}
+.env-value-row + .env-value-actions {
+  margin-top: 10px;
 }
 :global(
   :root:has(.layout-admin) .environment-set-drawer .env-value-actions button
 ),
-:global(:root:has(.layout-admin) .environment-set-drawer .env-value-row button),
 :global(
-  :root:has(.layout-admin) .environment-set-drawer [data-drawer-footer] button
+  :root:has(.layout-admin) .environment-set-drawer .env-value-row button
 ) {
   border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+:global(
+  :root:has(.layout-admin)
+    .environment-set-drawer
+    button[data-variant='outline']:not(:hover)
+) {
+  border-color: var(--sl-border-strong);
+  background-color: var(--sl-bg-surface);
 }
 :global(
   :root:has(.layout-admin)
@@ -1337,34 +1379,96 @@ onBeforeUnmount(() => {
   color: var(--sl-text-primary) !important;
 }
 .env-existing-key {
-  color: var(--sl-text-muted);
-  font-family: monospace;
-  font-size: 12px;
+  color: var(--sl-text-primary);
+  font-family: var(--sl-font-mono, monospace);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 17px;
   overflow-wrap: anywhere;
 }
 .env-table tbody tr {
   cursor: pointer;
 }
 .env-value-row {
+  --env-key-width: minmax(0, 170px);
+  --env-value-width: minmax(0, 1fr);
+  --env-remove-width: 28px;
+
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto auto;
+  grid-template-columns: var(--env-key-width) var(--env-value-width) auto var(
+      --env-remove-width
+    );
   gap: 10px;
   align-items: center;
-  min-height: 51px;
-  border-bottom: 1px solid var(--sl-border-default);
+  padding-block: 8px;
+  border-top: 1px solid var(--sl-border-soft);
 }
-.env-value-row .form-input {
-  min-width: 0;
-  height: 34px;
+.env-value-row:not(:has(.env-value-replace)) {
+  grid-template-columns: var(--env-key-width) var(--env-value-width) var(
+      --env-remove-width
+    );
+}
+:global(:root:has(.layout-admin) .environment-set-drawer .env-value-row input) {
+  font-size: 12px;
+}
+:global(
+  :root:has(.layout-admin)
+    .environment-set-drawer
+    .env-value-row
+    > button:last-child
+) {
+  padding: 0;
+}
+.env-value-row button svg,
+.env-value-actions button svg,
+.env-edit-footer button svg {
+  flex: none;
+}
+@media (min-width: 821px) and (pointer: fine) {
+  :global(
+    :root:has(.layout-admin) .environment-set-drawer .env-value-actions button
+  ),
+  :global(
+    :root:has(.layout-admin) .environment-set-drawer .env-value-row button
+  ) {
+    height: 28px;
+    min-height: 28px;
+    gap: 6px;
+    padding: 0 10px;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .env-value-row {
+    --env-remove-width: 44px;
+
+    padding-block: 7px;
+  }
+  :global(
+    :root:has(.layout-admin) .environment-set-drawer .env-value-row .form-input
+  ) {
+    height: 44px;
+  }
+  :global(
+    :root:has(.layout-admin) .environment-set-drawer .env-value-row button
+  ),
+  :global(
+    :root:has(.layout-admin) .environment-set-drawer .env-value-actions button
+  ) {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 .env-usage-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 54px;
-  border-bottom: 1px solid var(--sl-border-default);
-  font-size: 13px;
+  gap: 10px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--sl-border-soft);
+  font-size: 12.5px;
+}
+.env-usage-row:last-child {
+  border-bottom: 0;
 }
 .env-usage-assistant {
   display: flex;
@@ -1397,17 +1501,39 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 600px) {
-  .env-value-row {
-    grid-template-columns: minmax(0, 2fr) minmax(68px, 3fr) auto 44px;
-    gap: 6px;
+@media (pointer: coarse) {
+  :global(.environment-set-drawer [data-drawer-header] > button) {
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -3px;
+  }
+  :global(
+    :root:has(.layout-admin) .environment-set-drawer .env-set-fields .form-input
+  ),
+  :global(
+    :root:has(.layout-admin)
+      .environment-set-drawer
+      [data-drawer-footer]
+      [data-ui-button]
+  ) {
+    min-height: 44px;
+  }
+}
+@media (min-width: 821px) and (pointer: coarse) {
+  :global(.environment-set-drawer [data-drawer-footer]) {
     padding-block: 7px;
   }
-  .env-value-row > button:last-child {
-    grid-column: 4;
+}
+@media (max-width: 600px) {
+  .env-value-row {
+    --env-key-width: minmax(0, 1fr);
+    --env-value-width: minmax(76px, 1fr);
+
+    gap: 6px;
   }
-  .env-replace-spacer {
-    display: none;
+  .env-usage-icon {
+    width: 30px;
+    height: 30px;
   }
 }
 
@@ -1840,38 +1966,21 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px) {
-  :global(.environment-set-drawer [data-drawer-header]),
-  :global(.environment-set-drawer [data-drawer-body]),
-  :global(.environment-set-drawer [data-drawer-footer]) {
-    padding-inline: 12px;
-  }
-
-  :global(.environment-set-drawer [data-drawer-footer]) {
-    padding-block: 5px;
+  :global(
+    :root:has(.layout-admin) .environment-set-drawer .env-set-fields .form-input
+  ) {
+    height: 42px;
+    font-size: 15px;
   }
 
   .env-edit-footer > button {
     flex: 1 1 0;
     min-width: 0;
+    min-height: 44px;
     margin-inline-start: 0;
     padding-inline: 7px;
-  }
-
-  :global(.environment-set-drawer [data-drawer-header] > button),
-  :global(.environment-set-drawer [data-drawer-footer] button),
-  .env-value-row input,
-  .env-value-row button,
-  .env-value-actions button {
-    min-height: 44px;
-  }
-
-  .env-value-row {
-    min-height: 59px;
-  }
-
-  :global(.environment-set-drawer [data-drawer-header] > button),
-  .env-value-row > button:last-child {
-    min-width: 44px;
+    white-space: normal;
+    line-height: 1.25;
   }
 
   .env-list {
