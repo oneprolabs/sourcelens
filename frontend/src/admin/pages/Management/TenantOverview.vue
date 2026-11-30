@@ -266,6 +266,8 @@ import {
   ChartColumn,
   ChevronRight,
   CircleCheck,
+  CirclePause,
+  Clock3,
   Database,
   MessageSquare,
   RefreshCw,
@@ -339,7 +341,14 @@ const cards = computed(() => [
 ])
 const sourceHealthRows = computed(() => {
   const health = overview.value?.datasource_health || {}
-  return ['synced', 'running', 'failed', 'waiting', 'disabled']
+  const icons = {
+    synced: CircleCheck,
+    running: RefreshCw,
+    failed: TriangleAlert,
+    waiting: Clock3,
+    disabled: CirclePause
+  }
+  return Object.keys(icons)
     .filter(
       (state) =>
         ['synced', 'running', 'failed'].includes(state) || health[state] > 0
@@ -347,12 +356,7 @@ const sourceHealthRows = computed(() => {
     .map((state) => ({
       state,
       count: health[state] || 0,
-      icon:
-        state === 'synced'
-          ? CircleCheck
-          : state === 'failed'
-            ? TriangleAlert
-            : RefreshCw
+      icon: icons[state]
     }))
 })
 const attentionItems = computed(() => {

@@ -4531,7 +4531,7 @@
     "attention": "Pendientes",
     "failedSources": "{count} fuentes no se pudieron sincronizar",
     "noAttention": "No hay tareas pendientes",
-    "noAttentionHint": "Los errores de sincronización, nodos desconectados y elementos pendientes de revisión aparecerán aquí.",
+    "noAttentionHint": "Desde aquí puedes resolver fallos de sincronización, nodos desconectados y publicaciones pendientes de revisión.",
     "sourceHealth": "Estado de las fuentes",
     "viewSources": "Ver fuentes",
     "addSource": "Añadir fuente de conocimiento",

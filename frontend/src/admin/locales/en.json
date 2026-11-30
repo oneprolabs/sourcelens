@@ -4531,7 +4531,7 @@
     "attention": "To do",
     "failedSources": "{count} knowledge sources failed to sync",
     "noAttention": "No pending items",
-    "noAttentionHint": "Sync failures, offline nodes and items awaiting review will appear here.",
+    "noAttentionHint": "Open sync failures, offline nodes, or shares awaiting review here to resolve them.",
     "sourceHealth": "Knowledge source status",
     "viewSources": "View knowledge sources",
     "addSource": "Add knowledge source",

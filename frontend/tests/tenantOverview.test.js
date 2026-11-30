@@ -159,6 +159,8 @@ test('setup displays only recognized knowledge source health states', async () =
 test('overview preserves waiting and disabled sources without treating them as healthy', async () => {
   const run = await setup('TenantOverview.vue', {
     CircleCheck: 'check',
+    CirclePause: 'pause',
+    Clock3: 'clock',
     TriangleAlert: 'warning',
     RefreshCw: 'refresh'
   })

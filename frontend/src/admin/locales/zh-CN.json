@@ -4531,7 +4531,7 @@
     "attention": "待办",
     "failedSources": "{count} 个知识库同步失败",
     "noAttention": "暂时没有待办",
-    "noAttentionHint": "同步失败、节点离线和待审核等事项会显示在这里。",
+    "noAttentionHint": "出现知识库同步失败、节点离线或分享待审核时，可在这里直接进入对应页面处理。",
     "sourceHealth": "知识库状态",
     "viewSources": "查看知识库",
     "addSource": "新建知识库",
