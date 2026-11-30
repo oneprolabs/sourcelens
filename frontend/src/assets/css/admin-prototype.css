@@ -3306,6 +3306,39 @@
     column-gap: 10px;
   }
 }
+@media (410px <= width <= 480px) {
+  .tenant-setup-node-row:has(> ul) {
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+  #setup-stage-datasource .tenant-setup-node-row > .tenant-setup-chips {
+    row-gap: 6px;
+  }
+}
+@media (444px <= width <= 480px) {
+  #setup-stage-datasource
+    .tenant-setup-stage-title:has(
+      .tenant-setup-stage-actions > :nth-child(2):last-child
+    ) {
+    row-gap: 14px;
+  }
+  #setup-stage-datasource
+    .tenant-setup-stage-actions:has(> :nth-child(2):last-child) {
+    --setup-action-pad-top: 6px;
+    display: contents;
+  }
+  #setup-stage-datasource
+    .tenant-setup-stage-actions:has(> :nth-child(2):last-child)::before {
+    content: '';
+    flex: 1 0 0;
+    margin-inline-end: -8px;
+  }
+  #setup-stage-datasource
+    .tenant-setup-stage-actions:has(> :nth-child(2):last-child)
+    > :is(a, button) {
+    margin-block: -10px -4px;
+  }
+}
 @media (min-width: 375px) and (max-width: 480px) {
   #setup-stage-members .tenant-setup-stage-title {
     row-gap: 4px;
@@ -3608,6 +3641,13 @@
   }
   #setup-stage-datasource .tenant-setup-stage-actions {
     margin-block: -7px -4px;
+  }
+}
+@media (540px <= width < 720px) {
+  #setup-stage-datasource
+    .tenant-setup-stage-actions:not(:has(> :nth-child(3))) {
+    --setup-action-pad-top: 6px;
+    margin-block-start: -10px;
   }
 }
 @media (480px < width <= 820px) {
