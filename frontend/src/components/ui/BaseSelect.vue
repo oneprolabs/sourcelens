@@ -202,8 +202,7 @@ const props = defineProps({
     default: true
   },
   menuMinWidth: {
-    type: Number,
-    default: 96
+    type: Number
   },
   filterMenu: {
     type: Boolean,
@@ -568,8 +567,9 @@ function updateMenuPosition() {
     )
   )
   const availableWidth = Math.max(0, window.innerWidth - viewportMargin * 2)
+  const preferredWidth = props.menuMinWidth ?? (props.filterMenu ? 240 : 96)
   const minimumWidth = Math.min(
-    Math.max(props.menuMinWidth, rect.width),
+    Math.max(preferredWidth, rect.width),
     availableWidth
   )
   // Fit ordinary labels and indicators before clamping the floating menu.

@@ -77,7 +77,7 @@
             class="admin-filter-chip platform-api-keys-select"
             :class="{ 'is-set': tenantFilter }"
             :full-width="false"
-            :menu-min-width="260"
+            filter-menu
             :aria-label="t('management.memberTenant')"
           >
             <template #selected="{ option }">

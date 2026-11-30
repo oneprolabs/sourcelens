@@ -78,7 +78,7 @@
               class="admin-filter-chip platform-members-select"
               :class="{ 'is-set': tenantFilter }"
               :full-width="false"
-              :menu-min-width="260"
+              filter-menu
               :aria-label="
                 tenantFilter ? tenantFilterLabel : t('management.memberTenant')
               "
@@ -110,7 +110,7 @@
               class="admin-filter-chip platform-members-select platform-members-role-select"
               :class="{ 'is-set': roleFilter }"
               :full-width="false"
-              :menu-min-width="260"
+              filter-menu
               :aria-label="
                 roleFilter ? roleFilterLabel : t('management.memberRoleColumn')
               "

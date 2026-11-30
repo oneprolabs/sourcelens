@@ -61,7 +61,7 @@
             class="admin-filter-chip platform-audit-select"
             :class="{ 'is-set': actionFilter }"
             :full-width="false"
-            :menu-min-width="260"
+            filter-menu
             :aria-label="t('management.auditType')"
             @update:model-value="applyFilters"
           >
@@ -128,7 +128,7 @@
             class="admin-filter-chip platform-audit-select platform-audit-tenant-select"
             :class="{ 'is-set': tenantFilter }"
             :full-width="false"
-            :menu-min-width="260"
+            filter-menu
             :aria-label="t('management.platformTenant')"
             :title="
               tenants.find((tenant) => tenant.uuid === tenantFilter)?.name
@@ -159,7 +159,7 @@
             class="admin-filter-chip platform-audit-select"
             :class="{ 'is-set': resultFilter }"
             :full-width="false"
-            :menu-min-width="152"
+            filter-menu
             :aria-label="t('management.auditResult')"
             @update:model-value="applyFilters"
           >
