@@ -124,7 +124,7 @@
               class="admin-filter-chip"
               :class="{ 'is-set': visibilityFilter }"
               :full-width="false"
-              :menu-min-width="238"
+              filter-menu
               aria-labelledby="lensnode-visibility-filter-label"
               @update:model-value="applySearch"
             >

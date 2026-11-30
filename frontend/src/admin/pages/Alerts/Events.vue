@@ -78,8 +78,8 @@
               :class="{ 'is-set': subject }"
               :aria-label="sourceFilterLabel"
               :title="sourceFilterLabel"
-              :menu-min-width="220"
               :full-width="false"
+              filter-menu
               @change="resetFilters"
             >
               <template #selected>
@@ -103,11 +103,11 @@
                 {{ t('alertManagement.unified.allResources') }}
               </option>
               <option
-                v-for="value in Object.keys(catalog)"
+                v-for="value in subjectOptions"
                 :key="value"
                 :value="value"
               >
-                {{ t(`alertManagement.unified.subjects.${value}`) }}
+                {{ alertSubjectLabel(value, t) }}
               </option>
             </BaseSelect>
           </div>
@@ -116,8 +116,8 @@
             class="admin-filter-chip"
             :class="{ 'is-set': eventType }"
             :aria-label="t('alertManagement.events.eventType')"
-            :menu-min-width="180"
             :full-width="false"
+            filter-menu
             @change="load(1)"
           >
             <template #selected="{ option }">
@@ -148,8 +148,8 @@
             class="admin-filter-chip"
             :class="{ 'is-set': assistant }"
             :aria-label="t('alertManagement.events.assistant')"
-            :menu-min-width="220"
             :full-width="false"
+            filter-menu
             :disabled="assistantsLoading || !!assistantsError"
             @change="load(1)"
           >
@@ -392,10 +392,13 @@ const selectedUuid = ref(''),
 let loadRequestId = 0,
   detailRequestId = 0,
   assistantsRequestId = 0
+const subjectOptions = computed(() =>
+  Object.keys(catalog.value).filter(normalizeAlertSubject)
+)
 const eventOptions = computed(() =>
   subject.value
     ? catalog.value[subject.value] || []
-    : [...new Set(Object.values(catalog.value).flat())]
+    : [...new Set(subjectOptions.value.flatMap((key) => catalog.value[key]))]
 )
 const sourceFilterLabel = computed(() => {
   const label = t('alertManagement.unified.subject')

@@ -69,6 +69,7 @@
             class="admin-filter-chip"
             :class="{ 'is-set': filters.provider_type }"
             :full-width="false"
+            filter-menu
             :aria-label="t('notificationManagement.records.provider')"
             @change="onFiltersChanged"
           >
@@ -99,6 +100,7 @@
             class="admin-filter-chip record-source-filter"
             :class="{ 'is-set': filters.source_app }"
             :full-width="false"
+            filter-menu
             :aria-label="sourceAppLabel"
             :title="sourceAppLabel"
             @change="onFiltersChanged"
