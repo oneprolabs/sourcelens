@@ -7,7 +7,10 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import { normalizeList } from '../src/pages/lens/adminHelpers.js'
 import { createLatestRequestRunner } from '../src/pages/lens/assistantAccessSelectors.js'
-import { buildAssistantDetail } from '../src/pages/lens/assistantDetails.js'
+import {
+  assistantManagementIssue,
+  buildAssistantDetail
+} from '../src/pages/lens/assistantDetails.js'
 import { lensConfigurationErrorMessage } from '../src/utils/lensConfigurationErrors.js'
 import { operationSkipMessage } from '../src/utils/operationSkipMessages.js'
 
@@ -35,6 +38,7 @@ async function setup(file, overrides = {}) {
     useToast: () => ({ showSuccess() {}, showError() {} }),
     useUserStore: () => ({ delegation: null }),
     createLatestRequestRunner,
+    assistantManagementIssue,
     lensConfigurationErrorMessage,
     operationSkipMessage,
     normalizeList,

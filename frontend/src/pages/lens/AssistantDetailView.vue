@@ -121,10 +121,10 @@
           >
             <TriangleAlert :size="16" aria-hidden="true" />
             <p>
-              <strong>{{ overviewIssueLabel }}</strong>
+              <strong>{{ overviewIssuePresentation.label }}</strong>
             </p>
             <BaseButton
-              v-if="canRepair || overviewIssue.field === 'lensnode'"
+              v-if="overviewIssueAction"
               class="assistant-issue-action"
               variant="outline"
               size="sm"
@@ -525,7 +525,10 @@ import {
 import BaseButton from '@/components/ui/BaseButton.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { EMPTY_VALUE, formatAssistantType } from './adminHelpers'
-import { buildAssistantDetail } from './assistantDetails'
+import {
+  assistantManagementIssue,
+  buildAssistantDetail
+} from './assistantDetails'
 import { useShortDateTime } from './useShortDateTime'
 import { useUserStore } from '@/store/user'
 import AssistantDataAccessPanel from './AssistantDataAccessPanel.vue'
@@ -622,21 +625,20 @@ const overviewIssue = computed(() => {
   const issues = props.assistant.management_checks?.issues || []
   return issues.find(({ code }) => code === 'model_unavailable') || issues[0]
 })
-const overviewIssueLabel = computed(() => {
-  const { code, field } = overviewIssue.value || {}
-  return code
-    ? t(`lensAdmin.managementChecks.${code}`, {
-        slot: t(`lensAdmin.managementChecks.${field}`)
-      })
+const overviewIssuePresentation = computed(() =>
+  assistantManagementIssue(overviewIssue.value, t)
+)
+const overviewIssueAction = computed(() =>
+  props.canRepair || overviewIssue.value?.field === 'lensnode'
+    ? overviewIssuePresentation.value.action
     : ''
-})
+)
 
 function reviewOverviewIssue() {
-  const { field } = overviewIssue.value || {}
-  if (field === 'lensnode' || field === 'agent_model_ref') {
+  if (overviewIssueAction.value === 'runtime') {
     emit('review-runtime')
-  } else if (props.canRepair && field) {
-    emit('replace-model', field)
+  } else if (overviewIssueAction.value === 'replace-model') {
+    emit('replace-model', overviewIssue.value.field)
   }
 }
 

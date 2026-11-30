@@ -2264,6 +2264,7 @@
       "model_missing": "No {slot} configured",
       "model_unavailable": "The {slot} is inactive, missing, incompatible or inaccessible",
       "node_unavailable": "The assigned node is offline, unavailable or unapproved",
+      "unknownIssue": "Check the assistant configuration or contact an administrator.",
       "noIssues": "No model reference or assigned node issues found",
       "replaceSlot": "Replace {slot}"
     },

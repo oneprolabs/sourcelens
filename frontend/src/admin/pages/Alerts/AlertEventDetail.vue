@@ -86,7 +86,7 @@
         <div v-for="metric in metrics" :key="metric.label" class="min-w-0">
           <dt class="text-xs leading-4 text-theme-muted">{{ metric.label }}</dt>
           <dd class="mt-1 break-words font-medium text-theme">
-            {{ metric.value }}
+            {{ n(metric.value) }}
           </dd>
         </div>
       </dl>
@@ -206,7 +206,7 @@
               :status="displayStatus"
               :compact="displayStatus === 'diagnosing'"
             /><span class="text-xs leading-4 text-theme-muted">{{
-              t(`alertManagement.unified.subjects.${event.subject}`)
+              alertSubjectLabel(event.subject, t)
             }}</span>
           </div>
           <dl class="grid gap-4 sm:grid-cols-2">
@@ -275,6 +275,8 @@ import {
   alertDeliveryErrorMessage,
   alertEventErrorMessage,
   alertEventTypeLabel,
+  alertMetricValue,
+  alertSubjectLabel,
   publicAlertStatus
 } from './alertOptions'
 
@@ -286,7 +288,7 @@ const props = defineProps({
   retrying: Boolean
 })
 const emit = defineEmits(['close', 'refresh', 'retry'])
-const { t } = useI18n()
+const { n, t } = useI18n()
 const router = useRouter()
 const deliveries = computed(() =>
   (props.event?.deliveries || []).map((delivery) => ({
@@ -359,11 +361,11 @@ const metrics = computed(() =>
     ['rounds_threshold', 'rules.roundsThreshold'],
     ['duration_threshold', 'unified.durationThreshold']
   ]
-    .filter(([key]) => props.event?.detail?.[key] != null)
     .map(([key, label]) => ({
       label: t(`alertManagement.${label}`),
-      value: props.event.detail[key]
+      value: alertMetricValue(props.event?.detail?.[key])
     }))
+    .filter(({ value }) => value !== null)
 )
 </script>
 

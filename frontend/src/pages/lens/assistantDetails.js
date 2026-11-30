@@ -6,6 +6,30 @@ function bindingItem(binding, name) {
   }
 }
 
+const MODEL_FIELDS = new Set([
+  'agent_model_ref',
+  'decision_model_ref',
+  'multimodal_model_ref'
+])
+
+export function assistantManagementIssue(issue, t) {
+  const { code, field } = issue || {}
+  const prefix = 'lensAdmin.managementChecks'
+  if (code === 'node_unavailable' && field === 'lensnode') {
+    return { label: t(`${prefix}.node_unavailable`), action: 'runtime' }
+  }
+  if (
+    (code === 'model_missing' || code === 'model_unavailable') &&
+    MODEL_FIELDS.has(field)
+  ) {
+    return {
+      label: t(`${prefix}.${code}`, { slot: t(`${prefix}.${field}`) }),
+      action: field === 'agent_model_ref' ? 'runtime' : 'replace-model'
+    }
+  }
+  return { label: t(`${prefix}.unknownIssue`), action: '' }
+}
+
 /** Normalize assistant data for read-only detail views. */
 export function buildAssistantDetail(assistant = {}) {
   const skills = (assistant.skill_bindings || [])

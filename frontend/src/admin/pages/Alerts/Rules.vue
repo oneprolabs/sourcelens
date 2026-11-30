@@ -284,7 +284,11 @@ import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import AlertRuleEditor from './AlertRuleEditor.vue'
 import AlertRuleDetail from './AlertRuleDetail.vue'
-import { alertApiError, alertEventTypeLabel } from './alertOptions'
+import {
+  alertApiError,
+  alertEventTypeLabel,
+  alertSubjectLabel
+} from './alertOptions'
 const { t } = useI18n()
 const route = useRoute()
 const isPlatform = computed(() => route.meta.console === 'platform')
@@ -443,7 +447,7 @@ function ruleScope(rule) {
           )
     )
   } else {
-    labels.push(t(`alertManagement.unified.subjects.${rule.subject}`))
+    labels.push(alertSubjectLabel(rule.subject, t))
   }
   if (rule.lensnodes?.length)
     labels.push(

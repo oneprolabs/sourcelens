@@ -2264,6 +2264,7 @@
       "model_missing": "未配置{slot}",
       "model_unavailable": "{slot}已停用、删除、类型不匹配或不可访问",
       "node_unavailable": "指定节点离线、不可用或未获批准",
+      "unknownIssue": "请检查助手配置，或联系管理员。",
       "noIssues": "未发现模型引用或指定节点问题",
       "replaceSlot": "替换{slot}"
     },

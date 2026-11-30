@@ -774,6 +774,7 @@ import ListResultState from './components/ListResultState.vue'
 
 import { useUserStore } from '@/store/user'
 import { createLatestRequestRunner } from './assistantAccessSelectors'
+import { assistantManagementIssue } from './assistantDetails'
 import AssistantVisibilityModal from './AssistantVisibilityModal.vue'
 import AssistantEnablementModal from './AssistantEnablementModal.vue'
 import AssistantDeletionModal from './AssistantDeletionModal.vue'
@@ -1254,8 +1255,7 @@ async function load() {
 }
 
 function checkIssueLabel(issue) {
-  const slot = t(`lensAdmin.managementChecks.${issue.field}`)
-  return t(`lensAdmin.managementChecks.${issue.code}`, { slot })
+  return assistantManagementIssue(issue, t).label
 }
 
 function showAttention() {

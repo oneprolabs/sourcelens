@@ -43,6 +43,54 @@ const alertDiagnosisStatuses = new Set([
   'timed_out'
 ])
 
+const alertSubjects = new Set(['run', 'sync', 'processing', 'message'])
+const alertEvaluationModes = new Set(['terminal', 'running'])
+const alertDiagnosisModes = new Set([
+  'direct',
+  'diagnose_first',
+  'notify_then_diagnose'
+])
+const notificationLanguages = new Map([
+  ['zh-CN', '简体中文'],
+  ['en-US', 'English'],
+  ['es', 'Español']
+])
+
+export function normalizeAlertSubject(subject) {
+  return alertSubjects.has(subject) ? subject : ''
+}
+
+export function alertSubjectLabel(subject, t) {
+  return normalizeAlertSubject(subject)
+    ? t(`alertManagement.unified.subjects.${subject}`)
+    : t('common.status.unknown')
+}
+
+export function alertEvaluationModeLabel(mode, t) {
+  const key = mode || 'terminal'
+  return alertEvaluationModes.has(key)
+    ? t(`alertManagement.unified.${key}`)
+    : t('common.status.unknown')
+}
+
+export function alertDiagnosisModeLabel(mode, t) {
+  const key = mode || 'direct'
+  return alertDiagnosisModes.has(key)
+    ? t(`alertManagement.diagnosis.modes.${key}`)
+    : t('common.status.unknown')
+}
+
+export function alertNotificationLanguageLabel(language, t) {
+  return notificationLanguages.get(language) || t('common.status.unknown')
+}
+
+export function alertMetricValue(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim()))
+    return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
 export function publicAlertStatus(status) {
   return alertStatuses.has(status) ? status : 'unknown'
 }

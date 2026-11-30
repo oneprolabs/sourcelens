@@ -333,6 +333,8 @@ import {
   alertEventTitle,
   alertEventTypeLabel,
   alertStatusLabel,
+  alertSubjectLabel,
+  normalizeAlertSubject,
   publicAlertStatus
 } from './alertOptions'
 
@@ -371,7 +373,7 @@ const statusTabs = computed(() => [
 ])
 const events = ref([]),
   catalog = ref({}),
-  subject = ref(String(route.query.subject || '')),
+  subject = ref(normalizeAlertSubject(route.query.subject)),
   eventType = ref(''),
   assistant = ref(''),
   assistants = ref([]),
@@ -400,7 +402,7 @@ const sourceFilterLabel = computed(() => {
   if (!subject.value) return label
   return t('alertManagement.events.filterSelection', {
     label,
-    value: t(`alertManagement.unified.subjects.${subject.value}`)
+    value: alertSubjectLabel(subject.value, t)
   })
 })
 
@@ -534,7 +536,7 @@ async function retry(row) {
 watch(
   () => route.query,
   () => {
-    subject.value = String(route.query.subject || '')
+    subject.value = normalizeAlertSubject(route.query.subject)
     load(1)
   }
 )

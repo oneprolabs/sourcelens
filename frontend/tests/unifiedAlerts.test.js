@@ -10,10 +10,52 @@ import {
   alertEventTypeLabel,
   alertEventTitle,
   alertEventSource,
+  alertSubjectLabel,
+  alertEvaluationModeLabel,
+  alertDiagnosisModeLabel,
+  alertNotificationLanguageLabel,
+  alertMetricValue,
   eventsForSubject,
   defaultEventsForSubject,
   toggleAlertChannel
 } from '../src/admin/pages/Alerts/alertOptions.js'
+
+test('legacy alert metadata is localized without rendering unexpected values', () => {
+  const t = (key) =>
+    ({
+      'alertManagement.unified.subjects.sync': 'Sincronización',
+      'alertManagement.unified.terminal': 'Al finalizar',
+      'alertManagement.unified.running': 'Durante la respuesta',
+      'alertManagement.diagnosis.modes.direct': 'Enviar directamente',
+      'alertManagement.diagnosis.modes.diagnose_first': 'Diagnosticar primero',
+      'common.status.unknown': 'Desconocido'
+    })[key] ?? key
+  assert.equal(alertSubjectLabel('sync', t), 'Sincronización')
+  assert.equal(alertEvaluationModeLabel('running', t), 'Durante la respuesta')
+  assert.equal(alertEvaluationModeLabel('', t), 'Al finalizar')
+  assert.equal(
+    alertDiagnosisModeLabel('diagnose_first', t),
+    'Diagnosticar primero'
+  )
+  assert.equal(alertDiagnosisModeLabel(null, t), 'Enviar directamente')
+  assert.equal(alertNotificationLanguageLabel('es', t), 'Español')
+  for (const value of ['PRIVATE_ALERT_URL=fixture-only', '__proto__']) {
+    for (const label of [
+      alertSubjectLabel,
+      alertEvaluationModeLabel,
+      alertDiagnosisModeLabel,
+      alertNotificationLanguageLabel
+    ]) {
+      assert.equal(label(value, t), 'Desconocido')
+    }
+    assert.equal(alertMetricValue(value), null)
+  }
+  assert.equal(alertMetricValue(null), null)
+  assert.equal(alertMetricValue(false), null)
+  assert.equal(alertMetricValue([12]), null)
+  assert.equal(alertMetricValue('13.25'), 13.25)
+  assert.equal(alertMetricValue(0), 0)
+})
 
 test('notification titles identify business content and fall back to named resources for older records', () => {
   const t = (key) =>
