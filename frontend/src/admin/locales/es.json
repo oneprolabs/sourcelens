@@ -2556,8 +2556,8 @@
         "action": "Crear Credencial"
       },
       "environmentVariables": {
-        "title": "Medio ambiente",
-        "description": "Credenciales y configuración cifradas para Skills y MCP, seleccionadas al configurar un asistente.",
+        "title": "Variables de entorno",
+        "description": "Elige las credenciales y la configuración de Skills y MCP al configurar cada asistente. Los valores se cifran y solo están disponibles en este espacio.",
         "label": "Conjunto de variables",
         "action": "Nuevo conjunto"
       },

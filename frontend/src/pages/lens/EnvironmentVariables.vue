@@ -21,12 +21,13 @@
       <section ref="listPanel" class="admin-list-panel">
         <div
           v-if="!loading && !loadError && rows.length"
-          class="admin-list-toolbar"
+          class="admin-list-toolbar env-toolbar"
         >
           <div
             class="admin-status-tabs"
             role="group"
             :aria-label="t('lensAdmin.columns.status')"
+            @focusin="revealFocusedStatus"
           >
             <button
               v-for="tab in statusTabs"
@@ -41,6 +42,7 @@
           <label class="admin-toolbar-search">
             <Search :size="14" aria-hidden="true" />
             <input
+              ref="searchInput"
               v-model="searchQuery"
               type="search"
               :aria-label="t('common.search')"
@@ -49,6 +51,15 @@
               "
             />
           </label>
+          <button
+            v-if="searchQuery.trim() || statusFilter !== 'all'"
+            type="button"
+            class="env-reset-filters"
+            :aria-label="t('management.memberClearFilters')"
+            @click="resetFilters"
+          >
+            {{ t('catalog.clearAll') }}
+          </button>
         </div>
         <div class="env-content">
           <BaseLoading v-if="loading" />
@@ -67,7 +78,7 @@
           <ListResultState
             v-else-if="filteredRows.length === 0"
             :query="searchQuery"
-            @clear="clearFilters"
+            @clear="resetFilters"
           />
           <div
             v-else
@@ -676,6 +687,7 @@ const editRequests = createLatestRequestRunner()
 const editRevealLoading = ref(false)
 const editRevealed = ref(false)
 const listPanel = ref(null)
+const searchInput = ref(null)
 const rows = ref([])
 const loading = ref(false)
 const loadError = ref(false)
@@ -853,6 +865,17 @@ async function retryList() {
 function clearFilters() {
   searchQuery.value = ''
   statusFilter.value = 'all'
+}
+
+function resetFilters() {
+  clearFilters()
+  searchInput.value?.focus()
+}
+
+function revealFocusedStatus(event) {
+  if (event.target.matches(':focus-visible')) {
+    event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 }
 
 function formatDate(value) {
@@ -1341,8 +1364,109 @@ onBeforeUnmount(() => {
 .env-content {
   padding-bottom: 16px;
 }
+.env-content:has(.env-empty) {
+  padding-bottom: 0;
+}
 .env-content :deep(.admin-prototype-pagination) {
   margin: 0 16px;
+}
+.env-toolbar .admin-status-tabs {
+  gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+.env-toolbar .admin-status-tabs button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding-inline: 12px;
+  font-size: 12px;
+  line-height: 1;
+}
+.env-toolbar .admin-status-tabs small {
+  margin-inline-start: 0;
+  color: var(--sl-text-muted);
+  font:
+    500 10px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+.env-toolbar .admin-status-tabs button[aria-pressed='true'] small {
+  color: var(--sl-brand-strong);
+}
+:global(
+  :root[data-theme='dark']
+    .env-toolbar
+    .admin-status-tabs
+    button[aria-pressed='true']
+) {
+  background: var(--sl-bg-raised);
+  box-shadow: none;
+}
+.env-toolbar .admin-toolbar-search {
+  gap: 7px;
+  min-width: 0;
+  padding-inline: 14px;
+}
+.env-toolbar .admin-toolbar-search > svg {
+  flex: none;
+  opacity: 0.6;
+}
+.env-toolbar .admin-toolbar-search input[type='search'] {
+  padding-inline: 2px;
+  line-height: 1;
+}
+.env-reset-filters {
+  height: 28px;
+  padding-inline: 9px;
+  border-radius: 6px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+.env-reset-filters:hover {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-primary);
+}
+.env-toolbar button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+@media (min-width: 821px) {
+  .env-toolbar .admin-toolbar-search {
+    flex-basis: 200px;
+  }
+}
+@media (max-width: 820px) {
+  .env-toolbar .admin-toolbar-search {
+    height: 36px;
+  }
+
+  @supports not (reading-flow: flex-visual) {
+    .env-toolbar > :is(.admin-toolbar-search, .admin-status-tabs) {
+      order: 0;
+    }
+  }
+}
+@media (pointer: coarse) {
+  .env-toolbar
+    :is(.admin-toolbar-search, .admin-status-tabs button, .env-reset-filters) {
+    min-height: 44px;
+  }
+  .env-toolbar .admin-status-tabs {
+    padding-block: 0;
+  }
+}
+@media (max-width: 820px) and (pointer: coarse) {
+  .env-toolbar {
+    row-gap: 4px;
+    padding-block: 5px;
+  }
 }
 .env-key {
   height: 26px;
@@ -1420,30 +1544,43 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-direction: column;
-  gap: 10px;
-  padding: 64px 16px;
+  gap: 11px;
+  padding: 56px 20px;
   text-align: center;
 }
 .env-empty h2 {
   font-size: 15px;
   font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
   color: var(--sl-text-primary);
 }
 .env-empty p {
+  max-width: 46ch;
   font-size: 12.5px;
+  line-height: 1.65;
   color: var(--sl-text-muted);
 }
 .env-empty-icon {
   display: grid;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   place-items: center;
-  border-radius: 12px;
-  background: var(--sl-bg-hover);
+  border-radius: 50%;
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
 }
 .env-empty button {
-  margin-top: 8px;
+  height: 36px;
+  margin-top: 4px;
+  padding-inline: 18px;
+  border-radius: 999px;
+  font-size: 12.5px;
+}
+@media (pointer: coarse) {
+  .env-empty button {
+    min-height: 44px;
+  }
 }
 
 .form-input {

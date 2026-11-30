@@ -2556,8 +2556,8 @@
         "action": "Create Credential"
       },
       "environmentVariables": {
-        "title": "Environment",
-        "description": "Your encrypted credentials and configuration for Skills and MCP, selected when configuring an assistant.",
+        "title": "Environment Variables",
+        "description": "Choose credentials and configuration for Skills and MCP in each assistant’s settings. Values are encrypted and scoped to this tenant.",
         "label": "Variable Set",
         "action": "New variable set"
       },
