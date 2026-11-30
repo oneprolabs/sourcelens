@@ -93,3 +93,28 @@ class MultitenancyMigrationTests(TransactionTestCase):
             executor = MigrationExecutor(connection)
             self.assertIn(FAILOVER_AND_ALERT_INBOX, executor.loader.graph.leaf_nodes())
             self.assertEqual(executor.migration_plan(executor.loader.graph.leaf_nodes()), [])
+
+    def test_database_with_both_original_migrations_only_records_the_squash(self):
+        load_disk = MigrationLoader.load_disk
+
+        def load_previous_release(loader):
+            load_disk(loader)
+            loader.disk_migrations.pop(FAILOVER_AND_ALERT_INBOX)
+
+        with migration_database() as connection:
+            with patch.object(MigrationLoader, "load_disk", load_previous_release):
+                executor = MigrationExecutor(connection)
+                executor.migrate(executor.loader.graph.leaf_nodes())
+
+            recorder = MigrationRecorder(connection)
+            recorded = recorder.applied_migrations()
+            self.assertIn(FAILOVER, recorded)
+            self.assertIn(ALERT_INBOX, recorded)
+            self.assertNotIn(FAILOVER_AND_ALERT_INBOX, recorded)
+            executor = MigrationExecutor(connection)
+            latest = executor.loader.graph.leaf_nodes()
+            self.assertIn(FAILOVER_AND_ALERT_INBOX, latest)
+            self.assertEqual(executor.migration_plan(latest), [])
+
+            executor.migrate(latest)
+            self.assertIn(FAILOVER_AND_ALERT_INBOX, recorder.applied_migrations())
