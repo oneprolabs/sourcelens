@@ -1,6 +1,6 @@
 <template>
   <div
-    class="qa-screen-view flex min-h-screen flex-col bg-surface-sunken"
+    class="qa-screen-view flex h-dvh flex-col bg-surface-sunken"
     :class="{
       'qa-access-page': accessState && !loading,
       'qa-detail-page': qa && !loading
@@ -11,166 +11,170 @@
       :assistant-slug="qa?.assistant_slug"
       :show-qa-link="true"
     />
-    <main
-      class="mx-auto w-full max-w-[820px] flex-1"
-      :class="
-        accessState && !loading
-          ? 'flex flex-col justify-center p-6'
-          : 'px-3 pt-3.5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] min-[821px]:px-8 min-[821px]:pt-4 min-[821px]:pb-8'
-      "
-    >
-      <BaseLoading v-if="loading" />
+    <div ref="detailScroll" class="public-qa-detail-scroll">
+      <main
+        class="mx-auto min-h-full w-full max-w-[820px]"
+        :class="
+          accessState && !loading
+            ? 'flex flex-col justify-center p-6'
+            : 'px-3 pt-3.5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] min-[821px]:px-8 min-[821px]:pt-4 min-[821px]:pb-8'
+        "
+      >
+        <BaseLoading v-if="loading" />
 
-      <div v-else-if="accessState" ref="accessContainer" tabindex="-1">
-        <PublicQaAccessState
-          :type="accessState"
-          @login="goLogin"
-          @home="goHome"
-          @retry="retryLoad"
-        />
-      </div>
-
-      <article v-else-if="qa" class="flex flex-col gap-3">
-        <div>
-          <h1
-            ref="qaHeading"
-            tabindex="-1"
-            class="qa-detail-title text-[17px]/[1.3] font-semibold min-[821px]:text-[20px]/[1.3]"
-          >
-            {{ qa.title || qa.question }}
-          </h1>
-          <div
-            class="qa-detail-meta mt-0.5 flex min-h-[22px] flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]/[1.5] min-[821px]:mt-0 min-[821px]:text-[13px]/[1.5]"
-          >
-            <time
-              v-if="qa.published_at"
-              :datetime="qa.published_at"
-              :title="formatDate(qa.published_at, 'yyyy-MM-dd HH:mm')"
-            >
-              {{ formatRelativeTime(qa.published_at, locale) }}
-            </time>
-            <span>{{ t('lens.qa.viewCount', { count: qa.view_count }) }}</span>
-          </div>
-          <p v-if="languageMismatch" class="qa-detail-meta mt-1 text-xs">
-            {{
-              t('lens.qa.contentLanguageNotice', {
-                language: contentLanguageLabel
-              })
-            }}
-          </p>
-          <p v-else-if="!contentLanguage" class="qa-detail-meta mt-1 text-xs">
-            {{ t('lens.qa.originalLanguageNotice') }}
-          </p>
+        <div v-else-if="accessState" ref="accessContainer" tabindex="-1">
+          <PublicQaAccessState
+            :type="accessState"
+            @login="goLogin"
+            @home="goHome"
+            @retry="retryLoad"
+          />
         </div>
 
-        <section
-          class="flex flex-col items-end gap-3"
-          :aria-labelledby="`shared-question-${token}`"
-        >
-          <h2 :id="`shared-question-${token}`" class="sr-only">
-            {{ t('lens.qa.question') }}
-          </h2>
-          <SharedQaFileList
-            v-if="qa.input_attachments?.length"
-            class="w-full max-w-[92%] min-[821px]:max-w-[80%]"
-            :files="qa.input_attachments"
-            :label="t('lens.qa.inputAttachments')"
-            @preview="openPreview"
-            @download="downloadFile"
-          />
-          <p
-            class="qa-question-bubble max-w-[92%] whitespace-pre-wrap rounded-[20px] rounded-br-[6px] border border-transparent px-3 py-[9px] text-sm/[1.8] min-[821px]:max-w-[80%] min-[821px]:px-3.5 min-[821px]:py-2.5 min-[821px]:text-[13.5px]/[1.8]"
-          >
-            {{ qa.question }}
-          </p>
-        </section>
-
-        <section
-          class="flex gap-[11px]"
-          :aria-labelledby="`shared-answer-${token}`"
-        >
-          <span
-            class="qa-detail-avatar flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] min-[821px]:h-7 min-[821px]:w-7"
-            aria-hidden="true"
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+        <article v-else-if="qa" class="flex flex-col gap-3">
+          <div>
+            <h1
+              ref="qaHeading"
+              tabindex="-1"
+              class="qa-detail-title text-[17px]/[1.3] font-semibold min-[821px]:text-[20px]/[1.3]"
             >
-              <rect x="5" y="8" width="14" height="11" rx="3" />
-              <path d="M12 4v4M9 13h.01M15 13h.01" />
-            </svg>
-          </span>
-          <div class="min-w-0 flex-1">
-            <h2 :id="`shared-answer-${token}`" class="sr-only">
-              {{ t('lens.qa.answer') }}
-            </h2>
+              {{ qa.title || qa.question }}
+            </h1>
             <div
-              class="qa-detail-answer border border-transparent px-1 py-0.5 text-[15px]/[1.9]"
+              class="qa-detail-meta mt-0.5 flex min-h-[22px] flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]/[1.5] min-[821px]:mt-0 min-[821px]:text-[13px]/[1.5]"
             >
-              <MarkdownRenderer :content="qa.answer || ''" />
+              <time
+                v-if="qa.published_at"
+                :datetime="qa.published_at"
+                :title="formatDate(qa.published_at, 'yyyy-MM-dd HH:mm')"
+              >
+                {{ formatRelativeTime(qa.published_at, locale) }}
+              </time>
+              <span>{{
+                t('lens.qa.viewCount', { count: qa.view_count })
+              }}</span>
             </div>
-          </div>
-        </section>
-
-        <section v-if="qa.output_files?.length" class="flex flex-col gap-2.5">
-          <h2
-            class="qa-detail-meta qa-file-heading flex items-center gap-2 text-[10px] font-semibold uppercase leading-none tracking-[0.09em] after:h-px after:flex-1"
-          >
-            {{ t('lens.qa.outputFiles') }}
-          </h2>
-          <SharedQaFileList
-            :files="qa.output_files"
-            :label="t('lens.qa.outputFiles')"
-            @preview="openPreview"
-            @download="downloadFile"
-          />
-        </section>
-
-        <div
-          class="qa-detail-actions flex flex-wrap justify-end gap-1 border-t pt-2"
-        >
-          <button type="button" class="qa-detail-action" @click="exportPdf">
-            <Download :size="14" :stroke-width="2" aria-hidden="true" />
-            {{ t('lens.qa.exportPdf') }}
-          </button>
-          <button type="button" class="qa-detail-action" @click="copyLink">
-            <Copy :size="14" :stroke-width="2" aria-hidden="true" />
-            {{ t('lens.share.copyLink') }}
-          </button>
-        </div>
-
-        <div
-          v-if="qa.assistant_slug"
-          class="qa-detail-cta sticky bottom-3 flex flex-wrap items-center gap-3 rounded-[18px] border p-3 min-[821px]:rounded-2xl min-[821px]:p-4"
-        >
-          <div class="min-w-0 flex-1 basis-[180px] min-[560px]:basis-[200px]">
-            <p class="qa-detail-title text-sm/[1.4] font-bold">
-              {{ t('lens.qa.ctaTitle') }}
+            <p v-if="languageMismatch" class="qa-detail-meta mt-1 text-xs">
+              {{
+                t('lens.qa.contentLanguageNotice', {
+                  language: contentLanguageLabel
+                })
+              }}
             </p>
+            <p v-else-if="!contentLanguage" class="qa-detail-meta mt-1 text-xs">
+              {{ t('lens.qa.originalLanguageNotice') }}
+            </p>
+          </div>
+
+          <section
+            class="flex flex-col items-end gap-3"
+            :aria-labelledby="`shared-question-${token}`"
+          >
+            <h2 :id="`shared-question-${token}`" class="sr-only">
+              {{ t('lens.qa.question') }}
+            </h2>
+            <SharedQaFileList
+              v-if="qa.input_attachments?.length"
+              class="w-full max-w-[92%] min-[821px]:max-w-[80%]"
+              :files="qa.input_attachments"
+              :label="t('lens.qa.inputAttachments')"
+              @preview="openPreview"
+              @download="downloadFile"
+            />
             <p
-              class="qa-detail-meta qa-detail-cta-description text-[13.5px]/[1.4]"
+              class="qa-question-bubble max-w-[92%] whitespace-pre-wrap rounded-[20px] rounded-br-[6px] border border-transparent px-3 py-[9px] text-sm/[1.8] min-[821px]:max-w-[80%] min-[821px]:px-3.5 min-[821px]:py-2.5 min-[821px]:text-[13.5px]/[1.8]"
             >
-              {{ t('lens.qa.ctaDescription') }}
+              {{ qa.question }}
             </p>
-          </div>
-          <router-link
-            :to="`/lens/assistants/${qa.assistant_slug}/chat`"
-            :aria-description="qa.assistant_name"
-            :title="qa.assistant_name"
-            class="qa-continue inline-flex min-h-11 w-full min-w-0 max-w-full items-center justify-center rounded-full px-[18px] py-2 text-center text-[12.5px]/none font-semibold text-white no-underline min-[388px]:min-w-[126px] min-[560px]:w-auto min-[821px]:min-h-9"
+          </section>
+
+          <section
+            class="flex gap-[11px]"
+            :aria-labelledby="`shared-answer-${token}`"
           >
-            {{ t('lens.qa.ctaAction') }}
-          </router-link>
-        </div>
-      </article>
-    </main>
+            <span
+              class="qa-detail-avatar flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] min-[821px]:h-7 min-[821px]:w-7"
+              aria-hidden="true"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="5" y="8" width="14" height="11" rx="3" />
+                <path d="M12 4v4M9 13h.01M15 13h.01" />
+              </svg>
+            </span>
+            <div class="min-w-0 flex-1">
+              <h2 :id="`shared-answer-${token}`" class="sr-only">
+                {{ t('lens.qa.answer') }}
+              </h2>
+              <div
+                class="qa-detail-answer border border-transparent px-1 py-0.5 text-[15px]/[1.9]"
+              >
+                <MarkdownRenderer :content="qa.answer || ''" />
+              </div>
+            </div>
+          </section>
+
+          <section v-if="qa.output_files?.length" class="flex flex-col gap-2.5">
+            <h2
+              class="qa-detail-meta qa-file-heading flex items-center gap-2 text-[10px] font-semibold uppercase leading-none tracking-[0.09em] after:h-px after:flex-1"
+            >
+              {{ t('lens.qa.outputFiles') }}
+            </h2>
+            <SharedQaFileList
+              :files="qa.output_files"
+              :label="t('lens.qa.outputFiles')"
+              @preview="openPreview"
+              @download="downloadFile"
+            />
+          </section>
+
+          <div
+            class="qa-detail-actions flex flex-wrap justify-end gap-1 border-t pt-2"
+          >
+            <button type="button" class="qa-detail-action" @click="exportPdf">
+              <Download :size="14" :stroke-width="2" aria-hidden="true" />
+              {{ t('lens.qa.exportPdf') }}
+            </button>
+            <button type="button" class="qa-detail-action" @click="copyLink">
+              <Copy :size="14" :stroke-width="2" aria-hidden="true" />
+              {{ t('lens.share.copyLink') }}
+            </button>
+          </div>
+
+          <div
+            v-if="qa.assistant_slug"
+            class="qa-detail-cta sticky bottom-3 flex flex-wrap items-center gap-3 rounded-[18px] border p-3 min-[821px]:rounded-2xl min-[821px]:p-4"
+          >
+            <div class="min-w-0 flex-1 basis-[180px] min-[560px]:basis-[200px]">
+              <p class="qa-detail-title text-sm/[1.4] font-bold">
+                {{ t('lens.qa.ctaTitle') }}
+              </p>
+              <p
+                class="qa-detail-meta qa-detail-cta-description text-[13.5px]/[1.4]"
+              >
+                {{ t('lens.qa.ctaDescription') }}
+              </p>
+            </div>
+            <router-link
+              :to="`/lens/assistants/${qa.assistant_slug}/chat`"
+              :aria-description="qa.assistant_name"
+              :title="qa.assistant_name"
+              class="qa-continue inline-flex min-h-11 w-full min-w-0 max-w-full items-center justify-center rounded-full px-[18px] py-2 text-center text-[12.5px]/none font-semibold text-white no-underline min-[388px]:min-w-[126px] min-[560px]:w-auto min-[821px]:min-h-9"
+            >
+              {{ t('lens.qa.ctaAction') }}
+            </router-link>
+          </div>
+        </article>
+      </main>
+    </div>
     <FilePreviewModal
       :file="previewFile"
       drawer
@@ -216,6 +220,7 @@ const qa = ref(null)
 const loading = ref(true)
 const accessState = ref(null)
 const previewFile = ref(null)
+const detailScroll = ref(null)
 const accessContainer = ref(null)
 const qaHeading = ref(null)
 const isAuthenticated = computed(() => userStore.isAuthenticated)
@@ -379,7 +384,13 @@ function goHome() {
 }
 
 onMounted(load)
-watch(() => props.token, load)
+watch(
+  () => props.token,
+  () => {
+    if (detailScroll.value) detailScroll.value.scrollTop = 0
+    load()
+  }
+)
 watch(isAuthenticated, (authenticated) => {
   if (authenticated && accessState.value === 'login-required') {
     load()
@@ -394,6 +405,29 @@ onBeforeUnmount(() => {
 </script>
 
 <style>
+.public-qa-detail-scroll {
+  --qa-scroll-thumb: #dcdce1;
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: auto;
+  scroll-padding-block: 8px;
+  overscroll-behavior-y: contain;
+}
+
+html[data-theme='dark'] .public-qa-detail-scroll {
+  --qa-scroll-thumb: #3a3c44;
+}
+
+.public-qa-detail-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.public-qa-detail-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--qa-scroll-thumb);
+}
+
 .qa-detail-page {
   --qa-detail-ink: #17181c;
   --qa-detail-copy: #43454c;
@@ -447,6 +481,7 @@ html[data-theme='dark'] .qa-detail-page {
   background: var(--qa-detail-bubble);
 }
 
+.qa-detail-title,
 .qa-question-bubble,
 .qa-detail-answer {
   font-family:
@@ -461,6 +496,10 @@ html[data-theme='dark'] .qa-detail-page {
     'Noto Sans SC',
     system-ui,
     sans-serif;
+}
+
+.qa-question-bubble,
+.qa-detail-answer {
   letter-spacing: 0.07px;
 }
 
