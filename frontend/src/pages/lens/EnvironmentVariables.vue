@@ -140,18 +140,18 @@
                         "
                       />
                       <span class="env-icon"
-                        ><KeyRound :size="16" aria-hidden="true"
+                        ><KeyRound aria-hidden="true"
                       /></span>
                       <div class="min-w-0">
                         <button
                           type="button"
-                          class="block max-w-full truncate text-left font-medium text-ink-900 hover:underline"
+                          class="env-name block max-w-full truncate text-left text-ink-900 hover:underline"
                           :title="row.name"
                           @click.stop="openRow(row)"
                         >
                           {{ row.name }}
                         </button>
-                        <div class="env-key-count mt-1 text-xs text-ink-500">
+                        <div class="env-key-count font-mono text-ink-500">
                           {{
                             t('lensAdmin.environmentVariables.keyCount', {
                               count: row.keys?.length || 0
@@ -169,7 +169,7 @@
                       <span
                         v-for="key in row.keys"
                         :key="key"
-                        class="env-key inline-flex max-w-full items-center gap-1 rounded-md px-2 py-1 font-mono text-xs"
+                        class="env-key inline-flex max-w-full items-center font-mono"
                         :title="key"
                       >
                         <span class="truncate">{{ key }}</span>
@@ -218,7 +218,7 @@
                     {{ relativeDate(row.updated_at) }}
                   </td>
                   <td
-                    class="table-cell"
+                    class="table-cell env-actions-cell"
                     :data-label="activeColumns[5]"
                     @click.stop
                   >
@@ -226,7 +226,7 @@
                       <button
                         v-if="readonly"
                         type="button"
-                        class="env-view-action inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-ink-500 transition-colors hover:border-line hover:bg-line-soft hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                        class="env-view-action inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-ink-500 transition-colors hover:border-line hover:bg-line-soft hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
                         :aria-label="
                           t('lensAdmin.environmentVariables.viewAction', {
                             name: row.name
@@ -244,6 +244,7 @@
                       <RowActionMenu
                         v-else
                         :actions="rowActions"
+                        icon-anchor
                         mobile-sheet
                         @select="
                           (action, trigger) =>
@@ -1344,8 +1345,12 @@ onBeforeUnmount(() => {
   margin: 0 16px;
 }
 .env-key {
-  background: var(--sl-bg-hover);
-  color: var(--sl-text-muted);
+  height: 26px;
+  padding-inline: 10px;
+  border-radius: 6px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-secondary);
+  font-size: 13px;
 }
 .env-status {
   display: inline-flex;
@@ -1366,33 +1371,9 @@ onBeforeUnmount(() => {
 .env-checkbox {
   width: 16px;
   height: 16px;
-  margin-right: 12px;
   flex: none;
   vertical-align: middle;
   accent-color: var(--sl-accent);
-}
-.env-identity .env-key {
-  background: var(--sl-bg-hover);
-  color: var(--sl-text-muted);
-}
-.env-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--sl-text-secondary);
-  white-space: nowrap;
-}
-.env-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--sl-text-subtle);
-}
-.env-status-dot.is-enabled {
-  background: #49a773;
-}
-.env-checkbox {
-  margin-right: 0;
 }
 .env-selected {
   background: rgb(var(--sl-bg-selected-rgb));
@@ -1403,15 +1384,37 @@ onBeforeUnmount(() => {
   gap: 12px;
   min-width: 0;
 }
+.env-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.env-key-count {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.2;
+}
 .env-icon {
   display: grid;
   width: 34px;
   height: 34px;
   flex: none;
   place-items: center;
-  border-radius: 7px;
-  background: var(--sl-bg-hover);
+  border-radius: 8px;
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
+}
+.env-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.env-view-action {
+  width: var(--sl-dropdown-height);
+  height: var(--sl-dropdown-height);
+}
+.env-actions-cell :deep(.row-action-trigger svg) {
+  width: 15px;
+  height: 15px;
 }
 .env-empty {
   display: flex;
@@ -1448,7 +1451,8 @@ onBeforeUnmount(() => {
 }
 
 .table-head {
-  @apply border-b border-line px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500;
+  @apply border-b border-line px-4 py-3 text-left font-medium text-ink-500;
+  font-size: 13px;
 }
 
 .table-cell {
@@ -1514,32 +1518,39 @@ onBeforeUnmount(() => {
     font-size: 13px;
   }
 
-  .env-key-count {
-    margin-top: 0;
-  }
-
-  .env-key {
-    line-height: 18px;
-  }
-
   .env-table .table-head:last-child > span {
     @apply sr-only;
   }
 
-  .env-table .table-cell:last-child {
-    padding-inline: 16px;
+  .env-table td.env-actions-cell {
+    /* Keep the icon centered at the same inset with either hit target size. */
+    padding: 5px calc(30px - var(--sl-dropdown-height) / 2) 6px 0;
   }
 
   .env-table .env-keys-cell {
     padding-inline-end: 0;
   }
 
-  .env-identity {
-    gap: 16px;
+  .env-identity .env-checkbox {
+    margin-inline-end: 6px;
   }
 
   .table-head .env-checkbox {
     margin-inline-end: 16px;
+  }
+}
+
+@container env-list (width > 760px) {
+  .env-table .table-cell:first-child {
+    padding-inline-end: 0;
+  }
+
+  .env-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }
 
@@ -1548,7 +1559,7 @@ onBeforeUnmount(() => {
     --env-assistants-width: 82px;
     --env-status-width: 76px;
     --env-updated-width: 74px;
-    --env-actions-width: 48px;
+    --env-actions-width: 54px;
     --env-name-inset: 0px;
     --env-keys-gap: 0px;
     --env-name-share: 0.52;
@@ -1569,8 +1580,8 @@ onBeforeUnmount(() => {
     height: 26px;
   }
 
-  .env-table .table-cell:last-child {
-    padding-inline: 2px;
+  .env-identity .env-checkbox {
+    margin-inline-end: 0;
   }
 
   .env-table .env-keys-cell {
@@ -1678,7 +1689,7 @@ onBeforeUnmount(() => {
   .env-table tbody tr {
     position: relative;
     display: block;
-    padding: 12px 14px 10px;
+    padding: 12px 14px 4px;
     border-bottom: 1px solid var(--sl-border-default);
   }
 
@@ -1686,20 +1697,24 @@ onBeforeUnmount(() => {
     display: grid;
     grid-template-columns: minmax(0, 76px) minmax(0, 1fr);
     align-items: baseline;
-    gap: 8px;
+    gap: 10px;
     height: auto;
     border-bottom: 0;
-    padding: 2px 0;
+    padding: 3px 0;
+    font-size: 12.5px;
+    line-height: 1.4;
   }
 
   .env-table .table-cell::before {
     content: attr(data-label);
-    @apply text-xs font-medium text-ink-500;
+    @apply font-medium text-ink-500;
+    font-size: 11px;
+    line-height: 1.5;
   }
 
   .env-table .table-cell:first-child {
     display: block;
-    padding: 0 30px 4px 0;
+    padding: 3px 30px 6px 0;
   }
 
   .env-table .env-keys-cell {
@@ -1713,24 +1728,41 @@ onBeforeUnmount(() => {
 
   .env-identity .env-checkbox {
     position: absolute;
-    top: 15px;
+    top: 14px;
     right: 14px;
+  }
+
+  .env-identity {
+    gap: 10px;
+  }
+
+  .env-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .env-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .env-name {
+    font-size: 13px;
+  }
+
+  .env-key-count {
+    margin-top: 2px;
+    font-size: 10.5px;
   }
 
   .env-table .table-cell:nth-last-child(2) {
     padding-right: 48px;
   }
 
-  .env-table .table-cell:last-child {
+  .env-table .env-actions-cell {
     display: block;
-    margin-top: -8px;
-    padding: 0 !important;
-  }
-
-  .env-list :deep(.row-action-trigger),
-  .env-view-action {
-    width: 44px;
-    height: 44px;
+    margin: -2px -8px 0 0;
+    padding: 0;
   }
 }
 </style>
