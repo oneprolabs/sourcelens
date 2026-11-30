@@ -475,6 +475,7 @@ import { listLensNodes } from '@/api/lens'
 import { getTenantOverview } from '@/api/tenant'
 import { useUserStore } from '@/store/user'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import { getTenantSetupProgress } from '@/admin/utils/tenantSetupProgress'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import TenantInvitationDrawer from './TenantInvitationDrawer.vue'
@@ -520,8 +521,8 @@ const continueLabel = computed(() => {
   if (!next || (next === 'members' && userStore.delegation)) return ''
   return t('tenantSetup.saveAndContinue', { stage: t(`tenantSetup.${next}`) })
 })
-const requiredCount = computed(() =>
-  overview.value?.setup?.knowledge_required ? 3 : 2
+const setupProgress = computed(() =>
+  getTenantSetupProgress(overview.value?.setup)
 )
 const setupHeading = computed(() => {
   if (attentionStages.value.length) return 'tenantSetup.attention.title'
@@ -530,14 +531,8 @@ const setupHeading = computed(() => {
     ? 'tenantSetup.configuredPending'
     : 'tenantSetup.configured'
 })
-const completedRequired = computed(() => {
-  const setup = overview.value?.setup || {}
-  return (
-    Number(Boolean(setup.model_configured)) +
-    Number(Boolean(setup.assistant_configured)) +
-    Number(Boolean(setup.knowledge_required && setup.datasource_configured))
-  )
-})
+const requiredCount = computed(() => setupProgress.value.total)
+const completedRequired = computed(() => setupProgress.value.completed)
 const stages = computed(() => {
   const data = overview.value || {}
   const setup = data.setup || {}

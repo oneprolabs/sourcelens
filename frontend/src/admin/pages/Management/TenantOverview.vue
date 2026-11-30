@@ -49,8 +49,15 @@
           to="/management/setup"
           class="tenant-setup-link"
         >
-          <Zap :size="16" aria-hidden="true" />
-          <span>{{ t('tenantOverview.continueSetup') }} ›</span>
+          <Zap :size="16" :stroke-width="1.8" aria-hidden="true" />
+          <span class="tenant-setup-copy">
+            <strong>{{ t('tenantOverview.setupIncomplete') }}</strong
+            >{{ setupProgressLabel }}
+            <span class="tenant-setup-action">
+              {{ t('tenantOverview.continueSetup') }}
+              <span aria-hidden="true">›</span>
+            </span>
+          </span>
         </router-link>
         <dl class="tenant-overview-kpis">
           <div
@@ -271,6 +278,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getTenantOverview } from '@/api/tenant'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import { getTenantSetupProgress } from '@/admin/utils/tenantSetupProgress'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { useUserStore } from '@/store/user'
@@ -292,6 +300,16 @@ const overviewSubtitle = computed(() => {
   const user = userStore.userInfo
   const name = user?.display_name || user?.username
   return name ? t('tenantOverview.welcomeSubtitle', { name, tenant }) : tenant
+})
+const setupProgressLabel = computed(() => {
+  const { steps, total, completed } = getTenantSetupProgress(
+    overview.value?.setup
+  )
+  return t('tenantOverview.setupProgress', {
+    done: formatNumber(completed),
+    total: formatNumber(total),
+    steps: steps.map((step) => t(`tenantSetup.${step}`)).join(' → ')
+  })
 })
 const cards = computed(() => [
   {

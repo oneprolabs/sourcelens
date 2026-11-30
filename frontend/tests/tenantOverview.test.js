@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { computed, nextTick, ref } from 'vue'
+import { getTenantSetupProgress } from '../src/admin/utils/tenantSetupProgress.js'
 
 async function setup(file, extras = {}) {
   const source = await readFile(
@@ -19,6 +20,7 @@ async function setup(file, extras = {}) {
     computed,
     ref,
     nextTick,
+    getTenantSetupProgress,
     Intl,
     Date,
     onMounted() {},
@@ -52,6 +54,49 @@ test('setup requires a knowledge source for knowledge assistants and skips it fo
     'pending'
   )
   assert.equal(run('nextStage.value'), 'datasource')
+})
+
+test('overview and setup report the same progress for the current required steps', async () => {
+  let data
+  const getTenantOverview = async () => data
+  const summary = await setup('TenantOverview.vue', {
+    getTenantOverview,
+    useI18n: () => ({
+      t: (key, values) =>
+        key === 'tenantOverview.setupProgress' ? values : key,
+      locale: ref('en')
+    })
+  })
+  const guide = await setup('TenantSetup.vue', { getTenantOverview })
+
+  for (const [required, done, total, steps] of [
+    [false, 1, 2, 'tenantSetup.model → tenantSetup.assistant'],
+    [
+      true,
+      2,
+      3,
+      'tenantSetup.model → tenantSetup.datasource → tenantSetup.assistant'
+    ]
+  ]) {
+    data = {
+      setup: {
+        model_configured: true,
+        knowledge_required: required,
+        datasource_configured: true
+      }
+    }
+    await Promise.all([summary('load()'), guide('load()')])
+    assert.deepEqual(
+      { ...summary('setupProgressLabel.value') },
+      {
+        done: String(done),
+        total: String(total),
+        steps
+      }
+    )
+    assert.equal(guide('completedRequired.value'), done)
+    assert.equal(guide('requiredCount.value'), total)
+  }
 })
 
 test('setup identifies the next stage without presenting untouched knowledge as skipped', async () => {
