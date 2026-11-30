@@ -56,7 +56,7 @@
 | llm-usage LLM 使用明细 | `/management/llm/usage` | §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787、789–790、839、893–894–895、898 | 局部 |
 | llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655、784–788、789、883–892 | 局部 |
 | n-channels 通知渠道 | `/management/notifier/channels` | §65、246、294–297、640、826 | 局部 |
-| a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829 | 局部 |
+| a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829、922 | 局部 |
 | a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827 | 局部 |
 | hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641、830、832 | 局部 |
 | connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641、830–831、833–837、841–842、850 | 局部 |

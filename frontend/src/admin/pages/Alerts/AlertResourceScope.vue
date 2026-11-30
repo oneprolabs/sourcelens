@@ -20,22 +20,26 @@
             :aria-label="
               t('alertManagement.unified.removeResource', { name: item.label })
             "
-            @click="select(item.value, false)"
+            @click="removeTag(item.value)"
           >
-            ×
+            <X :size="10" aria-hidden="true" />
           </button>
         </span>
         <input
           :id="inputId"
+          ref="searchInput"
           v-model="search"
           :placeholder="t('alertManagement.unified.scopePlaceholder')"
+          :aria-controls="open ? optionsId : undefined"
           autocomplete="off"
           @focus="openOptions"
           @click="openOptions"
+          @input="openOptions"
         />
       </div>
       <div
         v-if="open"
+        :id="optionsId"
         class="resource-scope-options sl-dropdown-panel"
         :class="{ 'resource-scope-options-above': opensAbove }"
         :style="{ maxHeight: optionsMaxHeight }"
@@ -77,6 +81,7 @@
 </template>
 
 <script setup>
+import { X } from '@lucide/vue'
 import { computed, getCurrentInstance, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
@@ -90,7 +95,9 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
 const inputId = `alert-scope-${getCurrentInstance().uid}`
+const optionsId = `${inputId}-options`
 const search = ref('')
+const searchInput = ref(null)
 const control = ref(null)
 const open = ref(false)
 const opensAbove = ref(false)
@@ -125,6 +132,12 @@ function select(value, checked) {
     setAlertSelection(props.modelValue, [value], checked)
   )
 }
+function removeTag(value) {
+  const wasOpen = open.value
+  searchInput.value?.focus({ preventScroll: true })
+  open.value = wasOpen
+  select(value, false)
+}
 function selectFiltered(checked) {
   emit(
     'update:modelValue',
@@ -141,11 +154,14 @@ function onFocusOut(event) {
 
 function onEscape(event) {
   if (!open.value) return
+  event.preventDefault()
   event.stopPropagation()
+  searchInput.value?.focus({ preventScroll: true })
   open.value = false
 }
 
 function openOptions() {
+  if (open.value) return
   updateOptionsPosition()
   open.value = true
 }
@@ -168,9 +184,12 @@ function updateOptionsPosition() {
 watch(open, (visible, _, onCleanup) => {
   if (!visible) return
   const body = control.value.closest('[data-drawer-body]')
+  const observer = new ResizeObserver(updateOptionsPosition)
+  observer.observe(control.value)
   body?.addEventListener('scroll', updateOptionsPosition)
   window.addEventListener('resize', updateOptionsPosition)
   onCleanup(() => {
+    observer.disconnect()
     body?.removeEventListener('scroll', updateOptionsPosition)
     window.removeEventListener('resize', updateOptionsPosition)
   })
@@ -198,45 +217,56 @@ watch(open, (visible, _, onCleanup) => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-height: var(--sl-dropdown-height);
   padding: 5px 7px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 6px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: var(--sl-dropdown-panel-radius);
   background: var(--sl-bg-surface);
 }
 .resource-scope-input:focus-within {
   border-color: var(--sl-brand-strong);
 }
 .resource-scope-input input {
-  flex: 1 1 120px;
-  min-width: 0;
-  padding: 0 2px;
+  flex: 1 1 80px;
+  min-width: 80px;
+  height: 22px;
+  padding: 0;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--sl-text-primary);
-  font-size: 13px;
+  font: 400 12.5px / 1 var(--admin-font-family, inherit);
 }
 .resource-scope-tag {
   display: inline-flex;
   max-width: 100%;
   align-items: center;
   gap: 4px;
-  padding: 2px 6px;
+  min-height: 22px;
+  padding: 0 4px 0 8px;
   border-radius: 4px;
-  background: var(--sl-bg-hover);
-  color: var(--sl-text-primary);
-  font-size: 12px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-secondary);
+  font: 500 11.5px / 1 var(--admin-font-family, inherit);
 }
 .resource-scope-tag span,
 .resource-scope-option span {
   overflow-wrap: anywhere;
 }
 .resource-scope-tag button {
+  display: grid;
+  width: 14px;
+  height: 22px;
   flex: none;
-  font-size: 16px;
-  line-height: 1;
+  place-items: center;
+  color: var(--sl-text-muted);
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .resource-scope-tag button {
+    width: 32px;
+    height: 32px;
+  }
 }
 .resource-scope-options {
   position: absolute;
@@ -245,6 +275,7 @@ watch(open, (visible, _, onCleanup) => {
   left: 0;
   right: 0;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: 4px;
 }
 .resource-scope-options-above {

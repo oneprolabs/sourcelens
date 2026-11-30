@@ -312,8 +312,8 @@ window.prototypePages = [
     "name": "事件订阅",
     "group": "租户管理",
     "route": "/management/alerts/rules",
-    "current": "桌面表头、抽屉首输入及两种空态对齐，渠道引导和搜索清除已复测",
-    "evidence": "证据 §66、116、298–303、627、789、828–829",
+    "current": "桌面表头和空态对齐；资源范围标签对照原型，四类下拉复测尺寸和键盘回焦",
+    "evidence": "证据 §66、116、298–303、627、789、828–829、922",
     "todo": "复核其余抽屉字段、代管、真实外部投递、真机及实际读屏。",
     "priority": false,
     "new": true
