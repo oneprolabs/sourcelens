@@ -274,7 +274,6 @@
                         (row.name || row.email || row.username)
                       "
                       :actions="memberActions(row)"
-                      compact
                       mobile-sheet
                       prototype-desktop
                       @select="(action) => handleMemberAction(action, row)"

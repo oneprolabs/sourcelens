@@ -315,7 +315,6 @@
                 <td role="cell" class="record-actions">
                   <RowActionMenu
                     :actions="detailActions"
-                    compact
                     mobile-sheet
                     prototype-desktop
                     :label="

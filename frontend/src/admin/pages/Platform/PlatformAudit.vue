@@ -288,7 +288,6 @@
                   </td>
                   <td class="audit-actions" @click.stop>
                     <RowActionMenu
-                      compact
                       mobile-sheet
                       prototype-desktop
                       :label="

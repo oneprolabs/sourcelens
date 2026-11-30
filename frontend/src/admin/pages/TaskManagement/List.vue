@@ -405,7 +405,6 @@
                 class="task-list-card-actions"
                 :actions="detailActions"
                 :label="`${t('common.moreActions')} — ${task.task_name || task.task_id}`"
-                compact
                 mobile-sheet
                 @select="handlePreview(task)"
               />
@@ -469,7 +468,6 @@
                     <RowActionMenu
                       :actions="detailActions"
                       :label="`${t('common.moreActions')} — ${task.task_name || task.task_id}`"
-                      compact
                       prototype-desktop
                       @select="handlePreview(task)"
                     />

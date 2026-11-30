@@ -304,7 +304,6 @@
                   <td class="platform-api-keys-actions" @click.stop>
                     <RowActionMenu
                       :label="t('common.moreActions') + ' — ' + row.name"
-                      compact
                       mobile-sheet
                       prototype-desktop
                       :actions="[

@@ -26,9 +26,7 @@ test('row menus display actions with a divider and skip divider-only entries', a
         { key: 'delete', divider: true, label: 'Delete', variant: 'danger' }
       ],
       open: true,
-      compact: true,
       mobileSheet: false,
-      prototypeDesktop: false,
       menuStyle: {},
       label: 'More actions'
     }),

@@ -677,7 +677,6 @@
                     </td>
                     <td class="run-monitor-actions" @click.stop>
                       <RowActionMenu
-                        compact
                         mobile-sheet
                         prototype-desktop
                         :actions="monitorActions(r)"

@@ -461,7 +461,6 @@
                   >
                     <RowActionMenu
                       :actions="rowActions(member)"
-                      compact
                       @select="
                         (action, trigger) =>
                           handleRowAction(action, member, trigger)

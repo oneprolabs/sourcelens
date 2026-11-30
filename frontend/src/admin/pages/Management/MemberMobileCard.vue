@@ -93,7 +93,6 @@
       <RowActionMenu
         :actions="actions"
         :label="`${t('common.moreActions')} · ${member.display_name || member.username || member.email}`"
-        compact
         mobile-sheet
         @select="(action, trigger) => $emit('action', action, trigger)"
       />

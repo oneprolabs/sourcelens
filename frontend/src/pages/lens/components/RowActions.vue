@@ -12,7 +12,6 @@
       v-else
       :actions="actions"
       :label="label"
-      :compact="prototype"
       :prototype-desktop="prototype"
       @select="handleAction"
     />

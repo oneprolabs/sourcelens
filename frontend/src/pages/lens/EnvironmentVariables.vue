@@ -244,7 +244,6 @@
                       <RowActionMenu
                         v-else
                         :actions="rowActions"
-                        compact
                         mobile-sheet
                         @select="
                           (action, trigger) =>

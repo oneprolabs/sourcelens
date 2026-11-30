@@ -270,7 +270,6 @@
                   </td>
                   <td class="tenant-actions" @click.stop>
                     <RowActionMenu
-                      compact
                       :label="t('common.moreActions') + ' — ' + tenant.name"
                       :actions="[
                         {

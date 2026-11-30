@@ -331,7 +331,6 @@
                     @click.stop
                   >
                     <RowActionMenu
-                      compact
                       mobile-sheet
                       prototype-desktop
                       :label="`${t('common.moreActions')} — ${key.name}`"
@@ -435,7 +434,6 @@
                 </dl>
                 <div class="admin-group-card-actions" @click.stop>
                   <RowActionMenu
-                    compact
                     mobile-sheet
                     prototype-desktop
                     :label="`${t('common.actions')} · ${key.name}`"

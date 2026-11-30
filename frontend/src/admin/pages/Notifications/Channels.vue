@@ -106,7 +106,6 @@
                   <span />
                 </button>
                 <RowActionMenu
-                  compact
                   mobile-sheet
                   :actions="rowActions"
                   :label="t('common.moreActions') + ' — ' + row.name"

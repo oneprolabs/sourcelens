@@ -26,11 +26,7 @@
           ref="menuRef"
           role="menu"
           class="sl-dropdown-panel fixed z-50 max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain p-1"
-          :class="{
-            'row-action-menu-compact': compact,
-            'row-action-menu-mobile-sheet': mobileSheet,
-            'row-action-menu-prototype-sheet': mobileSheet && prototypeDesktop
-          }"
+          :class="{ 'row-action-menu-mobile-sheet': mobileSheet }"
           :style="menuStyle"
           @keydown="handleMenuKeydown"
         >
@@ -38,13 +34,13 @@
             <div
               v-if="action.divider"
               role="separator"
-              class="my-1 border-t border-line"
+              class="mx-1.5 my-1 border-t border-line"
             />
             <button
               v-if="!action.divider || action.label"
               type="button"
               role="menuitem"
-              class="sl-dropdown-item sl-dropdown-list-item flex w-full items-center gap-2 px-3 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+              class="row-action-item sl-dropdown-item sl-dropdown-list-item flex w-full items-center gap-[9px] px-[9px] text-left font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               :class="[
                 action.variant === 'danger'
                   ? 'text-danger-600 hover:bg-danger-50'
@@ -58,7 +54,7 @@
               @click="selectAction(action)"
             >
               <span
-                class="inline-flex h-4 w-4 shrink-0 items-center justify-center"
+                class="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center"
               >
                 <span
                   v-if="action.loading"
@@ -67,8 +63,9 @@
                 <component
                   :is="action.icon"
                   v-else-if="action.icon"
-                  :size="16"
+                  :size="14"
                   :stroke-width="2"
+                  class="opacity-70"
                   aria-hidden="true"
                 />
               </span>
@@ -100,10 +97,6 @@ const props = defineProps({
   placement: {
     type: String,
     default: 'left'
-  },
-  compact: {
-    type: Boolean,
-    default: false
   },
   mobileSheet: {
     type: Boolean,
@@ -236,18 +229,10 @@ onBeforeUnmount(() => closeMenu())
 </script>
 
 <style scoped>
-.row-action-menu-prototype-sheet [role='menuitem'] {
-  gap: 9px;
-}
-
-.row-action-menu-prototype-sheet [role='menuitem'] > span:first-child {
-  flex: none;
-  width: 14px;
-}
-
-.row-action-menu-prototype-sheet [role='menuitem'] svg {
-  width: 14px;
-  height: 14px;
+@media (min-width: 821px) and (pointer: fine) {
+  .row-action-item {
+    font-size: 12.5px;
+  }
 }
 
 @media (max-width: 820px) {
@@ -266,34 +251,13 @@ onBeforeUnmount(() => closeMenu())
     }
   }
   .row-action-menu-mobile-sheet [role='menuitem'] {
-    gap: 9px;
     margin-block: 1px;
-    padding-inline: 9px;
-    font-weight: 500;
-  }
-  .row-action-menu-mobile-sheet [role='menuitem'] > span:first-child {
-    width: 14px;
-  }
-  .row-action-menu-mobile-sheet [role='menuitem'] svg {
-    width: 14px;
-    height: 14px;
-    opacity: 0.7;
-  }
-  .row-action-menu-mobile-sheet [role='separator'] {
-    margin-inline: 6px;
   }
 }
 
 @keyframes row-action-sheet-up {
   from {
     transform: translateY(100%);
-  }
-}
-
-@media (min-width: 821px) {
-  .row-action-menu-compact [role='menuitem'] {
-    padding-inline: 9px;
-    font-weight: 500;
   }
 }
 </style>

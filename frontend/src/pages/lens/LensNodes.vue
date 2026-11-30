@@ -527,7 +527,6 @@
                   </td>
                   <td class="lensnode-actions" @click.stop>
                     <RowActionMenu
-                      compact
                       mobile-sheet
                       prototype-desktop
                       :label="t('common.moreActions') + ' — ' + row.name"
