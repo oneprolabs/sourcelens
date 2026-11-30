@@ -91,7 +91,6 @@
         role="listbox"
         tabindex="-1"
         :aria-labelledby="attrs['aria-labelledby'] || selectId"
-        :style="menuStyle"
         :class="{ 'base-select-filter-menu': filterMenu }"
         class="sl-dropdown-panel fixed z-[120] overflow-y-auto overscroll-y-contain p-1"
         @mousedown.prevent
@@ -217,7 +216,6 @@ const nativeSelectRef = ref(null)
 const menuRef = ref(null)
 const isOpen = ref(false)
 const activeIndex = ref(-1)
-const menuStyle = ref({})
 const generatedId = ref(`select-${Math.random().toString(36).substring(2, 11)}`)
 let typeaheadQuery = ''
 let typeaheadTimer
@@ -379,9 +377,8 @@ function openMenu(direction) {
     )
   }
 
-  nextTick(async () => {
+  nextTick(() => {
     updateMenuPosition()
-    await nextTick()
     scrollActiveOptionIntoView()
   })
 }
@@ -527,9 +524,10 @@ function usesFilterSheet() {
 
 function updateMenuPosition() {
   const trigger = triggerRef.value
-  if (!isOpen.value || !trigger) return
+  const menu = menuRef.value
+  if (!isOpen.value || !trigger || !menu) return
   if (usesFilterSheet()) {
-    menuStyle.value = {}
+    menu.removeAttribute('style')
     return
   }
   if (!triggerIsVisible) {
@@ -565,21 +563,28 @@ function updateMenuPosition() {
         : availableHeight
     )
   )
-  const width = Math.min(
+  const availableWidth = Math.max(0, window.innerWidth - viewportMargin * 2)
+  const minimumWidth = Math.min(
     Math.max(props.menuMinWidth, rect.width),
-    window.innerWidth - viewportMargin * 2
+    availableWidth
   )
+  // Fit ordinary labels and indicators before clamping the floating menu.
+  const maximumWidth = Math.min(Math.max(360, minimumWidth), availableWidth)
+  Object.assign(menu.style, {
+    top: positionFromTop ? `${position}px` : '',
+    bottom: positionFromTop ? '' : `${position}px`,
+    maxHeight: `${maxHeight}px`,
+    minWidth: `${minimumWidth}px`,
+    maxWidth: `${maximumWidth}px`,
+    width: 'max-content'
+  })
+  const width = menu.getBoundingClientRect().width
   const left = Math.max(
     viewportMargin,
     Math.min(rect.left, window.innerWidth - width - viewportMargin)
   )
 
-  menuStyle.value = {
-    [positionFromTop ? 'top' : 'bottom']: `${position}px`,
-    left: `${left}px`,
-    maxHeight: `${maxHeight}px`,
-    width: `${width}px`
-  }
+  menu.style.left = `${left}px`
 }
 
 function handleOutsidePointer(event) {
@@ -602,9 +607,8 @@ function handleChange(event) {
 }
 
 function handleOpenResize() {
-  requestAnimationFrame(async () => {
+  requestAnimationFrame(() => {
     updateMenuPosition()
-    await nextTick()
     if (isOpen.value) scrollActiveOptionIntoView()
   })
 }
@@ -634,6 +638,13 @@ function removeOpenListeners() {
 watch(isOpen, (open) => {
   if (open) addOpenListeners()
   else removeOpenListeners()
+})
+
+watch(menuRef, (menu, _, onCleanup) => {
+  if (!menu) return
+  const observer = new ResizeObserver(updateMenuPosition)
+  observer.observe(menu)
+  onCleanup(() => observer.disconnect())
 })
 
 watch(
