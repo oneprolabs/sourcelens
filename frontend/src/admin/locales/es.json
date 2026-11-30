@@ -1832,6 +1832,7 @@
     }
   },
   "alertManagement": {
+    "loadFailed": "No se pudieron cargar las alertas. Inténtalo de nuevo.",
     "diagnosis": {
       "section": "Diagnóstico",
       "mode": "Flujo de notificación",
@@ -1858,6 +1859,7 @@
     },
     "menuTitle": "Alertas",
     "rules": {
+      "deleteFailed": "No se pudo eliminar la suscripción. Inténtalo de nuevo.",
       "details": "Detalles de la suscripción",
       "platformScopeHint": "Las alertas de plataforma notifican a sus administradores. Cada inquilino configura sus propias suscripciones.",
       "search": "Buscar suscripciones",
@@ -1908,6 +1910,10 @@
       "confirmDelete": "¿Eliminar esta suscripción? Se conservarán los registros de notificaciones."
     },
     "events": {
+      "errorUnavailable": "No hay más detalles disponibles sobre este error.",
+      "deliveryError": "No se pudo enviar la notificación. Revisa la configuración del canal e inténtalo de nuevo.",
+      "deliverySkippedDuplicate": "Se omitió un envío duplicado a este destino.",
+      "retryFailed": "No se pudo reintentar el envío. Inténtalo de nuevo.",
       "assistantLoadFailed": "No se pudo cargar el filtro de asistentes",
       "assistantRetry": "Reintentar",
       "platformScopeHint": "Los registros de plataforma contienen alertas para sus administradores. Los registros de cada inquilino permanecen en su espacio.",
@@ -2038,6 +2044,8 @@
       }
     },
     "messages": {
+      "publishFailed": "No se pudo publicar el mensaje. Inténtalo de nuevo.",
+      "publishConflict": "Esta clave ya se usó para otro contenido. Introduce una nueva clave para publicar.",
       "title": "Publicación de mensajes",
       "description": "Publique mensajes por tema e inspeccione sus registros y entregas.",
       "publish": "Publicar mensaje",

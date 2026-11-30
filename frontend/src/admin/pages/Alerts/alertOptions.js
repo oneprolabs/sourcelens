@@ -1,3 +1,5 @@
+import { lensNodeErrorMessage } from '../../../utils/lensNodeErrors.js'
+
 const runningEvents = new Set(['token_exceeded', 'rounds_exceeded', 'run_slow'])
 const runEventOrder = [
   'run_failed',
@@ -217,20 +219,41 @@ export function alertRulePayload(form) {
   }
 }
 
-export function alertApiError(error) {
-  const response = error?.response?.data
-  const data = response?.data ?? response
-  if (typeof data?.detail === 'string') return data.detail
-  if (data && typeof data === 'object') {
-    const messages = Object.values(data)
-      .flat()
-      .map((value) =>
-        typeof value === 'string' ? value : JSON.stringify(value)
-      )
-      .filter(Boolean)
-    if (messages.length) return messages.join('; ')
-  }
-  return response?.message || error?.message || 'Request failed'
+const alertRequestStatusKeys = {
+  400: 'errors.validationError',
+  401: 'errors.unauthorized',
+  403: 'errors.forbidden',
+  404: 'errors.notFound'
+}
+
+export function alertApiError(
+  error,
+  t,
+  fallback = 'alertManagement.loadFailed'
+) {
+  return t(alertRequestStatusKeys[error?.response?.status] || fallback)
+}
+
+export function alertPublicationError(error, t) {
+  return error?.response?.status === 409
+    ? t('alertManagement.messages.publishConflict')
+    : alertApiError(error, t, 'alertManagement.messages.publishFailed')
+}
+
+export function alertEventErrorMessage(error, t) {
+  const code = String(error ?? '').split(':', 1)[0]
+  return (
+    lensNodeErrorMessage(code, t) ||
+    t('alertManagement.events.errorUnavailable')
+  )
+}
+
+export function alertDeliveryErrorMessage(delivery, t) {
+  return t(
+    delivery.status === 'suppressed' && delivery.destination?.deduplicated_by
+      ? 'alertManagement.events.deliverySkippedDuplicate'
+      : 'alertManagement.events.deliveryError'
+  )
 }
 
 export function setAlertSelection(selected, values, checked) {

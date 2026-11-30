@@ -3,6 +3,9 @@ import test from 'node:test'
 import {
   alertRulePayload,
   alertApiError,
+  alertDeliveryErrorMessage,
+  alertEventErrorMessage,
+  alertPublicationError,
   alertEventTitle,
   alertEventSource,
   eventsForSubject,
@@ -231,19 +234,50 @@ test('message topic subscriptions clear execution scopes and retain personal opt
   assert.equal(body.personal_subscription_enabled, true)
 })
 
-test('publication conflicts show the actionable server message', () => {
+test('publication conflicts give local guidance without using the server message', () => {
   const error = {
     response: {
-      data: {
-        code: 409,
-        message: 'failed',
-        data: { detail: 'Use a new business key for changed content.' }
-      }
+      status: 409,
+      data: { detail: 'Conflict for PRIVATE_CONFIGURATION_KEY' }
     }
   }
   assert.equal(
-    alertApiError(error),
-    'Use a new business key for changed content.'
+    alertPublicationError(error, (key) => key),
+    'alertManagement.messages.publishConflict'
+  )
+})
+
+test('alert details map known reasons and hide unknown configuration and provider errors', () => {
+  const t = (key) => key
+  assert.equal(
+    alertEventErrorMessage('MCP_ENVIRONMENT_REQUIRED:INTERNAL_API_KEY', t),
+    'lensNodeErrors.mcpEnvironmentRequired'
+  )
+  assert.equal(
+    alertEventErrorMessage('DATASOURCE_UNAVAILABLE:/private/workspace', t),
+    'lensNodeErrors.datasourceUploadRequired'
+  )
+  assert.equal(
+    alertEventErrorMessage('UNKNOWN_INTERNAL_ERROR:PROVIDER_ENDPOINT', t),
+    'alertManagement.events.errorUnavailable'
+  )
+  assert.equal(
+    alertDeliveryErrorMessage(
+      { status: 'failed', error_message: 'Webhook rejected PRIVATE_TOKEN' },
+      t
+    ),
+    'alertManagement.events.deliveryError'
+  )
+  assert.equal(
+    alertDeliveryErrorMessage(
+      { status: 'suppressed', destination: { deduplicated_by: 'original' } },
+      t
+    ),
+    'alertManagement.events.deliverySkippedDuplicate'
+  )
+  assert.equal(
+    alertApiError(new Error('INTERNAL_HOOK_URL is unset'), t),
+    'alertManagement.loadFailed'
   )
 })
 

@@ -423,7 +423,7 @@ async function submit() {
     else await alertsAdminApi.createRule(body)
     emit('saved')
   } catch (err) {
-    await showError(alertApiError(err))
+    await showError(alertApiError(err, t, 'alertManagement.rules.saveFailed'))
   } finally {
     saving.value = false
   }

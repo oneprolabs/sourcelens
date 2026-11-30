@@ -458,7 +458,7 @@ async function load(value = 1) {
     counts.value = data.status_counts || null
     error.value = ''
   } catch (err) {
-    if (requestId === loadRequestId) error.value = alertApiError(err)
+    if (requestId === loadRequestId) error.value = alertApiError(err, t)
   } finally {
     if (requestId === loadRequestId) loading.value = false
   }
@@ -485,7 +485,7 @@ async function fetchDetail() {
     events.value = events.value.map((row) => (row.uuid === uuid ? data : row))
   } catch (err) {
     if (selectedUuid.value === uuid && requestId === detailRequestId)
-      detailError.value = alertApiError(err)
+      detailError.value = alertApiError(err, t)
   } finally {
     if (selectedUuid.value === uuid && requestId === detailRequestId)
       detailLoading.value = false
@@ -522,7 +522,12 @@ async function retry(row) {
     await load(page.value)
     if (selectedUuid.value === row.uuid) await fetchDetail()
   } catch (err) {
-    if (selectedUuid.value === row.uuid) detailError.value = alertApiError(err)
+    if (selectedUuid.value === row.uuid)
+      detailError.value = alertApiError(
+        err,
+        t,
+        'alertManagement.events.retryFailed'
+      )
   } finally {
     retrying.value = ''
   }
@@ -566,7 +571,7 @@ async function initialize() {
     catalog.value = data
     await load(page.value)
   } catch (err) {
-    if (requestId === loadRequestId) error.value = alertApiError(err)
+    if (requestId === loadRequestId) error.value = alertApiError(err, t)
   } finally {
     if (requestId === loadRequestId) loading.value = false
   }

@@ -404,7 +404,7 @@ import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import ListResultState from '@/pages/lens/components/ListResultState.vue'
-import { alertApiError } from './alertOptions'
+import { alertApiError, alertPublicationError } from './alertOptions'
 import { generateUUID } from '@/utils/uuid'
 const route = useRoute()
 const { t, locale } = useI18n()
@@ -480,7 +480,7 @@ async function load(value = 1) {
     messageCount.value = data.message_count ?? data.count ?? 0
     error.value = ''
   } catch (err) {
-    if (currentRequest === requestId) error.value = alertApiError(err)
+    if (currentRequest === requestId) error.value = alertApiError(err, t)
   } finally {
     if (currentRequest === requestId) loading.value = false
   }
@@ -556,7 +556,7 @@ async function publish() {
     topicApplied.value = form.value.topic.trim()
     await load(1)
   } catch (err) {
-    publishError.value = alertApiError(err)
+    publishError.value = alertPublicationError(err, t)
   } finally {
     publishing.value = false
   }

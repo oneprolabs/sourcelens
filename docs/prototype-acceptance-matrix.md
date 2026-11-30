@@ -56,8 +56,8 @@
 | llm-usage LLM 使用明细 | `/management/llm/usage` | §87、89、467、470、473、476、493、501、511、513、524、526、532、777、781–783、787、789–790、839、893–894–895、898 | 局部 |
 | llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655、784–788、789、883–892 | 局部 |
 | n-channels 通知渠道 | `/management/notifier/channels` | §65、246、294–297、640、826 | 局部 |
-| a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829、922 | 局部 |
-| a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827 | 局部 |
+| a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829、922、948 | 局部 |
+| a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827、948 | 局部 |
 | hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641、830、832 | 局部 |
 | connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641、830–831、833–837、841–842、850 | 局部 |
 
@@ -82,7 +82,7 @@
 | n-stats 通知发送统计 | `/management/platform/notifications/stats` | §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821 | 局部 |
 | n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843、906、907 | 局部 |
 | n-set 通知设置 | `/management/platform/notifications/settings` | §71、98、314、573、638、821 | 局部 |
-| a-msgs 消息发布 | `/management/platform/notifications/messages` | §68、117、121、309–310、370、640、824 | 局部 |
+| a-msgs 消息发布 | `/management/platform/notifications/messages` | §68、117、121、309–310、370、640、824、948 | 局部 |
 | lenset 全局配置 | `/management/platform/settings` | §94、153、472、489、510、520、522、530–531、538、577、814、825、873 | 局部 |
 | p-audit 审计日志 | `/management/platform/audit` | §72–73、108–109、261、323、365、478–480、483、635、812、906、910 | 局部 |
 

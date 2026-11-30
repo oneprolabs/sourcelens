@@ -258,6 +258,7 @@ test('message retry keeps the failure until fresh results arrive', async () => {
     messages: ref([{ uuid: 'old' }]),
     total: ref(1),
     messageCount: ref(1),
+    t: (key) => key,
     alertApiError: () => 'Request failed',
     alertsAdminApi: {
       getMessages: () =>
@@ -335,6 +336,7 @@ test('notification retry reloads a failed event catalog before the list', async 
     error: ref(''),
     catalog: ref({}),
     page: ref(1),
+    t: (key) => key,
     alertApiError: () => 'Request failed',
     alertsAdminApi: {
       getCatalog: async () => {

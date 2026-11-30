@@ -71,7 +71,12 @@
           {{ t('alertManagement.events.errorInfo') }}
         </h3>
         <p class="event-detail-content whitespace-pre-wrap break-words">
-          {{ event.detail?.error || event.error_message }}
+          {{
+            alertEventErrorMessage(
+              event.detail?.error || event.error_message,
+              t
+            )
+          }}
         </p>
       </section>
       <dl
@@ -148,7 +153,7 @@
             v-if="delivery.error_message"
             class="whitespace-pre-wrap break-words text-danger-700"
           >
-            {{ delivery.error_message }}
+            {{ alertDeliveryErrorMessage(delivery, t) }}
           </p>
           <div
             v-if="delivery.diagnosis"
@@ -271,6 +276,10 @@ import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
 import AlertStatusBadge from './AlertStatusBadge.vue'
+import {
+  alertDeliveryErrorMessage,
+  alertEventErrorMessage
+} from './alertOptions'
 
 const props = defineProps({
   show: Boolean,

@@ -1832,6 +1832,7 @@
     }
   },
   "alertManagement": {
+    "loadFailed": "Could not load alerts. Try again.",
     "diagnosis": {
       "section": "Diagnosis",
       "mode": "Notification workflow",
@@ -1858,6 +1859,7 @@
     },
     "menuTitle": "Alerts",
     "rules": {
+      "deleteFailed": "Could not delete the subscription. Try again.",
       "details": "Subscription details",
       "platformScopeHint": "Platform alerts notify platform administrators. Each tenant configures subscriptions in its own space.",
       "search": "Search subscriptions",
@@ -1908,6 +1910,10 @@
       "confirmDelete": "Delete this subscription? Existing notification records are kept."
     },
     "events": {
+      "errorUnavailable": "No more details are available for this error.",
+      "deliveryError": "Could not deliver this notification. Check the channel settings and try again.",
+      "deliverySkippedDuplicate": "Skipped a duplicate delivery to this destination.",
+      "retryFailed": "Could not retry delivery. Try again.",
       "assistantLoadFailed": "Could not load assistant filter",
       "assistantRetry": "Retry",
       "platformScopeHint": "Platform notification records contain alerts for platform administrators. Tenant records remain in their own spaces.",
@@ -2038,6 +2044,8 @@
       }
     },
     "messages": {
+      "publishFailed": "Could not publish the message. Try again.",
+      "publishConflict": "This key was already used for different content. Enter a new key to publish.",
       "title": "Message publications",
       "description": "Publish messages by topic and inspect publication and delivery records.",
       "publish": "Publish message",

@@ -1832,6 +1832,7 @@
     }
   },
   "alertManagement": {
+    "loadFailed": "无法加载通知，请重试。",
     "diagnosis": {
       "section": "诊断",
       "mode": "通知发送方式",
@@ -1858,6 +1859,7 @@
     },
     "menuTitle": "告警",
     "rules": {
+      "deleteFailed": "无法删除订阅，请重试。",
       "details": "订阅详情",
       "platformScopeHint": "平台自己的告警：用于通知平台管理员。各租户的告警订阅在租户内独立配置。",
       "search": "搜索订阅",
@@ -1908,6 +1910,10 @@
       "confirmDelete": "确定删除该事件订阅？已产生的通知记录会保留。"
     },
     "events": {
+      "errorUnavailable": "暂时无法提供此错误的更多详情。",
+      "deliveryError": "通知发送失败。请检查渠道配置后重试。",
+      "deliverySkippedDuplicate": "此目标已有同一条通知的发送记录，已跳过重复项。",
+      "retryFailed": "无法重试发送，请再试一次。",
       "assistantLoadFailed": "助手筛选加载失败",
       "assistantRetry": "重试",
       "platformScopeHint": "平台自己的通知记录：只包含发给平台管理员的告警；租户的记录在各自租户内。",
@@ -2038,6 +2044,8 @@
       }
     },
     "messages": {
+      "publishFailed": "消息发布失败，请重试。",
+      "publishConflict": "此键已用于不同的消息内容，请填写新的业务幂等键后发布。",
       "title": "消息发布",
       "description": "按主题发布业务消息，查看发布记录与订阅投递结果。",
       "publish": "发布消息",

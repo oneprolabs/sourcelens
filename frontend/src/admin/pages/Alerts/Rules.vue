@@ -359,7 +359,7 @@ async function initialize() {
     ready.value = true
     await loadRules()
   } catch (err) {
-    error.value = alertApiError(err)
+    error.value = alertApiError(err, t)
   } finally {
     loading.value = false
   }
@@ -404,7 +404,7 @@ async function changePage(value) {
   try {
     await loadRules()
   } catch (err) {
-    error.value = alertApiError(err)
+    error.value = alertApiError(err, t)
   }
 }
 function ruleChannels(rule) {
@@ -481,7 +481,7 @@ async function toggleRule(rule) {
     await alertsAdminApi.updateRule(rule.uuid, { enabled: !rule.enabled })
     await loadRules()
   } catch (err) {
-    error.value = alertApiError(err)
+    error.value = alertApiError(err, t, 'alertManagement.rules.saveFailed')
   } finally {
     mutating.value = false
   }
@@ -538,7 +538,7 @@ async function remove() {
     await changePage(1)
     closeDelete()
   } catch (err) {
-    error.value = alertApiError(err)
+    error.value = alertApiError(err, t, 'alertManagement.rules.deleteFailed')
   } finally {
     deleting.value = false
   }
