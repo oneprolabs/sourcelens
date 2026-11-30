@@ -14,6 +14,8 @@ const LENSNODE_ERROR_KEYS = {
   LENSNODE_RESULT_TIMEOUT: 'resultTimeout',
   LENS_CHANNEL_LAYER_UNAVAILABLE: 'channelUnavailable',
   GENERAL_CHAT_SKILL_REQUIRED: 'skillRequired',
+  ENVIRONMENT_NOT_BOUND: 'skillEnvironmentRequired',
+  ENVIRONMENT_REFERENCE_MISSING: 'skillEnvironmentRequired',
   DOCUMENT_ATTACHMENTS_UNSUPPORTED_BY_LENSNODE: 'documentUnsupported',
   DOCUMENT_ATTACHMENT_STATE_UNAVAILABLE: 'documentStateUnavailable',
   DOCUMENT_ATTACHMENT_UNAVAILABLE: 'documentUnavailable',

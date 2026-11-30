@@ -1,3 +1,5 @@
+import { trajectoryToolMessage } from '../../../utils/runFailureMessages.js'
+
 export function eventCategory(event) {
   return String(event?.event_type || '').split('.', 1)[0] || 'other'
 }
@@ -380,6 +382,33 @@ const FAILED_STATUSES = new Set([
   'interrupted'
 ])
 
+const BUILTIN_TEXT_TOOLS = new Set([
+  'read_file',
+  'grep',
+  'ls',
+  'glob',
+  'execute',
+  'write_todos'
+])
+
+export function trajectoryEventOutput(payload) {
+  return payload?.result ?? payload?.output ?? payload?.response
+}
+
+export function isFailedTrajectoryResult(
+  event,
+  toolName = event?.payload?.name
+) {
+  const payload = event?.payload
+  const output = trajectoryEventOutput(payload)
+  if (payload?.ok === false || output?.status === 'error') return true
+  const category = eventCategory(event)
+  if (category !== 'tool' && category !== 'subtool') return false
+  if (output?.ok === false) return true
+  if (BUILTIN_TEXT_TOOLS.has(toolName)) return false
+  return trajectoryToolMessage(output?.content ?? output)?.ok === false
+}
+
 function clamp(value, minimum, maximum) {
   return Math.min(Math.max(value, minimum), maximum)
 }
@@ -459,7 +488,7 @@ function splitStepName(event) {
   return { base: match[1], suffix: match[2] }
 }
 
-function spanStatus(ordered) {
+function spanStatus(ordered, toolName) {
   const suffixes = ordered.map((event) =>
     eventCategory(event) === 'step'
       ? splitStepName(event).suffix
@@ -468,12 +497,14 @@ function spanStatus(ordered) {
   if (suffixes.includes('cancelled')) return 'cancelled'
   if (suffixes.includes('interrupted')) return 'interrupted'
   if (suffixes.some((suffix) => FAILED_STATUSES.has(suffix))) return 'failed'
-  const last = ordered[ordered.length - 1]?.payload || {}
+  const lastEvent = ordered.at(-1)
+  const last = lastEvent?.payload || {}
   if (['partial', 'blocked', 'awaiting_user_input'].includes(last.outcome))
     return last.outcome
   if (last.fallback_reason === 'timeout') return 'timeout'
   if (last.fallback_reason || last.verdict === 'fallback') return 'fallback'
-  if (last.ok === false || last.health === 'failed') return 'failed'
+  if (last.health === 'failed' || isFailedTrajectoryResult(lastEvent, toolName))
+    return 'failed'
   if (last.health === 'degraded' || last.truncated) return 'degraded'
   if (suffixes.some((suffix) => ['done', 'completed'].includes(suffix)))
     return 'completed'
@@ -566,7 +597,7 @@ function buildSpan({
   ) {
     diagnostics.push('unbound_lifecycle')
   }
-  const status = spanStatus(statusEvents)
+  const status = spanStatus(statusEvents, baseName)
   const historyPreserved =
     category === 'model' &&
     name === 'model.summarization' &&

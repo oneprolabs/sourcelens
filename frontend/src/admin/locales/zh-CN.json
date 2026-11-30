@@ -431,6 +431,7 @@
     "trajectoryInspectorTiming": "耗时",
     "trajectoryDetailInput": "输入",
     "trajectoryDetailOutput": "输出",
+    "trajectoryToolFailed": "工具调用失败。若问题持续，请联系管理员。",
     "trajectoryDetailEndResult": "结束结果",
     "trajectoryDetailEvents": "Span 事件",
     "trajectoryDetailStatus": "状态",

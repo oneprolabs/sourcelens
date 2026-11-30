@@ -43,16 +43,19 @@ export function runRequestFailureMessage(error, t, fallback) {
   return runFailureMessage(lensRequestErrorCode(error), t, fallback)
 }
 
-export function trajectoryFailureMessage(payload, output, t, fallback) {
-  const content = output?.content ?? output
-  let toolMessage = content
-  if (typeof content === 'string' && content.trimStart().startsWith('{')) {
+export function trajectoryToolMessage(value) {
+  if (typeof value === 'string' && value.trimStart().startsWith('{')) {
     try {
-      toolMessage = JSON.parse(content)
+      return JSON.parse(value)
     } catch {
-      toolMessage = null
+      return null
     }
   }
+  return value
+}
+
+export function trajectoryFailureMessage(payload, output, t, fallback) {
+  const toolMessage = trajectoryToolMessage(output?.content ?? output)
   for (const value of [
     payload?.error,
     payload?.error_code,

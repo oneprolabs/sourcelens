@@ -92,6 +92,19 @@ test('failed tool results recover a known reason from the stored tool message', 
       trajectoryFailureMessage({ result }, result, t),
       t('lensNodeErrors.mcpEnvironmentRequired')
     )
+    for (const code of [
+      'ENVIRONMENT_NOT_BOUND',
+      'ENVIRONMENT_REFERENCE_MISSING'
+    ]) {
+      const output = {
+        status: 'success',
+        content: JSON.stringify({ ok: false, error: `${code}: ${internal}` })
+      }
+      assert.equal(
+        trajectoryFailureMessage({ result: output }, output, t),
+        t('lensNodeErrors.skillEnvironmentRequired')
+      )
+    }
     assert.equal(
       trajectoryFailureMessage(
         { result },

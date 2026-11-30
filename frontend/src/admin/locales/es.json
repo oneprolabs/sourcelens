@@ -431,6 +431,7 @@
     "trajectoryInspectorTiming": "Tiempo",
     "trajectoryDetailInput": "Entrada",
     "trajectoryDetailOutput": "Salida",
+    "trajectoryToolFailed": "Falló la llamada a la herramienta. Si el problema persiste, contacta con un administrador.",
     "trajectoryDetailEndResult": "Resultado final",
     "trajectoryDetailEvents": "Eventos del span",
     "trajectoryDetailStatus": "Estado",

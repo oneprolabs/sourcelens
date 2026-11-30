@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 20:40</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-11-30 20:53</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -180,7 +180,7 @@ window.prototypePages = [
     "group": "租户管理",
     "route": "/management/lens/runs",
     "current": "对齐问答和运行监控的标题、页签、列表、告警、详情、轨迹、诊断及处置确认；核对三个租户的运行样本，失败、中断和未知诊断均有本地化提示",
-    "evidence": "证据 §83、267–268、593、598–600、645、746–750、752–756、906、908、950、956、961",
+    "evidence": "证据 §83、267–268、593、598–600、645、746–750、752–756、906、908、950、956、961、967",
     "todo": "复核真实节点活动中断、诊断生成和追问、节点取消、重试派发及检查点恢复、更多附件格式、真机和实际读屏。",
     "new": true,
     "priority": false
@@ -1201,7 +1201,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§267（空间 54）：详情或轨迹请求失败后重试恢复。§750（375）断网加载诊断可重试，追问请求失败保留报告及草稿。§752（375）模拟重试失败后复用幂等键、发送中禁止重复提交；不可恢复时实际返回 409。§756（375）阻断列表请求，横幅及计数在重试成功后恢复。§950（375）三语检查运行概览、失败轨迹数据和诊断提示，不展示后台原文。§956（375）三语复测终止原因和检索降级；历史原文从详情与轨迹移除。§961（375）三语复测轨迹中断、未知诊断、缺少 MCP 配置及成功输出；提示及悬浮说明不展示模拟的环境值。"
+      "evidence": "§267（空间 54）：详情或轨迹请求失败后重试恢复。§750（375）断网加载诊断可重试，追问请求失败保留报告及草稿。§752（375）模拟重试失败后复用幂等键、发送中禁止重复提交；不可恢复时实际返回 409。§756（375）阻断列表请求，横幅及计数在重试成功后恢复。§950（375）三语检查运行概览、失败轨迹数据和诊断提示，不展示后台原文。§956（375）三语复测终止原因和检索降级；历史原文从详情与轨迹移除。§961（375）三语复测轨迹中断、未知诊断、缺少 MCP 配置及成功输出；提示及悬浮说明不展示模拟的环境值。§967（375）历史工具结果以实际失败标记为准，三语核验已知配置、未知失败及中断；成功数据可查看。"
     },
     {
       "done": true,

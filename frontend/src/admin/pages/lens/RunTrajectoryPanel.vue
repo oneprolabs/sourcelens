@@ -896,9 +896,11 @@ import {
   clampInspectorWidth,
   eventCategory,
   groupTrajectoryRows,
+  isFailedTrajectoryResult,
   mergeTrajectoryEvents,
   shouldKeepTrajectoryStream,
   trajectoryEventKey,
+  trajectoryEventOutput,
   trajectoryHealth,
   trajectoryStepNumber,
   workspaceRelativePath
@@ -1443,6 +1445,10 @@ function spanSummary(span, showTiming = true) {
   const payload = { ...start, ...end }
   const base = String(span.name).split(' · ')[0]
 
+  if (isToolEvent({ span }) && failedEventStatus({ span }) === 'failed') {
+    return failureOutput({ span }, 'failed')
+  }
+
   if (base === 'deepagents.decision.gate') {
     const parts = []
     if (payload.value != null && payload.threshold != null) {
@@ -1690,6 +1696,7 @@ function modelRequestData(event) {
 }
 
 function inspectorInput(event) {
+  if (isToolEvent(event) && failedEventStatus(event)) return undefined
   return (
     modelRequestData(event) ??
     payloadValue(event, ['arguments', 'input', 'params', 'request'])
@@ -1697,19 +1704,15 @@ function inspectorInput(event) {
 }
 
 function inspectorOutput(event) {
-  const output = payloadValue(event, ['result', 'output', 'response'])
-  if (output === undefined) return undefined
   const failure = failedEventStatus(event)
-  if (failure) {
-    const payload = event?.span?.endEvent?.payload ?? event?.payload
-    return trajectoryFailureMessage(
-      payload,
-      output,
-      t,
-      failureFallback(failure)
-    )
-  }
-  return localizedPayload(output)
+  return failure
+    ? failureOutput(event, failure)
+    : localizedPayload(payloadValue(event, ['result', 'output', 'response']))
+}
+
+function isToolEvent(event) {
+  const category = event?.span?.category ?? eventCategory(event)
+  return category === 'tool' || category === 'subtool'
 }
 
 function failedEventStatus(event) {
@@ -1719,33 +1722,34 @@ function failedEventStatus(event) {
   if (status === 'cancelled' || status === 'canceled') return 'cancelled'
   if (
     ['failed', 'stopped', 'denied'].includes(status) ||
-    end?.payload?.ok === false ||
-    end?.payload?.result?.status === 'error'
+    isFailedTrajectoryResult(end, event?.span?.name?.split(' · ')[0])
   ) {
     return 'failed'
   }
   return ''
 }
 
-function failureFallback(status) {
-  return status === 'failed' ? undefined : stateLabel(status)
+function failureOutput(event, status) {
+  const payload = event?.span?.endEvent?.payload ?? event?.payload
+  const fallback =
+    status !== 'failed'
+      ? stateLabel(status)
+      : isToolEvent(event)
+        ? t('lensRuns.trajectoryToolFailed')
+        : undefined
+  return trajectoryFailureMessage(
+    payload,
+    trajectoryEventOutput(payload),
+    t,
+    fallback
+  )
 }
 
 function eventPayload(event) {
-  const payload = event?.payload
   const failure = failedEventStatus(event)
-  if (failure) {
-    const output = payload?.result ?? payload?.output ?? payload?.response
-    return {
-      error: trajectoryFailureMessage(
-        payload,
-        output,
-        t,
-        failureFallback(failure)
-      )
-    }
-  }
-  return localizedPayload(payload)
+  return failure
+    ? { error: failureOutput(event, failure) }
+    : localizedPayload(event?.payload)
 }
 
 function localizedPayload(value) {

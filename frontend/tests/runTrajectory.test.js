@@ -216,6 +216,55 @@ const events = [
   }
 ]
 
+test('historical tool calls with unsuccessful results are not shown as completed', () => {
+  const cases = [
+    [
+      'tool',
+      'call_skill_api',
+      { result: { status: 'success', content: '{"ok":false}' } },
+      'failed'
+    ],
+    ['subtool', 'connector', { output: { ok: false } }, 'failed'],
+    ['tool', 'connector', { result: { status: 'error' } }, 'failed'],
+    [
+      'tool',
+      'connector',
+      { result: { status: 'success', content: '{"ok":true}' } },
+      'completed'
+    ],
+    [
+      'tool',
+      'read_file',
+      { result: { status: 'success', content: '{"ok":false}' } },
+      'completed'
+    ],
+    ['model', 'agent', { result: { content: '{"ok":false}' } }, 'completed']
+  ]
+  for (const [category, name, payload, status] of cases) {
+    const [span] = buildTrajectorySpans([
+      {
+        event_id: 'start',
+        sequence: 1,
+        call_id: 'call',
+        event_type: `${category}.started`,
+        payload: { name }
+      },
+      {
+        event_id: 'end',
+        sequence: 2,
+        call_id: 'call',
+        event_type: `${category}.completed`,
+        payload
+      }
+    ])
+    assert.equal(
+      span.status,
+      status,
+      `${category}/${name}: ${JSON.stringify(payload)}`
+    )
+  }
+})
+
 test('trajectory rows preserve chronological parent depth', () => {
   const rows = buildTrajectoryRows(events, new Set())
 

@@ -431,6 +431,7 @@
     "trajectoryInspectorTiming": "Timing",
     "trajectoryDetailInput": "Input",
     "trajectoryDetailOutput": "Output",
+    "trajectoryToolFailed": "This tool call failed. If the problem persists, contact an administrator.",
     "trajectoryDetailEndResult": "End result",
     "trajectoryDetailEvents": "Span events",
     "trajectoryDetailStatus": "Status",
