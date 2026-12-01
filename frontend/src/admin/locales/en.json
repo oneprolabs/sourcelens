@@ -4042,6 +4042,9 @@
         "outsideScope": "This repository is outside the connection scope."
       },
       "contentTitle": "Choose content",
+      "knowledgeName": "Knowledge base name",
+      "contentViaPublic": "Use {access} to read public repositories.",
+      "contentViaConnection": "Use the connection {access} to read content.",
       "connectionNotNeeded": "Connection (not needed)",
       "stepProgress": "Step {step} / {total} · {title}",
       "sourceLead": "Each knowledge base uses one source.",

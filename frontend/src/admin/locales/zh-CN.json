@@ -4042,6 +4042,9 @@
         "outsideScope": "该仓库不在所选连接的授权范围内。"
       },
       "contentTitle": "选择内容",
+      "knowledgeName": "知识库名称",
+      "contentViaPublic": "以{access}读取公开仓库。",
+      "contentViaConnection": "通过连接「{access}」读取内容。",
       "connectionNotNeeded": "连接（无需）",
       "stepProgress": "第 {step} / {total} 步 · {title}",
       "sourceLead": "知识库来自一份资料来源。",

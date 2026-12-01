@@ -113,16 +113,64 @@
         </div>
         <div
           v-else-if="['connection', 'content'].includes(activeStepKey)"
-          class="space-y-5"
+          :class="
+            activeStepKey === 'content' && !embedded
+              ? 'datasource-content-standalone'
+              : 'space-y-5'
+          "
         >
+          <i18n-t
+            v-if="
+              activeStepKey === 'content' &&
+              !embedded &&
+              (selectedConnection ||
+                (isRepositoryPlugin && !form.connection_uuid))
+            "
+            :keypath="
+              selectedConnection
+                ? 'lensAdmin.datasourceWizard.contentViaConnection'
+                : 'lensAdmin.datasourceWizard.contentViaPublic'
+            "
+            tag="p"
+            scope="global"
+            class="datasource-source-lead datasource-content-lead"
+          >
+            <template #access>
+              <strong>{{
+                selectedConnection?.name ||
+                t('lensAdmin.datasourceWizard.publicAccess')
+              }}</strong>
+            </template>
+          </i18n-t>
+          <p
+            v-else-if="
+              activeStepKey === 'content' && !embedded && connectionUnavailable
+            "
+            class="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
+            role="alert"
+          >
+            {{
+              t('lensAdmin.datasourceWizard.selectedConnectionUnavailable', {
+                source: selectedSourceTypeLabel
+              })
+            }}
+          </p>
           <FormRow
             v-if="activeStepKey === 'content'"
-            :label="t('lensAdmin.fields.name')"
+            :label="
+              t(
+                embedded
+                  ? 'lensAdmin.fields.name'
+                  : 'lensAdmin.datasourceWizard.knowledgeName'
+              )
+            "
+            :for-id="datasourceNameId"
+            class="datasource-content-name"
             required
           >
             <input
+              :id="datasourceNameId"
               v-model="form.name"
-              :aria-label="t('lensAdmin.fields.name')"
               class="form-input"
               required
             />
@@ -300,6 +348,10 @@
             </p>
             <ManifestSchemaForm
               v-if="activeStepKey === 'content' && datasourceSchema"
+              :class="{
+                'datasource-repository-fields min-[821px]:!space-y-0':
+                  !embedded && isRepositoryPlugin
+              }"
               :model-value="config"
               :resources="pluginResources"
               :loading-resource="loadingResourceOptions"
@@ -521,23 +573,6 @@
             </FormRow>
           </template>
           <template v-else-if="isManagedWorkspace">
-            <FormRow :label="t('lensAdmin.fields.lensnode')" required>
-              <BaseSelect v-model="form.lensnode_uuid">
-                <option value="">
-                  {{ t('lensAdmin.placeholders.selectLensNode') }}
-                </option>
-                <option
-                  v-for="node in onlineLensNodes"
-                  :key="node.uuid"
-                  :value="node.uuid"
-                >
-                  {{ node.name }} · {{ node.workspace_path || '/workspace' }}
-                </option>
-              </BaseSelect>
-              <p v-if="!embedded" class="mt-1 text-xs text-ink-500">
-                {{ t('lensAdmin.datasourceWizard.onlineNodeHint') }}
-              </p>
-            </FormRow>
             <div v-if="isFileUpload" class="file-upload-panel">
               <button
                 ref="fileUploadDropzone"
@@ -609,8 +644,34 @@
                 </li>
               </ul>
             </div>
+            <FormRow
+              :label="t('lensAdmin.fields.lensnode')"
+              :for-id="datasourceNodeId"
+              required
+            >
+              <BaseSelect
+                :id="datasourceNodeId"
+                v-model="form.lensnode_uuid"
+                :aria-label="t('lensAdmin.fields.lensnode')"
+                required
+              >
+                <option value="">
+                  {{ t('lensAdmin.placeholders.selectLensNode') }}
+                </option>
+                <option
+                  v-for="node in onlineLensNodes"
+                  :key="node.uuid"
+                  :value="node.uuid"
+                >
+                  {{ node.name }} · {{ node.workspace_path || '/workspace' }}
+                </option>
+              </BaseSelect>
+              <p v-if="!embedded" class="mt-1 text-xs text-ink-500">
+                {{ t('lensAdmin.datasourceWizard.onlineNodeHint') }}
+              </p>
+            </FormRow>
             <div
-              v-else
+              v-if="!isFileUpload"
               class="rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-800"
             >
               {{ t('lensAdmin.datasourceWizard.managedWorkspaceDesc') }}
@@ -1863,6 +1924,8 @@ const fileUploadInput = ref(null)
 const fileUploadDropzone = ref(null)
 const fileUploadList = ref(null)
 const fileUploadId = useId()
+const datasourceNameId = useId()
+const datasourceNodeId = useId()
 const fileUploadDragging = ref(false)
 
 const syncIntervalSeconds = computed({
@@ -1903,6 +1966,10 @@ const syncTimezone = computed({
 
 const FormRow = defineComponent({
   props: {
+    forId: {
+      type: String,
+      default: undefined
+    },
     hint: {
       type: String,
       default: ''
@@ -1947,6 +2014,7 @@ const FormRow = defineComponent({
         h(
           'label',
           {
+            for: rowProps.forId,
             class:
               'mb-1 flex items-center gap-1 text-sm font-medium text-ink-700'
           },
@@ -3262,6 +3330,57 @@ function datasourceConnectionConfigSignature() {
 .datasource-source-lead strong {
   font-size: 13.5px;
   font-weight: 600;
+}
+.datasource-content-standalone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 16px;
+}
+.datasource-content-lead {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+.datasource-content-standalone .datasource-content-name :deep(label) {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--sl-text-secondary);
+  font: 600 12px / 1.3 var(--admin-font-family, inherit);
+}
+.datasource-content-standalone .datasource-content-name input {
+  height: 34px;
+  padding: 0 10px;
+  font: 400 13px / 1 var(--admin-font-family, inherit);
+}
+@media (min-width: 821px) {
+  .datasource-repository-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .datasource-repository-fields :deep(> div) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .datasource-repository-fields
+    :deep(
+      > div:has(
+          > label:is(
+              [for='manifest-field-branch'],
+              [for='manifest-field-directory']
+            )
+        )
+    ) {
+    grid-column: auto;
+  }
+}
+@media (max-width: 820px) {
+  .datasource-content-standalone .datasource-content-name input {
+    height: 42px;
+    font-size: 15px;
+  }
 }
 .datasource-source-options {
   display: grid;

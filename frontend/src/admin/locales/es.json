@@ -4042,6 +4042,9 @@
         "outsideScope": "El repositorio está fuera del alcance de la conexión."
       },
       "contentTitle": "Elegir contenido",
+      "knowledgeName": "Nombre de la base de conocimiento",
+      "contentViaPublic": "Usa {access} para leer repositorios públicos.",
+      "contentViaConnection": "Usa la conexión {access} para leer el contenido.",
       "connectionNotNeeded": "Conexión (no necesaria)",
       "stepProgress": "Paso {step} / {total} · {title}",
       "sourceLead": "Cada base de conocimiento usa un origen.",
