@@ -28,7 +28,10 @@
           aria-modal="true"
           aria-labelledby="settings-modal-title"
           class="settings-modal relative flex h-[min(501px,90dvh)] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-soft-lg min-[821px]:h-[501px] min-[821px]:max-h-[calc(100dvh_-_32px)] min-[821px]:max-w-[640px] min-[821px]:rounded-2xl"
-          :class="{ 'settings-profile': activeSection === 'profile' }"
+          :class="{
+            'settings-profile': activeSection === 'profile',
+            'settings-appearance': activeSection === 'appearance'
+          }"
         >
           <header
             class="settings-header flex h-[59px] shrink-0 items-center justify-between border-b border-line px-5"
@@ -224,11 +227,8 @@
                 </div>
 
                 <!-- Appearance section -->
-                <div v-if="activeSection === 'appearance'" class="space-y-3">
-                  <p
-                    id="appearance-mode-label"
-                    class="text-[13px] text-theme-muted"
-                  >
+                <div v-if="activeSection === 'appearance'" class="space-y-3.5">
+                  <p id="appearance-mode-label" class="appearance-heading">
                     {{ t('settings.modal.appearanceDesc') }}
                   </p>
                   <div
@@ -239,23 +239,21 @@
                     <label
                       v-for="option in themeOptions"
                       :key="option.value"
-                      class="appearance-option flex min-h-16 cursor-pointer items-center gap-[11px] border text-theme transition-colors"
-                      :class="
-                        preferencesStore.themeMode === option.value
-                          ? 'appearance-option-selected'
-                          : ''
-                      "
+                      class="appearance-option relative flex min-h-16 cursor-pointer items-center gap-[11px] border transition-colors"
                     >
                       <span
-                        class="appearance-option-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                        class="appearance-option-icon flex h-9 w-9 shrink-0 items-center justify-center"
+                        aria-hidden="true"
                       >
-                        <component :is="option.icon" class="h-4 w-4" />
+                        <component :is="option.icon" />
                       </span>
                       <span class="min-w-0 flex-1">
-                        <span class="block text-[13px] font-semibold">{{
-                          option.label
-                        }}</span>
-                        <span class="mt-0.5 block text-xs text-theme-muted">
+                        <span
+                          :id="`appearance-title-${option.value}`"
+                          class="appearance-option-title"
+                          >{{ option.label }}</span
+                        >
+                        <span :id="`appearance-description-${option.value}`">
                           {{ option.description }}
                           <template v-if="option.value === 'scheduled'">
                             · {{ t('settings.modal.themeScheduleDescription') }}
@@ -263,12 +261,19 @@
                         </span>
                       </span>
                       <input
-                        v-model="preferencesStore.themeMode"
                         type="radio"
                         name="appearance-mode"
                         :value="option.value"
-                        class="h-4 w-4 shrink-0 accent-primary-500"
+                        :checked="preferencesStore.themeMode === option.value"
+                        :aria-labelledby="`appearance-title-${option.value}`"
+                        :aria-describedby="`appearance-description-${option.value}`"
+                        class="sr-only appearance-option-input"
                         @change="preferencesStore.setThemeMode(option.value)"
+                        @focus="keepThemeOptionVisible"
+                      />
+                      <span
+                        class="appearance-option-indicator"
+                        aria-hidden="true"
                       />
                     </label>
                   </div>
@@ -311,10 +316,10 @@ import { useRouter } from 'vue-router'
 import {
   Bell,
   Clock3,
+  Cpu,
   FileText,
   Globe2,
   LockKeyhole,
-  Monitor,
   Moon,
   Sun,
   Terminal,
@@ -375,7 +380,7 @@ const themeOptions = computed(() => [
     value: 'system',
     label: t('settings.modal.themeSystem'),
     description: t('settings.modal.themeSystemDesc'),
-    icon: Monitor
+    icon: Cpu
   },
   {
     value: 'scheduled',
@@ -384,6 +389,13 @@ const themeOptions = computed(() => [
     icon: Clock3
   }
 ])
+
+function keepThemeOptionVisible(event) {
+  event.currentTarget.parentElement.scrollIntoView({
+    block: 'nearest',
+    inline: 'nearest'
+  })
+}
 
 const sections = computed(() => [
   { key: 'profile', label: t('settings.modal.title'), icon: UserRound },
@@ -520,48 +532,134 @@ onBeforeUnmount(closeDialog)
   --settings-accent-soft: #eff3ff;
 }
 
-.appearance-option {
-  padding: 11px 13px;
-  border-color: #dcdce1;
-  border-radius: 18px;
-  background: #fff;
+.settings-appearance {
+  --appearance-canvas: #f3f3f5;
+  --appearance-surface: #fff;
+  --appearance-line: #dcdce1;
+  --appearance-ink: #6b6e77;
+  --appearance-chip: #ececf0;
+  --appearance-hover: #f1f1f4;
+  --appearance-accent-ink: #4a68d8;
+  background: var(--appearance-surface);
 }
 
-.appearance-option-selected {
-  border-color: #6384f4;
-  background: #eff3ff;
+.settings-appearance .settings-nav {
+  background: var(--appearance-canvas);
+}
+
+.appearance-heading {
+  color: var(--appearance-ink);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.appearance-option {
+  padding: 11px 13px;
+  border-color: var(--appearance-line);
+  border-radius: 18px;
+  background: var(--appearance-surface);
+  color: var(--appearance-ink);
+  font-size: 12px;
+  line-height: 1.5;
+  scroll-margin-block: 4px;
+}
+
+.appearance-option:hover {
+  background: var(--appearance-hover);
+}
+
+.appearance-option:has(input:checked) {
+  border-color: var(--settings-accent);
+  background: var(--settings-accent-soft);
+}
+
+.appearance-option:has(input:focus-visible) {
+  outline: 2px solid var(--appearance-accent-ink);
+  outline-offset: 2px;
+}
+
+.appearance-option-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .appearance-option-icon {
-  background: #ececf0;
-  color: #8a8d98;
+  border-radius: 10px;
+  background: var(--appearance-chip);
 }
 
-.appearance-option-selected .appearance-option-icon {
-  background: #e6ecff;
-  color: #6384f4;
+.appearance-option-icon svg {
+  width: 15px;
+  height: 15px;
 }
 
-:global(:root[data-theme='dark'] .appearance-option) {
-  border-color: #3a3c44;
-  background: #222328;
+.appearance-option:has(input:checked) .appearance-option-icon {
+  background: var(--settings-accent-soft);
+  color: var(--appearance-accent-ink);
 }
 
-:global(:root[data-theme='dark'] .appearance-option-selected) {
-  border-color: #849df7;
-  background: rgb(132 157 247 / 15%);
+.appearance-option-input {
+  inset-inline-end: 13px;
+  top: 50%;
 }
 
-:global(:root[data-theme='dark'] .appearance-option-icon) {
-  background: #2c2e35;
-  color: #9c9fa9;
+.appearance-option-indicator {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid var(--appearance-line);
+  border-radius: 50%;
+  background: var(--appearance-surface);
 }
 
-:global(
-  :root[data-theme='dark'] .appearance-option-selected .appearance-option-icon
-) {
-  background: rgb(132 157 247 / 15%);
-  color: #aebdfb;
+input:checked + .appearance-option-indicator {
+  border-color: var(--settings-accent);
+}
+
+input:checked + .appearance-option-indicator::after {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--settings-accent);
+  content: '';
+}
+
+@media (min-width: 821px) {
+  .appearance-heading {
+    font-size: 13px;
+  }
+
+  .appearance-option-icon svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
+@media (forced-colors: active) {
+  .appearance-option:has(input:focus-visible) {
+    outline-color: Highlight;
+  }
+
+  .appearance-option-indicator {
+    --appearance-line: ButtonText;
+    --appearance-surface: Canvas;
+    --settings-accent: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+:global(:root[data-theme='dark'] .settings-appearance) {
+  --appearance-canvas: #1b1c20;
+  --appearance-surface: #222328;
+  --appearance-line: #3a3c44;
+  --appearance-ink: #9c9fa9;
+  --appearance-chip: #2c2e35;
+  --appearance-hover: #26272c;
+  --appearance-accent-ink: #aebdfb;
 }
 
 .settings-nav-scrollbar {

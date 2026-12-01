@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 11:18</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 11:32</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">细项核验进度</h2><p class="overview-sub">已有历史核验证据的基础检查 / 已列出的基础检查</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项 · <span id="checks-percent">—</span></small></div></div><div class="stats"><div class="stat"><b id="pages-total">—</b><span>页面 / 视图</span></div><div class="stat"><b id="checks-pending">—</b><span>证据待整理</span></div><div class="stat"><b id="pages-passed">—</b><span>整页全部条件通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>待整理或补充核验</span></div><p class="overview-note">每页设六项基础检查。已有证据表示相应范围曾经核验，后续改动仍需复核，且可能存在差距；证据待整理不代表没有开展。此处不是产品完成率，整页通过需满足更多条件。较昨日：无对比数据。</p></section>
@@ -113,8 +113,8 @@ window.prototypePages = [
     "name": "设置弹窗",
     "group": "用户端",
     "route": "用户菜单",
-    "current": "个人信息头像、字段网格、明暗配色已对照；名称、语言和时区可实际保存，使用共享 34/44px 下拉。另已对齐桌面密码字段和通知开关。",
-    "evidence": "证据 §132、255、423、636、704、849、927、950",
+    "current": "个人信息头像、字段网格、明暗配色已对照；名称、语言和时区可实际保存，使用共享 34/44px 下拉。桌面密码字段、通知开关及外观卡片已对照；短屏的主题卡可用方向键完整查看。",
+    "evidence": "证据 §132、255、423、636、704、849、927、950、1027",
     "todo": "补真实改密、系统通知授权和告警订阅写入的浏览器验证；确认原型通知渠道及版本历史的产品范围。",
     "priority": false,
     "new": true
@@ -1037,11 +1037,11 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§849（375）个人信息三语明暗 54 组量测，含 18 组中文原型配对；§704（375）安全、通知和日志三语明暗 108 组。§255（42）有定时方案历史证据。"
+      "evidence": "§849（375）个人信息三语明暗 54 组量测，含 18 组中文原型配对；§704（375）安全、通知和日志三语明暗 108 组。§255（42）有定时方案历史证据。§1027（375）外观三语明暗 48 组，各有 16 组中文原型配对；1440px 首卡同位，四卡深色裁片相同率 93.66%。"
     },
     {
       "done": true,
-      "evidence": "§849（375）通过真实 API 保存昵称、西语及 UTC，清除本地语言与时区缓存后重新加载仍回读；仅能读取邮箱，清空昵称后回退账号名。§423、636、704 分别记录令牌及通知交互。§927（375）实测从工作台账号菜单直达个人信息或外观，关闭回焦原入口。"
+      "evidence": "§849（375）通过真实 API 保存昵称、西语及 UTC，清除本地语言与时区缓存后重新加载仍回读；仅能读取邮箱，清空昵称后回退账号名。§423、636、704 分别记录令牌及通知交互。§927（375）实测从工作台账号菜单直达个人信息或外观，关闭回焦原入口。§1027（375）四种主题支持方向键、触控及刷新读回，三档短窗口均把焦点卡完整滚入可视区。"
     },
     {
       "done": true,
