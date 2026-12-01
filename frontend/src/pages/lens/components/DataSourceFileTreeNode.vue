@@ -12,40 +12,40 @@
       <button
         v-if="isDirectory"
         type="button"
-        class="flex min-h-11 min-w-0 items-center gap-1.5 rounded text-left text-xs font-medium text-ink-800 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 min-[821px]:min-h-[30px]"
+        class="file-entry-directory file-entry-name flex min-w-0 items-center gap-[7px] rounded-[5px] text-left hover:bg-surface-sunken focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500"
         :aria-expanded="expanded"
         :title="node.path"
         @click="toggle"
       >
-        <ChevronRight
-          class="h-3.5 w-3.5 shrink-0 text-ink-400 transition-transform"
-          :class="expanded ? 'rotate-90' : ''"
-          aria-hidden="true"
-        />
         <FolderOpen
           v-if="expanded"
-          class="h-4 w-4 shrink-0 text-warning-600"
+          class="h-3.5 w-3.5 shrink-0 text-ink-400"
           aria-hidden="true"
         />
         <Folder
           v-else
-          class="h-4 w-4 shrink-0 text-warning-600"
+          class="h-3.5 w-3.5 shrink-0 text-ink-400"
           aria-hidden="true"
         />
         <span class="truncate">{{ node.name }}</span>
+        <ChevronRight
+          class="h-3.5 w-3.5 shrink-0 text-ink-400 transition-transform motion-reduce:transition-none"
+          :class="expanded ? 'rotate-90' : ''"
+          aria-hidden="true"
+        />
       </button>
-      <div v-else class="min-w-0 py-1.5 pl-5 min-[821px]:py-0">
-        <div class="flex min-w-0 items-center gap-2">
-          <FileText class="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
+      <div v-else class="min-w-0 py-1.5 min-[821px]:py-0">
+        <div class="flex min-w-0 items-center gap-[7px]">
+          <File class="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
           <span
-            class="text-xs text-ink-800 [overflow-wrap:anywhere]"
+            class="file-entry-name file-entry-filename [overflow-wrap:anywhere]"
             :title="node.path"
           >
             {{ node.name }}
           </span>
         </div>
         <div
-          class="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-6 text-[11px] text-ink-500 sm:hidden"
+          class="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-[21px] text-[11px] text-ink-500 sm:hidden"
         >
           <span>{{ node.file?.extension || emptyValue }}</span>
           <span>{{ syncLabel }}</span>
@@ -70,7 +70,7 @@
     <ul
       v-if="isDirectory && expanded"
       role="group"
-      class="ml-4 border-l border-line"
+      class="ml-[17px] border-l border-line"
     >
       <DataSourceFileTreeNode
         v-for="child in node.children || []"
@@ -108,7 +108,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { ChevronRight, FileText, Folder, FolderOpen } from '@lucide/vue'
+import { ChevronRight, File, Folder, FolderOpen } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import { taskConversionReason } from '@/utils/taskFailureMessages'
@@ -161,3 +161,25 @@ function toggle() {
   }
 }
 </script>
+
+<style scoped>
+.file-entry-name {
+  color: var(--sl-text-secondary);
+  font: 400 12.5px/1 var(--admin-font-family, system-ui, sans-serif);
+  letter-spacing: 0.07px;
+}
+
+.file-entry-filename {
+  line-height: 1.2;
+}
+
+.file-entry-directory {
+  min-height: 30px;
+}
+
+@media (max-width: 820px), (any-pointer: coarse) {
+  .file-entry-directory {
+    min-height: 44px;
+  }
+}
+</style>
