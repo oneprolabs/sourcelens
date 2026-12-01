@@ -3,6 +3,7 @@
     <PublicLensHeader
       :assistant-name="assistant?.name"
       :assistant-slug="assistant?.slug"
+      :public-access="assistant?.list_is_public === true"
     />
     <div ref="listScroll" class="public-qa-list-scroll">
       <main
@@ -354,6 +355,7 @@ async function loadMore() {
       search: search.value.trim()
     })
     if (currentRequest !== requestId) return
+    if (data?.assistant) assistant.value = data.assistant
     items.value = items.value.concat(data?.results || [])
     nextOffset.value = data?.next_offset ?? null
   } catch (error) {

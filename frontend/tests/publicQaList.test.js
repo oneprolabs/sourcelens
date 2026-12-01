@@ -76,6 +76,21 @@ test('public search sends the current term for the first and following pages', a
   assert.equal(page.run('items.value.length'), 2)
 })
 
+test('continuation refreshes the list policy for a viewer who still has access', async () => {
+  const page = await publicQaList(async (slug, { offset }) => ({
+    assistant: { slug, name: 'Docs', list_is_public: offset === 0 },
+    results: [{ token: String(offset) }],
+    total: 2,
+    next_offset: offset ? null : 20
+  }))
+
+  await page.mount()
+  assert.equal(page.run('assistant.value.list_is_public'), true)
+  await page.run('loadMore()')
+  assert.equal(page.run('assistant.value.list_is_public'), false)
+  assert.equal(page.run('items.value.length'), 2)
+})
+
 test('clearing an empty search reloads the public list without a search term', async () => {
   const calls = []
   const page = await publicQaList(async (slug, params) => {

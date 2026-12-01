@@ -1,7 +1,6 @@
 <template>
   <header
     class="public-lens-header flex h-[52px] shrink-0 items-center justify-between gap-2.5 border-b px-3 min-[821px]:px-5"
-    :class="{ 'public-lens-detail': showQaLink }"
   >
     <div class="flex min-w-0 flex-1 items-center gap-2.5">
       <router-link
@@ -35,13 +34,32 @@
         v-if="assistantName"
         :title="assistantName"
         class="public-lens-name min-w-0 text-sm font-bold"
-        :class="{ truncate: !showQaLink }"
       >
         {{ assistantName }}
       </span>
-      <slot name="badge" />
+      <span v-if="publicAccess" class="public-lens-badge shrink-0">
+        {{ t('lens.qa.detailPublicAccess') }}
+      </span>
     </div>
-    <div class="flex shrink-0 items-center gap-2">
+    <div
+      class="flex shrink-0 items-center"
+      :class="{ 'public-lens-visitor-actions': combineVisitorActions }"
+    >
+      <router-link
+        v-if="!isAuthenticated"
+        :to="loginTarget"
+        class="public-lens-control public-lens-login rounded-full"
+        :class="{ 'public-lens-pill': combineVisitorActions }"
+      >
+        <span
+          :class="{
+            'public-lens-login-label public-lens-pill public-lens-primary':
+              !combineVisitorActions
+          }"
+        >
+          {{ t('auth.signIn') }}
+        </span>
+      </router-link>
       <router-link
         v-if="assistantSlug && (!showQaLink || isAuthenticated)"
         :to="`/lens/assistants/${assistantSlug}/chat`"
@@ -49,28 +67,20 @@
         :title="t('lens.qa.headerAsk')"
         class="public-lens-control public-lens-pill public-lens-action"
       >
+        <span
+          v-if="combineVisitorActions"
+          class="public-lens-separator"
+          aria-hidden="true"
+          >/</span
+        >
         <MessageSquare
+          v-if="compactAskIcon"
           :size="16"
           class="min-[360px]:hidden"
           aria-hidden="true"
         />
-        <span class="sr-only min-[360px]:not-sr-only">
+        <span :class="{ 'sr-only min-[360px]:not-sr-only': compactAskIcon }">
           {{ t('lens.qa.headerAsk') }}
-        </span>
-      </router-link>
-      <router-link
-        v-if="!isAuthenticated"
-        :to="loginTarget"
-        class="public-lens-control public-lens-login rounded-full"
-        :class="{ 'public-lens-pill public-lens-primary': !showQaLink }"
-      >
-        <span
-          :class="{
-            'public-lens-login-label public-lens-pill public-lens-primary':
-              showQaLink
-          }"
-        >
-          {{ t('auth.signIn') }}
         </span>
       </router-link>
     </div>
@@ -86,16 +96,24 @@ import { MessageSquare } from '@lucide/vue'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import { useUserStore } from '@/store/user'
 
-defineProps({
+const props = defineProps({
   assistantName: { type: String, default: '' },
   assistantSlug: { type: String, default: '' },
-  showQaLink: { type: Boolean, default: false }
+  showQaLink: { type: Boolean, default: false },
+  publicAccess: { type: Boolean, default: false }
 })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const userStore = useUserStore()
 const isAuthenticated = computed(() => userStore.isAuthenticated)
+const combineVisitorActions = computed(
+  () =>
+    Boolean(props.assistantSlug) && !props.showQaLink && !isAuthenticated.value
+)
+const compactAskIcon = computed(
+  () => !combineVisitorActions.value || !['zh-CN', 'en'].includes(locale.value)
+)
 const loginTarget = computed(() => ({
   path: '/login',
   query: { next: route.fullPath }
@@ -113,6 +131,8 @@ const loginTarget = computed(() => ({
   --public-header-primary: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
   --public-header-on-primary: #fff;
   --public-header-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+  --public-header-badge-bg: #e6f7ef;
+  --public-header-badge-ink: #14764f;
   background: var(--public-header-bg);
   border-color: var(--public-header-line);
   color: var(--public-header-ink);
@@ -128,6 +148,8 @@ html[data-theme='dark'] .public-lens-header {
   --public-header-primary: #849df7;
   --public-header-on-primary: #0f1530;
   --public-header-shadow: none;
+  --public-header-badge-bg: rgb(73 211 154 / 14%);
+  --public-header-badge-ink: #49d39a;
 }
 
 .public-lens-control {
@@ -152,7 +174,7 @@ html[data-theme='dark'] .public-lens-header {
 }
 
 .public-brand {
-  justify-content: flex-start;
+  margin-inline: -12px;
 }
 
 .public-brand img {
@@ -181,17 +203,73 @@ html[data-theme='dark'] .public-lens-header {
   filter: brightness(1.08);
 }
 
-.public-lens-detail .public-lens-back {
+.public-lens-back {
   margin-inline: -7px;
 }
 
-.public-lens-detail .public-lens-name {
+.public-lens-name {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   letter-spacing: 0.07px;
   overflow-wrap: anywhere;
+}
+
+.public-lens-badge {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding-inline: 9px;
+  border-radius: 999px;
+  background: var(--public-header-badge-bg);
+  color: var(--public-header-badge-ink);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.07px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.public-lens-visitor-actions {
+  position: relative;
+}
+
+.public-lens-visitor-actions::before {
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 30px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--public-header-primary);
+  box-shadow: var(--public-header-shadow);
+  pointer-events: none;
+  content: '';
+}
+
+.public-lens-visitor-actions .public-lens-control {
+  position: relative;
+  background: transparent;
+  color: var(--public-header-on-primary);
+}
+
+.public-lens-visitor-actions .public-lens-control:hover {
+  text-decoration: underline;
+}
+
+.public-lens-visitor-actions .public-lens-login {
+  padding-inline-end: 4px;
+}
+
+.public-lens-visitor-actions .public-lens-action {
+  padding-inline-start: 4px;
+}
+
+.public-lens-separator {
+  position: absolute;
+  inset-inline-start: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .public-lens-login-label {
@@ -202,7 +280,7 @@ html[data-theme='dark'] .public-lens-header {
   justify-content: center;
 }
 
-.public-lens-detail .public-lens-login:hover {
+.public-lens-login:hover {
   background: transparent;
 }
 
@@ -216,6 +294,14 @@ html[data-theme='dark'] .public-lens-header {
   }
 }
 
+@media (min-width: 821px) {
+  .public-lens-badge {
+    height: 22px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+}
+
 @media (min-width: 821px) and (hover: hover) and (pointer: fine) {
   .public-lens-control {
     height: 30px;
@@ -226,12 +312,19 @@ html[data-theme='dark'] .public-lens-header {
     width: 30px;
   }
 
-  .public-lens-detail .public-lens-back {
+  .public-lens-back,
+  .public-brand {
     margin-inline: 0;
   }
 
   .public-brand {
     width: 20px;
+  }
+}
+
+@media (forced-colors: active) {
+  .public-lens-visitor-actions::before {
+    border: 1px solid ButtonText;
   }
 }
 </style>

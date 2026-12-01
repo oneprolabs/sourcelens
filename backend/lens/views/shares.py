@@ -448,10 +448,12 @@ class PublicSharedQAListView(APIView):
                 {"detail": "Assistant not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        policy = configured_policy(assistant)
+        list_is_public = assistant.visibility == Assistant.Visibility.PUBLIC and policy in (None, PUBLIC)
         access_error = _shared_qa_access_error(assistant, request.user)
         if (
-            assistant.visibility == Assistant.Visibility.PUBLIC
-            and configured_policy(assistant) is None
+            list_is_public
+            and policy is None
             and assistant.is_accessible_by(request.user)
         ):
             access_error = None
@@ -481,7 +483,7 @@ class PublicSharedQAListView(APIView):
             membership and membership.status == "active" and membership.tenant.status == "active"
             and membership.tenant.pk == assistant.tenant_id
         )
-        if configured_policy(assistant) != PUBLIC and not same_tenant:
+        if policy != PUBLIC and not same_tenant:
             if assistant.tenant_id:
                 queryset = queryset.filter(require_login=False)
             elif not request.user.is_authenticated:
@@ -493,7 +495,7 @@ class PublicSharedQAListView(APIView):
         ).data
         has_more = offset + limit < total
         return Response({
-            "assistant": {"name": assistant.name, "slug": assistant.slug},
+            "assistant": {"name": assistant.name, "slug": assistant.slug, "list_is_public": list_is_public},
             "content_language": content_language,
             "results": rows,
             "total": total,

@@ -10,16 +10,8 @@
       :assistant-name="qa?.assistant_name"
       :assistant-slug="qa?.assistant_slug"
       :show-qa-link="true"
-    >
-      <template #badge>
-        <span
-          v-if="qa?.access_policy === 'public'"
-          class="qa-detail-badge qa-detail-badge-positive shrink-0"
-        >
-          {{ t('lens.qa.detailPublicAccess') }}
-        </span>
-      </template>
-    </PublicLensHeader>
+      :public-access="qa?.access_policy === 'public'"
+    />
     <div ref="detailScroll" class="public-qa-detail-scroll">
       <main
         class="mx-auto min-h-full w-full max-w-[820px]"

@@ -326,6 +326,32 @@ class ShareTenancyTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertCountEqual([row["token"] for row in response.data["results"]], expected)
 
+    def test_gallery_reports_its_anonymous_visibility_independently_of_the_viewer(self):
+        """Only galleries that a visitor can open are marked public in the header."""
+        url = f"/api/lens/public/assistants/{self.assistant.slug}/qa/"
+        for visibility, policy, is_public in [
+            ("public", "inherit", True),
+            ("public", "public", True),
+            ("public", "login", False),
+            ("tenant", "public", False),
+        ]:
+            with self.subTest(visibility=visibility, policy=policy):
+                self.assistant.visibility = visibility
+                self.assistant.settings = {"public_share": {"policy": policy}}
+                self.assistant.save(update_fields=["visibility", "settings"])
+                self.client.force_authenticate(self.peer)
+                member = self.client.get(url)
+                self.assertEqual(member.status_code, 200)
+                self.assertIs(member.data["assistant"]["list_is_public"], is_public)
+
+                self.client.force_authenticate(None)
+                visitor = self.client.get(url)
+                self.assertEqual(visitor.status_code, 200 if is_public else 403)
+                if is_public:
+                    self.assertIs(visitor.data["assistant"]["list_is_public"], True)
+                else:
+                    self.assertNotIn("assistant", visitor.data)
+
     def test_cross_tenant_and_anonymous_cannot_export_or_read_share_files(self):
         file = SharedQAFile.objects.create(
             share=self.share, kind="output", filename="private.txt", file="missing-private.txt"
