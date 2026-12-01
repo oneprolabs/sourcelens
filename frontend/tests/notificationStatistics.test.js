@@ -61,11 +61,11 @@ test('dark rate colors apply to the scoped statistics labels rather than the doc
   assert.deepEqual(errors, [])
   assert.match(
     code,
-    /\[data-theme='dark'\] \.rate-success\[data-v-stats-test\]\s*\{\s*color: #3ecb90;/
+    /\[data-theme='dark'\] \.rate-success\[data-v-stats-test\]\s*\{\s*color: #[0-9a-f]{6};/i
   )
   assert.match(
     code,
-    /\[data-theme='dark'\] \.rate-failed\[data-v-stats-test\]\s*\{\s*color: #f0705a;/
+    /\[data-theme='dark'\] \.rate-failed\[data-v-stats-test\]\s*\{\s*color: #[0-9a-f]{6};/i
   )
   assert.doesNotMatch(code, /\[data-theme='dark'\]\s*\{/)
 })

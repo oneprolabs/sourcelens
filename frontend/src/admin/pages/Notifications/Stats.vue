@@ -1289,7 +1289,7 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .stats-metric small {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
   font-weight: 500;
   line-height: 1.3;
@@ -1301,10 +1301,10 @@ onBeforeUnmount(() => {
   color: #b74230;
 }
 [data-theme='dark'] .rate-success {
-  color: #3ecb90;
+  color: #49d39a;
 }
 [data-theme='dark'] .rate-failed {
-  color: #f0705a;
+  color: #f2806f;
 }
 .stats-panels {
   display: grid;
