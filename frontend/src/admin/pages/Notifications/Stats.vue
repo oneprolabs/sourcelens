@@ -322,40 +322,15 @@
               </header>
               <div class="channel-content">
                 <div class="channel-chart">
-                  <Doughnut
-                    v-if="channelPieData"
-                    :data="channelPieData"
-                    :options="channelPieOptions"
-                    :aria-label="t('notificationManagement.stats.channelTitle')"
+                  <NotificationChannelRing
+                    v-if="hasChannelRing"
+                    :label="t('notificationManagement.stats.channelTitle')"
+                    :rows="channelBarData"
+                    :total="formatNum(channelTotal)"
+                    :total-label="t('notificationManagement.stats.total')"
+                    :format-number="formatNum"
+                    :format-ratio="formatRate"
                   />
-                  <template v-if="channelPieData">
-                    <svg
-                      class="channel-center"
-                      viewBox="0 0 140 140"
-                      aria-hidden="true"
-                    >
-                      <text
-                        class="channel-total"
-                        x="70"
-                        y="68"
-                        text-anchor="middle"
-                      >
-                        {{ formatNum(channelTotal) }}
-                      </text>
-                      <text
-                        class="channel-total-label"
-                        x="70"
-                        y="84"
-                        text-anchor="middle"
-                      >
-                        {{ t('notificationManagement.stats.total') }}
-                      </text>
-                    </svg>
-                    <span class="sr-only">
-                      {{ t('notificationManagement.stats.total') }}:
-                      {{ formatNum(channelTotal) }}
-                    </span>
-                  </template>
                 </div>
                 <ul role="list">
                   <li v-for="row in channelBarData" :key="row.provider_type">
@@ -431,8 +406,7 @@ import { usePreferencesStore } from '@/store/preferences'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { markRecordsVisit, consumeRecordsReturn } from './statsReturnFocus'
-import { Doughnut } from 'vue-chartjs'
-import { Chart as ChartJS, ArcElement, Tooltip } from 'chart.js'
+import NotificationChannelRing from './NotificationChannelRing.vue'
 import NotificationTrend from './NotificationTrend.vue'
 import { notificationsAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
@@ -455,8 +429,6 @@ import ListResultState from '@/pages/lens/components/ListResultState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDateInput from '@/components/ui/BaseDateInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-
-ChartJS.register(ArcElement, Tooltip)
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -589,29 +561,9 @@ const channelTotal = computed(() => {
     ? null
     : rows.reduce((total, row) => total + row.count, 0)
 })
-const channelPieData = computed(() =>
+const hasChannelRing = computed(() =>
   channelBarData.value.some((row) => row.count > 0)
-    ? {
-        labels: channelBarData.value.map((row) => row.label),
-        datasets: [
-          {
-            data: channelBarData.value.map((row) => row.count),
-            backgroundColor: channelBarData.value.map((row) => row.color),
-            borderWidth: 0
-          }
-        ]
-      }
-    : null
 )
-const channelPieOptions = computed(() => ({
-  locale: locale.value,
-  responsive: true,
-  maintainAspectRatio: false,
-  animation: false,
-  cutout: '74.2%',
-  layout: { padding: 8 },
-  plugins: { legend: { display: false } }
-}))
 const metrics = computed(() => [
   {
     key: 'total',
@@ -1409,28 +1361,9 @@ onBeforeUnmount(() => {
   padding: 16px;
 }
 .channel-chart {
-  position: relative;
   width: 140px;
   height: 140px;
   flex: none;
-}
-.channel-center {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.channel-total {
-  fill: var(--sl-text-primary);
-  font: 700 20px var(--admin-font-family, sans-serif);
-}
-.channel-total-label {
-  fill: var(--sl-text-subtle);
-  font:
-    400 10px 'JetBrains Mono',
-    ui-monospace,
-    monospace;
 }
 .channel-content ul {
   display: flex;

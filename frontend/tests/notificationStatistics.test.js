@@ -3,9 +3,8 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { compile } from '@vue/compiler-dom'
-import { compileStyle, parse } from '@vue/compiler-sfc'
+import { compileScript, compileStyle, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
-import { Doughnut } from 'vue-chartjs'
 import { renderToString } from 'vue/server-renderer'
 import {
   notificationSourceAppLabel,
@@ -264,6 +263,24 @@ test('the channel chart has a localized name and lists every channel in reading 
     prefixIdentifiers: true
   })
   const render = vm.runInNewContext(`(function () { ${code} })()`, { Vue: vue })
+  const ringSource = await readFile(
+    new URL(
+      '../src/admin/pages/Notifications/NotificationChannelRing.vue',
+      import.meta.url
+    ),
+    'utf8'
+  )
+  const { content: ringCode } = compileScript(parse(ringSource).descriptor, {
+    id: 'notification-channel-ring',
+    inlineTemplate: true
+  })
+  const ringModule = ringCode.replace(
+    /from (["'])vue\1/g,
+    `from "${import.meta.resolve('vue')}"`
+  )
+  const { default: NotificationChannelRing } = await import(
+    `data:text/javascript;base64,${Buffer.from(ringModule).toString('base64')}`
+  )
   const names = [
     'Feishu',
     'DingTalk',
@@ -289,25 +306,23 @@ test('the channel chart has a localized name and lists every channel in reading 
     const labels = notificationManagement.stats
     const app = vue.createSSRApp({
       components: {
-        Doughnut,
+        NotificationChannelRing,
         BaseButton: (_props, { slots }) => vue.h('button', slots.default())
       },
       setup: () => ({
         t: (key) => labels[key.split('.').at(-1)],
-        channelPieData: {
-          labels: names,
-          datasets: [{ data: rows.map(({ count }) => count) }]
-        },
-        channelPieOptions: {},
+        hasChannelRing: true,
         channelTotal: 27,
         channelBarData: rows,
         formatNum: String,
+        formatRate: String,
         goToRecords() {}
       }),
       render
     })
     const html = await renderToString(app)
     assert.ok(html.includes(`aria-label="${labels.channelTitle}"`))
+    assert.ok(html.includes(`${labels.total}: 27`))
     assert.ok(html.includes(labels.viewReport))
     const legend = html.match(/<ul role="list">([\s\S]*?)<\/ul>/)?.[1]
     assert.ok(legend, `${language}: the chart needs a readable channel list`)
