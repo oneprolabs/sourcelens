@@ -20,6 +20,10 @@ const routes = [
     meta: { requiresGuest: true }
   },
   {
+    path: '/auth/oauth/error',
+    redirect: { name: 'Login', query: { oauthFailed: '1' } }
+  },
+  {
     path: '/reset-password/:uid/:token',
     name: 'ResetPassword',
     component: () => import('@/pages/ResetPassword.vue'),

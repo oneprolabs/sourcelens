@@ -32,7 +32,8 @@
             'settings-profile': activeSection === 'profile',
             'settings-appearance': activeSection === 'appearance',
             'settings-agent': activeSection === 'agent-integration',
-            'settings-notifications': activeSection === 'notifications'
+            'settings-notifications': activeSection === 'notifications',
+            'settings-security': activeSection === 'security'
           }"
         >
           <header
@@ -549,26 +550,44 @@ onBeforeUnmount(closeDialog)
   background: var(--appearance-canvas);
 }
 
-:is(.settings-agent, .settings-notifications) .settings-nav {
+:is(.settings-agent, .settings-notifications, .settings-security)
+  .settings-nav {
   background: #f3f3f5;
 }
 
-:is(.settings-agent, .settings-notifications) .settings-content {
+:is(.settings-agent, .settings-notifications, .settings-security)
+  .settings-content {
   scrollbar-width: thin;
 }
 
 :global(
-  :root[data-theme='dark'] :is(.settings-agent, .settings-notifications)
+  :root[data-theme='dark']
+    :is(.settings-agent, .settings-notifications, .settings-security)
 ) {
   background: #222328;
 }
 
 :global(
   :root[data-theme='dark']
-    :is(.settings-agent, .settings-notifications)
+    :is(.settings-agent, .settings-notifications, .settings-security)
     .settings-nav
 ) {
   background: #1b1c20;
+}
+
+.settings-security {
+  border-color: #dcdce1;
+  border-radius: 14px 14px 0 0;
+}
+
+:global(:root[data-theme='dark'] .settings-security) {
+  border-color: #3a3c44;
+}
+
+@media (min-width: 821px) {
+  .settings-security {
+    border-radius: 14px;
+  }
 }
 
 .settings-notifications {

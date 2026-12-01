@@ -50,7 +50,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/store/user'
 import { saveDataSourceSettings } from '@/api/lens'
@@ -72,7 +72,17 @@ const currentPreset = ref('custom')
 const fileLimit = ref('')
 const originalLimit = ref('')
 const saving = ref(false)
-const error = ref('')
+const failure = shallowRef(null)
+const error = computed(() => {
+  if (!failure.value) return ''
+  return failure.value.kind === 'invalidLimit'
+    ? t('lensAdmin.datasourceDetail.settings.invalidLimit')
+    : datasourceOperationErrorMessage(
+        failure.value.error,
+        t('lensAdmin.messages.saveFailed'),
+        t
+      )
+})
 const saved = ref(false)
 let generation = 0
 const syncable = computed(
@@ -120,7 +130,7 @@ watch(
   () => {
     generation++
     saving.value = false
-    error.value = ''
+    failure.value = null
     saved.value = false
     hydrate()
     emit('busy', false)
@@ -152,7 +162,7 @@ async function saveSettings() {
     !dirty.value
   )
     return
-  error.value = ''
+  failure.value = null
   saved.value = false
   const payload = {}
   if (syncable.value && preset.value !== currentPreset.value) {
@@ -173,7 +183,7 @@ async function saveSettings() {
     const value =
       String(fileLimit.value).trim() === '' ? null : Number(fileLimit.value)
     if (value !== null && (!Number.isInteger(value) || value < 1)) {
-      error.value = t('lensAdmin.datasourceDetail.settings.invalidLimit')
+      failure.value = { kind: 'invalidLimit' }
       return
     }
     payload.max_file_size_mb = value
@@ -191,13 +201,9 @@ async function saveSettings() {
     originalLimit.value = fileLimit.value
     saved.value = true
     emit('saved', row)
-  } catch (failure) {
+  } catch (error) {
     if (request === generation && openedBy === identity())
-      error.value = datasourceOperationErrorMessage(
-        failure,
-        t('lensAdmin.messages.saveFailed'),
-        t
-      )
+      failure.value = { kind: 'request', error }
   } finally {
     if (request === generation) {
       saving.value = false

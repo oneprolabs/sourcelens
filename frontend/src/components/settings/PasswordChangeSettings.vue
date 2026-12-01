@@ -16,7 +16,7 @@
       :placeholder="t('passwordManagement.security.currentRequired')"
       type="password"
       autocomplete="current-password"
-      :error="errors.currentPassword"
+      :error="errors.currentPassword ? t(errors.currentPassword) : ''"
       :disabled="loading"
       required
     />
@@ -27,7 +27,7 @@
       :help="t('passwordManagement.security.requirementsHint')"
       type="password"
       autocomplete="new-password"
-      :error="errors.newPassword"
+      :error="errors.newPassword ? t(errors.newPassword) : ''"
       :disabled="loading"
       required
     />
@@ -37,14 +37,14 @@
       :label="t('passwordManagement.security.confirmPassword')"
       type="password"
       autocomplete="new-password"
-      :error="errors.confirmPassword"
+      :error="errors.confirmPassword ? t(errors.confirmPassword) : ''"
       :disabled="loading"
       required
     />
 
     <div
-      v-if="statusMessage"
-      class="rounded-lg border p-3 text-sm"
+      v-if="statusKey"
+      class="password-status rounded-lg border p-3 text-sm"
       :class="
         success
           ? 'border-green-200 bg-green-50 text-green-700'
@@ -52,7 +52,7 @@
       "
       :role="success ? 'status' : 'alert'"
     >
-      {{ statusMessage }}
+      {{ t(statusKey) }}
     </div>
 
     <div>
@@ -105,34 +105,34 @@ const errors = reactive({
 })
 const loading = ref(false)
 const success = ref(false)
-const statusMessage = ref('')
+const statusKey = ref('')
 
 const validateForm = () => {
   errors.currentPassword = ''
   errors.newPassword = ''
   errors.confirmPassword = ''
-  statusMessage.value = ''
+  statusKey.value = ''
 
   if (!form.currentPassword) {
-    errors.currentPassword = t('passwordManagement.security.currentRequired')
+    errors.currentPassword = 'passwordManagement.security.currentRequired'
   }
   if (!form.newPassword) {
-    errors.newPassword = t('passwordManagement.security.newRequired')
+    errors.newPassword = 'passwordManagement.security.newRequired'
   }
   if (!form.confirmPassword) {
-    errors.confirmPassword = t('passwordManagement.security.confirmRequired')
+    errors.confirmPassword = 'passwordManagement.security.confirmRequired'
   }
   if (errors.currentPassword || errors.newPassword || errors.confirmPassword) {
     return false
   }
   if (form.newPassword !== form.confirmPassword) {
-    errors.confirmPassword = t('passwordManagement.security.mismatch')
+    errors.confirmPassword = 'passwordManagement.security.mismatch'
     return false
   }
 
   const policyError = getPasswordPolicyError(form.newPassword)
   if (policyError) {
-    errors.newPassword = t(`passwordManagement.policy.${policyError}`)
+    errors.newPassword = `passwordManagement.policy.${policyError}`
     return false
   }
   return true
@@ -168,7 +168,7 @@ const handleSubmit = async () => {
     form.newPassword = ''
     form.confirmPassword = ''
     success.value = true
-    statusMessage.value = t('passwordManagement.security.success')
+    statusKey.value = 'passwordManagement.security.success'
   } catch (error) {
     const data = getApiErrorData(error)
     const fieldErrors = data.errors || data
@@ -177,9 +177,9 @@ const handleSubmit = async () => {
       fieldErrors.old_password ||
       fieldErrors.old_password_error
     if (oldPasswordError) {
-      errors.currentPassword = t('passwordManagement.security.wrongCurrent')
+      errors.currentPassword = 'passwordManagement.security.wrongCurrent'
     } else {
-      statusMessage.value = t('passwordManagement.security.error')
+      statusKey.value = 'passwordManagement.security.error'
     }
   } finally {
     loading.value = false
@@ -189,10 +189,34 @@ const handleSubmit = async () => {
 </script>
 
 <style scoped>
+.password-form {
+  --password-input-bg: #fff;
+  --password-input-border: #dcdce1;
+  --password-input-ink: #17181c;
+  --sl-form-bg: var(--password-input-bg);
+  --sl-form-text: var(--password-input-ink);
+  --password-label: #43454c;
+  --password-hint: #6b6e77;
+  --password-submit-bg: linear-gradient(180deg, #7c99f8, #6384f4);
+  --password-submit-hover: #526fdf;
+  --password-submit-ink: #fff;
+}
+
+:global(:root[data-theme='dark'] .password-form) {
+  --password-input-bg: #222328;
+  --password-input-border: #3a3c44;
+  --password-input-ink: #ececef;
+  --password-label: #c6c8cf;
+  --password-hint: #9c9fa9;
+  --password-submit-bg: #849df7;
+  --password-submit-hover: #a0b4ff;
+  --password-submit-ink: #0f1530;
+}
+
 .password-field :deep(label) {
   display: flex;
   gap: 6px;
-  color: var(--sl-text-secondary);
+  color: var(--password-label);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
@@ -205,12 +229,14 @@ const handleSubmit = async () => {
 .password-field :deep(input) {
   height: 44px;
   padding: 0 10px;
+  border-radius: 8px;
   font-size: 16px;
+  line-height: 1;
   box-shadow: none;
 }
 
 .password-field :deep(input:not([aria-invalid='true']):not(:focus)) {
-  border-color: var(--sl-border-strong);
+  border-color: var(--password-input-border);
 }
 
 .password-field :deep(input:focus-visible) {
@@ -223,14 +249,40 @@ const handleSubmit = async () => {
   line-height: 1.5;
 }
 
-.password-submit {
-  min-height: 44px;
-  padding-inline: 12px;
-  font-size: 13px;
-  font-weight: 600;
+.password-field :deep(div.relative:not(:has([aria-invalid='true'])) + p) {
+  color: var(--password-hint);
 }
 
-@media (min-width: 821px) {
+.password-submit {
+  min-height: 44px;
+  padding: 0 14px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--password-submit-bg);
+  color: var(--password-submit-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.password-submit:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--password-submit-hover);
+}
+
+:global(:root[data-theme='dark'] .password-status[role='alert']) {
+  border-color: rgb(242 128 111 / 24%);
+  background: rgb(242 128 111 / 14%);
+  color: #f2806f;
+}
+
+:global(:root[data-theme='dark'] .password-status[role='status']) {
+  border-color: rgb(73 211 154 / 24%);
+  background: rgb(73 211 154 / 14%);
+  color: #49d39a;
+}
+
+@media (min-width: 821px) and (pointer: fine) {
   .password-field :deep(input) {
     height: 34px;
     font-size: 13px;

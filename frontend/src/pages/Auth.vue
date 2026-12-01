@@ -27,7 +27,14 @@
         <div class="auth-card">
           <h1 v-if="!forgotMode">{{ t('auth.welcomeBack') }}</h1>
           <div
-            v-if="sessionExpired && !forgotMode"
+            v-if="oauthFailed && !forgotMode"
+            class="auth-login-error"
+            role="alert"
+          >
+            {{ t('auth.oauth.signInFailed') }}
+          </div>
+          <div
+            v-else-if="sessionExpired && !forgotMode"
             class="auth-session-expired"
             role="status"
           >
@@ -83,6 +90,7 @@ const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+const oauthFailed = computed(() => route.query.oauthFailed === '1')
 const sessionExpired = computed(() => route.query.expired === '1')
 const inlineForgotMode = ref(false)
 const recoveryEntry = computed(() => route.query.recover === '1')
@@ -279,6 +287,7 @@ const navigate = async (target) => {
 :global([data-theme='dark'] .auth-mode-tabs) {
   background: #2c2e35;
 }
+.auth-login-error,
 :deep(.auth-login-error) {
   display: flex;
   align-items: flex-start;

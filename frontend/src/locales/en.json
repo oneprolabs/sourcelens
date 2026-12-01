@@ -891,7 +891,8 @@
       "or": "Or"
     },
     "oauth": {
-      "continueWithGoogle": "Continue with Google"
+      "continueWithGoogle": "Continue with Google",
+      "signInFailed": "Couldn’t sign in with the external provider. Try again or sign in with your email."
     },
     "processing": "Processing...",
     "selectScene": "Please select a usage scenario",

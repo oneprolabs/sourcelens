@@ -864,7 +864,8 @@
       "or": "或"
     },
     "oauth": {
-      "continueWithGoogle": "使用 Google 账号继续"
+      "continueWithGoogle": "使用 Google 账号继续",
+      "signInFailed": "暂时无法通过第三方账号登录，请重试或使用邮箱登录。"
     },
     "username": "用户名",
     "virtualEmailUsername": "AI邮箱用户名",
