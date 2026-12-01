@@ -136,4 +136,12 @@ function confirm() {
     font-size: 16px;
   }
 }
+@media (max-width: 820px) and (max-height: 350px) {
+  :global(
+    .modal-confirmation [data-modal-panel] .modal-footer:has(> .suspend-confirm)
+  ) {
+    gap: 4px;
+    padding-block: 5px max(5px, env(safe-area-inset-bottom));
+  }
+}
 </style>

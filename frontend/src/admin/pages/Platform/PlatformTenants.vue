@@ -1,6 +1,6 @@
 <template>
   <AdminLayout>
-    <div class="admin-list-page tenant-page">
+    <div ref="tenantPage" class="admin-list-page tenant-page">
       <header class="admin-page-heading tenant-page-heading">
         <div class="admin-heading-copy">
           <h1>
@@ -178,6 +178,7 @@
                 <tr
                   v-for="tenant in visibleTenants"
                   :key="tenant.uuid"
+                  :data-tenant-id="tenant.uuid"
                   :class="{ 'is-selected': selectedIds.includes(tenant.uuid) }"
                   @click="handleAction('summary', tenant)"
                 >
@@ -463,6 +464,7 @@ import TenantSuspendDialog from './TenantSuspendDialog.vue'
 const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
 const { enterTenant, startingTenantId } = useEnterTenant()
+const tenantPage = ref(null)
 const tenants = ref([])
 const loading = ref(false)
 const error = ref('')
@@ -606,8 +608,24 @@ function clearSubmittedSelection() {
     : []
 }
 
+async function restoreStatusFocus(tenantId) {
+  await nextTick()
+  const root = tenantPage.value
+  if (!root || root.ownerDocument.activeElement !== root.ownerDocument.body)
+    return
+
+  const target =
+    root.querySelector(
+      `[data-tenant-id="${CSS.escape(tenantId)}"] .row-action-trigger`
+    ) ||
+    root.querySelector('.admin-status-tabs [aria-pressed="true"]') ||
+    root.querySelector('.tenant-load-error [data-ui-button]')
+  target?.focus()
+}
+
 async function submitBulk() {
   if (bulkLoading.value || !bulkAction.value) return
+  const tenantId = singleStatusTenant.value?.uuid
   bulkLoading.value = true
   try {
     const result = await updatePlatformTenantStatuses({
@@ -615,9 +633,6 @@ async function submitBulk() {
       tenants: bulkSelection.value
     })
     showSuccess(t('management.tenantBulk.result', result))
-    clearSubmittedSelection()
-    closeStatusConfirmation()
-    await fetchTenants()
   } catch (err) {
     showError(
       t(
@@ -626,11 +641,12 @@ async function submitBulk() {
           : 'management.tenantBulk.failed'
       )
     )
+  } finally {
     clearSubmittedSelection()
     closeStatusConfirmation()
     await fetchTenants()
-  } finally {
     bulkLoading.value = false
+    if (tenantId && tenantPage.value) await restoreStatusFocus(tenantId)
   }
 }
 
