@@ -480,10 +480,36 @@ onBeforeUnmount(() => {
   }
 }
 
+.public-qa-detail-gate {
+  --qa-detail-gate-padding: 24px;
+  padding-inline: var(--qa-detail-gate-padding);
+}
+
+@media (width < 821px) {
+  .qa-screen-view.qa-access-page {
+    container-type: inline-size;
+  }
+
+  .public-qa-detail-gate {
+    /* Keep the message centered when a classic scrollbar takes up space. */
+    padding-inline-end: clamp(
+      0px,
+      calc(var(--qa-detail-gate-padding) + 100% - 100cqi),
+      var(--qa-detail-gate-padding)
+    );
+  }
+}
+
+@media (821px <= width < 860px) {
+  .qa-access-page .public-qa-detail-scroll {
+    scrollbar-gutter: stable both-edges;
+  }
+}
+
 @media (max-height: 360px) {
   .public-qa-detail-gate {
+    --qa-detail-gate-padding: 12px;
     padding-block: 8px;
-    padding-inline: 12px;
   }
 
   .public-qa-detail-gate .qa-access-state {
@@ -493,6 +519,12 @@ onBeforeUnmount(() => {
 
   .public-qa-detail-gate .qa-access-state > div {
     row-gap: 7px;
+  }
+}
+
+@media (max-width: 400px) and (max-height: 320px) {
+  .public-qa-detail-gate {
+    --qa-detail-gate-padding: 8px;
   }
 }
 

@@ -561,18 +561,6 @@ html[data-theme='dark'] .public-qa-list-page {
     --qa-list-padding: 24px;
   }
 }
-.public-qa-access-main .qa-access-action {
-  position: relative;
-  min-height: 36px;
-  height: 36px;
-}
-@media (max-width: 820px), (hover: none), (pointer: coarse) {
-  .public-qa-access-main .qa-access-action::after {
-    position: absolute;
-    inset: -5px -1px;
-    content: '';
-  }
-}
 @media (max-height: 320px) {
   .public-qa-access-main {
     padding-block: 8px;

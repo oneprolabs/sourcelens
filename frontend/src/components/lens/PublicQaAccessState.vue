@@ -194,12 +194,24 @@ const copy = computed(() => {
   overflow-wrap: anywhere;
 }
 .qa-access-action {
-  min-height: 44px;
+  position: relative;
+  min-height: 36px;
+  height: 36px;
   border-radius: 999px;
   padding: 0 18px;
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
+}
+@media (max-width: 820px),
+  (hover: none),
+  (pointer: coarse),
+  (any-pointer: coarse) {
+  .qa-access-action::after {
+    position: absolute;
+    inset: -5px -1px;
+    content: '';
+  }
 }
 .qa-access-action:focus-visible {
   outline: 2px solid var(--qa-access-focus);
@@ -261,12 +273,6 @@ html[data-theme='dark'] .qa-access-primary {
   .qa-access-panel {
     border-radius: 16px;
     box-shadow: none;
-  }
-}
-@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
-  .qa-access-action {
-    min-height: 36px;
-    height: 36px;
   }
 }
 </style>
