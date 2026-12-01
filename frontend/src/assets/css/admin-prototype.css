@@ -5866,6 +5866,18 @@
   align-items: center;
   gap: 8px;
 }
+.knowledge-detail-footer > [data-ui-button] {
+  position: relative;
+  gap: 6px;
+  font-weight: 600;
+  line-height: 1;
+}
+.knowledge-detail-sync-icon,
+.knowledge-detail-more summary svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
 .knowledge-detail-more {
   position: relative;
   margin-left: auto;
@@ -5873,22 +5885,85 @@
   color: var(--sl-text-muted);
 }
 .knowledge-detail-more summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 34px;
   cursor: pointer;
-  padding: 8px 0;
+  list-style: none;
+}
+.knowledge-detail-more summary::-webkit-details-marker {
+  display: none;
+}
+.knowledge-detail-more summary svg {
+  display: none;
 }
 .knowledge-detail-more > div {
   position: absolute;
-  bottom: 36px;
+  z-index: 1;
+  bottom: calc(100% + 8px);
   right: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
   width: max-content;
+  max-width: min(18rem, calc(100dvw - 24px));
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px;
   border: 1px solid var(--sl-border-default);
   border-radius: 8px;
   background: var(--sl-bg-surface);
   box-shadow: 0 8px 28px #17181c1a;
+}
+.knowledge-detail-more > div > [data-ui-button] {
+  flex: none;
+}
+@media (max-width: 820px), (any-pointer: coarse) {
+  .knowledge-detail-footer > [data-ui-button]::after,
+  .knowledge-detail-more > summary::after {
+    position: absolute;
+    inset: -6px 0;
+    content: '';
+  }
+  :root:has(.layout-admin) .knowledge-detail-more > div > [data-ui-button] {
+    height: auto;
+    min-height: 44px;
+  }
+}
+@media (max-width: 820px) {
+  .knowledge-detail-footer > [data-ui-button] {
+    flex: 1 1 0;
+    min-width: 44px;
+  }
+}
+@media (max-width: 480px) {
+  :root:has(.layout-admin) .knowledge-detail-footer > [data-ui-button] {
+    min-width: min-content;
+    padding-inline: 6px;
+    text-align: center;
+    line-height: 1.1;
+  }
+  .knowledge-detail-footer > [data-ui-button] > span {
+    min-width: 30px;
+  }
+  .knowledge-detail-sync-icon,
+  .knowledge-detail-more summary span {
+    display: none;
+  }
+  .knowledge-detail-more summary {
+    width: 44px;
+    border: 1px solid var(--sl-border-strong);
+    border-radius: 8px;
+  }
+  .knowledge-detail-more summary svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
 }
 @media (max-width: 820px) {
   .knowledge-settings-grid {

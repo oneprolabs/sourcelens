@@ -1,9 +1,9 @@
 <template>
   <component :is="embedded ? 'div' : AdminLayout" :class="{ hidden: embedded }">
-    <div class="knowledge-page">
+    <div ref="knowledgePage" class="knowledge-page">
       <header class="admin-page-heading admin-page-heading--wrap-actions">
         <div class="admin-heading-copy">
-          <h1>
+          <h1 tabindex="-1">
             {{ t('lensAdmin.pages.datasources.title')
             }}<span
               v-if="!loading && !loadError && knowledgeTotal !== null"
@@ -481,8 +481,9 @@
                           <button
                             type="button"
                             class="knowledge-table-name"
+                            :data-knowledge-detail-trigger="row.uuid"
                             :title="row.name"
-                            @click="selectDataSource(row)"
+                            @click="selectDataSource(row, $event)"
                           >
                             {{ row.name }}</button
                           ><small
@@ -537,8 +538,9 @@
               <button
                 type="button"
                 class="knowledge-source-open"
+                :data-knowledge-detail-trigger="row.uuid"
                 :aria-label="`${t('common.viewDetails')}: ${row.name}`"
-                @click="selectDataSource(row)"
+                @click="selectDataSource(row, $event)"
               />
               <div class="knowledge-card-heading">
                 <div class="knowledge-card-icon">
@@ -1361,7 +1363,13 @@ function formatDatasourceLastSyncStatus(status) {
   return t('lensAdmin.table.notSynced')
 }
 
-function selectDataSource(row) {
+const knowledgePage = ref(null)
+let detailTrigger = null
+let pendingDetailFocus = ''
+
+function selectDataSource(row, event) {
+  pendingDetailFocus = ''
+  detailTrigger = event.currentTarget
   selectedDataSource.value = row
   showDatasourceDetailDrawer.value = true
 }
@@ -1376,8 +1384,34 @@ function applyDetailSettings(row) {
 }
 
 function closeDataSourceDetail() {
+  if (detailTrigger && !detailTrigger.isConnected) {
+    pendingDetailFocus = detailTrigger.dataset.knowledgeDetailTrigger
+  }
+  detailTrigger = null
   showDatasourceDetailDrawer.value = false
+  void restoreDetailFocus()
 }
+
+async function restoreDetailFocus() {
+  if (!pendingDetailFocus || loading.value) return
+  await nextTick()
+  if (!pendingDetailFocus || loading.value || !pageActive) return
+  const uuid = pendingDetailFocus
+  pendingDetailFocus = ''
+  if (showDrawer.value || showDatasourceDetailDrawer.value) return
+  const active = document.activeElement
+  if (active !== document.body && !active?.closest('.knowledge-detail-drawer'))
+    return
+  const page = knowledgePage.value
+  const trigger = page?.querySelector(
+    `[data-knowledge-detail-trigger="${CSS.escape(uuid)}"]`
+  )
+  ;(trigger || page?.querySelector('h1'))?.focus()
+}
+
+watch(loading, (isLoading) => {
+  if (!isLoading) void restoreDetailFocus()
+})
 
 function formatSourceType(rowOrType) {
   const sourceType =

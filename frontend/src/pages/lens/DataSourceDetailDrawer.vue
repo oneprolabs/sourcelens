@@ -710,42 +710,60 @@
           variant="danger"
           :disabled="settingsBusy || readonly"
           @click="$emit('cancel-sync', datasource)"
-          >{{ t('lensAdmin.actions.cancelSync') }}</BaseButton
         >
+          <span>{{ t('lensAdmin.actions.cancelSync') }}</span>
+        </BaseButton>
         <BaseButton
           v-else-if="isSyncableDatasource"
           variant="primary"
           :disabled="settingsBusy || readonly || datasource.status !== 'active'"
           @click="$emit('sync', datasource)"
-          >{{ t('lensAdmin.knowledgeBulk.actions.sync') }}</BaseButton
         >
+          <RefreshCwIcon
+            class="knowledge-detail-sync-icon"
+            aria-hidden="true"
+          />
+          <span>{{ t('lensAdmin.knowledgeBulk.actions.sync') }}</span>
+        </BaseButton>
         <BaseButton
           v-if="activeTab === 'basic'"
           @click="settingsForm?.saveSettings()"
           variant="outline"
           :loading="settingsBusy"
           :disabled="readonly || !settingsDirty"
-          >{{ t('lensAdmin.datasourceDetail.settings.save') }}</BaseButton
         >
+          <span>{{ t('lensAdmin.datasourceDetail.settings.save') }}</span>
+        </BaseButton>
         <BaseButton
           variant="outline"
           :disabled="settingsBusy"
           @click="$emit('close')"
-          >{{ t('common.close') }}</BaseButton
         >
-        <details class="knowledge-detail-more">
-          <summary>{{ t('lensAdmin.datasourceDetail.settings.more') }}</summary>
+          <span>{{ t('common.close') }}</span>
+        </BaseButton>
+        <details
+          ref="moreActions"
+          class="knowledge-detail-more"
+          @keydown.esc="closeMoreOnEscape"
+        >
+          <summary
+            :aria-label="t('lensAdmin.datasourceDetail.settings.more')"
+            :title="t('lensAdmin.datasourceDetail.settings.more')"
+          >
+            <EllipsisIcon aria-hidden="true" />
+            <span>{{ t('lensAdmin.datasourceDetail.settings.more') }}</span>
+          </summary>
           <div>
             <BaseButton
               variant="outline"
               :disabled="settingsBusy || readonly"
-              @click="$emit('edit', datasource)"
+              @click="selectMoreAction('edit')"
               >{{ t('common.edit') }}</BaseButton
             >
             <BaseButton
               variant="outline"
               :disabled="settingsBusy || readonly"
-              @click="$emit('toggle-enabled', datasource)"
+              @click="selectMoreAction('toggle-enabled')"
               >{{
                 datasource.status === 'active'
                   ? t('lensAdmin.actions.disableDatasource')
@@ -757,7 +775,7 @@
               :disabled="
                 settingsBusy || readonly || datasource.status !== 'active'
               "
-              @click="$emit('reprocess', datasource)"
+              @click="selectMoreAction('reprocess')"
               >{{ t('lensAdmin.actions.reprocess') }}</BaseButton
             >
           </div>
@@ -776,7 +794,9 @@ import {
   TriangleAlertIcon,
   ClockIcon,
   ChevronRightIcon,
-  SearchIcon
+  SearchIcon,
+  Ellipsis as EllipsisIcon,
+  RefreshCw as RefreshCwIcon
 } from '@lucide/vue'
 import { useUserStore } from '@/store/user'
 
@@ -828,7 +848,7 @@ const props = defineProps({
   lensnodes: { type: Array, default: () => [] }
 })
 
-defineEmits([
+const emit = defineEmits([
   'cancel-sync',
   'close',
   'edit',
@@ -870,6 +890,26 @@ function resetTabFocus(event) {
 const settingsForm = ref(null)
 const settingsBusy = ref(false)
 const settingsDirty = ref(false)
+const moreActions = ref(null)
+
+function closeMore() {
+  if (!moreActions.value?.open) return
+  moreActions.value.open = false
+  moreActions.value.querySelector('summary')?.focus()
+}
+
+function closeMoreOnEscape(event) {
+  if (!moreActions.value?.open) return
+  event.preventDefault()
+  event.stopPropagation()
+  closeMore()
+}
+
+function selectMoreAction(action) {
+  closeMore()
+  emit(action, props.datasource)
+}
+
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const isSyncableDatasource = computed(
