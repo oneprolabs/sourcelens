@@ -914,7 +914,10 @@ onBeforeUnmount(() => {
 
   display: grid;
   grid-template-columns:
-    max-content minmax(var(--stats-period-width), max-content)
+    max-content minmax(
+      var(--stats-period-width),
+      var(--stats-period-max, max-content)
+    )
     minmax(var(--stats-user-min-width), 140px) minmax(max-content, 1fr);
   align-items: center;
   gap: 8px;
@@ -1026,6 +1029,21 @@ onBeforeUnmount(() => {
     margin-inline: 0;
   }
 }
+@media (width > 820px) and (pointer: fine) {
+  @container notification-stats (width <= 660px) {
+    .stats-filter {
+      gap: 8px;
+      padding-inline: 16px;
+    }
+    .stats-granularity {
+      min-width: 154px;
+    }
+    .stats-granularity button {
+      flex-grow: 1;
+      padding-inline: 1px;
+    }
+  }
+}
 @media (max-width: 820px), (pointer: coarse) {
   .notification-stats-page .admin-page-heading > [data-ui-button],
   .stats-filter .stats-refresh > [data-ui-button] {
@@ -1060,15 +1078,55 @@ onBeforeUnmount(() => {
     border-radius: 18px;
   }
 }
-@media (480px <= width < 501px) {
+@media (446px <= width <= 820px) {
   .stats-filter {
-    --stats-period-width: 116px;
-    --stats-user-min-width: 74px;
-
-    column-gap: 4px;
+    column-gap: 8px;
+    padding-inline: 12px;
+  }
+  .stats-granularity {
+    min-width: 154px;
+  }
+  .stats-granularity button {
+    flex-grow: 1;
+    padding-inline: 0;
+  }
+  @container notification-stats (540px <= width <= 660px) {
+    .stats-filter .stats-refresh-button {
+      width: auto;
+      padding-inline: 13px;
+    }
+    .stats-refresh-label {
+      @apply not-sr-only;
+    }
   }
 }
-@media (width < 480px) {
+@media (446px <= width < 501px) {
+  .stats-filter {
+    --stats-period-width: 107px;
+    --stats-period-max: 121px;
+    --stats-user-min-width: 74px;
+
+    column-gap: 3px;
+  }
+  .stats-date-filter {
+    margin-inline-start: 5px;
+  }
+  .stats-month {
+    gap: 4px;
+  }
+  .stats-date-filter :deep([role='combobox']),
+  .stats-user-filter :deep([role='combobox']),
+  .stats-date-filter :deep(input) {
+    padding-inline: 5px 16px;
+  }
+  .stats-date-filter :deep(svg),
+  .stats-user-filter :deep(svg) {
+    right: 3px;
+    width: 12px;
+    height: 12px;
+  }
+}
+@media (width < 446px) {
   .stats-filter {
     --stats-period-track: minmax(var(--stats-period-width), 1fr);
 
@@ -1088,7 +1146,7 @@ onBeforeUnmount(() => {
     padding-block: 4px;
   }
 }
-@media (366px <= width < 480px) {
+@media (366px <= width < 446px) {
   .stats-filter {
     grid-template-columns: max-content minmax(0, 1fr) auto;
     column-gap: 8px;
@@ -1258,7 +1316,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 20px;
+  gap: 20px;
   padding: 16px;
 }
 .channel-chart {
@@ -1313,7 +1371,7 @@ onBeforeUnmount(() => {
   margin-left: auto;
   color: var(--sl-text-muted);
   font:
-    400 11px 'JetBrains Mono',
+    500 12px 'JetBrains Mono',
     ui-monospace,
     monospace;
   font-variant-numeric: tabular-nums;
