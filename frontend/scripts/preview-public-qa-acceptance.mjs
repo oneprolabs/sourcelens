@@ -13,7 +13,9 @@ const { values } = parseArgs({
 })
 const root = fileURLToPath(new URL('../', import.meta.url))
 const slug = 'qa-acceptance'
+const emptySlug = 'qa-acceptance-empty'
 const listPath = `/api/lens/public/assistants/${slug}/qa/`
+const emptyListPath = `/api/lens/public/assistants/${emptySlug}/qa/`
 const detailPath = /^\/api\/lens\/public\/qa\/qa-acceptance-(\d{2})\/$/
 const pdfRoute = '/api/qa-acceptance-fixtures/fixture-review.pdf'
 const pdf = await readFile(
@@ -68,7 +70,11 @@ async function serveFixture(req, res, next) {
     return
   }
   const detail = url.pathname.match(detailPath)
-  if (req.method !== 'GET' || (url.pathname !== listPath && !detail)) {
+  const emptyList = url.pathname === emptyListPath
+  if (
+    req.method !== 'GET' ||
+    (url.pathname !== listPath && !emptyList && !detail)
+  ) {
     return sendJson(res, 404, { code: 'NOT_FOUND' })
   }
 
@@ -77,6 +83,14 @@ async function serveFixture(req, res, next) {
     ? requestedLanguage
     : 'en'
   const [name, title, answer] = copy[language]
+  if (emptyList) {
+    return sendJson(res, 200, {
+      assistant: { name, slug: emptySlug, list_is_public: true },
+      total: 0,
+      next_offset: null,
+      results: []
+    })
+  }
   const records = Array.from({ length: 45 }, (_, index) => {
     const number = String(index + 1).padStart(2, '0')
     const answerLanguage = index === 21 ? 'es' : language
@@ -156,3 +170,4 @@ const server = await preview({
 })
 server.printUrls()
 console.log(`Acceptance route: /lens/assistants/${slug}/qa`)
+console.log(`Empty list route: /lens/assistants/${emptySlug}/qa`)

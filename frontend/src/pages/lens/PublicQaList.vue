@@ -83,7 +83,7 @@
           >
             <p
               role="alert"
-              class="public-qa-caption text-[12.5px] leading-[1.65]"
+              class="public-qa-caption text-[12.5px] leading-[1.65] tracking-[0.07px]"
             >
               {{ t('lens.qa.loadFailedDescription') }}
             </p>
@@ -130,7 +130,7 @@
               }}
             </h2>
             <p
-              class="public-qa-caption max-w-[46ch] text-[12.5px] leading-[1.65]"
+              class="public-qa-caption max-w-[46ch] text-[12.5px] leading-[1.65] tracking-[0.07px]"
             >
               {{
                 t(
@@ -604,6 +604,9 @@ html[data-theme='dark'] .public-qa-list-page {
   background: var(--qa-panel);
   border-color: var(--qa-line);
 }
+.public-qa-empty {
+  box-shadow: var(--qa-card-shadow);
+}
 .public-qa-more {
   min-height: 50px;
   padding-block: 2px;
@@ -665,6 +668,10 @@ html[data-theme='dark'] .public-qa-list-page {
   outline-offset: 1px;
 }
 @media (min-width: 821px) {
+  .public-qa-empty {
+    box-shadow: none;
+  }
+
   .public-qa-more {
     min-height: 54px;
     padding-block: 4px;
