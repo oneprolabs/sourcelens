@@ -260,13 +260,13 @@
                 <h2>{{ t('notificationManagement.stats.seriesTitle') }}</h2>
                 <p>{{ t('notificationManagement.stats.seriesSubtitle') }}</p>
               </header>
-              <div ref="seriesContainer" class="stats-chart">
-                <Bar
-                  v-if="seriesChartData?.labels.length"
-                  ref="seriesChart"
-                  :data="seriesChartData"
-                  :options="seriesChartOptions"
-                  :aria-label="t('notificationManagement.stats.seriesTitle')"
+              <div class="stats-chart">
+                <NotificationTrend
+                  v-if="seriesChartData"
+                  :labels="seriesChartData.labels"
+                  :datasets="seriesChartData.datasets"
+                  :format-number="formatNum"
+                  :label="t('notificationManagement.stats.seriesTitle')"
                 />
                 <p v-else>{{ t('notificationManagement.stats.noData') }}</p>
                 <ul v-if="seriesChartData" class="sr-only">
@@ -310,12 +310,35 @@
                     :data="channelPieData"
                     :options="channelPieOptions"
                     :aria-label="t('notificationManagement.stats.channelTitle')"
-                  /><span v-if="channelPieData"
-                    ><strong>{{ formatNum(channelTotal) }}</strong
-                    ><small>{{
-                      t('notificationManagement.stats.total')
-                    }}</small></span
-                  >
+                  />
+                  <template v-if="channelPieData">
+                    <svg
+                      class="channel-center"
+                      viewBox="0 0 140 140"
+                      aria-hidden="true"
+                    >
+                      <text
+                        class="channel-total"
+                        x="70"
+                        y="68"
+                        text-anchor="middle"
+                      >
+                        {{ formatNum(channelTotal) }}
+                      </text>
+                      <text
+                        class="channel-total-label"
+                        x="70"
+                        y="84"
+                        text-anchor="middle"
+                      >
+                        {{ t('notificationManagement.stats.total') }}
+                      </text>
+                    </svg>
+                    <span class="sr-only">
+                      {{ t('notificationManagement.stats.total') }}:
+                      {{ formatNum(channelTotal) }}
+                    </span>
+                  </template>
                 </div>
                 <ul role="list">
                   <li v-for="row in channelBarData" :key="row.provider_type">
@@ -391,20 +414,9 @@ import { usePreferencesStore } from '@/store/preferences'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { markRecordsVisit, consumeRecordsReturn } from './statsReturnFocus'
-import { Bar, Doughnut } from 'vue-chartjs'
-import {
-  Chart as ChartJS,
-  ArcElement,
-  BarElement,
-  CategoryScale,
-  Filler,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
-  Legend
-} from 'chart.js'
+import { Doughnut } from 'vue-chartjs'
+import { Chart as ChartJS, ArcElement, Tooltip } from 'chart.js'
+import NotificationTrend from './NotificationTrend.vue'
 import { notificationsAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
@@ -423,18 +435,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDateInput from '@/components/ui/BaseDateInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 
-ChartJS.register(
-  ArcElement,
-  BarElement,
-  CategoryScale,
-  Filler,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
-  Legend
-)
+ChartJS.register(ArcElement, Tooltip)
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -461,8 +462,6 @@ function formatRate(value) {
 }
 
 const statsData = ref(null)
-const seriesContainer = ref(null)
-const seriesChart = ref(null)
 const hasStatsData = computed(() =>
   hasStatisticsData(statsData.value?.summary?.total)
 )
@@ -527,104 +526,32 @@ function bucketLabel(value) {
 
 const seriesChartData = computed(() => {
   const list = seriesItems.value
-  if (list.length === 0) return null
-  if (hasSuccessFailedSeries.value) {
-    return {
-      labels: list.map((r) => bucketLabel(r.bucket)),
-      datasets: [
-        {
-          label: t('notificationManagement.stats.totalSent'),
-          data: list.map((r) => parseStatisticsCount(r.success)),
-          backgroundColor: '#12a594',
-          borderRadius: 2,
-          categoryPercentage: 0.8,
-          barPercentage: 0.78,
-          tension: 0.3,
-          fill: true
-        },
-        {
-          label: t('notificationManagement.stats.totalFailed'),
-          data: list.map((r) => parseStatisticsCount(r.failed)),
-          backgroundColor: isDarkTheme.value ? '#f0705a' : '#b74230',
-          borderRadius: 2,
-          categoryPercentage: 0.8,
-          barPercentage: 0.78,
-          tension: 0.3,
-          fill: true
-        }
+  if (!list.length) return null
+  const successColor = '#19b5a0'
+  const fields = hasSuccessFailedSeries.value
+    ? [
+        ['success', 'totalSent', successColor],
+        ['failed', 'totalFailed', isDarkTheme.value ? '#f2806f' : '#d4503f']
       ]
-    }
-  }
+    : [['count', 'count', successColor]]
   return {
-    labels: list.map((r) => bucketLabel(r.bucket)),
-    datasets: [
-      {
-        label: t('notificationManagement.stats.count'),
-        data: list.map((r) => parseStatisticsCount(r.count)),
-        backgroundColor: '#12a594',
-        borderRadius: 2,
-        categoryPercentage: 0.8,
-        barPercentage: 0.78,
-        tension: 0.3,
-        fill: true
-      }
-    ]
+    labels: list.map((row) => bucketLabel(row.bucket)),
+    datasets: fields.map(([field, label, color]) => ({
+      label: t(`notificationManagement.stats.${label}`),
+      data: list.map((row) => parseStatisticsCount(row[field])),
+      color
+    }))
   }
 })
 
-const seriesChartOptions = computed(() => ({
-  locale: locale.value,
-  responsive: false,
-  maintainAspectRatio: true,
-  aspectRatio: 3.2,
-  plugins: {
-    legend: { display: false },
-    tooltip: {
-      mode: 'index',
-      intersect: false
-    }
-  },
-  scales: {
-    x: {
-      stacked: true,
-      grid: { display: false },
-      ticks: {
-        maxTicksLimit: 10,
-        maxRotation: 0,
-        minRotation: 0,
-        color: isDarkTheme.value ? '#9c9fa9' : '#6b6e77',
-        font: {
-          family: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-          size: 10
-        }
-      }
-    },
-    y: {
-      stacked: true,
-      beginAtZero: true,
-      grid: {
-        color: isDarkTheme.value ? 'rgba(198,200,207,0.14)' : 'rgba(0,0,0,0.06)'
-      },
-      ticks: {
-        precision: 0,
-        color: isDarkTheme.value ? '#9c9fa9' : '#6b6e77',
-        font: {
-          family: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-          size: 10
-        }
-      }
-    }
-  }
-}))
-
 const channelBarData = computed(() => {
   const colors = [
-    isDarkTheme.value ? '#5b7bff' : '#2b4ee6',
-    '#12a594',
-    '#e08a1e',
-    '#d6409f',
-    '#2b8fd6',
-    isDarkTheme.value ? '#98a0ad' : '#7a8494'
+    isDarkTheme.value ? '#7893ff' : '#6384f4',
+    '#19b5a0',
+    '#f2a33a',
+    '#e8639f',
+    '#3aa0f0',
+    '#8d9099'
   ]
   return notificationChannelStats(statsData.value?.by_provider)
     .filter((row) => row.count === null || row.count > 0)
@@ -659,6 +586,7 @@ const channelPieOptions = computed(() => ({
   locale: locale.value,
   responsive: true,
   maintainAspectRatio: false,
+  animation: false,
   cutout: '74.2%',
   layout: { padding: 8 },
   plugins: { legend: { display: false } }
@@ -886,22 +814,6 @@ onMounted(() => {
 })
 
 watch(() => preferencesStore.currentTimezone, fetchStats)
-watch(
-  [seriesContainer, seriesChart],
-  ([container, chart], _previous, onCleanup) => {
-    if (!container || !chart) return
-    let previousWidth = 0
-    const observer = new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width
-      if (width <= 0 || width === previousWidth) return
-      previousWidth = width
-      chart.chart?.resize(width, width / 3.2)
-    })
-    observer.observe(container)
-    onCleanup(() => observer.disconnect())
-  },
-  { flush: 'post' }
-)
 
 onBeforeUnmount(() => {
   statsRequestId++
@@ -1256,7 +1168,6 @@ onBeforeUnmount(() => {
   background: var(--sl-bg-surface);
 }
 .stats-panel header {
-  min-height: 59px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--sl-border-default);
 }
@@ -1303,22 +1214,23 @@ onBeforeUnmount(() => {
   height: 140px;
   flex: none;
 }
-.channel-chart span {
+.channel-center {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
-.channel-chart strong {
-  color: var(--sl-text-primary);
-  font-size: 20px;
+.channel-total {
+  fill: var(--sl-text-primary);
+  font: 700 20px var(--admin-font-family, sans-serif);
 }
-.channel-chart small {
-  color: var(--sl-text-muted);
-  font-size: 10px;
+.channel-total-label {
+  fill: var(--sl-text-subtle);
+  font:
+    400 10px 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 .channel-content ul {
   display: flex;
@@ -1334,6 +1246,7 @@ onBeforeUnmount(() => {
   color: var(--sl-text-secondary);
   font-size: 12px;
   font-weight: 500;
+  line-height: normal;
   overflow-wrap: anywhere;
 }
 .channel-content li i {
@@ -1345,7 +1258,11 @@ onBeforeUnmount(() => {
 .channel-content li b {
   flex: none;
   margin-left: auto;
-  font-weight: 400;
+  color: var(--sl-text-muted);
+  font:
+    400 11px 'JetBrains Mono',
+    ui-monospace,
+    monospace;
   font-variant-numeric: tabular-nums;
 }
 /* Match the point where the 140px ring, 20px gap and 130px legend stop fitting inline. */
@@ -1366,9 +1283,10 @@ onBeforeUnmount(() => {
   text-align: right;
   white-space: normal;
 }
-@media (pointer: coarse) {
+@media (max-width: 820px), (pointer: coarse) {
   .stats-panel .stats-records-link[data-ui-button] {
     min-height: 44px;
+    margin-block: -6px;
   }
 }
 .source-table-wrap {
@@ -1380,9 +1298,6 @@ onBeforeUnmount(() => {
   border-collapse: collapse;
   table-layout: fixed;
   text-align: left;
-}
-.source-panel header {
-  min-height: 43px;
 }
 .source-panel {
   border-radius: 8px;
@@ -1407,8 +1322,9 @@ onBeforeUnmount(() => {
 .source-panel tbody td {
   height: 56px;
   border-bottom-color: var(--sl-border-soft);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 13px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 .source-panel tbody tr:last-child td {
@@ -1436,11 +1352,11 @@ onBeforeUnmount(() => {
   .stats-metric strong {
     font-size: 21px;
   }
+  .stats-panels .stats-panel {
+    border-radius: 18px;
+  }
   .stats-panel header {
     padding: 12px;
-  }
-  .stats-records-link {
-    min-height: 44px;
   }
   .channel-content {
     padding: 12px;
@@ -1469,7 +1385,7 @@ onBeforeUnmount(() => {
     border-bottom: 1px solid var(--sl-border-default);
   }
   .source-panel tbody tr:last-child {
-    border-bottom: 0;
+    border-bottom-color: transparent;
   }
   .source-panel tbody td {
     display: flex;
@@ -1488,8 +1404,8 @@ onBeforeUnmount(() => {
   .source-mobile-label {
     display: block;
     flex: 0 0 76px;
-    color: var(--sl-text-muted);
-    font-family: var(--sl-font-sans, sans-serif);
+    color: var(--sl-text-subtle);
+    font-family: var(--admin-font-family, sans-serif);
     font-size: 11px;
     font-weight: 500;
     line-height: 1.5;

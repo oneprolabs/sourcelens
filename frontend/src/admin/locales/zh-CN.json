@@ -2144,7 +2144,7 @@
       "subtitle": "监控通知发送趋势、成功率及渠道分布",
       "userScope": "用户范围",
       "allUsers": "全部用户",
-      "total": "总数",
+      "total": "合计",
       "totalDesc": "发送总数",
       "totalSent": "成功",
       "sentDesc": "发送成功",
