@@ -226,6 +226,17 @@ test('historical tool calls with unsuccessful results are not shown as completed
     ],
     ['subtool', 'connector', { output: { ok: false } }, 'failed'],
     ['tool', 'connector', { result: { status: 'error' } }, 'failed'],
+    ['subtool', 'connector', { status: 'FAILED' }, 'failed'],
+    [
+      'tool',
+      'connector',
+      {
+        result: {
+          content: '{"success":false,"code":"MCP_ENVIRONMENT_REQUIRED"}'
+        }
+      },
+      'failed'
+    ],
     [
       'tool',
       'execute',

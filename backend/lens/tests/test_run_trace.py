@@ -275,6 +275,26 @@ class AdminRunTrajectoryAPITests(RunTraceFixtureMixin, TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
 
+    def test_admin_run_detail_returns_public_failure_codes(self):
+        diagnostic = "FIXTURE_PRIVATE_SETTING=example at /private/provider"
+        for stored, expected in (
+            (f"Missing MCP environment variable: {diagnostic}", "MCP_ENVIRONMENT_REQUIRED"),
+            (f"LENSNODE_DISCONNECTED: {diagnostic}", "LENSNODE_DISCONNECTED"),
+            ("DOCUMENT_ATTACHMENT_UNAVAILABLE", "DOCUMENT_ATTACHMENT_UNAVAILABLE"),
+            (diagnostic, "LENS_RUN_FAILED"),
+        ):
+            with self.subTest(expected=expected):
+                self.run.status = Run.Status.FAILED
+                self.run.error = stored
+                self.run.save(update_fields=["status", "error"])
+
+                response = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/")
+
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertTrue(response.data["available_actions"]["inspect_configuration"])
+                self.assertEqual(response.data["error"], expected)
+                self.assertNotIn("FIXTURE_PRIVATE_SETTING", response.content.decode())
+
     def test_admin_reads_filtered_cursor_page_with_summary(self):
         started_at = timezone.now() - timedelta(seconds=1)
         events = [

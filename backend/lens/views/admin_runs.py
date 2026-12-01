@@ -1164,7 +1164,7 @@ def _admin_run_detail(run, request=None):
             "answer": (out.content if out else "") or "",
             "citations": public_run_citations(run.citations),
             "output_files": output_files,
-            "error": run.error or "",
+            "error": public_run_error(run.error),
             "agent_rounds": agent_rounds,
             "deep_thinking": runtime_snapshot.get("deep_thinking"),
             "reasoning_effort_requested": runtime_snapshot.get("reasoning_effort_requested"),
@@ -1211,11 +1211,10 @@ def _admin_run_detail(run, request=None):
             }
         )
     if not run._admin_evidence_access:
-        content = {key: row[key] for key in ("attachments", "answer", "citations", "output_files")}
+        content = {key: row[key] for key in ("attachments", "answer", "citations", "output_files", "error")}
         row = _public_admin_run_row(row)
         row.update(content)
         row["available_actions"]["inspect_configuration"] = False
-        row["error"] = public_run_error(run.error)
         row["execution"] = {"status": execution.status} if execution else None
         row["steps"] = [
             {

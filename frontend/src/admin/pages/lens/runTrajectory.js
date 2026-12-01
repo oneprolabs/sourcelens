@@ -67,6 +67,15 @@ const diagnosticField = (key) => key.replaceAll('_', '').toLowerCase()
 const hasDiagnostic = (value) =>
   value && (typeof value !== 'object' || Object.keys(value).length > 0)
 
+function isStructuredFailure(entry) {
+  return (
+    entry?.ok === false ||
+    entry?.success === false ||
+    (typeof entry?.status === 'string' &&
+      FAILURE_STATUSES.has(entry.status.trim().toLowerCase()))
+  )
+}
+
 function diagnosticTextValues(value) {
   if (typeof value === 'string') return value.trim() ? [value.trim()] : []
   if (Array.isArray(value)) return value.flatMap(diagnosticTextValues)
@@ -87,16 +96,20 @@ export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
       ([key, data]) =>
         DIAGNOSTIC_FIELDS.has(diagnosticField(key)) && hasDiagnostic(data)
     )
-    const failed =
-      entry.ok === false ||
-      entry.success === false ||
-      (typeof entry.status === 'string' &&
-        FAILURE_STATUSES.has(entry.status.toLowerCase()))
+    const failed = isStructuredFailure(entry)
     const warnings = fields
-      .filter(([key]) => WARNING_FIELDS.has(diagnosticField(key)))
+      .filter(([key]) => {
+        const field = diagnosticField(key)
+        return WARNING_FIELDS.has(field) || field === 'stderr'
+      })
       .flatMap(([, data]) => diagnosticTextValues(data))
     const result = fields.flatMap(([key, data]) => {
       const field = diagnosticField(key)
+      // References and synopses can include subprocess paths or excerpts.
+      if (field === 'stderrref' || field === 'stderrsynopsis') return []
+      if (failed && /^(stdout|stderr)/.test(field)) return []
+      if (field === 'stderr' && hasDiagnostic(data))
+        return [[key, trajectoryNoticeReason(data, t)]]
       if (field === 'code' && (hasError || failed)) return []
       if (
         NOTICE_TEXT_FIELDS.has(field) &&
@@ -132,7 +145,8 @@ export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
             entry.reason ||
             entry.message ||
             entry.detail ||
-            entry.summary,
+            entry.summary ||
+            entry.stderr,
           t
         )
       ])
@@ -595,14 +609,20 @@ export function isFailedTrajectoryResult(
   const category = eventCategory(event)
   if (category !== 'tool' && category !== 'subtool') return false
   if (
-    output?.ok === false ||
+    isStructuredFailure(payload) ||
+    isStructuredFailure(output) ||
     (Number.isInteger(output?.artifact?.exit_code) &&
       output.artifact.exit_code !== 0)
   ) {
     return true
   }
   if (BUILTIN_TEXT_TOOLS.has(toolName)) return false
-  return trajectoryToolMessage(output?.content ?? output)?.ok === false
+  const content = trajectoryToolMessage(output?.content ?? output)
+  return (
+    isStructuredFailure(content) ||
+    (typeof content === 'string' &&
+      ENVIRONMENT_FAILURE_CODES.has(failureCode(content)))
+  )
 }
 
 function clamp(value, minimum, maximum) {

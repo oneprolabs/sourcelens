@@ -72,6 +72,10 @@ export function trajectoryFailureMessage(payload, output, t, fallback) {
     toolMessage?.error,
     toolMessage?.error_code,
     toolMessage?.code,
+    payload?.reason,
+    payload?.message,
+    output?.stderr,
+    toolMessage?.stderr,
     toolMessage
   ]) {
     const label = runFailureMessage(value, t, '')

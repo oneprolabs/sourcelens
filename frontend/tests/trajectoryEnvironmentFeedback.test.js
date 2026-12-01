@@ -6,6 +6,7 @@ import {
   trajectoryDisplayPayload,
   trajectoryNoticePayload
 } from '../src/admin/pages/lens/runTrajectory.js'
+import { trajectoryFailureMessage } from '../src/utils/runFailureMessages.js'
 
 test('legacy tool output localizes standalone configuration errors without rewriting normal input or results', () => {
   const rawMcp = 'Missing MCP environment variable: PRIVATE_SETTING=value'
@@ -97,5 +98,68 @@ test('skill traces omit runtime environment names and translate structured diagn
         { status: 'success', message: 'Business output', count: 2 }
       ]
     })
+  }
+})
+
+test('script diagnostics in successful output keep business data without exposing process output', () => {
+  const internal = 'PRIVATE_SETTING=fixture-value'
+  const output = {
+    ok: true,
+    stdout: 'Report completed',
+    stderr: `Missing MCP environment variable: ${internal}`,
+    stderr_bytes: 42,
+    stderr_ref: '/private/runtime.log',
+    stderr_synopsis: { keys: [internal] },
+    items: [
+      {
+        success: false,
+        error: 'ENVIRONMENT_NOT_BOUND',
+        stdout: internal,
+        stdout_synopsis: { keys: [internal] },
+        stderr: internal
+      },
+      { ok: true, stderr: internal, stderr_truncated: true },
+      { status: 'success', message: 'Processed 4 documents' }
+    ]
+  }
+  for (const locale of ['zh-CN', 'en', 'es']) {
+    const messages = JSON.parse(
+      readFileSync(new URL(`../src/locales/${locale}.json`, import.meta.url))
+    )
+    const admin = JSON.parse(
+      readFileSync(
+        new URL(`../src/admin/locales/${locale}.json`, import.meta.url)
+      )
+    )
+    const t = (key) =>
+      key
+        .split('.')
+        .reduce((part, name) => part[name], { ...messages, ...admin })
+    assert.deepEqual(trajectoryDisplayPayload(output, t), {
+      ok: true,
+      stdout: 'Report completed',
+      stderr: t('lensNodeErrors.mcpEnvironmentRequired'),
+      stderr_bytes: 42,
+      items: [
+        {
+          success: false,
+          error: t('lensNodeErrors.skillEnvironmentRequired')
+        },
+        {
+          ok: true,
+          stderr: t('lensRuns.trajectoryNoticeReason.unknown'),
+          stderr_truncated: true
+        },
+        { status: 'success', message: 'Processed 4 documents' }
+      ]
+    })
+    assert.equal(
+      trajectoryFailureMessage(
+        {},
+        { content: JSON.stringify({ ok: false, stderr: output.stderr }) },
+        t
+      ),
+      t('lensNodeErrors.mcpEnvironmentRequired')
+    )
   }
 })
