@@ -57,7 +57,7 @@
 | llm-config 大模型配置 | `/management/llm/config` | §87–88、144–145、472、642、647–655、784–788、789、883–892、978、982 | 局部 |
 | n-channels 通知渠道 | `/management/notifier/channels` | §65、246、294–297、640、826、950 | 局部 |
 | a-rules 事件订阅 | `/management/alerts/rules` | §66、116、298–303、627、789、828–829、922、948、974、978、984 | 局部 |
-| a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827、948、972、974、978、984、1012 | 局部 |
+| a-events 通知记录 | `/management/alerts/events` | §67、113–115、304–308、315–316、640、827、948、972、974、978、984、1012、1097 | 局部 |
 | hub 能力市场 | `/management/lens/resources/marketplace` | §22、86、163、471、585–587、641、830、832 | 局部 |
 | connectors 连接 | `/management/lens/resources/connections` | §19、86、471、591–592、641、830–831、833–837、841–842、850、979、1029、1038 | 局部 |
 

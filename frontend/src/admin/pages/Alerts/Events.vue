@@ -631,6 +631,10 @@ onMounted(() => {
 }
 .events-toolbar {
   container-type: inline-size;
+  --events-status-fill: #ececf0;
+}
+:global(:root[data-theme='dark'] .events-toolbar) {
+  --events-status-fill: #2a2b31;
 }
 .events-search-row {
   display: contents;
@@ -937,21 +941,61 @@ onMounted(() => {
 }
 @media (max-width: 820px) {
   .events-toolbar {
-    row-gap: 4px;
+    row-gap: 0;
+    padding-block: 6px;
   }
   .events-search-row {
+    position: relative;
     display: flex;
     flex: 1 0 100%;
     order: -2;
     min-width: 0;
     align-items: center;
-    gap: 8px;
+  }
+  .events-search-row::before {
+    position: absolute;
+    inset: 4px 0;
+    border: 1px solid var(--sl-border-strong);
+    border-radius: 8px;
+    background: var(--sl-bg-canvas);
+    pointer-events: none;
+    content: '';
+  }
+  .events-search-row:has(.admin-toolbar-search:focus-within)::before {
+    border-color: var(--sl-accent);
+    background: var(--sl-bg-surface);
   }
   .events-toolbar .admin-toolbar-search {
     flex: 1 1 0;
     order: 0;
     min-width: 0;
-    padding-inline: 14px;
+    padding-inline: 15px 8px;
+    border: 0;
+    background: transparent;
+  }
+  .events-toolbar .admin-toolbar-search:focus-within {
+    outline: 2px solid var(--sl-accent);
+    outline-offset: -4px;
+  }
+  .events-toolbar :deep(.events-source-filter button[role='combobox']) {
+    isolation: isolate;
+    border-color: transparent;
+    background: transparent;
+  }
+  .events-toolbar :deep(.events-source-filter button[role='combobox']::before) {
+    position: absolute;
+    z-index: -1;
+    inset: 5px 5px 5px 0;
+    border-inline-start: 1px solid var(--sl-border-strong);
+    pointer-events: none;
+    content: '';
+  }
+  .events-toolbar :deep(.events-source-filter.is-set button::before),
+  .events-toolbar
+    :deep(.events-source-filter button[aria-expanded='true']::before) {
+    border: 0;
+    border-radius: 6px;
+    background: var(--sl-brand-soft);
   }
   .events-toolbar .admin-toolbar-search > svg {
     flex-shrink: 0;
@@ -960,11 +1004,39 @@ onMounted(() => {
     padding-inline-start: 7px;
   }
   .events-toolbar .admin-status-tabs {
+    position: relative;
+    isolation: isolate;
     row-gap: 4px;
     padding-block: 0;
+    background: none;
+  }
+  .events-toolbar .admin-status-tabs::before {
+    position: absolute;
+    z-index: -1;
+    inset: 5px 0;
+    border-radius: inherit;
+    background: var(--events-status-fill);
+    pointer-events: none;
+    content: '';
   }
   .events-toolbar .admin-status-tabs button {
+    position: relative;
+    isolation: isolate;
     min-width: 44px;
+  }
+  .events-toolbar .admin-status-tabs button[aria-pressed='true'] {
+    background: transparent;
+    box-shadow: none;
+  }
+  .events-toolbar .admin-status-tabs button[aria-pressed='true']::before {
+    position: absolute;
+    z-index: -1;
+    inset: 8px 0;
+    border-radius: inherit;
+    background: var(--sl-bg-surface);
+    box-shadow: 0 1px 2px rgb(23 24 28 / 12%);
+    pointer-events: none;
+    content: '';
   }
   .events-table thead {
     position: absolute;
