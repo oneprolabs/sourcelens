@@ -50,9 +50,26 @@
           <BaseDateInput
             v-if="granularity === 'day'"
             v-model="selectedDay"
+            class="stats-day-input"
             :aria-label="t('notificationManagement.stats.selectDay')"
             @change="onDayChange"
-          />
+          >
+            <template #icon>
+              <svg
+                class="stats-day-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="4" y="5" width="16" height="15" rx="2" />
+                <path d="M4 10h16M9 3v4M15 3v4" />
+              </svg>
+            </template>
+          </BaseDateInput>
           <div v-else-if="granularity === 'month'" class="stats-month">
             <BaseSelect
               v-model="selectedYear"
@@ -951,6 +968,7 @@ onBeforeUnmount(() => {
   min-width: var(--sl-dropdown-height);
   height: calc(var(--sl-dropdown-height) - 6px);
   padding-inline: 12px;
+  letter-spacing: normal;
 }
 .stats-granularity button[aria-pressed='false'] {
   font-weight: 500;
@@ -972,24 +990,64 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
   gap: 6px;
 }
-.stats-date-filter :deep(label),
-.stats-date-filter :deep(input) {
-  width: 100%;
+.stats-day-input {
+  --stats-day-start: 31px;
+  --stats-day-end: 7px;
+  --stats-day-icon-left: 15px;
+
+  width: min(116px, 100%);
   height: var(--sl-dropdown-height);
 }
-.stats-date-filter :deep(input) {
-  border-color: var(--sl-accent) !important;
+.stats-day-input::before {
+  position: absolute;
+  inset: max(0px, calc((var(--sl-dropdown-height) - 36px) / 2)) 0;
+  border: 1px solid var(--sl-accent);
   border-radius: 8px;
-  background: var(--sl-brand-soft) !important;
-  color: var(--sl-brand-strong) !important;
+  background: var(--sl-brand-soft);
+  pointer-events: none;
+  content: '';
+}
+.stats-day-input :deep(input) {
+  --sl-form-bg: transparent;
+  --sl-form-text: var(--sl-brand-strong);
+
+  width: 100%;
+  height: 100%;
+  border-color: transparent;
+  padding-inline: var(--stats-day-start) var(--stats-day-end);
   font-size: 12px;
+  font-weight: 600;
+}
+.stats-day-input :deep(input::-webkit-calendar-picker-indicator) {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--stats-day-start);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.stats-day-input :deep(.base-date-placeholder) {
+  inset-inline: var(--stats-day-start) 2px;
+  font-size: 11px;
+  letter-spacing: normal;
+}
+.stats-day-icon {
+  position: absolute;
+  top: 50%;
+  left: var(--stats-day-icon-left);
+  width: 12px;
+  height: 12px;
+  transform: translateY(-50%);
+  color: var(--sl-brand-strong);
+  opacity: 0.65;
+  pointer-events: none;
 }
 .stats-date-filter :deep([role='combobox']),
-.stats-user-filter :deep([role='combobox']),
-.stats-date-filter :deep(input) {
+.stats-user-filter :deep([role='combobox']) {
   padding-inline: 8px 22px;
 }
-.stats-date-filter :deep(svg),
+.stats-date-filter :deep([role='combobox'] svg),
 .stats-user-filter :deep(svg) {
   right: 5px;
 }
@@ -1122,15 +1180,21 @@ onBeforeUnmount(() => {
     gap: 4px;
   }
   .stats-date-filter :deep([role='combobox']),
-  .stats-user-filter :deep([role='combobox']),
-  .stats-date-filter :deep(input) {
+  .stats-user-filter :deep([role='combobox']) {
     padding-inline: 5px 16px;
   }
-  .stats-date-filter :deep(svg),
+  .stats-date-filter :deep([role='combobox'] svg),
   .stats-user-filter :deep(svg) {
     right: 3px;
     width: 12px;
     height: 12px;
+  }
+}
+@media (446px <= width < 460px) {
+  .stats-day-input {
+    --stats-day-start: 24px;
+    --stats-day-end: 2px;
+    --stats-day-icon-left: 9px;
   }
 }
 @media (width < 446px) {
@@ -1183,7 +1247,7 @@ onBeforeUnmount(() => {
   .stats-date-filter :deep([role='combobox']) {
     padding-inline: 6px 16px;
   }
-  .stats-date-filter :deep(svg) {
+  .stats-date-filter :deep([role='combobox'] svg) {
     right: 3px;
     width: 12px;
     height: 12px;
