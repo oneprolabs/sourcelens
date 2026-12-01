@@ -1,8 +1,12 @@
 <template>
   <div :aria-busy="loading">
     <BaseLoading v-if="loading" />
-    <div v-else-if="loadError" role="alert" class="task-config-error">
-      <p>{{ loadError }}</p>
+    <div
+      v-else-if="loadError"
+      role="alert"
+      class="task-config-error text-danger-700"
+    >
+      <p>{{ t(loadError) }}</p>
       <BaseButton variant="secondary" @click="loadConfig">
         {{ t('common.tryAgain') }}
       </BaseButton>
@@ -46,11 +50,21 @@
               {{ t(`taskManagement.settings.${field.title}`) }}
               <span>（{{ field.key }}）</span>
             </label>
-            <p v-if="field.description">
+            <p v-if="field.description" :id="`task-help-${field.key}`">
               {{ t(`taskManagement.settings.${field.description}`) }}
             </p>
-            <p v-if="field.availability && !availability[field.availability]">
+            <p
+              v-if="field.availability && !availability[field.availability]"
+              :id="`task-help-${field.key}`"
+            >
               {{ t('taskManagement.settings.runtimeDisabled') }}
+            </p>
+            <p
+              v-if="fieldErrors[field.key]"
+              :id="`task-error-${field.key}`"
+              class="text-danger-700"
+            >
+              {{ t(fieldErrors[field.key], { max: field.max }) }}
             </p>
           </div>
           <label v-if="field.type === 'switch'" class="task-config-switch">
@@ -60,7 +74,9 @@
               type="checkbox"
               role="switch"
               :aria-label="t(`taskManagement.settings.${field.title}`)"
+              v-bind="fieldFeedback(field)"
               :disabled="!availability[field.availability]"
+              @change="clearFieldError(field.key)"
             />
             <span aria-hidden="true" />
           </label>
@@ -74,6 +90,8 @@
             step="1"
             required
             class="task-config-input"
+            v-bind="fieldFeedback(field)"
+            @input="clearFieldError(field.key)"
           />
           <input
             v-else
@@ -82,11 +100,17 @@
             type="text"
             required
             class="task-config-input is-cron"
+            v-bind="fieldFeedback(field)"
+            @input="clearFieldError(field.key)"
           />
         </div>
       </fieldset>
-      <p v-if="saveError" role="alert" class="task-config-save-error">
-        {{ saveError }}
+      <p
+        v-if="saveError"
+        role="alert"
+        class="task-config-save-error text-danger-700"
+      >
+        {{ t(saveError) }}
       </p>
     </form>
   </div>
@@ -115,6 +139,7 @@ const loading = ref(true)
 const saving = ref(false)
 const loadError = ref('')
 const saveError = ref('')
+const fieldErrors = ref({})
 const form = reactive({})
 const initialValues = ref({})
 const availability = reactive({ cleanup: true, mark_timeout: true })
@@ -179,14 +204,15 @@ function applyConfig(data) {
 function resetForm() {
   Object.assign(form, initialValues.value)
   saveError.value = ''
+  fieldErrors.value = {}
 }
 async function loadConfig() {
   loading.value = true
   loadError.value = ''
   try {
     applyConfig(extractResponseData(await taskManagementApi.getConfig()))
-  } catch (error) {
-    loadError.value = t('common.error')
+  } catch {
+    loadError.value = 'taskManagement.settings.loadFailed'
   } finally {
     loading.value = false
   }
@@ -196,6 +222,44 @@ function submitOnKeyboard(event) {
     event.currentTarget.form?.requestSubmit(event.currentTarget)
   }
 }
+function fieldFeedback(field) {
+  const error = fieldErrors.value[field.key]
+  const help =
+    field.description ||
+    (field.availability && !availability[field.availability])
+  return {
+    'aria-invalid': error ? 'true' : undefined,
+    'aria-describedby':
+      [error && `task-error-${field.key}`, help && `task-help-${field.key}`]
+        .filter(Boolean)
+        .join(' ') || undefined
+  }
+}
+function clearFieldError(key) {
+  if (!Object.hasOwn(fieldErrors.value, key)) return
+  delete fieldErrors.value[key]
+  if (!Object.keys(fieldErrors.value).length) saveError.value = ''
+}
+function applySaveError(error) {
+  const payload = error?.response?.data
+  const data = payload?.data ?? payload
+  const details = data?.errors ?? data
+  if (error?.response?.status === 400 && details) {
+    for (const field of fields) {
+      if (!Object.hasOwn(details, field.key)) continue
+      const key =
+        field.type === 'number'
+          ? 'invalidRange'
+          : field.type === 'switch'
+            ? 'runtimeDisabled'
+            : 'invalidCrontab'
+      fieldErrors.value[field.key] = `taskManagement.settings.${key}`
+    }
+  }
+  saveError.value = Object.keys(fieldErrors.value).length
+    ? 'taskManagement.settings.reviewFields'
+    : 'taskManagement.settings.saveFailed'
+}
 async function saveConfig(event) {
   if (saving.value || !dirty.value) return
   const saveButton = event?.submitter
@@ -204,6 +268,7 @@ async function saveConfig(event) {
     !!saveButton && ownerDocument?.activeElement === saveButton
   saving.value = true
   saveError.value = ''
+  fieldErrors.value = {}
   try {
     const changes = Object.fromEntries(
       keys
@@ -215,7 +280,7 @@ async function saveConfig(event) {
     )
     showSuccess(t('taskManagement.settings.saveSuccess'))
   } catch (error) {
-    saveError.value = t('taskManagement.settings.saveFailed')
+    applySaveError(error)
   } finally {
     saving.value = false
   }
@@ -258,7 +323,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 10px 32px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--sl-border-default);
 }
@@ -290,6 +355,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   flex-wrap: wrap;
   gap: 8px;
 }
+.task-config-panel .task-config-actions > [data-ui-button] {
+  height: 30px;
+}
 .task-config-fields {
   padding: 6px 16px 16px;
 }
@@ -316,9 +384,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 }
 .task-config-copy p {
   margin: 0;
-  color: var(--sl-text-secondary);
   font-size: 11.6667px;
   line-height: 19.6px;
+}
+.task-config-copy p:not(.text-danger-700) {
+  color: var(--sl-text-secondary);
 }
 .task-config-input {
   width: 170px;
@@ -331,11 +401,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   color: var(--sl-text-primary);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 12px;
+  line-height: 1;
 }
 .task-config-input:focus-visible,
 .task-config-switch input:focus-visible + span {
-  outline: 2px solid #6686fa;
+  outline: 2px solid var(--sl-accent);
   outline-offset: 2px;
+}
+.task-config-input[aria-invalid='true'] {
+  border-color: var(--sl-danger, #c23932);
 }
 .task-config-switch {
   position: relative;
@@ -364,7 +438,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   transition: transform 0.15s;
 }
 .task-config-switch input:checked + span {
-  background: #6483fb;
+  background: var(--sl-accent);
 }
 .task-config-switch input:checked + span::after {
   transform: translate(16px, 2px);
@@ -376,7 +450,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 .task-config-save-error,
 .task-config-error {
   padding: 16px;
-  color: #c23932;
   font-size: 13px;
 }
 .task-config-error button {

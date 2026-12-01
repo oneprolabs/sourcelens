@@ -21,6 +21,9 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
+:global(.admin-page-content:has(> .task-settings-page)) {
+  height: auto;
+}
 .task-settings-page .admin-page-heading {
   min-height: 26px;
   margin-bottom: 12px;

@@ -83,7 +83,7 @@ test('load failure remains retryable and never presents loaded defaults', async 
     }
   })
   await run('loadConfig()')
-  assert.equal(run('loadError.value'), 'common.error')
+  assert.equal(run('loadError.value'), 'taskManagement.settings.loadFailed')
   assert.equal(run('Object.keys(form).length'), 0)
   await run('loadConfig()')
   assert.equal(run('loadError.value'), '')
@@ -109,6 +109,49 @@ test('failed save keeps edited inputs and warns on page close', async () => {
     ),
     true
   )
+})
+
+test('field validation retains drafts and only maps known configuration keys', async () => {
+  const diagnostic = 'FIXTURE_CRON_CONFIG=invalid /private/settings'
+  const run = setup({
+    getConfig: async () => ({ data: config }),
+    updateConfig: async () => {
+      throw {
+        response: {
+          status: 400,
+          data: {
+            data: {
+              cleanup_crontab: [diagnostic],
+              mark_timeout_crontab: [diagnostic],
+              [diagnostic]: [diagnostic]
+            }
+          }
+        }
+      }
+    }
+  })
+  await run('loadConfig()')
+  run("form.cleanup_crontab = 'bad'; form.mark_timeout_crontab = 'broken'")
+  await run('saveConfig()')
+  assert.equal(run('form.cleanup_crontab'), 'bad')
+  assert.equal(run('form.mark_timeout_crontab'), 'broken')
+  assert.equal(
+    run('JSON.stringify(fieldErrors.value)'),
+    JSON.stringify({
+      cleanup_crontab: 'taskManagement.settings.invalidCrontab',
+      mark_timeout_crontab: 'taskManagement.settings.invalidCrontab'
+    })
+  )
+  assert.equal(run('saveError.value'), 'taskManagement.settings.reviewFields')
+  run("clearFieldError('cleanup_crontab')")
+  assert.equal(
+    run('Object.keys(fieldErrors.value).join(",")'),
+    'mark_timeout_crontab'
+  )
+  run('resetForm()')
+  assert.equal(run('Object.keys(fieldErrors.value).length'), 0)
+  assert.equal(run('saveError.value'), '')
+  assert.equal(run('dirty.value'), false)
 })
 
 test('save supports keyboard submission and preserves intentional focus after failure', async () => {
