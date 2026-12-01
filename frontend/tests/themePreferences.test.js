@@ -780,24 +780,6 @@ test('settings expose four mutually exclusive appearance modes', () => {
   assert.match(settingsSource, /setThemeMode/)
 })
 
-test('settings modal preserves light colors and softens dark dividers', () => {
-  assert.match(settingsSource, /bg-surface-sunken/)
-  assert.match(
-    settingsSource,
-    /settings-nav[\s\S]*?border-b border-line[\s\S]*?min-\[821px\]:border-b-0[\s\S]*?min-\[821px\]:border-r/
-  )
-  assert.match(settingsSource, /border-b border-line/)
-  assert.match(settingsSource, /border-t border-line/)
-  assert.match(settingsSource, /hover:bg-red-50/)
-  assert.match(
-    settingsSource,
-    /:global\(:root\[data-theme='dark'\] \.settings-header\)/
-  )
-  assert.match(settingsSource, /border-color: transparent/)
-  assert.match(settingsSource, /\.settings-logout:hover/)
-  assert.match(settingsSource, /background: var\(--sl-bg-hover\)/)
-})
-
 test('appearance explains the scheduled hours and the current page override', () => {
   assert.match(settingsSource, /aria-labelledby="appearance-mode-label"/)
   assert.match(

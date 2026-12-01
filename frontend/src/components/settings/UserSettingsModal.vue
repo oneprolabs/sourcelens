@@ -27,34 +27,32 @@
           role="dialog"
           aria-modal="true"
           aria-labelledby="settings-modal-title"
-          class="settings-modal relative flex h-[min(501px,90dvh)] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-soft-lg min-[821px]:h-[501px] min-[821px]:max-h-[calc(100dvh_-_32px)] min-[821px]:max-w-[640px] min-[821px]:rounded-2xl"
+          class="settings-modal relative flex h-[min(501px,90dvh)] w-full max-w-none flex-col overflow-hidden border shadow-soft-lg min-[821px]:h-[501px] min-[821px]:max-h-[calc(100dvh_-_32px)] min-[821px]:max-w-[640px]"
           :class="{
             'settings-profile': activeSection === 'profile',
             'settings-appearance': activeSection === 'appearance',
             'settings-agent': activeSection === 'agent-integration',
-            'settings-notifications': activeSection === 'notifications',
-            'settings-security': activeSection === 'security',
-            'settings-release': activeSection === 'release-notes'
+            'settings-notifications': activeSection === 'notifications'
           }"
         >
           <header
-            class="settings-header flex h-[59px] shrink-0 items-center justify-between border-b border-line px-5"
+            class="settings-header flex h-[59px] shrink-0 items-center justify-between border-b px-5"
           >
             <h2
               id="settings-modal-title"
-              class="text-base font-semibold text-theme"
+              class="text-[15px] font-bold leading-[1.3]"
             >
               {{ t('common.settings') }}
             </h2>
             <button
               ref="closeButtonRef"
               type="button"
-              class="flex h-11 w-11 items-center justify-center rounded-lg text-theme-subtle transition-colors hover:bg-surface-hover hover:text-theme-secondary min-[821px]:h-8 min-[821px]:w-8"
+              class="settings-close flex items-center justify-center rounded-lg"
               :aria-label="t('common.close')"
               @click="emit('close')"
             >
               <svg
-                class="h-4 w-4"
+                class="size-[15px]"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -69,47 +67,38 @@
               </svg>
             </button>
           </header>
-          <div
-            class="settings-layout flex min-h-0 flex-1 flex-col min-[821px]:flex-row"
-          >
+          <div class="settings-layout min-h-0 flex-1">
             <!-- Left nav -->
             <nav
-              class="settings-nav flex w-full shrink-0 flex-row border-b border-line bg-surface-sunken px-2 py-3 min-[821px]:w-[188px] min-[821px]:flex-col min-[821px]:border-b-0 min-[821px]:border-r min-[821px]:p-[10px]"
+              class="settings-nav min-w-0"
+              :aria-label="t('common.settings')"
             >
-              <div
-                class="settings-nav-tabs settings-nav-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto min-[821px]:block min-[821px]:space-y-px min-[821px]:overflow-auto"
-              >
+              <div ref="navTabsRef" class="settings-nav-tabs">
                 <button
                   v-for="section in sections"
                   :key="section.key"
                   type="button"
-                  class="flex min-h-11 w-auto shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors min-[821px]:min-h-[34px] min-[821px]:w-full min-[821px]:justify-start min-[821px]:px-2.5 min-[821px]:py-1"
+                  class="settings-nav-button"
                   :aria-label="section.label"
                   :aria-current="
                     activeSection === section.key ? 'page' : undefined
                   "
-                  :class="
-                    activeSection === section.key
-                      ? 'settings-nav-active bg-surface font-medium text-theme shadow-sm'
-                      : 'text-theme-secondary hover:bg-surface-hover hover:text-theme'
-                  "
+                  @focus="keepNavButtonVisible($event.currentTarget)"
                   @click="activeSection = section.key"
                 >
-                  <component :is="section.icon" class="h-4 w-4 shrink-0" />
-                  <span
-                    class="whitespace-nowrap text-sm min-[821px]:min-w-0 min-[821px]:flex-1 min-[821px]:truncate min-[821px]:text-[13px]"
-                  >
-                    {{ section.label }}
-                  </span>
-                  <span
-                    v-if="
-                      section.key === 'release-notes' &&
-                      uiStore.hasUnreadReleaseNotes
-                    "
-                    class="h-2 w-2 shrink-0 rounded-full bg-primary-500"
-                  >
-                    <span class="sr-only">
-                      {{ t('settings.modal.releaseNotesUnread') }}
+                  <span class="settings-nav-item">
+                    <component :is="section.icon" aria-hidden="true" />
+                    <span class="truncate">{{ section.label }}</span>
+                    <span
+                      v-if="
+                        section.key === 'release-notes' &&
+                        uiStore.hasUnreadReleaseNotes
+                      "
+                      class="size-2 shrink-0 rounded-full bg-primary-500"
+                    >
+                      <span class="sr-only">
+                        {{ t('settings.modal.releaseNotesUnread') }}
+                      </span>
                     </span>
                   </span>
                 </button>
@@ -362,6 +351,7 @@ const preferencesStore = usePreferencesStore()
 const languages = computed(() => getUiLanguageOptions())
 const activeSection = ref('profile')
 const dialogRef = ref(null)
+const navTabsRef = ref(null)
 const contentRef = ref(null)
 const closeButtonRef = ref(null)
 const dialogToken = Symbol('user-settings')
@@ -497,6 +487,24 @@ function closeDialog() {
   })
 }
 
+function keepNavButtonVisible(button) {
+  const rail = navTabsRef.value
+  if (!rail || !button) return
+  const viewport = rail.getBoundingClientRect()
+  const item = button.getBoundingClientRect()
+  rail.scrollBy({
+    left:
+      item.left < viewport.left
+        ? item.left - viewport.left
+        : Math.max(0, item.right - viewport.right),
+    top:
+      item.top < viewport.top
+        ? item.top - viewport.top
+        : Math.max(0, item.bottom - viewport.bottom),
+    behavior: 'instant'
+  })
+}
+
 watch(
   () => props.show,
   async (show) => {
@@ -527,6 +535,17 @@ watch(
   { immediate: true }
 )
 
+watch(
+  [() => props.show, activeSection, locale],
+  ([show]) => {
+    if (!show) return
+    keepNavButtonVisible(
+      navTabsRef.value?.querySelector('[aria-current="page"]')
+    )
+  },
+  { flush: 'post' }
+)
+
 onBeforeUnmount(closeDialog)
 </script>
 
@@ -534,81 +553,164 @@ onBeforeUnmount(closeDialog)
 .settings-modal {
   --settings-accent: #6384f4;
   --settings-accent-soft: #eff3ff;
+  --settings-canvas: #f3f3f5;
+  --settings-surface: #fff;
+  --settings-line: #e8e8ec;
+  --settings-edge: #dcdce1;
+  --settings-ink: #17181c;
+  --settings-muted: #43454c;
+  --settings-hover: #f1f1f4;
+  --settings-tab-shadow:
+    0 1px 2px rgb(23 24 28 / 3%), 0 4px 16px rgb(23 24 28 / 4%);
+  border-color: var(--settings-edge);
+  border-radius: 14px 14px 0 0;
+  background: var(--settings-surface);
 }
 
-.settings-appearance {
-  --appearance-canvas: #f3f3f5;
-  --appearance-surface: #fff;
-  --appearance-line: #dcdce1;
-  --appearance-ink: #6b6e77;
-  --appearance-chip: #ececf0;
-  --appearance-hover: #f1f1f4;
-  --appearance-accent-ink: #4a68d8;
-  background: var(--appearance-surface);
+.settings-header {
+  border-color: var(--settings-line);
+  color: var(--settings-ink);
 }
 
-.settings-appearance .settings-nav {
-  background: var(--appearance-canvas);
+.settings-close {
+  inline-size: 44px;
+  block-size: 44px;
+  margin-inline-end: -7px;
+  color: var(--settings-muted);
 }
 
-:is(
-    .settings-agent,
-    .settings-notifications,
-    .settings-security,
-    .settings-release
-  )
-  .settings-nav {
-  background: #f3f3f5;
+.settings-close:hover {
+  background: var(--settings-hover);
+  color: var(--settings-ink);
 }
 
-:is(
-    .settings-agent,
-    .settings-notifications,
-    .settings-security,
-    .settings-release
-  )
-  .settings-content {
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, auto);
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 8px;
+  border-block-end: 1px solid var(--settings-line);
+  background: var(--settings-canvas);
+}
+
+.settings-nav-tabs {
+  display: flex;
+  gap: 1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-nav-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  text-align: start;
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  inline-size: 100%;
+  min-block-size: 34px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  color: var(--settings-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.settings-nav-item svg {
+  flex: none;
+  inline-size: 15px;
+  block-size: 15px;
+  opacity: 0.7;
+}
+
+.settings-nav-button:hover .settings-nav-item {
+  background: var(--settings-hover);
+}
+
+.settings-nav-button[aria-current='page'] .settings-nav-item {
+  background: var(--settings-surface);
+  color: var(--settings-ink);
+  font-weight: 600;
+  box-shadow: var(--settings-tab-shadow);
+}
+
+.settings-nav-button:focus-visible .settings-nav-item {
+  outline: 2px solid var(--settings-accent);
+  outline-offset: -2px;
+}
+
+.settings-content {
   scrollbar-width: thin;
 }
 
-:global(
-  :root[data-theme='dark']
-    :is(
-      .settings-agent,
-      .settings-notifications,
-      .settings-security,
-      .settings-release
-    )
-) {
-  background: #222328;
-}
-
-:global(
-  :root[data-theme='dark']
-    :is(
-      .settings-agent,
-      .settings-notifications,
-      .settings-security,
-      .settings-release
-    )
-    .settings-nav
-) {
-  background: #1b1c20;
-}
-
-:is(.settings-security, .settings-release) {
-  border-color: #dcdce1;
-  border-radius: 14px 14px 0 0;
-}
-
-:global(:root[data-theme='dark'] :is(.settings-security, .settings-release)) {
-  border-color: #3a3c44;
-}
-
 @media (min-width: 821px) {
-  :is(.settings-security, .settings-release) {
+  .settings-modal {
     border-radius: 14px;
   }
+
+  .settings-layout {
+    grid-template-columns: 188px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .settings-close {
+    inline-size: 30px;
+    block-size: 30px;
+    margin-inline-end: 0;
+  }
+
+  .settings-nav {
+    padding: 10px;
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--settings-line);
+  }
+
+  .settings-nav-tabs {
+    flex: 1;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .settings-nav-button {
+    min-block-size: 34px;
+  }
+}
+
+@media (min-width: 821px) and (any-pointer: coarse) {
+  .settings-close {
+    inline-size: 44px;
+    block-size: 44px;
+    margin-inline-end: -7px;
+  }
+
+  .settings-nav-button {
+    min-block-size: 44px;
+  }
+
+  .settings-logout {
+    min-block-size: 44px;
+  }
+}
+
+.settings-appearance {
+  --appearance-surface: var(--settings-surface);
+  --appearance-line: var(--settings-edge);
+  --appearance-ink: #6b6e77;
+  --appearance-chip: #ececf0;
+  --appearance-hover: var(--settings-hover);
+  --appearance-accent-ink: #4a68d8;
 }
 
 .settings-notifications {
@@ -623,12 +725,6 @@ onBeforeUnmount(closeDialog)
   --notification-muted: #9c9fa9;
   --notification-divider: #292b31;
   --notification-track: #3a3c44;
-}
-
-@media (max-width: 820px) {
-  .settings-notifications .settings-nav {
-    padding-block: 8px;
-  }
 }
 
 .appearance-heading {
@@ -724,6 +820,14 @@ input:checked + .appearance-option-indicator::after {
 }
 
 @media (forced-colors: active) {
+  .settings-nav-button[aria-current='page'] .settings-nav-item {
+    border: 1px solid ButtonText;
+  }
+
+  .settings-nav-button:focus-visible .settings-nav-item {
+    outline-color: Highlight;
+  }
+
   .appearance-option:has(input:focus-visible) {
     outline-color: Highlight;
   }
@@ -737,21 +841,9 @@ input:checked + .appearance-option-indicator::after {
 }
 
 :global(:root[data-theme='dark'] .settings-appearance) {
-  --appearance-canvas: #1b1c20;
-  --appearance-surface: #222328;
-  --appearance-line: #3a3c44;
   --appearance-ink: #9c9fa9;
   --appearance-chip: #2c2e35;
-  --appearance-hover: #26272c;
   --appearance-accent-ink: #aebdfb;
-}
-
-.settings-nav-scrollbar {
-  scrollbar-width: none;
-}
-
-.settings-nav-scrollbar::-webkit-scrollbar {
-  display: none;
 }
 
 .settings-content {
@@ -763,39 +855,28 @@ input:checked + .appearance-option-indicator::after {
   outline-offset: -2px;
 }
 
-.settings-profile .settings-nav {
-  background: var(--sl-bg-canvas);
-}
-
 @media (max-width: 820px) {
   .settings-profile {
     height: min(640px, 90dvh);
-  }
-
-  .settings-profile .settings-nav {
-    padding-block: 7px;
   }
 }
 
 :global(:root[data-theme='dark'] .settings-modal) {
   --settings-accent: #849df7;
   --settings-accent-soft: rgb(132 157 247 / 15%);
-  border-color: rgb(var(--sl-border-default-rgb) / 60%);
+  --settings-canvas: #1b1c20;
+  --settings-surface: #222328;
+  --settings-line: #2e3036;
+  --settings-edge: #3a3c44;
+  --settings-ink: #ececef;
+  --settings-muted: #c6c8cf;
+  --settings-hover: #26272c;
+  --settings-tab-shadow:
+    0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 18%);
 }
 
-:global(:root[data-theme='dark'] .settings-nav),
-:global(:root[data-theme='dark'] .settings-logout-wrap),
-:global(:root[data-theme='dark'] .settings-header) {
-  border-color: transparent;
-}
-
-:global(:root[data-theme='dark'] .settings-nav-title) {
-  color: var(--sl-text-primary);
-}
-
-:global(:root[data-theme='dark'] .settings-nav-active) {
-  background: var(--sl-bg-selected);
-  box-shadow: none;
+.settings-logout-wrap {
+  border-color: var(--settings-line);
 }
 
 :global(:root[data-theme='dark'] .settings-logout:hover),
