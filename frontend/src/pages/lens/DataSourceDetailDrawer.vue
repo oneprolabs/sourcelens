@@ -9,38 +9,46 @@
     @close="!settingsBusy && $emit('close')"
   >
     <template v-if="datasource" #tabs>
-      <div>
-        <div class="knowledge-detail-tabs">
-          <button
-            type="button"
-            class="detail-tab"
-            :class="activeTab === 'basic' ? 'detail-tab-active' : ''"
-            @click="activeTab = 'basic'"
-          >
-            {{ t('lensAdmin.datasourceDetail.tabs.basic') }}
-          </button>
-          <button
-            type="button"
-            class="detail-tab"
-            :class="activeTab === 'details' ? 'detail-tab-active' : ''"
-            @click="activeTab = 'details'"
-          >
-            {{ t('lensAdmin.datasourceDetail.tabs.details') }}
-          </button>
-          <button
-            type="button"
-            class="detail-tab"
-            :class="activeTab === 'files' ? 'detail-tab-active' : ''"
-            @click="activeTab = 'files'"
-          >
-            {{ t('lensAdmin.datasourceDetail.tabs.files') }}
-          </button>
-        </div>
+      <div
+        class="knowledge-detail-tabs"
+        role="tablist"
+        :aria-label="t('lensAdmin.datasourceDetail.title')"
+        @focusout="resetTabFocus"
+      >
+        <button
+          v-for="(tab, index) in detailTabs"
+          :id="`${detailId}-tab-${tab}`"
+          :key="tab"
+          class="detail-tab"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === tab"
+          :aria-controls="`${detailId}-panel-${tab}`"
+          :tabindex="focusedTab === tab ? 0 : -1"
+          @focus="focusedTab = tab"
+          @click="selectTab(tab, $event)"
+          @keydown.left.prevent="focusTab(index - 1, $event)"
+          @keydown.right.prevent="focusTab(index + 1, $event)"
+          @keydown.home.prevent="focusTab(0, $event)"
+          @keydown.end.prevent="focusTab(-1, $event)"
+        >
+          <span>{{ t(`lensAdmin.datasourceDetail.tabs.${tab}`) }}</span>
+          <small v-if="tab === 'details' && historyTotal !== null">
+            {{ n(historyTotal) }}
+          </small>
+        </button>
       </div>
     </template>
 
     <div v-if="datasource">
-      <div v-show="activeTab === 'basic'" class="knowledge-detail-basic">
+      <div
+        v-show="activeTab === 'basic'"
+        :id="`${detailId}-panel-basic`"
+        role="tabpanel"
+        :aria-labelledby="`${detailId}-tab-basic`"
+        tabindex="0"
+        class="knowledge-detail-basic"
+      >
         <DrawerSection
           :title="t('lensAdmin.datasourceDetail.storage.title')"
           class="datasource-storage-block knowledge-detail-section knowledge-detail-storage"
@@ -373,6 +381,10 @@
       </div>
       <div
         v-show="activeTab === 'details'"
+        :id="`${detailId}-panel-details`"
+        role="tabpanel"
+        :aria-labelledby="`${detailId}-tab-details`"
+        tabindex="0"
         class="knowledge-task-history"
         :aria-busy="tasksLoading"
       >
@@ -575,7 +587,14 @@
           </div>
         </div>
       </div>
-      <div v-show="activeTab === 'files'" class="space-y-3">
+      <div
+        v-show="activeTab === 'files'"
+        :id="`${detailId}-panel-files`"
+        role="tabpanel"
+        :aria-labelledby="`${detailId}-tab-files`"
+        tabindex="0"
+        class="space-y-3"
+      >
         <div class="knowledge-file-toolbar">
           <form class="knowledge-file-search" @submit.prevent="searchFiles">
             <SearchIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -749,7 +768,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CheckIcon,
@@ -820,9 +839,34 @@ defineEmits([
   'upload'
 ])
 
-const { t, locale } = useI18n()
+const { t, n, locale } = useI18n()
 const formatDateTime = useShortDateTime()
+const detailId = useId()
+const detailTabs = ['basic', 'details', 'files']
 const activeTab = ref('basic')
+const focusedTab = ref('basic')
+const historyTotal = ref(null)
+
+function selectTab(tab, event) {
+  focusedTab.value = tab
+  if (activeTab.value === tab) return
+  activeTab.value = tab
+  const body = event.currentTarget
+    .closest('[data-drawer-panel]')
+    ?.querySelector('[data-drawer-body]')
+  if (body) body.scrollTop = 0
+}
+
+function focusTab(index, event) {
+  const tabs = event.currentTarget.parentElement.children
+  tabs[(index + tabs.length) % tabs.length]?.focus()
+}
+
+function resetTabFocus(event) {
+  if (!event.currentTarget.contains(event.relatedTarget))
+    focusedTab.value = activeTab.value
+}
+
 const settingsForm = ref(null)
 const settingsBusy = ref(false)
 const settingsDirty = ref(false)
@@ -1280,6 +1324,8 @@ async function loadTasks(options = {}) {
     }
     tasks.value = list
     totalCount.value = total
+    historyTotal.value =
+      Number.isSafeInteger(serverTotal) && serverTotal >= 0 ? serverTotal : null
     totalPages.value = total > 0 ? Math.ceil(total / pageSize) : 1
     if (hasProcessingTasks()) startProcessingRefresh()
     else stopProcessingRefresh()
@@ -1291,6 +1337,7 @@ async function loadTasks(options = {}) {
     if (!options.silent) {
       resetTaskList()
       stopProcessingRefresh()
+      historyTotal.value = null
     }
     tasksError.value = true
     return false
@@ -1432,6 +1479,12 @@ function taskTypeLabel(task) {
 function formatTrigger(task) {
   return datasourceTaskTriggerLabel(task?.trigger || task?.metadata?.trigger, t)
 }
+
+watch([() => props.datasource?.uuid, () => props.show], () => {
+  activeTab.value = 'basic'
+  focusedTab.value = 'basic'
+  historyTotal.value = null
+})
 
 watch(
   () => [props.datasource?.uuid, props.show, activeTab.value],
@@ -1918,18 +1971,6 @@ function isHttpUrl(value) {
 </script>
 
 <style scoped>
-.detail-tab {
-  @apply border-b-2 border-transparent py-3 text-sm font-medium text-ink-500 transition-colors;
-}
-
-.detail-tab:hover {
-  @apply text-ink-700;
-}
-
-.detail-tab-active {
-  @apply border-primary-500 text-primary-600;
-}
-
 .knowledge-file-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 10rem 12rem;
