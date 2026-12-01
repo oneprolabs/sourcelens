@@ -270,11 +270,8 @@
             </section>
 
             <div class="admin-settings-save">
-              <span class="flex-1 text-sm text-ink-500" role="status">
-                <span
-                  v-if="dirty"
-                  class="mr-2 inline-block h-2 w-2 rounded-full bg-warning align-middle"
-                />
+              <span class="tenant-save-status" role="status">
+                <span v-if="dirty" class="tenant-save-dot" aria-hidden="true" />
                 {{
                   dirty ? t('management.unsavedChanges') : t('management.saved')
                 }}
@@ -541,6 +538,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.admin-page-heading h1 {
+  letter-spacing: normal;
+}
+
 .admin-settings-panel {
   border-radius: 16px;
 }
@@ -713,11 +714,64 @@ onBeforeUnmount(() => {
 
 .admin-settings-save {
   border-radius: 16px;
+  box-shadow:
+    0 6px 20px rgb(23 24 28 / 10%),
+    0 18px 48px rgb(23 24 28 / 8%);
+}
+
+.admin-settings-save > .tenant-save-status {
+  flex: 1;
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.tenant-save-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c27a0a;
+}
+
+.admin-settings-save :deep([data-ui-button]) {
+  line-height: 1;
+  letter-spacing: normal;
+}
+
+.admin-settings-save :deep([data-variant='outline']:not(:hover)) {
+  border-color: var(--sl-border-strong);
+}
+
+:root[data-theme='dark'] .admin-settings-save {
+  box-shadow:
+    0 8px 24px rgb(0 0 0 / 50%),
+    0 20px 48px rgb(0 0 0 / 40%);
+}
+
+:root[data-theme='dark'] .tenant-save-dot {
+  background: #efb04c;
+}
+
+:root[data-theme='dark'] .admin-settings-save :deep([data-variant='primary']) {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 @media (min-width: 821px) {
   .admin-page-heading {
     min-height: 0;
+  }
+}
+
+@media (min-width: 821px) and (any-pointer: coarse) {
+  .admin-settings-save {
+    padding-block: 12px;
+  }
+
+  .admin-settings-save :deep(button) {
+    height: 44px;
   }
 }
 
@@ -798,11 +852,6 @@ onBeforeUnmount(() => {
     grid-template-columns: minmax(0, 1fr) auto auto;
     padding-block: 8px;
     border-radius: 18px;
-  }
-
-  .admin-settings-save > span {
-    line-height: 1.45;
-    overflow-wrap: anywhere;
   }
 
   .admin-settings-save :deep(button) {
