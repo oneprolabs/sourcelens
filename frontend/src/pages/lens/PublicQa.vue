@@ -193,7 +193,7 @@
               :to="`/lens/assistants/${qa.assistant_slug}/chat`"
               :aria-description="qa.assistant_name"
               :title="qa.assistant_name"
-              class="qa-continue inline-flex min-h-11 w-full min-w-0 max-w-full items-center justify-center rounded-full px-[18px] py-2 text-center text-[12.5px]/none font-semibold text-white no-underline min-[388px]:min-w-[126px] min-[560px]:w-auto min-[821px]:min-h-9"
+              class="qa-continue inline-flex min-h-9 w-full min-w-0 max-w-full items-center justify-center rounded-full px-[18px] py-2 text-center text-[12.5px]/none font-semibold text-white no-underline min-[388px]:min-w-[126px] min-[560px]:w-auto"
             >
               {{ t('lens.qa.ctaAction') }}
             </router-link>
@@ -474,6 +474,12 @@ onBeforeUnmount(() => {
   overscroll-behavior-y: contain;
 }
 
+@media (min-width: 860px) {
+  .public-qa-detail-scroll {
+    scrollbar-gutter: stable both-edges;
+  }
+}
+
 @media (max-height: 360px) {
   .public-qa-detail-gate {
     padding-block: 8px;
@@ -716,6 +722,7 @@ html[data-theme='dark'] .qa-detail-page {
 }
 
 .qa-continue {
+  position: relative;
   background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
   overflow-wrap: anywhere;
 }
@@ -733,9 +740,11 @@ html[data-theme='dark'] .qa-detail-page {
   }
 }
 
-@media (pointer: coarse) {
-  .qa-continue {
-    min-height: 44px;
+@media (max-width: 820px), (pointer: coarse) {
+  .qa-continue::after {
+    position: absolute;
+    inset: -4px 0;
+    content: '';
   }
 }
 
