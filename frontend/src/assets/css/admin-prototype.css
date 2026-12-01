@@ -3729,6 +3729,33 @@
     > .tenant-setup-sub-actions {
       margin-inline-start: 0;
     }
+    @media (width < 671px) {
+      > .tenant-setup-connection-list:has(
+          > li:nth-child(3):last-child > button
+        ) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, max-content));
+        justify-content: start;
+        row-gap: 14px;
+        margin-inline-end: -6px;
+
+        /* Use the gap above the row without covering the preceding node labels. */
+        > li > button {
+          margin-block: -8px -14px;
+          padding-block: 8px 14px;
+        }
+
+        > li:last-child {
+          grid-column: 1 / -1;
+          justify-self: start;
+
+          > button {
+            margin-block: 0 -22px;
+            padding-block: 0 22px;
+          }
+        }
+      }
+    }
   }
 }
 @media (max-width: 480px) {
