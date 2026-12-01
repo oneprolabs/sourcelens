@@ -37,10 +37,21 @@
               {{ t('lens.qa.publicListTitle') }}
             </h1>
             <p
-              class="public-qa-caption mt-0.5 text-[12.5px] leading-normal tracking-[0.07px] min-[821px]:mt-0 min-[821px]:text-[13px]"
+              class="public-qa-caption mt-0.5 grid text-[12.5px] leading-normal tracking-[0.07px] min-[821px]:mt-0 min-[821px]:text-[13px]"
               :class="{ invisible: loading || searchError }"
             >
-              {{ t('lens.qa.publicListSubtitle', { count: total }) }}
+              <span
+                v-if="total < unfilteredTotal"
+                aria-hidden="true"
+                class="invisible col-start-1 row-start-1"
+              >
+                {{
+                  t('lens.qa.publicListSubtitle', { count: unfilteredTotal })
+                }}
+              </span>
+              <span class="col-start-1 row-start-1">
+                {{ t('lens.qa.publicListSubtitle', { count: total }) }}
+              </span>
             </p>
           </div>
           <form
@@ -233,6 +244,7 @@ const PAGE_SIZE = 20
 const assistant = ref(null)
 const items = ref([])
 const total = ref(0)
+const unfilteredTotal = ref(0)
 const nextOffset = ref(0)
 const loading = ref(true)
 const loadingMore = ref(false)
@@ -276,6 +288,7 @@ function clearResults() {
   assistant.value = null
   items.value = []
   total.value = 0
+  unfilteredTotal.value = 0
   nextOffset.value = null
 }
 
@@ -293,6 +306,7 @@ function focusAccessHeading() {
 async function load() {
   window.clearTimeout(searchTimer)
   const currentRequest = ++requestId
+  const term = search.value.trim()
   loading.value = true
   accessState.value = null
   loadMoreError.value = false
@@ -304,12 +318,13 @@ async function load() {
     const data = await getPublicAssistantQa(props.slug, {
       limit: PAGE_SIZE,
       offset: 0,
-      search: search.value.trim()
+      search: term
     })
     if (currentRequest !== requestId) return
     assistant.value = data?.assistant || null
     items.value = data?.results || []
     total.value = data?.total || 0
+    if (!term) unfilteredTotal.value = total.value
     nextOffset.value = data?.next_offset ?? null
   } catch (error) {
     if (currentRequest !== requestId) return
