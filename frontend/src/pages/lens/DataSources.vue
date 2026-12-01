@@ -31,19 +31,19 @@
           v-if="knowledgeTotal !== null"
           class="catalog-capability-counts knowledge-summary-counts"
         >
-          <span
-            ><strong>{{ knowledgeTotal }}</strong>
-            {{ t('lensAdmin.pages.datasources.title') }}</span
-          >
-          <span v-if="knowledgeSummary"
-            ><strong
+          <span>
+            <strong>{{ formatNumLocale(knowledgeTotal, locale) }}</strong>
+            <span>{{ t('lensAdmin.pages.datasources.title') }}</span>
+          </span>
+          <span v-if="knowledgeSummary?.failed != null">
+            <strong
               :class="{
                 'knowledge-summary-error': knowledgeSummary.failed > 0
               }"
-              >{{ knowledgeSummary.failed }}</strong
+              >{{ formatNumLocale(knowledgeSummary.failed, locale) }}</strong
             >
-            {{ t('lensAdmin.knowledgeList.syncFailures') }}</span
-          >
+            <span>{{ t('lensAdmin.knowledgeList.syncFailures') }}</span>
+          </span>
         </div>
       </section>
       <div v-if="!loading && !loadError" class="catalog-tab-row">
@@ -902,6 +902,7 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 
 import { createFeishuResourceValidation } from './feishuResourceValidation'
+import { formatNumLocale } from '@/utils/formatting'
 import { formatRelativeTime } from '@/utils/timezone'
 import { DATASOURCE_UPLOAD_ACCEPT, isSupportedUploadFile } from '@/utils/lens'
 import { lensRequestErrorCode } from '@/utils/lensNodeErrors'
