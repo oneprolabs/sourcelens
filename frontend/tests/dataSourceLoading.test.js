@@ -24,7 +24,7 @@ async function createLoader() {
   const context = vm.createContext({
     selectedSourceIds: { value: [] },
     loading: { value: false },
-    loadError: { value: '' },
+    loadError: { value: false },
     formError: { value: '' },
     pageActive: true,
     knowledgeViewInitialized: true,
@@ -87,7 +87,7 @@ test('a summary request failure does not hide the knowledge list', async () => {
   await load
   assert.deepEqual(applied, [['available']])
   assert.equal(context.knowledgeSummary.value, null)
-  assert.equal(context.loadError.value, '')
+  assert.equal(context.loadError.value, false)
 })
 
 test('knowledge load failure stays visible until retry succeeds', async () => {
@@ -95,12 +95,12 @@ test('knowledge load failure stays visible until retry succeeds', async () => {
   const first = vm.runInContext('load()', context)
   requests[0].reject(new Error('offline'))
   await first
-  assert.equal(context.loadError.value, 'lensAdmin.messages.loadFailed')
+  assert.equal(context.loadError.value, true)
   assert.deepEqual(applied, [])
   const second = vm.runInContext('load()', context)
   requests[1].resolve(['restored'])
   await second
-  assert.equal(context.loadError.value, '')
+  assert.equal(context.loadError.value, false)
   assert.deepEqual(applied, [['restored']])
 })
 

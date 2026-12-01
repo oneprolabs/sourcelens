@@ -81,7 +81,11 @@
       </div>
       <BaseLoading v-if="loading" />
       <div v-else-if="loadError" class="knowledge-load-error">
-        <ListResultState error :error-message="loadError" @retry="load" />
+        <ListResultState
+          error
+          :error-message="t('lensAdmin.messages.loadFailed')"
+          @retry="load"
+        />
       </div>
       <section v-else-if="knowledgeView === 'catalog'" class="catalog-section">
         <header class="catalog-section-heading">
@@ -860,10 +864,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { createFeishuResourceValidation } from './feishuResourceValidation'
 import { formatRelativeTime } from '@/utils/timezone'
 import { DATASOURCE_UPLOAD_ACCEPT, isSupportedUploadFile } from '@/utils/lens'
-import {
-  lensNodeErrorMessage,
-  lensRequestErrorCode
-} from '@/utils/lensNodeErrors'
+import { lensRequestErrorCode } from '@/utils/lensNodeErrors'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
@@ -980,7 +981,7 @@ const bulkActions = [
 ]
 
 const loading = ref(false)
-const loadError = ref('')
+const loadError = ref(false)
 const saving = ref(false)
 const mode = ref('create')
 const form = ref({})
@@ -1673,7 +1674,7 @@ async function load() {
   selectedSourceIds.value = []
   stopDynamicRefresh()
   loading.value = true
-  loadError.value = ''
+  loadError.value = false
   formError.value = ''
   try {
     const [
@@ -1727,7 +1728,7 @@ async function load() {
     }
   } catch {
     if (requestId !== loadRequestId || !pageActive) return
-    loadError.value = t('lensAdmin.messages.loadFailed')
+    loadError.value = true
   } finally {
     if (requestId === loadRequestId && pageActive) {
       loading.value = false
@@ -2985,9 +2986,15 @@ async function loadPluginResourceOptions({ resource, selectedValues }) {
     }
   } catch (error) {
     if (requestId === pluginResourceRequestId) {
-      showError(
-        lensNodeErrorMessage(error.response?.data?.detail, t) ||
+      const code = lensRequestErrorCode(error)
+      const plugin = form.value.plugin_key
+      showError(() =>
+        datasourceAccessMessage(
+          code,
+          plugin,
+          t,
           t('lensAdmin.messages.loadFailed')
+        )
       )
     }
   } finally {

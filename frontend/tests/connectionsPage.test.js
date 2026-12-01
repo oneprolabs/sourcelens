@@ -142,7 +142,12 @@ test('late usage results from a closed connection do not replace the current nam
 
 test('a failed connection refresh removes old rows and retry keeps the filter', async () => {
   let rows = [{ uuid: 'old', name: 'Project', plugin_key: 'github' }]
+  const language = vue.ref('en')
   const state = page({
+    useI18n: () => ({
+      t: (key) => `${language.value}:${key}`,
+      te: () => false
+    }),
     listConnections: async () => {
       if (!rows) throw new Error('Unavailable')
       return rows
@@ -153,7 +158,15 @@ test('a failed connection refresh removes old rows and retry keeps the filter', 
   state.run('openConnectionDetail(connections.value[0])')
   rows = null
   assert.equal(await state.run('load()'), false)
-  assert.equal(state.run('listError.value'), 'lensAdmin.connections.loadFailed')
+  assert.equal(
+    state.run('listError.value'),
+    'en:lensAdmin.connections.loadFailed'
+  )
+  language.value = 'es'
+  assert.equal(
+    state.run('listError.value'),
+    'es:lensAdmin.connections.loadFailed'
+  )
   assert.equal(state.run('connections.value.length'), 0)
   assert.equal(state.run('connectionDetailOpen.value'), false)
   rows = [

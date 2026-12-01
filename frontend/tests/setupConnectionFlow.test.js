@@ -35,6 +35,7 @@ test('embedded connection validates the created resource and retries without ano
   let creates = 0
   let validations = 0
   const events = []
+  const language = ref('en')
   const state = {
     props: { embedded: true },
     connectionEditLayout: ref(false),
@@ -48,7 +49,7 @@ test('embedded connection validates the created resource and retries without ano
       secret_value: 'input-only',
       status: 'active'
     }),
-    formError: ref(''),
+    formFailure: ref(null),
     buildConnectionPayload: () => ({
       name: 'Draft',
       secret_value: state.form.value.secret_value
@@ -80,7 +81,8 @@ test('embedded connection validates the created resource and retries without ano
     load: async () => {},
     showSuccess() {},
     showError() {},
-    t: (key, args) => (args?.error ? `Saved: ${args.error}` : key),
+    t: (key, args) =>
+      args?.error ? `Saved: ${args.error}` : `${language.value}:${key}`,
     extractErrorMessage: (error) => error.message,
     emit: (event, payload) =>
       events.push({ event, payload: JSON.parse(JSON.stringify(payload)) })
@@ -93,9 +95,15 @@ test('embedded connection validates the created resource and retries without ano
   assert.equal(state.form.value.name, 'Draft')
   assert.equal(state.form.value.secret_value, '')
   assert.equal(
-    state.formError.value,
-    'Saved: lensAdmin.connections.validationFailed'
+    state.formFailure.value(),
+    'Saved: en:lensAdmin.connections.validationFailed'
   )
+  language.value = 'es'
+  assert.equal(
+    state.formFailure.value(),
+    'Saved: es:lensAdmin.connections.validationFailed'
+  )
+  assert.equal(validations, 1)
   await run('save(true)')
   assert.equal(creates, 1)
   assert.equal(validations, 2)

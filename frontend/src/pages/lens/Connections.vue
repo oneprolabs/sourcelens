@@ -996,10 +996,7 @@ import {
 } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
-import {
-  lensNodeErrorMessage,
-  lensRequestErrorCode
-} from '@/utils/lensNodeErrors'
+import { lensRequestErrorCode } from '@/utils/lensNodeErrors'
 import {
   localizePluginManifest,
   pluginDisplayName as translatedPluginDisplayName
@@ -1040,7 +1037,10 @@ const setupConnectors = computed(() => {
 })
 const manifestLoadFailed = ref(false)
 const loading = ref(true)
-const listError = ref('')
+const listFailed = ref(false)
+const listError = computed(() =>
+  listFailed.value ? t('lensAdmin.connections.loadFailed') : ''
+)
 const saving = ref(false)
 const validatingUuid = ref('')
 const validationResults = ref({})
@@ -1048,7 +1048,8 @@ const drawerOpen = ref(false)
 const editorSuspended = ref(false)
 const connectionNameInput = ref(null)
 const mode = ref('create')
-const formError = ref('')
+const formFailure = ref(null)
+const formError = computed(() => formFailure.value?.() || '')
 const connectionFormErrorAlert = ref(null)
 const editingName = ref('')
 const connectionEditLayout = computed(
@@ -1467,7 +1468,7 @@ async function load() {
       if (current) detailConnection.value = current
       else closeConnectionDetail()
     }
-    listError.value = ''
+    listFailed.value = false
     void loadPluginIcons(supportedPlugins, requestId)
     return true
   } catch {
@@ -1478,8 +1479,8 @@ async function load() {
     manifestLoadFailed.value = false
     closeConnectionDetail()
     if (drawerOpen.value) closeDrawer()
-    listError.value = t('lensAdmin.connections.loadFailed')
-    if (props.embedded) showError(listError.value)
+    listFailed.value = true
+    if (props.embedded) showError(() => t('lensAdmin.connections.loadFailed'))
     return false
   } finally {
     if (requestId === loadRequestId) loading.value = false
@@ -1596,7 +1597,7 @@ function startCreate() {
   if (!connectionSchema(nextForm.plugin_key)) return false
   mode.value = 'create'
   form.value = nextForm
-  formError.value = ''
+  formFailure.value = null
   drawerOpen.value = true
   return true
 }
@@ -1621,7 +1622,7 @@ function startEdit(row) {
         : readConnectionField(row, field.write_to)
   })
   form.value = nextForm
-  formError.value = ''
+  formFailure.value = null
   drawerOpen.value = true
   return true
 }
@@ -1630,7 +1631,7 @@ function closeDrawer() {
   clearSecretFields()
   drawerOpen.value = false
   editorSuspended.value = false
-  formError.value = ''
+  formFailure.value = null
   connectionResourceCandidates.value = []
 }
 
@@ -1673,9 +1674,15 @@ async function discoverConnectionResources() {
       result.resources?.[field.resource]?.items || []
     if (!Array.isArray(form.value[key])) form.value[key] = []
   } catch (error) {
-    showError(
-      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+    const code = lensRequestErrorCode(error)
+    const plugin = form.value.plugin_key
+    showError(() =>
+      datasourceAccessMessage(
+        code,
+        plugin,
+        t,
         t('lensAdmin.connections.discoveryFailed')
+      )
     )
   } finally {
     discoveringResources.value = false
@@ -1686,7 +1693,7 @@ async function save(advance = false) {
   if (saving.value || !canSave.value) return
   const restoreRow = connectionEditLayout.value
   saving.value = true
-  formError.value = ''
+  formFailure.value = null
   let validating = false
   let savedRowId = ''
   try {
@@ -1721,15 +1728,23 @@ async function save(advance = false) {
   } catch (error) {
     clearSecretFields()
     const code = lensRequestErrorCode(error)
-    formError.value = validating
-      ? t('lensAdmin.connections.validationFailedAfterSave', {
-          error: datasourceAccessMessage(code, form.value.plugin_key, t)
-        })
-      : lensNodeErrorMessage(code, t) || t('lensAdmin.connections.saveFailed')
+    const plugin = form.value.plugin_key
+    const message = () =>
+      validating
+        ? t('lensAdmin.connections.validationFailedAfterSave', {
+            error: datasourceAccessMessage(code, plugin, t)
+          })
+        : datasourceAccessMessage(
+            code,
+            plugin,
+            t,
+            t('lensAdmin.connections.saveFailed')
+          )
+    formFailure.value = message
     if (compactConnectionLayout.value) {
       await nextTick()
       connectionFormErrorAlert.value?.focus()
-    } else showError(formError.value)
+    } else showError(message)
   } finally {
     saving.value = false
     if (savedRowId) {
@@ -1766,9 +1781,14 @@ async function toggleDetailConnectionStatus() {
       form.value.status = nextStatus
     await load()
   } catch (error) {
-    showError(
-      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+    const code = lensRequestErrorCode(error)
+    showError(() =>
+      datasourceAccessMessage(
+        code,
+        row.plugin_key,
+        t,
         t('lensAdmin.connections.saveFailed')
+      )
     )
   } finally {
     saving.value = false
@@ -1913,9 +1933,14 @@ async function confirmRemoveRow() {
     deleteTarget.value = null
     await load()
   } catch (error) {
-    showError(
-      lensNodeErrorMessage(lensRequestErrorCode(error), t) ||
+    const code = lensRequestErrorCode(error)
+    showError(() =>
+      datasourceAccessMessage(
+        code,
+        row.plugin_key,
+        t,
         t('lensAdmin.connections.deleteFailed')
+      )
     )
   } finally {
     deleting.value = false
