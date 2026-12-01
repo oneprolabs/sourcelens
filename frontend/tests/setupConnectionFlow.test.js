@@ -312,34 +312,60 @@ test('late connection refresh cannot attach a connection to a replacement knowle
 })
 
 test('knowledge source entry resets the draft and initializes the selected plugin schema', async () => {
-  let resets = 0
-  let typeChanges = 0
+  const previousDraft = { source_type: 'plugin:github', connection_uuid: 'old' }
   const state = {
+    props: { embedded: false },
     loading: ref(false),
     saving: ref(false),
-    form: ref({ source_type: 'plugin:github', connection_uuid: 'old' }),
-    startCreate() {
-      resets++
-      state.form.value = { source_type: 'plugin:github', connection_uuid: '' }
-    },
-    handleDatasourceTypeChange() {
-      typeChanges++
-      assert.equal(state.form.value.source_type, 'plugin:feishu')
-      state.form.value.plugin_key = 'feishu'
-    }
+    form: ref(previousDraft),
+    feishuValidation: { reset() {} },
+    showDatasourceDetailDrawer: ref(true),
+    mode: ref('edit'),
+    formError: ref('old error'),
+    datasourceConfig: ref({ branch: 'main' }),
+    datasourcePathResult: ref(null),
+    datasourceConnectionResult: ref({ status: 'success' }),
+    pendingUploadFiles: ref([{ name: 'old.md' }]),
+    uploadBaselineNames: ref(['old.md']),
+    syncIntervalSeconds: ref(3600),
+    showDrawer: ref(false),
+    datasourcePlugins: ref([{ key: 'github' }, { key: 'feishu' }]),
+    resetDatasourceSyncPolicy() {},
+    datasourceTypeStrategies: [
+      {
+        matches: (source) => source === 'plugin:feishu',
+        config: () => ({ resource_type: 'wiki' }),
+        apply: (_source, seed) => {
+          seed.plugin_key = 'feishu'
+        }
+      }
+    ]
   }
-  const run = await handler('DataSources.vue', ['startSource'], state)
+  const run = await handler(
+    'DataSources.vue',
+    ['startSource', 'startCreate', 'defaultForm', 'handleDatasourceTypeChange'],
+    state
+  )
   state.loading.value = true
-  run('startSource({key:"feishu"})')
-  assert.equal(resets, 0)
+  run('startSource({key: "feishu"})')
+  assert.deepEqual(state.form.value, previousDraft)
   state.loading.value = false
   state.saving.value = true
-  run('startSource({key:"feishu"})')
-  assert.equal(resets, 0)
+  run('startSource({key: "feishu"})')
+  assert.deepEqual(state.form.value, previousDraft)
   state.saving.value = false
-  run('startSource({key:"feishu"})')
-  assert.equal(resets, 1)
-  assert.equal(typeChanges, 1)
+  run('startSource({key: "feishu"})')
+  assert.equal(state.showDrawer.value, true)
+  assert.equal(state.form.value.source_type, 'plugin:feishu')
   assert.equal(state.form.value.plugin_key, 'feishu')
   assert.equal(state.form.value.connection_uuid, '')
+  assert.equal(state.datasourceConfig.value.resource_type, 'wiki')
+  assert.equal(state.datasourceConnectionResult.value, null)
+  assert.equal(state.pendingUploadFiles.value.length, 0)
+  assert.equal(state.uploadBaselineNames.value.length, 0)
+
+  run('startCreate()')
+  assert.equal(state.form.value.source_type, '')
+  assert.equal(state.form.value.plugin_key, '')
+  assert.equal(Object.keys(state.datasourceConfig.value).length, 0)
 })

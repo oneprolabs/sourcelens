@@ -13,7 +13,7 @@
           </h1>
           <p>{{ t('lensAdmin.pages.datasources.description') }}</p>
         </div>
-        <BaseButton :disabled="loading" @click="startCreate"
+        <BaseButton :disabled="loading" @click="startCreate()"
           ><PlusIcon :size="14" aria-hidden="true" />{{
             t('lensAdmin.pages.datasources.action')
           }}</BaseButton
@@ -1916,12 +1916,10 @@ function handleVisibilityChange() {
 
 function startSource(plugin) {
   if (loading.value || saving.value) return
-  startCreate()
-  form.value.source_type = `plugin:${plugin.key}`
-  handleDatasourceTypeChange()
+  startCreate(`plugin:${plugin.key}`)
 }
 
-function startCreate() {
+function startCreate(preselectedSource = '') {
   feishuValidation.reset()
   showDatasourceDetailDrawer.value = false
   mode.value = 'create'
@@ -1932,7 +1930,7 @@ function startCreate() {
   pendingUploadFiles.value = []
   uploadBaselineNames.value = []
   syncIntervalSeconds.value = 86400
-  form.value = defaultForm()
+  form.value = defaultForm(preselectedSource)
   showDrawer.value = true
 }
 
@@ -2025,18 +2023,19 @@ async function connectionSaved({ uuid, plugin_key: pluginKey }) {
   await testDatasourceConnection({ automatic: true })
 }
 
-function defaultForm() {
-  const defaultPluginKey = datasourcePlugins.value[0]?.key || ''
+function defaultForm(preselectedSource) {
+  const defaultPluginKey = datasourcePlugins.value[0]?.key
+  const setupSource = defaultPluginKey ? `plugin:${defaultPluginKey}` : 'gitlab'
   const seed = {
     name: '',
-    source_type: defaultPluginKey ? `plugin:${defaultPluginKey}` : 'gitlab',
+    source_type: preselectedSource || (props.embedded ? setupSource : ''),
     lensnode_uuid: '',
     workspace_relative_path: '',
     target_path: '',
     credential_uuid: '',
     credential_configured: false,
     connection_uuid: '',
-    plugin_key: defaultPluginKey,
+    plugin_key: '',
     conversion_document: true,
     conversion_document_model_ref: '',
     conversion_image: false,
@@ -2199,7 +2198,7 @@ function handleDatasourceTypeChange(seed = null) {
     form.value.public_endpoint = ''
     form.value.plugin_key = ''
   }
-  const sourceType = seed?.source_type || form.value.source_type
+  const sourceType = seed?.source_type ?? form.value.source_type
   const strategy = datasourceTypeStrategies.find((item) =>
     item.matches(sourceType)
   )

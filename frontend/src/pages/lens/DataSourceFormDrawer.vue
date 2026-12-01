@@ -78,6 +78,7 @@
           </div>
           <div
             class="datasource-source-options"
+            :class="{ 'datasource-source-standalone': !embedded }"
             role="group"
             :aria-label="t('lensAdmin.fields.type')"
           >
@@ -94,11 +95,18 @@
               @click="selectSourceType(type.value)"
             >
               <span class="datasource-source-icon" aria-hidden="true">
-                <component :is="sourceTypeIcon(type.value)" :size="18" />
+                <component
+                  :is="sourceTypeIcon(type.value)"
+                  :size="embedded ? 18 : 15"
+                />
               </span>
               <span
                 ><strong>{{ type.label }}</strong
-                ><small>{{ type.description }}</small></span
+                ><small>{{
+                  type.connectionHint
+                    ? `${type.description} · ${type.connectionHint}`
+                    : type.description
+                }}</small></span
               >
             </button>
           </div>
@@ -144,7 +152,7 @@
                   )
                 }}</span>
               </p>
-              <p v-else class="datasource-source-lead connection-lead">
+              <p v-else class="datasource-source-lead">
                 {{ t('lensAdmin.datasourceWizard.connectionLead') }}
               </p>
               <fieldset
@@ -2015,7 +2023,8 @@ const sourceTypes = computed(() => {
           plugin.key
         )
           ? t(`lensAdmin.datasourceWizard.sourceHints.${plugin.key}`)
-          : localized.description || ''
+          : localized.description || '',
+        connectionHint: props.embedded ? '' : sourceConnectionHint(plugin.key)
       }
     })
   ]
@@ -2071,6 +2080,21 @@ const selectedSourceTypeLabel = computed(() => {
   )
   return selected?.label || t('lensAdmin.datasourceWizard.summaryNotSelected')
 })
+
+function sourceConnectionHint(pluginKey) {
+  if (!['github', 'gitlab', 'feishu'].includes(pluginKey)) return ''
+  const count = props.connections.filter(
+    (connection) =>
+      connection.plugin_key === pluginKey && connection.status === 'active'
+  ).length
+  if (count)
+    return t('lensAdmin.datasourceWizard.sourceConnectionsAvailable', { count })
+  return t(
+    pluginKey === 'feishu'
+      ? 'lensAdmin.datasourceWizard.sourceConnectionRequired'
+      : 'lensAdmin.datasourceWizard.sourcePrivateConnectionRequired'
+  )
+}
 
 const localizedPluginManifest = computed(() =>
   localizePluginManifest(props.pluginManifest, t, te)
@@ -2602,7 +2626,8 @@ function credentialScopeUrl(credential) {
 function sourceTypeIcon(value) {
   if (/github|gitlab|^git$/.test(value)) return GitBranchIcon
   if (/feishu/.test(value)) return FileTextIcon
-  if (/upload/.test(value)) return UploadCloudIcon
+  if (/upload/.test(value))
+    return props.embedded ? UploadCloudIcon : ArrowUpToLineIcon
   return DatabaseIcon
 }
 
@@ -3218,7 +3243,6 @@ function datasourceConnectionConfigSignature() {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-width: 631px;
   margin: 16px 0 30px;
   padding: 10px 12px;
   border-left: 3px solid var(--sl-accent);
@@ -3282,6 +3306,30 @@ function datasourceConnectionConfigSignature() {
   color: var(--sl-text-muted);
   overflow-wrap: anywhere;
 }
+.datasource-source-standalone .datasource-source-option {
+  font-family: var(--admin-font-family, inherit);
+}
+.datasource-source-standalone .datasource-source-icon {
+  width: 30px;
+  height: 30px;
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+.datasource-source-standalone
+  .datasource-source-selected
+  .datasource-source-icon {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.datasource-source-standalone .datasource-source-option strong {
+  color: var(--sl-text-muted);
+}
+.datasource-source-standalone .datasource-source-option small {
+  margin-top: 0;
+}
+.datasource-source-standalone .datasource-source-option:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
 @media (max-width: 820px) {
   .datasource-source-options {
     grid-template-columns: 1fr;
@@ -3290,10 +3338,6 @@ function datasourceConnectionConfigSignature() {
     .datasource-wizard-step-copy {
     display: none;
   }
-}
-
-.connection-lead {
-  max-width: none;
 }
 
 .connection-notice {
