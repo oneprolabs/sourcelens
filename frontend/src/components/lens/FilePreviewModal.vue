@@ -664,7 +664,19 @@ onUnmounted(() => {
         </div>
         <footer v-if="drawer" class="preview-footer">
           <button type="button" class="preview-action" @click="onDownload">
-            <Download :size="15" aria-hidden="true" />
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
+            </svg>
             {{ t('lens.chat.download') }}
           </button>
           <button
@@ -843,6 +855,7 @@ onUnmounted(() => {
   --preview-muted: #6b6e77;
   --preview-line: #e8e8ec;
   --preview-line-strong: #dcdce1;
+  --preview-secondary-ink: #43454c;
   --preview-code: #ebebee;
   --preview-hover: #f1f1f4;
   --preview-highlight: linear-gradient(180deg, #7c99f8, #6384f4);
@@ -860,6 +873,7 @@ html[data-theme='dark'] .preview-backdrop--drawer {
   --preview-muted: #9c9fa9;
   --preview-line: #2e3036;
   --preview-line-strong: #3a3c44;
+  --preview-secondary-ink: #c6c8cf;
   --preview-code: #151619;
   --preview-hover: #26272c;
   --preview-highlight: #849df7;
@@ -958,6 +972,27 @@ html[data-theme='dark'] .preview-backdrop--drawer {
   background: var(--preview-highlight);
   color: var(--preview-on-highlight);
 }
+.preview-footer .preview-action {
+  position: relative;
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    system-ui,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    sans-serif;
+  line-height: 1;
+}
+.preview-footer .preview-action:not(.preview-action--primary, :hover) {
+  color: var(--preview-secondary-ink);
+}
+html:not([data-theme='dark']) .preview-footer .preview-action--primary {
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+}
 .preview-retry {
   margin-top: 12px;
 }
@@ -981,8 +1016,16 @@ html[data-theme='dark'] .preview-backdrop--drawer {
   }
 }
 @media (max-width: 820px), (hover: none), (pointer: coarse) {
-  .preview-action {
+  .preview-body .preview-action {
     min-height: 44px;
+  }
+}
+@media (width < 821px), (hover: none), (any-pointer: coarse) {
+  /* Extend into the footer padding so the actions still have a 44px target. */
+  .preview-footer .preview-action::after {
+    position: absolute;
+    inset: -6px 0;
+    content: '';
   }
 }
 .preview-docx {
