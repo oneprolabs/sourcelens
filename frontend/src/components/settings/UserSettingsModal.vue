@@ -655,9 +655,43 @@ onBeforeUnmount(closeDialog)
 
 .settings-content {
   scrollbar-width: thin;
+  scrollbar-color: var(--settings-edge) transparent;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .settings-content {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  .settings-content::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .settings-content::-webkit-scrollbar-thumb,
+  .settings-nav-tabs::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: var(--settings-edge);
+  }
+
+  .settings-content::-webkit-scrollbar-track,
+  .settings-nav-tabs::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 
 @media (max-width: 820px) {
+  .settings-notifications {
+    height: auto;
+    min-height: min(501px, 90dvh);
+    max-height: 90dvh;
+  }
+
+  .settings-notifications .settings-content-shell {
+    /* Match the prototype's stacked preference area and let the rail size the sheet. */
+    max-height: 386px;
+  }
+
   .settings-nav-tabs {
     scrollbar-width: thin;
     scrollbar-color: var(--settings-edge) transparent;
@@ -671,15 +705,6 @@ onBeforeUnmount(closeDialog)
 
     .settings-nav-tabs::-webkit-scrollbar {
       height: 8px;
-    }
-
-    .settings-nav-tabs::-webkit-scrollbar-thumb {
-      border-radius: 4px;
-      background: var(--settings-edge);
-    }
-
-    .settings-nav-tabs::-webkit-scrollbar-track {
-      background: transparent;
     }
   }
 }
@@ -849,6 +874,11 @@ input:checked + .appearance-option-indicator::after {
 }
 
 @media (forced-colors: active) {
+  .settings-content::-webkit-scrollbar-thumb,
+  .settings-nav-tabs::-webkit-scrollbar-thumb {
+    background: ButtonText;
+  }
+
   .settings-nav-button[aria-current='page'] .settings-nav-item {
     border: 1px solid ButtonText;
   }

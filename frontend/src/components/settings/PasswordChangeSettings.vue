@@ -282,7 +282,7 @@ const handleSubmit = async () => {
   color: #49d39a;
 }
 
-@media (min-width: 821px) and (pointer: fine) {
+@media (min-width: 821px) and (hover: hover) and (not (any-pointer: coarse)) {
   .password-field :deep(input) {
     height: 34px;
     font-size: 13px;

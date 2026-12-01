@@ -5,13 +5,15 @@
     </p>
     <div class="grid gap-3.5">
       <div class="notification-preference-row">
-        <div class="min-w-0">
+        <div class="notification-copy">
           <div class="notification-label" id="native-notification-label">
             {{ t('settings.modal.nativeBrowserNotifications') }}
           </div>
-          <p class="notification-description" id="native-notification-help">
-            {{ t('settings.modal.nativeBrowserNotificationsDesc') }}
-          </p>
+          <span
+            class="notification-description"
+            id="native-notification-help"
+            >{{ t('settings.modal.nativeBrowserNotificationsDesc') }}</span
+          >
           <p
             v-if="permissionError"
             id="native-notification-error"
@@ -39,13 +41,15 @@
         </button>
       </div>
       <div class="notification-preference-row">
-        <div class="min-w-0">
+        <div class="notification-copy">
           <div class="notification-label" id="completion-indicator-label">
             {{ t('settings.modal.completionIndicator') }}
           </div>
-          <p class="notification-description" id="completion-indicator-help">
-            {{ t('settings.modal.completionIndicatorDesc') }}
-          </p>
+          <span
+            class="notification-description"
+            id="completion-indicator-help"
+            >{{ t('settings.modal.completionIndicatorDesc') }}</span
+          >
         </div>
         <button
           type="button"
@@ -130,6 +134,12 @@ async function toggleNativeBrowserNotifications() {
   border-bottom: 0;
 }
 
+.notification-copy {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 .notification-label {
   color: var(--notification-ink);
   font-size: 13px;
@@ -160,7 +170,8 @@ async function toggleNativeBrowserNotifications() {
 }
 
 .notification-switch-track::after {
-  @apply absolute left-0.5 top-0.5 size-4 rounded-full bg-white transition-transform motion-reduce:transition-none;
+  @apply absolute left-0.5 top-0.5 size-4 rounded-full transition-transform motion-reduce:transition-none;
+  background: #fff;
   content: '';
   box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
 }
