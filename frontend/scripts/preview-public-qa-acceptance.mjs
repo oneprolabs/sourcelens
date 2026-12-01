@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -14,6 +15,17 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const slug = 'qa-acceptance'
 const listPath = `/api/lens/public/assistants/${slug}/qa/`
 const detailPath = /^\/api\/lens\/public\/qa\/qa-acceptance-(\d{2})\/$/
+const pdfRoute = '/api/qa-acceptance-fixtures/fixture-review.pdf'
+const pdf = await readFile(
+  new URL('./fixtures/public-qa-review.pdf', import.meta.url)
+)
+const pdfFile = {
+  uuid: 'qa-acceptance-pdf',
+  filename: 'fixture-review.pdf',
+  content_type: 'application/pdf',
+  byte_size: pdf.length,
+  url: pdfRoute
+}
 const retryTerm = 'qa-retry'
 const retryCookie = 'sl_qa_acceptance_retry'
 const copy = {
@@ -46,6 +58,15 @@ async function serveFixture(req, res, next) {
     return
   }
   if (!url.pathname.startsWith('/api/')) return next()
+  if (req.method === 'GET' && url.pathname === pdfRoute) {
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': pdf.length,
+      'Cache-Control': 'no-store'
+    })
+    res.end(pdf)
+    return
+  }
   const detail = url.pathname.match(detailPath)
   if (req.method !== 'GET' || (url.pathname !== listPath && !detail)) {
     return sendJson(res, 404, { code: 'NOT_FOUND' })
@@ -79,7 +100,8 @@ async function serveFixture(req, res, next) {
       assistant_name: name,
       assistant_slug: slug,
       access_policy: 'public',
-      is_listed: true
+      is_listed: true,
+      ...(detail[1] === '24' && { output_files: [pdfFile] })
     })
   }
 
