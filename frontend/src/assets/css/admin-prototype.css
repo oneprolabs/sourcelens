@@ -3671,6 +3671,14 @@
   }
 }
 @media (480px < width < 720px) {
+  #setup-stage-model .tenant-setup-stage-title {
+    row-gap: 10px;
+  }
+  #setup-stage-model .tenant-setup-stage-actions {
+    /* Keep the 30px visual row and extend the target above the description. */
+    --setup-action-pad-top: 6px;
+    margin-block: -10px -4px;
+  }
   #setup-stage-datasource .tenant-setup-stage-title {
     row-gap: 14px;
   }
