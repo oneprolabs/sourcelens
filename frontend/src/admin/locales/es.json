@@ -2281,7 +2281,7 @@
       "testSent": "Mensaje de prueba enviado",
       "testTargetDisabled": "Activa este canal antes de enviar un mensaje de prueba.",
       "testFeishuAppRequired": "Configura una aplicación de Feishu en este espacio antes de probar el canal.",
-      "toggleActive": "Cambiar estado de activación",
+      "toggleActive": "Activar o desactivar",
       "menuTitle": "Canales",
       "title": "Canales",
       "subtitle": "Feishu, WeCom, DingTalk y correo",

@@ -23,7 +23,7 @@
             size="sm"
             :loading="loading"
             :title="t('common.refresh')"
-            @click="loadList"
+            @click="loadList()"
           >
             <RefreshCw :size="15" aria-hidden="true" /><span class="sr-only">{{
               t('common.refresh')
@@ -44,7 +44,7 @@
 
       <BaseLoading v-if="loading" />
       <div v-else-if="loadError" class="channels-load-error">
-        <ListResultState error :error-message="loadError" @retry="loadList" />
+        <ListResultState error :error-message="loadError" @retry="loadList()" />
       </div>
       <template v-else>
         <div v-if="list.length === 0" class="channels-empty">
@@ -100,7 +100,7 @@
                     ' — ' +
                     (row.name || channelTypeLabel(row.channel_type))
                   "
-                  :disabled="mutating"
+                  :aria-disabled="mutating"
                   @click="handleRowAction('toggle', row)"
                 >
                   <span />
@@ -159,7 +159,7 @@
               <div class="channel-tools">
                 <button
                   type="button"
-                  :disabled="mutating"
+                  :aria-disabled="mutating"
                   @click="handleRowAction('test', row)"
                 >
                   <Send :size="13" aria-hidden="true" />{{
@@ -1191,9 +1191,9 @@ function closeModal() {
 }
 
 let loadRequestId = 0
-async function loadList() {
+async function loadList({ background = false } = {}) {
   const requestId = ++loadRequestId
-  loading.value = true
+  loading.value = !background
   loadError.value = ''
   try {
     const data = await notificationsAdminApi.getChannels()
@@ -1289,7 +1289,7 @@ async function handleRowAction(action, row, trigger) {
       await notificationsAdminApi.putChannel(row.uuid, {
         is_active: !row.is_active
       })
-      await loadList()
+      await loadList({ background: true })
     }
   } catch (error) {
     showError(
@@ -1300,7 +1300,7 @@ async function handleRowAction(action, row, trigger) {
         : t('notificationManagement.channels.saveFailed')
     )
   } finally {
-    if (action === 'test') await loadList()
+    if (action === 'test') await loadList({ background: true })
     mutating.value = false
   }
 }
@@ -1591,7 +1591,7 @@ onBeforeUnmount(() => {
   outline: 2px solid #6584f7;
   outline-offset: 2px;
 }
-.channel-toggle:disabled {
+.channel-toggle[aria-disabled='true'] {
   opacity: 0.5;
 }
 .channel-meta {
@@ -1625,7 +1625,7 @@ onBeforeUnmount(() => {
   border-radius: 20px;
   font-size: 12px;
 }
-.channel-tools button:disabled {
+.channel-tools button[aria-disabled='true'] {
   opacity: 0.5;
 }
 .channels-empty {
@@ -1673,6 +1673,7 @@ onBeforeUnmount(() => {
 @media (max-width: 820px) {
   .channels-page .admin-page-heading {
     gap: 10px;
+    margin-bottom: -4px;
   }
   .channels-page .admin-heading-copy p {
     margin-top: 2px;
@@ -1721,7 +1722,7 @@ onBeforeUnmount(() => {
     height: 42px;
   }
 }
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse) {
   .channels-actions :deep(button[data-ui-button]),
   .channels-empty :deep(button[data-ui-button]),
   :global(.channel-form-drawer .channel-form-actions [data-ui-button]),
@@ -1746,6 +1747,24 @@ onBeforeUnmount(() => {
   .channel-toggle span {
     top: 14px;
     left: 7px;
+  }
+  .channel-toggle,
+  .channel-card-header > :deep(.row-action-menu) {
+    margin-block: -5px;
+  }
+  .channel-tools button {
+    position: relative;
+  }
+  .channel-tools button::after {
+    position: absolute;
+    inset: -8px -1px;
+    content: '';
+  }
+}
+@media (max-width: 820px) {
+  .channel-toggle,
+  .channel-card-header > :deep(.row-action-menu) {
+    margin-block: -7px;
   }
 }
 </style>
