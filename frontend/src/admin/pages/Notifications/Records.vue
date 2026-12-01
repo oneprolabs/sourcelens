@@ -1607,6 +1607,7 @@ watch(
 @media (max-width: 820px) and (pointer: fine) {
   .admin-list-toolbar {
     row-gap: 8px;
+    padding-block-end: 2px;
   }
   .admin-list-toolbar .admin-toolbar-search {
     height: 36px;
@@ -1624,8 +1625,17 @@ watch(
   }
 }
 @media (560px < width < 684px) and (pointer: fine) {
+  .admin-list-toolbar {
+    padding-block-end: 4px;
+  }
   .admin-list-toolbar .admin-status-tabs {
     flex-basis: 100%;
+  }
+}
+@media (max-width: 820px) and (pointer: coarse) {
+  .admin-list-toolbar {
+    row-gap: 4px;
+    padding-block-end: 6px;
   }
 }
 </style>
