@@ -104,7 +104,7 @@
           <CatalogPublicationBar
             kind="mcp"
             :selected="selected"
-            @clear="clearSelection"
+            @clear="clearCatalogPublication"
             @completed="publicationCompleted"
           />
           <CatalogRetryState
@@ -927,8 +927,20 @@ const {
   togglePage,
   clear: clearSelection
 } = useCatalogSelection(pagedMcps)
-function publicationCompleted() {
+function clearCatalogPublication() {
   clearSelection()
+  catalogSearchInput.value?.focus()
+}
+async function publicationCompleted() {
+  const dialog = document.activeElement?.closest('[role="dialog"]')
+  clearSelection()
+  await nextTick()
+  if (
+    document.activeElement === document.body ||
+    dialog?.contains(document.activeElement)
+  ) {
+    catalogHeading.value?.focus()
+  }
   load()
 }
 
