@@ -55,342 +55,358 @@
         sidebarCollapsedActive ? 'sidebar-collapsed' : 'sidebar-expanded'
       ]"
     >
-      <div class="side-head">
-        <div
-          class="sidebar-brand"
-          :class="sidebarCollapsedActive ? 'sidebar-brand-collapsed' : ''"
-        >
-          <button
-            type="button"
-            class="sidebar-brand-link"
-            :aria-label="
-              sidebarCollapsedActive
-                ? t('common.expand')
-                : t('management.logoTitle')
-            "
-            @click="handleSidebarLogoClick"
+      <div class="sidebar-navigation">
+        <div class="side-head">
+          <div
+            class="sidebar-brand"
+            :class="sidebarCollapsedActive ? 'sidebar-brand-collapsed' : ''"
           >
-            <span
-              class="sidebar-logo-stage"
-              :class="
-                sidebarCollapsedActive ? 'sidebar-logo-stage-collapsed' : ''
+            <button
+              type="button"
+              class="sidebar-brand-link"
+              :aria-label="
+                sidebarCollapsedActive
+                  ? t('common.expand')
+                  : t('management.logoTitle')
               "
+              @click="handleSidebarLogoClick"
             >
-              <div
-                v-if="tenantLogo"
-                class="sidebar-logo-layer sidebar-wordmark-layer"
+              <span
+                class="sidebar-logo-stage"
+                :class="
+                  sidebarCollapsedActive ? 'sidebar-logo-stage-collapsed' : ''
+                "
               >
-                <img :src="tenantLogo" alt="" class="tenant-sidebar-logo" />
-                <BrandLogo variant="wordmark" />
-              </div>
-              <BrandLogo
-                v-else
-                variant="wordmark"
-                wrapperClass="sidebar-logo-layer sidebar-wordmark-layer"
+                <div
+                  v-if="tenantLogo"
+                  class="sidebar-logo-layer sidebar-wordmark-layer"
+                >
+                  <img :src="tenantLogo" alt="" class="tenant-sidebar-logo" />
+                  <BrandLogo variant="wordmark" />
+                </div>
+                <BrandLogo
+                  v-else
+                  variant="wordmark"
+                  wrapperClass="sidebar-logo-layer sidebar-wordmark-layer"
+                />
+                <div
+                  v-if="tenantLogo"
+                  class="sidebar-logo-layer sidebar-mark-layer"
+                >
+                  <img :src="tenantLogo" alt="" class="tenant-sidebar-logo" />
+                </div>
+                <BrandLogo
+                  v-else
+                  variant="mark"
+                  wrapperClass="sidebar-logo-layer sidebar-mark-layer"
+                />
+              </span>
+            </button>
+            <button
+              v-if="!isMobile && !sidebarToggleInHeader"
+              ref="desktopSidebarToggle"
+              class="sidebar-collapse-btn"
+              type="button"
+              :aria-label="
+                sidebarCollapsedActive
+                  ? t('common.expand')
+                  : t('common.collapse')
+              "
+              :aria-expanded="!sidebarCollapsedActive"
+              aria-controls="chat-sidebar"
+              @click="sidebarCollapsed = !sidebarCollapsed"
+            >
+              <PanelLeftClose
+                v-if="!sidebarCollapsedActive"
+                :size="20"
+                :stroke-width="2.1"
+                aria-hidden="true"
               />
-              <div
-                v-if="tenantLogo"
-                class="sidebar-logo-layer sidebar-mark-layer"
+              <PanelLeftOpen
+                v-else
+                :size="20"
+                :stroke-width="2.1"
+                aria-hidden="true"
+              />
+            </button>
+            <button
+              v-else-if="isMobile"
+              ref="mobileSidebarClose"
+              class="sidebar-collapse-btn"
+              type="button"
+              :aria-label="t('common.close')"
+              @click="closeMobileSidebar"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.25"
+                aria-hidden="true"
               >
-                <img :src="tenantLogo" alt="" class="tenant-sidebar-logo" />
-              </div>
-              <BrandLogo
-                v-else
-                variant="mark"
-                wrapperClass="sidebar-logo-layer sidebar-mark-layer"
-              />
-            </span>
+                <path
+                  d="M6 18L18 6M6 6l12 12"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <button
+            v-if="!sidebarCollapsedActive || isMobile"
+            type="button"
+            class="sidebar-search"
+            :aria-keyshortcuts="isMobile ? undefined : '/'"
+            @click="openSessionSearch"
+          >
+            <Search :size="15" :stroke-width="2" aria-hidden="true" />
+            <span>{{ t('lens.chat.searchSessions') }}</span>
+            <kbd v-if="!isMobile" aria-hidden="true">/</kbd>
           </button>
           <button
-            v-if="!isMobile && !sidebarToggleInHeader"
-            ref="desktopSidebarToggle"
-            class="sidebar-collapse-btn"
+            ref="newChatButton"
+            class="new-chat-btn"
+            :class="sidebarCollapsedActive ? 'new-chat-btn-collapsed' : ''"
             type="button"
-            :aria-label="
-              sidebarCollapsedActive ? t('common.expand') : t('common.collapse')
+            :disabled="
+              selectedAssistant?.is_enabled === false || noAvailableAssistant
             "
-            :aria-expanded="!sidebarCollapsedActive"
-            aria-controls="chat-sidebar"
-            @click="sidebarCollapsed = !sidebarCollapsed"
+            @click="startSidebarConversation"
           >
-            <PanelLeftClose
-              v-if="!sidebarCollapsedActive"
-              :size="20"
-              :stroke-width="2.1"
-              aria-hidden="true"
-            />
-            <PanelLeftOpen
-              v-else
-              :size="20"
-              :stroke-width="2.1"
-              aria-hidden="true"
-            />
-          </button>
-          <button
-            v-else-if="isMobile"
-            ref="mobileSidebarClose"
-            class="sidebar-collapse-btn"
-            type="button"
-            :aria-label="t('common.close')"
-            @click="closeMobileSidebar"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.25"
-              aria-hidden="true"
-            >
-              <path
-                d="M6 18L18 6M6 6l12 12"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
+            <Plus :size="18" :stroke-width="2.25" aria-hidden="true" />
+            <span v-if="!sidebarCollapsedActive || isMobile">
+              {{ t('lens.chat.newSession') }}
+            </span>
           </button>
         </div>
 
-        <button
-          v-if="!sidebarCollapsedActive || isMobile"
-          type="button"
-          class="sidebar-search"
-          :aria-keyshortcuts="isMobile ? undefined : '/'"
-          @click="openSessionSearch"
-        >
-          <Search :size="15" :stroke-width="2" aria-hidden="true" />
-          <span>{{ t('lens.chat.searchSessions') }}</span>
-          <kbd v-if="!isMobile" aria-hidden="true">/</kbd>
-        </button>
-        <button
-          ref="newChatButton"
-          class="new-chat-btn"
-          :class="sidebarCollapsedActive ? 'new-chat-btn-collapsed' : ''"
-          type="button"
-          :disabled="
-            selectedAssistant?.is_enabled === false || noAvailableAssistant
-          "
-          @click="startSidebarConversation"
-        >
-          <Plus :size="18" :stroke-width="2.25" aria-hidden="true" />
-          <span v-if="!sidebarCollapsedActive || isMobile">
-            {{ t('lens.chat.newSession') }}
-          </span>
-        </button>
-      </div>
-
-      <div class="side-scroll">
-        <section
-          v-if="!sidebarCollapsedActive || isMobile"
-          class="sessions-section"
-        >
-          <div
-            v-if="selectedAssistant && !isSmartCollaborationConversation"
-            class="sidebar-assistant-scope"
-            :title="assistantName"
+        <div class="side-scroll">
+          <section
+            v-if="!sidebarCollapsedActive || isMobile"
+            class="sessions-section"
           >
-            <Bot :size="12" aria-hidden="true" />
-            <span>{{ assistantName }}</span>
-          </div>
-          <div
-            v-if="sessionHistoryCollapsed && !isMobile"
-            class="sessions-collapsed"
-          >
-            <button
-              type="button"
-              class="sessions-collapsed-trigger"
-              :aria-label="t('lens.chat.sessions')"
-              :title="t('lens.chat.sessions')"
-              @click="sessionHistoryCollapsed = false"
+            <div
+              v-if="selectedAssistant && !isSmartCollaborationConversation"
+              class="sidebar-assistant-scope"
+              :title="assistantName"
             >
-              <span>{{ t('lens.chat.sessions') }}</span>
-              <ChevronRight :size="15" :stroke-width="2" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class="sessions-collapsed-action"
-              :aria-label="t('lens.chat.newSession')"
-              :title="t('lens.chat.newSession')"
-              :disabled="
-                selectedAssistant?.is_enabled === false || noAvailableAssistant
-              "
-              @click="createNewSession"
-            >
-              <Pencil :size="16" :stroke-width="2" aria-hidden="true" />
-            </button>
-          </div>
-          <template v-else>
-            <div class="sessions-head">
-              <h2 class="sr-only">{{ t('lens.chat.sessionLists') }}</h2>
-              <div
-                class="session-filters"
-                role="group"
-                :aria-label="t('lens.chat.sessionLists')"
-              >
-                <button
-                  type="button"
-                  :class="{ 'session-filter-active': !showArchivedSessions }"
-                  :aria-pressed="!showArchivedSessions"
-                  @click="switchSessionView(false)"
-                >
-                  {{ t('lens.chat.sessions') }}
-                </button>
-                <button
-                  type="button"
-                  :class="{ 'session-filter-active': showArchivedSessions }"
-                  :aria-pressed="showArchivedSessions"
-                  @click="switchSessionView(true)"
-                >
-                  {{ t('lens.chat.archivedSessions') }}
-                </button>
-                <button
-                  v-if="!isMobile"
-                  type="button"
-                  class="sessions-collapse-toggle"
-                  :aria-label="t('common.collapse')"
-                  :title="t('common.collapse')"
-                  @click="sessionHistoryCollapsed = true"
-                >
-                  <ChevronUp :size="15" :stroke-width="2" aria-hidden="true" />
-                </button>
-              </div>
+              <Bot :size="12" aria-hidden="true" />
+              <span>{{ assistantName }}</span>
             </div>
-            <div ref="sessionListRef" class="sessions-list">
-              <div v-if="sessionsLoading" class="session-list-loading">
-                <BaseLoading />
-              </div>
-              <template v-else>
-                <template
-                  v-for="group in sidebarSessionGroups"
-                  :key="group.key"
+            <div
+              v-if="sessionHistoryCollapsed && !isMobile"
+              class="sessions-collapsed"
+            >
+              <button
+                type="button"
+                class="sessions-collapsed-trigger"
+                :aria-label="t('lens.chat.sessions')"
+                :title="t('lens.chat.sessions')"
+                @click="sessionHistoryCollapsed = false"
+              >
+                <span>{{ t('lens.chat.sessions') }}</span>
+                <ChevronRight :size="15" :stroke-width="2" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="sessions-collapsed-action"
+                :aria-label="t('lens.chat.newSession')"
+                :title="t('lens.chat.newSession')"
+                :disabled="
+                  selectedAssistant?.is_enabled === false ||
+                  noAvailableAssistant
+                "
+                @click="createNewSession"
+              >
+                <Pencil :size="16" :stroke-width="2" aria-hidden="true" />
+              </button>
+            </div>
+            <template v-else>
+              <div class="sessions-head">
+                <h2 class="sr-only">{{ t('lens.chat.sessionLists') }}</h2>
+                <div
+                  class="session-filters"
+                  role="group"
+                  :aria-label="t('lens.chat.sessionLists')"
                 >
-                  <h3 class="sidebar-session-group">
-                    {{
-                      t(
-                        group.key === 'pinned'
-                          ? 'lens.chat.pinned'
-                          : 'lens.history.' + group.key
-                      )
-                    }}
-                  </h3>
-                  <div
-                    v-for="session in group.sessions"
-                    :key="session.uuid"
-                    class="session-item"
-                    :class="{
-                      'session-item-active':
-                        selectedSessionUuid === session.uuid
-                    }"
+                  <button
+                    type="button"
+                    :class="{ 'session-filter-active': !showArchivedSessions }"
+                    :aria-pressed="!showArchivedSessions"
+                    @click="switchSessionView(false)"
                   >
-                    <input
-                      v-if="renamingSessionUuid === session.uuid"
-                      v-model="renameDraft"
-                      class="session-rename-input"
-                      :placeholder="t('lens.chat.untitledSession')"
-                      @click.stop
-                      @keydown.enter.stop.prevent="saveRename(session)"
-                      @keydown.esc.stop="cancelRename"
-                      @blur="saveRename(session)"
+                    {{ t('lens.chat.sessions') }}
+                  </button>
+                  <button
+                    type="button"
+                    :class="{ 'session-filter-active': showArchivedSessions }"
+                    :aria-pressed="showArchivedSessions"
+                    @click="switchSessionView(true)"
+                  >
+                    {{ t('lens.chat.archivedSessions') }}
+                  </button>
+                  <button
+                    v-if="!isMobile"
+                    type="button"
+                    class="sessions-collapse-toggle"
+                    :aria-label="t('common.collapse')"
+                    :title="t('common.collapse')"
+                    @click="sessionHistoryCollapsed = true"
+                  >
+                    <ChevronUp
+                      :size="15"
+                      :stroke-width="2"
+                      aria-hidden="true"
                     />
-                    <template v-else>
-                      <button
-                        type="button"
-                        class="session-select"
-                        :aria-current="
-                          selectedSessionUuid === session.uuid
-                            ? 'true'
-                            : undefined
-                        "
-                        :title="session.title || t('lens.chat.untitledSession')"
-                        @click="selectSidebarSession(session)"
-                      >
-                        <div class="session-title-row">
-                          <Pin
-                            v-if="session.pinned_at"
-                            class="session-pinned-icon"
-                            :size="13"
-                            :stroke-width="2.2"
-                            :aria-label="t('lens.chat.pinned')"
-                          />
-                          <MessageSquare
-                            v-else
-                            class="session-icon"
-                            :size="14"
-                            :stroke-width="1.8"
-                            aria-hidden="true"
-                          />
-                          <div class="session-title">
-                            {{
-                              session.title || t('lens.chat.untitledSession')
-                            }}
-                          </div>
-                        </div>
-                      </button>
-
-                      <div class="flex shrink-0 items-center gap-1">
-                        <span
-                          v-if="sessionActivity.hasActivity(session.uuid)"
-                          class="session-activity-indicator"
-                          :title="t('lens.chat.sessionActive')"
-                        >
-                          <LoaderCircle
-                            :size="15"
-                            :stroke-width="2.2"
-                            aria-hidden="true"
-                          />
-                          <span class="sr-only">
-                            {{ t('lens.chat.sessionActive') }}
-                          </span>
-                        </span>
-                        <span
-                          v-else-if="sessionHasUnreadAnswer(session.uuid)"
-                          class="session-unread-indicator"
-                          :title="t('lens.chat.unreadAnswer')"
-                        >
-                          <span class="sr-only">
-                            {{ t('lens.chat.unreadAnswer') }}
-                          </span>
-                        </span>
-                        <RowActionMenu
-                          class="session-overflow"
-                          placement="right"
-                          :actions="sessionActions(session)"
-                          :label="
-                            t('lens.chat.sessionActions', {
-                              title:
-                                session.title || t('lens.chat.untitledSession')
-                            })
-                          "
-                          @click.stop
-                          @select="handleSessionAction(session, $event)"
-                        />
-                      </div>
-                    </template>
-                  </div>
-                </template>
-              </template>
-              <div v-if="sessionsError" class="session-list-error" role="alert">
-                <p>{{ t('lens.chat.sessionHistoryLoadFailed') }}</p>
-                <button
-                  ref="sessionRetryButton"
-                  type="button"
-                  @click="retrySessions"
-                >
-                  {{ t('lens.chat.retryAction') }}
-                </button>
+                  </button>
+                </div>
               </div>
-              <p
-                v-else-if="!sessionsLoading && !sessions.length"
-                class="session-list-empty"
-              >
-                {{
-                  showArchivedSessions
-                    ? t('lens.chat.noArchivedSessions')
-                    : t('lens.chat.noRecentSessions')
-                }}
-              </p>
-            </div>
-          </template>
-        </section>
+              <div ref="sessionListRef" class="sessions-list">
+                <div v-if="sessionsLoading" class="session-list-loading">
+                  <BaseLoading />
+                </div>
+                <template v-else>
+                  <template
+                    v-for="group in sidebarSessionGroups"
+                    :key="group.key"
+                  >
+                    <h3 class="sidebar-session-group">
+                      {{
+                        t(
+                          group.key === 'pinned'
+                            ? 'lens.chat.pinned'
+                            : 'lens.history.' + group.key
+                        )
+                      }}
+                    </h3>
+                    <div
+                      v-for="session in group.sessions"
+                      :key="session.uuid"
+                      class="session-item"
+                      :class="{
+                        'session-item-active':
+                          selectedSessionUuid === session.uuid
+                      }"
+                    >
+                      <input
+                        v-if="renamingSessionUuid === session.uuid"
+                        v-model="renameDraft"
+                        class="session-rename-input"
+                        :placeholder="t('lens.chat.untitledSession')"
+                        @click.stop
+                        @keydown.enter.stop.prevent="saveRename(session)"
+                        @keydown.esc.stop="cancelRename"
+                        @blur="saveRename(session)"
+                      />
+                      <template v-else>
+                        <button
+                          type="button"
+                          class="session-select"
+                          :aria-current="
+                            selectedSessionUuid === session.uuid
+                              ? 'true'
+                              : undefined
+                          "
+                          :title="
+                            session.title || t('lens.chat.untitledSession')
+                          "
+                          @click="selectSidebarSession(session)"
+                        >
+                          <div class="session-title-row">
+                            <Pin
+                              v-if="session.pinned_at"
+                              class="session-pinned-icon"
+                              :size="13"
+                              :stroke-width="2.2"
+                              :aria-label="t('lens.chat.pinned')"
+                            />
+                            <MessageSquare
+                              v-else
+                              class="session-icon"
+                              :size="14"
+                              :stroke-width="1.8"
+                              aria-hidden="true"
+                            />
+                            <div class="session-title">
+                              {{
+                                session.title || t('lens.chat.untitledSession')
+                              }}
+                            </div>
+                          </div>
+                        </button>
+
+                        <div class="flex shrink-0 items-center gap-1">
+                          <span
+                            v-if="sessionActivity.hasActivity(session.uuid)"
+                            class="session-activity-indicator"
+                            :title="t('lens.chat.sessionActive')"
+                          >
+                            <LoaderCircle
+                              :size="15"
+                              :stroke-width="2.2"
+                              aria-hidden="true"
+                            />
+                            <span class="sr-only">
+                              {{ t('lens.chat.sessionActive') }}
+                            </span>
+                          </span>
+                          <span
+                            v-else-if="sessionHasUnreadAnswer(session.uuid)"
+                            class="session-unread-indicator"
+                            :title="t('lens.chat.unreadAnswer')"
+                          >
+                            <span class="sr-only">
+                              {{ t('lens.chat.unreadAnswer') }}
+                            </span>
+                          </span>
+                          <RowActionMenu
+                            class="session-overflow"
+                            placement="right"
+                            :actions="sessionActions(session)"
+                            :label="
+                              t('lens.chat.sessionActions', {
+                                title:
+                                  session.title ||
+                                  t('lens.chat.untitledSession')
+                              })
+                            "
+                            @click.stop
+                            @select="handleSessionAction(session, $event)"
+                          />
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </template>
+                <div
+                  v-if="sessionsError"
+                  class="session-list-error"
+                  role="alert"
+                >
+                  <p>{{ t('lens.chat.sessionHistoryLoadFailed') }}</p>
+                  <button
+                    ref="sessionRetryButton"
+                    type="button"
+                    @click="retrySessions"
+                  >
+                    {{ t('lens.chat.retryAction') }}
+                  </button>
+                </div>
+                <p
+                  v-else-if="!sessionsLoading && !sessions.length"
+                  class="session-list-empty"
+                >
+                  {{
+                    showArchivedSessions
+                      ? t('lens.chat.noArchivedSessions')
+                      : t('lens.chat.noRecentSessions')
+                  }}
+                </p>
+              </div>
+            </template>
+          </section>
+        </div>
       </div>
 
       <div class="sidebar-footer">
@@ -6371,6 +6387,7 @@ onBeforeUnmount(() => {
 
 .sidebar {
   @apply flex h-full flex-shrink-0 flex-col border-r transition-[width] duration-300 ease-in-out;
+  container: chat-sidebar / size;
   will-change: width;
   background: var(--sl-bg-surface);
   border-color: var(--sl-border-default);
@@ -6384,6 +6401,10 @@ onBeforeUnmount(() => {
 
 .sidebar-collapsed {
   @apply w-[64px];
+}
+
+.sidebar-navigation {
+  @apply flex min-h-0 flex-1 flex-col;
 }
 
 .side-head {
@@ -6532,6 +6553,16 @@ onBeforeUnmount(() => {
 
 .side-scroll {
   @apply flex-1 overflow-y-auto px-2 pb-4 pt-3;
+}
+
+@container chat-sidebar (max-height: 420px) {
+  .sidebar-navigation {
+    @apply block overflow-y-auto overscroll-contain;
+  }
+
+  .side-scroll {
+    overflow: visible;
+  }
 }
 
 .side-scroll::-webkit-scrollbar {
@@ -9189,7 +9220,9 @@ onBeforeUnmount(() => {
 @media (max-width: 820px) {
   .sidebar {
     @apply fixed inset-y-0 left-0 z-30 -translate-x-full transition-transform duration-300;
+    top: var(--chat-viewport-offset-top, 0px);
     width: min(86vw, 18rem);
+    height: var(--chat-viewport-height, 100dvh);
     border-right: none;
     border-radius: 0 1rem 1rem 0;
   }

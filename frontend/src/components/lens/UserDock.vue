@@ -190,7 +190,7 @@
 </template>
 
 <script setup>
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { onClickOutside, useElementSize } from '@vueuse/core'
@@ -263,6 +263,13 @@ const subtitle = computed(() => {
     .join(' · ')
 })
 
+watch(
+  () => props.isMobile,
+  () => {
+    dockMenuOpen.value = false
+  }
+)
+
 onClickOutside(dockMenuRef, () => {
   dockMenuOpen.value = false
 })
@@ -310,6 +317,7 @@ async function handleLogout() {
 
 <style scoped>
 .dock-menu-wrap {
+  --dock-trigger-slot: 47.2px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -350,7 +358,10 @@ async function handleLogout() {
 
 .dock-trigger {
   @apply flex w-full min-w-0 items-center gap-[9px] px-1.5 text-left transition-colors;
-  margin-block: max(0px, calc((47.2px - var(--sl-dropdown-height)) / 2));
+  margin-block: max(
+    0px,
+    calc((var(--dock-trigger-slot) - var(--sl-dropdown-height)) / 2)
+  );
   border-radius: 14px;
 }
 .dock-trigger:hover,
@@ -400,11 +411,13 @@ async function handleLogout() {
 
 .dock-menu {
   @apply absolute inset-x-1 z-40 overflow-y-auto overscroll-contain p-2;
-  bottom: calc(100% + 16px);
+  --dock-menu-offset: calc(var(--dock-footer-height) + 16px);
+  bottom: var(--dock-menu-offset);
   max-height: calc(
-    var(--chat-viewport-height, 100dvh) - var(--dock-footer-height) - 32px -
+    var(--chat-viewport-height, 100dvh) - var(--dock-menu-offset) - 16px -
       env(safe-area-inset-top) - env(safe-area-inset-bottom)
   );
+  scroll-padding-block: 8px;
   border-color: var(--dock-line, #e8e8ec);
   background: var(--dock-raised, #fff);
   box-shadow:
@@ -460,6 +473,23 @@ async function handleLogout() {
   @apply ml-auto min-w-[29px] shrink-0 rounded-full px-2 text-center text-[9px] font-semibold leading-4;
   background: var(--dock-badge-bg, #eef2ff);
   color: var(--dock-badge-ink, #3456c6);
+}
+
+@container chat-sidebar (max-height: 420px) {
+  .dock-menu {
+    --dock-menu-offset: calc(var(--dock-trigger-slot) + 8px);
+  }
+}
+
+@container chat-sidebar (max-height: 300px) {
+  .dock-guide {
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .dock-guide small {
+    display: none;
+  }
 }
 
 @media (min-width: 821px) and (min-height: 460px) and (pointer: fine) {
