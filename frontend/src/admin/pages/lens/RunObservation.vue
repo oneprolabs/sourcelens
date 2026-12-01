@@ -1509,7 +1509,7 @@
                           <div class="resource-ledger-name">
                             <span
                               class="resource-ledger-type"
-                              :class="`resource-ledger-type-${resource.resource_type}`"
+                              :class="`resource-ledger-type-${resourceTypeKey(resource)}`"
                             >
                               {{ resourceTypeLabel(resource) }}
                             </span>
@@ -2818,11 +2818,22 @@ function statusText(status) {
   return value ? t('common.status.unknown') : '–'
 }
 
+function resourceTypeKey(resource) {
+  return ['skill', 'mcp', 'tool', 'plugin', 'runtime'].includes(
+    resource.resource_type
+  )
+    ? resource.resource_type
+    : 'unknown'
+}
+
 function resourceTypeLabel(resource) {
   if (resource.resource_type === 'plugin' && resource.plugin_name) {
     return t('lensRuns.pluginResource', { name: resource.plugin_name })
   }
-  return t(`lensRuns.${resource.resource_type}Resource`)
+  const type = resourceTypeKey(resource)
+  if (type === 'unknown') return t('common.status.unknown')
+  if (type === 'plugin') return t('lensRuns.genericPluginResource')
+  return t(`lensRuns.${type}Resource`)
 }
 
 function formatDateTime(val) {

@@ -456,16 +456,16 @@ def validate_diagnostic_result(result, evidence):
 def serialize_diagnostic(diagnostic):
     """Return one diagnosis and its controlled follow-up turns."""
 
+    snapshot = diagnostic.evidence.payload
+    evidence = snapshot.get("evidence") or {}
     return {
         "uuid": str(diagnostic.uuid),
         "run_uuid": str(diagnostic.run.uuid),
         "status": diagnostic.status,
         "evidence_uuid": str(diagnostic.evidence.uuid),
         "evidence_hash": diagnostic.evidence.payload_hash,
-        "evidence_ids": list(
-            (diagnostic.evidence.payload.get("evidence") or {}).keys()
-        ),
-        "deterministic_findings": diagnostic.deterministic_findings,
+        "evidence_ids": list(evidence),
+        "deterministic_checks": _serialize_deterministic_checks(snapshot, evidence),
         "prompt_version": diagnostic.prompt_version,
         "language": diagnostic.language,
         "progress": diagnostic.progress or {},
@@ -487,6 +487,25 @@ def serialize_diagnostic(diagnostic):
         "turns": [
             serialize_diagnostic_turn(item) for item in diagnostic.turns.all()
         ],
+    }
+
+
+def _serialize_deterministic_checks(snapshot, evidence):
+    """Expose fixed checks as data rather than stored presentation text."""
+
+    run = evidence.get("E-RUN", {}).get("data") or {}
+    response = evidence.get("E-RESPONSE", {}).get("data") or {}
+    status = run.get("status")
+    outcome = run.get("outcome")
+    missing = [
+        item if item in ("runtime_snapshot", "model_usage") else "unknown"
+        for item in snapshot.get("missing_evidence") or []
+    ]
+    return {
+        "run_status": status if status in Run.Status.values else None,
+        "run_outcome": outcome if outcome in Run.Outcome.values else None,
+        "negative_feedback": response.get("feedback") == Run.Feedback.NEGATIVE,
+        "missing_evidence": list(dict.fromkeys(missing)),
     }
 
 

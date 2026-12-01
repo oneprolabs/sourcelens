@@ -331,17 +331,14 @@
           </section>
 
           <!-- Deterministic evidence checks -->
-          <section
-            v-if="latest.deterministic_findings?.length"
-            class="diagnosis-card"
-          >
+          <section v-if="deterministicChecks.length" class="diagnosis-card">
             <h3 class="text-sm font-semibold text-gray-900">
               {{ t('lensRuns.deterministicChecks') }}
             </h3>
             <div class="mt-3 space-y-3">
               <article
-                v-for="(finding, index) in latest.deterministic_findings"
-                :key="`deterministic-${index}`"
+                v-for="finding in deterministicChecks"
+                :key="finding.key"
                 class="rounded-lg bg-gray-50 p-3"
               >
                 <div class="flex items-start gap-2">
@@ -392,7 +389,12 @@
                     v-else-if="turn.status === 'failed'"
                     class="text-red-700"
                   >
-                    {{ t('lensRuns.followUpFailed') }}
+                    {{
+                      diagnosisFailureLabel(
+                        turn.error_code,
+                        'lensRuns.followUpFailed'
+                      )
+                    }}
                   </span>
                   <span v-else class="text-gray-500">
                     {{ t('lensRuns.followUpRunning') }}
@@ -475,7 +477,8 @@ import {
 } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
-import { runRequestFailureMessage } from '@/utils/runFailureMessages'
+import { lensRequestErrorCode } from '@/utils/lensNodeErrors'
+import { failureCode, runFailureMessage } from '@/utils/runFailureMessages'
 
 import EvidenceLinks from './RunDiagnosisEvidenceLinks.vue'
 
@@ -486,19 +489,84 @@ const props = defineProps({
   readonly: { type: Boolean, default: false }
 })
 const emit = defineEmits(['navigate'])
-const { t } = useI18n()
+const { t, n } = useI18n()
 
 const diagnostics = ref([])
 const loading = ref(false)
 const generating = ref(false)
 const submitting = ref(false)
-const loadError = ref('')
-const actionError = ref('')
+const loadFailure = ref(null)
+const actionFailure = ref(null)
+const loadError = computed(() =>
+  loadFailure.value === null
+    ? ''
+    : diagnosisFailureLabel(loadFailure.value, 'lensRuns.diagnosisLoadFailed')
+)
+const actionError = computed(() =>
+  actionFailure.value === null
+    ? ''
+    : diagnosisFailureLabel(
+        actionFailure.value.code,
+        actionFailure.value.fallback
+      )
+)
 const question = ref('')
 let pollTimer = null
 let requestVersion = 0
 
 const latest = computed(() => diagnostics.value[0] || null)
+const deterministicChecks = computed(() => {
+  const checks = latest.value?.deterministic_checks
+  if (!checks) return []
+  const stateKeys = new Map([
+    ['done', 'statusDone'],
+    ['failed', 'statusFailed'],
+    ['cancelled', 'statusCancelled']
+  ])
+  const outcomeKeys = new Map([
+    ['completed', 'statusDone'],
+    ['partial', 'statusPartial'],
+    ['blocked', 'statusBlocked']
+  ])
+  const label = (key) =>
+    key ? t(`lensRuns.${key}`) : t('common.status.unknown')
+  const prefix = 'lensRuns.diagnosisChecks'
+  const findings = [
+    {
+      key: 'terminal',
+      title: t(`${prefix}.terminal`),
+      statement: t(`${prefix}.terminalDescription`, {
+        status: label(stateKeys.get(checks.run_status)),
+        outcome: label(outcomeKeys.get(checks.run_outcome))
+      }),
+      evidence_refs: ['E-RUN']
+    }
+  ]
+  if (checks.negative_feedback === true) {
+    findings.push({
+      key: 'feedback',
+      title: t(`${prefix}.feedback`),
+      statement: t(`${prefix}.feedbackDescription`),
+      evidence_refs: ['E-RESPONSE']
+    })
+  }
+  if (
+    Array.isArray(checks.missing_evidence) &&
+    checks.missing_evidence.length
+  ) {
+    const missing = checks.missing_evidence.map((item) =>
+      ['runtime_snapshot', 'model_usage'].includes(item) ? item : 'unknown'
+    )
+    findings.push({
+      key: 'missing',
+      title: t(`${prefix}.missing`),
+      statement: [...new Set(missing)]
+        .map((key) => t(`${prefix}.${key}`))
+        .join(' · ')
+    })
+  }
+  return findings
+})
 const hasSevereFinding = computed(() =>
   ['high', 'critical'].includes(latest.value?.result?.severity)
 )
@@ -530,17 +598,24 @@ const runningTitle = computed(() =>
 )
 const progressDetail = computed(() => {
   const progress = latest.value?.progress || {}
+  const count = progress.deterministic_findings_count
   if (
     progress.stage === 'model_analysis' &&
-    progress.deterministic_findings_count != null
+    Number.isSafeInteger(count) &&
+    count >= 0
   ) {
     return t('lensRuns.diagnosisModelAnalysisDetail', {
-      n: progress.deterministic_findings_count
+      n: n(count)
     })
   }
   return ''
 })
-const elapsedText = ref('')
+const elapsedSeconds = ref(null)
+const elapsedText = computed(() =>
+  elapsedSeconds.value === null
+    ? ''
+    : t('lensRuns.diagnosisElapsed', { n: n(elapsedSeconds.value) })
+)
 let elapsedTimer = null
 
 function stageLabel(stage) {
@@ -568,14 +643,11 @@ function stepLabelClass(index) {
 function updateElapsed() {
   const start = latest.value?.started_at || latest.value?.created_at
   if (!start) {
-    elapsedText.value = ''
+    elapsedSeconds.value = null
     return
   }
-  const seconds = Math.max(
-    0,
-    Math.floor((Date.now() - new Date(start).getTime()) / 1000)
-  )
-  elapsedText.value = t('lensRuns.diagnosisElapsed', { n: seconds })
+  const seconds = Math.floor((Date.now() - new Date(start).getTime()) / 1000)
+  elapsedSeconds.value = Number.isFinite(seconds) ? Math.max(0, seconds) : null
 }
 
 function startElapsed() {
@@ -589,24 +661,33 @@ function stopElapsed() {
     window.clearInterval(elapsedTimer)
     elapsedTimer = null
   }
-  elapsedText.value = ''
+  elapsedSeconds.value = null
 }
 const hasPendingTurn = computed(() =>
   (latest.value?.turns || []).some((turn) =>
     ['queued', 'running'].includes(turn.status)
   )
 )
-const diagnosisErrorLabel = computed(() => {
-  const code = latest.value?.error_code
-  if (!code) return t('lensRuns.diagnosisFailedDescription')
-  const knownCodes = new Set([
-    'MODEL_RESPONSE_INVALID',
-    'INVALID_EVIDENCE_REFERENCE',
-    'MODEL_CALL_FAILED'
-  ])
-  if (knownCodes.has(code)) return t(`lensRuns.diagnosisErrors.${code}`)
-  return t('lensRuns.diagnosisFailedDescription')
-})
+const diagnosisErrorLabel = computed(() =>
+  diagnosisFailureLabel(
+    latest.value?.error_code,
+    'lensRuns.diagnosisFailedDescription'
+  )
+)
+
+function diagnosisFailureLabel(error, fallback) {
+  const code = failureCode(error)
+  if (
+    [
+      'MODEL_RESPONSE_INVALID',
+      'INVALID_EVIDENCE_REFERENCE',
+      'MODEL_CALL_FAILED'
+    ].includes(code)
+  ) {
+    return t(`lensRuns.diagnosisErrors.${code}`)
+  }
+  return runFailureMessage(error, t, t(fallback))
+}
 
 async function load({ quiet = false } = {}) {
   if (!props.runUuid) return
@@ -616,11 +697,11 @@ async function load({ quiet = false } = {}) {
     const result = await getAdminRunDiagnostics(props.runUuid)
     if (version === requestVersion) {
       diagnostics.value = result
-      loadError.value = ''
+      loadFailure.value = null
     }
   } catch (error) {
     if (!quiet && version === requestVersion) {
-      loadError.value = runRequestFailureMessage(error, t, t('common.error'))
+      loadFailure.value = lensRequestErrorCode(error)
     }
   } finally {
     if (version === requestVersion) loading.value = false
@@ -638,7 +719,7 @@ async function generate() {
     return
   const version = ++requestVersion
   generating.value = true
-  actionError.value = ''
+  actionFailure.value = null
   try {
     const diagnostic = await generateAdminRunDiagnosis(props.runUuid)
     if (version === requestVersion) {
@@ -649,7 +730,10 @@ async function generate() {
     }
   } catch (error) {
     if (version === requestVersion) {
-      actionError.value = runRequestFailureMessage(error, t, t('common.error'))
+      actionFailure.value = {
+        code: lensRequestErrorCode(error),
+        fallback: 'lensRuns.diagnosisFailedDescription'
+      }
     }
   } finally {
     if (version === requestVersion) generating.value = false
@@ -669,7 +753,7 @@ async function submitFollowUp() {
     return
   const version = ++requestVersion
   submitting.value = true
-  actionError.value = ''
+  actionFailure.value = null
   try {
     const turn = await createAdminRunDiagnosticTurn(
       props.runUuid,
@@ -685,7 +769,10 @@ async function submitFollowUp() {
     }
   } catch (error) {
     if (version === requestVersion) {
-      actionError.value = runRequestFailureMessage(error, t, t('common.error'))
+      actionFailure.value = {
+        code: lensRequestErrorCode(error),
+        fallback: 'lensRuns.followUpFailed'
+      }
     }
   } finally {
     if (version === requestVersion) submitting.value = false
@@ -802,8 +889,8 @@ watch(
       requestVersion += 1
       diagnostics.value = []
       question.value = ''
-      loadError.value = ''
-      actionError.value = ''
+      loadFailure.value = null
+      actionFailure.value = null
     }
     if (active && runUuid) load()
     else clearPoll()
