@@ -54,7 +54,7 @@
           <BaseLoading v-if="loading" />
 
           <div v-else-if="loadError" role="alert" class="settings-load-error">
-            <p>{{ formError }}</p>
+            <p>{{ formErrorText }}</p>
             <BaseButton size="sm" @click="load">{{
               t('common.tryAgain')
             }}</BaseButton>
@@ -285,7 +285,7 @@
             role="alert"
             class="settings-save-error w-full break-words text-sm text-danger-700"
           >
-            {{ formError }}
+            {{ formErrorText }}
           </p>
           <span :class="{ 'settings-dirty': hasChanges }" role="status">
             {{
@@ -369,7 +369,8 @@ const nodeSettingKeys = new Set([
 
 const loading = ref(false)
 const saving = ref(false)
-const formError = ref('')
+const formError = ref(null)
+const formErrorText = computed(() => formError.value?.() ?? '')
 const loadError = ref(false)
 const llmConfigOptions = ref([])
 const globalSettings = ref([])
@@ -754,7 +755,7 @@ const groupedSettings = computed(() => {
 async function load() {
   const requestId = ++loadRequestId
   loading.value = true
-  formError.value = ''
+  formError.value = null
   loadError.value = false
   try {
     const [settingRows, healthRows, llmRows] = await Promise.all([
@@ -774,12 +775,12 @@ async function load() {
   } catch (error) {
     if (requestId !== loadRequestId) return
     loadError.value = true
-    formError.value = lensConfigurationErrorMessage(
+    const key = lensConfigurationErrorMessage(
       error,
-      t,
-      t('lensAdmin.messages.loadFailed')
+      (key) => key,
+      'lensAdmin.messages.loadFailed'
     )
-    showError(formError.value)
+    formError.value = () => t(key)
   } finally {
     if (requestId === loadRequestId) loading.value = false
   }
@@ -819,7 +820,7 @@ function resetSettingsForm() {
     ...initialSettings.value,
     'lens.history_budget': { ...initialSettings.value['lens.history_budget'] }
   }
-  formError.value = ''
+  formError.value = null
 }
 
 function refreshSettings() {
@@ -830,30 +831,31 @@ async function saveSettings(event) {
   const saveButton = event.currentTarget
   const ownerDocument = saveButton.ownerDocument
   const hadSaveFocus = ownerDocument.activeElement === saveButton
-  formError.value = ''
+  formError.value = null
   for (const setting of settingDefinitions.value) {
     if (setting.type === 'history_budget') {
       const invalid = invalidHistoryBudgetField(settingsForm.value[setting.key])
       if (invalid) {
-        formError.value = t('lensAdmin.settings.historyInvalid', {
-          field: t(`lensAdmin.settings.historyFields.${invalid.key}.title`),
-          min: invalid.min,
-          max: invalid.max
-        })
+        formError.value = () =>
+          t('lensAdmin.settings.historyInvalid', {
+            field: t(`lensAdmin.settings.historyFields.${invalid.key}.title`),
+            min: invalid.min,
+            max: invalid.max
+          })
       }
     }
     if (setting.type === 'number') {
       const value = Number(settingsForm.value[setting.key])
       if (!Number.isInteger(value) || value < 1) {
-        formError.value = t('management.settingPositiveInteger', {
-          setting: setting.label
-        })
+        formError.value = () =>
+          t('management.settingPositiveInteger', {
+            setting: settingDefinitions.value.find(
+              ({ key }) => key === setting.key
+            )?.label
+          })
       }
     }
-    if (formError.value) {
-      showError(formError.value)
-      return
-    }
+    if (formError.value) return
   }
 
   saving.value = true
@@ -883,12 +885,12 @@ async function saveSettings(event) {
     await load()
     return
   } catch (error) {
-    formError.value = lensConfigurationErrorMessage(
+    const key = lensConfigurationErrorMessage(
       error,
-      t,
-      t('lensAdmin.messages.saveFailed')
+      (key) => key,
+      'lensAdmin.messages.saveFailed'
     )
-    showError(formError.value)
+    formError.value = () => t(key)
   } finally {
     saving.value = false
   }
@@ -1137,19 +1139,11 @@ onBeforeRouteUpdate(confirmNavigation)
     :deep(button[data-ui-button]) {
     min-width: 44px;
     min-height: 44px;
-    padding-inline: 12px;
   }
 }
 @media (min-width: 821px) and (pointer: coarse) {
   :is(.node-settings, .global-settings) .settings-page-footer {
     padding-block: 12px;
-  }
-}
-@media (max-width: 420px) {
-  :is(.node-settings, .global-settings)
-    .settings-page-footer
-    :deep(button[data-ui-button]) {
-    padding-inline: 8px;
   }
 }
 .global-settings .settings-page-header {
@@ -1170,6 +1164,9 @@ onBeforeRouteUpdate(confirmNavigation)
 .global-settings h1 {
   font-size: 20px;
   line-height: 1.3;
+}
+.global-settings .node-settings-description {
+  line-height: 1.5;
 }
 .global-settings .settings-page-content {
   overflow: visible;
@@ -1324,7 +1321,8 @@ onBeforeRouteUpdate(confirmNavigation)
   }
 
   .global-settings .node-settings-description {
-    margin-top: 3px;
+    margin-top: 2px;
+    font-size: 12.5px;
   }
 
   .global-settings .settings-table {
@@ -1395,12 +1393,6 @@ onBeforeRouteUpdate(confirmNavigation)
   }
 }
 
-@media (min-width: 360px) and (max-width: 800px) {
-  .global-settings .settings-page-header {
-    padding-bottom: 24px;
-  }
-}
-
 @media (max-width: 820px) {
   .node-settings .settings-page-header {
     gap: 8px;
@@ -1452,19 +1444,21 @@ onBeforeRouteUpdate(confirmNavigation)
     height: 42px;
   }
   .node-settings .settings-page-footer {
-    gap: 8px;
     padding: 8px 12px;
     border-radius: 18px;
   }
 }
 @media (821px <= width <= 1100px) {
-  .node-settings .settings-page-header {
+  :is(.node-settings, .global-settings) .settings-page-header {
     padding-bottom: 12px;
   }
-  .node-settings .settings-page-header > div:first-child > div {
+  :is(.node-settings, .global-settings)
+    .settings-page-header
+    > div:first-child
+    > div {
     display: block;
   }
-  .node-settings .node-settings-description {
+  :is(.node-settings, .global-settings) .node-settings-description {
     margin-top: 4px;
   }
 }

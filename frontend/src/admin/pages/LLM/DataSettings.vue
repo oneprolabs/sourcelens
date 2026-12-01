@@ -8,8 +8,12 @@
         </div>
       </header>
       <BaseLoading v-if="loading" />
-      <div v-else-if="loadError" role="alert" class="llm-data-settings-error">
-        <p>{{ loadError }}</p>
+      <div
+        v-else-if="loadError"
+        role="alert"
+        class="llm-data-settings-error text-danger-700"
+      >
+        <p>{{ t('common.loadFailed') }}</p>
         <BaseButton class="mt-3" size="sm" @click="loadConfig">{{
           t('common.tryAgain')
         }}</BaseButton>
@@ -64,7 +68,10 @@
                 >{{ t('llm.dataSettings.cleanupTitle') }}
                 <span>(cleanup_enabled)</span></label
               >
-              <p>{{ t('llm.dataSettings.cleanupDesc') }}</p>
+              <p v-if="!cleanupAvailable" id="llm-cleanup-help">
+                {{ t(cleanupDisabledKey) }}
+              </p>
+              <p v-else>{{ t('llm.dataSettings.cleanupDesc') }}</p>
             </div>
             <label class="llm-data-settings-switch"
               ><input
@@ -73,6 +80,13 @@
                 type="checkbox"
                 role="switch"
                 :aria-label="t('llm.dataSettings.cleanupTitle')"
+                :aria-describedby="
+                  !cleanupAvailable
+                    ? 'llm-cleanup-help'
+                    : saveError === cleanupDisabledKey
+                      ? 'llm-cleanup-save-error'
+                      : undefined
+                "
                 :disabled="!cleanupAvailable" /><span aria-hidden="true"
             /></label>
           </div>
@@ -82,14 +96,18 @@
                 >{{ t('llm.dataSettings.cleanupCrontab') }}
                 <span>(cleanup_crontab)</span></label
               >
-              <p>{{ t('llm.dataSettings.crontabHelp') }}</p>
+              <p id="llm-cleanup-cron-help">
+                {{ t('llm.dataSettings.crontabHelp') }}
+              </p>
             </div>
             <input
               id="llm-cleanup-cron"
               v-model="form.cleanup_crontab"
-              class="llm-data-settings-input is-cron"
+              class="llm-data-settings-input"
               type="text"
+              v-bind="cronFeedback('cleanup_crontab', 'llm-cleanup-cron-help')"
               :disabled="!form.cleanup_enabled"
+              @input="clearInvalidCron('cleanup_crontab')"
               required
             />
           </div>
@@ -99,19 +117,30 @@
                 >{{ t('llm.dataSettings.aggregationCrontab') }}
                 <span>(aggregation_crontab)</span></label
               >
-              <p>{{ t('llm.dataSettings.aggregationCrontabDesc') }}</p>
+              <p id="llm-aggregation-cron-help">
+                {{ t('llm.dataSettings.aggregationCrontabDesc') }}
+              </p>
             </div>
             <input
               id="llm-aggregate-cron"
               v-model="form.aggregation_crontab"
-              class="llm-data-settings-input is-cron"
+              class="llm-data-settings-input"
               type="text"
+              v-bind="
+                cronFeedback('aggregation_crontab', 'llm-aggregation-cron-help')
+              "
+              @input="clearInvalidCron('aggregation_crontab')"
               required
             />
           </div>
         </fieldset>
-        <p v-if="saveError" role="alert" class="llm-data-settings-error">
-          {{ saveError }}
+        <p
+          v-if="saveError"
+          id="llm-cleanup-save-error"
+          role="alert"
+          class="llm-data-settings-error text-danger-700"
+        >
+          {{ t(saveError) }}
         </p>
         <p v-if="saveSuccess" role="status" class="llm-data-settings-success">
           {{ t('llm.dataSettings.saveSuccess') }}
@@ -190,16 +219,19 @@ import { usePreferencesStore } from '@/store/preferences'
 import { formatZonedTimestamp } from '@/utils/timezone'
 
 const { t } = useI18n()
-const { showSuccess, showError } = useToast()
+const { showSuccess } = useToast()
 const preferences = usePreferencesStore()
 const scheduleKinds = ['cleanup', 'aggregation']
+const cronKeys = ['cleanup_crontab', 'aggregation_crontab']
+const cleanupDisabledKey = 'llm.dataSettings.cleanupRuntimeDisabled'
 
 const loading = ref(false)
 const saving = ref(false)
 const cleanupAvailable = ref(true)
 const schedules = ref(null)
-const loadError = ref('')
+const loadError = ref(false)
 const saveError = ref('')
+const invalidCrons = ref([])
 const saveSuccess = ref(false)
 
 const form = reactive({
@@ -230,6 +262,7 @@ function scheduleState(kind) {
 function resetForm() {
   Object.assign(form, initialValues)
   saveError.value = ''
+  invalidCrons.value = []
   saveSuccess.value = false
 }
 
@@ -244,14 +277,28 @@ function assignFromValue(raw) {
 
 async function loadConfig() {
   loading.value = true
-  loadError.value = ''
+  loadError.value = false
   try {
     assignFromValue(await llmAdminApi.getMeteringConfig())
-  } catch (error) {
-    loadError.value = t('common.loadFailed')
+  } catch {
+    loadError.value = true
   } finally {
     loading.value = false
   }
+}
+
+function cronFeedback(key, help) {
+  const invalid = invalidCrons.value.includes(key)
+  return {
+    'aria-invalid': invalid || undefined,
+    'aria-describedby': invalid ? `llm-cleanup-save-error ${help}` : help
+  }
+}
+
+function clearInvalidCron(key) {
+  if (!invalidCrons.value.includes(key)) return
+  invalidCrons.value = invalidCrons.value.filter((field) => field !== key)
+  if (!invalidCrons.value.length) saveError.value = ''
 }
 
 function submitOnKeyboard(event) {
@@ -266,6 +313,7 @@ async function saveConfig(event) {
   const hadSaveFocus =
     !!saveButton && ownerDocument?.activeElement === saveButton
   saveError.value = ''
+  invalidCrons.value = []
   saveSuccess.value = false
   const payload = Object.fromEntries(
     Object.keys(form)
@@ -281,12 +329,14 @@ async function saveConfig(event) {
   } catch (error) {
     const payload = error?.response?.data
     const fields = payload?.data ?? payload
-    saveError.value = t(
-      fields?.cleanup_crontab || fields?.aggregation_crontab
-        ? 'llm.dataSettings.invalidSchedule'
-        : 'llm.dataSettings.saveFailed'
-    )
-    showError(saveError.value)
+    invalidCrons.value = cronKeys.filter((key) => fields?.[key])
+    if (invalidCrons.value.length) {
+      saveError.value = 'llm.dataSettings.invalidSchedule'
+    } else if (form.cleanup_enabled && fields?.cleanup_enabled) {
+      saveError.value = cleanupDisabledKey
+    } else {
+      saveError.value = 'llm.dataSettings.saveFailed'
+    }
   } finally {
     saving.value = false
   }

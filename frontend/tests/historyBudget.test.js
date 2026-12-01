@@ -129,7 +129,7 @@ test('settings loading ignores stale responses and retries after a failure', asy
   requests[2].reject(new Error('offline'))
   await failing
   assert.equal(context.loadError.value, true)
-  assert.equal(context.formError.value, 'lensAdmin.messages.loadFailed')
+  assert.equal(context.formError.value(), 'lensAdmin.messages.loadFailed')
   const retry = vm.runInContext('load()', context)
   requests[3].resolve([{ key: 'recovered' }])
   await retry
@@ -206,7 +206,7 @@ test('a failed save re-enables and refocuses Save while preserving the unsaved d
   request.reject(new Error('Temporarily unavailable'))
   await pending
 
-  assert.equal(context.formError.value, 'lensAdmin.messages.saveFailed')
+  assert.equal(context.formError.value(), 'lensAdmin.messages.saveFailed')
   assert.equal(context.settingsForm.value[key], 91)
   assert.equal(context.initialSettings.value[key], 90)
   assert.equal(document.activeElement, button)
