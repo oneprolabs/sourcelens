@@ -2246,6 +2246,8 @@
       "lastDeliveryAt": "最近发送 {time}",
       "sendTest": "发送测试",
       "testSent": "测试消息已发送",
+      "testTargetDisabled": "请先启用此通道，再发送测试消息。",
+      "testFeishuAppRequired": "请先在当前空间配置飞书应用，再测试此通道。",
       "toggleActive": "切换启用状态",
       "menuTitle": "通知渠道",
       "title": "通知渠道",

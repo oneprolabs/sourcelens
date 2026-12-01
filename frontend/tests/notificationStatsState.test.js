@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
+import { parseStatisticsCount } from '../src/admin/utils/statisticsState.js'
 
 const ref = (value) => ({ value })
 
@@ -19,6 +20,7 @@ test('notification statistics uses the latest filter result and supports retry',
     loading: ref(false),
     statsError: ref(false),
     statsData: ref(null),
+    parseStatisticsCount,
     startDate: ref('2026-11-20'),
     endDate: ref('2026-11-20'),
     granularity: ref('day'),

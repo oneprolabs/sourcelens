@@ -1,3 +1,9 @@
+import {
+  parseStatisticsBucket,
+  parseStatisticsCount,
+  statisticsRows
+} from '../../utils/statisticsState.js'
+
 function cell(value) {
   let text = String(value ?? '')
   if (/^[\s]*[=+\-@\t\r]/.test(text)) text = `'${text}`
@@ -16,27 +22,27 @@ export function notificationStatsCsv(data, filters) {
       'summary',
       key,
       '',
-      value
+      parseStatisticsCount(value)
     ]),
-    ...(data.by_provider || []).map((row) => [
+    ...statisticsRows(data.by_provider).map((row) => [
       'channel',
       row.provider_type,
       '',
-      row.count
+      parseStatisticsCount(row.count)
     ]),
-    ...(data.by_source || []).map((row) => [
+    ...statisticsRows(data.by_source).map((row) => [
       'source',
       row.source_app,
       row.source_type,
-      row.count
+      parseStatisticsCount(row.count)
     ]),
-    ...(data.series || []).map((row) => [
+    ...statisticsRows(data.series).map((row) => [
       'series',
-      row.bucket,
+      parseStatisticsBucket(row.bucket, filters.granularity),
       '',
-      row.count,
-      row.success,
-      row.failed
+      parseStatisticsCount(row.count),
+      parseStatisticsCount(row.success),
+      parseStatisticsCount(row.failed)
     ])
   ]
   return '\ufeff' + rows.map((row) => row.map(cell).join(',')).join('\r\n')

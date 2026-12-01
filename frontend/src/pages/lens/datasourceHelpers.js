@@ -35,12 +35,17 @@ export function datasourceUploadErrorMessage(error, fallback, t) {
 }
 
 export function datasourceOperationErrorMessage(error, fallback, t) {
-  const code = lensRequestErrorCode(error)
+  const message = lensRequestErrorCode(error)
+  const code = failureCode(message)
   if (code === 'DATASOURCE_DISABLED')
     return t('lensAdmin.knowledgeBulk.reasons.disabled')
   if (code === 'DATASOURCE_SYNC_IN_PROGRESS')
     return t('lensAdmin.knowledgeBulk.reasons.running')
-  return lensNodeErrorMessage(code, t) || fallback
+  return (
+    lensNodeErrorMessage(message, t) ||
+    lensNodeErrorMessage(code, t) ||
+    fallback
+  )
 }
 
 const DATASOURCE_OPERATION_KEYS = new Map([
@@ -128,7 +133,11 @@ export function datasourceAccessMessage(payload, plugin, t, fallback = '') {
     const code = failureCode(value)
     const key = ACCESS_FAILURE_KEYS.get(code)
     if (key) return t(`lensAdmin.${key}`)
-    const nodeMessage = lensNodeErrorMessage(code, t)
+    const nodeMessage =
+      lensNodeErrorMessage(
+        typeof value === 'string' ? value : value?.code,
+        t
+      ) || lensNodeErrorMessage(code, t)
     if (nodeMessage) return nodeMessage
     if (!repositoryPlugin) return ''
     const prefix = `${plugin.toUpperCase()}_`

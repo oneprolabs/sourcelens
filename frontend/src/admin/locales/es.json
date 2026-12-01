@@ -2246,6 +2246,8 @@
       "lastDeliveryAt": "Último envío {time}",
       "sendTest": "Enviar prueba",
       "testSent": "Mensaje de prueba enviado",
+      "testTargetDisabled": "Activa este canal antes de enviar un mensaje de prueba.",
+      "testFeishuAppRequired": "Configura una aplicación de Feishu en este espacio antes de probar el canal.",
       "toggleActive": "Cambiar estado de activación",
       "menuTitle": "Canales",
       "title": "Canales",

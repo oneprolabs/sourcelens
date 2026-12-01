@@ -250,7 +250,7 @@
                     ? t('notificationManagement.stats.successRate')
                     : t('notificationManagement.stats.failureRate')
                 }}
-                {{ metric.rate }}%</small
+                {{ formatRate(metric.rate) }}</small
               >
             </div>
           </div>
@@ -270,8 +270,8 @@
                 />
                 <p v-else>{{ t('notificationManagement.stats.noData') }}</p>
                 <ul v-if="seriesChartData" class="sr-only">
-                  <li v-for="row in seriesItems" :key="row.bucket">
-                    {{ row.bucket }}:
+                  <li v-for="(row, index) in seriesItems" :key="index">
+                    {{ bucketLabel(row.bucket) }}:
                     <template v-if="hasSuccessFailedSeries">
                       {{ t('notificationManagement.stats.totalSent') }}
                       {{ formatNum(row.success) }},
@@ -411,7 +411,12 @@ import {
   notificationChannelStats,
   notificationTargetLabel
 } from '@/admin/utils/notificationTargets'
-import { hasStatisticsData } from '@/admin/utils/statisticsState'
+import {
+  hasStatisticsData,
+  parseStatisticsBucket,
+  parseStatisticsCount,
+  statisticsRows
+} from '@/admin/utils/statisticsState'
 import { notificationStatsCsv } from './notificationStatsExport'
 import ListResultState from '@/pages/lens/components/ListResultState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -431,15 +436,28 @@ ChartJS.register(
   Legend
 )
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const preferencesStore = usePreferencesStore()
 const isDarkTheme = computed(() => preferencesStore.resolvedTheme === 'dark')
 
+const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
+const percentFormat = computed(
+  () =>
+    new Intl.NumberFormat(locale.value, {
+      style: 'percent',
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    })
+)
+
 function formatNum(value) {
-  if (value == null || value === '') return '0'
-  const n = Number(value)
-  return Number.isFinite(n) ? n.toLocaleString() : '0'
+  const count = parseStatisticsCount(value)
+  return count === null ? '—' : numberFormat.value.format(count)
+}
+
+function formatRate(value) {
+  return percentFormat.value.format(value)
 }
 
 const statsData = ref(null)
@@ -488,45 +506,35 @@ const granularityOptions = computed(() => [
   { value: 'year', label: t('notificationManagement.stats.granularityYear') }
 ])
 
-const bySource = computed(() => {
-  const list = statsData.value?.by_source
-  return Array.isArray(list) ? list : []
-})
+const bySource = computed(() => statisticsRows(statsData.value?.by_source))
 
-const successRatePct = computed(() => {
-  const s = statsData.value?.summary
-  if (!s || !s.total) return null
-  const rate = (Number(s.total_sent) / Number(s.total)) * 100
-  return rate.toFixed(1)
-})
+function rateFor(key) {
+  const summary = statsData.value?.summary
+  const total = parseStatisticsCount(summary?.total)
+  const count = parseStatisticsCount(summary?.[key])
+  return total && count !== null && count <= total ? count / total : null
+}
 
-const failedRatePct = computed(() => {
-  const s = statsData.value?.summary
-  if (!s || !s.total) return null
-  const rate = (Number(s.total_failed) / Number(s.total)) * 100
-  return rate.toFixed(1)
-})
+const seriesItems = computed(() => statisticsRows(statsData.value?.series))
 
-const seriesItems = computed(() => {
-  const list = statsData.value?.series
-  return Array.isArray(list) ? list : []
-})
+const hasSuccessFailedSeries = computed(() =>
+  seriesItems.value.some((item) => 'success' in item || 'failed' in item)
+)
 
-const hasSuccessFailedSeries = computed(() => {
-  const first = seriesItems.value[0]
-  return first && 'success' in first && 'failed' in first
-})
+function bucketLabel(value) {
+  return parseStatisticsBucket(value, granularity.value) ?? '—'
+}
 
 const seriesChartData = computed(() => {
   const list = seriesItems.value
   if (list.length === 0) return null
   if (hasSuccessFailedSeries.value) {
     return {
-      labels: list.map((r) => r.bucket || '-'),
+      labels: list.map((r) => bucketLabel(r.bucket)),
       datasets: [
         {
           label: t('notificationManagement.stats.totalSent'),
-          data: list.map((r) => r.success ?? 0),
+          data: list.map((r) => parseStatisticsCount(r.success)),
           backgroundColor: '#12a594',
           borderRadius: 2,
           categoryPercentage: 0.8,
@@ -536,7 +544,7 @@ const seriesChartData = computed(() => {
         },
         {
           label: t('notificationManagement.stats.totalFailed'),
-          data: list.map((r) => r.failed ?? 0),
+          data: list.map((r) => parseStatisticsCount(r.failed)),
           backgroundColor: isDarkTheme.value ? '#f0705a' : '#b74230',
           borderRadius: 2,
           categoryPercentage: 0.8,
@@ -548,11 +556,11 @@ const seriesChartData = computed(() => {
     }
   }
   return {
-    labels: list.map((r) => r.bucket || '-'),
+    labels: list.map((r) => bucketLabel(r.bucket)),
     datasets: [
       {
         label: t('notificationManagement.stats.count'),
-        data: list.map((r) => r.count ?? 0),
+        data: list.map((r) => parseStatisticsCount(r.count)),
         backgroundColor: '#12a594',
         borderRadius: 2,
         categoryPercentage: 0.8,
@@ -565,6 +573,7 @@ const seriesChartData = computed(() => {
 })
 
 const seriesChartOptions = computed(() => ({
+  locale: locale.value,
   responsive: false,
   maintainAspectRatio: true,
   aspectRatio: 3.2,
@@ -618,7 +627,7 @@ const channelBarData = computed(() => {
     isDarkTheme.value ? '#98a0ad' : '#7a8494'
   ]
   return notificationChannelStats(statsData.value?.by_provider)
-    .filter((row) => row.count > 0)
+    .filter((row) => row.count === null || row.count > 0)
     .map((row, i) => ({
       ...row,
       label: notificationTargetLabel(row.provider_type, t),
@@ -626,11 +635,14 @@ const channelBarData = computed(() => {
     }))
 })
 
-const channelTotal = computed(() =>
-  channelBarData.value.reduce((total, row) => total + row.count, 0)
-)
+const channelTotal = computed(() => {
+  const rows = channelBarData.value
+  return rows.some((row) => row.count === null)
+    ? null
+    : rows.reduce((total, row) => total + row.count, 0)
+})
 const channelPieData = computed(() =>
-  channelTotal.value
+  channelBarData.value.some((row) => row.count > 0)
     ? {
         labels: channelBarData.value.map((row) => row.label),
         datasets: [
@@ -643,13 +655,14 @@ const channelPieData = computed(() =>
       }
     : null
 )
-const channelPieOptions = {
+const channelPieOptions = computed(() => ({
+  locale: locale.value,
   responsive: true,
   maintainAspectRatio: false,
   cutout: '74.2%',
   layout: { padding: 8 },
   plugins: { legend: { display: false } }
-}
+}))
 const metrics = computed(() => [
   {
     key: 'total',
@@ -659,12 +672,12 @@ const metrics = computed(() => [
   {
     key: 'total_sent',
     label: t('notificationManagement.stats.totalSent'),
-    rate: successRatePct.value
+    rate: rateFor('total_sent')
   },
   {
     key: 'total_failed',
     label: t('notificationManagement.stats.totalFailed'),
-    rate: failedRatePct.value
+    rate: rateFor('total_failed')
   },
   {
     key: 'total_merged',
@@ -777,6 +790,13 @@ async function fetchStats() {
     if (userScope.value) params.user_id = userScope.value
     const data = await notificationsAdminApi.getStats(params)
     if (requestId !== statsRequestId) return
+    if (
+      data?.summary?.total != null &&
+      parseStatisticsCount(data.summary.total) === null
+    ) {
+      statsError.value = true
+      return
+    }
     statsData.value = data ?? null
     statsError.value = false
   } catch {

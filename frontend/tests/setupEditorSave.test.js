@@ -303,3 +303,32 @@ test('upload retries explain a missing session and mask unknown backend details'
     'Upload failed'
   )
 })
+
+test('datasource actions retain known reasons without showing diagnostic suffixes', () => {
+  const t = (key) => key
+  const fallback = 'Operation failed'
+  const message = (detail) =>
+    datasourceOperationErrorMessage(
+      { response: { data: { detail } } },
+      fallback,
+      t
+    )
+  const diagnostic = 'FIXTURE_STORAGE_TOKEN=fixture-value at /private/provider'
+  assert.equal(
+    message(`DATASOURCE_DISABLED: ${diagnostic}`),
+    'lensAdmin.knowledgeBulk.reasons.disabled'
+  )
+  assert.equal(
+    message(`DATASOURCE_SYNC_IN_PROGRESS: ${diagnostic}`),
+    'lensAdmin.knowledgeBulk.reasons.running'
+  )
+  assert.equal(
+    message(`DATASOURCE_UNAVAILABLE: ${diagnostic}`),
+    'lensNodeErrors.datasourceUnavailable'
+  )
+  assert.equal(
+    message(`LENSNODE_OFFLINE: ${diagnostic}`),
+    'lensNodeErrors.offline'
+  )
+  assert.equal(message(diagnostic), fallback)
+})

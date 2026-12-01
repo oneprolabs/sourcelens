@@ -7,6 +7,7 @@ import { compileStyle, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import { Doughnut } from 'vue-chartjs'
 import { renderToString } from 'vue/server-renderer'
+import { parseStatisticsCount } from '../src/admin/utils/statisticsState.js'
 
 const source = await readFile(
   new URL('../src/admin/pages/Notifications/Stats.vue', import.meta.url),
@@ -35,6 +36,7 @@ function statisticsContext(getStats) {
     startDate: ref('2026-10-19'),
     endDate: ref('2026-10-19'),
     userScope: ref(''),
+    parseStatisticsCount,
     preferencesStore: { currentTimezone: 'UTC' },
     notificationsAdminApi: { getStats }
   })
@@ -151,6 +153,19 @@ test('failed statistics remain distinguishable from an empty period and can reco
   assert.equal(state.loading.value, false)
 })
 
+test('an invalid summary count is a retryable error, not an empty period', async () => {
+  let total = 'FIXTURE_PROVIDER_TOKEN=fixture-value at /private/provider'
+  const state = statisticsContext(async () => ({ summary: { total } }))
+  await state.fetchStats()
+  assert.equal(state.statsError.value, true)
+  assert.equal(state.statsData.value, null)
+
+  total = 0
+  await state.fetchStats()
+  assert.equal(state.statsError.value, false)
+  assert.equal(state.statsData.value.summary.total, 0)
+})
+
 test('an older filter response cannot replace the latest statistics', async () => {
   const requests = []
   const state = statisticsContext(
@@ -212,6 +227,21 @@ test('channel statistics merge legacy WeCom rows and retain webhook and custom p
     rows.reduce((sum, row) => sum + row.count, 0),
     10
   )
+})
+
+test('an invalid channel count is unknown and does not corrupt other totals', async () => {
+  const { notificationChannelStats } = await import(
+    '../src/admin/utils/notificationTargets.js'
+  )
+  const rows = notificationChannelStats([
+    { provider_type: 'wechat', count: '2' },
+    { provider_type: 'wecom', count: 3 },
+    { provider_type: 'email', count: 'FIXTURE_PROVIDER_TOKEN' },
+    null
+  ])
+  assert.equal(rows.find((row) => row.provider_type === 'wecom').count, 5)
+  assert.equal(rows.find((row) => row.provider_type === 'email').count, null)
+  assert.ok(rows.every((row) => row.percent === null))
 })
 
 test('the channel chart has a localized name and lists every channel in reading order', async () => {

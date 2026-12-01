@@ -41,6 +41,14 @@ SECRET_FIELDS = {
 }
 
 
+def target_test_response(success, error_code="NOTIFICATION_TEST_FAILED"):
+    """Expose the result without forwarding provider diagnostics or payloads."""
+
+    if success:
+        return Response({"success": True})
+    return Response({"success": False, "error_code": error_code}, status=400)
+
+
 def target_dict(channel):
     """Expose configuration without returning robot URLs or authentication values."""
 
@@ -231,7 +239,7 @@ class TargetValidateView(APIView):
         notification_audit(
             request, "notification_channel.validate", "notification_channel", channel.uuid if channel else "", tenant
         )
-        return Response(result, status=200 if result.get("success") else 400)
+        return target_test_response(result.get("success"))
 
 
 class TargetTestView(APIView):
@@ -245,7 +253,7 @@ class TargetTestView(APIView):
         tenant = notification_tenant(request)
         channel = get_object_or_404(channel_queryset(tenant), uuid=uuid)
         if not channel.is_active:
-            return Response({"success": False, "error": "Notification target is disabled."}, status=400)
+            return target_test_response(False, "NOTIFICATION_TARGET_DISABLED")
         with notification_record_scope(tenant, channel):
             if channel.channel_type in NATIVE_TARGET_TYPES:
                 title, body = TEST_MESSAGES[channel.config.get("language", "en")]
@@ -270,9 +278,7 @@ class TargetTestView(APIView):
                         None,
                     )
                     if credentials is None:
-                        return Response(
-                            {"success": False, "error": "No Feishu application configured in this scope."}, status=400
-                        )
+                        return target_test_response(False, "NOTIFICATION_FEISHU_APP_REQUIRED")
                     channel = copy(channel)
                     channel.config = {
                         **channel.config,
@@ -281,7 +287,7 @@ class TargetTestView(APIView):
                     }
                 result = notification_test.send_test_message(channel)
         notification_audit(request, "notification_channel.test", "notification_channel", uuid, tenant)
-        return Response(result, status=200 if result.get("success") else 400)
+        return target_test_response(result.get("success"))
 
 
 class TargetBulkDeleteView(APIView):

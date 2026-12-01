@@ -2246,6 +2246,8 @@
       "lastDeliveryAt": "Last sent {time}",
       "sendTest": "Send test",
       "testSent": "Test message sent",
+      "testTargetDisabled": "Enable this channel before sending a test message.",
+      "testFeishuAppRequired": "Set up a Feishu app in this workspace before testing this channel.",
       "toggleActive": "Toggle enabled status",
       "menuTitle": "Channels",
       "title": "Channels",

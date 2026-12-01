@@ -660,12 +660,12 @@
             class="channel-form-actions flex flex-wrap items-center justify-end gap-3"
           >
             <p
-              v-if="formMessage"
+              v-if="formMessageKey"
               class="channel-form-feedback"
               :class="{ 'is-success': formMessageSuccess }"
               :role="formMessageSuccess ? 'status' : 'alert'"
             >
-              {{ formMessage }}
+              {{ t(`notificationManagement.channels.${formMessageKey}`) }}
             </p>
             <BaseButton
               type="button"
@@ -790,7 +790,8 @@ import { useRoute } from 'vue-router'
 import { notificationsAdminApi } from '@/admin/api'
 import {
   nativeTargetTypes,
-  notificationTargetLabel
+  notificationTargetLabel,
+  notificationTestFailureKey
 } from '@/admin/utils/notificationTargets'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -821,7 +822,7 @@ const saving = ref(false)
 const validating = ref(false)
 const deleting = ref(false)
 const deleteTarget = ref(null)
-const formMessage = ref('')
+const formMessageKey = ref('')
 const formMessageSuccess = ref(false)
 const validationSuccess = ref(false)
 const showSignSecret = ref(false)
@@ -990,47 +991,37 @@ function robotConfig() {
 }
 
 async function validateForm() {
-  formMessage.value = ''
+  formMessageKey.value = ''
   if (isRobotTarget(form.channel_type)) {
     const url = (form.config.url || '').trim()
     if (!url && !form.config.url_configured) {
-      formMessage.value = t(
-        'notificationManagement.channels.validateUrlRequired'
-      )
+      formMessageKey.value = 'validateUrlRequired'
       formMessageSuccess.value = false
       return
     }
     try {
       if (url) new URL(url)
     } catch {
-      formMessage.value = t(
-        'notificationManagement.channels.validateUrlInvalid'
-      )
+      formMessageKey.value = 'validateUrlInvalid'
       formMessageSuccess.value = false
       return
     }
   } else if (form.channel_type === 'email') {
     const host = (form.config.smtp_host || '').trim()
     if (!host) {
-      formMessage.value = t(
-        'notificationManagement.channels.validateSmtpHostRequired'
-      )
+      formMessageKey.value = 'validateSmtpHostRequired'
       formMessageSuccess.value = false
       return
     }
     const from = (form.config.from_email || '').trim()
     if (!from) {
-      formMessage.value = t(
-        'notificationManagement.channels.validateFromEmailRequired'
-      )
+      formMessageKey.value = 'validateFromEmailRequired'
       formMessageSuccess.value = false
       return
     }
     const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (!emailRe.test(from)) {
-      formMessage.value = t(
-        'notificationManagement.channels.validateFromEmailInvalid'
-      )
+      formMessageKey.value = 'validateFromEmailInvalid'
       formMessageSuccess.value = false
       return
     }
@@ -1060,11 +1051,11 @@ async function validateForm() {
     }
     if (editingId.value) body.channel_uuid = editingId.value
     await notificationsAdminApi.validateChannel(body)
-    formMessage.value = t('notificationManagement.channels.validateSuccess')
+    formMessageKey.value = 'validateSuccess'
     formMessageSuccess.value = true
     validationSuccess.value = true
-  } catch {
-    formMessage.value = t('notificationManagement.channels.validateFailed')
+  } catch (error) {
+    formMessageKey.value = notificationTestFailureKey(error)
     formMessageSuccess.value = false
   } finally {
     validating.value = false
@@ -1077,7 +1068,7 @@ function closeValidateEmailModal() {
 }
 
 async function confirmValidateEmail() {
-  formMessage.value = ''
+  formMessageKey.value = ''
   const body = {
     channel_type: 'email',
     config: {
@@ -1099,12 +1090,12 @@ async function confirmValidateEmail() {
   validating.value = true
   try {
     await notificationsAdminApi.validateChannel(body)
-    formMessage.value = t('notificationManagement.channels.validateSuccess')
+    formMessageKey.value = 'validateSuccess'
     formMessageSuccess.value = true
     validationSuccess.value = true
     closeValidateEmailModal()
-  } catch {
-    formMessage.value = t('notificationManagement.channels.validateFailed')
+  } catch (error) {
+    formMessageKey.value = notificationTestFailureKey(error)
     formMessageSuccess.value = false
     closeValidateEmailModal()
   } finally {
@@ -1119,7 +1110,7 @@ function resetForm() {
   form.is_active = true
   form.config = defaultWebhookConfig()
   editingId.value = null
-  formMessage.value = ''
+  formMessageKey.value = ''
   formMessageSuccess.value = false
   validationSuccess.value = false
 }
@@ -1228,7 +1219,7 @@ async function loadList() {
 
 async function submitForm() {
   saving.value = true
-  formMessage.value = ''
+  formMessageKey.value = ''
   try {
     let config
     if (isRobotTarget(form.channel_type)) {
@@ -1291,7 +1282,8 @@ async function handleRowAction(action, row, trigger) {
       if (result.success) {
         showSuccess(t('notificationManagement.channels.testSent'))
       } else {
-        showError(t('notificationManagement.channels.validateFailed'))
+        const key = notificationTestFailureKey(result)
+        showError(t(`notificationManagement.channels.${key}`))
       }
     } else if (action === 'toggle') {
       await notificationsAdminApi.putChannel(row.uuid, {
@@ -1299,10 +1291,12 @@ async function handleRowAction(action, row, trigger) {
       })
       await loadList()
     }
-  } catch {
+  } catch (error) {
     showError(
       action === 'test'
-        ? t('notificationManagement.channels.validateFailed')
+        ? t(
+            `notificationManagement.channels.${notificationTestFailureKey(error)}`
+          )
         : t('notificationManagement.channels.saveFailed')
     )
   } finally {

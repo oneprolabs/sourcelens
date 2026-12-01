@@ -24,3 +24,21 @@ test('statistics export preserves filters and aggregates while neutralizing spre
   assert.match(csv, /"source","'=unsafe","run","3"/)
   assert.match(csv, /"series","00:00","","","2","1"/)
 })
+
+test('statistics export leaves malformed counts and date buckets blank', () => {
+  const diagnostic = 'FIXTURE_PROVIDER_TOKEN=fixture-value at /private/provider'
+  const csv = notificationStatsCsv(
+    {
+      summary: { total: '3', total_failed: diagnostic },
+      by_provider: [{ provider_type: 'email', count: diagnostic }],
+      by_source: [{ source_app: 'Fixture source', source_type: 'run', count: diagnostic }],
+      series: [null, { bucket: diagnostic, success: 2, failed: diagnostic }]
+    },
+    { granularity: 'day' }
+  )
+  assert.ok(!csv.includes(diagnostic))
+  assert.match(csv, /"summary","total","","3"/)
+  assert.match(csv, /"summary","total_failed","",""/)
+  assert.match(csv, /"series","","","","2",""/)
+  assert.match(csv, /"source","Fixture source","run",""/)
+})

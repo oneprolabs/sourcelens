@@ -990,7 +990,9 @@ class NotificationTenancyTests(TestCase):
         )
         NotificationChannelScope.objects.create(channel=personal, tenant=self.a)
         with patch("core.views.notification_targets.notification_test.send_test_message") as send:
-            self.assertEqual(self.client.post(ROOT + f"channels/{personal.uuid}/test/").status_code, 400)
+            response = self.client.post(ROOT + f"channels/{personal.uuid}/test/")
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.data, {"success": False, "error_code": "NOTIFICATION_FEISHU_APP_REQUIRED"})
             send.assert_not_called()
 
     def test_backfill_assigns_legacy_channels_and_surviving_record_ownership(self):

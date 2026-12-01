@@ -161,6 +161,7 @@ class NotificationTargetTests(TestCase):
         channel.save()
         response = self.client.post(f"{self.root}{channel.uuid}/test/", {}, format="json")
         self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data, {"success": False, "error_code": "NOTIFICATION_TARGET_DISABLED"})
         post.assert_called_once()
 
     @patch("agentcore_notifier.adapters.django.views.channels.smtplib.SMTP")
@@ -191,21 +192,35 @@ class NotificationTargetTests(TestCase):
     def test_saved_webhook_test_records_failure_for_the_channel(self, registry):
         """A failed saved-target test is visible without exposing provider details."""
 
-        registry.return_value.send.return_value = {"success": False, "error": "private provider error"}
+        diagnostic = "FIXTURE_SMTP_TOKEN=fixture-value at /private/provider"
+        registry.return_value.send.return_value = {
+            "success": False,
+            "error": diagnostic,
+            "metadata": {"provider_response": diagnostic},
+        }
         response = self.client.post(
             self.root,
             {"name": "Webhook", "channel_type": "webhook", "config": {"url": "https://example.test"}},
             format="json",
         )
         channel = NotificationChannel.objects.get(uuid=response.data["uuid"])
-        result = self.client.post(f"{self.root}{channel.uuid}/test/", {}, format="json")
-        self.assertEqual(result.status_code, 400)
-        record = NotificationRecord.objects.get()
+        for url, payload in (
+            (f"{self.root}{channel.uuid}/test/", {}),
+            (
+                self.root + "validate/",
+                {"channel_type": "webhook", "channel_uuid": str(channel.uuid)},
+            ),
+        ):
+            with self.subTest(url=url):
+                result = self.client.post(url, payload, format="json")
+                self.assertEqual(result.status_code, 400)
+                self.assertEqual(result.data, {"success": False, "error_code": "NOTIFICATION_TEST_FAILED"})
+        record = NotificationRecord.objects.get(channel_link=channel)
         self.assertEqual(record.channel_link, channel)
         self.assertEqual(record.ownership.tenant, self.tenant)
         listing = self.client.get(self.root).data
         self.assertEqual(listing["results"][0]["last_delivery"]["status"], "failed")
-        self.assertNotIn("private provider error", str(listing))
+        self.assertNotIn(diagnostic, str(listing))
 
     def test_legacy_webhook_and_email_api_contracts_remain_supported(self):
         for provider in ("email", "webhook"):

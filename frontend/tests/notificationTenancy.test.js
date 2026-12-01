@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
+import { notificationTestFailureKey } from '../src/admin/utils/notificationTargets.js'
 
 async function handlerContext(api = {}) {
   const source = await readFile(new URL('../src/admin/pages/Notifications/Channels.vue', import.meta.url), 'utf8')
@@ -15,7 +16,7 @@ async function handlerContext(api = {}) {
     loadList: async () => calls.push(['reload']),
     showSuccess: message => calls.push(['success', message]),
     showError: message => calls.push(['error', message]),
-    extractErrorMessage: error => error.message,
+    notificationTestFailureKey,
     t: key => key
   })
   vm.runInContext(source.slice(start, end), context)
@@ -46,5 +47,28 @@ test('saved-channel test localizes provider rejection and unlocks actions', asyn
   })
   await vm.runInContext("handleRowAction('test', { uuid: 'owned' })", context)
   assert.deepEqual(calls, [['error', 'notificationManagement.channels.validateFailed'], ['reload']])
+  assert.equal(context.mutating.value, false)
+})
+
+test('saved-channel test translates an Axios failure by its public code', async () => {
+  const { context, calls } = await handlerContext({
+    testChannel: async () => {
+      throw {
+        response: {
+          data: {
+            data: {
+              error_code: 'NOTIFICATION_TARGET_DISABLED',
+              detail: 'PRIVATE_SMTP_TOKEN=fixture-value'
+            }
+          }
+        }
+      }
+    }
+  })
+  await vm.runInContext("handleRowAction('test', { uuid: 'owned' })", context)
+  assert.deepEqual(calls, [
+    ['error', 'notificationManagement.channels.testTargetDisabled'],
+    ['reload']
+  ])
   assert.equal(context.mutating.value, false)
 })
