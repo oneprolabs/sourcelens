@@ -152,15 +152,18 @@ def _admin_duration_seconds(started_at, finished_at):
 
 
 def _admin_trace_payload(payload):
-    """Hide historical planner exceptions and their formatted log line."""
+    """Hide internal diagnostics from historical trajectory events."""
 
-    if isinstance(payload, dict) and payload.get("agent_event") == "planned_evidence.metrics":
-        return {
-            key: value
-            for key, value in payload.items()
-            if key not in {"planner_rejection_reason", "message"}
-        }
-    return payload
+    if not isinstance(payload, dict):
+        return payload
+    agent_event = payload.get("agent_event")
+    if agent_event == "planned_evidence.metrics":
+        private_fields = {"planner_rejection_reason", "message"}
+    elif agent_event == "tool.run_skill_transform.start":
+        private_fields = {"environment_names", "message"}
+    else:
+        return payload
+    return {key: value for key, value in payload.items() if key not in private_fields}
 
 
 def _admin_step_detail(step):

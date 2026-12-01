@@ -37,3 +37,65 @@ test('legacy tool output localizes standalone configuration errors without rewri
     })
   }
 })
+
+test('skill traces omit runtime environment names and translate structured diagnostics', () => {
+  const internal = 'PRIVATE_SETTING=fixture-value'
+  for (const locale of ['zh-CN', 'en', 'es']) {
+    const common = JSON.parse(
+      readFileSync(new URL(`../src/locales/${locale}.json`, import.meta.url))
+    )
+    const admin = JSON.parse(
+      readFileSync(
+        new URL(`../src/admin/locales/${locale}.json`, import.meta.url)
+      )
+    )
+    const t = (key) =>
+      key.split('.').reduce((part, name) => part[name], { ...common, ...admin })
+
+    assert.deepEqual(
+      trajectoryNoticePayload(
+        {
+          event_type: 'step.event',
+          payload: {
+            agent_event: 'tool.run_skill_transform.start',
+            environment_names: ['PRIVATE_SETTING'],
+            message: internal,
+            skill: 'sample',
+            input_bytes: 42
+          }
+        },
+        t
+      ),
+      {
+        agent_event: 'tool.run_skill_transform.start',
+        skill: 'sample',
+        input_bytes: 42
+      }
+    )
+    const output = {
+      ok: true,
+      items: [
+        {
+          status: 'FAILED',
+          code: 'ENVIRONMENT_NOT_BOUND',
+          message: internal
+        },
+        {
+          warning: { error_code: 'MCP_ENVIRONMENT_REQUIRED', detail: internal }
+        },
+        { status: 'success', message: 'Business output', count: 2 }
+      ]
+    }
+    assert.deepEqual(trajectoryDisplayPayload(output, t), {
+      ok: true,
+      items: [
+        {
+          status: 'FAILED',
+          error: t('lensNodeErrors.skillEnvironmentRequired')
+        },
+        { warning: t('lensNodeErrors.mcpEnvironmentRequired') },
+        { status: 'success', message: 'Business output', count: 2 }
+      ]
+    })
+  }
+})

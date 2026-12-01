@@ -4739,7 +4739,7 @@ async function createNewSession(
         : { assistant_uuid: selectedAssistant.value.uuid, title: '' }
     )
   } catch (error) {
-    showError(sessionCreateErrorMessage(error))
+    showError(() => sessionCreateErrorMessage(error))
     return null
   }
 
@@ -5816,7 +5816,9 @@ async function submit() {
     }
     const errorCode =
       err?.response?.data?.detail?.code || readApiErrorDetail(err)
-    showError(lensNodeErrorMessage(errorCode, t) || t('lens.chat.submitFailed'))
+    showError(
+      () => lensNodeErrorMessage(errorCode, t) || t('lens.chat.submitFailed')
+    )
   } finally {
     if (!keepAttachments) {
       pendingAttachments.forEach(

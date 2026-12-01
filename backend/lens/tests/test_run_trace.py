@@ -556,6 +556,33 @@ class AdminRunTrajectoryAPITests(RunTraceFixtureMixin, TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_trajectory_omits_skill_transform_environment_names_from_legacy_events(self):
+        append_run_trace_events(
+            self.run.uuid,
+            self.node.uuid,
+            [
+                self.trace_event(
+                    event_type="step.event",
+                    payload={
+                        "agent_event": "tool.run_skill_transform.start",
+                        "environment_names": ["FIXTURE_PRIVATE_SETTING"],
+                        "message": "FIXTURE_PRIVATE_SETTING=example",
+                        "skill": "sample-skill",
+                        "input_bytes": 42,
+                    },
+                ),
+            ],
+        )
+
+        response = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/trajectory/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["results"][0]["payload"],
+            {"agent_event": "tool.run_skill_transform.start", "skill": "sample-skill", "input_bytes": 42},
+        )
+        self.assertNotIn("FIXTURE_PRIVATE_SETTING", response.content.decode())
+
     def test_trajectory_response_exposes_stable_stream_checkpoint(self):
         append_run_trace_events(
             self.run.uuid,

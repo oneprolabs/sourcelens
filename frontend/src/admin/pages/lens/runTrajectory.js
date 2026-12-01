@@ -27,10 +27,14 @@ const RECOVERY_TYPES = new Set([
 ])
 
 export function trajectoryNoticeReason(value, t) {
-  const key = NOTICE_REASON_KEYS.get(value)
+  const code =
+    typeof value === 'string'
+      ? value
+      : value?.code || value?.error_code || value?.errorCode
+  const key = NOTICE_REASON_KEYS.get(code)
   return key
     ? t(key)
-    : runFailureMessage(value, t, t('lensRuns.trajectoryNoticeReason.unknown'))
+    : runFailureMessage(code, t, t('lensRuns.trajectoryNoticeReason.unknown'))
 }
 
 const DIAGNOSTIC_FIELDS = new Set([
@@ -67,8 +71,8 @@ function diagnosticTextValues(value) {
   if (typeof value === 'string') return value.trim() ? [value.trim()] : []
   if (Array.isArray(value)) return value.flatMap(diagnosticTextValues)
   if (!value || typeof value !== 'object') return []
-  return ['code', ...NOTICE_TEXT_FIELDS].flatMap((key) =>
-    diagnosticTextValues(value[key])
+  return ['code', 'error_code', 'errorCode', ...NOTICE_TEXT_FIELDS].flatMap(
+    (key) => diagnosticTextValues(value[key])
   )
 }
 
@@ -86,7 +90,8 @@ export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
     const failed =
       entry.ok === false ||
       entry.success === false ||
-      FAILURE_STATUSES.has(entry.status)
+      (typeof entry.status === 'string' &&
+        FAILURE_STATUSES.has(entry.status.toLowerCase()))
     const warnings = fields
       .filter(([key]) => WARNING_FIELDS.has(diagnosticField(key)))
       .flatMap(([, data]) => diagnosticTextValues(data))
@@ -169,6 +174,9 @@ export function trajectoryNoticePayload(event, t, diagnosticLabel) {
   const fields = { ...payload }
   // Runtime logs can repeat diagnostic details in free text.
   delete fields.message
+  if (fields.agent_event === 'tool.run_skill_transform.start') {
+    delete fields.environment_names
+  }
 
   const errorType = RECOVERY_TYPES.has(fields.error_type)
     ? fields.error_type
