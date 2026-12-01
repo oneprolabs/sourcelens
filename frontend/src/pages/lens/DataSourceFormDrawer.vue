@@ -16,9 +16,14 @@
         <nav
           ref="wizardNavigation"
           class="datasource-wizard-steps"
+          :class="{ 'datasource-wizard-standalone': !embedded }"
           :aria-label="t('lensAdmin.wizard.stepNavigation')"
         >
-          <template v-for="(step, i) in visibleWizardSteps" :key="step.key">
+          <div
+            v-for="(step, i) in visibleWizardSteps"
+            :key="step.key"
+            class="datasource-wizard-item"
+          >
             <button
               type="button"
               class="datasource-wizard-step"
@@ -38,21 +43,23 @@
             >
               <span class="datasource-wizard-number" aria-hidden="true">
                 <CheckIcon
-                  v-if="step.index < wizardStep || step.skipped"
+                  v-if="embedded && (step.index < wizardStep || step.skipped)"
                   class="h-4 w-4"
                 />
-                <span v-else>{{ i + 1 }}</span>
+                <span v-else>{{
+                  step.index < wizardStep || step.skipped ? '✓' : i + 1
+                }}</span>
               </span>
               <span class="datasource-wizard-step-copy">
                 <strong>{{ step.title }}</strong>
               </span>
             </button>
             <span
-              v-if="embedded && i < visibleWizardSteps.length - 1"
+              v-if="i < visibleWizardSteps.length - 1"
               class="datasource-wizard-connector"
               aria-hidden="true"
             />
-          </template>
+          </div>
         </nav>
       </aside>
 
@@ -3008,6 +3015,21 @@ function datasourceConnectionConfigSignature() {
   align-items: center;
   gap: 6px;
 }
+.datasource-wizard-item {
+  display: contents;
+}
+.datasource-wizard-standalone {
+  --datasource-step-complete: #1fa56f;
+}
+:global(:root[data-theme='dark'] .datasource-wizard-standalone) {
+  --datasource-step-complete: #49d39a;
+}
+.datasource-wizard-standalone .datasource-wizard-item {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+}
 .datasource-wizard-step {
   display: flex;
   align-items: center;
@@ -3016,12 +3038,13 @@ function datasourceConnectionConfigSignature() {
   font-size: 12.5px;
   text-align: left;
 }
-.datasource-wizard-step:not(:last-child)::after {
-  content: '';
-  width: 24px;
-  height: 1.5px;
-  margin-right: 2px;
-  background: var(--sl-border-strong);
+.datasource-wizard-standalone .datasource-wizard-step {
+  min-width: 0;
+  font-family: var(--admin-font-family, inherit);
+  line-height: 1;
+}
+.datasource-wizard-standalone .datasource-wizard-step-copy {
+  overflow-wrap: anywhere;
 }
 .datasource-wizard-number {
   display: grid;
@@ -3054,6 +3077,13 @@ function datasourceConnectionConfigSignature() {
   background: #389d76;
   color: white;
 }
+.datasource-wizard-standalone
+  .datasource-wizard-step-complete
+  .datasource-wizard-number {
+  border-color: var(--datasource-step-complete);
+  background: var(--datasource-step-complete);
+  color: var(--sl-on-accent);
+}
 .datasource-wizard-step:disabled {
   cursor: not-allowed;
 }
@@ -3064,10 +3094,7 @@ function datasourceConnectionConfigSignature() {
 .knowledge-setup-drawer .datasource-wizard-step {
   line-height: 1;
 }
-.knowledge-setup-drawer .datasource-wizard-step::after {
-  content: none;
-}
-.knowledge-setup-drawer .datasource-wizard-step-active strong {
+.datasource-wizard-step-active strong {
   font-weight: 600;
 }
 .datasource-wizard-connector {
@@ -3075,6 +3102,20 @@ function datasourceConnectionConfigSignature() {
   height: 1.5px;
   flex: none;
   background: var(--sl-border-strong);
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .datasource-wizard-standalone {
+    margin-block: -11px;
+  }
+  .datasource-wizard-standalone .datasource-wizard-step {
+    min-width: 44px;
+    min-height: 44px;
+    margin-inline: -11px;
+    padding-inline: 11px;
+  }
+  .datasource-wizard-standalone .datasource-wizard-step:focus-visible {
+    outline-offset: -2px;
+  }
 }
 .datasource-wizard-lead {
   display: flex;
@@ -3248,9 +3289,6 @@ function datasourceConnectionConfigSignature() {
   .datasource-wizard-step:not(.datasource-wizard-step-active)
     .datasource-wizard-step-copy {
     display: none;
-  }
-  .datasource-wizard-step:not(:last-child)::after {
-    width: 16px;
   }
 }
 
