@@ -692,7 +692,15 @@ onBeforeUnmount(closeDialog)
     max-height: 386px;
   }
 
+  .settings-nav {
+    padding: 0;
+  }
+
   .settings-nav-tabs {
+    /* Keep the scrollbar at the divider without stretching the tab targets. */
+    flex: 1 0 auto;
+    align-items: flex-start;
+    padding: 3px 8px;
     scrollbar-width: thin;
     scrollbar-color: var(--settings-edge) transparent;
   }
