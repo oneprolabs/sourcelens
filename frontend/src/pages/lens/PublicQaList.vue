@@ -521,6 +521,15 @@ html[data-theme='dark'] .public-qa-list-page {
 .public-qa-list-main {
   max-width: var(--qa-list-max-width);
 }
+@media (width < 1048px) {
+  .public-qa-list-page:has(.public-qa-access-main) {
+    container-type: inline-size;
+  }
+  .public-qa-access-main {
+    /* Keep access messages centered if a classic scrollbar takes up space. */
+    padding-inline-end: clamp(0px, calc(24px + 100% - 100cqi), 24px);
+  }
+}
 /* Three 320px cards, two 12px gaps, and 32px on each side. */
 @media (min-width: 1048px) {
   .public-qa-list-page {
@@ -542,6 +551,18 @@ html[data-theme='dark'] .public-qa-list-page {
   }
   .public-qa-access-main {
     --qa-list-padding: 24px;
+  }
+}
+.public-qa-access-main .qa-access-action {
+  position: relative;
+  min-height: 36px;
+  height: 36px;
+}
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
+  .public-qa-access-main .qa-access-action::after {
+    position: absolute;
+    inset: -5px -1px;
+    content: '';
   }
 }
 @media (max-height: 320px) {
