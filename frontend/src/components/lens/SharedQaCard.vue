@@ -81,18 +81,6 @@ const languageMismatch = computed(
 }
 .shared-qa-title,
 .shared-qa-snippet {
-  font-family:
-    'Inter',
-    'SF Pro Text',
-    -apple-system,
-    BlinkMacSystemFont,
-    'PingFang SC',
-    'HarmonyOS Sans SC',
-    'Microsoft YaHei UI',
-    'Microsoft YaHei',
-    'Noto Sans SC',
-    system-ui,
-    sans-serif;
   letter-spacing: 0.07px;
 }
 .shared-qa-meta {

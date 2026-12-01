@@ -520,6 +520,18 @@ html[data-theme='dark'] .public-qa-list-page {
 }
 .public-qa-list-main {
   max-width: var(--qa-list-max-width);
+  font-family:
+    'Inter',
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
 }
 .public-qa-access-main {
   --qa-access-padding: 24px;
