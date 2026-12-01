@@ -953,7 +953,11 @@
           </div>
         </div>
 
-        <div v-else-if="activeStepKey === 'sync'" class="space-y-5">
+        <div
+          v-else-if="activeStepKey === 'sync'"
+          class="space-y-5"
+          :class="{ 'datasource-sync-standalone': !embedded }"
+        >
           <FormRow
             v-if="showTargetPath"
             :label="t('lensAdmin.fields.targetPath')"
@@ -1257,71 +1261,106 @@
               }}
             </p>
           </FormRow>
-          <FormRow
-            v-if="!isManagedWorkspace"
-            :label="t('lensAdmin.fields.syncPolicy')"
-            required
-          >
-            <div class="flex items-center gap-2">
-              <BaseSelect v-model="syncPolicyMode" class="min-w-0 flex-1">
-                <option value="interval">
-                  {{ t('lensAdmin.datasourceWizard.syncPolicyInterval') }}
-                </option>
-                <option value="crontab">
-                  {{ t('lensAdmin.datasourceWizard.syncPolicyCrontab') }}
-                </option>
-                <option value="manual">
-                  {{ t('lensAdmin.knowledgeBulk.presets.manual') }}
-                </option>
-              </BaseSelect>
-              <BaseButton
-                class="h-10 w-10 shrink-0"
-                size="sm"
-                variant="outline"
-                :aria-label="t('lensAdmin.datasourceWizard.refreshDirectories')"
-                :disabled="refreshingDirectories || !form.lensnode_uuid"
-                @click="emit('refresh-dirs')"
-              >
-                <RefreshCwIcon
-                  class="h-4 w-4"
-                  :class="{ 'animate-spin': refreshingDirectories }"
-                />
-              </BaseButton>
-            </div>
-          </FormRow>
-          <FormRow
-            v-if="!isManagedWorkspace && syncPolicyMode === 'interval'"
-            :label="t('lensAdmin.fields.syncInterval')"
-            required
-          >
-            <input
-              v-model.number="syncIntervalSeconds"
-              class="form-input w-40"
-              min="600"
-              type="number"
-            />
-            <p class="mt-1 text-xs text-ink-500">
-              {{ t('lensAdmin.datasourceWizard.intervalHint') }}
-            </p>
-          </FormRow>
           <div
-            v-else-if="!isManagedWorkspace && syncPolicyMode === 'crontab'"
-            class="grid gap-4 md:grid-cols-2"
+            v-if="!isManagedWorkspace || (!embedded && isFileUpload)"
+            :class="embedded ? 'space-y-5' : 'datasource-sync-grid'"
           >
-            <FormRow :label="t('lensAdmin.fields.cron')" required>
-              <input
-                v-model="syncCron"
-                class="form-input font-mono"
-                placeholder="0 2 * * *"
-              />
-            </FormRow>
-            <FormRow :label="t('lensAdmin.fields.timezone')">
-              <input
-                v-model="syncTimezone"
-                class="form-input"
-                placeholder="Asia/Shanghai"
-              />
-            </FormRow>
+            <div v-if="isFileUpload">
+              <p class="datasource-sync-label">
+                {{ t('lensAdmin.fields.syncPolicy') }}
+              </p>
+              <p class="datasource-sync-readonly">
+                {{ t('lensAdmin.knowledgeBulk.presets.manual') }}
+              </p>
+            </div>
+            <template v-else>
+              <FormRow
+                :label="t('lensAdmin.fields.syncPolicy')"
+                :for-id="syncPolicyId"
+                required
+              >
+                <div class="flex items-center gap-2">
+                  <BaseSelect
+                    :id="syncPolicyId"
+                    v-model="syncPolicyMode"
+                    :aria-label="t('lensAdmin.fields.syncPolicy')"
+                    class="min-w-0 flex-1"
+                    required
+                  >
+                    <option value="interval">
+                      {{ t('lensAdmin.datasourceWizard.syncPolicyInterval') }}
+                    </option>
+                    <option value="crontab">
+                      {{ t('lensAdmin.datasourceWizard.syncPolicyCrontab') }}
+                    </option>
+                    <option value="manual">
+                      {{ t('lensAdmin.knowledgeBulk.presets.manual') }}
+                    </option>
+                  </BaseSelect>
+                  <BaseButton
+                    v-if="form.lensnode_uuid"
+                    class="h-10 w-10 shrink-0"
+                    size="sm"
+                    variant="outline"
+                    :aria-label="
+                      t('lensAdmin.datasourceWizard.refreshDirectories')
+                    "
+                    :disabled="refreshingDirectories"
+                    @click="emit('refresh-dirs')"
+                  >
+                    <RefreshCwIcon
+                      class="h-4 w-4"
+                      :class="{ 'animate-spin': refreshingDirectories }"
+                    />
+                  </BaseButton>
+                </div>
+              </FormRow>
+              <FormRow
+                v-if="syncPolicyMode === 'interval'"
+                :label="t('lensAdmin.fields.syncInterval')"
+                :for-id="syncIntervalId"
+                required
+              >
+                <input
+                  :id="syncIntervalId"
+                  v-model.number="syncIntervalSeconds"
+                  class="form-input w-40"
+                  min="600"
+                  type="number"
+                />
+                <p class="mt-1 text-xs text-ink-500">
+                  {{ t('lensAdmin.datasourceWizard.intervalHint') }}
+                </p>
+              </FormRow>
+              <div
+                v-else-if="syncPolicyMode === 'crontab'"
+                class="datasource-sync-cron grid gap-4 md:grid-cols-2"
+              >
+                <FormRow
+                  :label="t('lensAdmin.fields.cron')"
+                  :for-id="syncCronId"
+                  required
+                >
+                  <input
+                    :id="syncCronId"
+                    v-model="syncCron"
+                    class="form-input font-mono"
+                    placeholder="0 2 * * *"
+                  />
+                </FormRow>
+                <FormRow
+                  :label="t('lensAdmin.fields.timezone')"
+                  :for-id="syncTimezoneId"
+                >
+                  <input
+                    :id="syncTimezoneId"
+                    v-model="syncTimezone"
+                    class="form-input"
+                    placeholder="Asia/Shanghai"
+                  />
+                </FormRow>
+              </div>
+            </template>
           </div>
           <section v-if="form.source_type === 'feishu'" class="space-y-3 pt-1">
             <button
@@ -1383,6 +1422,7 @@
           <button
             type="button"
             class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            :aria-expanded="conversionOpen"
             @click="conversionOpen = !conversionOpen"
           >
             <span>
@@ -1926,6 +1966,10 @@ const fileUploadList = ref(null)
 const fileUploadId = useId()
 const datasourceNameId = useId()
 const datasourceNodeId = useId()
+const syncPolicyId = useId()
+const syncIntervalId = useId()
+const syncCronId = useId()
+const syncTimezoneId = useId()
 const fileUploadDragging = ref(false)
 
 const syncIntervalSeconds = computed({
@@ -3341,7 +3385,9 @@ function datasourceConnectionConfigSignature() {
   margin: 0 0 16px;
   overflow-wrap: anywhere;
 }
-.datasource-content-standalone .datasource-content-name :deep(label) {
+.datasource-content-standalone .datasource-content-name :deep(label),
+.datasource-sync-grid :deep(label),
+.datasource-sync-label {
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -3354,7 +3400,36 @@ function datasourceConnectionConfigSignature() {
   padding: 0 10px;
   font: 400 13px / 1 var(--admin-font-family, inherit);
 }
+.datasource-sync-standalone {
+  padding-top: 16px;
+}
+.datasource-sync-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.datasource-sync-grid .datasource-sync-cron {
+  display: contents;
+}
+.datasource-sync-grid input.form-input,
+.datasource-sync-readonly {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.datasource-sync-readonly {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+}
 @media (min-width: 821px) {
+  .datasource-sync-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .datasource-repository-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3377,7 +3452,9 @@ function datasourceConnectionConfigSignature() {
   }
 }
 @media (max-width: 820px) {
-  .datasource-content-standalone .datasource-content-name input {
+  .datasource-content-standalone .datasource-content-name input,
+  .datasource-sync-grid input.form-input,
+  .datasource-sync-readonly {
     height: 42px;
     font-size: 15px;
   }

@@ -10,16 +10,20 @@ import {
 const source = (path) =>
   readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
 
-test('data source wizard renders an icon-only directory refresh control', async () => {
+test('the sync policy only offers directory refresh when a LensNode is assigned', async () => {
   const contents = await source('pages/lens/DataSourceFormDrawer.vue')
+  const policy = contents.match(
+    /:for-id="syncPolicyId"[\s\S]*?<\/FormRow>/
+  )?.[0]
 
+  assert.ok(policy)
   assert.match(
-    contents,
-    /<BaseSelect v-model="syncPolicyMode" class="min-w-0 flex-1">[\s\S]*<BaseButton[\s\S]*RefreshCwIcon/
+    policy,
+    /<BaseButton\s+v-if="form\.lensnode_uuid"[\s\S]*RefreshCwIcon/
   )
   assert.match(
-    contents,
-    /:aria-label="t\('lensAdmin\.datasourceWizard\.refreshDirectories'\)"/
+    policy,
+    /:aria-label="\s*t\('lensAdmin\.datasourceWizard\.refreshDirectories'\)\s*"/
   )
   assert.match(
     contents,
@@ -35,7 +39,7 @@ test('data source wizard renders an icon-only directory refresh control', async 
   )
   assert.match(contents, /:class="\{ 'animate-spin': refreshingDirectories \}"/)
   assert.match(contents, /@click="\$emit\('refresh-dirs'\)"/)
-  assert.match(contents, /@click="emit\('refresh-dirs'\)"/)
+  assert.match(policy, /@click="emit\('refresh-dirs'\)"/)
   assert.doesNotMatch(
     contents,
     /t\('lensAdmin\.datasourceWizard\.refreshDirectories'\)\s*<\//
