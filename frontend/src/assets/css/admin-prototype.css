@@ -2189,7 +2189,12 @@
 }
 @media (max-width: 820px), (pointer: coarse) {
   .tenant-setup-link {
-    min-height: 44px;
+    position: relative;
+  }
+  .tenant-setup-link::after {
+    position: absolute;
+    inset: -3px -1px;
+    content: '';
   }
 }
 .tenant-overview-kpis {
@@ -3607,7 +3612,16 @@
   }
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .tenant-summary-heading > .tenant-summary-refresh[data-ui-button],
+  .tenant-summary-heading > .tenant-summary-refresh[data-ui-button] {
+    position: relative;
+    min-width: 30px;
+    margin-inline: 7px;
+  }
+  .tenant-summary-refresh::after {
+    position: absolute;
+    inset: -10px -8px;
+    content: '';
+  }
   .tenant-summary-retry {
     min-width: 44px;
     min-height: 44px;
