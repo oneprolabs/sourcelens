@@ -19,6 +19,7 @@ from .registration import (
 from .password import (
     ConfirmPasswordResetView,
     SendPasswordResetEmailView,
+    ValidatePasswordResetLinkView,
 )
 from .user import CustomUserDetailsView
 from .scenes import GetAvailableScenesView
@@ -70,6 +71,7 @@ __all__ = [
     'CheckVirtualEmailUsernameView',
     'SendPasswordResetEmailView',
     'ConfirmPasswordResetView',
+    'ValidatePasswordResetLinkView',
     'CustomUserDetailsView',
     'GetAvailableScenesView',
     'AgentTokenView',

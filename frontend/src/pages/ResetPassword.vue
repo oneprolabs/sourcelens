@@ -3,19 +3,28 @@
     <div
       class="reset-card"
       :class="{
-        'reset-card-result': resetComplete || resetLinkInvalid
+        'reset-card-result': !formVisible
       }"
     >
       <div class="reset-header">
         <BrandLogo variant="wordmark" wrapper-class="reset-logo" />
-        <h1 v-if="!resetComplete && !resetLinkInvalid">
+        <h1 v-if="formVisible">
           {{ t(invitation ? 'invitation.title' : 'password.reset.title') }}
         </h1>
-        <p v-if="!resetComplete && !resetLinkInvalid">
+        <p v-if="formVisible">
           {{
             t(invitation ? 'invitation.subtitle' : 'password.reset.subtitle')
           }}
         </p>
+      </div>
+
+      <div v-if="resetLinkChecking" class="reset-check" role="status">
+        <LoaderCircle
+          :size="18"
+          aria-hidden="true"
+          class="motion-safe:animate-spin"
+        />
+        {{ t('common.loading') }}
       </div>
 
       <div v-if="resetComplete" class="reset-success" role="status">
@@ -88,7 +97,7 @@
       </div>
 
       <form
-        v-if="!resetComplete && !resetLinkInvalid"
+        v-if="formVisible"
         class="reset-form"
         novalidate
         @submit.prevent="handleSubmit"
@@ -173,10 +182,10 @@
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Clock3, Eye, EyeOff } from '@lucide/vue'
+import { Clock3, Eye, EyeOff, LoaderCircle } from '@lucide/vue'
 import { authApi } from '@/api/auth'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -208,7 +217,12 @@ const fieldErrors = reactive({
 const submitting = ref(false)
 const errorMessage = ref('')
 const resetComplete = ref(false)
+const resetLinkChecking = ref(false)
 const resetLinkInvalid = ref(false)
+const formVisible = computed(
+  () =>
+    !resetComplete.value && !resetLinkChecking.value && !resetLinkInvalid.value
+)
 const expiredTitle = ref(null)
 const successTitle = ref(null)
 const passwordVisible = ref(false)
@@ -272,8 +286,49 @@ const clearPasswordValues = () => {
   passwordVisible.value = false
 }
 
+const showInvalidLink = async () => {
+  clearPasswordValues()
+  resetLinkChecking.value = false
+  resetLinkInvalid.value = true
+  await nextTick()
+  expiredTitle.value?.focus()
+}
+
+watch(
+  [() => route.params.uid, () => route.params.token],
+  async ([uid, token], _previous, onCleanup) => {
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    resetLinkChecking.value = !props.invitation && Boolean(uid && token)
+    if (!resetLinkChecking.value) return
+
+    resetLinkInvalid.value = false
+    resetComplete.value = false
+    errorMessage.value = ''
+    clearPasswordErrors()
+    clearPasswordValues()
+    try {
+      await authApi.validatePasswordResetLink({ uid, token })
+    } catch (error) {
+      if (
+        current &&
+        error?.response?.status === 400 &&
+        getApiErrorData(error).error_code === 'RESET_LINK_INVALID'
+      ) {
+        await showInvalidLink()
+      }
+      // If the check is unavailable, confirmation still validates the token.
+    } finally {
+      if (current) resetLinkChecking.value = false
+    }
+  },
+  { immediate: true }
+)
+
 const handleSubmit = async () => {
-  if (submitting.value || resetLinkInvalid.value || !validateForm()) {
+  if (submitting.value || !formVisible.value || !validateForm()) {
     return
   }
   if (props.invitation && !invitationToken.value) {
@@ -309,10 +364,7 @@ const handleSubmit = async () => {
     const message = getFirstApiError(error)
     const errors = getApiErrorData(error).errors
     if (!props.invitation && error?.response?.status === 400 && errors?.token) {
-      clearPasswordValues()
-      resetLinkInvalid.value = true
-      await nextTick()
-      expiredTitle.value?.focus()
+      await showInvalidLink()
       return
     }
     errorMessage.value =
@@ -389,6 +441,14 @@ const handleSubmit = async () => {
 }
 .reset-card-result .reset-logo {
   margin-bottom: 0;
+}
+.reset-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--reset-muted);
 }
 .reset-expired,
 .reset-success {

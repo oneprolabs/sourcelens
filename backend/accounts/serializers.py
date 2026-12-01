@@ -838,24 +838,14 @@ class CustomPasswordResetSerializer(serializers.Serializer):
     email = serializers.EmailField()
 
 
-class PasswordResetConfirmSerializer(serializers.Serializer):
-    """Validate a reset token and replacement password."""
+class PasswordResetLinkSerializer(serializers.Serializer):
+    """Validate a reset link without consuming it."""
+
     uid = serializers.CharField()
     token = serializers.CharField()
-    new_password1 = serializers.CharField(write_only=True)
-    new_password2 = serializers.CharField(write_only=True)
-
-    def to_internal_value(self, data):
-        """Accept the documented camelCase API fields."""
-        return super().to_internal_value(normalize_password_fields(data))
 
     def validate(self, attrs):
-        """Resolve the user and enforce reset requirements."""
-        if attrs['new_password1'] != attrs['new_password2']:
-            raise serializers.ValidationError(
-                {'new_password2': _("Passwords do not match")}
-            )
-
+        """Resolve the account only when the signed token is valid."""
         try:
             user_id = urlsafe_base64_decode(attrs['uid']).decode()
             user = User.objects.get(pk=user_id)
@@ -875,8 +865,28 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
                 {'token': _("Invalid or expired reset link")}
             )
 
-        validate_password_policy(attrs['new_password1'], user=user)
         attrs['user'] = user
+        return attrs
+
+
+class PasswordResetConfirmSerializer(PasswordResetLinkSerializer):
+    """Validate a reset link and its replacement password."""
+
+    new_password1 = serializers.CharField(write_only=True)
+    new_password2 = serializers.CharField(write_only=True)
+
+    def to_internal_value(self, data):
+        """Accept the documented camelCase API fields."""
+        return super().to_internal_value(normalize_password_fields(data))
+
+    def validate(self, attrs):
+        """Enforce confirmation and password policy for the resolved account."""
+        if attrs['new_password1'] != attrs['new_password2']:
+            raise serializers.ValidationError(
+                {'new_password2': _("Passwords do not match")}
+            )
+        attrs = super().validate(attrs)
+        validate_password_policy(attrs['new_password1'], user=attrs['user'])
         return attrs
 
 

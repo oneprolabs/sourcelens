@@ -62,6 +62,7 @@ from accounts.views import (
     SendLoginCodeView,
     SendPasswordResetEmailView,
     SendRegistrationEmailView,
+    ValidatePasswordResetLinkView,
     VerifyLoginCodeView,
     VerifyRegistrationTokenView,
 )
@@ -331,6 +332,11 @@ urlpatterns = [
         'api/v1/auth/password/reset',
         SendPasswordResetEmailView.as_view(),
         name='rest_password_reset'
+    ),
+    path(
+        'api/v1/auth/password/reset/validate',
+        ValidatePasswordResetLinkView.as_view(),
+        name='rest_password_reset_validate'
     ),
     # Confirm password reset (custom implementation)
     path(

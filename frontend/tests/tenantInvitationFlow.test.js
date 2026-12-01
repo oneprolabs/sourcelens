@@ -329,6 +329,69 @@ test('a rejected reset link discards password inputs and opens recovery', async 
   assert.equal(run('passwordVisible.value'), false)
 })
 
+test('an invalid reset link displays recovery before asking for a password', async () => {
+  let rejectCheck
+  const { run } = await component('pages/ResetPassword.vue', {
+    useRoute: () => ({
+      hash: '',
+      params: { uid: 'fixture', token: 'expired' }
+    }),
+    useRouter: () => ({}),
+    getPasswordPolicyError,
+    authApi: {
+      validatePasswordResetLink: ({ uid, token }) => {
+        assert.equal(uid, 'fixture')
+        assert.equal(token, 'expired')
+        return new Promise((_resolve, reject) => {
+          rejectCheck = reject
+        })
+      },
+      confirmPasswordReset: () => assert.fail('No confirmation should be sent')
+    }
+  })
+  assert.equal(run('formVisible.value'), false)
+  await run('handleSubmit()')
+  rejectCheck({
+    response: {
+      status: 400,
+      data: { data: { error_code: 'RESET_LINK_INVALID' } }
+    }
+  })
+  await new Promise(setImmediate)
+  assert.equal(run('resetLinkInvalid.value'), true)
+  assert.equal(run('formVisible.value'), false)
+})
+
+test('a failed precheck leaves confirmation in charge and ignores a stale link response', async () => {
+  const route = vue.reactive({
+    hash: '',
+    params: { uid: 'fixture', token: 'old' }
+  })
+  let rejectOld
+  const { run } = await component('pages/ResetPassword.vue', {
+    useRoute: () => route,
+    useRouter: () => ({}),
+    getPasswordPolicyError,
+    authApi: {
+      validatePasswordResetLink: ({ token }) =>
+        token === 'old'
+          ? new Promise((_resolve, reject) => {
+              rejectOld = reject
+            })
+          : Promise.reject({ response: { status: 503 } })
+    }
+  })
+  route.params.token = 'next'
+  await new Promise(setImmediate)
+  assert.equal(run('formVisible.value'), true)
+  rejectOld({
+    response: { status: 400, data: { error_code: 'RESET_LINK_INVALID' } }
+  })
+  await new Promise(setImmediate)
+  assert.equal(run('resetLinkInvalid.value'), false)
+  assert.equal(run('formVisible.value'), true)
+})
+
 test('a temporary reset service error keeps the form available for retry', async () => {
   let attempts = 0
   const { run } = await component('pages/ResetPassword.vue', {

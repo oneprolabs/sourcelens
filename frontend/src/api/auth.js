@@ -61,6 +61,10 @@ export const authApi = {
     return api.post('/v1/auth/password/reset', { email })
   },
 
+  validatePasswordResetLink(data) {
+    return api.post('/v1/auth/password/reset/validate', data, { timeout: 5000 })
+  },
+
   // Confirm password reset with uid and token
   confirmPasswordReset(data) {
     return api.post('/v1/auth/password/reset/confirm', data)
