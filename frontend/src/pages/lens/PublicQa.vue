@@ -87,7 +87,10 @@
                 })
               }}
             </p>
-            <p v-else-if="!contentLanguage" class="qa-detail-meta mt-1 text-xs">
+            <p
+              v-else-if="!contentLanguageKey"
+              class="qa-detail-meta mt-1 text-xs"
+            >
               {{ t('lens.qa.originalLanguageNotice') }}
             </p>
           </div>
@@ -141,6 +144,7 @@
                 {{ t('lens.qa.answer') }}
               </h2>
               <div
+                :lang="answerLang"
                 class="qa-detail-answer border border-transparent px-1 py-0.5 text-[15px]/[1.9]"
               >
                 <MarkdownRenderer :content="qa.answer || ''" />
@@ -224,6 +228,7 @@ import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import { getPublicQa, getPublicQaPdf } from '@/api/lens'
 import { copyToClipboard } from '@/utils/clipboard'
+import { toAnswerLocale, toDocumentLang } from '@/utils/documentLang'
 import { formatDate } from '@/utils/formatting'
 import { formatRelativeTime } from '@/utils/timezone'
 import { qaShareUrl } from '@/utils/lens'
@@ -254,23 +259,21 @@ const isAuthenticated = computed(() => userStore.isAuthenticated)
 let requestId = 0
 const previousTitle = document.title
 let pageTitle = null
-const contentLanguage = computed(() => qa.value?.content_language || '')
 const contentLanguageKey = computed(() =>
-  contentLanguage.value.startsWith('zh')
-    ? 'zh-CN'
-    : contentLanguage.value.startsWith('es')
-      ? 'es'
-      : 'en'
+  toAnswerLocale(qa.value?.content_language)
+)
+const answerLang = computed(() =>
+  contentLanguageKey.value
+    ? toDocumentLang(contentLanguageKey.value)
+    : undefined
 )
 const contentLanguageLabel = computed(() =>
-  contentLanguage.value
-    ? t(`settings.preferences.languages.${contentLanguageKey.value}`)
-    : ''
+  t(`settings.preferences.languages.${contentLanguageKey.value}`)
 )
 const languageMismatch = computed(
   () =>
-    Boolean(contentLanguage.value) &&
-    contentLanguage.value.split('-')[0] !== locale.value.split('-')[0]
+    Boolean(contentLanguageKey.value) &&
+    contentLanguageKey.value !== locale.value
 )
 
 function accessStateFromError(error) {

@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-02 00:16</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-02 00:26</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">整页验收</h2><div class="count-big"><span id="pages-passed">—</span> <small>页全部适用条件通过</small></div></div><div class="stats"><div class="stat"><b id="pages-evidenced">—</b><span>已有基础证据的视图</span></div><div class="stat"><b id="pages-partial">—</b><span>整页部分核验</span></div><div class="stat"><b><span id="checks-done">—</span> / <span id="checks-total">—</span></b><span>基础检查有证据（<span id="checks-percent">—</span>）</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>基础证据待整理</span></div><p class="overview-note">整页通过以验收清单的页面签核为准。6 类基础证据只记录已检查的场景；即使一页有 6/6 项证据，也可能还有差异或待测场景。<a href="#pages">查看每页剩余验收项</a>。</p><p class="overview-note"><strong>首个待签核页面：公开问答列表。</strong> 卡片像素、搜索、续载和重试已有证据。还差两项：① 实体手机触控；② 实际读屏播报与操作。<a href="prototype-public-qa-manual.md">打开预览与验收步骤</a>。</p></section>
@@ -124,9 +124,9 @@ window.prototypePages = [
     "name": "公开问答列表",
     "group": "用户端",
     "route": "/lens/assistants/:slug/qa",
-    "current": "1048px 起三列布局不随滚动条改变；1055–1440px 所测标题、搜索栏及首卡对齐。空态及访问提示按钮显示 36px、窄屏和粗指针保留 44px 触区；门禁面板有滚动条时仍居中。",
-    "evidence": "证据 §129、174–175、612、615–619、670–672、919、931、1044–1045、1047、1053、1055、1061–1062",
-    "todo": "待用实体手机核验触控搜索、清除、滚动及续载；待用实际读屏核验标题、结果播报、告警／重试和链接。可复用 §1062 的生产构建预览及验收步骤。",
+    "current": "1048px 起三列布局不随滚动条改变；1055–1440px 所测标题、搜索栏及首卡对齐。空态及访问提示按钮显示 36px、窄屏和粗指针保留 44px 触区；门禁面板有滚动条时仍居中；答案摘要标注语言，前后卡片布局不变。",
+    "evidence": "证据 §129、174–175、612、615–619、670–672、919、931、1044–1045、1047、1053、1055、1061–1062、1076",
+    "todo": "待用实体手机核验触控搜索、清除、滚动及续载；待用实际读屏核验标题、结果播报、告警／重试、链接和跨语言摘要。可复用 §1062／1076 的生产构建预览及验收步骤。",
     "priority": false,
     "new": true
   },
@@ -135,8 +135,8 @@ window.prototypePages = [
     "name": "公开问答详情",
     "group": "用户端",
     "route": "/lens/qa/:token",
-    "current": "区分登录、下架、助手不可用和临时失败；Office 可在窄屏完整预览。宽屏长短正文同位；访问提示和追问按钮常规显示高 36px，窄屏或粗指针至少保留 44px 点击区。短屏访问提示滚动时保持居中。",
-    "evidence": "证据 §130、176–180、612–614、617–621、668–669、671、673–674、920、932–933、1045–1046、1048、1056、1063",
+    "current": "区分登录、下架、助手不可用和临时失败；Office 可在窄屏完整预览。宽屏长短正文同位；访问提示和追问按钮常规显示高 36px，窄屏或粗指针至少保留 44px 点击区。短屏访问提示滚动时保持居中；答案正文标注语言，用户标题及问题独立保留。",
+    "evidence": "证据 §130、176–180、612–614、617–621、668–669、671、673–674、920、932–933、1045–1046、1048、1056、1063、1076",
     "todo": "核验原生 PDF 查看器内部翻页、真机与实际读屏。HTML／PDF 框内 Escape 不会关闭抽屉，Tab 后可用关闭按钮；原型日志演示行号和证据高亮缺少真实元数据。",
     "priority": false,
     "new": true
@@ -1075,7 +1075,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§612（298）核验公开策略的三语访问；§617（305）三语核验私有助手匿名门禁、获授权成员和本租户管理员可读、同租户未授权成员和外租户成员及管理员不可读。 §1044（18）实测同租户组成员和管理员可读，未授权成员与外租户用户拒绝；移除群组后真实分页 403，API 回归另核对详情 403。 §1045（21）隔离库复测公开、受登录策略限制及群组列表；受限列表、匿名门禁不显示公开标记。 §1047（25）真实密码登录回原 URL，租户管理员与授权成员可读，同租户未授权成员及外租户成员拒绝。列表不披露发布者身份。"
+      "evidence": "§612（298）核验公开策略的三语访问；§617（305）三语核验私有助手匿名门禁、获授权成员和本租户管理员可读、同租户未授权成员和外租户成员及管理员不可读。 §1044（18）实测同租户组成员和管理员可读，未授权成员与外租户用户拒绝；移除群组后真实分页 403，API 回归另核对详情 403。 §1045（21）隔离库复测公开、受登录策略限制及群组列表；受限列表、匿名门禁不显示公开标记。 §1047（25）真实密码登录回原 URL，租户管理员与授权成员可读，同租户未授权成员及外租户成员拒绝。列表不披露发布者身份。 §1076（35）三语核验跨语言摘要与界面使用独立语言标记；24 组改前后卡片配对几何和颜色一致，实际读屏待核。"
     }
   ]],
   ["pubqa", [
@@ -1101,7 +1101,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§612–613（298/299）核验公开及单条需登录分享；§617（305）三语复核私有助手详情的匿名门禁、授权访问及同租户未授权与外租户账号拒绝。 §1045（21）以真实组成员打开组内分享，移除成员关系后原链接无权；列表与详情各自依据对应权限显示公开标签。 §1046（22）无权访问的下架和无关浏览者读取已失去助手的链接均为通用 404；后者只向发布者说明原因。归档助手的已发布快照仍可读。"
+      "evidence": "§612–613（298/299）核验公开及单条需登录分享；§617（305）三语复核私有助手详情的匿名门禁、授权访问及同租户未授权与外租户账号拒绝。 §1045（21）以真实组成员打开组内分享，移除成员关系后原链接无权；列表与详情各自依据对应权限显示公开标签。 §1046（22）无权访问的下架和无关浏览者读取已失去助手的链接均为通用 404；后者只向发布者说明原因。归档助手的已发布快照仍可读。 §1076（35）三语核验跨语言详情正文标记；未知语言不强行标记问答正文，标题、问题及界面标签不继承答案标签。"
     }
   ]],
   ["overview", [

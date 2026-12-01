@@ -58,11 +58,13 @@ async function serveFixture(req, res, next) {
   const [name, title, answer] = copy[language]
   const records = Array.from({ length: 45 }, (_, index) => {
     const number = String(index + 1).padStart(2, '0')
+    const answerLanguage = index === 21 ? 'es' : language
+    const contentLanguage = { zh: 'zh-CN', en: 'en-US', es: 'es' }
     return {
       token: `${slug}-${number}`,
       title: `${title} #${number}${index === 0 ? ` (${retryTerm})` : ''}`,
-      answer_snippet: answer,
-      content_language: language,
+      answer_snippet: index === 21 ? copy.es[2] : answer,
+      content_language: index === 22 ? '' : contentLanguage[answerLanguage],
       view_count: index + 1,
       published_at: '2026-12-01T08:00:00Z'
     }
@@ -73,7 +75,7 @@ async function serveFixture(req, res, next) {
     return sendJson(res, 200, {
       ...record,
       question: record.title,
-      answer,
+      answer: record.answer_snippet,
       assistant_name: name,
       assistant_slug: slug,
       access_policy: 'public',

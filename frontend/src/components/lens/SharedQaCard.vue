@@ -12,6 +12,7 @@
     </div>
     <p
       v-if="item.answer_snippet"
+      :lang="answerLang"
       class="shared-qa-snippet line-clamp-2 break-words text-[12.5px] leading-[1.7]"
     >
       {{ item.answer_snippet }}
@@ -43,29 +44,28 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { toAnswerLocale, toDocumentLang } from '@/utils/documentLang'
 import { formatDate } from '@/utils/formatting'
 import { formatRelativeTime } from '@/utils/timezone'
 
 const props = defineProps({ item: { type: Object, required: true } })
 
 const { t, locale } = useI18n()
-const contentLanguage = computed(() => props.item.content_language || '')
 const contentLanguageKey = computed(() =>
-  contentLanguage.value.startsWith('zh')
-    ? 'zh-CN'
-    : contentLanguage.value.startsWith('es')
-      ? 'es'
-      : 'en'
+  toAnswerLocale(props.item.content_language)
+)
+const answerLang = computed(() =>
+  contentLanguageKey.value
+    ? toDocumentLang(contentLanguageKey.value)
+    : undefined
 )
 const contentLanguageLabel = computed(() =>
-  contentLanguage.value
-    ? t(`settings.preferences.languages.${contentLanguageKey.value}`)
-    : ''
+  t(`settings.preferences.languages.${contentLanguageKey.value}`)
 )
 const languageMismatch = computed(
   () =>
-    Boolean(contentLanguage.value) &&
-    contentLanguage.value.split('-')[0] !== locale.value.split('-')[0]
+    Boolean(contentLanguageKey.value) &&
+    contentLanguageKey.value !== locale.value
 )
 </script>
 
