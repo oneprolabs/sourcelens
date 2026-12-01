@@ -492,15 +492,17 @@ function keepNavButtonVisible(button) {
   if (!rail || !button) return
   const viewport = rail.getBoundingClientRect()
   const item = button.getBoundingClientRect()
+  const right = viewport.left + rail.clientWidth
+  const bottom = viewport.top + rail.clientHeight
   rail.scrollBy({
     left:
       item.left < viewport.left
         ? item.left - viewport.left
-        : Math.max(0, item.right - viewport.right),
+        : Math.max(0, item.right - right),
     top:
       item.top < viewport.top
         ? item.top - viewport.top
-        : Math.max(0, item.bottom - viewport.bottom),
+        : Math.max(0, item.bottom - bottom),
     behavior: 'instant'
   })
 }
@@ -653,6 +655,33 @@ onBeforeUnmount(closeDialog)
 
 .settings-content {
   scrollbar-width: thin;
+}
+
+@media (max-width: 820px) {
+  .settings-nav-tabs {
+    scrollbar-width: thin;
+    scrollbar-color: var(--settings-edge) transparent;
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    .settings-nav-tabs {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+
+    .settings-nav-tabs::-webkit-scrollbar {
+      height: 8px;
+    }
+
+    .settings-nav-tabs::-webkit-scrollbar-thumb {
+      border-radius: 4px;
+      background: var(--settings-edge);
+    }
+
+    .settings-nav-tabs::-webkit-scrollbar-track {
+      background: transparent;
+    }
+  }
 }
 
 @media (min-width: 821px) {
