@@ -14,6 +14,7 @@
     <div class="datasource-wizard-layout">
       <aside class="datasource-wizard-sidebar">
         <nav
+          ref="wizardNavigation"
           class="datasource-wizard-steps"
           :aria-label="t('lensAdmin.wizard.stepNavigation')"
         >
@@ -1642,7 +1643,9 @@
     <template #footer>
       <div
         class="flex flex-wrap items-center justify-between gap-3"
-        :class="{ 'datasource-setup-footer': embedded }"
+        :class="
+          embedded ? 'datasource-setup-footer' : 'datasource-wizard-footer'
+        "
       >
         <div class="flex items-center gap-2">
           <BaseButton
@@ -1663,10 +1666,10 @@
             {{ skipLabel }}
           </BaseButton>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <span v-if="!embedded" class="text-xs text-ink-400">
-            {{ wizardStep }} / {{ wizardStepCount }}
-          </span>
+        <div
+          v-if="embedded || activeStepKey !== 'basic'"
+          class="flex flex-wrap items-center gap-3"
+        >
           <BaseButton
             v-if="wizardStep < wizardStepCount"
             variant="primary"
@@ -1820,6 +1823,7 @@ const emit = defineEmits([
 
 const { t, te } = useI18n()
 const wizardStep = ref(1)
+const wizardNavigation = ref(null)
 const stepHeading = ref(null)
 const creatingDirectoryParent = ref(null)
 const expandedDirectories = ref(new Set())
@@ -2963,9 +2967,15 @@ watch(
 watch(
   () => wizardStep.value,
   () => {
-    if (props.show && props.embedded && stepHeading.value) {
-      stepHeading.value.closest('[data-drawer-body]').scrollTop = 0
-      stepHeading.value.focus({ preventScroll: true })
+    if (props.show) {
+      const target = props.embedded
+        ? stepHeading.value
+        : wizardNavigation.value?.querySelector('[aria-current="step"]')
+      const body = target?.closest('[data-drawer-body]')
+      if (body) {
+        body.scrollTop = 0
+        target.focus({ preventScroll: true })
+      }
     }
     testConnectionIfVisible()
   },
@@ -3091,8 +3101,42 @@ function datasourceConnectionConfigSignature() {
 .datasource-setup-footer > div {
   gap: 8px;
 }
+.datasource-wizard-footer :deep([data-ui-button]) {
+  position: relative;
+  line-height: 1;
+}
+.datasource-wizard-footer :deep([data-variant='outline']) {
+  background: var(--sl-bg-surface);
+  border-color: var(--sl-border-strong);
+}
+.datasource-wizard-footer :deep([data-variant='outline']:hover:not(:disabled)) {
+  background: var(--sl-bg-hover);
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .datasource-wizard-footer :deep([data-ui-button])::after {
+    position: absolute;
+    inset: -6px 0;
+    content: '';
+  }
+}
+@media (max-width: 820px) {
+  .datasource-wizard-footer {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .datasource-wizard-footer:has(> div + div) {
+    gap: 16px;
+  }
+  .datasource-wizard-footer > div {
+    display: contents;
+  }
+  .datasource-wizard-footer > :only-child :deep(button) {
+    margin-inline-end: 8px;
+  }
+}
 @media (min-width: 821px) {
-  :global(.knowledge-setup-drawer[data-drawer-panel]) {
+  :global(.knowledge-form-drawer[data-drawer-panel]) {
     border-inline-start: 1px solid var(--sl-border-default);
   }
 }
