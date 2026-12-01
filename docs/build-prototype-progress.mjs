@@ -107,8 +107,8 @@ function validateChecks(evidence, pageIds) {
 const matrixEntries = readMatrix(matrix)
 const pageIds = validatePages(readData(scripts[0], 'prototypePages'), matrixEntries)
 validateChecks(readData(scripts[1], 'prototypeAcceptanceChecks'), pageIds)
-const passedPageIds = [...pageIds].filter((id) => matrixEntries.get(id).status === '验收通过')
-scripts[0] = `${scripts[0].trimEnd()}\nwindow.prototypePassedPageIds = ${JSON.stringify(passedPageIds)}\n`
+const pageStatuses = Object.fromEntries([...pageIds].map((id) => [id, matrixEntries.get(id).status]))
+scripts[0] = `${scripts[0].trimEnd()}\nwindow.prototypePageStatuses = ${JSON.stringify(pageStatuses)}\n`
 
 let html = original
 for (const [index, file] of files.entries()) {

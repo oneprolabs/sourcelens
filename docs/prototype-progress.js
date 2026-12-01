@@ -1,5 +1,6 @@
 const pages = window.prototypePages
 const checks = new Map(window.prototypeAcceptanceChecks)
+const pageStatuses = window.prototypePageStatuses
 const criteria = [
   '1440px 桌面原型对照',
   '390px 与 820px 布局对照',
@@ -16,10 +17,13 @@ const escapeHTML = (value) =>
         character
       ]
   )
+const statusLabel = (page) => pageStatuses[page.id] === '局部' ? '部分核验' : pageStatuses[page.id]
 const isVerified = (check) => check.done === true
 const countChecks = (page) => checks.get(page.id).filter(isVerified).length
 const total = pages.length * criteria.length
 const verified = pages.reduce((sum, page) => sum + countChecks(page), 0)
+const pagesWithEvidence = pages.filter((page) => countChecks(page) > 0).length
+const pagesPassed = pages.filter((page) => pageStatuses[page.id] === '验收通过').length
 const percent = total
   ? Math.min(verified < total ? 99.9 : 100, Number(((verified / total) * 100).toFixed(1)))
   : 0
@@ -27,10 +31,9 @@ const setText = (selector, text) => (document.querySelector(selector).textConten
 setText('#checks-done', verified)
 setText('#checks-total', total)
 setText('#checks-percent', `${percent}%`)
-setText('#checks-pending', total - verified)
-setText('#pages-total', pages.length)
 setText('#hero-pages-total', `${pages.length} 个页面`)
-setText('#pages-passed', `${window.prototypePassedPageIds.length} / ${pages.length}`)
+setText('#pages-evidenced', `${pagesWithEvidence} / ${pages.length}`)
+setText('#pages-passed', `${pagesPassed} / ${pages.length}`)
 document.querySelector('#progress-fill').style.width = total ? `${(verified / total) * 100}%` : '0%'
 const progressTrack = document.querySelector('.progress-track')
 progressTrack.setAttribute('aria-valuemax', total)
@@ -56,7 +59,7 @@ function chapterRanges(evidence) {
 const searchIndex = new Map(pages.map((page) => [
   page.id,
   {
-    text: [page.id, page.name, page.route, page.current, page.todo, page.group].join(' ').toLocaleLowerCase(),
+    text: [page.id, page.name, page.route, page.current, page.todo, page.group, pageStatuses[page.id], statusLabel(page)].join(' ').toLocaleLowerCase(),
     chapters: [page.evidence, ...checks.get(page.id).map((check) => check.evidence)].flatMap(chapterRanges)
   }
 ]))
@@ -93,7 +96,7 @@ function render() {
       const segments = checks.get(page.id)
         .map((check) => `<span class="${isVerified(check) ? 'done' : ''}"></span>`)
         .join('')
-      return `<article class="page-card"><div class="card-top"><div><div class="page-title">${page.new ? '<span class="new">NEW</span>' : ''}<h3>${escapeHTML(page.name)}</h3><span class="group">${escapeHTML(page.group)}</span></div><p class="page-route">${escapeHTML(page.route)}</p></div><div class="score"><strong>${count}</strong> / ${criteria.length}<small>项已有证据</small></div></div><div class="segments" aria-hidden="true">${segments}</div><div class="page-info"><p><b>当前进展：</b>${escapeHTML(page.current)}<span class="page-evidence">${escapeHTML(page.evidence)}</span></p><p><b>下一步：</b>${escapeHTML(page.todo)}</p></div><details class="checks" data-page-id="${escapeHTML(page.id)}"${expanded.has(page.id) ? ' open' : ''}><summary>查看六项检查与证据</summary><ul class="check-list">${renderChecks(page)}</ul></details></article>`
+      return `<article class="page-card"><div class="card-top"><div><div class="page-title">${page.new ? '<span class="new">NEW</span>' : ''}<h3>${escapeHTML(page.name)}</h3><span class="group">${escapeHTML(page.group)}</span><span class="acceptance-status">整页：${escapeHTML(statusLabel(page))}</span></div><p class="page-route">${escapeHTML(page.route)}</p></div><div class="score"><strong>${count}</strong> / ${criteria.length}<small>项已有证据</small></div></div><div class="segments" aria-hidden="true">${segments}</div><div class="page-info"><p><b>当前进展：</b>${escapeHTML(page.current)}<span class="page-evidence">${escapeHTML(page.evidence)}</span></p><p><b>剩余验收项：</b>${escapeHTML(page.todo)}</p></div><details class="checks" data-page-id="${escapeHTML(page.id)}"${expanded.has(page.id) ? ' open' : ''}><summary>查看六项检查与证据</summary><ul class="check-list">${renderChecks(page)}</ul></details></article>`
     })
     .join('')
   document.querySelector('#empty').style.display = list.length ? 'none' : 'block'
