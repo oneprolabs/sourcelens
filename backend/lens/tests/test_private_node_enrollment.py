@@ -129,7 +129,7 @@ class PrivateNodeEnrollmentTests(TestCase):
 
     def test_migration_cannot_restore_legacy_approval_with_private_nodes(self):
         LensNode.objects.create(name="Private", owner_tenant=self.tenant)
-        migration = import_module("lens.migrations.0071_tenant_node_and_run_delivery")
+        migration = import_module("lens.migrations.0070_multitenancy")
         with self.assertRaisesMessage(RuntimeError, "Remove private nodes"):
             migration.restore_private_approvals(apps, None)
 

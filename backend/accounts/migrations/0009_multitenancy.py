@@ -112,6 +112,7 @@ class Migration(migrations.Migration):
         ("accounts", "0019_tenant_api_key_call"),
         ("accounts", "0020_api_key_identification"),
         ("accounts", "0021_password_login_state"),
+        ("accounts", "0010_agenttoken_description"),
     ]
 
     dependencies = [
@@ -553,5 +554,10 @@ class Migration(migrations.Migration):
                 ("locked_until", models.DateTimeField(blank=True, null=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
             ],
+        ),
+        migrations.AddField(
+            model_name="agenttoken",
+            name="description",
+            field=models.CharField(blank=True, db_default="", default="", max_length=200),
         ),
     ]

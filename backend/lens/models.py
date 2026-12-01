@@ -1613,6 +1613,7 @@ class SessionCleanupOperation(TimestampedUUIDModel):
         FAILED = "failed", "Failed"
 
     session_uuid = models.UUIDField(db_index=True)
+    tenant_uuid = models.UUIDField(null=True, blank=True)
     lensnode_uuid = models.UUIDField(db_index=True)
     status = models.CharField(max_length=16, choices=Status.choices,
                               default=Status.PENDING)
