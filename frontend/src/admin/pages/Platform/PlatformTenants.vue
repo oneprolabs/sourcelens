@@ -519,9 +519,11 @@ async function resendInvitation(tenant) {
 
 async function handleCreated(result, setupMode) {
   showCreate.value = false
+  const options = { placement: 'bottom' }
   if (result.invitation_delivered)
-    showSuccess(t('management.createTenant.created'))
-  else showError(t('management.createTenant.deliveryFailed'))
+    showSuccess(t('management.createTenant.created'), undefined, options)
+  else
+    showError(t('management.createTenant.deliveryFailed'), undefined, options)
   await fetchTenants()
   if (setupMode === 'proxy') await enterTenant(result.tenant?.uuid)
 }
