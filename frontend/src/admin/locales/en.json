@@ -4057,6 +4057,7 @@
       "sourceConnectionRequired": "Add a connection first",
       "sourcePrivateConnectionRequired": "Private repositories need a connection",
       "noConnections": "No {source} connections yet. Create a connection to reuse it across knowledge bases.",
+      "noRepositoryConnections": "No {source} connections yet. Add a connection for private repositories or choose public access for public repositories. Other knowledge bases can reuse the connection.",
       "connectionLead": "Select an existing connection or create one.",
       "connectionsUnavailable": "All {source} connections are disabled. Create a connection or enable one in Manage connections.",
       "selectedConnectionUnavailable": "The selected {source} connection is no longer available. Choose another connection to continue.",

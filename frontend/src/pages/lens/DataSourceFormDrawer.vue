@@ -130,7 +130,10 @@
           <template
             v-if="isPluginSourceType(form.source_type) && !isManagedWorkspace"
           >
-            <section v-if="activeStepKey === 'connection'">
+            <section
+              v-if="activeStepKey === 'connection'"
+              :class="{ 'connection-standalone': !embedded }"
+            >
               <p
                 v-if="connectionUnavailable || !activePluginConnections.length"
                 class="connection-notice"
@@ -147,7 +150,9 @@
                       ? 'lensAdmin.datasourceWizard.selectedConnectionUnavailable'
                       : pluginConnections.length
                         ? 'lensAdmin.datasourceWizard.connectionsUnavailable'
-                        : 'lensAdmin.datasourceWizard.noConnections',
+                        : !embedded && isRepositoryPlugin
+                          ? 'lensAdmin.datasourceWizard.noRepositoryConnections'
+                          : 'lensAdmin.datasourceWizard.noConnections',
                     { source: selectedSourceTypeLabel }
                   )
                 }}</span>
@@ -188,9 +193,11 @@
                     <span class="connection-card-title">{{
                       connection.name
                     }}</span>
-                    <span class="connection-card-description">{{
-                      connection.endpoint
-                    }}</span>
+                    <span
+                      v-if="connection.endpoint"
+                      class="connection-card-description"
+                      >{{ connection.endpoint }}</span
+                    >
                     <span class="connection-card-description">{{
                       t('lensAdmin.datasourceWizard.connectionUsage', {
                         count: connection.datasource_count || 0
@@ -3460,13 +3467,69 @@ function datasourceConnectionConfigSignature() {
   content: '';
 }
 
+.connection-standalone .connection-notice > svg {
+  margin-top: 2px;
+}
+
+.connection-standalone .connection-card {
+  border-radius: 18px;
+  font-family: var(--admin-font-family, inherit);
+}
+
+.connection-standalone .connection-card.connection-card-selected {
+  background: var(--sl-brand-soft);
+}
+
+.connection-standalone .connection-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.connection-standalone
+  .connection-card:not(.connection-card-selected)
+  .connection-card-icon {
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+
+.connection-standalone .connection-card-icon > svg {
+  width: 17px;
+  height: 17px;
+}
+
+.connection-standalone .connection-card-title {
+  color: var(--sl-text-muted);
+}
+
 .connection-refresh {
   min-height: 32px;
+}
+
+.connection-standalone .connection-refresh {
+  min-height: 34px;
+  min-width: 44px;
+  text-align: start;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .connection-standalone .connection-refresh {
+    min-height: 44px;
+  }
 }
 
 @media (max-width: 820px) {
   .connection-options {
     grid-template-columns: 1fr;
+  }
+
+  .connection-standalone .connection-card-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .connection-standalone .connection-card-icon > svg {
+    width: 15px;
+    height: 15px;
   }
 
   .connection-refresh {

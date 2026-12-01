@@ -4057,6 +4057,7 @@
       "sourceConnectionRequired": "需先添加连接",
       "sourcePrivateConnectionRequired": "私有仓库需连接",
       "noConnections": "还没有 {source} 连接。新建连接后，可在多个知识库中重复使用。",
+      "noRepositoryConnections": "还没有 {source} 连接。同步私有仓库需要先添加一个；公开仓库可选「公开访问」。新建的连接可供其他知识库复用。",
       "connectionLead": "选择一个已有连接，或新建一个。",
       "connectionsUnavailable": "现有 {source} 连接均已停用。请新建连接，或在「管理连接」中重新启用。",
       "selectedConnectionUnavailable": "所选 {source} 连接已不可用。请更换连接再继续。",
