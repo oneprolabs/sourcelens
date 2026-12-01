@@ -25,7 +25,11 @@ function open(file) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5" role="list" :aria-label="label">
+  <div
+    class="qa-file-list flex flex-col gap-1.5"
+    role="list"
+    :aria-label="label"
+  >
     <div
       v-for="file in files"
       :key="file.uuid"
@@ -117,7 +121,28 @@ html[data-theme='dark'] :is(.qa-file-size, .qa-file-download:not(:hover)) {
   outline-offset: -2px;
 }
 
-@media (pointer: coarse) {
+@media (width < 821px), (any-pointer: coarse) {
+  .qa-file-list {
+    gap: 0;
+  }
+
+  .qa-file-row {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+  }
+
+  /* Draw the 34.25px prototype chip inside the 44px hit area. */
+  .qa-file-row::before {
+    position: absolute;
+    z-index: -1;
+    inset: 4.875px 0;
+    border-radius: inherit;
+    background: var(--qa-detail-chip);
+    content: '';
+    pointer-events: none;
+  }
+
   .qa-file-open,
   .qa-file-download {
     min-height: 44px;
