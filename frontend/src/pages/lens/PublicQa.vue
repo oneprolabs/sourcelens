@@ -181,23 +181,25 @@
 
           <div
             v-if="qa.assistant_slug"
-            class="qa-detail-cta sticky bottom-3 flex flex-wrap items-center gap-3 rounded-[18px] border p-3 min-[821px]:rounded-2xl min-[821px]:p-4"
+            class="qa-detail-cta sticky bottom-3 flex flex-wrap items-center gap-3 rounded-[18px] border p-3 text-sm/[1.4] min-[821px]:rounded-[16px] min-[821px]:p-4"
           >
-            <div class="min-w-0 flex-1 basis-[180px] min-[560px]:basis-[200px]">
-              <p class="qa-detail-title text-sm/[1.4] font-bold">
+            <div
+              class="min-w-[min(200px,100%)] flex-1 tracking-[0.07px] [overflow-wrap:anywhere]"
+            >
+              <b class="qa-detail-title font-bold leading-[normal]">
                 {{ t('lens.qa.ctaTitle') }}
-              </p>
-              <p
-                class="qa-detail-meta qa-detail-cta-description text-[13.5px]/[1.4]"
+              </b>
+              <div
+                class="qa-detail-meta text-xs/[1.4] min-[821px]:text-[13px]/[1.4]"
               >
                 {{ t('lens.qa.ctaDescription') }}
-              </p>
+              </div>
             </div>
             <router-link
               :to="`/lens/assistants/${qa.assistant_slug}/chat`"
               :aria-description="qa.assistant_name"
               :title="qa.assistant_name"
-              class="qa-continue inline-flex min-h-9 w-full min-w-0 max-w-full items-center justify-center rounded-full px-[18px] py-2 text-center text-[12.5px]/none font-semibold text-white no-underline min-[388px]:min-w-[126px] min-[560px]:w-auto"
+              class="qa-continue inline-flex min-h-9 min-w-11 max-w-full items-center justify-center rounded-full border border-transparent px-[18px] py-1.5 text-center text-[12.5px]/none font-semibold text-white no-underline"
             >
               {{ t('lens.qa.ctaAction') }}
             </router-link>
@@ -638,7 +640,8 @@ html[data-theme='dark'] .qa-detail-page {
 .qa-detail-title,
 .qa-detail-badge,
 .qa-question-bubble,
-.qa-detail-answer {
+.qa-detail-answer,
+.qa-detail-cta {
   font-family:
     'Inter',
     'SF Pro Text',
@@ -759,32 +762,21 @@ html[data-theme='dark'] .qa-detail-page {
 .qa-continue {
   position: relative;
   background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
   overflow-wrap: anywhere;
 }
 
-@media (388px <= width < 560px) {
-  .qa-detail-cta-description {
-    line-height: 17px;
-  }
-
-  .qa-continue {
-    width: auto;
-    max-width: max(132px, calc(100% - 208px));
-    padding-block: 6px;
-    line-height: 1.25;
-  }
-}
-
-@media (max-width: 820px), (pointer: coarse) {
+@media (width < 821px), (hover: none), (any-pointer: coarse) {
   .qa-continue::after {
     position: absolute;
-    inset: -4px 0;
+    inset: -5px 0;
     content: '';
   }
 }
 
 html[data-theme='dark'] .qa-continue {
   background: var(--qa-detail-accent);
+  box-shadow: none;
   color: var(--qa-detail-on-accent);
 }
 </style>
