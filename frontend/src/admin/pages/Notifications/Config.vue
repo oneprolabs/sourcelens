@@ -15,8 +15,12 @@
       <div class="config-panel">
         <div class="config-content">
           <BaseLoading v-if="loading" />
-          <p v-else-if="loadError" role="alert" class="text-sm text-danger-700">
-            {{ loadError }}
+          <p
+            v-else-if="loadFailed"
+            role="alert"
+            class="text-sm text-danger-700"
+          >
+            {{ t('notificationManagement.loadFailed') }}
             <button class="underline" type="button" @click="load">
               {{ t('common.refresh') }}
             </button>
@@ -148,8 +152,12 @@
               </div>
             </section>
 
-            <p v-if="saveError" role="alert" class="text-sm text-red-600 mt-2">
-              {{ saveError }}
+            <p
+              v-if="saveErrorKey"
+              role="alert"
+              class="text-sm text-red-600 mt-2"
+            >
+              {{ t(saveErrorKey) }}
             </p>
             <p
               v-if="saveSuccess"
@@ -185,11 +193,11 @@ import BaseLoading from '@/components/ui/BaseLoading.vue'
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
 const loading = ref(false)
-const loadError = ref('')
+const loadFailed = ref(false)
 const cleanupAvailable = ref(true)
 const saving = ref(false)
 const retentionInput = ref(null)
-const saveError = ref('')
+const saveErrorKey = ref('')
 const saveSuccess = ref(false)
 
 const form = reactive({
@@ -212,7 +220,7 @@ function resetForm() {
   form.retention_days = initialValues.retention_days
   form.cleanup_enabled = initialValues.cleanup_enabled
   form.cleanup_crontab = initialValues.cleanup_crontab
-  saveError.value = ''
+  saveErrorKey.value = ''
   saveSuccess.value = false
 }
 
@@ -238,15 +246,15 @@ async function load() {
   )
     return
   loading.value = true
-  loadError.value = ''
-  saveError.value = ''
+  loadFailed.value = false
+  saveErrorKey.value = ''
   saveSuccess.value = false
   try {
     const data = await notificationsAdminApi.getGlobalConfig()
     const raw = data?.value
     assignFromValue(raw)
   } catch {
-    loadError.value = t('notificationManagement.loadFailed')
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
@@ -257,7 +265,7 @@ async function saveConfig(event) {
   const ownerDocument = saveButton?.ownerDocument
   const hadSaveFocus =
     !!saveButton && ownerDocument?.activeElement === saveButton
-  saveError.value = ''
+  saveErrorKey.value = ''
   saveSuccess.value = false
   const retentionDays = Number(form.retention_days)
   if (
@@ -290,14 +298,14 @@ async function saveConfig(event) {
   } catch (error) {
     const payload = error?.response?.data
     const fields = payload?.data ?? payload
-    saveError.value = fields?.cleanup_crontab
-      ? t('notificationManagement.invalidCleanupSchedule')
-      : t('notificationManagement.settings.saveFailed')
-    showError(saveError.value)
+    saveErrorKey.value = fields?.cleanup_crontab
+      ? 'notificationManagement.invalidCleanupSchedule'
+      : 'notificationManagement.settings.saveFailed'
+    showError(t(saveErrorKey.value))
   } finally {
     saving.value = false
   }
-  if (!saveError.value || !hadSaveFocus) return
+  if (!saveErrorKey.value || !hadSaveFocus) return
   await nextTick()
   if (
     saveButton.isConnected &&

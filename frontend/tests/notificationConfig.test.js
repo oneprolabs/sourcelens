@@ -59,7 +59,7 @@ test('notification configuration rejection preserves the draft and displays fiel
   run("form.cleanup_crontab = '99 99 * * *'")
   await run('saveConfig()')
   assert.equal(
-    run('saveError.value'),
+    run('saveErrorKey.value'),
     'notificationManagement.invalidCleanupSchedule'
   )
   assert.equal(run('dirty.value'), true)
@@ -67,7 +67,7 @@ test('notification configuration rejection preserves the draft and displays fiel
   assert.equal(run('initialValues.cleanup_crontab'), config.cleanup_crontab)
   run('resetForm()')
   assert.equal(run('dirty.value'), false)
-  assert.equal(run('saveError.value'), '')
+  assert.equal(run('saveErrorKey.value'), '')
 })
 
 test('failed save restores button focus without overriding user navigation', async () => {

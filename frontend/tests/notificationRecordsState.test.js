@@ -145,7 +145,7 @@ test('notification detail ignores obsolete responses and allows retry after fail
     detailRequestId: 0,
     detailTrigger: null,
     detailLoading: ref(false),
-    detailError: ref(''),
+    detailErrorKey: ref(''),
     detailRecord: ref(null),
     detailVisible: ref(false),
     selectedRecordUuid: ref(null),
@@ -176,17 +176,23 @@ test('notification detail ignores obsolete responses and allows retry after fail
   requests[0].resolve({ uuid: 'first' })
   await oldRequest
   assert.equal(context.detailRecord.value, null)
-  assert.equal(context.detailError.value, 'notificationManagement.loadFailed')
+  assert.equal(
+    context.detailErrorKey.value,
+    'notificationManagement.loadFailed'
+  )
   assert.equal(context.detailLoading.value, false)
 
   const retry = vm.runInContext('fetchDetail()', context)
-  assert.equal(context.detailError.value, 'notificationManagement.loadFailed')
+  assert.equal(
+    context.detailErrorKey.value,
+    'notificationManagement.loadFailed'
+  )
   await vm.runInContext('fetchDetail()', context)
   assert.equal(requests.length, 3)
   requests[2].resolve({ uuid: 'second' })
   await retry
   assert.equal(context.detailRecord.value.uuid, 'second')
-  assert.equal(context.detailError.value, '')
+  assert.equal(context.detailErrorKey.value, '')
   assert.equal(context.detailLoading.value, false)
 
   const oldLanguage = vm.runInContext('fetchDetail()', context)

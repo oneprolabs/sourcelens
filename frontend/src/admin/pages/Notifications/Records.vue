@@ -390,8 +390,8 @@
         @close="closeDetail"
       >
         <div class="records-detail-body">
-          <div v-if="detailError" role="alert" class="records-detail-error">
-            <p>{{ detailError }}</p>
+          <div v-if="detailErrorKey" role="alert" class="records-detail-error">
+            <p>{{ t(detailErrorKey) }}</p>
             <BaseButton
               variant="outline"
               size="sm"
@@ -565,7 +565,7 @@ const page = ref(1)
 const pageSize = ref(20)
 const detailVisible = ref(false)
 const detailLoading = ref(false)
-const detailError = ref('')
+const detailErrorKey = ref('')
 const detailRecord = ref(null)
 const selectedRecordUuid = ref(null)
 let detailTrigger = null
@@ -792,7 +792,7 @@ function openDetail(uuid, trigger = null) {
   selectedRecordUuid.value = uuid
   detailVisible.value = true
   detailLoading.value = false
-  detailError.value = ''
+  detailErrorKey.value = ''
   detailRecord.value = null
   return fetchDetail()
 }
@@ -803,7 +803,7 @@ function closeDetail() {
   detailTrigger = null
   detailVisible.value = false
   selectedRecordUuid.value = null
-  detailError.value = ''
+  detailErrorKey.value = ''
   detailRecord.value = null
   detailRequestId++
   nextTick(() =>
@@ -843,13 +843,13 @@ async function fetchDetail({ refresh = false } = {}) {
     const data = await notificationsAdminApi.getRecord(selectedRecordUuid.value)
     if (requestId !== detailRequestId) return
     detailRecord.value = data
-    detailError.value = ''
+    detailErrorKey.value = ''
   } catch (error) {
     if (requestId === detailRequestId)
-      detailError.value =
+      detailErrorKey.value =
         error?.response?.status === 404
-          ? t('notificationManagement.records.detailNotFound')
-          : t('notificationManagement.loadFailed')
+          ? 'notificationManagement.records.detailNotFound'
+          : 'notificationManagement.loadFailed'
   } finally {
     if (requestId === detailRequestId) detailLoading.value = false
   }
