@@ -14,6 +14,7 @@
             : 'px-3 pb-7 pt-[14px] min-[821px]:px-8 min-[821px]:pb-8 min-[821px]:pt-4'
         "
       >
+        <p class="sr-only" role="status">{{ listAnnouncement }}</p>
         <BaseLoading v-if="loading && !loaded" />
 
         <div v-else-if="accessState" ref="accessContainer">
@@ -37,16 +38,17 @@
             </h1>
             <p
               class="public-qa-caption mt-0.5 text-[12.5px] leading-normal tracking-[0.07px] min-[821px]:mt-0 min-[821px]:text-[13px]"
+              :class="{ invisible: loading || searchError }"
             >
               {{ t('lens.qa.publicListSubtitle', { count: total }) }}
             </p>
           </div>
           <form
-            v-if="loading || total || search.trim()"
-            class="public-qa-search mb-3 rounded-[9px] border px-3 py-2.5 min-[821px]:px-4 min-[821px]:py-3"
+            v-if="loading || total || search.trim() || searchError"
+            class="public-qa-search mb-3 rounded-[9px] border px-3 min-[821px]:px-4"
             @submit.prevent="load"
           >
-            <label class="relative block">
+            <label class="public-qa-search-field relative block">
               <svg
                 width="14"
                 height="14"
@@ -57,7 +59,7 @@
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 aria-hidden="true"
-                class="public-qa-search-icon pointer-events-none absolute left-[15px] top-1/2 -translate-y-1/2"
+                class="public-qa-search-icon pointer-events-none absolute left-[15px] top-1/2 z-10 -translate-y-1/2"
               >
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
@@ -66,7 +68,7 @@
                 ref="searchInput"
                 v-model="search"
                 type="search"
-                class="public-qa-search-input block h-9 w-full rounded-[8px] border pl-[36px] pr-[14px] text-[12.5px] leading-none min-[821px]:h-[34px]"
+                class="public-qa-search-input relative block w-full rounded-[8px] border border-transparent pl-[36px] pr-[14px] text-[12.5px] leading-none"
                 :placeholder="t('lens.qa.publicSearchPlaceholder')"
                 :aria-label="t('lens.qa.publicSearchPlaceholder')"
                 @input="queueSearch"
@@ -75,6 +77,25 @@
           </form>
 
           <BaseLoading v-if="loading" />
+          <div
+            v-else-if="searchError"
+            class="public-qa-empty flex flex-col items-center gap-[11px] rounded-[18px] border px-5 py-8 text-center min-[821px]:rounded-[16px]"
+          >
+            <p
+              role="alert"
+              class="public-qa-caption text-[12.5px] leading-[1.65]"
+            >
+              {{ t('lens.qa.loadFailedDescription') }}
+            </p>
+            <BaseButton
+              class="public-qa-empty-action"
+              variant="outline"
+              size="md"
+              @click="retrySearch"
+            >
+              {{ t('common.tryAgain') }}
+            </BaseButton>
+          </div>
           <div
             v-else-if="!items.length"
             ref="emptyState"
@@ -137,21 +158,23 @@
             </router-link>
           </div>
 
-          <div
+          <ul
             v-else
             ref="cardsContainer"
+            role="list"
             class="grid grid-cols-1 gap-3 min-[821px]:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]"
           >
-            <SharedQaCard
-              v-for="item in items"
-              :key="item.token"
-              :item="item"
-              data-qa-card
-            />
-          </div>
+            <li v-for="item in items" :key="item.token" class="flex min-w-0">
+              <SharedQaCard :item="item" class="w-full" data-qa-card />
+            </li>
+          </ul>
 
           <div
-            v-if="!loading && (nextOffset !== null || items.length > PAGE_SIZE)"
+            v-if="
+              !loading &&
+              !searchError &&
+              (nextOffset !== null || items.length > PAGE_SIZE)
+            "
             ref="moreSection"
             class="public-qa-more mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-2 rounded-[9px] border px-4 py-2.5 text-xs leading-none min-[821px]:justify-between min-[821px]:py-3 min-[821px]:text-[13px]"
           >
@@ -189,7 +212,7 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -214,6 +237,7 @@ const nextOffset = ref(0)
 const loading = ref(true)
 const loadingMore = ref(false)
 const loadMoreError = ref(false)
+const searchError = ref(false)
 const accessState = ref(null)
 const loaded = ref(false)
 const search = ref('')
@@ -226,6 +250,15 @@ const cardsContainer = ref(null)
 const moreSection = ref(null)
 let requestId = 0
 let searchTimer
+
+const listAnnouncement = computed(() => {
+  if (loading.value) return t('common.loading')
+  if (accessState.value || searchError.value) return ''
+  if (!items.value.length) {
+    return t(search.value.trim() ? 'lens.qa.searchEmpty' : 'lens.qa.listEmpty')
+  }
+  return t('lens.qa.publicListSubtitle', { count: total.value })
+})
 
 function accessStateFromError(error) {
   const code = error?.response?.data?.code
@@ -264,6 +297,8 @@ async function load() {
   accessState.value = null
   loadMoreError.value = false
   loadingMore.value = false
+  searchError.value = false
+  let restoreAccessFocus = false
 
   try {
     const data = await getPublicAssistantQa(props.slug, {
@@ -278,11 +313,28 @@ async function load() {
     nextOffset.value = data?.next_offset ?? null
   } catch (error) {
     if (currentRequest !== requestId) return
-    showAccessState(accessStateFromError(error))
+    const state = accessStateFromError(error)
+    if (state === 'load-error' && assistant.value) {
+      searchError.value = true
+    } else {
+      restoreAccessFocus =
+        searchInput.value !== null &&
+        searchInput.value === document.activeElement
+      showAccessState(state)
+    }
   } finally {
     if (currentRequest === requestId) {
       loading.value = false
       loaded.value = true
+    }
+  }
+  if (restoreAccessFocus) {
+    await nextTick()
+    if (
+      currentRequest === requestId &&
+      document.activeElement === document.body
+    ) {
+      focusAccessHeading()
     }
   }
 }
@@ -314,6 +366,11 @@ function queueSearch() {
   loadingMore.value = false
   loadMoreError.value = false
   searchTimer = window.setTimeout(load, 220)
+}
+
+function retrySearch() {
+  searchInput.value?.focus()
+  return load()
 }
 
 async function clearSearch() {
@@ -512,16 +569,47 @@ html[data-theme='dark'] .public-qa-list-page {
 .public-qa-search-input::placeholder {
   color: var(--qa-muted);
 }
+.public-qa-search {
+  --qa-search-height: 36px;
+  --qa-search-padding: 10px;
+  --qa-search-inset: 4px;
+  padding-block: calc(var(--qa-search-padding) - var(--qa-search-inset));
+}
+.public-qa-search-field::before {
+  content: '';
+  position: absolute;
+  inset: var(--qa-search-inset) 0;
+  border: 1px solid var(--qa-line-strong);
+  border-radius: 8px;
+  background: var(--qa-canvas);
+  pointer-events: none;
+}
 .public-qa-search-input {
-  --sl-form-bg: var(--qa-canvas);
+  height: calc(var(--qa-search-height) + 2 * var(--qa-search-inset));
+  --sl-form-bg: transparent;
   --sl-form-text: var(--qa-text);
-  border-color: var(--qa-line-strong);
 }
 .public-qa-search-input:focus {
-  --sl-form-bg: var(--qa-panel);
+  outline: none;
+  box-shadow: none;
+}
+.public-qa-search-field:focus-within::before {
+  background: var(--qa-panel);
   border-color: var(--qa-accent);
   outline: 2px solid var(--qa-focus);
   outline-offset: 1px;
+}
+@media (min-width: 821px) {
+  .public-qa-search {
+    --qa-search-height: 34px;
+    --qa-search-padding: 12px;
+    --qa-search-inset: 5px;
+  }
+}
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
+  .public-qa-search {
+    --qa-search-inset: 0px;
+  }
 }
 .public-qa-empty-action {
   display: inline-flex;

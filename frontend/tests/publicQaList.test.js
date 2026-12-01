@@ -164,6 +164,70 @@ test('failure while loading more preserves current questions and allows retry', 
   assert.equal(page.run('items.value.length'), 2)
 })
 
+test('a failed search preserves the query and retries against the current assistant', async () => {
+  let fail = true
+  const queries = []
+  const page = await publicQaList(async (slug, { search }) => {
+    queries.push(search)
+    if (search && fail) throw new Error('provider unavailable')
+    return {
+      assistant: { slug, name: 'Docs' },
+      results: [{ token: search ? 'match' : 'unfiltered' }],
+      total: 1
+    }
+  })
+  await page.mount()
+  page.run("search.value = ' GitLab '; queueSearch()")
+  await page.flushSearch()
+
+  assert.equal(page.run('accessState.value'), null)
+  assert.equal(page.run('searchError.value'), true)
+  assert.equal(page.run('search.value'), ' GitLab ')
+  assert.equal(page.run('assistant.value.slug'), 'docs')
+
+  fail = false
+  await page.run('retrySearch()')
+  assert.deepEqual(queries, ['', 'GitLab', 'GitLab'])
+  assert.equal(page.run('searchError.value'), false)
+  assert.equal(page.run('items.value[0].token'), 'match')
+})
+
+test('revoking access while searching focuses the gate only if search still had focus', async () => {
+  for (const moved of [false, true]) {
+    const page = await publicQaList(async (slug, { search }) => {
+      if (search) {
+        throw {
+          response: { status: 403, data: { code: 'ASSISTANT_ACCESS_DENIED' } }
+        }
+      }
+      return {
+        assistant: { slug, name: 'Previously accessible' },
+        results: [{ token: 'old' }],
+        total: 1
+      }
+    })
+    await page.mount()
+    page.run(`
+      searchInput.value = {};
+      Object.defineProperty(document, 'activeElement', {
+        get: () => accessState.value ? document.afterLoad : document.beforeLoad
+      });
+      document.beforeLoad = searchInput.value;
+      document.afterLoad = ${moved ? '{}' : 'document.body'};
+      accessContainer.value = {
+        querySelector: () => ({ focus: () => { document.result = 'access' } })
+      };
+      search.value = 'query';
+      queueSearch();
+    `)
+    await page.flushSearch()
+    assert.equal(page.run('accessState.value'), 'forbidden')
+    assert.equal(page.run('assistant.value'), null)
+    assert.equal(page.run('items.value.length'), 0)
+    assert.equal(page.run('document.result'), moved ? undefined : 'access')
+  }
+})
+
 test('an access failure during continuation removes the list and focuses the access heading', async () => {
   for (const [status, code, state] of [
     [403, 'ASSISTANT_ACCESS_DENIED', 'forbidden'],

@@ -1,16 +1,18 @@
 <template>
   <router-link
     :to="`/lens/qa/${item.token}`"
+    :aria-labelledby="`public-qa-title-${item.token}`"
     class="shared-qa-card flex min-w-0 flex-col gap-2 rounded-[18px] border px-4 py-3.5 text-sm/[1.4] no-underline min-[821px]:rounded-[16px]"
   >
     <div
+      :id="`public-qa-title-${item.token}`"
       class="shared-qa-title line-clamp-2 break-words text-sm font-semibold leading-[1.5]"
     >
       {{ item.title }}
     </div>
     <p
       v-if="item.answer_snippet"
-      class="line-clamp-2 break-words text-[12.5px] leading-[1.7]"
+      class="shared-qa-snippet line-clamp-2 break-words text-[12.5px] leading-[1.7]"
     >
       {{ item.answer_snippet }}
     </p>
@@ -76,6 +78,22 @@ const languageMismatch = computed(
 }
 .shared-qa-title {
   color: var(--qa-text);
+}
+.shared-qa-title,
+.shared-qa-snippet {
+  font-family:
+    'Inter',
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.07px;
 }
 .shared-qa-meta {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
