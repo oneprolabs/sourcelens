@@ -10,7 +10,10 @@
   >
     <div v-if="userStore.delegation" class="admin-delegation-bar">
       <Shield :size="15" aria-hidden="true" />
-      <p>
+      <p
+        ref="delegationCopy"
+        :tabindex="delegationCopyOverflows ? 0 : undefined"
+      >
         <strong>{{
           t(
             isReadonlyDelegation
@@ -30,8 +33,12 @@
           }}
         </span>
       </p>
-      <button type="button" @click="exitDelegation">
-        {{ t('management.exitDelegation') }}
+      <button
+        type="button"
+        :aria-label="t('management.exitDelegation')"
+        @click="exitDelegation"
+      >
+        {{ t('management.exitDelegationShort') }}
       </button>
     </div>
     <div class="admin-shell relative flex min-h-0 flex-1 overflow-hidden">
@@ -62,6 +69,7 @@
 
 <script setup>
 import { Shield } from '@lucide/vue'
+import { useResizeObserver } from '@vueuse/core'
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -146,6 +154,11 @@ const isPlatformConsole = computed(() => route.meta.console === 'platform')
 const isReadonlyDelegation = computed(
   () => userStore.delegation?.mode === 'readonly'
 )
+const delegationCopy = ref(null)
+const delegationCopyOverflows = ref(false)
+useResizeObserver(delegationCopy, ([{ target }]) => {
+  delegationCopyOverflows.value = target.scrollHeight > target.clientHeight
+})
 
 async function exitDelegation() {
   const delegationId = userStore.delegation?.delegation_id

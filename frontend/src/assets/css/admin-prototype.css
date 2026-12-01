@@ -741,14 +741,33 @@
 .admin-delegation-bar button:hover {
   background: rgb(0 0 0 / 24%);
 }
-.admin-delegation-bar button:focus-visible {
+.admin-delegation-bar :is(p, button):focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
-@media (max-width: 820px) {
-  .admin-delegation-bar button {
+@media (max-height: 480px) {
+  .admin-delegation-bar p {
+    max-height: 45vh;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .admin-delegation-bar {
     min-height: 44px;
   }
+  .admin-delegation-bar button {
+    position: relative;
+    min-width: 44px;
+  }
+  .admin-delegation-bar button::after {
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 44px;
+    transform: translateY(-50%);
+    content: '';
+  }
+}
+@media (max-width: 820px) {
   .admin-delegation-bar + .admin-shell .layout-admin-sidebar,
   .admin-delegation-bar + .admin-shell .layout-admin-overlay {
     position: absolute;

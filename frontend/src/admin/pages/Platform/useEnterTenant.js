@@ -8,7 +8,7 @@ import { useUserStore } from '@/store/user'
 
 export function useEnterTenant() {
   const { t } = useI18n()
-  const { showError, showSuccess } = useToast()
+  const { showError } = useToast()
   const router = useRouter()
   const userStore = useUserStore()
   const startingTenantId = ref(null)
@@ -28,7 +28,6 @@ export function useEnterTenant() {
       if (!isCurrent()) return
       userStore.setDelegation(delegation)
       await router.push('/management/overview')
-      showSuccess(t('management.delegationStarted'))
     } catch {
       if (isCurrent()) showError(t('management.delegationFailed'))
     } finally {
