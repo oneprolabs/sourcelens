@@ -100,7 +100,7 @@
                     class="form-input"
                   />
                 </div>
-                <div class="admin-setting-row admin-tenant-logo-row">
+                <div class="admin-setting-row">
                   <div>
                     <p class="text-sm font-medium text-ink-800">
                       {{ t('management.tenantLogo') }}
@@ -542,6 +542,11 @@ onBeforeUnmount(() => {
   letter-spacing: normal;
 }
 
+:global(.admin-main:has(.admin-tenant-page .admin-settings-save)) {
+  /* Leave room for the sticky actions when the browser scrolls to a field. */
+  scroll-padding-block-end: 82px;
+}
+
 .admin-settings-panel {
   border-radius: 16px;
 }
@@ -605,9 +610,26 @@ onBeforeUnmount(() => {
 }
 
 .admin-tenant-logo-control :deep([data-ui-button]) {
+  position: relative;
   height: 30px;
   border-radius: 999px;
-  padding-block: 0;
+  padding: 0 13px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: normal;
+}
+
+@media (max-width: 820px), (any-pointer: coarse) {
+  .admin-tenant-logo-control :deep([data-ui-button])::after {
+    position: absolute;
+    inset: -8px 0;
+    content: '';
+  }
+}
+
+#tenant-contact-email {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 12px;
 }
 
@@ -810,11 +832,6 @@ onBeforeUnmount(() => {
     padding-block-end: 11px;
   }
 
-  .admin-tenant-logo-row {
-    gap: 7px;
-    padding-block-end: 6px;
-  }
-
   .admin-settings-rows {
     padding-inline: 12px;
     padding-bottom: 12px;
@@ -832,10 +849,6 @@ onBeforeUnmount(() => {
   .admin-setting-row :is(input.form-input, textarea.form-input),
   .admin-setting-row :deep(button[role='combobox']) {
     font-size: 15px;
-  }
-
-  .admin-tenant-logo-control :deep([data-ui-button]) {
-    min-height: 44px;
   }
 
   .tenant-status-body {

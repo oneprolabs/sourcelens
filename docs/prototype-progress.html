@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 21:17</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-01 21:32</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">基础证据与整页验收</h2><p class="overview-sub">六项基础检查的证据归档进度</p><div class="count-big"><span id="checks-done">—</span> <small>/ <span id="checks-total">—</span> 项有证据（<span id="checks-percent">—</span>）</small></div></div><div class="stats"><div class="stat"><b id="pages-evidenced">—</b><span>已有基础证据的视图</span></div><div class="stat"><b id="pages-partial">—</b><span>整页部分核验</span></div><div class="stat"><b id="pages-passed">—</b><span>整页验收通过</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>基础证据待整理</span></div><p class="overview-note">「有证据」统计检查记录；「整页通过」统计已完成全部适用验收的视图。即使单页有 6/6 项基础证据，仍可能有验收项待完成。例如：公开问答列表已完成卡片像素对照，仍待真机触控和实际读屏。<a href="#pages">查看每页剩余验收项</a>。较昨日：无对比数据。</p></section>
@@ -278,8 +278,8 @@ window.prototypePages = [
     "name": "租户信息",
     "group": "租户管理",
     "route": "/management/tenant",
-    "current": "320／390／1440px 中文明暗页头裁片与原型逐像素一致；1440px 未保存栏约 99.2% 像素相同，粗指针保持 44px。320px 状态卡同为 249.05px，长标识保持完整。 2 倍缩放下时区及语言下拉可完整操作。",
-    "evidence": "证据 §152、257、292、629、776、840、1006、1008、1049、1054",
+    "current": "320／390／1440px 中文明暗页头裁片与原型逐像素一致；1440px 未保存栏约 99.2% 像素相同，粗指针保持 44px。320px 状态卡同为 249.05px，长标识保持完整。 2 倍缩放下时区及语言下拉可完整操作。桌面下拉宽度与原型一致，短屏键盘焦点不会被保存栏遮挡。",
+    "evidence": "证据 §152、257、292、629、776、840、1006、1008、1049、1054、1064",
     "todo": "复核真机触控和实际读屏。已保存时保留禁用按钮的视觉差异；极短屏名称失败时底栏位置仍比原型低约 1.84px。",
     "priority": false,
     "new": true
@@ -1419,11 +1419,11 @@ window.prototypeAcceptanceChecks = [
   ["tenantinfo", [
     {
       "done": true,
-      "evidence": "§776（375）1440px 保存栏宽 1086px，与原型一致；§840（375）821/900/1024/1440px 普通指针下三张卡片同位同尺寸。 §1049（28）1440px 页头裁片逐像素一致，保存栏仍同为 1086×70px。"
+      "evidence": "§776（375）1440px 保存栏宽 1086px，与原型一致；§840（375）821/900/1024/1440px 普通指针下三张卡片同位同尺寸。 §1049（28）1440px 页头裁片逐像素一致，保存栏仍同为 1086×70px。 §1064（35）桌面语言／时区下拉宽 94／200px，Logo 与原型同为约 81.59×30px。"
     },
     {
       "done": true,
-      "evidence": "§776（375）320px 西语底栏由 98px 收到 62px；§840（375）390/600/820px 三张卡片，320px 前两张卡片同位同尺寸；下拉占位和触区均为 44px。 §1006（375）320px 真实 21 字符标识保留单行，中文状态卡与原型同为 249.05px；100 字符标识 8→5 行，三语明暗受测无横向溢出。 §1049（28）126 组无横向溢出；821px 粗指针保存栏按钮由 36→44px，390px 保存栏外框同为 358×62px。"
+      "evidence": "§776（375）320px 西语底栏由 98px 收到 62px；§840（375）390/600/820px 三张卡片，320px 前两张卡片同位同尺寸；下拉占位和触区均为 44px。 §1006（375）320px 真实 21 字符标识保留单行，中文状态卡与原型同为 249.05px；100 字符标识 8→5 行，三语明暗受测无横向溢出。 §1049（28）126 组无横向溢出；821px 粗指针保存栏按钮由 36→44px，390px 保存栏外框同为 358×62px。 §1064（35）390px Logo 按钮同位同尺寸，窄屏与粗指针保留 44px 触区，六档短屏／桌面键盘聚焦 108/108 完整可见。"
     },
     {
       "done": true,
@@ -1431,7 +1431,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§776、840（375）上传、重新选择有效文件、还原及保存刷新，§840 复测语言和时区提交保存；§629（317）代管管理员实际替换 Logo 并保存简介。 §1006（375）六种视口或指针条件复测语言与时区下拉，共 12 次键盘打开及 Escape 回焦；复验真实保存、刷新和还原。 §1008（375）三语复测语言与时区的 34／44px 行高和视口边距。 §1049（28）三语键盘还原、改变默认语言、保存后重新加载；四种视口的 44px 粗指针按钮下沿可真实提交。 §1054（35）时区及语言下拉在 2 倍缩放下完整可见，End 可达末项，Escape 回焦。"
+      "evidence": "§776、840（375）上传、重新选择有效文件、还原及保存刷新，§840 复测语言和时区提交保存；§629（317）代管管理员实际替换 Logo 并保存简介。 §1006（375）六种视口或指针条件复测语言与时区下拉，共 12 次键盘打开及 Escape 回焦；复验真实保存、刷新和还原。 §1008（375）三语复测语言与时区的 34／44px 行高和视口边距。 §1049（28）三语键盘还原、改变默认语言、保存后重新加载；四种视口的 44px 粗指针按钮下沿可真实提交。 §1054（35）时区及语言下拉在 2 倍缩放下完整可见，End 可达末项，Escape 回焦。 §1064（35）三语复测 Logo 上传入口、键盘下拉、校验、保存和还原。"
     },
     {
       "done": true,

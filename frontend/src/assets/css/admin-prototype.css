@@ -1834,7 +1834,6 @@
 }
 :root:has(.layout-admin) .admin-tenant-logo-control [data-ui-button] {
   color: var(--sl-brand-strong);
-  font-weight: 500;
 }
 .admin-settings-save {
   position: sticky;
@@ -1914,14 +1913,14 @@
   .admin-tenant-page
     .admin-setting-row
     > .form-input.admin-tenant-language-select {
-    flex-basis: 90px;
-    width: 90px;
+    flex-basis: 94px;
+    width: 94px;
   }
   .admin-tenant-page
     .admin-setting-row
     > .form-input.admin-tenant-timezone-select {
-    flex-basis: 196px;
-    width: 196px;
+    flex-basis: 200px;
+    width: 200px;
   }
   .admin-tenant-page
     :is(.admin-tenant-language-select, .admin-tenant-timezone-select)
