@@ -21,7 +21,7 @@
           :placeholder="
             t('settings.modal.agentIntegrationDescriptionPlaceholder')
           "
-          class="agent-integration-input w-full rounded-[10px] border border-line bg-surface px-2.5 text-[13px] text-theme placeholder:text-theme-muted focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+          class="agent-integration-input w-full rounded-sm border border-line bg-surface px-2.5 text-[13px] text-theme placeholder:text-theme-muted focus:outline-none focus:ring-2 focus:ring-primary-500/20"
         />
       </div>
       <div
@@ -97,7 +97,7 @@
           </button>
         </div>
         <pre
-          class="agent-integration-code max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-[10px] border px-[13px] py-[11px] font-mono text-xs leading-[1.7] text-theme-secondary"
+          class="agent-integration-code max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-sm border px-[13px] py-[11px] font-mono text-xs leading-[1.7] text-theme-secondary"
           tabindex="0"
           :aria-label="t('settings.modal.agentIntegrationPromptTitle')"
           >{{ prompt }}</pre

@@ -285,6 +285,7 @@
 
                 <AgentIntegrationSettings
                   v-if="activeSection === 'agent-integration'"
+                  class="settings-agent-panel"
                 />
 
                 <ReleaseNotesSettings
@@ -658,6 +659,28 @@ onBeforeUnmount(closeDialog)
   scrollbar-color: var(--settings-edge) transparent;
 }
 
+@supports (width: 1cqi) {
+  .settings-agent .settings-content-shell {
+    container-type: inline-size;
+  }
+
+  .settings-agent .settings-content {
+    padding-inline-end: 0;
+  }
+
+  .settings-agent-panel {
+    /* Keep the outer insets balanced whether the scrollbar takes space or overlays. */
+    inline-size: calc(100cqi - 28px);
+    max-inline-size: 100%;
+  }
+
+  @media (min-width: 821px) {
+    .settings-agent-panel {
+      inline-size: calc(100cqi - 48px);
+    }
+  }
+}
+
 @supports selector(::-webkit-scrollbar) {
   .settings-content {
     scrollbar-width: auto;
@@ -690,6 +713,17 @@ onBeforeUnmount(closeDialog)
   .settings-notifications .settings-content-shell {
     /* Match the prototype's stacked preference area and let the rail size the sheet. */
     max-height: 386px;
+  }
+
+  .settings-agent .settings-layout {
+    /* Match the prototype's body slot but let it shrink in short viewports. */
+    grid-template-rows: auto minmax(0, 360px);
+  }
+
+  @media (min-width: 600px) {
+    .settings-agent .settings-layout {
+      grid-template-rows: auto minmax(0, 354px);
+    }
   }
 
   .settings-nav {
