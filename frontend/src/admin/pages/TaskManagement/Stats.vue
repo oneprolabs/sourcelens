@@ -173,6 +173,16 @@
             <strong class="mt-2 block text-2xl text-gray-900">{{
               formatNum(stats[card.key])
             }}</strong>
+            <small
+              v-if="card.key === 'failure' && failureRate !== null"
+              class="task-failure-rate"
+              :style="{ color: statusColors.failure }"
+            >
+              <span class="sr-only"
+                >{{ t('notificationManagement.stats.failureRate') }}:
+              </span>
+              {{ formatPercent(failureRate) }}
+            </small>
           </div>
         </section>
         <section class="task-chart-grid">
@@ -181,8 +191,8 @@
               <h2>{{ t('taskManagement.stats.seriesTitle') }}</h2>
               <p>{{ t('taskManagement.stats.seriesSubtitle') }}</p>
             </header>
-            <div class="task-chart-plot task-series-plot">
-              <div v-if="seriesChartData" class="task-chart-legend">
+            <template v-if="seriesChartData">
+              <div class="task-chart-legend">
                 <span
                   v-for="dataset in seriesChartData.datasets"
                   :key="dataset.label"
@@ -192,41 +202,74 @@
                   }}
                 </span>
               </div>
-              <Bar
-                v-if="seriesChartData"
-                :data="seriesChartData"
-                :options="seriesChartOptions"
-              />
-              <p v-else class="stats-chart-empty">
-                {{ t('taskManagement.stats.noData') }}
-              </p>
-            </div>
+              <div class="task-series-canvas">
+                <Bar
+                  :data="seriesChartData"
+                  :options="seriesChartOptions"
+                  :aria-label="t('taskManagement.stats.seriesTitle')"
+                />
+              </div>
+            </template>
+            <p v-else class="stats-chart-empty">
+              {{ t('taskManagement.stats.noData') }}
+            </p>
           </article>
           <article class="stats-chart-card">
             <header>
               <h2>{{ t('taskManagement.stats.chartStatusDistribution') }}</h2>
             </header>
-            <div class="task-chart-plot">
-              <Doughnut
-                v-if="statusChartData"
-                :data="statusChartData"
-                :options="statusChartOptions"
-              />
-              <p v-else class="stats-chart-empty">
-                {{ t('taskManagement.stats.noData') }}
-              </p>
+            <div v-if="statusChartData" class="task-distribution">
+              <div class="task-distribution-ring">
+                <Doughnut
+                  ref="statusChart"
+                  :data="statusChartData"
+                  :options="statusChartOptions"
+                  :aria-label="
+                    t('taskManagement.stats.chartStatusDistribution')
+                  "
+                />
+                <div class="task-distribution-total">
+                  <strong :title="formatNum(stats.total)">{{
+                    formatNum(stats.total)
+                  }}</strong>
+                  <small>{{ t('taskManagement.stats.total') }}</small>
+                </div>
+              </div>
+              <div class="task-distribution-legend">
+                <button
+                  v-for="(item, index) in statusItems"
+                  :key="item.key"
+                  type="button"
+                  :aria-pressed="!hiddenStatuses.includes(index)"
+                  @click="toggleStatus(index)"
+                >
+                  <i
+                    :style="{ backgroundColor: item.color }"
+                    aria-hidden="true"
+                  />
+                  <span>{{ item.label }}</span>
+                  <span class="task-chart-count">{{
+                    formatNum(item.count)
+                  }}</span>
+                </button>
+              </div>
             </div>
+            <p v-else class="stats-chart-empty">
+              {{ t('taskManagement.stats.noData') }}
+            </p>
           </article>
           <article class="stats-chart-card">
             <header>
               <h2>{{ t('taskManagement.stats.chartByModule') }}</h2>
               <p>{{ t('taskManagement.stats.chartByModuleSubtitle') }}</p>
             </header>
-            <div class="space-y-3">
+            <div class="task-chart-ranks">
               <div v-for="key in byModuleKeys" :key="key">
-                <div class="flex justify-between text-sm">
-                  <span>{{ key || '-' }}</span
-                  ><span>{{ formatNum(stats.by_module[key]?.total) }}</span>
+                <div class="task-chart-rank-label">
+                  <span class="truncate" :title="key">{{ key || '—' }}</span>
+                  <span class="task-chart-count">{{
+                    formatNum(stats.by_module[key]?.total)
+                  }}</span>
                 </div>
                 <div class="stats-bar">
                   <i
@@ -246,13 +289,15 @@
               <h2>{{ t('taskManagement.stats.chartByTaskName') }}</h2>
               <p>{{ t('taskManagement.stats.chartByTaskNameSubtitle') }}</p>
             </header>
-            <div class="space-y-3">
+            <div class="task-chart-ranks">
               <div v-for="key in topTaskKeys" :key="key">
-                <div class="flex justify-between gap-3 text-sm">
-                  <span class="truncate" :title="key">{{ key || '-' }}</span
-                  ><span>{{ formatNum(stats.by_task_name[key]?.total) }}</span>
+                <div class="task-chart-rank-label">
+                  <span class="truncate" :title="key">{{ key || '—' }}</span>
+                  <span class="task-chart-count">{{
+                    formatNum(stats.by_task_name[key]?.total)
+                  }}</span>
                 </div>
-                <div class="stats-bar stats-bar-green">
+                <div class="stats-bar">
                   <i
                     :style="{
                       width: `${barPercent(stats.by_task_name[key]?.total, taskMax)}%`
@@ -365,16 +410,35 @@ ChartJS.register(
   Legend
 )
 
-const { t, n } = useI18n()
+const { t, n, locale } = useI18n()
 const router = useRouter()
 const { showError } = useToast()
 const preferencesStore = usePreferencesStore()
 const isDarkTheme = computed(() => preferencesStore.resolvedTheme === 'dark')
+const statusChart = ref(null)
+const hiddenStatuses = ref([])
+const statusColors = computed(() => ({
+  success: '#19b5a0',
+  failure: isDarkTheme.value ? '#f2806f' : '#d4503f',
+  retry: '#f2a33a',
+  revoked: isDarkTheme.value ? '#7c7f89' : '#8d9099',
+  pending: '#a68af9',
+  started: '#6384f4'
+}))
 
 function formatNum(value) {
   const count = parseStatisticsCount(value)
   return count === null ? '—' : n(count)
 }
+
+const percentFormatter = computed(
+  () =>
+    new Intl.NumberFormat(locale.value, {
+      style: 'percent',
+      maximumFractionDigits: 1
+    })
+)
+const formatPercent = (value) => percentFormatter.value.format(value)
 
 const loading = ref(false)
 const loadFailed = ref(false)
@@ -484,6 +548,12 @@ const metricCards = computed(() =>
   }))
 )
 
+const failureRate = computed(() => {
+  const total = parseStatisticsCount(stats.value?.total)
+  const failed = parseStatisticsCount(stats.value?.failure)
+  return total && failed !== null && failed <= total ? failed / total : null
+})
+
 const seriesItems = computed(() => {
   const list = stats.value?.series
   return Array.isArray(list)
@@ -528,18 +598,14 @@ const seriesChartData = computed(() => {
       {
         label: t('taskManagement.stats.success'),
         data: list.map((r) => parseStatisticsCount(r.success)),
-        backgroundColor: '#19b5a0',
-        borderColor: '#19b5a0',
-        borderWidth: 1,
+        backgroundColor: statusColors.value.success,
         borderRadius: 2,
         stack: 'status'
       },
       {
         label: t('taskManagement.stats.failure'),
         data: list.map((r) => parseStatisticsCount(r.failure)),
-        backgroundColor: '#d4503f',
-        borderColor: '#d4503f',
-        borderWidth: 1,
+        backgroundColor: statusColors.value.failure,
         borderRadius: 2,
         stack: 'status'
       }
@@ -547,9 +613,24 @@ const seriesChartData = computed(() => {
   }
 })
 
+const seriesAxisMax = computed(() => {
+  const datasets = seriesChartData.value?.datasets
+  const totals = datasets?.[0].data.map((_, index) =>
+    datasets.reduce((sum, series) => sum + (series.data[index] ?? 0), 0)
+  )
+  const peak = Math.max(0, ...(totals ?? []))
+  if (peak <= 4) return undefined
+  const magnitude = 10 ** Math.floor(Math.log10(peak))
+  return [1, 2, 5, 10].find((step) => step * magnitude >= peak) * magnitude
+})
+
 const seriesChartOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  animation: false,
+  categoryPercentage: 0.62,
+  barPercentage: 1,
+  maxBarThickness: 26,
   plugins: {
     legend: {
       display: false
@@ -567,8 +648,8 @@ const seriesChartOptions = computed(() => ({
       stacked: true,
       grid: { display: false },
       ticks: {
-        maxTicksLimit: 12,
-        maxRotation: 45,
+        maxTicksLimit: 10,
+        maxRotation: 0,
         minRotation: 0,
         color: isDarkTheme.value ? '#9c9fa9' : '#6b6e77',
         font: { size: 11 }
@@ -577,10 +658,20 @@ const seriesChartOptions = computed(() => ({
     y: {
       stacked: true,
       beginAtZero: true,
+      suggestedMax: seriesAxisMax.value,
+      border: { display: false, dash: [3, 4] },
       grid: {
-        color: isDarkTheme.value ? 'rgba(198,200,207,0.14)' : 'rgba(0,0,0,0.06)'
+        color: isDarkTheme.value ? '#2e3036' : '#e8e8ec',
+        drawTicks: false
       },
-      ticks: { precision: 0, color: isDarkTheme.value ? '#9c9fa9' : '#6b6e77' }
+      ticks: {
+        maxTicksLimit: 5,
+        padding: 4,
+        precision: 0,
+        color: isDarkTheme.value ? '#9c9fa9' : '#6b6e77',
+        font: { size: 10 },
+        callback: (value) => formatNum(value)
+      }
     }
   }
 }))
@@ -595,71 +686,67 @@ const byTaskNameKeys = computed(() => {
   return Object.keys(stats.value.by_task_name)
 })
 
+const statusItems = computed(() =>
+  Object.entries(statusColors.value).map(([key, color]) => ({
+    key,
+    color,
+    label: t('taskManagement.stats.' + key),
+    count: parseStatisticsCount(stats.value?.[key])
+  }))
+)
+
 const statusChartData = computed(() => {
-  if (!stats.value) return null
-  const s = stats.value
-  const statusKeys = [
-    'pending',
-    'started',
-    'success',
-    'failure',
-    'retry',
-    'revoked'
-  ]
-  const labels = statusKeys.map((k) => t(`taskManagement.stats.${k}`))
-  const data = statusKeys.map((k) => parseStatisticsCount(s[k]))
-  if (!data.some((value) => value > 0)) return null
-  const colors = [
-    '#f59e0b',
-    '#3b82f6',
-    '#10b981',
-    '#ef4444',
-    '#8b5cf6',
-    '#6b7280'
-  ]
+  const items = statusItems.value
+  if (!items.some((item) => item.count > 0)) return null
   return {
-    labels,
+    labels: items.map((item) => item.label),
     datasets: [
       {
-        data,
-        backgroundColor: colors,
-        borderColor: isDarkTheme.value ? '#222328' : '#fff',
-        borderWidth: 2
+        data: items.map((item) => item.count),
+        backgroundColor: items.map((item) => item.color),
+        borderWidth: 0
       }
     ]
   }
 })
 
-const statusChartOptions = computed(() => ({
+const statusChartOptions = {
   responsive: true,
   maintainAspectRatio: false,
+  animation: false,
+  radius: '88.57%',
+  cutout: '74.19%',
   plugins: {
-    legend: {
-      position: 'right',
-      labels: {
-        usePointStyle: true,
-        padding: 10,
-        font: { size: 11 },
-        color: isDarkTheme.value ? '#c6c8cf' : '#6b6e77'
-      }
-    },
+    legend: { display: false },
     tooltip: {
       callbacks: {
         label(ctx) {
           const data = ctx.dataset.data
-          const label = `${ctx.label}: ${formatNum(ctx.raw)}`
+          const label = ctx.label + ': ' + formatNum(ctx.raw)
           if (data.includes(null)) return label
-          const total = data.reduce((sum, count) => sum + count, 0)
-          const percent = n(total > 0 ? ctx.raw / total : 0, {
-            style: 'percent',
-            maximumFractionDigits: 1
-          })
-          return `${label} (${percent})`
+          const total = data.reduce(
+            (sum, count, index) =>
+              sum + (ctx.chart.getDataVisibility(index) ? count : 0),
+            0
+          )
+          return total
+            ? label + ' (' + formatPercent(ctx.raw / total) + ')'
+            : label
         }
       }
     }
   }
-}))
+}
+
+function toggleStatus(index) {
+  const chart = statusChart.value?.chart
+  if (!chart) return
+  chart.toggleDataVisibility(index)
+  hiddenStatuses.value = chart.getDataVisibility(index)
+    ? hiddenStatuses.value.filter((item) => item !== index)
+    : [...hiddenStatuses.value, index]
+  chart.update()
+}
 
 const topTaskKeys = computed(() =>
   [...byTaskNameKeys.value]
@@ -763,6 +850,9 @@ onBeforeUnmount(() => {
 })
 
 watch(() => preferencesStore.currentTimezone, fetchStats)
+watch(statusChart, () => {
+  hiddenStatuses.value = []
+})
 
 onMounted(() => {
   setDefaultDates()
@@ -910,6 +1000,11 @@ onMounted(() => {
 .task-metric {
   min-width: 0;
 }
+.task-failure-rate {
+  display: block;
+  margin-top: 8px;
+  font: 500 11.5px/15px var(--sl-font-mono, monospace);
+}
 .task-chart-grid {
   grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
 }
@@ -923,6 +1018,11 @@ onMounted(() => {
   .task-stats-page .task-metric {
     min-height: 88px;
     padding: 14px 16px;
+  }
+}
+@media (821px <= width <= 1100px) {
+  .task-stats-page .task-metric:has(.task-failure-rate) {
+    min-height: 110.54px;
   }
 }
 @media (max-width: 820px) {
@@ -1001,26 +1101,24 @@ onMounted(() => {
   min-height: 313px;
   justify-content: center;
 }
-.task-stats-page .task-series-plot {
-  display: flex;
-  height: auto;
-  aspect-ratio: 3.05;
-  flex-direction: column;
+.task-series-canvas {
+  position: relative;
+  aspect-ratio: 3.2;
 }
-.task-series-plot canvas {
-  min-height: 0;
-  flex: 1;
+.task-series-canvas :deep(canvas) {
+  position: absolute;
+  inset: 0;
 }
 .task-chart-legend {
   display: flex;
-  height: 12px;
+  height: 11.5px;
   flex: none;
   align-items: center;
   gap: 14px;
   color: var(--sl-text-muted);
   font-size: 11.5px;
   font-weight: 500;
-  line-height: 12px;
+  line-height: 11.5px;
 }
 .task-chart-legend span {
   display: inline-flex;
@@ -1032,6 +1130,105 @@ onMounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 2px;
+}
+.task-distribution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+.task-distribution-ring {
+  position: relative;
+  flex: none;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    transparent 46px,
+    var(--sl-bg-hover) 46px 62px,
+    transparent 62px
+  );
+}
+.task-distribution-total {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.task-distribution-total strong {
+  max-width: 88px;
+  overflow: hidden;
+  font-size: 20px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+}
+.task-distribution-total small {
+  color: var(--sl-text-muted);
+  font: 400 10px/12px var(--sl-font-mono, monospace);
+}
+.task-distribution-legend {
+  flex: 1;
+  min-width: 130px;
+}
+.task-distribution-legend button,
+.task-chart-rank-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  line-height: 15.5px;
+  font-weight: 500;
+}
+.task-distribution-legend button {
+  width: 100%;
+  min-height: 24px;
+  text-align: start;
+}
+.task-distribution-legend button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.task-distribution-legend button[aria-pressed='false'] {
+  color: var(--sl-text-muted);
+  text-decoration: line-through;
+}
+.task-distribution-legend i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.task-distribution-legend span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-distribution-legend .task-chart-count {
+  flex-shrink: 1;
+  text-align: end;
+}
+.task-chart-ranks {
+  display: grid;
+  gap: 11px;
+}
+.task-chart-ranks > div {
+  min-width: 0;
+}
+.task-chart-count {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--sl-text-muted);
+  font-family: var(--sl-font-mono, monospace);
+}
+.task-chart-rank-label {
+  margin-bottom: 5px;
 }
 @keyframes task-skeleton-shimmer {
   to {

@@ -17,6 +17,7 @@ test('task chart uses real status buckets and retains the legacy total fallback'
     seriesItems: { value: [] },
     granularity: { value: 'day' },
     parseStatisticsCount,
+    statusColors: { value: { success: '#19b5a0', failure: '#d4503f' } },
     computed: (callback) => ({
       get value() {
         return callback()
@@ -25,7 +26,8 @@ test('task chart uses real status buckets and retains the legacy total fallback'
     t: (key) => key.split('.').at(-1)
   })
   vm.runInContext(
-    source.slice(start, end) + '\nglobalThis.chart = seriesChartData',
+    source.slice(start, end) +
+      '\nglobalThis.chart = seriesChartData; globalThis.axis = seriesAxisMax',
     context
   )
 
@@ -46,6 +48,7 @@ test('task chart uses real status buckets and retains the legacy total fallback'
   assert.deepEqual(Array.from(chart.datasets[0].data), [2, 0, 12345])
   assert.deepEqual(Array.from(chart.datasets[1].data), [1, 2, null])
   assert.deepEqual(Array.from(chart.labels), ['01:00', '02:00', '—'])
+  assert.equal(context.axis.value, 20000)
 
   context.seriesItems.value = [{ bucket: '01:00', count: 5 }]
   chart = context.chart.value
