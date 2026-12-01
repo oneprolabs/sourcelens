@@ -1,122 +1,264 @@
 <template>
-  <div class="space-y-5">
-    <div class="flex items-start gap-2.5">
+  <ol class="release-timeline" role="list">
+    <li v-for="release in releases" :key="release.version" class="release-item">
       <span
-        class="release-marker flex size-[22px] shrink-0 items-center justify-center rounded-full"
+        class="release-marker"
+        :class="{ 'release-marker-current': release.current }"
         aria-hidden="true"
       >
-        <Tag class="size-3" />
-      </span>
-      <div class="min-w-0 break-words">
-        <h3 class="text-[13px] font-semibold leading-[1.4] text-theme">
-          <span class="sr-only"
-            >{{ t('settings.releaseNotes.currentVersion') }}:
-          </span>
-          SourceLens {{ manifest.version }}
-        </h3>
-        <p
-          v-if="manifest.releaseDate"
-          class="mt-1 font-mono text-[11px] text-theme-muted"
+        <svg
+          class="size-3"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
         >
+          <path d="M3 12V4h8l10 10-8 8z" />
+          <circle cx="7.5" cy="8.5" r="1" />
+        </svg>
+      </span>
+      <div class="min-w-0">
+        <h3 class="release-title">
+          <span v-if="release.current" class="sr-only">
+            {{ t('settings.releaseNotes.currentVersion') }}:
+          </span>
+          {{
+            release.version === 'dev' ? 'SourceLens dev' : `v${release.version}`
+          }}
+          <span
+            v-if="
+              release.current && release.version !== 'dev' && release.summary
+            "
+            class="release-latest"
+          >
+            {{ t('settings.releaseNotes.latest') }}
+          </span>
+        </h3>
+        <template v-if="release.date">
           <span class="sr-only"
-            >{{ t('settings.releaseNotes.releaseDate') }}:
-          </span>
-          <time :datetime="manifest.releaseDate">{{
-            manifest.releaseDate
+            >{{ t('settings.releaseNotes.releaseDate') }}:</span
+          >
+          <time class="release-date" :datetime="release.date">{{
+            release.date
           }}</time>
-        </p>
-      </div>
-    </div>
-
-    <div v-if="groups.length" class="space-y-5">
-      <section
-        v-for="group in groups"
-        :key="group.type"
-        :aria-labelledby="`release-notes-${group.type}`"
-      >
-        <div class="mb-2 flex items-center justify-between gap-3">
-          <h3
-            :id="`release-notes-${group.type}`"
-            class="inline-flex rounded-md px-2 py-1 text-xs font-semibold"
-            :class="categoryStyles[group.type].badge"
-          >
-            {{ t(`settings.releaseNotes.categories.${group.type}`) }}
-          </h3>
-          <span class="text-xs text-theme-muted">
-            {{
-              t('settings.releaseNotes.entryCount', {
-                count: group.entries.length
-              })
-            }}
+          <br />
+        </template>
+        <span class="release-summary">
+          <span v-if="release.summaryType" class="sr-only">
+            {{ t(`settings.releaseNotes.categories.${release.summaryType}`) }}:
           </span>
-        </div>
-        <ul class="space-y-2">
-          <li
-            v-for="(entry, index) in group.entries"
-            :key="`${group.type}-${entry.audience}-${index}`"
-            class="break-words border-l-2 bg-surface py-2 pl-3 pr-2 text-sm leading-6 text-theme-secondary"
-            :class="categoryStyles[group.type].border"
+          <span
+            v-if="release.summary?.audience === 'admin'"
+            class="release-audience"
           >
-            <span class="sr-only">
-              {{ t(`settings.releaseNotes.categories.${group.type}`) }}:
-            </span>
-            <span
-              v-if="entry.audience === 'admin'"
-              class="mr-2 inline-flex rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600"
-            >
-              {{ t('settings.releaseNotes.adminOnly') }}
-            </span>
-            {{ entry.text }}
-          </li>
-        </ul>
-      </section>
-    </div>
-
-    <p
-      v-else
-      class="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-theme-muted"
-    >
-      {{ t('settings.releaseNotes.empty') }}
-    </p>
-  </div>
+            {{ t('settings.releaseNotes.adminOnly') }}
+          </span>
+          {{ release.summary?.text || t('settings.releaseNotes.empty') }}
+        </span>
+        <details v-if="release.moreCount" class="release-details">
+          <summary>
+            {{ t('settings.releaseNotes.moreChanges', release.moreCount) }}
+            <ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />
+          </summary>
+          <section
+            v-for="group in release.groups"
+            :key="group.type"
+            class="release-group"
+          >
+            <h4>{{ t(`settings.releaseNotes.categories.${group.type}`) }}</h4>
+            <ul class="list-disc space-y-1 pl-4">
+              <li v-for="(entry, index) in group.entries" :key="index">
+                <span
+                  v-if="entry.audience === 'admin'"
+                  class="release-audience"
+                >
+                  {{ t('settings.releaseNotes.adminOnly') }}
+                </span>
+                {{ entry.text }}
+              </li>
+            </ul>
+          </section>
+        </details>
+      </div>
+    </li>
+  </ol>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Tag } from '@lucide/vue'
-
+import { ChevronDown } from '@lucide/vue'
 import manifest from '@/generated/release-notes.json'
 import { useUserStore } from '@/store/user'
-import { selectLocalizedReleaseNotes } from '@/utils/releaseNotes'
+import { selectLocalizedReleaseTimeline } from '@/utils/releaseNotes'
 
 const { locale, t } = useI18n()
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.userHasFeature('admin_console'))
-
-const categoryStyles = {
-  feature: {
-    badge: 'bg-emerald-50 text-emerald-700',
-    border: 'border-emerald-300'
-  },
-  improvement: {
-    badge: 'bg-blue-50 text-blue-700',
-    border: 'border-blue-300'
-  },
-  fix: {
-    badge: 'bg-amber-50 text-amber-700',
-    border: 'border-amber-300'
-  }
-}
-
-const groups = computed(() =>
-  selectLocalizedReleaseNotes(manifest, locale.value, isAdmin.value)
+const releases = computed(() =>
+  selectLocalizedReleaseTimeline(manifest, locale.value, isAdmin.value)
 )
 </script>
 
 <style scoped>
+.release-timeline {
+  --release-ink: #17181c;
+  --release-muted: #6b6e77;
+  --release-chip: #ececf0;
+  --release-line: #dcdce1;
+  --release-accent-ink: #4a68d8;
+  display: grid;
+  gap: 14px;
+  color: var(--release-ink);
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+:global(:root[data-theme='dark'] .release-timeline) {
+  --release-ink: #ececef;
+  --release-muted: #9c9fa9;
+  --release-chip: #2c2e35;
+  --release-line: #3a3c44;
+  --release-accent-ink: #aebdfb;
+}
+
+.release-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  padding-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+
+.release-item:not(:last-child)::before {
+  position: absolute;
+  inset: 22px auto 0 10.5px;
+  width: 1px;
+  background: var(--release-line);
+  content: '';
+}
+
 .release-marker {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--release-chip);
+  color: var(--release-muted);
+}
+
+.release-marker-current,
+.release-latest {
   background: var(--settings-accent-soft);
-  color: var(--settings-accent);
+  color: var(--release-accent-ink);
+}
+
+.release-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.release-latest {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  border-radius: 6px;
+  padding-inline: 10px;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.release-date {
+  color: var(--release-muted);
+  font:
+    400 10.5px / 1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.release-summary {
+  color: var(--release-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.release-audience {
+  display: inline-block;
+  border-radius: 4px;
+  padding: 0 4px;
+  background: var(--release-chip);
+  font-weight: 600;
+}
+
+.release-details {
+  margin-top: 3px;
+  color: var(--release-muted);
+  font-size: 12px;
+}
+
+.release-details summary {
+  display: flex;
+  width: fit-content;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  color: var(--release-accent-ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.release-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.release-details summary:focus-visible {
+  outline: 2px solid var(--settings-accent);
+  outline-offset: 2px;
+}
+
+.release-details[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.release-group + .release-group {
+  margin-top: 8px;
+}
+
+.release-group h4 {
+  margin-bottom: 4px;
+  color: var(--release-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
+  .release-latest {
+    height: 20px;
+    padding-inline: 9px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .release-details summary {
+    min-height: 44px;
+  }
 }
 </style>

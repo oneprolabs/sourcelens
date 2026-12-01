@@ -1080,7 +1080,8 @@
     "releaseNotes": {
       "currentVersion": "Current version",
       "releaseDate": "Release date",
-      "entryCount": "{count} change(s)",
+      "latest": "New",
+      "moreChanges": "{count} more change | {count} more changes",
       "adminOnly": "Administrators",
       "empty": "No user-facing changes were included in this release.",
       "categories": {

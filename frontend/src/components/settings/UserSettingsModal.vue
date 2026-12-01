@@ -33,7 +33,8 @@
             'settings-appearance': activeSection === 'appearance',
             'settings-agent': activeSection === 'agent-integration',
             'settings-notifications': activeSection === 'notifications',
-            'settings-security': activeSection === 'security'
+            'settings-security': activeSection === 'security',
+            'settings-release': activeSection === 'release-notes'
           }"
         >
           <header
@@ -455,7 +456,7 @@ const handleKeydown = (event) => {
 
   const controls = [
     ...dialogRef.value.querySelectorAll(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), details > summary:first-of-type, [tabindex]:not([tabindex="-1"])'
     )
   ].filter(
     (element) => element.tabIndex >= 0 && element.getClientRects().length
@@ -550,42 +551,62 @@ onBeforeUnmount(closeDialog)
   background: var(--appearance-canvas);
 }
 
-:is(.settings-agent, .settings-notifications, .settings-security)
+:is(
+    .settings-agent,
+    .settings-notifications,
+    .settings-security,
+    .settings-release
+  )
   .settings-nav {
   background: #f3f3f5;
 }
 
-:is(.settings-agent, .settings-notifications, .settings-security)
+:is(
+    .settings-agent,
+    .settings-notifications,
+    .settings-security,
+    .settings-release
+  )
   .settings-content {
   scrollbar-width: thin;
 }
 
 :global(
   :root[data-theme='dark']
-    :is(.settings-agent, .settings-notifications, .settings-security)
+    :is(
+      .settings-agent,
+      .settings-notifications,
+      .settings-security,
+      .settings-release
+    )
 ) {
   background: #222328;
 }
 
 :global(
   :root[data-theme='dark']
-    :is(.settings-agent, .settings-notifications, .settings-security)
+    :is(
+      .settings-agent,
+      .settings-notifications,
+      .settings-security,
+      .settings-release
+    )
     .settings-nav
 ) {
   background: #1b1c20;
 }
 
-.settings-security {
+:is(.settings-security, .settings-release) {
   border-color: #dcdce1;
   border-radius: 14px 14px 0 0;
 }
 
-:global(:root[data-theme='dark'] .settings-security) {
+:global(:root[data-theme='dark'] :is(.settings-security, .settings-release)) {
   border-color: #3a3c44;
 }
 
 @media (min-width: 821px) {
-  .settings-security {
+  :is(.settings-security, .settings-release) {
     border-radius: 14px;
   }
 }

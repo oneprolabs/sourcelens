@@ -1080,7 +1080,8 @@
     "releaseNotes": {
       "currentVersion": "当前版本",
       "releaseDate": "发布日期",
-      "entryCount": "{count} 项变更",
+      "latest": "新",
+      "moreChanges": "还有 {count} 项变更",
       "adminOnly": "仅管理员",
       "empty": "此版本没有面向用户的变更。",
       "categories": {
