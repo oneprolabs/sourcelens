@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
+  <link rel="icon" href="data:,">
   <title>Service temporarily unavailable · SourceLens</title>
   <style>
     /* Google Fonts subset of JetBrains Mono 600 for the five status digits. */
@@ -35,7 +36,10 @@
       margin: 0;
       background: var(--canvas);
       color: var(--text);
-      font: 14px/1.5 system-ui, sans-serif;
+      font: 14px/1.5 Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont,
+        'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+        'Noto Sans SC', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
     main {
       display: flex;
@@ -81,6 +85,7 @@
       color: var(--description);
       font-size: 12.5px;
       line-height: 1.65;
+      letter-spacing: .07px;
     }
     .actions {
       display: flex;
@@ -223,7 +228,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     let language = navigator.language
     try {
       const theme = localStorage.getItem('userThemeMode')
-      if (theme === 'light' || theme === 'dark') page.dataset.theme = theme
+      if (theme === 'scheduled') {
+        // Match the application's local-time theme schedule.
+        const hour = new Date().getHours()
+        page.dataset.theme = hour >= 20 || hour < 7 ? 'dark' : 'light'
+      } else if (theme === 'light' || theme === 'dark') {
+        page.dataset.theme = theme
+      }
       language = localStorage.getItem('userLanguage') || language
     } catch {
       // Browser protection may make preferences unavailable on error documents.

@@ -116,6 +116,11 @@ rest.
 Re-running with a newer `--version` upgrades in place; `.env` and data are
 preserved. A fresh install takes the latest release tag.
 
+If a reverse proxy terminates TLS in front of SourceLens, pass through
+SourceLens's error responses (for nginx, use `proxy_intercept_errors off`).
+This preserves the localized recovery page and its HTTP status. When the
+outer proxy cannot reach SourceLens, that proxy serves its own error page.
+
 An interactive install with no active model prompts you to configure one and
 tests the connection before saving. Skip with `--yes` and configure later at
 `/management/llm/config`.
