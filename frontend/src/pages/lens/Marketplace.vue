@@ -193,26 +193,7 @@
             {{ t('catalog.clearAll') }}
           </button>
         </div>
-        <span v-if="loading && error" class="sr-only" role="status">
-          {{ t('common.loading') }}
-        </span>
-        <ListResultState v-if="error" error>
-          <template #retry-action>
-            <BaseButton
-              class="connector-retry"
-              size="sm"
-              :aria-disabled="loading"
-              @click="retryConnectors"
-            >
-              <RefreshCw
-                :size="14"
-                :class="{ 'motion-safe:animate-spin': loading }"
-                aria-hidden="true"
-              />
-              {{ t('common.tryAgain') }}
-            </BaseButton>
-          </template>
-        </ListResultState>
+        <CatalogRetryState v-if="error" :loading="loading" @retry="load" />
         <div v-else-if="!connectorRows.length" class="official-catalog-empty">
           <span class="official-catalog-empty-icon"
             ><Plug :size="20" aria-hidden="true"
@@ -808,6 +789,7 @@ import { localizePluginManifest } from '@/utils/pluginI18n'
 import CatalogCard from './components/CatalogCard.vue'
 import CatalogConfigurationDetails from './components/CatalogConfigurationDetails.vue'
 import CatalogEnvironment from './components/CatalogEnvironment.vue'
+import CatalogRetryState from './components/CatalogRetryState.vue'
 import CatalogTile from './components/CatalogTile.vue'
 import ListLoadingState from './components/ListLoadingState.vue'
 import ListResultState from './components/ListResultState.vue'
@@ -996,12 +978,8 @@ function selectView(option) {
   initialized = true
   view.value = option
 }
-function retryConnectors(event) {
-  if (!loading.value) return load(event.currentTarget)
-}
-
 async function load(retryButton = null) {
-  if (saving.value) return
+  if (saving.value || (retryButton && loading.value)) return
   const requestId = ++loadRequestId
   loading.value = true
   if (connectorOnly.value) {
@@ -1302,24 +1280,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .marketplace-page:has(> .catalog-capability-bar) {
   gap: 12px;
-}
-.connector-retry {
-  position: relative;
-  height: 36px;
-  gap: 6px;
-  padding-inline: 18px;
-  border-radius: 999px;
-  font-size: 12.5px;
-}
-.connector-retry[aria-disabled='true'] {
-  cursor: wait;
-}
-@media (width < 821px), (hover: none), (any-pointer: coarse) {
-  .connector-retry::after {
-    position: absolute;
-    inset: -5px 0;
-    content: '';
-  }
 }
 .marketplace-summary {
   display: flex;

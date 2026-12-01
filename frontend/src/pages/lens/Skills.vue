@@ -7,7 +7,7 @@
       <template v-if="officialCatalog">
         <header class="admin-page-heading official-skills-heading">
           <div class="admin-heading-copy">
-            <h1>
+            <h1 ref="catalogHeading" tabindex="-1">
               {{ t('catalog.officialSkills') }}
               <span
                 v-if="!loading && !catalogLoadError && skills.length"
@@ -22,7 +22,7 @@
               variant="outline"
               size="sm"
               :loading="loading"
-              @click="load"
+              @click="load()"
               >{{ t('common.refresh') }}</BaseButton
             >
             <BaseButton variant="primary" size="sm" @click="startCreate">
@@ -126,8 +126,12 @@
             @clear="clearSelection"
             @completed="publicationCompleted"
           />
-          <BaseLoading v-if="loading" />
-          <ListResultState v-else-if="catalogLoadError" error @retry="load" />
+          <CatalogRetryState
+            v-if="catalogLoadError"
+            :loading="loading"
+            @retry="load"
+          />
+          <ListLoadingState v-else-if="loading" class="catalog-list-loading" />
           <div v-else-if="!skills.length" class="official-catalog-empty">
             <span class="official-catalog-empty-icon">
               <Sparkles :size="20" aria-hidden="true" />
@@ -314,7 +318,7 @@
               variant="outline"
               size="sm"
               :loading="loading"
-              @click="load"
+              @click="load()"
             >
               {{ t('common.refresh') }}
             </BaseButton>
@@ -1325,7 +1329,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, toValue, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, toValue, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import {
@@ -1377,6 +1381,8 @@ import RowActions from './components/RowActions.vue'
 import CatalogEnvironment from './components/CatalogEnvironment.vue'
 import CatalogConfigurationDetails from './components/CatalogConfigurationDetails.vue'
 import CatalogPublicationBar from './components/CatalogPublicationBar.vue'
+import CatalogRetryState from './components/CatalogRetryState.vue'
+import ListLoadingState from './components/ListLoadingState.vue'
 import ListResultState from './components/ListResultState.vue'
 import CatalogTile from './components/CatalogTile.vue'
 import SkillEnvironmentEditor from './components/SkillEnvironmentEditor.vue'
@@ -1414,6 +1420,7 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
 const catalogLoadError = ref(false)
+const catalogHeading = ref(null)
 const searchQuery = ref('')
 const catalogSearchInput = ref(null)
 const sourceFilter = ref('all')
@@ -1831,11 +1838,12 @@ function markEnvironmentChanged() {
 }
 
 let loadRequestId = 0
-async function load() {
+async function load(retryButton = null) {
+  if (retryButton && loading.value) return
   const requestId = ++loadRequestId
   const catalog = officialCatalog.value ? 'official' : 'private'
   loading.value = true
-  catalogLoadError.value = false
+  if (!retryButton) catalogLoadError.value = false
   formError.value = ''
   try {
     let result = normalizeList(await listSkills({ compact: true, catalog }))
@@ -1845,7 +1853,10 @@ async function load() {
         await checkSkillUpdates({ compact: true, catalog })
       )
     }
-    if (requestId === loadRequestId) skills.value = result
+    if (requestId === loadRequestId) {
+      skills.value = result
+      catalogLoadError.value = false
+    }
   } catch (error) {
     if (requestId === loadRequestId) {
       catalogLoadError.value = true
@@ -1854,7 +1865,20 @@ async function load() {
       )
     }
   } finally {
-    if (requestId === loadRequestId) loading.value = false
+    if (requestId === loadRequestId) {
+      const restoreFocus =
+        retryButton &&
+        !catalogLoadError.value &&
+        retryButton === document.activeElement
+      loading.value = false
+      if (restoreFocus) {
+        await nextTick()
+        if (requestId === loadRequestId) {
+          const nextFocus = catalogSearchInput.value || catalogHeading.value
+          nextFocus?.focus()
+        }
+      }
+    }
   }
 }
 
@@ -2144,6 +2168,10 @@ async function download(row) {
     )
   }
 }
+
+onBeforeUnmount(() => {
+  loadRequestId++
+})
 
 watch(showModal, (visible, previous) => {
   if (props.embedded && previous && !visible) emit('close')

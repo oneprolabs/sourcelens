@@ -7,7 +7,7 @@
       <template v-if="officialCatalog">
         <header class="admin-page-heading">
           <div class="admin-heading-copy">
-            <h1>
+            <h1 ref="catalogHeading" tabindex="-1">
               {{ t('catalog.officialMcp') }}
               <span
                 v-if="!loading && !catalogLoadError && mcps.length"
@@ -22,7 +22,7 @@
               variant="outline"
               size="sm"
               :loading="loading"
-              @click="load"
+              @click="load()"
               >{{ t('common.refresh') }}</BaseButton
             >
             <BaseButton variant="primary" size="sm" @click="startCreate">
@@ -107,8 +107,12 @@
             @clear="clearSelection"
             @completed="publicationCompleted"
           />
-          <BaseLoading v-if="loading" />
-          <ListResultState v-else-if="catalogLoadError" error @retry="load" />
+          <CatalogRetryState
+            v-if="catalogLoadError"
+            :loading="loading"
+            @retry="load"
+          />
+          <ListLoadingState v-else-if="loading" class="catalog-list-loading" />
           <div v-else-if="!mcps.length" class="official-catalog-empty">
             <span class="official-catalog-empty-icon"
               ><Plug :size="20" aria-hidden="true"
@@ -300,7 +304,7 @@
               variant="outline"
               size="sm"
               :loading="loading"
-              @click="load"
+              @click="load()"
             >
               {{ t('common.refresh') }}
             </BaseButton>
@@ -680,7 +684,7 @@
 
 <script setup>
 import { Plug, Plus, Search, X } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
@@ -709,6 +713,8 @@ import BooleanRow from './components/BooleanRow.vue'
 import CatalogEnvironment from './components/CatalogEnvironment.vue'
 import CatalogConfigurationDetails from './components/CatalogConfigurationDetails.vue'
 import CatalogPublicationBar from './components/CatalogPublicationBar.vue'
+import CatalogRetryState from './components/CatalogRetryState.vue'
+import ListLoadingState from './components/ListLoadingState.vue'
 import ListResultState from './components/ListResultState.vue'
 import CatalogTile from './components/CatalogTile.vue'
 import FormRow from './components/FormRow.vue'
@@ -741,6 +747,7 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
 const catalogLoadError = ref(false)
+const catalogHeading = ref(null)
 const searchQuery = ref('')
 const catalogSearchInput = ref(null)
 const statusFilter = ref('all')
@@ -1000,10 +1007,11 @@ function buildPayload() {
 }
 
 let loadRequestId = 0
-async function load() {
+async function load(retryButton = null) {
+  if (retryButton && loading.value) return
   const requestId = ++loadRequestId
   loading.value = true
-  catalogLoadError.value = false
+  if (!retryButton) catalogLoadError.value = false
   formError.value = ''
   try {
     const [mcpRows, connectionRows, installedPlugins] = await Promise.all([
@@ -1018,6 +1026,7 @@ async function load() {
     )
     if (requestId !== loadRequestId) return false
     mcps.value = normalizeList(mcpRows)
+    catalogLoadError.value = false
     connections.value = connectionRows
     pluginManifests.value = Object.fromEntries(
       manifests.map((manifest) => [manifest.key, manifest])
@@ -1030,7 +1039,20 @@ async function load() {
     }
     return false
   } finally {
-    if (requestId === loadRequestId) loading.value = false
+    if (requestId === loadRequestId) {
+      const restoreFocus =
+        retryButton &&
+        !catalogLoadError.value &&
+        retryButton === document.activeElement
+      loading.value = false
+      if (restoreFocus) {
+        await nextTick()
+        if (requestId === loadRequestId) {
+          const nextFocus = catalogSearchInput.value || catalogHeading.value
+          nextFocus?.focus()
+        }
+      }
+    }
   }
 }
 
@@ -1121,6 +1143,10 @@ async function remove(row) {
     )
   }
 }
+
+onBeforeUnmount(() => {
+  loadRequestId++
+})
 
 watch(showModal, (visible, previous) => {
   if (props.embedded && previous && !visible) emit('close')
