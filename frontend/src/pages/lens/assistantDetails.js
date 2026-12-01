@@ -12,6 +12,19 @@ const MODEL_FIELDS = new Set([
   'multimodal_model_ref'
 ])
 
+export function assistantVisibility(visibility = 'private') {
+  return ['private', 'tenant', 'public'].includes(visibility)
+    ? visibility
+    : 'unknown'
+}
+
+export function assistantVisibilityLabel(visibility, t) {
+  const key = assistantVisibility(visibility)
+  return t(
+    key === 'unknown' ? 'common.status.unknown' : `lensAdmin.visibility.${key}`
+  )
+}
+
 export function assistantManagementIssue(issue, t) {
   const { code, field } = issue || {}
   const prefix = 'lensAdmin.managementChecks'

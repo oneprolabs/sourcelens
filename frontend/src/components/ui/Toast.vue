@@ -29,7 +29,7 @@
                 textClasses[state.type]
               ]"
             >
-              {{ state.message }}
+              {{ toValue(state.message) }}
             </p>
           </div>
           <button
@@ -58,7 +58,7 @@
 </template>
 
 <script setup>
-import { computed, h } from 'vue'
+import { computed, h, toValue } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
 

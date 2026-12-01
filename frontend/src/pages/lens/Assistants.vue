@@ -500,12 +500,8 @@
                   >
                     <span
                       class="assistant-visibility"
-                      :data-visibility="row.visibility || 'private'"
-                      >{{
-                        t(
-                          `lensAdmin.assistantList.visibility.${row.visibility || 'private'}`
-                        )
-                      }}</span
+                      :data-visibility="assistantVisibility(row.visibility)"
+                      >{{ assistantVisibilityLabel(row.visibility, t) }}</span
                     >
                   </td>
                   <td
@@ -774,7 +770,11 @@ import ListResultState from './components/ListResultState.vue'
 
 import { useUserStore } from '@/store/user'
 import { createLatestRequestRunner } from './assistantAccessSelectors'
-import { assistantManagementIssue } from './assistantDetails'
+import {
+  assistantManagementIssue,
+  assistantVisibility,
+  assistantVisibilityLabel
+} from './assistantDetails'
 import AssistantVisibilityModal from './AssistantVisibilityModal.vue'
 import AssistantEnablementModal from './AssistantEnablementModal.vue'
 import AssistantDeletionModal from './AssistantDeletionModal.vue'

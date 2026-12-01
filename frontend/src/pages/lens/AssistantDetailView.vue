@@ -421,12 +421,12 @@
               <h2>{{ t('lensAdmin.assistantDetail.access') }}</h2>
               <span class="detail-chip">{{ visibilityLabel }}</span>
             </div>
-            <div class="access-summary">
+            <div v-if="visibility !== 'unknown'" class="access-summary">
               <component
                 :is="
-                  assistant.visibility === 'private'
+                  visibility === 'private'
                     ? Lock
-                    : assistant.visibility === 'tenant'
+                    : visibility === 'tenant'
                       ? UsersRound
                       : Globe
                 "
@@ -434,11 +434,7 @@
                 aria-hidden="true"
               />
               <p>
-                {{
-                  t(
-                    `lensAdmin.visibility.${assistant.visibility || 'private'}Desc`
-                  )
-                }}
+                {{ t(`lensAdmin.visibility.${visibility}Desc`) }}
               </p>
             </div>
             <BaseButton
@@ -527,6 +523,8 @@ import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { EMPTY_VALUE, formatAssistantType } from './adminHelpers'
 import {
   assistantManagementIssue,
+  assistantVisibility,
+  assistantVisibilityLabel,
   buildAssistantDetail
 } from './assistantDetails'
 import { useShortDateTime } from './useShortDateTime'
@@ -613,8 +611,11 @@ const toolCount = computed(
     detail.value.mcps.length +
     detail.value.plugins.length
 )
+const visibility = computed(() =>
+  assistantVisibility(props.assistant.visibility)
+)
 const visibilityLabel = computed(() =>
-  t(`lensAdmin.visibility.${props.assistant.visibility || 'private'}`)
+  assistantVisibilityLabel(visibility.value, t)
 )
 const overviewIssue = computed(() => {
   if (

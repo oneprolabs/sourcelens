@@ -9,6 +9,8 @@ import { normalizeList } from '../src/pages/lens/adminHelpers.js'
 import { createLatestRequestRunner } from '../src/pages/lens/assistantAccessSelectors.js'
 import {
   assistantManagementIssue,
+  assistantVisibility,
+  assistantVisibilityLabel,
   buildAssistantDetail
 } from '../src/pages/lens/assistantDetails.js'
 import { lensConfigurationErrorMessage } from '../src/utils/lensConfigurationErrors.js'
@@ -39,6 +41,8 @@ async function setup(file, overrides = {}) {
     useUserStore: () => ({ delegation: null }),
     createLatestRequestRunner,
     assistantManagementIssue,
+    assistantVisibility,
+    assistantVisibilityLabel,
     lensConfigurationErrorMessage,
     operationSkipMessage,
     normalizeList,
@@ -397,6 +401,12 @@ test('assistant list renders live reasons and keeps failed loading distinct from
   const html = await render()
   assert.match(html, /Needs repair/)
   assert.match(html, /lensAdmin.managementChecks.node_unavailable/)
+  run(
+    "assistants.value[0].visibility = 'PRIVATE_CONFIG_TOKEN=/private/example'"
+  )
+  const unknown = await render()
+  assert.match(unknown, /data-visibility="unknown"[^>]*>common.status.unknown/)
+  assert.doesNotMatch(unknown, /PRIVATE_CONFIG_TOKEN|\/private\/example/)
   run("assistants.value = []; listError.value = 'Offline'")
   const failed = await render()
   assert.match(failed, /Offline/)

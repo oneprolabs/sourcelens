@@ -49,12 +49,8 @@
       >
       <span
         class="assistant-visibility"
-        :data-visibility="assistant.visibility || 'private'"
-        >{{
-          t(
-            `lensAdmin.assistantList.visibility.${assistant.visibility || 'private'}`
-          )
-        }}</span
+        :data-visibility="assistantVisibility(assistant.visibility)"
+        >{{ assistantVisibilityLabel(assistant.visibility, t) }}</span
       >
     </div>
     <div class="assistant-card-stats" data-testid="assistant-tool-counts">
@@ -83,6 +79,10 @@ import { Server, TriangleAlert, Zap } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import CatalogTile from './components/CatalogTile.vue'
+import {
+  assistantVisibility,
+  assistantVisibilityLabel
+} from './assistantDetails'
 
 const props = defineProps({
   assistant: { type: Object, required: true },

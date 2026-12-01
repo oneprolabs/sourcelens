@@ -732,7 +732,7 @@
         :continue-label="continueLabel"
         inline-connections
         :skip-label="embedded ? skipLabel : ''"
-        :form-error="formError"
+        :form-error="toValue(formError)"
         :upload-files="pendingUploadFiles"
         @close="!saving && !connectionEditorOpen && closeDrawer()"
         @skip="!saving && !connectionEditorOpen && emit('skip')"
@@ -830,6 +830,7 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  toValue,
   watch
 } from 'vue'
 import {
@@ -2281,11 +2282,11 @@ async function save(advance = false) {
       const limits = await getDataSourceUploadLimits()
       for (const file of filesToUpload) {
         if (!isSupportedUploadFile(file.name)) {
-          showSaveError(t('lensAdmin.messages.uploadUnsupportedType'))
+          showSaveError(() => t('lensAdmin.messages.uploadUnsupportedType'))
           return
         }
         if (file.size > limits.max_bytes) {
-          showSaveError(
+          showSaveError(() =>
             t('lensAdmin.messages.uploadTooLarge', {
               size: limits.max_bytes / (1024 * 1024)
             })
@@ -2299,14 +2300,16 @@ async function save(advance = false) {
       form.value.source_type !== 'managed_workspace' &&
       !canSaveDatasource()
     ) {
-      showSaveError(t('lensAdmin.datasourceWizard.connectionRequired'))
+      showSaveError(() => t('lensAdmin.datasourceWizard.connectionRequired'))
       return
     }
     let uuid = form.value.uuid
     if (mode.value === 'create') {
       const payloads = await buildCreatePayloads()
       if (!payloads.length) {
-        showSaveError(t('lensAdmin.datasourceWizard.gitRepositoryRequired'))
+        showSaveError(() =>
+          t('lensAdmin.datasourceWizard.gitRepositoryRequired')
+        )
         return
       }
       for (const payload of payloads) {
@@ -2340,19 +2343,16 @@ async function save(advance = false) {
     closeDrawer()
     await load()
   } catch (error) {
-    const fallback = t('lensAdmin.messages.saveFailed')
-    showSaveError(
-      filesToUpload.length
-        ? datasourceUploadErrorMessage(error, fallback, t)
-        : ['github', 'gitlab', 'feishu'].includes(form.value.plugin_key)
-          ? datasourceAccessMessage(
-              error?.response?.data,
-              form.value.plugin_key,
-              t,
-              datasourceOperationErrorMessage(error, fallback, t)
-            )
-          : datasourceOperationErrorMessage(error, fallback, t)
-    )
+    const plugin = form.value.plugin_key
+    showSaveError(() => {
+      const fallback = t('lensAdmin.messages.saveFailed')
+      if (filesToUpload.length)
+        return datasourceUploadErrorMessage(error, fallback, t)
+      const message = datasourceOperationErrorMessage(error, fallback, t)
+      return ['github', 'gitlab', 'feishu'].includes(plugin)
+        ? datasourceAccessMessage(error?.response?.data, plugin, t, message)
+        : message
+    })
   } finally {
     saving.value = false
   }
@@ -3268,7 +3268,7 @@ function uniquePathSegment(value, usedSegments) {
 }
 
 function showOperationError(error, key) {
-  showError(
+  showError(() =>
     datasourceOperationErrorMessage(error, t(`lensAdmin.messages.${key}`), t)
   )
 }
@@ -3386,11 +3386,11 @@ async function handleDirectUpload(event) {
     const limits = await getDataSourceUploadLimits()
     for (const file of files) {
       if (!isSupportedUploadFile(file.name)) {
-        showError(t('lensAdmin.messages.uploadUnsupportedType'))
+        showError(() => t('lensAdmin.messages.uploadUnsupportedType'))
         return
       }
       if (file.size > limits.max_bytes) {
-        showError(
+        showError(() =>
           t('lensAdmin.messages.uploadTooLarge', {
             size: limits.max_bytes / (1024 * 1024)
           })
@@ -3403,7 +3403,7 @@ async function handleDirectUpload(event) {
     showSuccess(t('lensAdmin.messages.uploadStarted'))
     await load()
   } catch (error) {
-    showError(
+    showError(() =>
       datasourceUploadErrorMessage(
         error,
         t('lensAdmin.messages.uploadFailed'),

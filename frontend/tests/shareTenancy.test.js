@@ -6,6 +6,10 @@ import * as vue from 'vue'
 
 import { useTableSelection } from '../src/composables/useTableSelection.js'
 import { applyShareReviewBatch } from '../src/admin/pages/lens/shareReviewBatch.js'
+import {
+  assistantVisibility,
+  assistantVisibilityLabel
+} from '../src/pages/lens/assistantDetails.js'
 
 async function setup(file, overrides = {}) {
   const source = await readFile(
@@ -307,16 +311,26 @@ test('assistant detail labels tenant visibility without presenting it as public'
   )
   const context = vm.createContext({
     computed: vue.computed,
-    props: { assistant: { visibility: 'tenant' } },
+    props: { assistant: vue.reactive({ visibility: 'tenant' }) },
+    assistantVisibility,
+    assistantVisibilityLabel,
     t: (key) => key
   })
   const expression = source.match(
-    /const visibilityLabel = computed\([^]*?\n\)/
+    /const visibility = computed\([^]*?const visibilityLabel = computed\([^]*?\n\)/
   )[0]
   vm.runInContext(expression, context)
   assert.equal(
     vm.runInContext('visibilityLabel.value', context),
     'lensAdmin.visibility.tenant'
+  )
+  vm.runInContext(
+    "props.assistant.visibility = 'PRIVATE_CONFIG_TOKEN'",
+    context
+  )
+  assert.equal(
+    vm.runInContext('visibilityLabel.value', context),
+    'common.status.unknown'
   )
 })
 

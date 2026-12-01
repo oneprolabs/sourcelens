@@ -209,7 +209,7 @@ test('file upload without a plugin key skips connection and keeps the draft for 
   assert.equal(state.pendingUploadFiles.value.length, 1)
   assert.equal(events.length, 0)
   assert.equal(
-    state.formError.value,
+    state.formError.value(),
     'lensNodeErrors.datasourceUploadInterrupted'
   )
   await run('save(true)')
@@ -223,6 +223,11 @@ test('paused knowledge uploads show a localized recovery message in both upload 
   const file = { name: 'guide.md', size: 3 }
   const row = { uuid: 'paused-upload', source_type: 'upload' }
   const messages = []
+  let language = 'en'
+  const pausedMessage = {
+    en: 'Resume before uploading',
+    es: 'Habilítala antes de subir archivos'
+  }
   const state = {
     saving: ref(false),
     formError: ref(''),
@@ -237,15 +242,17 @@ test('paused knowledge uploads show a localized recovery message in both upload 
     updateDataSource: async () => {},
     uploadDataSourceFile: async () => {
       throw Object.assign(new Error('Conflict'), {
-        response: { data: { data: { detail: 'DATASOURCE_DISABLED' } } }
+        response: {
+          data: {
+            data: { detail: 'DATASOURCE_DISABLED: PRIVATE_UPLOAD_TOKEN' }
+          }
+        }
       })
     },
     showError: (message) => messages.push(message),
     input: { target: { files: [file], value: 'guide.md' } },
     t: (key) =>
-      key === 'lensAdmin.messages.uploadPaused'
-        ? 'Resume before uploading'
-        : key
+      key === 'lensAdmin.messages.uploadPaused' ? pausedMessage[language] : key
   }
   const drawer = await handler('pages/lens/DataSources.vue', 'save', state)
   const direct = await handler(
@@ -255,11 +262,17 @@ test('paused knowledge uploads show a localized recovery message in both upload 
   )
   await drawer.run('save()')
   await direct.run('handleDirectUpload(input)')
-  assert.equal(state.formError.value, 'Resume before uploading')
-  assert.deepEqual(messages, [
-    'Resume before uploading',
-    'Resume before uploading'
-  ])
+  assert.equal(state.formError.value(), pausedMessage.en)
+  assert.deepEqual(
+    messages.map((message) => message()),
+    [pausedMessage.en, pausedMessage.en]
+  )
+  language = 'es'
+  assert.equal(state.formError.value(), pausedMessage.es)
+  assert.deepEqual(
+    messages.map((message) => message()),
+    [pausedMessage.es, pausedMessage.es]
+  )
   assert.equal(state.pendingUploadFiles.value.length, 1)
   assert.equal(drawer.events.length, 0)
   assert.equal(state.uploadTarget.value, null)

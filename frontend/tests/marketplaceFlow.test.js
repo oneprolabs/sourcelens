@@ -411,7 +411,7 @@ for (const file of ['Skills.vue', 'Mcp.vue']) {
     assert.equal(state.form.value.name, 'kept draft')
     assert.equal(state.showModal.value, true)
     assert.equal(
-      state.formError.value,
+      file === 'Skills.vue' ? state.formError.value() : state.formError.value,
       file === 'Mcp.vue' ? 'lensAdmin.messages.saveFailed' : 'rejected'
     )
     assert.equal(events.length, 0)

@@ -751,7 +751,7 @@
             </template>
 
             <p v-if="formError" class="text-sm text-danger-700">
-              {{ formError }}
+              {{ toValue(formError) }}
             </p>
           </fieldset>
         </form>
@@ -1274,8 +1274,17 @@
                   {{ assistant.name }}
                 </div>
                 <div class="mt-1 text-xs text-ink-500">
-                  {{ assistant.visibility }} · {{ assistant.status }} ·
-                  {{ assistant.lensnode }}
+                  {{ assistantVisibilityLabel(assistant.visibility, t) }} ·
+                  {{
+                    t(
+                      ['active', 'archived'].includes(assistant.status)
+                        ? `common.status.${assistant.status}`
+                        : 'common.status.unknown'
+                    )
+                  }}
+                  <template v-if="assistant.lensnode">
+                    · {{ assistant.lensnode }}
+                  </template>
                 </div>
               </div>
             </div>
@@ -1316,7 +1325,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, toValue, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import {
@@ -1372,6 +1381,7 @@ import ListResultState from './components/ListResultState.vue'
 import CatalogTile from './components/CatalogTile.vue'
 import SkillEnvironmentEditor from './components/SkillEnvironmentEditor.vue'
 import { normalizeList } from './adminHelpers'
+import { assistantVisibilityLabel } from './assistantDetails'
 import { useCatalogSelection } from './catalogSelection'
 import { buildSkillEnvironment, skillEnvironmentForm } from './skillEnvironment'
 import { skillErrorMessage } from './skillErrorMessage'
@@ -1605,7 +1615,8 @@ function skillSourceLabel(row) {
     upload: t('lensAdmin.skills.upload'),
     manual: t('lensAdmin.skills.manualCreate')
   }
-  return labels[row?.source_type] || row?.source_type || '—'
+  const type = row?.source_type
+  return Object.hasOwn(labels, type) ? labels[type] : t('common.status.unknown')
 }
 
 function skillSourceIcon(row) {
@@ -1838,7 +1849,9 @@ async function load() {
   } catch (error) {
     if (requestId === loadRequestId) {
       catalogLoadError.value = true
-      showError(skillErrorMessage(error, t, t('lensAdmin.messages.loadFailed')))
+      showError(() =>
+        skillErrorMessage(error, t, t('lensAdmin.messages.loadFailed'))
+      )
     }
   } finally {
     if (requestId === loadRequestId) loading.value = false
@@ -1865,9 +1878,8 @@ function setPackageFile(file) {
   }
   const validationError = skillPackageValidationError(file)
   if (validationError) {
-    const message = t(`lensAdmin.skills.${validationError}`)
-    formError.value = message
-    showError(message)
+    formError.value = () => t(`lensAdmin.skills.${validationError}`)
+    showError(formError.value)
     clearPackageFile()
     return
   }
@@ -1901,7 +1913,9 @@ async function startEdit(row) {
     row = await getSkill(row.uuid)
     if (currentRequest !== skillRequestId) return
   } catch (error) {
-    showError(skillErrorMessage(error, t, t('lensAdmin.messages.loadFailed')))
+    showError(() =>
+      skillErrorMessage(error, t, t('lensAdmin.messages.loadFailed'))
+    )
     if (props.embedded) emit('close')
     return
   }
@@ -1934,7 +1948,9 @@ async function openDetail(row) {
     row = await getSkill(row.uuid)
     if (currentRequest !== skillRequestId) return
   } catch (error) {
-    showError(skillErrorMessage(error, t, t('lensAdmin.messages.loadFailed')))
+    showError(() =>
+      skillErrorMessage(error, t, t('lensAdmin.messages.loadFailed'))
+    )
     return
   }
   detailRow.value = row
@@ -1985,7 +2001,9 @@ async function beautify() {
       showSuccess(t('lensAdmin.skills.beautifySuccess'))
     }
   } catch (error) {
-    showError(skillErrorMessage(error, t, t('lensAdmin.skills.beautifyFailed')))
+    showError(() =>
+      skillErrorMessage(error, t, t('lensAdmin.skills.beautifyFailed'))
+    )
   } finally {
     beautifying.value = false
   }
@@ -2015,7 +2033,7 @@ async function save() {
   try {
     if (mode.value === 'create' && createMethod.value === 'upload') {
       if (!packageFile.value) {
-        formError.value = t('lensAdmin.skills.packageFileRequired')
+        formError.value = () => t('lensAdmin.skills.packageFileRequired')
         showError(formError.value)
         return
       }
@@ -2053,11 +2071,8 @@ async function save() {
     if (props.embedded) emit('saved')
     else await load()
   } catch (error) {
-    formError.value = skillErrorMessage(
-      error,
-      t,
-      t('lensAdmin.messages.saveFailed')
-    )
+    formError.value = () =>
+      skillErrorMessage(error, t, t('lensAdmin.messages.saveFailed'))
     showError(formError.value)
   } finally {
     saving.value = false
@@ -2078,7 +2093,9 @@ async function remove(row) {
     showSuccess(t('lensAdmin.messages.deleteSuccess'))
     await load()
   } catch (error) {
-    showError(skillErrorMessage(error, t, t('lensAdmin.messages.deleteFailed')))
+    showError(() =>
+      skillErrorMessage(error, t, t('lensAdmin.messages.deleteFailed'))
+    )
   }
 }
 
@@ -2100,7 +2117,9 @@ async function confirmForceDelete() {
     closeDeleteModal()
     await load()
   } catch (error) {
-    showError(skillErrorMessage(error, t, t('lensAdmin.messages.deleteFailed')))
+    showError(() =>
+      skillErrorMessage(error, t, t('lensAdmin.messages.deleteFailed'))
+    )
   } finally {
     deleting.value = false
   }
@@ -2120,7 +2139,9 @@ async function download(row) {
     link.click()
     URL.revokeObjectURL(url)
   } catch (error) {
-    showError(skillErrorMessage(error, t, t('lensAdmin.skills.downloadFailed')))
+    showError(() =>
+      skillErrorMessage(error, t, t('lensAdmin.skills.downloadFailed'))
+    )
   }
 }
 
