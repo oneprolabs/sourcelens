@@ -61,16 +61,28 @@ const loadAssistants = async () => {
   if (!stayOnCard) state.value = 'loading'
   showWorkspaceLink.value = false
   let canceled = false
-  const timeout = stayOnCard
-    ? undefined
-    : setTimeout(() => {
-        showWorkspaceLink.value = true
-      }, 5000)
+  let timeout
   cancelLoad = () => {
     canceled = true
     clearTimeout(timeout)
   }
   try {
+    if (!userStore.user) {
+      const authenticated = await userStore.checkAuth()
+      if (canceled) return
+      if (!authenticated) {
+        await router.replace({
+          path: '/login',
+          query: { next: router.currentRoute.value.fullPath }
+        })
+        return
+      }
+    }
+    if (!stayOnCard) {
+      timeout = setTimeout(() => {
+        showWorkspaceLink.value = true
+      }, 5000)
+    }
     const assistants = await listAssistants()
     if (canceled) return
     errorStatus.value = null
@@ -110,6 +122,8 @@ onBeforeUnmount(() => cancelLoad())
 <style scoped>
 .home-shell {
   @apply h-screen w-full overflow-y-auto;
+  /* Keep contents centered when the browser reserves a scrollbar gutter. */
+  --home-padding-end: max(8px, calc(100% + 24px - 100vw));
   --home-loading-text: #6b6e77;
   --home-loading-accent: #6384f4;
   --home-loading-link: #4a68d8;
@@ -133,6 +147,11 @@ onBeforeUnmount(() => cancelLoad())
 
 .home-loading {
   @apply min-h-full px-6 py-8 text-center;
+}
+
+.home-loading,
+.home-shell :deep(.onboarding) {
+  padding-inline-end: var(--home-padding-end);
 }
 
 .home-loading-status {

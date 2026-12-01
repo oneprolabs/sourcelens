@@ -219,7 +219,8 @@ router.beforeEach(async (to, from, next) => {
       return
     }
 
-    if (!userStore.user) {
+    // Home checks the session inside its loading and recovery screen.
+    if (!userStore.user && to.name !== 'Home') {
       try {
         const authSuccess = await userStore.checkAuth()
         if (!authSuccess) {

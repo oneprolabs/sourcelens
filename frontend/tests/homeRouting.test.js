@@ -28,8 +28,9 @@ async function home(options = {}) {
     useI18n: () => ({ t: (key) => key }),
     useRouter: () => router,
     useUserStore: () => ({
-      user: options.user || {},
-      userHasFeature: options.userHasFeature || (() => false)
+      user: options.user === null ? null : options.user || {},
+      userHasFeature: options.userHasFeature || (() => false),
+      checkAuth: options.checkAuth
     }),
     listAssistants: options.listAssistants || (async () => []),
     readRecentChat: () => null,
@@ -55,6 +56,47 @@ test('home enters the recent assistant when the list has one', async () => {
     router: { replace: (path) => routes.push(path), push() {} }
   })
   assert.deepEqual(routes, ['/lens/assistants/docs/chat'])
+})
+
+test('home retries a temporary profile failure before reading assistants', async () => {
+  let profileChecks = 0
+  let listCalls = 0
+  const { run } = await home({
+    user: null,
+    checkAuth: async () => {
+      if (++profileChecks === 1) throw { response: { status: 502 } }
+      return true
+    },
+    listAssistants: async () => {
+      listCalls++
+      return []
+    }
+  })
+  assert.equal(run('state.value'), 'error')
+  assert.equal(run('errorStatus.value'), 502)
+  assert.equal(listCalls, 0)
+  await run('loadAssistants()')
+  assert.equal(run('state.value'), 'empty')
+  assert.equal(run('errorStatus.value'), null)
+  assert.equal(listCalls, 1)
+})
+
+test('home redirects a rejected session without requesting protected data', async () => {
+  const routes = []
+  const { run } = await home({
+    user: null,
+    checkAuth: async () => false,
+    listAssistants: async () =>
+      assert.fail('assistant list requires a session'),
+    router: {
+      currentRoute: { value: { fullPath: '/?from=saved#bookmark' } },
+      replace: (route) => routes.push(JSON.parse(JSON.stringify(route)))
+    }
+  })
+  assert.deepEqual(routes, [
+    { path: '/login', query: { next: '/?from=saved#bookmark' } }
+  ])
+  assert.equal(run('state.value'), 'loading')
 })
 
 test('home distinguishes an empty assistant list from an admin guide', async () => {

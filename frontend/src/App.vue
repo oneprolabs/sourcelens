@@ -18,6 +18,7 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { useSessionActivity } from '@/composables/useSessionActivity'
 import { useUserStore } from '@/store/user'
@@ -34,6 +35,7 @@ import {
 import { stopRunCompletionTracking } from '@/utils/runCompletionTracking'
 
 const userStore = useUserStore()
+const router = useRouter()
 const uiStore = useUiStore()
 const preferencesStore = usePreferencesStore()
 const sessionActivity = useSessionActivity()
@@ -72,16 +74,20 @@ watch(
 )
 
 // Initialize app
-onMounted(() => {
+onMounted(async () => {
   window.addEventListener('storage', handleCompletionStorage)
   refreshUnreadSessions()
-  // Check if user is logged in, but only if we have a token and user is not loaded
-  // This avoids duplicate calls with router guard
-  const hasToken = !!localStorage.getItem('access_token')
-  if (hasToken && !userStore.user) {
-    userStore.checkAuth().catch(() => {
-      // Error handling is done in checkAuth (clears auth state)
-    })
+  try {
+    await router.isReady()
+    if (
+      !router.currentRoute.value.meta.requiresAuth &&
+      !userStore.user &&
+      localStorage.getItem('access_token')
+    ) {
+      await userStore.checkAuth()
+    }
+  } catch {
+    // Protected pages handle authentication and recovery on entry.
   }
 })
 

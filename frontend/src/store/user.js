@@ -30,6 +30,7 @@ export const useUserStore = defineStore('user', () => {
   const loading = ref(false)
   const error = ref(null)
   let pendingAuthCheck = Promise.resolve()
+  let pendingSessionCheck = null
 
   // Getters
   const isAuthenticated = computed(() => !!token.value && !!user.value)
@@ -175,30 +176,43 @@ export const useUserStore = defineStore('user', () => {
       return true
     }
 
-    await pendingAuthCheck
-    if (user.value) {
-      return true
+    if (!pendingSessionCheck) {
+      pendingSessionCheck = (async () => {
+        await pendingAuthCheck
+        if (user.value) return true
+
+        try {
+          const response = await authApi.getProfile()
+          user.value = response.data.data || response.data
+          await loadUserPreferences()
+          return true
+        } catch (err) {
+          const status = err?.response?.status
+          if (
+            (status >= 500 && status < 600) ||
+            ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(err?.code)
+          ) {
+            throw err
+          }
+          clearAuthState()
+          return false
+        }
+      })().finally(() => {
+        pendingSessionCheck = null
+      })
     }
 
-    pendingAuthCheck = (async () => {
-      try {
-        const response = await authApi.getProfile()
-        const data = response.data.data || response.data
-        user.value = data
-        await loadUserPreferences()
-        return true
-      } catch (err) {
-        clearAuthState()
-        return false
-      }
-    })()
-
-    return pendingAuthCheck
+    return pendingSessionCheck
   }
 
   const checkAuthStatus = async () => {
     if (user.value) {
       return user.value
+    }
+
+    if (pendingSessionCheck) {
+      await pendingSessionCheck.catch(() => false)
+      if (user.value) return user.value
     }
 
     await pendingAuthCheck
