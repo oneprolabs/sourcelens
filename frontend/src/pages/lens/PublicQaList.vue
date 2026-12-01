@@ -7,7 +7,7 @@
     />
     <div ref="listScroll" class="public-qa-list-scroll">
       <main
-        class="mx-auto min-h-full w-full max-w-[1100px]"
+        class="public-qa-list-main mx-auto min-h-full w-full"
         :class="
           accessState && !loading
             ? 'public-qa-access-main flex flex-col justify-center p-6'
@@ -477,6 +477,7 @@ watch(
 
 <style>
 .public-qa-list-page {
+  --qa-list-max-width: 1100px;
   --qa-canvas: #f3f3f5;
   --qa-panel: #fff;
   --qa-line: #e8e8ec;
@@ -517,9 +518,30 @@ html[data-theme='dark'] .public-qa-list-page {
   border-radius: 4px;
   background: var(--qa-line-strong);
 }
-@media (min-width: 1140px) {
-  .public-qa-list-scroll {
-    scrollbar-gutter: stable both-edges;
+.public-qa-list-main {
+  max-width: var(--qa-list-max-width);
+}
+/* Three 320px cards, two 12px gaps, and 32px on each side. */
+@media (min-width: 1048px) {
+  .public-qa-list-page {
+    container-type: inline-size;
+  }
+  .public-qa-list-main {
+    --qa-list-padding: 32px;
+    --qa-list-width: min(100cqi, var(--qa-list-max-width));
+    --qa-list-start: calc((100cqi - var(--qa-list-width)) / 2);
+    --qa-list-room: calc(100% - var(--qa-list-start));
+    margin-inline-start: var(--qa-list-start);
+    width: var(--qa-list-room);
+    /* Keep the same content width when results need a scrollbar. */
+    padding-inline-end: clamp(
+      0px,
+      calc(var(--qa-list-room) - var(--qa-list-width) + var(--qa-list-padding)),
+      var(--qa-list-padding)
+    );
+  }
+  .public-qa-access-main {
+    --qa-list-padding: 24px;
   }
 }
 @media (max-height: 320px) {
@@ -632,11 +654,18 @@ html[data-theme='dark'] .public-qa-list-page {
   outline-offset: 2px;
 }
 .public-qa-ask {
+  position: relative;
+  min-height: 36px;
   border: 1px solid transparent;
   background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
   box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
   color: white;
   text-decoration: none;
+}
+.public-qa-ask::after {
+  position: absolute;
+  inset: -5px -1px;
+  content: '';
 }
 html[data-theme='dark'] .public-qa-ask {
   background: #849df7;
@@ -655,6 +684,10 @@ html[data-theme='dark'] .public-qa-ask {
   .public-qa-empty-action {
     min-height: 36px;
     height: 36px;
+  }
+
+  .public-qa-ask::after {
+    content: none;
   }
 }
 </style>
