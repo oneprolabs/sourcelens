@@ -55,7 +55,7 @@
       {{ t(statusKey) }}
     </div>
 
-    <div>
+    <div class="password-submit-row">
       <BaseButton
         type="submit"
         variant="primary"
@@ -268,6 +268,87 @@ const handleSubmit = async () => {
 .password-submit:hover:not(:disabled) {
   border-color: transparent;
   background: var(--password-submit-hover);
+}
+
+@media (max-width: 820px) {
+  /* Draw the fields at 42px while keeping the native inputs 44px tall. */
+  .password-field :deep(label + .relative) {
+    block-size: 42px;
+  }
+
+  .password-field :deep(label + .relative)::before {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--password-input-border);
+    border-radius: 8px;
+    background: var(--password-input-bg);
+    content: '';
+    pointer-events: none;
+  }
+
+  .password-field :deep(input) {
+    --sl-form-bg: transparent;
+    --password-input-border: transparent;
+    position: absolute;
+    inset: -1px 0 auto;
+    border-color: transparent;
+  }
+
+  .password-field :deep(input:focus-visible) {
+    box-shadow: none;
+  }
+
+  .password-field
+    :deep(label + .relative:has(input[aria-invalid='true']))::before {
+    @apply border-danger;
+  }
+
+  .password-field :deep(label + .relative:focus-within)::before {
+    border-color: var(--settings-accent);
+  }
+
+  .password-field :deep(label + .relative:has(input:focus-visible))::before {
+    outline: 2px solid var(--settings-accent);
+  }
+
+  .password-field :deep(label + .relative:has(input:disabled))::before {
+    opacity: 0.5;
+  }
+
+  .password-submit-row {
+    display: flex;
+  }
+
+  .password-submit,
+  .password-submit:hover:not(:disabled) {
+    position: relative;
+    isolation: isolate;
+    margin-block: -5px;
+    background: transparent;
+  }
+
+  .password-submit::before {
+    position: absolute;
+    z-index: -1;
+    inset: 4px -1px;
+    border-radius: inherit;
+    background: var(--password-submit-bg);
+    content: '';
+  }
+
+  .password-submit:hover:not(:disabled)::before {
+    background: var(--password-submit-hover);
+  }
+
+  @media (forced-colors: active) {
+    .password-submit::before {
+      border: 1px solid ButtonText;
+    }
+
+    .password-submit:focus-visible {
+      outline: 2px solid Highlight;
+    }
+  }
 }
 
 :global(:root[data-theme='dark'] .password-status[role='alert']) {
