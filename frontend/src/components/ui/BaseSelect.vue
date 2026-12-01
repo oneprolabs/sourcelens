@@ -224,6 +224,7 @@ let typeaheadQuery = ''
 let typeaheadTimer
 let triggerObserver
 let triggerIsVisible = true
+let viewportFrame
 
 const selectId = computed(() => attrs.id || generatedId.value)
 const nativeSelectId = computed(() => `${selectId.value}-native`)
@@ -525,12 +526,46 @@ function usesFilterSheet() {
   return props.filterMenu && window.matchMedia('(max-width: 820px)').matches
 }
 
+function getVisibleViewport() {
+  const viewport = window.visualViewport
+  const { clientWidth, clientHeight } = document.documentElement
+  const constrained =
+    viewport &&
+    (viewport.scale !== 1 ||
+      viewport.offsetLeft !== 0 ||
+      viewport.offsetTop !== 0 ||
+      viewport.width < clientWidth - 1 ||
+      viewport.height < clientHeight - 1)
+
+  return constrained ? viewport : null
+}
+
 function updateMenuPosition() {
   const trigger = triggerRef.value
   const menu = menuRef.value
   if (!isOpen.value || !trigger || !menu) return
+  const viewport = getVisibleViewport()
+  const viewportLeft = viewport?.offsetLeft ?? 0
+  const viewportTop = viewport?.offsetTop ?? 0
+  const viewportWidth = viewport?.width ?? window.innerWidth
+  const viewportHeight = viewport?.height ?? window.innerHeight
+  const viewportBottom = viewportTop + viewportHeight
   if (usesFilterSheet()) {
-    menu.removeAttribute('style')
+    if (viewport) {
+      const oneRowHeight = trigger.offsetHeight + 14
+      Object.assign(menu.style, {
+        top: '',
+        left: `${viewportLeft}px`,
+        right: 'auto',
+        bottom: `${window.innerHeight - viewportBottom}px`,
+        width: `${viewportWidth}px`,
+        minWidth: '',
+        maxWidth: '',
+        maxHeight: `${Math.min(viewportHeight, Math.max(oneRowHeight, viewportHeight * 0.52 + 2))}px`
+      })
+    } else {
+      menu.removeAttribute('style')
+    }
     return
   }
   if (!triggerIsVisible) {
@@ -542,31 +577,32 @@ function updateMenuPosition() {
   const viewportMargin = 8
   const menuGap = 4
   const maximumHeight = props.filterMenu ? 262 : 256
-  const availableBelow =
-    window.innerHeight - rect.bottom - menuGap - viewportMargin
-  const availableAbove = rect.top - menuGap - viewportMargin
+  const topEdge = viewportTop + viewportMargin
+  const bottomEdge = viewportBottom - viewportMargin
+  const belowTop = Math.max(rect.bottom + menuGap, topEdge)
+  const aboveBottom = Math.min(rect.top - menuGap, bottomEdge)
+  const availableBelow = bottomEdge - belowTop
+  const availableAbove = aboveBottom - topEdge
   const opensAbove = availableBelow < 160 && availableAbove > availableBelow
   const availableHeight = opensAbove ? availableAbove : availableBelow
   const oneRowHeight = rect.height + 12
   // In a short viewport, overlap the trigger so a full option still fits.
   const overlapTrigger = availableHeight < oneRowHeight
   const positionFromTop = overlapTrigger ? opensAbove : !opensAbove
-  const position = overlapTrigger
-    ? viewportMargin
-    : positionFromTop
-      ? rect.bottom + menuGap
-      : window.innerHeight - rect.top + menuGap
+  const top = overlapTrigger ? topEdge : belowTop
+  const bottom =
+    window.innerHeight - (overlapTrigger ? bottomEdge : aboveBottom)
   const maxHeight = Math.max(
     0,
     Math.min(
       maximumHeight,
-      window.innerHeight - viewportMargin * 2,
+      viewportHeight - viewportMargin * 2,
       overlapTrigger
-        ? Math.max(oneRowHeight, window.innerHeight / 2)
+        ? Math.max(oneRowHeight, viewportHeight / 2)
         : availableHeight
     )
   )
-  const availableWidth = Math.max(0, window.innerWidth - viewportMargin * 2)
+  const availableWidth = Math.max(0, viewportWidth - viewportMargin * 2)
   const preferredWidth = props.menuMinWidth ?? (props.filterMenu ? 240 : 96)
   const minimumWidth = Math.min(
     Math.max(preferredWidth, rect.width),
@@ -575,8 +611,9 @@ function updateMenuPosition() {
   // Fit ordinary labels and indicators before clamping the floating menu.
   const maximumWidth = Math.min(Math.max(360, minimumWidth), availableWidth)
   Object.assign(menu.style, {
-    top: positionFromTop ? `${position}px` : '',
-    bottom: positionFromTop ? '' : `${position}px`,
+    top: positionFromTop ? `${top}px` : '',
+    right: '',
+    bottom: positionFromTop ? '' : `${bottom}px`,
     maxHeight: `${maxHeight}px`,
     minWidth: `${minimumWidth}px`,
     maxWidth: `${maximumWidth}px`,
@@ -584,8 +621,8 @@ function updateMenuPosition() {
   })
   const width = menu.getBoundingClientRect().width
   const left = Math.max(
-    viewportMargin,
-    Math.min(rect.left, window.innerWidth - width - viewportMargin)
+    viewportLeft + viewportMargin,
+    Math.min(rect.left, viewportLeft + viewportWidth - width - viewportMargin)
   )
 
   menu.style.left = `${left}px`
@@ -611,7 +648,9 @@ function handleChange(event) {
 }
 
 function handleOpenResize() {
-  requestAnimationFrame(() => {
+  if (viewportFrame !== undefined) return
+  viewportFrame = requestAnimationFrame(() => {
+    viewportFrame = undefined
     updateMenuPosition()
     if (isOpen.value) scrollActiveOptionIntoView()
   })
@@ -629,6 +668,8 @@ function addOpenListeners() {
   document.addEventListener('pointerdown', handleOutsidePointer)
   window.addEventListener('resize', handleOpenResize)
   window.addEventListener('scroll', updateMenuPosition, true)
+  window.visualViewport?.addEventListener('resize', handleOpenResize)
+  window.visualViewport?.addEventListener('scroll', handleOpenResize)
 }
 
 function removeOpenListeners() {
@@ -637,6 +678,10 @@ function removeOpenListeners() {
   document.removeEventListener('pointerdown', handleOutsidePointer)
   window.removeEventListener('resize', handleOpenResize)
   window.removeEventListener('scroll', updateMenuPosition, true)
+  window.visualViewport?.removeEventListener('resize', handleOpenResize)
+  window.visualViewport?.removeEventListener('scroll', handleOpenResize)
+  if (viewportFrame !== undefined) cancelAnimationFrame(viewportFrame)
+  viewportFrame = undefined
 }
 
 watch(isOpen, (open) => {
