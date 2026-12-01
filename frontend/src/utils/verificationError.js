@@ -6,6 +6,11 @@ const ERROR_TRANSLATIONS = {
   TURNSTILE_FAILED: 'auth.codeLogin.turnstileRequired'
 }
 
+export const getVerificationErrorCode = (error) => {
+  const response = error?.response?.data || {}
+  return response.data?.error_code || response.error_code
+}
+
 export const getVerificationErrorMessage = (
   error,
   translate,
@@ -13,7 +18,7 @@ export const getVerificationErrorMessage = (
 ) => {
   const response = error?.response?.data || {}
   const details = response?.data || response
-  const errorCode = details?.error_code || response?.error_code
+  const errorCode = getVerificationErrorCode(error)
 
   if (errorCode === 'PASSWORD_LOGIN_LOCKED') {
     const date = new Date(details.locked_until)

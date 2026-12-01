@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { getVerificationErrorMessage } from '../src/utils/verificationError.js'
+import {
+  getVerificationErrorCode,
+  getVerificationErrorMessage
+} from '../src/utils/verificationError.js'
 
 async function loginComponent(responseData) {
   const source = await readFile(
@@ -167,14 +170,57 @@ test('password retry messages use server counts and local lock time with an emai
   )
 })
 
-test('incorrect or expired verification codes mark and refocus the page input', async () => {
-  const source = await readFile(
+async function mountCodeForm({ sendLoginCode, loginWithCode }) {
+  const vue = await readFile(
     new URL('../src/components/auth/EmailCodeLogin.vue', import.meta.url),
     'utf8'
   )
-  const script = source
+  const script = vue
     .match(/<script setup>([\s\S]*?)<\/script>/)[1]
-    .replace(/^import .*$/gm, '')
+    .replace(/^import\b[\s\S]*? from '.+'$/gm, '')
+  const cell = (value) => ({ value })
+  const locale = cell('en')
+  let tick
+  const replacements = {
+    computed: (get) => ({
+      get value() {
+        return get()
+      }
+    }),
+    nextTick: async () => {},
+    onBeforeUnmount: () => {},
+    reactive: (value) => value,
+    ref: cell,
+    shallowRef: cell,
+    watch: () => {},
+    useI18n: () => ({ locale, t: (key) => `${locale.value}:${key}` }),
+    useUserStore: () => ({ loginWithCode }),
+    authApi: { sendLoginCode },
+    defineProps: () => ({ email: 'fixture@example.test', pageLayout: true }),
+    defineEmits: () => () => {},
+    getVerificationErrorCode,
+    getVerificationErrorMessage,
+    setInterval: (callback) => {
+      tick = callback
+      return 1
+    },
+    clearInterval: () => {}
+  }
+  const mount = new Function(
+    ...Object.keys(replacements),
+    script +
+      '\nreturn { handleSendCode, handleResend, handleVerifyCode, onTurnstileVerified, resendChallenge, codeForm, codeFields, codeInvalid, errorMessage }'
+  )
+  return {
+    ...mount(...Object.values(replacements)),
+    locale,
+    finishCooldown() {
+      for (let seconds = 0; seconds < 60; seconds += 1) tick()
+    }
+  }
+}
+
+test('incorrect or expired verification codes mark and refocus the page input', async () => {
   for (const [errorCode, invalid] of [
     ['INVALID', true],
     ['EXPIRED', true],
@@ -182,34 +228,11 @@ test('incorrect or expired verification codes mark and refocus the page input', 
     ['', false]
   ]) {
     let focusCount = 0
-    const component = new Function(
-      'nextTick',
-      'reactive',
-      'ref',
-      'watch',
-      'onBeforeUnmount',
-      'useI18n',
-      'useUserStore',
-      'defineProps',
-      'defineEmits',
-      'getVerificationErrorMessage',
-      `${script}\nreturn { handleVerifyCode, codeForm, codeFields, codeInvalid, errorMessage };`
-    )(
-      async () => {},
-      (value) => value,
-      (value) => ({ value }),
-      () => {},
-      () => {},
-      () => ({ t: (key) => key, locale: { value: 'en' } }),
-      () => ({
-        loginWithCode: async () => {
-          throw { response: { data: { error_code: errorCode } } }
-        }
-      }),
-      () => ({ email: 'test@example.com', pageLayout: true }),
-      () => () => {},
-      getVerificationErrorMessage
-    )
+    const component = await mountCodeForm({
+      async loginWithCode() {
+        throw { response: { data: { error_code: errorCode } } }
+      }
+    })
     component.codeFields.value = {
       querySelector: () => ({ focus: () => focusCount++ })
     }
@@ -219,4 +242,88 @@ test('incorrect or expired verification codes mark and refocus the page input', 
     assert.equal(focusCount, invalid ? 1 : 0, errorCode)
     assert.ok(component.errorMessage.value)
   }
+})
+
+test('resending after a challenge requires a fresh token and retains the code on failure', async () => {
+  const submissions = []
+  const form = await mountCodeForm({
+    async sendLoginCode({ turnstile_token }) {
+      submissions.push(turnstile_token)
+      if (!turnstile_token) {
+        throw { response: { data: { error_code: 'TURNSTILE_FAILED' } } }
+      }
+    }
+  })
+  form.onTurnstileVerified('first-token')
+  await form.handleSendCode()
+  form.codeForm.code = '001234'
+
+  await form.handleResend()
+  assert.equal(form.resendChallenge.value, false)
+  form.finishCooldown()
+  await form.handleResend()
+  assert.equal(form.resendChallenge.value, true)
+  assert.deepEqual(submissions, ['first-token'])
+
+  await form.handleSendCode()
+  assert.deepEqual(submissions, ['first-token', ''])
+  assert.equal(form.codeForm.code, '001234')
+  form.locale.value = 'es'
+  assert.equal(form.errorMessage.value, 'es:auth.codeLogin.turnstileRequired')
+
+  form.onTurnstileVerified('fresh-token')
+  await form.handleSendCode()
+  assert.deepEqual(submissions, ['first-token', '', 'fresh-token'])
+  assert.equal(form.resendChallenge.value, false)
+  assert.equal(form.codeForm.code, '')
+})
+
+test('server still decides whether to require a challenge on a resend', async () => {
+  let required = false
+  let deliveries = 0
+  const form = await mountCodeForm({
+    async sendLoginCode({ turnstile_token }) {
+      if (required && !turnstile_token) {
+        throw {
+          response: { data: { data: { error_code: 'TURNSTILE_FAILED' } } }
+        }
+      }
+      deliveries += 1
+    }
+  })
+  await form.handleSendCode()
+  form.finishCooldown()
+  await form.handleResend()
+  assert.equal(deliveries, 2)
+  assert.equal(form.resendChallenge.value, false)
+
+  form.finishCooldown()
+  required = true
+  form.codeForm.code = '001234'
+  await form.handleResend()
+  assert.equal(deliveries, 2)
+  assert.equal(form.resendChallenge.value, true)
+  assert.equal(form.codeForm.code, '001234')
+  await form.handleResend()
+  assert.equal(form.resendChallenge.value, false)
+  assert.equal(form.codeForm.code, '001234')
+})
+
+test('a resend continues when the server no longer requires the challenge', async () => {
+  const submissions = []
+  const form = await mountCodeForm({
+    async sendLoginCode({ turnstile_token }) {
+      submissions.push(turnstile_token)
+    }
+  })
+  form.onTurnstileVerified('first-token')
+  await form.handleSendCode()
+  form.finishCooldown()
+  await form.handleResend()
+  assert.equal(form.resendChallenge.value, true)
+
+  form.onTurnstileVerified('')
+  await Promise.resolve()
+  assert.deepEqual(submissions, ['first-token', ''])
+  assert.equal(form.resendChallenge.value, false)
 })

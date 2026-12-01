@@ -438,6 +438,11 @@ const navigate = async (target) => {
   outline: 2px solid #6384f4;
   outline-offset: 2px;
 }
+:deep(.auth-code-recheck:focus-visible) {
+  outline: 2px solid #6384f4;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
 :deep(.auth-code-hint) {
   grid-column: 1 / -1;
   color: var(--auth-form-muted);
