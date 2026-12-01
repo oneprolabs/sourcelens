@@ -36,6 +36,7 @@ test('preview moves focus inside, traps Tab, and restores its opener', async () 
     document,
     defineProps: () => ({ file: null }),
     defineEmits: () => () => {},
+    useId: () => 'preview',
     useI18n: () => ({ t: (key) => key }),
     watch() {},
     onUnmounted() {},
@@ -75,4 +76,53 @@ test('preview moves focus inside, traps Tab, and restores its opener', async () 
   vm.runInContext('deactivateDialog()', context)
   await vue.nextTick()
   assert.equal(document.activeElement, opener)
+})
+
+test('workbook arrow and edge keys select and focus the corresponding sheet', async () => {
+  const source = await readFile(
+    new URL('../src/components/lens/FilePreviewModal.vue', import.meta.url),
+    'utf8'
+  )
+  const script = source
+    .split('<script setup>')[1]
+    .split('</script>')[0]
+    .replace(/^import[^]*? from ['"][^'"]+['"]\n/gm, '')
+  const focused = []
+  const tabs = ['Summary', 'Details', 'Totals'].map((name) => ({
+    focus: () => focused.push(name)
+  }))
+  const context = vm.createContext({
+    ...vue,
+    defineProps: () => ({ file: null }),
+    defineEmits: () => () => {},
+    useId: () => 'preview',
+    useI18n: () => ({ t: (key) => key }),
+    watch() {},
+    onUnmounted() {}
+  })
+  vm.runInContext(script, context)
+  vm.runInContext(
+    "sheetNames.value = ['Summary', 'Details', 'Totals']; selectedSheet.value = 'Summary'",
+    context
+  )
+  for (const [key, selected] of [
+    ['ArrowLeft', 'Totals'],
+    ['ArrowRight', 'Summary'],
+    ['End', 'Totals'],
+    ['Home', 'Summary']
+  ]) {
+    let prevented = false
+    context.event = {
+      key,
+      currentTarget: { querySelectorAll: () => tabs },
+      preventDefault: () => {
+        prevented = true
+      }
+    }
+    vm.runInContext('onSheetKeydown(event)', context)
+    await vue.nextTick()
+    assert.equal(prevented, true)
+    assert.equal(vm.runInContext('selectedSheet.value', context), selected)
+    assert.equal(focused.at(-1), selected)
+  }
 })
