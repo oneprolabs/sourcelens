@@ -905,6 +905,9 @@ onBeforeUnmount(() => {
     animation: none;
   }
 }
+:global(.admin-page-content:has(> .notification-stats-page)) {
+  height: auto;
+}
 .notification-stats-page {
   container: notification-stats / inline-size;
   display: flex;
@@ -1150,7 +1153,7 @@ onBeforeUnmount(() => {
     padding-block: 4px;
   }
 }
-@media (366px <= width < 446px) {
+@media (336px <= width < 446px) {
   .stats-filter {
     grid-template-columns: max-content minmax(0, 1fr) auto;
     column-gap: 8px;
@@ -1170,6 +1173,20 @@ onBeforeUnmount(() => {
   }
   .stats-refresh-label {
     @apply not-sr-only;
+  }
+}
+@media (336px <= width < 366px) {
+  .stats-granularity button {
+    width: 48px;
+    padding-inline: 3px;
+  }
+  .stats-date-filter :deep([role='combobox']) {
+    padding-inline: 6px 16px;
+  }
+  .stats-date-filter :deep(svg) {
+    right: 3px;
+    width: 12px;
+    height: 12px;
   }
 }
 .stats-empty-state {
