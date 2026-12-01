@@ -516,36 +516,29 @@
               </p>
             </FormRow>
             <div v-if="isFileUpload" class="file-upload-panel">
-              <div class="file-upload-panel-heading">
-                <div class="file-upload-icon">
-                  <UploadCloudIcon class="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h4 class="text-sm font-semibold text-ink-900">
-                    {{ t('lensAdmin.datasourceWizard.fileUploadPanelTitle') }}
-                  </h4>
-                  <p class="mt-1 text-xs leading-5 text-ink-500">
-                    {{ t('lensAdmin.datasourceWizard.fileUploadDesc') }}
-                  </p>
-                </div>
-              </div>
               <button
+                ref="fileUploadDropzone"
                 type="button"
                 class="file-upload-dropzone"
                 :class="{ 'file-upload-dropzone-active': fileUploadDragging }"
+                :aria-labelledby="`${fileUploadId}-label`"
+                :aria-describedby="`${fileUploadId}-hint`"
                 @click="fileUploadInput?.click()"
                 @dragover.prevent="fileUploadDragging = true"
                 @dragleave.prevent="fileUploadDragging = false"
                 @drop.prevent="handleFileUploadDrop"
               >
-                <UploadCloudIcon
-                  class="h-8 w-8 text-brand-500"
+                <ArrowUpToLineIcon
+                  class="h-6 w-6 text-ink-400"
                   aria-hidden="true"
                 />
-                <span class="text-sm font-medium text-ink-800">
-                  {{ t('lensAdmin.actions.uploadFile') }}
+                <span
+                  :id="`${fileUploadId}-label`"
+                  class="text-sm font-semibold leading-[1.4] text-ink-900"
+                >
+                  {{ t('lensAdmin.datasourceWizard.fileUploadChoose') }}
                 </span>
-                <span class="text-xs text-ink-500">
+                <span :id="`${fileUploadId}-hint`" class="file-upload-hint">
                   {{ t('lensAdmin.datasourceWizard.fileUploadHint') }}
                 </span>
               </button>
@@ -557,16 +550,23 @@
                 :accept="DATASOURCE_UPLOAD_ACCEPT"
                 @change="handleFileUploadChange"
               />
+              <p class="text-xs leading-5 text-ink-500">
+                {{ t('lensAdmin.datasourceWizard.fileUploadDesc') }}
+              </p>
               <ul
                 v-if="uploadFiles.length"
+                ref="fileUploadList"
                 class="divide-y divide-line rounded-md border border-line"
               >
                 <li
                   v-for="file in uploadFiles"
                   :key="`${file.name}:${file.size}:${file.lastModified}`"
-                  class="grid grid-cols-[minmax(0,1fr)_5rem_2rem] items-center gap-3 px-3 py-2"
+                  class="file-upload-row"
                 >
-                  <span class="min-w-0 truncate text-sm text-ink-800">
+                  <span
+                    class="min-w-0 truncate text-sm text-ink-800"
+                    :title="file.name"
+                  >
                     {{ file.name }}
                   </span>
                   <span class="shrink-0 text-right text-xs text-ink-500">
@@ -574,12 +574,12 @@
                   </span>
                   <button
                     type="button"
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-400 hover:bg-danger-50 hover:text-danger-600 focus:outline-none focus:ring-2 focus:ring-danger-500/30"
+                    class="file-upload-remove"
                     :aria-label="
                       t('lensAdmin.upload.remove', { name: file.name })
                     "
                     :title="t('common.delete')"
-                    @click="removeUploadFile(file)"
+                    @click="removeUploadFile(file, $event)"
                   >
                     <XIcon class="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -1725,6 +1725,7 @@
 <script setup>
 import { normalizeGitHubRepositoryAddress } from '@/utils/githubRepository'
 import {
+  ArrowUpToLine as ArrowUpToLineIcon,
   CheckCircle as CheckCircleIcon,
   Check as CheckIcon,
   ChevronDown as ChevronDownIcon,
@@ -1744,7 +1745,7 @@ import {
   X as XIcon,
   XCircle as XCircleIcon
 } from '@lucide/vue'
-import { computed, defineComponent, h, nextTick, ref, watch } from 'vue'
+import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -1833,6 +1834,9 @@ const pendingCredentialUuid = ref('')
 const previousCredentialUuid = ref('')
 const conversionOpen = ref(false)
 const fileUploadInput = ref(null)
+const fileUploadDropzone = ref(null)
+const fileUploadList = ref(null)
+const fileUploadId = useId()
 const fileUploadDragging = ref(false)
 
 const syncIntervalSeconds = computed({
@@ -2465,8 +2469,21 @@ function emitUploadFiles(files) {
   emit('upload-files', selected)
 }
 
-function removeUploadFile(file) {
+async function removeUploadFile(file, event) {
+  const button = event.currentTarget
+  const index = props.uploadFiles.indexOf(file)
+  const restoreFocus = button === button.ownerDocument.activeElement
   emit('remove-upload-file', file)
+  if (!restoreFocus) return
+  await nextTick()
+  const remaining = fileUploadList.value?.querySelectorAll(
+    '.file-upload-remove'
+  )
+  const nextTarget =
+    remaining?.[index] ??
+    remaining?.[remaining.length - 1] ??
+    fileUploadDropzone.value
+  nextTarget?.focus()
 }
 
 function formatUploadFileSize(bytes) {
@@ -3344,22 +3361,43 @@ function datasourceConnectionConfigSignature() {
 }
 
 .file-upload-panel {
-  @apply space-y-4 rounded-lg border border-line bg-surface p-4;
-}
-
-.file-upload-panel-heading {
-  @apply flex items-start gap-3;
-}
-
-.file-upload-icon {
-  @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-50 text-primary-700;
+  @apply space-y-3;
 }
 
 .file-upload-dropzone {
-  @apply flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line bg-surface-sunken px-4 py-8 text-center transition-colors hover:border-brand-200 hover:bg-brand-50/40 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply flex w-full flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong bg-surface-sunken px-4 py-7 text-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500;
 }
 
+.file-upload-dropzone:hover,
 .file-upload-dropzone-active {
-  @apply border-brand-200 bg-brand-50;
+  @apply border-brand-500 bg-brand-50;
+}
+
+.file-upload-hint {
+  @apply text-[13px] leading-[1.4] text-ink-500;
+}
+
+.file-upload-row {
+  @apply grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-3 px-3 py-2;
+}
+
+.file-upload-remove {
+  @apply flex h-7 w-7 items-center justify-center rounded text-ink-400 hover:bg-danger-50 hover:text-danger-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .file-upload-row {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+  }
+
+  .file-upload-remove {
+    @apply h-11 w-11;
+  }
+}
+
+@media (max-width: 820px) {
+  .file-upload-hint {
+    @apply text-xs leading-[1.4];
+  }
 }
 </style>

@@ -2280,6 +2280,10 @@ async function save(advance = false) {
   }
   try {
     if (filesToUpload.length) {
+      if (form.value.status === 'disabled') {
+        showSaveError(() => t('lensAdmin.messages.uploadPaused'))
+        return
+      }
       const limits = await getDataSourceUploadLimits()
       for (const file of filesToUpload) {
         if (!isSupportedUploadFile(file.name)) {
@@ -3362,6 +3366,10 @@ async function refreshAvailability(row) {
 
 function openUpload(row) {
   if (!row?.uuid) return
+  if (row.status === 'disabled') {
+    showError(() => t('lensAdmin.messages.uploadPaused'))
+    return
+  }
   uploadTarget.value = row
   uploadFileInput.value?.click()
 }
