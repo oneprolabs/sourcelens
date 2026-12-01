@@ -189,25 +189,16 @@
             </button>
           </div>
 
-          <div v-if="selected.length" class="my-shares-bulk" role="region">
-            <span>{{
-              t('lens.qa.selectedShares', { count: selected.length })
-            }}</span>
-            <button
-              type="button"
-              :disabled="bulkLoading"
-              @click="selected = []"
-            >
-              {{ t('lens.qa.clearSelection') }}
-            </button>
-            <button
-              type="button"
-              :disabled="bulkLoading"
-              @click="bulkConfirm = true"
-            >
-              <Ban :size="14" aria-hidden="true" /> {{ t('lens.qa.unshare') }}
-            </button>
-          </div>
+          <SelectedRowsBar
+            v-if="selected.length"
+            :count="selected.length"
+            :disabled="bulkLoading"
+            @clear="clearSelection"
+            @action="bulkConfirm = true"
+          >
+            <Ban :size="13" aria-hidden="true" />
+            {{ t('lens.qa.unshare') }}
+          </SelectedRowsBar>
 
           <div
             v-if="filteredShares.length"
@@ -666,6 +657,7 @@ import {
   Share2
 } from '@lucide/vue'
 
+import SelectedRowsBar from '@/components/lens/SelectedRowsBar.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -886,6 +878,11 @@ function togglePage() {
   selected.value = allPageSelected.value
     ? []
     : selectableShares.value.map((row) => row.uuid)
+}
+
+function clearSelection() {
+  selected.value = []
+  resultsHeading.value?.focus({ preventScroll: true })
 }
 
 function closeUnshareConfirm() {
@@ -1436,24 +1433,6 @@ onBeforeUnmount(() => {
 .my-shares-row-selected {
   background: var(--sl-brand-soft);
   box-shadow: inset 2px 0 var(--sl-accent);
-}
-.my-shares-bulk {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--sl-border-default);
-  background: var(--sl-brand-soft);
-  color: var(--sl-brand-strong);
-  font-size: 12px;
-  font-weight: 600;
-}
-.my-shares-bulk button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px;
 }
 .my-shares-filter {
   max-width: 100%;

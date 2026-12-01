@@ -23,6 +23,7 @@ const countChecks = (page) => checks.get(page.id).filter(isVerified).length
 const total = pages.length * criteria.length
 const verified = pages.reduce((sum, page) => sum + countChecks(page), 0)
 const pagesWithEvidence = pages.filter((page) => countChecks(page) > 0).length
+const pagesPartiallyVerified = pages.filter((page) => pageStatuses[page.id] === '局部').length
 const pagesPassed = pages.filter((page) => pageStatuses[page.id] === '验收通过').length
 const percent = total
   ? Math.min(verified < total ? 99.9 : 100, Number(((verified / total) * 100).toFixed(1)))
@@ -33,6 +34,7 @@ setText('#checks-total', total)
 setText('#checks-percent', `${percent}%`)
 setText('#hero-pages-total', `${pages.length} 个页面`)
 setText('#pages-evidenced', `${pagesWithEvidence} / ${pages.length}`)
+setText('#pages-partial', `${pagesPartiallyVerified} / ${pages.length}`)
 setText('#pages-passed', `${pagesPassed} / ${pages.length}`)
 document.querySelector('#progress-fill').style.width = total ? `${(verified / total) * 100}%` : '0%'
 const progressTrack = document.querySelector('.progress-track')

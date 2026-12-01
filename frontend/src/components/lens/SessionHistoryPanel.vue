@@ -94,22 +94,16 @@
             <option value="failed">{{ t('lens.history.failed') }}</option>
           </BaseSelect>
         </div>
-        <div v-if="selected.length && !loading && !error" class="history-bulk">
-          <span>{{
-            t('lens.qa.selectedShares', { count: selected.length })
-          }}</span>
-          <button type="button" @click="clearSelection">
-            {{ t('lens.qa.clearSelection') }}
-          </button>
-          <button
-            type="button"
-            class="history-delete"
-            @click="deleteTargets = [...selected]"
-          >
-            <Trash2 :size="15" aria-hidden="true" />
-            {{ t('lens.history.deleteSelected', { count: selected.length }) }}
-          </button>
-        </div>
+        <SelectedRowsBar
+          v-if="selected.length && !loading && !error"
+          :count="selected.length"
+          :disabled="deleting"
+          @clear="clearSelection"
+          @action="deleteTargets = [...selected]"
+        >
+          <Trash2 :size="13" aria-hidden="true" />
+          {{ t('common.delete') }}
+        </SelectedRowsBar>
         <div v-if="loading" class="history-state" role="status">
           {{ t('common.loading') }}
         </div>
@@ -435,6 +429,7 @@ import {
   Trash2
 } from '@lucide/vue'
 import { deleteSession, listSessionHistory } from '@/api/lens'
+import SelectedRowsBar from '@/components/lens/SelectedRowsBar.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -696,7 +691,6 @@ onBeforeUnmount(() => {
   --history-line-strong: #dcdce1;
   --history-hover: #f1f1f4;
   --history-danger: #d4503f;
-  --history-danger-text: #b83b28;
   --history-danger-soft: #fdeceb;
   flex: 1;
   min-height: 0;
@@ -726,7 +720,6 @@ onBeforeUnmount(() => {
   --history-line-strong: #3a3c44;
   --history-hover: #26272c;
   --history-danger: #f2806f;
-  --history-danger-text: var(--history-danger);
   --history-danger-soft: rgb(242 128 111 / 14%);
 }
 .history-panel::-webkit-scrollbar {
@@ -922,33 +915,6 @@ onBeforeUnmount(() => {
   background: var(--sl-brand-soft) !important;
   color: var(--sl-brand-strong) !important;
   font-weight: 600;
-}
-.history-bulk {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--history-line);
-  background: var(--sl-brand-soft);
-  color: var(--sl-brand-strong);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.history-bulk button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--history-line-strong);
-  border-radius: 8px;
-  background: var(--history-surface);
-  font-size: 12px;
-}
-.history-bulk .history-delete {
-  border-color: currentColor;
-  color: var(--history-danger-text);
 }
 .history-row-selected {
   background: var(--sl-brand-soft);
@@ -1263,9 +1229,6 @@ onBeforeUnmount(() => {
     width: 15px;
     height: 15px;
     transform: rotate(90deg);
-  }
-  .history-bulk button {
-    min-height: 44px;
   }
 }
 </style>
