@@ -521,13 +521,21 @@ html[data-theme='dark'] .public-qa-list-page {
 .public-qa-list-main {
   max-width: var(--qa-list-max-width);
 }
+.public-qa-access-main {
+  --qa-access-padding: 24px;
+  padding-inline-start: var(--qa-access-padding);
+}
 @media (width < 1048px) {
   .public-qa-list-page:has(.public-qa-access-main) {
     container-type: inline-size;
   }
   .public-qa-access-main {
     /* Keep access messages centered if a classic scrollbar takes up space. */
-    padding-inline-end: clamp(0px, calc(24px + 100% - 100cqi), 24px);
+    padding-inline-end: clamp(
+      0px,
+      calc(var(--qa-access-padding) + 100% - 100cqi),
+      var(--qa-access-padding)
+    );
   }
 }
 /* Three 320px cards, two 12px gaps, and 32px on each side. */
@@ -574,6 +582,14 @@ html[data-theme='dark'] .public-qa-list-page {
   }
   .public-qa-access-main .qa-access-state > div {
     row-gap: 7px;
+  }
+}
+@media (max-width: 400px) and (max-height: 320px) {
+  .public-qa-access-main {
+    --qa-access-padding: 12px;
+  }
+  .public-qa-access-main .qa-access-state {
+    padding-inline: 12px;
   }
 }
 .public-qa-heading {
