@@ -2003,10 +2003,20 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   font-size: 12.5px;
 }
+.env-retry {
+  position: relative;
+  gap: 6px;
+}
 @media (pointer: coarse) {
-  .env-empty button,
-  .env-retry {
+  .env-empty button {
     height: 44px;
+  }
+}
+@media (width < 821px), (hover: none), (any-pointer: coarse) {
+  .env-retry::after {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
   }
 }
 
