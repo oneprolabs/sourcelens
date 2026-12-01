@@ -116,7 +116,7 @@
             class="stats-refresh-button"
             :title="t('notificationManagement.stats.refreshData')"
             :loading="loading"
-            @click="fetchStats"
+            @click="refreshStats"
           >
             <svg
               v-if="!loading"
@@ -166,7 +166,7 @@
             error
             :loading="loading"
             :error-message="t('management.platformOverviewRetryHint')"
-            @retry="retryStats"
+            @retry="refreshStats"
           />
         </div>
 
@@ -736,15 +736,15 @@ async function fetchStats() {
   }
 }
 
-async function retryStats() {
-  const retryButton = statsErrorPanel.value?.querySelector('button')
-  const ownerDocument = retryButton?.ownerDocument
-  const hadRetryFocus =
-    retryButton && ownerDocument.activeElement === retryButton
+async function refreshStats(event) {
+  const trigger =
+    event?.currentTarget ?? statsErrorPanel.value?.querySelector('button')
+  const ownerDocument = trigger?.ownerDocument
+  const hadFocus = trigger && ownerDocument.activeElement === trigger
   const request = fetchStats()
   const requestId = statsRequestId
   await request
-  if (!hadRetryFocus) return
+  if (!hadFocus) return
   await nextTick()
   if (
     requestId !== statsRequestId ||
@@ -1039,22 +1039,75 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-width: 820px) {
+  .notification-stats-page {
+    --stats-panel-shadow:
+      0 1px 2px rgb(23 24 28 / 3%), 0 4px 16px rgb(23 24 28 / 4%);
+  }
+  [data-theme='dark'] .notification-stats-page {
+    --stats-panel-shadow:
+      0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 18%);
+  }
   .notification-stats-page .admin-page-heading {
     row-gap: 6px;
   }
+  .stats-filter,
+  .stats-metric,
+  .stats-panel {
+    box-shadow: var(--stats-panel-shadow);
+  }
   .stats-filter {
     padding-block: 6px;
+    border-radius: 18px;
   }
 }
-@media (max-width: 500px) {
+@media (480px <= width < 501px) {
+  .stats-filter {
+    --stats-period-width: 116px;
+    --stats-user-min-width: 74px;
+
+    column-gap: 4px;
+  }
+}
+@media (width < 480px) {
   .stats-filter {
     --stats-period-track: minmax(var(--stats-period-width), 1fr);
 
     grid-template-columns: var(--stats-period-track) minmax(0, 1fr) auto;
-    row-gap: 4px;
+    row-gap: 2px;
+    padding-block: 2px;
   }
   .stats-granularity {
     grid-column: 1 / -1;
+  }
+  .stats-granularity button {
+    min-width: 48px;
+  }
+}
+@media (width < 336px) {
+  .stats-filter {
+    padding-block: 4px;
+  }
+}
+@media (366px <= width < 480px) {
+  .stats-filter {
+    grid-template-columns: max-content minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+  .stats-granularity {
+    grid-column: 1;
+  }
+  .stats-date-filter {
+    grid-column: 2 / -1;
+  }
+  .stats-user-filter {
+    grid-column: 1 / 3;
+  }
+  .stats-filter .stats-refresh-button {
+    width: auto;
+    padding-inline: 12px;
+  }
+  .stats-refresh-label {
+    @apply not-sr-only;
   }
 }
 .stats-empty-state {

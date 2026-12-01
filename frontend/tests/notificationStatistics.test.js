@@ -67,8 +67,13 @@ test('dark rate colors apply to the scoped statistics labels rather than the doc
   assert.doesNotMatch(code, /\[data-theme='dark'\]\s*\{/)
 })
 
-test('keyboard retry moves focus to refresh on recovery and to retry on another failure', async () => {
-  for (const succeed of [true, false]) {
+test('keyboard reload returns focus to the available refresh or retry action', async () => {
+  for (const [fromError, succeed] of [
+    [false, true],
+    [false, false],
+    [true, true],
+    [true, false]
+  ]) {
     const request = deferredResponse()
     const state = statisticsContext(() => request.promise)
     const document = { body: {} }
@@ -82,13 +87,14 @@ test('keyboard retry moves focus to refresh on recovery and to retry on another 
     })
     const retry = button()
     const refresh = button()
-    document.activeElement = retry
-    state.statsError.value = true
+    document.activeElement = fromError ? retry : refresh
+    state.statsError.value = fromError
     state.statsErrorPanel.value = { querySelector: () => retry }
     state.statsRefresh.value = { querySelector: () => refresh }
 
-    const handler = source.match(/@retry="(\w+)"/)[1]
-    const pending = state[handler]()
+    const pending = state.refreshStats(
+      fromError ? undefined : { currentTarget: refresh }
+    )
     assert.equal(state.loading.value, true)
     document.activeElement = document.body
     if (succeed) request.resolve({ summary: { total: 27 } })
