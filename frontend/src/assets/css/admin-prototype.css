@@ -3722,14 +3722,15 @@
     }
 
     > .tenant-setup-connection-list > li > button {
-      margin-block: -10.75px;
-      padding-block: 10.75px;
+      /* Keep the upper hit area clear of the preceding node labels. */
+      margin-block: -8px -13.5px;
+      padding-block: 8px 13.5px;
     }
 
     > .tenant-setup-sub-actions {
       margin-inline-start: 0;
     }
-    @media (width < 671px) {
+    @media (width < 684px) {
       > .tenant-setup-connection-list:has(
           > li:nth-child(3):last-child > button
         ) {
