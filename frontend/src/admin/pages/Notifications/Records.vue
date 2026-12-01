@@ -999,6 +999,17 @@ watch(
   max-width: 100%;
   overflow: visible;
 }
+:global(:root[data-theme='dark'] .records-page .admin-status-tabs) {
+  background: var(--sl-bg-selected);
+}
+:global(
+  :root[data-theme='dark']
+    .records-page
+    .admin-status-tabs
+    [aria-pressed='true']
+) {
+  background: var(--sl-bg-raised);
+}
 .admin-toolbar-search input::-webkit-search-cancel-button {
   display: none;
 }
@@ -1630,6 +1641,14 @@ watch(
   }
   .admin-list-toolbar .admin-status-tabs {
     flex-basis: 100%;
+  }
+}
+@media (684px <= width <= 820px) and (pointer: fine) {
+  .admin-list-toolbar .admin-status-tabs {
+    flex-grow: 1;
+    max-width: 406px;
+    align-self: flex-start;
+    margin-block-start: 1px;
   }
 }
 @media (max-width: 820px) and (pointer: coarse) {
