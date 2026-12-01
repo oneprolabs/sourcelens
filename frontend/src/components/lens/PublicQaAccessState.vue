@@ -34,6 +34,10 @@
             v-else-if="type === 'load-error'"
             d="M12 4 2.5 20h19zM12 10v4M12 17h.01"
           />
+          <template v-else-if="type === 'assistant-unavailable'">
+            <rect x="5" y="8" width="14" height="11" rx="3" />
+            <path d="M12 4v4M9 13h.01M15 13h.01" />
+          </template>
           <template v-else>
             <circle cx="12" cy="12" r="9" />
             <path d="m5.700 5.700 12.600 12.600" />
@@ -72,9 +76,9 @@
           type === 'forbidden' ? 'qa-access-primary' : 'qa-access-secondary'
         "
         :variant="type === 'forbidden' ? 'primary' : 'secondary'"
-        @click="$emit('home')"
+        @click="$emit(canBrowse ? 'browse' : 'home')"
       >
-        {{ t('lens.qa.returnHome') }}
+        {{ t(canBrowse ? 'lens.qa.browsePublicQa' : 'lens.qa.returnHome') }}
       </BaseButton>
     </div>
   </div>
@@ -88,15 +92,23 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 
 const props = defineProps({
   listView: { type: Boolean, default: false },
+  canBrowse: { type: Boolean, default: false },
   type: {
     type: String,
     default: 'not-found',
     validator: (value) =>
-      ['not-found', 'login-required', 'forbidden', 'load-error'].includes(value)
+      [
+        'not-found',
+        'login-required',
+        'forbidden',
+        'load-error',
+        'unpublished',
+        'assistant-unavailable'
+      ].includes(value)
   }
 })
 
-defineEmits(['login', 'home', 'retry'])
+defineEmits(['login', 'home', 'retry', 'browse'])
 
 const { t } = useI18n()
 const copy = computed(() => {
@@ -122,6 +134,18 @@ const copy = computed(() => {
       description: props.listView
         ? 'lens.qa.loadFailedDescription'
         : 'lens.qa.detailLoadFailedDescription'
+    }
+  }
+  if (props.type === 'unpublished') {
+    return {
+      title: 'lens.qa.unpublishedTitle',
+      description: 'lens.qa.unpublishedDescription'
+    }
+  }
+  if (props.type === 'assistant-unavailable') {
+    return {
+      title: 'lens.qa.assistantUnavailableTitle',
+      description: 'lens.qa.assistantUnavailableDescription'
     }
   }
   return {

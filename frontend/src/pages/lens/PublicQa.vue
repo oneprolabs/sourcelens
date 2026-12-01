@@ -17,18 +17,20 @@
         class="mx-auto min-h-full w-full max-w-[820px]"
         :class="
           accessState && !loading
-            ? 'flex flex-col justify-center p-6'
+            ? 'public-qa-detail-gate flex flex-col justify-center p-6'
             : 'px-3 pt-3.5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] min-[821px]:px-8 min-[821px]:pt-4 min-[821px]:pb-8'
         "
       >
         <BaseLoading v-if="loading" />
 
-        <div v-else-if="accessState" ref="accessContainer" tabindex="-1">
+        <div v-else-if="accessState" ref="accessContainer">
           <PublicQaAccessState
             :type="accessState"
+            :can-browse="Boolean(alternateListSlug)"
             @login="goLogin"
             @home="goHome"
             @retry="retryLoad"
+            @browse="browseOtherQa"
           />
         </div>
 
@@ -243,6 +245,7 @@ const sessionActivity = useSessionActivity()
 const qa = ref(null)
 const loading = ref(true)
 const accessState = ref(null)
+const alternateListSlug = ref('')
 const previewFile = ref(null)
 const detailScroll = ref(null)
 const accessContainer = ref(null)
@@ -281,28 +284,51 @@ function accessStateFromError(error) {
   if (error?.response?.status === 403 && code === 'ASSISTANT_ACCESS_DENIED') {
     return 'forbidden'
   }
-  if (error?.response?.status === 404) return 'not-found'
+  if (error?.response?.status === 404) {
+    if (code === 'SHARED_QA_UNPUBLISHED') return 'unpublished'
+    if (code === 'SHARED_QA_ASSISTANT_UNAVAILABLE')
+      return 'assistant-unavailable'
+    return 'not-found'
+  }
   return 'load-error'
+}
+
+const accessTitleKeys = {
+  'login-required': 'lens.qa.loginRequiredTitle',
+  forbidden: 'lens.qa.accessDeniedTitle',
+  'load-error': 'lens.qa.loadFailedTitle',
+  unpublished: 'lens.qa.unpublishedTitle',
+  'assistant-unavailable': 'lens.qa.assistantUnavailableTitle',
+  'not-found': 'lens.qa.notFound'
+}
+
+function syncAccessTitle() {
+  if (!accessState.value) return
+  pageTitle = t(accessTitleKeys[accessState.value])
+  document.title = pageTitle
 }
 
 function setAccessStateAfterError(error) {
   accessState.value = accessStateFromError(error)
-  pageTitle =
-    accessState.value === 'login-required'
-      ? t('lens.qa.loginRequiredTitle')
-      : accessState.value === 'forbidden'
-        ? t('lens.qa.accessDeniedTitle')
-        : accessState.value === 'load-error'
-          ? t('lens.qa.loadFailedTitle')
-          : t('lens.qa.notFound')
-  document.title = pageTitle
+  const payload = error?.response?.data
+  const slug = payload?.data?.assistant_slug ?? payload?.assistant_slug
+  if (
+    accessState.value === 'unpublished' &&
+    typeof slug === 'string' &&
+    /^[\w-]+$/.test(slug)
+  ) {
+    alternateListSlug.value = slug
+  }
+  syncAccessTitle()
 }
 
 async function load() {
   const currentRequest = ++requestId
   loading.value = true
   accessState.value = null
+  alternateListSlug.value = ''
   qa.value = null
+  previewFile.value = null
 
   try {
     const data = await getPublicQa(props.token)
@@ -335,7 +361,7 @@ async function retryLoad() {
   if (accessState.value === 'load-error') {
     accessContainer.value?.querySelector('button')?.focus()
   } else if (accessState.value) {
-    accessContainer.value?.focus()
+    accessContainer.value?.querySelector('h1')?.focus()
   } else {
     qaHeading.value?.focus()
   }
@@ -407,7 +433,17 @@ function goHome() {
   router.push('/')
 }
 
+function browseOtherQa() {
+  if (alternateListSlug.value) {
+    router.push({
+      name: 'PublicQaList',
+      params: { slug: alternateListSlug.value }
+    })
+  }
+}
+
 onMounted(load)
+watch(locale, syncAccessTitle)
 watch(
   () => props.token,
   () => {
@@ -436,6 +472,22 @@ onBeforeUnmount(() => {
   overflow: auto;
   scroll-padding-block: 8px;
   overscroll-behavior-y: contain;
+}
+
+@media (max-height: 360px) {
+  .public-qa-detail-gate {
+    padding-block: 8px;
+    padding-inline: 12px;
+  }
+
+  .public-qa-detail-gate .qa-access-state {
+    padding-block: 4px;
+    padding-inline: 8px;
+  }
+
+  .public-qa-detail-gate .qa-access-state > div {
+    row-gap: 7px;
+  }
 }
 
 html[data-theme='dark'] .public-qa-detail-scroll {

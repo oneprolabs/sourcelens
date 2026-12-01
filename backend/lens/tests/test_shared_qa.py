@@ -605,18 +605,58 @@ class SharedQAApiTests(TestCase):
         share.assistant = None
         share.save(update_fields=["assistant"])
 
-        self.client.force_authenticate(self.admin)
-        resp = self.client.get(f"/api/lens/public/qa/{token}/")
-        self.assertEqual(resp.status_code, 404)
+        url = f"/api/lens/public/qa/{token}/"
+        for viewer in (None, self.admin):
+            self.client.force_authenticate(viewer)
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.data, {"detail": "Shared Q&A not found."})
 
-    def test_hidden_single_returns_404(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data, {
+            "detail": "Shared Q&A not found.",
+            "code": "SHARED_QA_ASSISTANT_UNAVAILABLE",
+        })
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_hidden_share_can_only_explain_its_state_to_eligible_viewers(self):
+        self._set_moderation_tenant()
         token = self._share().data["token"]
         share = SharedQA.objects.get(token=token)
         share.status = SharedQA.Status.HIDDEN
         share.save(update_fields=["status"])
+        url = f"/api/lens/public/qa/{token}/"
         self.client.force_authenticate(user=None)
-        resp = self.client.get(f"/api/lens/public/qa/{token}/")
-        self.assertEqual(resp.status_code, 404)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data, {
+            "detail": "Shared Q&A not found.",
+            "code": "SHARED_QA_UNPUBLISHED",
+            "assistant_slug": self.assistant.slug,
+        })
+        self.assertIn("no-store", response["Cache-Control"])
+
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.save(update_fields=["visibility"])
+        for viewer in (None, self.other):
+            self.client.force_authenticate(viewer)
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.data, {"detail": "Shared Q&A not found."})
+
+        self.assistant.status = Assistant.Status.ARCHIVED
+        self.assistant.save(update_fields=["status"])
+        self.client.force_authenticate(self.admin)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data, {
+            "detail": "Shared Q&A not found.",
+            "code": "SHARED_QA_UNPUBLISHED",
+        })
+        share.refresh_from_db()
+        self.assertEqual(share.view_count, 0)
 
     def test_missing_single_returns_404_for_anonymous_viewer(self):
         self.client.force_authenticate(user=None)

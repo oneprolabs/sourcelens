@@ -15,12 +15,13 @@ async function publicQaDetail(getPublicQa) {
     .replace(/^import[^]*? from ['"][^'"]+['"]\n/gm, '')
   let mounted
   let unmount
+  const navigations = []
   const context = vm.createContext({
     ...vue,
     defineProps: () => ({ token: 'first' }),
     useI18n: () => ({ t: (key) => key, locale: vue.ref('en') }),
     useRoute: () => ({ fullPath: '/lens/qa/first' }),
-    useRouter: () => ({ push() {} }),
+    useRouter: () => ({ push: (target) => navigations.push(target) }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
     useUserStore: () => ({ isAuthenticated: false }),
     useSessionActivity: () => ({}),
@@ -38,6 +39,7 @@ async function publicQaDetail(getPublicQa) {
   return {
     mount: () => mounted(),
     unmount: () => unmount(),
+    navigations,
     run: (code) => vm.runInContext(code, context)
   }
 }
@@ -88,17 +90,62 @@ test('shared Q&A distinguishes temporary failure from access errors and can retr
   assert.equal(page.run('document.title'), 'Recovered')
 })
 
+test('only a known 404 state can offer an alternative list', async () => {
+  let response = {
+    status: 404,
+    data: {
+      code: 'SHARED_QA_UNPUBLISHED',
+      data: { assistant_slug: 'docs' }
+    }
+  }
+  const page = await publicQaDetail(async () => {
+    throw { response }
+  })
+
+  await page.mount()
+  assert.equal(page.run('accessState.value'), 'unpublished')
+  assert.equal(page.run('document.title'), 'lens.qa.unpublishedTitle')
+  page.run('browseOtherQa()')
+  assert.equal(page.navigations[0].name, 'PublicQaList')
+  assert.equal(page.navigations[0].params.slug, 'docs')
+
+  response = {
+    status: 404,
+    data: { code: 'SHARED_QA_ASSISTANT_UNAVAILABLE', assistant_slug: 'docs' }
+  }
+  await page.run('load()')
+  assert.equal(page.run('accessState.value'), 'assistant-unavailable')
+  assert.equal(page.run('document.title'), 'lens.qa.assistantUnavailableTitle')
+  page.run('browseOtherQa()')
+  assert.equal(page.navigations.length, 1)
+
+  response = {
+    status: 404,
+    data: { code: 'SHARED_QA_UNPUBLISHED', assistant_slug: '../admin' }
+  }
+  await page.run('load()')
+  assert.equal(page.run('accessState.value'), 'unpublished')
+  page.run('browseOtherQa()')
+  assert.equal(page.navigations.length, 1)
+
+  response = { status: 404 }
+  await page.run('load()')
+  assert.equal(page.run('accessState.value'), 'not-found')
+})
+
 test('an older failed request cannot replace the current Q&A', async () => {
   const previous = deferred()
   const page = await publicQaDetail((token) =>
     token === 'first' ? previous.promise : Promise.resolve({ title: 'Second' })
   )
   const initial = page.mount()
+  page.run("previewFile.value = { filename: 'previous.pdf' }")
   page.run("props.token = 'second'")
   await page.run('load()')
   previous.reject(new Error('old request failed'))
   await initial
   assert.equal(page.run('qa.value.title'), 'Second')
+  assert.equal(page.run('previewFile.value'), null)
   assert.equal(page.run('accessState.value'), null)
   assert.equal(page.run('document.title'), 'Second')
   assert.equal(page.run('loading.value'), false)
@@ -138,7 +185,9 @@ test('retry returns focus to the error or result without overriding a user move'
     document.activeElement = { inError: true };
     accessContainer.value = {
       contains: (element) => element?.inError,
-      querySelector: () => ({ focus: () => { document.focusResult = 'retry' } })
+      querySelector: (selector) => ({
+        focus: () => { document.focusResult = selector === 'h1' ? 'heading' : 'retry' }
+      })
     };
     qaHeading.value = { focus: () => { document.focusResult = 'result' } };
   `)
@@ -156,6 +205,16 @@ test('retry returns focus to the error or result without overriding a user move'
   pending.resolve({ title: 'Recovered' })
   await success
   assert.equal(page.run('document.focusResult'), 'result')
+
+  pending = deferred()
+  page.run('document.activeElement = { inError: true }')
+  const nowUnavailable = page.run('retryLoad()')
+  page.run('document.activeElement = document.body')
+  pending.reject({
+    response: { status: 404, data: { code: 'SHARED_QA_UNPUBLISHED' } }
+  })
+  await nowUnavailable
+  assert.equal(page.run('document.focusResult'), 'heading')
 
   pending = deferred()
   page.run(

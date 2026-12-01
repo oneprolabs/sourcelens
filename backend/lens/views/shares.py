@@ -260,6 +260,16 @@ class AdminSharedQAViewSet(BaseAdminViewSet):
         return response
 
 
+def _shared_qa_not_found(**state):
+    """Return an uncacheable 404, optionally with an eligible viewer's state."""
+
+    return Response(
+        {"detail": "Shared Q&A not found.", **state},
+        status=status.HTTP_404_NOT_FOUND,
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
 class PublicSharedQAView(APIView):
     """Single shared Q&A by token with assistant visibility rules."""
 
@@ -270,15 +280,26 @@ class PublicSharedQAView(APIView):
 
         share = (
             SharedQA.objects.select_related("assistant", "published_by")
-            .filter(token=token, status=SharedQA.Status.PUBLISHED)
+            .filter(token=token)
             .first()
         )
-        if share is None or share.assistant is None:
-            return Response(
-                {"detail": "Shared Q&A not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        if share is None:
+            return _shared_qa_not_found()
+        if share.assistant is None:
+            if share.published_by_id and share.published_by == request.user:
+                return _shared_qa_not_found(code="SHARED_QA_ASSISTANT_UNAVAILABLE")
+            return _shared_qa_not_found()
+
         access_error = _shared_qa_access_error(share.assistant, request.user, share=share)
+        if share.status != SharedQA.Status.PUBLISHED:
+            if share.status != SharedQA.Status.HIDDEN or access_error is not None:
+                return _shared_qa_not_found()
+            target = (
+                {"assistant_slug": share.assistant.slug}
+                if share.assistant.status == Assistant.Status.ACTIVE
+                else {}
+            )
+            return _shared_qa_not_found(code="SHARED_QA_UNPUBLISHED", **target)
         if access_error is not None:
             return access_error
         snapshot_shared_qa_files(share, strict=False)
