@@ -73,7 +73,7 @@
 | shared-nodes 节点 | `/management/platform/nodes` | §60、373–392、416–418、420–421、424–430、442、444–446、449–452、457–458、481、485、491、495、497、579、813、866–872、906、909、950、988、1003、1012 | 局部 |
 | nodeset 节点设置 | `/management/platform/node-settings` | §61、128、330、364、419、574、814、873、1025 | 局部 |
 | catalog-skill 技能 | `/management/platform/catalog/skills` | §62、146、150、239–240、331、432、434、436–439、637、815–818、874–875、903、906、911、1026、1091–1092 | 局部 |
-| catalog-mcp MCP Servers | `/management/platform/catalog/mcp` | §63、147、149、239–240、331、432、434–436、438–439、637、815–817、874–875、903、906、911、1091–1092 | 局部 |
+| catalog-mcp MCP Servers | `/management/platform/catalog/mcp` | §63、147、149、239–240、331、432、434–436、438–439、637、815–817、874–875、903、906、911、1091–1093 | 局部 |
 | catalog-conn 连接器 | `/management/platform/catalog/connectors` | §64、110–111、245、333–334、432、434、438、441、637、815–818、874–875、903、906、911、1090–1091 | 局部 |
 | llm-data 历史记录清理设置 | `/management/platform/llm/data-settings` | §93、455、570–571、638、819、876、951、1025 | 局部 |
 | task-stats 任务统计 | `/management/platform/tasks/stats` | §92、336–337、348–349、482、484、488、493、496、498、502、504、506–507、820、1013、1014 | 局部 |

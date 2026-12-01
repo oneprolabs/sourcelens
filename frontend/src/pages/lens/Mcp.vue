@@ -498,18 +498,48 @@
             id="mcp-detail-panel-version"
             role="tabpanel"
             aria-labelledby="mcp-detail-tab-version"
+            tabindex="0"
           >
-            <dl class="official-catalog-detail-summary">
-              <div>
-                <dt>{{ t('lensAdmin.skills.version') }}</dt>
-                <dd class="break-all font-mono">
-                  {{ detailRow.version || emptyValue }}
-                </dd>
-              </div>
-              <div>
-                <dt>{{ t('lensAdmin.skills.updatedAt') }}</dt>
-                <dd>{{ formatDate(detailRow.updated_at) }}</dd>
-              </div>
+            <div class="mcp-current-version">
+              <h3 id="mcp-current-version-title">
+                {{ t('catalog.currentVersion') }}
+              </h3>
+              <table aria-labelledby="mcp-current-version-title">
+                <colgroup>
+                  <col class="mcp-version-column" />
+                  <col />
+                  <col class="mcp-version-date-column" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ t('lensAdmin.skills.version') }}</th>
+                    <th scope="col">{{ t('catalog.versionDescription') }}</th>
+                    <th scope="col">{{ t('lensAdmin.skills.updatedAt') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <strong>{{ detailRow.version || emptyValue }}</strong>
+                    </td>
+                    <td>
+                      {{
+                        t(
+                          detailRow.version
+                            ? 'catalog.mcpVersionSource'
+                            : 'catalog.mcpVersionEmpty'
+                        )
+                      }}
+                      <span v-if="detailRow.version" class="mcp-version-badge">
+                        {{ t('catalog.versionCurrentBadge') }}
+                      </span>
+                    </td>
+                    <td>{{ formatDate(detailRow.updated_at) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <dl class="official-catalog-detail-summary mt-4">
               <div>
                 <dt>{{ t('lensAdmin.skills.uuid') }}</dt>
                 <dd class="break-all font-mono">{{ detailRow.uuid }}</dd>
@@ -543,7 +573,13 @@
             variant="outline"
             @click="editFromDetail"
           >
-            {{ t('common.edit') }}
+            {{
+              t(
+                detailTab === 'version'
+                  ? 'catalog.editMcpVersion'
+                  : 'common.edit'
+              )
+            }}
           </BaseButton>
         </template>
       </BaseDrawer>
@@ -555,7 +591,21 @@
         @close="closeModal"
       >
         <form id="mcp-form" @submit.prevent="save">
-          <fieldset :disabled="saving" class="min-w-0 space-y-4">
+          <fieldset v-if="mode === 'version'" :disabled="saving">
+            <FormRow
+              :label="t('lensAdmin.skills.version')"
+              for-id="mcp-version-input"
+            >
+              <input
+                id="mcp-version-input"
+                ref="versionEditor"
+                v-model.trim="form.version"
+                class="form-input"
+                maxlength="64"
+              />
+            </FormRow>
+          </fieldset>
+          <fieldset v-else :disabled="saving" class="min-w-0 space-y-4">
             <FormRow :label="t('lensAdmin.fields.name')">
               <input v-model="form.name" class="form-input" required />
             </FormRow>
@@ -652,11 +702,10 @@
               </p>
             </template>
             <BooleanRow v-model="form.enabled" />
-
-            <p v-if="formError" class="text-sm text-danger-700">
-              {{ formError }}
-            </p>
           </fieldset>
+          <p v-if="formError" role="alert" class="mt-4 text-sm text-danger-700">
+            {{ formError }}
+          </p>
         </form>
         <template #footer>
           <div class="flex flex-row-reverse gap-2">
@@ -735,7 +784,7 @@ const props = defineProps({
   initialMcpUuid: { type: String, default: '' }
 })
 const emit = defineEmits(['saved', 'close'])
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const officialCatalog = computed(() => route.meta.catalogMode === 'official')
 const { showSuccess, showError } = useToast()
@@ -756,6 +805,7 @@ const showModal = ref(false)
 const showDetail = ref(false)
 const detailRow = ref(null)
 const environmentEditor = ref(null)
+const versionEditor = ref(null)
 const detailTab = ref('overview')
 const detailEnvironment = computed(() =>
   Array.isArray(detailRow.value?.environment)
@@ -814,10 +864,21 @@ function closeDetail() {
 
 async function editFromDetail() {
   const row = detailRow.value
+  const editVersion = officialCatalog.value && detailTab.value === 'version'
   closeDetail()
   if (!row) return
   await nextTick()
-  startEdit(row)
+  if (editVersion) {
+    mode.value = 'version'
+    formError.value = ''
+    form.value = { uuid: row.uuid, version: row.version || '' }
+    showModal.value = true
+    await nextTick()
+    await nextTick()
+    versionEditor.value?.focus()
+  } else {
+    startEdit(row)
+  }
 }
 
 async function editEnvironmentFromDetail() {
@@ -873,12 +934,13 @@ function clearCatalogSearch() {
 }
 
 function formatDate(value) {
-  if (!value) return emptyValue
-  return new Intl.DateTimeFormat(undefined, {
+  const date = new Date(value)
+  if (!value || Number.isNaN(date.getTime())) return emptyValue
+  return new Intl.DateTimeFormat(locale.value, {
     year: 'numeric',
     month: 'short',
     day: 'numeric'
-  }).format(new Date(value))
+  }).format(date)
 }
 
 const pluginConnections = computed(() =>
@@ -959,6 +1021,7 @@ function goNextPage() {
 }
 
 const modalTitle = computed(() => {
+  if (mode.value === 'version') return t('catalog.editMcpVersion')
   const action =
     mode.value === 'create'
       ? t('lensAdmin.modal.create')
@@ -994,6 +1057,7 @@ function formFromRow(row) {
 }
 
 function buildPayload() {
+  if (mode.value === 'version') return { version: form.value.version.trim() }
   if (form.value.transport === 'plugin') {
     return {
       name: form.value.name,
@@ -1119,6 +1183,7 @@ async function saveByMode(uuid, payload) {
 
 async function save() {
   if (saving.value) return
+  const editingVersion = mode.value === 'version'
   saving.value = true
   formError.value = ''
   try {
@@ -1128,6 +1193,10 @@ async function save() {
     closeModal()
     if (props.embedded) emit('saved')
     else await load()
+    if (editingVersion) {
+      await nextTick()
+      catalogHeading.value?.focus()
+    }
   } catch (error) {
     formError.value = lensConfigurationErrorMessage(
       error,
@@ -1189,6 +1258,101 @@ watch(
 <style scoped src="./officialCatalog.css"></style>
 
 <style scoped>
+.mcp-current-version {
+  display: grid;
+  gap: 10px;
+}
+.mcp-current-version h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-text-subtle);
+  font:
+    600 10px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.mcp-current-version h3::after {
+  height: 1px;
+  flex: 1;
+  background: var(--sl-border-default);
+  content: '';
+}
+.mcp-current-version table {
+  width: 100%;
+  margin-block: -10px;
+  border-collapse: separate;
+  border-spacing: 0 10px;
+  table-layout: fixed;
+}
+.mcp-version-column {
+  width: 122px;
+}
+.mcp-version-date-column {
+  width: 90px;
+}
+.mcp-current-version :is(th, td) {
+  padding: 10px 0;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.mcp-current-version :is(th, td):not(:last-child) {
+  padding-inline-end: 12px;
+}
+.mcp-current-version th {
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.mcp-current-version td {
+  border-block-start: 1px solid var(--sl-border-soft);
+  color: var(--sl-text-primary);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.mcp-current-version td:first-child {
+  color: var(--sl-text-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+}
+.mcp-current-version td:last-child {
+  color: var(--sl-text-muted);
+  font-size: 13px;
+}
+.mcp-version-badge {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  padding-inline: 10px;
+  border-radius: 6px;
+  background: #e6f7ef;
+  color: #1f9d6b;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+:global(:root[data-theme='dark'] .mcp-version-badge) {
+  background: rgb(73 211 154 / 14%);
+  color: #49d39a;
+}
+@media (max-width: 820px) {
+  .mcp-version-badge {
+    height: 20px;
+    padding-inline: 9px;
+    font-size: 11px;
+  }
+  .mcp-current-version td:first-child {
+    font-size: 11.5px;
+  }
+  .mcp-current-version td:last-child {
+    font-size: 12px;
+  }
+}
 .form-input {
   @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
 }
