@@ -63,9 +63,9 @@
       <router-link
         v-if="assistantSlug && (!showQaLink || isAuthenticated)"
         :to="`/lens/assistants/${assistantSlug}/chat`"
-        :class="{ 'public-lens-primary': isAuthenticated }"
+        :class="{ 'public-lens-pill': combineVisitorActions }"
         :title="t('lens.qa.headerAsk')"
-        class="public-lens-control public-lens-pill public-lens-action"
+        class="public-lens-control public-lens-action rounded-full"
       >
         <span
           v-if="combineVisitorActions"
@@ -73,14 +73,21 @@
           aria-hidden="true"
           >/</span
         >
-        <MessageSquare
-          v-if="compactAskIcon"
-          :size="16"
-          class="min-[360px]:hidden"
-          aria-hidden="true"
-        />
-        <span :class="{ 'sr-only min-[360px]:not-sr-only': compactAskIcon }">
-          {{ t('lens.qa.headerAsk') }}
+        <span
+          :class="{
+            'public-lens-action-label public-lens-pill public-lens-primary':
+              isAuthenticated
+          }"
+        >
+          <MessageSquare
+            v-if="compactAskIcon"
+            :size="16"
+            class="min-[360px]:hidden"
+            aria-hidden="true"
+          />
+          <span :class="{ 'sr-only min-[360px]:not-sr-only': compactAskIcon }">
+            {{ t('lens.qa.headerAsk') }}
+          </span>
         </span>
       </router-link>
     </div>
@@ -272,7 +279,8 @@ html[data-theme='dark'] .public-lens-header {
   pointer-events: none;
 }
 
-.public-lens-login-label {
+.public-lens-login-label,
+.public-lens-action-label {
   display: inline-flex;
   height: 30px;
   min-width: 44px;
@@ -280,16 +288,19 @@ html[data-theme='dark'] .public-lens-header {
   justify-content: center;
 }
 
-.public-lens-login:hover {
+.public-lens-login:hover,
+.public-lens-action:hover {
   background: transparent;
 }
 
-.public-lens-login:hover .public-lens-login-label {
+.public-lens-login:hover .public-lens-login-label,
+.public-lens-action:hover .public-lens-action-label {
   filter: brightness(1.08);
 }
 
 @media (width < 360px) {
-  .public-lens-action {
+  .public-lens-action,
+  .public-lens-action-label {
     padding-inline: 0;
   }
 }
@@ -302,7 +313,7 @@ html[data-theme='dark'] .public-lens-header {
   }
 }
 
-@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .public-lens-control {
     height: 30px;
     min-width: 0;
