@@ -13,14 +13,14 @@
             :loading="loading"
             :disabled="!!saving"
             :title="t('common.refresh')"
-            @click="load"
+            @click="load()"
             ><RefreshCw :size="15" aria-hidden="true" /><span class="sr-only">{{
               t('common.refresh')
             }}</span></BaseButton
           >
         </div>
         <div class="admin-heading-copy">
-          <h1>
+          <h1 ref="connectorHeading" :tabindex="connectorOnly ? -1 : undefined">
             {{
               t(
                 connectorOnly
@@ -129,7 +129,7 @@
           size="sm"
           variant="outline"
           :loading="loading"
-          @click="load"
+          @click="load()"
           >{{ t('common.tryAgain') }}</BaseButton
         >
       </div>
@@ -154,7 +154,10 @@
           <span class="hidden h-3.5 rounded bg-surface-hover sm:block" />
         </div>
       </div>
-      <BaseLoading v-else-if="loading" />
+      <ListLoadingState
+        v-else-if="loading && !error"
+        class="admin-list-panel catalog-list-loading"
+      />
       <section v-else-if="connectorOnly" class="admin-list-panel">
         <div
           v-if="!error && connectorRows.length"
@@ -190,7 +193,26 @@
             {{ t('catalog.clearAll') }}
           </button>
         </div>
-        <ListResultState v-if="error" error @retry="load" />
+        <span v-if="loading && error" class="sr-only" role="status">
+          {{ t('common.loading') }}
+        </span>
+        <ListResultState v-if="error" error>
+          <template #retry-action>
+            <BaseButton
+              class="connector-retry"
+              size="sm"
+              :aria-disabled="loading"
+              @click="retryConnectors"
+            >
+              <RefreshCw
+                :size="14"
+                :class="{ 'motion-safe:animate-spin': loading }"
+                aria-hidden="true"
+              />
+              {{ t('common.tryAgain') }}
+            </BaseButton>
+          </template>
+        </ListResultState>
         <div v-else-if="!connectorRows.length" class="official-catalog-empty">
           <span class="official-catalog-empty-icon"
             ><Plug :size="20" aria-hidden="true"
@@ -210,7 +232,7 @@
             class="connector-manifest-error"
           >
             <span>{{ t('catalog.connectorFieldsLoadFailed') }}</span>
-            <button type="button" @click="load">
+            <button type="button" @click="load()">
               {{ t('common.tryAgain') }}
             </button>
           </div>
@@ -220,7 +242,7 @@
             class="connector-manifest-error"
           >
             <span>{{ t('catalog.connectorUsageLoadFailed') }}</span>
-            <button type="button" @click="load">
+            <button type="button" @click="load()">
               {{ t('common.tryAgain') }}
             </button>
           </div>
@@ -787,6 +809,7 @@ import CatalogCard from './components/CatalogCard.vue'
 import CatalogConfigurationDetails from './components/CatalogConfigurationDetails.vue'
 import CatalogEnvironment from './components/CatalogEnvironment.vue'
 import CatalogTile from './components/CatalogTile.vue'
+import ListLoadingState from './components/ListLoadingState.vue'
 import ListResultState from './components/ListResultState.vue'
 
 const { t, te, locale } = useI18n()
@@ -799,6 +822,7 @@ const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const kind = ref('all')
 const view = ref('discover')
 const rows = ref([])
+const connectorHeading = ref(null)
 const connectorSearch = ref('')
 const connectorSearchInput = ref(null)
 function clearConnectorSearch() {
@@ -972,7 +996,11 @@ function selectView(option) {
   initialized = true
   view.value = option
 }
-async function load() {
+function retryConnectors(event) {
+  if (!loading.value) return load(event.currentTarget)
+}
+
+async function load(retryButton = null) {
   if (saving.value) return
   const requestId = ++loadRequestId
   loading.value = true
@@ -1095,8 +1123,16 @@ async function load() {
         : 'discover'
     initialized = true
   }
+  const restoreFocus =
+    retryButton && !failures.length && retryButton === document.activeElement
   error.value = failures.length ? t('catalog.partialLoadFailed') : ''
   loading.value = false
+  if (restoreFocus) {
+    await nextTick()
+    if (requestId !== loadRequestId) return
+    const nextFocus = connectorSearchInput.value || connectorHeading.value
+    nextFocus?.focus()
+  }
   if (connectorOnly.value && !error.value) {
     const manifests = await Promise.allSettled(
       connectorRows.value.map((row) => getPluginManifest(row.key))
@@ -1237,6 +1273,7 @@ watch(
     view.value = 'discover'
     initialized = false
     rows.value = []
+    error.value = ''
     connectionCount.value = '—'
     connectionsByPlugin.value = Object.create(null)
     failedKinds.value = new Set()
@@ -1265,6 +1302,24 @@ onBeforeUnmount(() => {
 <style scoped>
 .marketplace-page:has(> .catalog-capability-bar) {
   gap: 12px;
+}
+.connector-retry {
+  position: relative;
+  height: 36px;
+  gap: 6px;
+  padding-inline: 18px;
+  border-radius: 999px;
+  font-size: 12.5px;
+}
+.connector-retry[aria-disabled='true'] {
+  cursor: wait;
+}
+@media (width < 821px), (hover: none), (any-pointer: coarse) {
+  .connector-retry::after {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
+  }
 }
 .marketplace-summary {
   display: flex;

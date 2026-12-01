@@ -77,27 +77,10 @@
           <span v-if="loading && loadError" class="sr-only" role="status">
             {{ t('common.loading') }}
           </span>
-          <div
+          <ListLoadingState
             v-if="loading && !loadError"
             class="env-list-skeleton"
-            role="status"
-          >
-            <span class="sr-only">{{ t('common.loading') }}</span>
-            <div
-              v-for="index in 7"
-              :key="index"
-              class="env-skeleton-row"
-              aria-hidden="true"
-            >
-              <span class="env-skeleton-block size-[30px] rounded-md" />
-              <span class="grid gap-1.5">
-                <span class="env-skeleton-block h-3 w-3/5" />
-                <span class="env-skeleton-block h-[9px] w-[35%]" />
-              </span>
-              <span class="env-skeleton-block h-3.5" />
-              <span class="env-skeleton-block h-3.5" />
-            </div>
-          </div>
+          />
           <ListResultState
             v-else-if="loadError"
             class="env-list-error"
@@ -762,6 +745,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import ListLoadingState from './components/ListLoadingState.vue'
 import ListResultState from './components/ListResultState.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
@@ -1716,37 +1700,6 @@ onBeforeUnmount(() => {
 
 .env-variables-page:has(.env-pagination) {
   padding-bottom: 32px;
-}
-.env-skeleton-row {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 80px 60px;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--sl-border-soft);
-}
-.env-skeleton-block {
-  border-radius: 4px;
-  background: linear-gradient(
-      90deg,
-      rgb(var(--sl-bg-selected-rgb)) 25%,
-      var(--sl-bg-hover) 50%,
-      rgb(var(--sl-bg-selected-rgb)) 75%
-    )
-    0 0 / 200% 100%;
-}
-.env-skeleton-row > .env-skeleton-block:first-child {
-  border-radius: 6px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .env-skeleton-block {
-    animation: env-skeleton-shimmer 1.3s linear infinite;
-  }
-  @keyframes env-skeleton-shimmer {
-    to {
-      background-position: -200% 0;
-    }
-  }
 }
 .env-retry[aria-disabled='true'] {
   cursor: wait;
