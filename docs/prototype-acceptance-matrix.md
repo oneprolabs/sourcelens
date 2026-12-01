@@ -81,7 +81,7 @@
 | task-set 任务设置 | `/management/platform/tasks/settings` | §90、335、431、475、572、638、820、1023 | 局部 |
 | n-stats 通知发送统计 | `/management/platform/notifications/stats` | §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821、1015–1016、1018、1020–1022 | 局部 |
 | n-records 通知发送明细 | `/management/platform/notifications/records` | §70、99、119、311–313、346–347、477、492、499–500、505、509、519、578、822、843、906、907、950、970、972、981、1012、1017、1021 | 局部 |
-| n-set 通知设置 | `/management/platform/notifications/settings` | §71、98、314、573、638、821、950、1017 | 局部 |
+| n-set 通知设置 | `/management/platform/notifications/settings` | §71、98、314、573、638、821、950、1017、1024 | 局部 |
 | a-msgs 消息发布 | `/management/platform/notifications/messages` | §68、117、121、309–310、370、640、824、948、978 | 局部 |
 | lenset 全局配置 | `/management/platform/settings` | §94、153、472、489、510、520、522、530–531、538、577、814、825、873 | 局部 |
 | p-audit 审计日志 | `/management/platform/audit` | §72–73、108–109、261、323、365、478–480、483、635、812、906、910、1010 | 局部 |

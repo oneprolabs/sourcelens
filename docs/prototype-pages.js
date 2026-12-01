@@ -530,8 +530,8 @@ window.prototypePages = [
     "name": "通知设置",
     "group": "平台控制台",
     "route": "/management/platform/notifications/settings",
-    "current": "移动面板头 59px，窄屏操作区 44px；读取、保存和清理计划校验随界面语言更新",
-    "evidence": "证据 §71、98、314、573、638、821、950、1017",
+    "current": "320／360px 面板上缘、桌面保存按钮和清理开关行对齐；窄屏保留 44px 触区，停用反馈随界面语言更新",
+    "evidence": "证据 §71、98、314、573、638、821、950、1017、1024",
     "todo": "复验实际定时派送与其他清理状态；补齐缺失设置契约。",
     "priority": true,
     "new": true
