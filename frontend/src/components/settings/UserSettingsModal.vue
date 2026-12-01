@@ -31,7 +31,8 @@
           :class="{
             'settings-profile': activeSection === 'profile',
             'settings-appearance': activeSection === 'appearance',
-            'settings-agent': activeSection === 'agent-integration'
+            'settings-agent': activeSection === 'agent-integration',
+            'settings-notifications': activeSection === 'notifications'
           }"
         >
           <header
@@ -548,20 +549,46 @@ onBeforeUnmount(closeDialog)
   background: var(--appearance-canvas);
 }
 
-.settings-agent .settings-nav {
+:is(.settings-agent, .settings-notifications) .settings-nav {
   background: #f3f3f5;
 }
 
-.settings-agent .settings-content {
+:is(.settings-agent, .settings-notifications) .settings-content {
   scrollbar-width: thin;
 }
 
-:global(:root[data-theme='dark'] .settings-agent) {
+:global(
+  :root[data-theme='dark'] :is(.settings-agent, .settings-notifications)
+) {
   background: #222328;
 }
 
-:global(:root[data-theme='dark'] .settings-agent .settings-nav) {
+:global(
+  :root[data-theme='dark']
+    :is(.settings-agent, .settings-notifications)
+    .settings-nav
+) {
   background: #1b1c20;
+}
+
+.settings-notifications {
+  --notification-ink: #17181c;
+  --notification-muted: #6b6e77;
+  --notification-divider: #f1f1f4;
+  --notification-track: #dcdce1;
+}
+
+:global(:root[data-theme='dark'] .settings-notifications) {
+  --notification-ink: #ececef;
+  --notification-muted: #9c9fa9;
+  --notification-divider: #292b31;
+  --notification-track: #3a3c44;
+}
+
+@media (max-width: 820px) {
+  .settings-notifications .settings-nav {
+    padding-block: 8px;
+  }
 }
 
 .appearance-heading {

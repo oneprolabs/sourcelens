@@ -1031,7 +1031,9 @@
       "completionIndicator": "Answer completion reminders",
       "completionIndicatorDesc": "Show a reminder in the tab title and an unread dot beside conversations with completed answers.",
       "nativeBrowserNotifications": "Native browser notifications",
-      "nativeBrowserNotificationsDesc": "When SourceLens is in the background, show a system notification for completed answers. Your browser will ask for permission.",
+      "nativeBrowserNotificationsDesc": "Show a system notification when an answer is ready and SourceLens is in the background.",
+      "nativeBrowserNotificationsPermission": "Allow notifications for this site in your browser settings, then try again.",
+      "nativeBrowserNotificationsUnavailable": "Browser notifications are unavailable on this device.",
       "nativeAnswerCompletedTitle": "Answer completed",
       "nativeAnswerCompletedBody": "Your answer is ready. Click to open the conversation.",
       "agentIntegration": "Agent Integration",
@@ -1129,6 +1131,7 @@
       "subscribe": "Subscribe",
       "unsubscribe": "Unsubscribe",
       "empty": "No subscriptions available. Ask an administrator to publish a rule and configure an email channel.",
+      "loadFailed": "Could not load subscriptions. Please try again.",
       "failed": "Unable to update subscriptions."
     }
   },

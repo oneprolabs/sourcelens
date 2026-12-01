@@ -1031,7 +1031,9 @@
       "completionIndicator": "Recordatorios de finalización de respuesta",
       "completionIndicatorDesc": "Mostrar un recordatorio en el título de la pestaña y un punto no leído junto a las conversaciones con respuestas completas.",
       "nativeBrowserNotifications": "Notificaciones nativas del navegador",
-      "nativeBrowserNotificationsDesc": "Cuando SourceLens esté en segundo plano, muestra una notificación del sistema para respuestas completadas. Tu navegador pedirá permiso.",
+      "nativeBrowserNotificationsDesc": "Muestra una notificación del sistema cuando una respuesta está lista y SourceLens está en segundo plano.",
+      "nativeBrowserNotificationsPermission": "Permite las notificaciones de este sitio en tu navegador y vuelve a intentarlo.",
+      "nativeBrowserNotificationsUnavailable": "Las notificaciones del navegador no están disponibles en este dispositivo.",
       "nativeAnswerCompletedTitle": "Respuesta completada",
       "nativeAnswerCompletedBody": "Tu respuesta está lista. Haz clic para abrir la conversación.",
       "agentIntegration": "Integración de agentes",
@@ -1129,6 +1131,7 @@
       "subscribe": "Suscribirse",
       "unsubscribe": "Cancelar suscripción",
       "empty": "No hay reglas disponibles. Pide al administrador que publique una regla y configure el correo.",
+      "loadFailed": "No se pudieron cargar las suscripciones. Inténtalo de nuevo.",
       "failed": "No se pudieron actualizar las suscripciones."
     }
   },

@@ -1027,11 +1027,13 @@
       "releaseNotes": "更新日志",
       "releaseNotesUnread": "有新的更新日志",
       "notifications": "通知",
-      "notificationsDesc": "选择长时间运行的回答完成后，SourceLens 提醒你的方式。",
+      "notificationsDesc": "长时间运行的回答完成后，通过以下方式提醒你。",
       "completionIndicator": "回答完成提醒",
       "completionIndicatorDesc": "在标签页标题显示提醒，并在有已完成回答的会话旁显示未读点。",
       "nativeBrowserNotifications": "浏览器原生通知",
-      "nativeBrowserNotificationsDesc": "SourceLens 在后台时，通过系统通知提醒回答已完成。浏览器将请求通知权限。",
+      "nativeBrowserNotificationsDesc": "页面不在前台时，通过系统通知提醒你回答已完成。",
+      "nativeBrowserNotificationsPermission": "请在浏览器设置中允许此站点发送通知，然后重试。",
+      "nativeBrowserNotificationsUnavailable": "当前设备无法使用浏览器通知。",
       "nativeAnswerCompletedTitle": "回答已完成",
       "nativeAnswerCompletedBody": "你的回答已准备好，点击打开对应会话。",
       "agentIntegration": "智能体集成",
@@ -1129,6 +1131,7 @@
       "subscribe": "订阅",
       "unsubscribe": "退订",
       "empty": "暂无可订阅规则。请管理员开放规则并配置邮件渠道。",
+      "loadFailed": "无法加载订阅，请重试。",
       "failed": "订阅操作失败，请重试。"
     }
   },
