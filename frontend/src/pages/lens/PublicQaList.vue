@@ -176,7 +176,7 @@
               (nextOffset !== null || items.length > PAGE_SIZE)
             "
             ref="moreSection"
-            class="public-qa-more mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-2 rounded-[9px] border px-4 py-2.5 text-xs leading-none min-[821px]:justify-between min-[821px]:py-3 min-[821px]:text-[13px]"
+            class="public-qa-more mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-2 rounded-[9px] border px-4 text-xs leading-none min-[821px]:justify-between min-[821px]:text-[13px]"
           >
             <p
               v-if="loadMoreError"
@@ -593,7 +593,8 @@ html[data-theme='dark'] .public-qa-list-page {
   border-color: var(--qa-line);
 }
 .public-qa-more {
-  min-height: 66px;
+  min-height: 50px;
+  padding-block: 2px;
   color: var(--qa-muted);
 }
 .public-qa-more-button {
@@ -652,15 +653,15 @@ html[data-theme='dark'] .public-qa-list-page {
   outline-offset: 1px;
 }
 @media (min-width: 821px) {
+  .public-qa-more {
+    min-height: 54px;
+    padding-block: 4px;
+  }
+
   .public-qa-search {
     --qa-search-height: 34px;
     --qa-search-padding: 12px;
     --qa-search-inset: 5px;
-  }
-}
-@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
-  .public-qa-search {
-    --qa-search-inset: 0px;
   }
 }
 .public-qa-empty-action {
@@ -697,13 +698,17 @@ html[data-theme='dark'] .public-qa-ask {
   box-shadow: none;
   color: #0f1530;
 }
-@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .public-qa-more {
-    min-height: 54px;
+    padding-block: 12px;
   }
 
   .public-qa-more-button {
     height: 28px;
+  }
+
+  .public-qa-search {
+    --qa-search-inset: 0px;
   }
 
   .public-qa-empty-action {
