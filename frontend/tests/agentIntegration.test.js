@@ -25,10 +25,17 @@ for (const language of ['en', 'zh-CN', 'es']) {
   )
 
   test(`${language}: setup prompts preserve permanent and finite validity through revocation`, async () => {
+    const alternate = language === 'en' ? 'es' : 'en'
+    const alternateMessages = JSON.parse(
+      await readFile(
+        new URL(`../src/locales/${alternate}.json`, import.meta.url),
+        'utf8'
+      )
+    )
     const i18n = createI18n({
       legacy: false,
       locale: language,
-      messages: { [language]: messages }
+      messages: { [language]: messages, [alternate]: alternateMessages }
     })
     const requestedMonths = []
     const requestedDescriptions = []
@@ -86,6 +93,14 @@ for (const language of ['en', 'zh-CN', 'es']) {
       /Invalid Date|\{date\}|\{validity\}/
     )
     const permanentPrompt = component.prompt.value
+    i18n.global.locale.value = alternate
+    assert.ok(component.prompt.value.includes('sample-agent-credential'))
+    assert.ok(
+      component.prompt.value.includes(
+        alternateMessages.settings.modal.agentIntegrationNeverExpires
+      )
+    )
+    i18n.global.locale.value = language
     component.handleRevoked('another-authorization')
     assert.equal(component.prompt.value, permanentPrompt)
     component.handleRevoked('authorization-0')
@@ -147,7 +162,10 @@ test('authorization list removes a revoked token only after the server confirms'
     ['one', 'two']
   )
   assert.deepEqual(events, [])
-  assert.deepEqual(errors, ['settings.modal.agentIntegrationRevokeFailed'])
+  assert.deepEqual(
+    errors.map((message) => message()),
+    ['settings.modal.agentIntegrationRevokeFailed']
+  )
   fails = false
   await list.revoke('one')
   assert.deepEqual(
@@ -198,7 +216,10 @@ test('editing descriptions preserves data on failure and applies the saved value
   await list.saveDescription('one')
   assert.equal(list.tokens.value[0].description, 'Original')
   assert.equal(list.editingId.value, 'one')
-  assert.deepEqual(errors, ['settings.modal.agentIntegrationDescriptionFailed'])
+  assert.deepEqual(
+    errors.map((message) => message()),
+    ['settings.modal.agentIntegrationDescriptionFailed']
+  )
   fails = false
   await list.saveDescription('one')
   assert.equal(list.tokens.value[0].description, 'Laptop')

@@ -9,7 +9,7 @@
       </h3>
       <button
         type="button"
-        class="min-h-11 text-xs text-theme-secondary hover:text-theme aria-disabled:opacity-60 min-[821px]:min-h-8"
+        class="agent-token-action text-xs text-theme-secondary hover:text-theme aria-disabled:opacity-60"
         :aria-disabled="refreshUnavailable()"
         @click="retryRefresh"
       >
@@ -29,9 +29,9 @@
       <li
         v-for="token in tokens"
         :key="token.id"
-        class="flex flex-wrap items-start justify-between gap-3 py-3"
+        class="flex flex-col items-start justify-between gap-3 py-3 min-[480px]:flex-row"
       >
-        <div class="min-w-0 flex-1 space-y-1">
+        <div class="w-full min-w-0 flex-1 space-y-1 min-[480px]:w-auto">
           <template v-if="editingId === token.id">
             <label :for="`agent-token-description-${token.id}`" class="sr-only">
               {{ t('settings.modal.agentIntegrationDescription') }}
@@ -45,7 +45,7 @@
               :placeholder="
                 t('settings.modal.agentIntegrationDescriptionPlaceholder')
               "
-              class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-theme placeholder:text-theme-muted focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+              class="agent-token-action w-full rounded-[10px] border border-line bg-surface px-2.5 text-[13px] text-theme placeholder:text-theme-muted focus:outline-none focus:ring-2 focus:ring-primary-500/20"
               @keydown.enter.prevent="saveDescription(token.id)"
               @keydown.esc.prevent="cancelEditing"
             />
@@ -56,7 +56,9 @@
           >
             {{ token.description }}
           </p>
-          <p class="font-mono text-xs text-theme">{{ token.token_hint }}</p>
+          <p class="break-all font-mono text-xs text-theme">
+            {{ token.token_hint }}
+          </p>
           <p class="text-xs text-theme-muted">
             {{
               t('settings.modal.agentIntegrationTokenCreated', {
@@ -79,7 +81,7 @@
             <button
               type="button"
               :disabled="savingId !== null"
-              class="rounded-lg border border-line px-3 py-1.5 text-xs text-theme-secondary hover:bg-surface-hover disabled:opacity-60"
+              class="agent-token-action rounded-[10px] border border-line px-3 text-xs text-theme-secondary hover:bg-surface-hover disabled:opacity-60"
               @click="cancelEditing"
             >
               {{ t('common.cancel') }}
@@ -87,7 +89,7 @@
             <button
               type="button"
               :disabled="savingId !== null"
-              class="rounded-lg border border-line px-3 py-1.5 text-xs text-theme-secondary hover:bg-surface-hover disabled:opacity-60"
+              class="agent-token-action rounded-[10px] border border-line px-3 text-xs text-theme-secondary hover:bg-surface-hover disabled:opacity-60"
               @click="saveDescription(token.id)"
             >
               {{ t('common.save') }}
@@ -96,20 +98,20 @@
           <template v-else>
             <button
               type="button"
-              class="rounded-lg border border-line px-3 py-1.5 text-xs text-theme-secondary hover:bg-surface-hover disabled:opacity-60"
+              class="agent-token-action agent-token-edit rounded-[10px] border border-line px-3 text-xs text-theme-secondary hover:bg-surface-hover disabled:opacity-60"
               :disabled="editingId !== null || revokingId !== null"
               :aria-label="
                 t('settings.modal.agentIntegrationEditDescriptionNamed', {
                   token: token.token_hint
                 })
               "
-              @click="startEditing(token)"
+              @click="startEditing(token, $event.currentTarget.closest('li'))"
             >
               {{ t('settings.modal.agentIntegrationEditDescription') }}
             </button>
             <button
               type="button"
-              class="rounded-lg border border-line px-3 py-1.5 text-xs text-danger-700 hover:bg-surface-hover disabled:opacity-60"
+              class="agent-token-action rounded-[10px] border border-line px-3 text-xs text-danger-700 hover:bg-surface-hover disabled:opacity-60"
               :disabled="editingId !== null || revokingId !== null"
               :aria-label="
                 t('settings.modal.agentIntegrationRevokeNamed', {
@@ -128,7 +130,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import {
@@ -149,6 +151,7 @@ const revokingId = ref(null)
 const editingId = ref(null)
 const editingDescription = ref('')
 const savingId = ref(null)
+let editingRow = null
 const refreshUnavailable = () =>
   loading.value || savingId.value !== null || revokingId.value !== null
 
@@ -172,15 +175,33 @@ function retryRefresh() {
   if (!refreshUnavailable()) refresh()
 }
 
-function startEditing(token) {
+function startEditing(token, row = null) {
   editingId.value = token.id
   editingDescription.value = token.description || ''
+  editingRow = row
+  if (row) nextTick(() => row.querySelector('input')?.focus())
 }
 
 function cancelEditing() {
   if (savingId.value !== null) return
+  finishEditing()
+}
+
+function finishEditing() {
+  const row = editingRow
+  const restore =
+    row &&
+    (row.contains(document.activeElement) ||
+      document.activeElement === document.body)
+  editingRow = null
   editingId.value = null
   editingDescription.value = ''
+  if (restore) {
+    nextTick(() => {
+      if (document.activeElement === document.body)
+        row.querySelector('.agent-token-edit')?.focus()
+    })
+  }
 }
 
 async function saveDescription(id) {
@@ -193,10 +214,9 @@ async function saveDescription(id) {
     tokens.value = tokens.value.map((token) =>
       token.id === id ? { ...token, description: result.description } : token
     )
-    editingId.value = null
-    editingDescription.value = ''
-  } catch (error) {
-    showError(t('settings.modal.agentIntegrationDescriptionFailed'))
+    finishEditing()
+  } catch {
+    showError(() => t('settings.modal.agentIntegrationDescriptionFailed'))
   } finally {
     savingId.value = null
   }
@@ -208,8 +228,8 @@ async function revoke(id) {
     await revokeAgentToken(id)
     tokens.value = tokens.value.filter((token) => token.id !== id)
     emit('revoked', id)
-  } catch (error) {
-    showError(t('settings.modal.agentIntegrationRevokeFailed'))
+  } catch {
+    showError(() => t('settings.modal.agentIntegrationRevokeFailed'))
   } finally {
     revokingId.value = null
   }
@@ -218,3 +238,15 @@ async function revoke(id) {
 onMounted(refresh)
 defineExpose({ refresh })
 </script>
+
+<style scoped>
+.agent-token-action {
+  min-height: 34px;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .agent-token-action {
+    min-height: 44px;
+  }
+}
+</style>

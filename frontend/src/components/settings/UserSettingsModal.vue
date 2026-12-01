@@ -30,7 +30,8 @@
           class="settings-modal relative flex h-[min(501px,90dvh)] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-soft-lg min-[821px]:h-[501px] min-[821px]:max-h-[calc(100dvh_-_32px)] min-[821px]:max-w-[640px] min-[821px]:rounded-2xl"
           :class="{
             'settings-profile': activeSection === 'profile',
-            'settings-appearance': activeSection === 'appearance'
+            'settings-appearance': activeSection === 'appearance',
+            'settings-agent': activeSection === 'agent-integration'
           }"
         >
           <header
@@ -545,6 +546,22 @@ onBeforeUnmount(closeDialog)
 
 .settings-appearance .settings-nav {
   background: var(--appearance-canvas);
+}
+
+.settings-agent .settings-nav {
+  background: #f3f3f5;
+}
+
+.settings-agent .settings-content {
+  scrollbar-width: thin;
+}
+
+:global(:root[data-theme='dark'] .settings-agent) {
+  background: #222328;
+}
+
+:global(:root[data-theme='dark'] .settings-agent .settings-nav) {
+  background: #1b1c20;
 }
 
 .appearance-heading {
