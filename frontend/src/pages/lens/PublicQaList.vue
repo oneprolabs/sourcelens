@@ -517,6 +517,11 @@ html[data-theme='dark'] .public-qa-list-page {
   border-radius: 4px;
   background: var(--qa-line-strong);
 }
+@media (min-width: 1140px) {
+  .public-qa-list-scroll {
+    scrollbar-gutter: stable both-edges;
+  }
+}
 @media (max-height: 320px) {
   .public-qa-access-main {
     padding-block: 8px;
