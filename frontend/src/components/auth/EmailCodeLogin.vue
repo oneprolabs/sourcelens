@@ -19,8 +19,8 @@
       v-if="!codeSent"
       ref="turnstileRef"
       @verified="onTurnstileVerified"
-      @expired="turnstilePassed = false"
-      @error="turnstilePassed = false"
+      @expired="turnstileToken = ''"
+      @error="turnstileToken = ''"
     />
 
     <div
@@ -130,7 +130,6 @@ watch(errorMessage, (value) => emit('error', value))
 const codeForm = reactive({ code: '' })
 const codeSent = ref(false)
 const codeFields = ref(null)
-const turnstilePassed = ref(false)
 const turnstileToken = ref('')
 const turnstileRef = ref(null)
 const cooldown = ref(0)
@@ -141,7 +140,6 @@ const isValidEmail = (value) => /\S+@\S+\.\S+/.test(value)
 
 const onTurnstileVerified = (token) => {
   turnstileToken.value = token || ''
-  turnstilePassed.value = true
 }
 
 const startCooldown = (seconds) => {
@@ -190,7 +188,7 @@ const handleSendCode = async () => {
       t,
       'auth.codeLogin.sendFailed'
     )
-    turnstilePassed.value = false
+    turnstileToken.value = ''
     turnstileRef.value?.reset?.()
   } finally {
     loading.value = false

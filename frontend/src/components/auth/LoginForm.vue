@@ -133,8 +133,8 @@
       <TurnstileWidget
         ref="pwTurnstileRef"
         @verified="onPwVerified"
-        @expired="pwTurnstilePassed = false"
-        @error="pwTurnstilePassed = false"
+        @expired="pwTurnstileToken = ''"
+        @error="pwTurnstileToken = ''"
       />
 
       <div
@@ -215,22 +215,19 @@ const credentialError = computed(() =>
 const formData = reactive({ email: '', password: '' })
 const errors = reactive({ email: '', password: '' })
 
-const pwTurnstilePassed = ref(false)
 const pwTurnstileToken = ref('')
 const pwTurnstileRef = ref(null)
 
 const onPwVerified = (token) => {
   pwTurnstileToken.value = token || ''
-  pwTurnstilePassed.value = true
 }
 
 const toggleMode = () => {
-  mode.value = mode.value === 'code' ? 'password' : 'code'
-  errorMessage.value = ''
-  codeError.value = ''
+  setMode(mode.value === 'code' ? 'password' : 'code')
 }
 
 const setMode = (value) => {
+  if (mode.value !== value) pwTurnstileToken.value = ''
   mode.value = value
   passwordVisible.value = false
   errorMessage.value = ''
@@ -276,7 +273,7 @@ const handleLogin = async () => {
       t,
       'auth.loginError'
     )
-    pwTurnstilePassed.value = false
+    pwTurnstileToken.value = ''
     pwTurnstileRef.value?.reset?.()
     loading.value = false
   }

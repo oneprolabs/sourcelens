@@ -361,9 +361,6 @@ const navigate = async (target) => {
   color: var(--auth-form-muted);
   pointer-events: auto;
 }
-:deep(.auth-page-form .turnstile-widget:empty) {
-  display: none;
-}
 :deep(.auth-page-form [data-ui-button][data-variant='primary']) {
   min-height: 46px;
   padding-inline: 22px;

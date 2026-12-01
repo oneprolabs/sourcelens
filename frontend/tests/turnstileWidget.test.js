@@ -15,23 +15,33 @@ async function mountWidget(
     .replace(/^import .*$/gm, '')
     .replace('import.meta.env.VITE_TURNSTILE_SITE_KEY', '"site-key"')
   let mount
+  let unmount
   let exposed
-  let renders = 0
+  let preferenceChanged
+  const locale = { value: 'zh-CN' }
+  const preferences = { resolvedTheme: 'dark' }
+  const widgets = []
+  const removed = []
   const events = []
   const window = {
     turnstile: {
-      render: () => {
-        renders += 1
-        return 1
+      render: (_, options) => {
+        widgets.push(options)
+        return widgets.length
       },
       reset() {},
-      remove() {}
+      remove(id) {
+        removed.push(id)
+      }
     }
   }
   const run = new Function(
     'onMounted',
     'onBeforeUnmount',
     'ref',
+    'watch',
+    'useI18n',
+    'usePreferencesStore',
     'getTurnstileConfig',
     'defineEmits',
     'defineExpose',
@@ -43,8 +53,15 @@ async function mountWidget(
     (callback) => {
       mount = callback
     },
-    () => {},
+    (callback) => {
+      unmount = callback
+    },
     (value) => ({ value }),
+    (_, callback) => {
+      preferenceChanged = callback
+    },
+    () => ({ locale }),
+    () => preferences,
     () => config,
     () =>
       (...args) =>
@@ -56,7 +73,19 @@ async function mountWidget(
     window
   )
   await mount()
-  return { renders, events, reset: exposed.reset }
+  return {
+    renders: widgets.length,
+    widgets,
+    removed,
+    events,
+    reset: exposed.reset,
+    unmount,
+    setAppearance(language, theme) {
+      locale.value = language
+      preferences.resolvedTheme = theme
+      preferenceChanged()
+    }
+  }
 }
 
 test('wrapped required=false skips rendering and remains bypassed after reset', async () => {
@@ -75,6 +104,8 @@ test('wrapped required=false skips rendering and remains bypassed after reset', 
     ['verified', ''],
     ['verified', '']
   ])
+  widget.setAppearance('es', 'light')
+  assert.equal(widget.widgets.length, 0)
 })
 
 test('required=true renders the challenge', async () => {
@@ -83,6 +114,35 @@ test('required=true renders the challenge', async () => {
     json: async () => ({ data: { required: true } })
   }))
   assert.equal(widget.renders, 1)
+})
+
+test('appearance changes replace the responsive challenge and invalidate its token', async () => {
+  const widget = await mountWidget(async () => ({
+    ok: true,
+    json: async () => ({ data: { required: true } })
+  }))
+  const [first] = widget.widgets
+  assert.equal(first.size, 'flexible')
+  assert.equal(first.language, 'zh-cn')
+  assert.equal(first.theme, 'dark')
+  first.callback('first')
+
+  widget.setAppearance('es', 'light')
+  const second = widget.widgets[1]
+  assert.equal(second.language, 'es')
+  assert.equal(second.theme, 'light')
+  assert.deepEqual(widget.removed, [1])
+  first.callback('stale')
+  first['expired-callback']()
+  second.callback('current')
+  widget.unmount()
+  second.callback('late')
+  assert.deepEqual(widget.removed, [1, 2])
+  assert.deepEqual(widget.events, [
+    ['verified', 'first'],
+    ['expired'],
+    ['verified', 'current']
+  ])
 })
 
 test('backend required policy overrides an outdated frontend disabled switch', async () => {
