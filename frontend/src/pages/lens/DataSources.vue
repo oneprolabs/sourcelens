@@ -499,27 +499,65 @@
                     </td>
                     <td role="cell">
                       <span
-                        v-for="tag in datasourceSyncTags(row)"
-                        :key="tag.key"
-                        :class="tag.class"
-                        class="knowledge-sync-state"
-                        :data-state="tag.key"
-                        >{{ tag.label }}</span
+                        v-if="
+                          row.source_type !== 'upload' ||
+                          !isDataSourceEnabled(row)
+                        "
+                        class="knowledge-mobile-field-label"
+                        aria-hidden="true"
+                        >{{ t('lensAdmin.knowledgeList.sync') }}</span
                       >
+                      <span class="knowledge-table-status">
+                        <span
+                          v-for="tag in datasourceSyncTags(row)"
+                          :key="tag.key"
+                          :class="tag.class"
+                          class="knowledge-sync-state"
+                          :data-state="tag.key"
+                          >{{ tag.label }}</span
+                        >
+                        <span
+                          v-if="dataSourceProgressPercent(row) !== null"
+                          class="knowledge-table-progress"
+                          role="progressbar"
+                          :aria-label="t('lensAdmin.table.syncRunning')"
+                          :aria-valuenow="dataSourceProgressPercent(row)"
+                        >
+                          <span
+                            class="knowledge-progress-value"
+                            aria-hidden="true"
+                            >{{ dataSourceProgressPercent(row) }}%</span
+                          >
+                          <span
+                            class="knowledge-progress-track"
+                            aria-hidden="true"
+                          >
+                            <span
+                              :style="{
+                                width: `${dataSourceProgressPercent(row)}%`
+                              }"
+                            />
+                          </span>
+                        </span>
+                      </span>
                     </td>
                     <td role="cell">{{ dataSourcePolicyLabel(row, t) }}</td>
                     <td role="cell">
                       — · {{ dataSourceStorageLabel(row, t) }}
                     </td>
                     <td role="cell">
-                      <span class="knowledge-mobile-field-label">{{
-                        t('lensAdmin.table.lastSync')
-                      }}</span>
-                      {{ formatDateTime(row.last_synced_at) }}
+                      <span
+                        class="knowledge-mobile-field-label"
+                        aria-hidden="true"
+                        >{{ t('lensAdmin.table.lastSync') }}</span
+                      >
+                      <span>{{ formatDateTime(row.last_synced_at) }}</span>
                     </td>
                     <td role="cell">
                       <RowActions
+                        v-if="!readonly"
                         :row="row"
+                        :label="`${t('common.moreActions')}: ${row.name}`"
                         @edit="startEdit"
                         @delete="remove"
                       />
