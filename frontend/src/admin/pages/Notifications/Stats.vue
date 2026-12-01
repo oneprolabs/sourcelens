@@ -129,8 +129,8 @@
               <path
                 stroke-linecap="round"
                 stroke-linejoin="round"
-                stroke-width="2"
-                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                stroke-width="1.8"
+                d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"
               />
             </svg>
             <span class="stats-refresh-label">{{
@@ -1227,15 +1227,19 @@ onBeforeUnmount(() => {
   line-height: 1.65;
 }
 .stats-empty-action {
+  position: relative;
   height: 36px;
   min-height: 36px;
   margin-top: 4px;
   padding: 0 18px;
+  line-height: 1;
+  letter-spacing: normal;
 }
-@media (max-width: 767px) {
-  .stats-empty-action {
-    height: 44px;
-    min-height: 44px;
+@media (max-width: 820px), (pointer: coarse), (any-pointer: coarse) {
+  .stats-empty-action::after {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
   }
 }
 .stats-metrics {

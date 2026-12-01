@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-02 00:37</strong></div></div></header>
+  <header class="nav"><div class="wrap nav-inner"><a class="brand" href="#top">SourceLens<span> / 追踪</span></a><nav class="nav-links" aria-label="页面导航"><a href="#overview">总览</a><a href="#changes">最近进展</a><a href="#pages">页面清单</a><a href="#risks">待闭合事项</a></nav><div class="stamp">生成时间<strong>2026-12-02 00:48</strong></div></div></header>
   <main id="top">
     <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><h1>SourceLens 原型改造<span>现在进展到哪里？</span></h1><p>逐页追踪原型对照、交互核验与真实功能差距。每一项进展都指向已有证据，每一处残差都留在下一步中。</p></div><div class="hero-side"><b id="hero-pages-total">—</b><span>用户端 · 租户管理 · 平台控制台</span><p>这是工作区快照，结果随核验持续更新。</p></div></div></section>
     <section class="wrap overview" id="overview" aria-labelledby="overview-title"><div class="overview-top"><div><h2 id="overview-title">整页验收</h2><div class="count-big"><span id="pages-passed">—</span> <small>页全部适用条件通过</small></div></div><div class="stats"><div class="stat"><b id="pages-evidenced">—</b><span>已有基础证据的视图</span></div><div class="stat"><b id="pages-partial">—</b><span>整页部分核验</span></div><div class="stat"><b><span id="checks-done">—</span> / <span id="checks-total">—</span></b><span>基础检查有证据（<span id="checks-percent">—</span>）</span></div></div></div><div class="progress-track" role="progressbar" aria-label="基础检查证据整理进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="progress-fill" id="progress-fill"></div></div><div class="track-labels"><span>已有核验证据</span><span>基础证据待整理</span></div><p class="overview-note">整页通过以验收清单的页面签核为准。6 类基础证据只记录已检查的场景；即使一页有 6/6 项证据，也可能还有差异或待测场景。<a href="#pages">查看每页剩余验收项</a>。</p><p class="overview-note"><strong>首个待签核页面：公开问答列表。</strong> 卡片像素、搜索、续载和重试已有证据。还差两项：① 实体手机触控；② 实际读屏播报与操作。<a href="prototype-public-qa-manual.md">打开预览与验收步骤</a>。</p></section>
@@ -540,9 +540,9 @@ window.prototypePages = [
     "name": "通知发送统计",
     "group": "平台控制台",
     "route": "/management/platform/notifications/stats",
-    "current": "336px 起日期与周期同排，446px 起工具栏单行；滚动末端留白、44／34px 下拉、CSV 和重试已复测",
-    "evidence": "证据 §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821、1015–1016、1018、1020–1022",
-    "todo": "核验 320px 短屏空态、日期控件和图标像素残差、真实设备、读屏、代管及外部投递。",
+    "current": "336px 起日期与周期同排，446px 起工具栏单行；短屏空态滚动距离对齐，配置渠道按钮显示 36px，保留触控扩展。",
+    "evidence": "证据 §69、97、120、341–343、459–463、465–466、469、474、503、518、521、530–531、533、538–539、544、547、554、560、578、821、1015–1016、1018、1020–1022、1078",
+    "todo": "核验原生日期输入的绘制差异、实体设备、实际读屏、代管及外部投递。",
     "priority": false,
     "new": true
   },
@@ -851,7 +851,7 @@ window.prototypeAcceptanceChecks = [
     },
     {
       "done": true,
-      "evidence": "§547（227）复测移动图表和长名称；§821（375）中文 520/560/620/768/820px 工具栏与原型同为 58px，390px 工具栏从 232px 收至 106px，原型 96px。§1016（375）390px 渠道卡从 235px 收至原型的 224.64px；320px 长来源与六渠道图例可完整换行。§1018（375）320/390/480px 工具栏分别与原型同高 100/96/58px；390/480px 指标与三张卡顶部同位。 §1020（375）446–479px 单行工具栏为 58px，后续组件同位；320px 渠道图例和来源卡同位。 §1022（375）336px 起日期与周期同排，有数据时滚动范围一致，320×480px 空态仍差 8px。"
+      "evidence": "§547（227）复测移动图表和长名称；§821（375）中文 520/560/620/768/820px 工具栏与原型同为 58px，390px 工具栏从 232px 收至 106px，原型 96px。§1016（375）390px 渠道卡从 235px 收至原型的 224.64px；320px 长来源与六渠道图例可完整换行。§1018（375）320/390/480px 工具栏分别与原型同高 100/96/58px；390/480px 指标与三张卡顶部同位。 §1020（375）446–479px 单行工具栏为 58px，后续组件同位；320px 渠道图例和来源卡同位。 §1022（375）336px 起日期与周期同排，有数据时滚动范围一致，320×480px 空态仍差 8px。 §1078（35）修正 320×480px 空态多滚动 8px；空态配置渠道按钮 36px，24 组中文配对同位同尺寸，模拟触控上下两侧仍可命中。"
     },
     {
       "done": true,
