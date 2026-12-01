@@ -149,6 +149,50 @@ test('failure while loading more preserves current questions and allows retry', 
   assert.equal(page.run('items.value.length'), 2)
 })
 
+test('an access failure during continuation removes the list and focuses the access heading', async () => {
+  for (const [status, code, state] of [
+    [403, 'ASSISTANT_ACCESS_DENIED', 'forbidden'],
+    [403, 'AUTHENTICATION_REQUIRED', 'login-required'],
+    [404, undefined, 'not-found']
+  ]) {
+    const denied = deferred()
+    const page = await publicQaList((slug, { offset }) =>
+      offset
+        ? denied.promise
+        : Promise.resolve({
+            assistant: { slug, name: 'Previously accessible assistant' },
+            results: [{ token: 'previous' }],
+            total: 2,
+            next_offset: 20
+          })
+    )
+    await page.mount()
+    page.run(`
+      listScroll.value = { scrollTop: 200 };
+      document.activeElement = { inMore: true };
+      moreSection.value = {
+        contains: (element) => element?.inMore,
+        querySelector: () => null
+      };
+      accessContainer.value = {
+        querySelector: () => ({ focus: () => { document.result = 'access heading' } })
+      };
+    `)
+    const more = page.run('loadMore()')
+    page.run('document.activeElement = document.body')
+    denied.reject({ response: { status, data: { code } } })
+    await more
+    assert.equal(page.run('accessState.value'), state)
+    assert.equal(page.run('assistant.value'), null)
+    assert.equal(page.run('items.value.length'), 0)
+    assert.equal(page.run('nextOffset.value'), null)
+    assert.equal(page.run('total.value'), 0)
+    assert.equal(page.run('loadMoreError.value'), false)
+    assert.equal(page.run('listScroll.value.scrollTop'), 0)
+    assert.equal(page.run('document.result'), 'access heading')
+  }
+})
+
 test('a pending search ignores older results and errors', async () => {
   const previous = deferred()
   const requests = []

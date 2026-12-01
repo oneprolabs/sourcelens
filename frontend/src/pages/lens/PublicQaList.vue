@@ -9,13 +9,13 @@
         class="mx-auto min-h-full w-full max-w-[1100px]"
         :class="
           accessState && !loading
-            ? 'flex flex-col justify-center p-6'
+            ? 'public-qa-access-main flex flex-col justify-center p-6'
             : 'px-3 pb-7 pt-[14px] min-[821px]:px-8 min-[821px]:pb-8 min-[821px]:pt-4'
         "
       >
         <BaseLoading v-if="loading && !loaded" />
 
-        <div v-else-if="accessState" ref="accessContainer" tabindex="-1">
+        <div v-else-if="accessState" ref="accessContainer">
           <PublicQaAccessState
             list-view
             :type="accessState"
@@ -238,6 +238,24 @@ function accessStateFromError(error) {
   return 'load-error'
 }
 
+function clearResults() {
+  assistant.value = null
+  items.value = []
+  total.value = 0
+  nextOffset.value = null
+}
+
+function showAccessState(state) {
+  accessState.value = state
+  if (state === 'load-error') return
+  clearResults()
+  if (listScroll.value) listScroll.value.scrollTop = 0
+}
+
+function focusAccessHeading() {
+  accessContainer.value?.querySelector('h1')?.focus({ preventScroll: true })
+}
+
 async function load() {
   window.clearTimeout(searchTimer)
   const currentRequest = ++requestId
@@ -259,7 +277,7 @@ async function load() {
     nextOffset.value = data?.next_offset ?? null
   } catch (error) {
     if (currentRequest !== requestId) return
-    accessState.value = accessStateFromError(error)
+    showAccessState(accessStateFromError(error))
   } finally {
     if (currentRequest === requestId) {
       loading.value = false
@@ -282,7 +300,7 @@ async function retryLoad() {
   if (accessState.value === 'load-error') {
     accessContainer.value?.querySelector('button')?.focus()
   } else if (accessState.value) {
-    accessContainer.value?.focus()
+    focusAccessHeading()
   } else {
     listHeading.value?.focus()
   }
@@ -312,7 +330,7 @@ async function clearSearch() {
   if (accessState.value === 'load-error') {
     accessContainer.value?.querySelector('button')?.focus()
   } else if (accessState.value) {
-    accessContainer.value?.focus()
+    focusAccessHeading()
   } else {
     const focusTarget = searchInput.value || listHeading.value
     focusTarget?.focus()
@@ -338,8 +356,14 @@ async function loadMore() {
     if (currentRequest !== requestId) return
     items.value = items.value.concat(data?.results || [])
     nextOffset.value = data?.next_offset ?? null
-  } catch {
-    if (currentRequest === requestId) loadMoreError.value = true
+  } catch (error) {
+    if (currentRequest !== requestId) return
+    const state = accessStateFromError(error)
+    if (state === 'load-error') {
+      loadMoreError.value = true
+    } else {
+      showAccessState(state)
+    }
   } finally {
     if (currentRequest === requestId) loadingMore.value = false
   }
@@ -352,7 +376,9 @@ async function loadMore() {
       document.activeElement !== originalFocus)
   )
     return
-  if (loadMoreError.value) {
+  if (accessState.value) {
+    focusAccessHeading()
+  } else if (loadMoreError.value) {
     moreSection.value?.querySelector('button')?.focus()
   } else {
     const firstNew =
@@ -383,6 +409,7 @@ watch(
   () => {
     search.value = ''
     loaded.value = false
+    clearResults()
     if (listScroll.value) listScroll.value.scrollTop = 0
     load()
   }
@@ -430,6 +457,17 @@ html[data-theme='dark'] .public-qa-list-page {
 .public-qa-list-scroll::-webkit-scrollbar-thumb {
   border-radius: 4px;
   background: var(--qa-line-strong);
+}
+@media (max-height: 320px) {
+  .public-qa-access-main {
+    padding-block: 8px;
+  }
+  .public-qa-access-main .qa-access-state {
+    padding-block: 4px;
+  }
+  .public-qa-access-main .qa-access-state > div {
+    row-gap: 7px;
+  }
 }
 .public-qa-heading {
   color: var(--qa-text);

@@ -382,6 +382,33 @@ class ShareTenancyTests(TestCase):
         AssistantAccess.objects.create(assistant=self.assistant, group=own_group)
         self.assertTrue(self.assistant.is_accessible_by(self.peer))
 
+    def test_private_list_checks_same_tenant_group_again_on_continuation(self):
+        """Revoking the group invalidates the next page and direct detail link."""
+        self.assistant.visibility = "private"
+        self.assistant.save(update_fields=["visibility"])
+        self.share.is_listed = True
+        self.share.save(update_fields=["is_listed"])
+        group = Group.objects.create(name="curated-qa-viewers")
+        TenantGroup.objects.create(tenant=self.tenant, auth_group=group, name="Curated Q&A")
+        self.peer.groups.add(group)
+        AssistantAccess.objects.create(assistant=self.assistant, group=group)
+        list_url = f"/api/lens/public/assistants/{self.assistant.slug}/qa/"
+        detail_url = f"/api/lens/public/qa/{self.share.token}/"
+        self.client.force_authenticate(self.peer)
+
+        listing = self.client.get(list_url, HTTP_ACCEPT_LANGUAGE="en")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual([row["token"] for row in listing.data["results"]], [self.share.token])
+        self.assertEqual(self.client.get(detail_url).status_code, 200)
+
+        self.peer.groups.remove(group)
+        denied = self.client.get(list_url, {"offset": 20}, HTTP_ACCEPT_LANGUAGE="en")
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.data["code"], "ASSISTANT_ACCESS_DENIED")
+        self.assertNotIn("assistant", denied.data)
+        self.assertNotIn("results", denied.data)
+        self.assertEqual(self.client.get(detail_url).status_code, 403)
+
     def test_operational_delegation_can_review_and_audit_identifies_delegation(self):
         delegation = TenantDelegation.objects.create(
             platform_user=self.platform,

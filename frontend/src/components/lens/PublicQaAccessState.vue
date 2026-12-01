@@ -40,7 +40,10 @@
           </template>
         </svg>
       </div>
-      <h1 class="qa-access-title text-[15px] font-bold leading-[1.4]">
+      <h1
+        tabindex="-1"
+        class="qa-access-title text-[15px] font-bold leading-[1.4]"
+      >
         {{ t(copy.title) }}
       </h1>
       <p
