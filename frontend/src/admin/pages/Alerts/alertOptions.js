@@ -116,9 +116,13 @@ export function alertEventTypeLabel(
   t,
   fallbackKey = 'alertManagement.events.eventType'
 ) {
-  if (alertEventTypes.has(code))
+  if (isKnownAlertEventType(code))
     return t(`alertManagement.unified.events.${code}`)
   return fallbackKey ? t(fallbackKey) : ''
+}
+
+export function isKnownAlertEventType(code) {
+  return alertEventTypes.has(code)
 }
 
 export function alertEventTitle(event, t) {

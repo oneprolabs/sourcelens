@@ -379,12 +379,12 @@
                     v-for="row in bySource"
                     :key="`${row.source_app}-${row.source_type}`"
                   >
-                    <td>{{ row.source_app || '–' }}</td>
+                    <td>{{ notificationSourceAppLabel(row.source_app, t) }}</td>
                     <td>
                       <span class="source-mobile-label" aria-hidden="true">{{
                         t('notificationManagement.stats.sourceMobileType')
                       }}</span>
-                      {{ row.source_type || '–' }}
+                      {{ notificationSourceTypeLabel(row.source_type, t) }}
                     </td>
                     <td>
                       <span class="source-mobile-label" aria-hidden="true">{{
@@ -419,6 +419,10 @@ import { Chart as ChartJS, ArcElement, Tooltip } from 'chart.js'
 import NotificationTrend from './NotificationTrend.vue'
 import { notificationsAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import {
+  notificationSourceAppLabel,
+  notificationSourceTypeLabel
+} from '@/admin/utils/notificationSources'
 import {
   notificationChannelStats,
   notificationTargetLabel

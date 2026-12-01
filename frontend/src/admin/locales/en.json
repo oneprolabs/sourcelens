@@ -2210,6 +2210,14 @@
       "seriesTableTitle": "Time series detail",
       "bucket": "Bucket"
     },
+    "sources": {
+      "lens": "SourceLens",
+      "task": "Task management",
+      "validation": "Channel test",
+      "alert": "Alert",
+      "run": "Run",
+      "taskFailure": "Task failure"
+    },
     "records": {
       "title": "Records",
       "subtitle": "Notification send records with filters and pagination",

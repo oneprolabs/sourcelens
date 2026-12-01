@@ -2210,6 +2210,14 @@
       "seriesTableTitle": "时间序列明细",
       "bucket": "时间桶"
     },
+    "sources": {
+      "lens": "SourceLens",
+      "task": "任务管理",
+      "validation": "渠道测试",
+      "alert": "告警",
+      "run": "运行",
+      "taskFailure": "任务失败"
+    },
     "records": {
       "title": "发送明细",
       "subtitle": "通知发送记录列表，支持筛选与分页",

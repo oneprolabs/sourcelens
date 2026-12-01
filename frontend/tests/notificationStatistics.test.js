@@ -7,6 +7,10 @@ import { compileStyle, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import { Doughnut } from 'vue-chartjs'
 import { renderToString } from 'vue/server-renderer'
+import {
+  notificationSourceAppLabel,
+  notificationSourceTypeLabel
+} from '../src/admin/utils/notificationSources.js'
 import { parseStatisticsCount } from '../src/admin/utils/statisticsState.js'
 
 const source = await readFile(
@@ -346,17 +350,34 @@ test('the source statistics table is named by its localized heading', async () =
   const render = vm.runInNewContext(`(function () { ${code} })()`, { Vue: vue })
 
   for (const language of ['en', 'zh-CN', 'es']) {
-    const { notificationManagement } = JSON.parse(
+    const { notificationManagement, alertManagement } = JSON.parse(
       await readFile(
         new URL(`../src/admin/locales/${language}.json`, import.meta.url),
         'utf8'
       )
     )
+    const { common } = JSON.parse(
+      await readFile(
+        new URL(`../src/locales/${language}.json`, import.meta.url),
+        'utf8'
+      )
+    )
     const labels = notificationManagement.stats
+    const diagnostic = 'INTERNAL_CONFIG=fixture at /private/path'
     const app = vue.createSSRApp({
       setup: () => ({
-        t: (key) => labels[key.split('.').at(-1)],
-        bySource: [{ source_app: 'lens', source_type: 'run_failed', count: 2 }],
+        t: (key) =>
+          key.split('.').reduce((value, field) => value[field], {
+            notificationManagement,
+            alertManagement,
+            common
+          }),
+        bySource: [
+          { source_app: 'lens', source_type: 'run_failed', count: 2 },
+          { source_app: diagnostic, source_type: diagnostic, count: 4 }
+        ],
+        notificationSourceAppLabel,
+        notificationSourceTypeLabel,
         formatNum: String
       }),
       render
@@ -365,5 +386,8 @@ test('the source statistics table is named by its localized heading', async () =
     const nameId = html.match(/<table\b[^>]*\baria-labelledby="([^"]+)"/)?.[1]
     assert.ok(nameId, `${language}: the table needs an accessible name`)
     assert.ok(html.includes(`<h2 id="${nameId}">${labels.bySource}</h2>`))
+    assert.ok(html.includes(alertManagement.unified.events.run_failed))
+    assert.ok(html.includes(common.status.unknown))
+    assert.ok(!html.includes(diagnostic))
   }
 })

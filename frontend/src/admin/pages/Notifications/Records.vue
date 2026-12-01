@@ -125,16 +125,8 @@
               <span class="break-words">{{ option.label }}</span>
             </template>
             <option value="">{{ t('common.all') }}</option>
-            <option
-              v-if="
-                filters.source_app && !sourceApps.includes(filters.source_app)
-              "
-              :value="filters.source_app"
-            >
-              {{ filters.source_app }}
-            </option>
-            <option v-for="app in sourceApps" :key="app" :value="app">
-              {{ app }}
+            <option v-for="app in sourceAppOptions" :key="app" :value="app">
+              {{ notificationSourceAppLabel(app, t) }}
             </option>
           </BaseSelect>
           <div class="record-toolbar-actions">
@@ -207,7 +199,7 @@
           class="records-list-error"
           error
           :loading="loading"
-          :error-message="listError"
+          :error-message="t(listError)"
           @retry="fetchRecords"
         />
         <div
@@ -270,12 +262,10 @@
                     type="button"
                     class="record-title"
                     :data-record-uuid="r.uuid"
-                    :title="r.title || r.source_type || r.source_app || '–'"
+                    :title="recordTitle(r)"
                     @click="openDetail(r.uuid)"
                   >
-                    <span>{{
-                      r.title || r.source_type || r.source_app || '–'
-                    }}</span>
+                    <span>{{ recordTitle(r) }}</span>
                   </button>
                   <p
                     v-if="r.has_delivery_error"
@@ -283,12 +273,8 @@
                   >
                     {{ t('notificationManagement.records.deliveryFailed') }}
                   </p>
-                  <p
-                    v-else
-                    class="record-secondary"
-                    :title="`${r.source_app || '–'} · ${r.source_id || '–'}`"
-                  >
-                    {{ r.source_app || '–' }} · {{ r.source_id || '–' }}
+                  <p v-else class="record-secondary" :title="recordSource(r)">
+                    {{ recordSource(r) }}
                   </p>
                 </td>
                 <td role="cell" class="record-provider">
@@ -460,7 +446,7 @@
                     {{ t('notificationManagement.records.sourceApp') }}
                   </dt>
                   <dd class="records-detail-value">
-                    {{ detailRecord.source_app || '-' }}
+                    {{ notificationSourceAppLabel(detailRecord.source_app, t) }}
                   </dd>
                 </div>
                 <div>
@@ -468,7 +454,9 @@
                     {{ t('notificationManagement.records.sourceType') }}
                   </dt>
                   <dd class="records-detail-value">
-                    {{ detailRecord.source_type || '-' }}
+                    {{
+                      notificationSourceTypeLabel(detailRecord.source_type, t)
+                    }}
                   </dd>
                 </div>
                 <div>
@@ -476,7 +464,7 @@
                     {{ t('notificationManagement.records.sourceId') }}
                   </dt>
                   <dd class="records-detail-value">
-                    {{ detailRecord.source_id || '-' }}
+                    {{ notificationSourceId(detailRecord.source_id) || '–' }}
                   </dd>
                 </div>
                 <div>
@@ -530,6 +518,12 @@ import {
 import { formatRelativeTime } from '@/utils/timezone'
 import { formatInTimeZone } from 'date-fns-tz'
 import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
+import {
+  notificationSourceAppLabel,
+  notificationSourceId,
+  notificationSourceTypeLabel,
+  publicNotificationSourceApp
+} from '@/admin/utils/notificationSources'
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -644,10 +638,30 @@ const sourceAppLabel = computed(() => {
   return filters.value.source_app
     ? t('alertManagement.events.filterSelection', {
         label,
-        value: filters.value.source_app
+        value: notificationSourceAppLabel(filters.value.source_app, t)
       })
     : label
 })
+const sourceAppOptions = computed(() => [
+  ...new Set(
+    [...sourceApps.value, filters.value.source_app]
+      .map(publicNotificationSourceApp)
+      .filter(Boolean)
+  )
+])
+
+function recordTitle(record) {
+  if (record.title) return record.title
+  return record.source_type
+    ? notificationSourceTypeLabel(record.source_type, t)
+    : notificationSourceAppLabel(record.source_app, t)
+}
+
+function recordSource(record) {
+  const label = notificationSourceAppLabel(record.source_app, t)
+  const id = notificationSourceId(record.source_id)
+  return id ? `${label} · ${id}` : label
+}
 
 const totalPages = computed(() =>
   total.value > 0 ? Math.ceil(total.value / pageSize.value) : 1
@@ -878,7 +892,7 @@ async function fetchRecords() {
     const data = await notificationsAdminApi.getRecords(params)
     if (requestId !== listRequestId) return
     counts.value = data?.status_counts ?? null
-    sourceApps.value = data?.source_apps ?? []
+    sourceApps.value = Array.isArray(data?.source_apps) ? data.source_apps : []
     providerTypes.value = data?.provider_types ?? []
     records.value = data?.results ?? []
     total.value = data?.total ?? 0
@@ -887,7 +901,7 @@ async function fetchRecords() {
   } catch {
     if (requestId !== listRequestId) return
     counts.value = null
-    listError.value = t('notificationManagement.loadFailed')
+    listError.value = 'notificationManagement.loadFailed'
   } finally {
     if (requestId === listRequestId) loading.value = false
   }

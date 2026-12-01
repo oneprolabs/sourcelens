@@ -7,7 +7,7 @@ test('statistics export preserves filters and aggregates while neutralizing spre
     {
       summary: { total: 3, total_sent: 2 },
       by_provider: [{ provider_type: 'email', count: 3 }],
-      by_source: [{ source_app: '=unsafe', source_type: 'run', count: 3 }],
+      by_source: [{ source_app: 'lens', source_type: 'run_failed', count: 3 }],
       series: [{ bucket: '00:00', success: 2, failed: 1 }]
     },
     {
@@ -15,13 +15,14 @@ test('statistics export preserves filters and aggregates while neutralizing spre
       endDate: '2026-11-20',
       granularity: 'day',
       timezone: 'Asia/Shanghai',
-      userId: ''
+      userId: '=unsafe'
     }
   )
   assert.match(csv, /"filter","start_date","2026-11-20"/)
   assert.match(csv, /"filter","timezone","Asia\/Shanghai"/)
   assert.match(csv, /"summary","total","","3"/)
-  assert.match(csv, /"source","'=unsafe","run","3"/)
+  assert.match(csv, /"filter","user_id","'=unsafe"/)
+  assert.match(csv, /"source","lens","run_failed","3"/)
   assert.match(csv, /"series","00:00","","","2","1"/)
 })
 
@@ -31,7 +32,10 @@ test('statistics export leaves malformed counts and date buckets blank', () => {
     {
       summary: { total: '3', total_failed: diagnostic },
       by_provider: [{ provider_type: 'email', count: diagnostic }],
-      by_source: [{ source_app: 'Fixture source', source_type: 'run', count: diagnostic }],
+      by_source: [
+        { source_app: diagnostic, source_type: diagnostic, count: 2 },
+        { source_app: 'task', source_type: 'task_failure', count: diagnostic }
+      ],
       series: [null, { bucket: diagnostic, success: 2, failed: diagnostic }]
     },
     { granularity: 'day' }
@@ -40,5 +44,6 @@ test('statistics export leaves malformed counts and date buckets blank', () => {
   assert.match(csv, /"summary","total","","3"/)
   assert.match(csv, /"summary","total_failed","",""/)
   assert.match(csv, /"series","","","","2",""/)
-  assert.match(csv, /"source","Fixture source","run",""/)
+  assert.match(csv, /"source","","","2"/)
+  assert.match(csv, /"source","task","task_failure",""/)
 })

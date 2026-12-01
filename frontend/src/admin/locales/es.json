@@ -2210,6 +2210,14 @@
       "seriesTableTitle": "Detalle de la serie temporal",
       "bucket": "Cubeta"
     },
+    "sources": {
+      "lens": "SourceLens",
+      "task": "Gestión de tareas",
+      "validation": "Prueba de canal",
+      "alert": "Alerta",
+      "run": "Ejecución",
+      "taskFailure": "Fallo de tarea"
+    },
     "records": {
       "title": "Registros",
       "subtitle": "Registros de envío de notificaciones con filtros y paginación",

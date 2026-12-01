@@ -3,6 +3,10 @@ import {
   parseStatisticsCount,
   statisticsRows
 } from '../../utils/statisticsState.js'
+import {
+  publicNotificationSourceApp,
+  publicNotificationSourceType
+} from '../../utils/notificationSources.js'
 
 function cell(value) {
   let text = String(value ?? '')
@@ -32,8 +36,8 @@ export function notificationStatsCsv(data, filters) {
     ]),
     ...statisticsRows(data.by_source).map((row) => [
       'source',
-      row.source_app,
-      row.source_type,
+      publicNotificationSourceApp(row.source_app),
+      publicNotificationSourceType(row.source_type),
       parseStatisticsCount(row.count)
     ]),
     ...statisticsRows(data.series).map((row) => [
