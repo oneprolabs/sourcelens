@@ -28,12 +28,16 @@
   >
     <div class="inbox-layout">
       <header class="inbox-heading">
-        <h2 id="admin-notification-title" ref="heading" tabindex="-1">
-          {{ t('notificationManagement.inbox.title') }}
-        </h2>
-        <span v-if="items.length" class="inbox-unread-count" role="status">
-          {{ t('notificationManagement.inbox.unread', { count: unreadCount }) }}
-        </span>
+        <div class="inbox-heading-copy">
+          <h2 id="admin-notification-title" ref="heading" tabindex="-1">
+            {{ t('notificationManagement.inbox.title') }}
+          </h2>
+          <span v-if="items.length" class="inbox-unread-count" role="status">
+            {{
+              t('notificationManagement.inbox.unread', { count: unreadCount })
+            }}
+          </span>
+        </div>
         <button
           v-if="items.length && !readOnly"
           type="button"
@@ -263,8 +267,7 @@ onBeforeUnmount(() => {
 }
 
 .admin-inbox-trigger:hover,
-.inbox-close:hover,
-.inbox-action:hover {
+.inbox-close:hover {
   background: var(--sl-bg-hover);
 }
 
@@ -311,11 +314,17 @@ onBeforeUnmount(() => {
   display: flex;
   min-height: 55px;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--sl-border-default);
+}
+
+.inbox-heading-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 9px;
 }
 
 .inbox-heading h2 {
@@ -329,11 +338,16 @@ onBeforeUnmount(() => {
 }
 
 .inbox-unread-count {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
   border-radius: 999px;
   background: var(--sl-brand-soft);
-  padding: 2px 8px;
+  padding: 0 10px;
   color: var(--sl-brand-strong);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .inbox-action {
@@ -341,16 +355,21 @@ onBeforeUnmount(() => {
   min-height: 30px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--sl-border-strong);
   border-radius: 999px;
-  padding: 0 13px;
+  padding: 0 14px;
   color: var(--sl-brand-strong);
   font-size: 11.5px;
   font-weight: 600;
 }
 
+.inbox-action:hover {
+  background: var(--sl-brand-soft);
+}
+
 .inbox-mark-read {
+  min-width: 0;
   margin-inline-start: auto;
+  line-height: 1.2;
 }
 
 .inbox-mark-read[aria-disabled='true'] {
@@ -379,16 +398,19 @@ onBeforeUnmount(() => {
 }
 
 @supports selector(::-webkit-scrollbar) {
-  .inbox-list {
+  .inbox-list,
+  .inbox-layout {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
 
-  .inbox-list::-webkit-scrollbar {
+  .inbox-list::-webkit-scrollbar,
+  .inbox-layout::-webkit-scrollbar {
     width: 8px;
   }
 
-  .inbox-list::-webkit-scrollbar-thumb {
+  .inbox-list::-webkit-scrollbar-thumb,
+  .inbox-layout::-webkit-scrollbar-thumb {
     border-radius: 4px;
     background: var(--sl-border-strong);
   }
@@ -454,6 +476,7 @@ onBeforeUnmount(() => {
   display: block;
   margin-top: 5px;
   color: var(--sl-text-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 10px;
   line-height: 1;
 }
@@ -475,6 +498,8 @@ onBeforeUnmount(() => {
 .inbox-retry {
   align-self: center;
   margin-bottom: 14px;
+  border: 1px solid var(--sl-border-strong);
+  padding-inline: 13px;
 }
 
 .inbox-empty {
@@ -498,7 +523,7 @@ onBeforeUnmount(() => {
   background: #f2806f;
 }
 
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse) {
   .admin-inbox-trigger,
   .inbox-close {
     width: 44px;
@@ -509,8 +534,34 @@ onBeforeUnmount(() => {
     min-height: 44px;
   }
 
+  .inbox-mark-read,
+  .inbox-footer .inbox-action {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .inbox-mark-read:hover,
+  .inbox-footer .inbox-action:hover {
+    background: transparent;
+  }
+
+  .inbox-mark-read:hover::before,
+  .inbox-footer .inbox-action:hover::before {
+    position: absolute;
+    z-index: -1;
+    inset: 7px 0;
+    border-radius: inherit;
+    background: var(--sl-brand-soft);
+    content: '';
+    pointer-events: none;
+  }
+
   .inbox-heading {
     padding-block: 5px;
+  }
+
+  .inbox-footer {
+    padding-block: 2px;
   }
 }
 
@@ -519,6 +570,32 @@ onBeforeUnmount(() => {
     inset: var(--inbox-top, 56px) 8px auto;
     width: auto;
     max-width: none;
+  }
+
+  .inbox-unread-count {
+    min-height: 20px;
+    padding-inline: 9px;
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 280px) {
+  .inbox-layout {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .inbox-list {
+    max-height: none;
+    flex: none;
+    overflow: visible;
+  }
+}
+
+@media (forced-colors: active) {
+  .inbox-list::-webkit-scrollbar-thumb,
+  .inbox-layout::-webkit-scrollbar-thumb {
+    background: ButtonText;
   }
 }
 </style>
