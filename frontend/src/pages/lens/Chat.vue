@@ -1622,7 +1622,7 @@
               </div>
             </div>
 
-            <div v-if="modelFailure" class="message-row message-row-assistant">
+            <div v-if="runFailureNotice" class="message-row message-row-assistant">
               <span class="message-avatar-assistant" aria-hidden="true">
                 <Bot :size="15" />
               </span>
@@ -1633,7 +1633,7 @@
                     {{ t('lens.chat.modelFailureTitle') }}
                   </div>
                   <div class="chat-model-failure-body">
-                    <p>{{ modelFailure }}</p>
+                    <p>{{ runFailureNotice }}</p>
                     <button
                       v-if="canCompose && canRetryLastQuestion()"
                       type="button"
@@ -1660,7 +1660,7 @@
               <div class="message-body">
                 <div class="retry-hint">
                   <span class="retry-hint-text">
-                    {{ retryHintMessage }}
+                    {{ t('lens.chat.emptyAnswerHint') }}
                   </span>
                   <button
                     v-if="canRetryLastQuestion()"
@@ -2597,7 +2597,6 @@ import { readApiErrorDetail } from '@/utils/api'
 import { copyToClipboard } from '@/utils/clipboard'
 import { stripSourceMarkers } from '@/utils/inlineReferences'
 import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
-import { modelErrorMessage } from '@/utils/modelErrors'
 import { runFailureMessage } from '@/utils/runFailureMessages'
 import { qaShareUrl } from '@/utils/lens'
 import { calendarDateInTimeZone } from '@/utils/timezone'
@@ -3995,15 +3994,9 @@ function isFailedRunStatus(status) {
   return ['failed', 'cancelled'].includes(status)
 }
 
-const retryHintMessage = computed(() =>
-  failedRunError.value
-    ? mapRunError(failedRunError.value)
-    : t('lens.chat.emptyAnswerHint')
-)
-
-const modelFailure = computed(() => {
+const runFailureNotice = computed(() => {
   if (isRunActive.value || currentRun.value?.status !== 'failed') return ''
-  return modelErrorMessage(failedRunError.value, t)
+  return mapRunError(failedRunError.value)
 })
 
 watch(isRunActive, (active) => {
@@ -4287,12 +4280,7 @@ async function waitForRunTerminal(runUuid) {
   return run
 }
 
-async function finishSubmittedRun(
-  runUuid,
-  sessionUuid,
-  isCurrentView,
-  notifyFailure = true
-) {
+async function finishSubmittedRun(runUuid, sessionUuid, isCurrentView) {
   let run
   let loadedMessages
   while (isCurrentView()) {
@@ -4319,9 +4307,7 @@ async function finishSubmittedRun(
   resetStreamState()
 
   if (currentRun.value?.status === 'failed') {
-    const errorCode = currentRun.value.error || 'RUN_FAILED'
-    failedRunError.value = errorCode
-    if (notifyFailure) showError(mapRunError(errorCode))
+    failedRunError.value = run.error || 'RUN_FAILED'
   }
   answerAutoScroller.request()
 }
@@ -5366,7 +5352,7 @@ async function maybeResumeActiveRun(sessionUuid, isCurrentLoad) {
   const run = resolution.run
   runStatusResolvingSessionUuid.value = ''
   if (!['queued', 'running', 'streaming'].includes(run?.status)) {
-    await finishSubmittedRun(run.uuid, sessionUuid, isCurrentLoad, false)
+    await finishSubmittedRun(run.uuid, sessionUuid, isCurrentLoad)
     return
   }
   startCompletionTracking(run, sessionUuid)
@@ -5385,7 +5371,7 @@ async function maybeResumeActiveRun(sessionUuid, isCurrentLoad) {
   try {
     await readSse(run.uuid, isCurrentLoad)
     if (!isCurrentLoad()) return
-    await finishSubmittedRun(run.uuid, sessionUuid, isCurrentLoad, false)
+    await finishSubmittedRun(run.uuid, sessionUuid, isCurrentLoad)
   } catch (error) {
     if (isRunAccessDenied(error) && isCurrentLoad()) markRunUnavailable()
     // A superseded subscription must leave the current view untouched.
@@ -5856,7 +5842,7 @@ async function cancel() {
   if (!isCurrentView()) return
   streamController.value?.abort()
   currentRun.value = run
-  await finishSubmittedRun(runUuid, sessionUuid, isCurrentView, false)
+  await finishSubmittedRun(runUuid, sessionUuid, isCurrentView)
   if (!isCurrentView()) return
   showWarning(t('lens.chat.runStopped'))
 }

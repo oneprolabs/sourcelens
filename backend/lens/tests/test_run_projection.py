@@ -106,6 +106,26 @@ class RunProjectionTests(TransactionTestCase):
         self.assertNotIn("Private provider", str(response.data))
         self.assertNotIn("/private/", str(response.data))
 
+    def test_legacy_run_configuration_failure_uses_public_codes_in_rest_and_stream(self):
+        """Keep the recovery category but discard stored configuration diagnostics."""
+        for legacy, code in {
+            "ENVIRONMENT_NOT_BOUND": "SKILL_ENVIRONMENT_REQUIRED",
+            "ENVIRONMENT_REFERENCE_MISSING": "SKILL_ENVIRONMENT_REQUIRED",
+            "Missing MCP environment variable": "MCP_ENVIRONMENT_REQUIRED",
+            "MCP_ENVIRONMENT_REQUIRED": "MCP_ENVIRONMENT_REQUIRED",
+            "UNRECOGNIZED": "LENS_RUN_FAILED",
+        }.items():
+            with self.subTest(legacy=legacy):
+                self.run.error = f"{legacy}: PRIVATE_TEST_SETTING=value at /private/config"
+                self.run.save(update_fields=["error"])
+                response = self.client.get(f"/api/lens/runs/{self.run.uuid}/")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["error"], code)
+                self.assertNotIn("PRIVATE_TEST_SETTING", str(response.data))
+                event = list(stream_run_events(self.run))[-1]
+                self.assertEqual(event["error"]["code"], code)
+                self.assertNotIn("/private/config", str(event))
+
     def test_history_preview_search_and_result_filters_use_scoped_messages(self):
         """History distinguishes completed outcomes and never borrows another session's answer."""
         self.client.force_authenticate(self.admin)

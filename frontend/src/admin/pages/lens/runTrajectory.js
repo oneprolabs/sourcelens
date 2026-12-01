@@ -1,4 +1,5 @@
 import {
+  failureCode,
   runFailureMessage,
   trajectoryToolMessage
 } from '../../../utils/runFailureMessages.js'
@@ -50,6 +51,13 @@ const WARNING_FIELDS = new Set([
   'diagnostics'
 ])
 const NOTICE_TEXT_FIELDS = new Set(['message', 'detail', 'reason', 'summary'])
+const TOOL_OUTPUT_FIELDS = new Set(['content', 'output', 'response', 'result'])
+const ENVIRONMENT_FAILURE_CODES = new Set([
+  'ENVIRONMENT_NOT_BOUND',
+  'ENVIRONMENT_REFERENCE_MISSING',
+  'MCP_ENVIRONMENT_REQUIRED',
+  'SKILL_ENVIRONMENT_REQUIRED'
+])
 const FAILURE_STATUSES = new Set(['error', 'failure', 'failed', 'timed_out'])
 const diagnosticField = (key) => key.replaceAll('_', '').toLowerCase()
 const hasDiagnostic = (value) =>
@@ -65,8 +73,10 @@ function diagnosticTextValues(value) {
 }
 
 export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
-  const localize = (entry) => {
-    if (Array.isArray(entry)) return entry.map(localizeContent)
+  const localize = (entry, isOutput) => {
+    if (Array.isArray(entry)) {
+      return entry.map((item) => localizeContent(item, isOutput))
+    }
     if (!entry || typeof entry !== 'object') return entry
     const fields = Object.entries(entry)
     const hasError = fields.some(
@@ -107,7 +117,7 @@ export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
         }
         return [[key, label(data)]]
       }
-      return [[key, localizeContent(data)]]
+      return [[key, localizeContent(data, TOOL_OUTPUT_FIELDS.has(field))]]
     })
     if (failed && !hasError) {
       result.push([
@@ -125,8 +135,11 @@ export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
     return Object.fromEntries(result)
   }
 
-  function localizeContent(content) {
-    if (typeof content !== 'string') return localize(content)
+  function localizeContent(content, isOutput) {
+    if (typeof content !== 'string') return localize(content, isOutput)
+    if (isOutput && ENVIRONMENT_FAILURE_CODES.has(failureCode(content))) {
+      return runFailureMessage(content, t)
+    }
     const first = content.trimStart()[0]
     if (first !== '{' && first !== '[') return content
     let parsed
@@ -135,11 +148,11 @@ export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
     } catch {
       return content
     }
-    const cleaned = JSON.stringify(localize(parsed))
+    const cleaned = JSON.stringify(localize(parsed, isOutput))
     return cleaned === JSON.stringify(parsed) ? content : cleaned
   }
 
-  return localizeContent(value)
+  return localizeContent(value, true)
 }
 
 export function trajectoryNoticePayload(event, t, diagnosticLabel) {

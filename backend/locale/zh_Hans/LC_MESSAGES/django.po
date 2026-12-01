@@ -328,11 +328,11 @@ msgstr "OSS配置验证成功"
 
 #: accounts/views/registration.py:144
 msgid "Failed to send registration email"
-msgstr ""
+msgstr "无法发送注册邮件"
 
 #: accounts/views/registration.py:175
 msgid "Failed to process registration request"
-msgstr ""
+msgstr "暂时无法处理注册请求"
 
 #: accounts/views/registration.py:194
 msgid "Verify registration token"
@@ -366,7 +366,7 @@ msgstr ""
 
 #: accounts/views/registration.py:561
 msgid "Failed to complete registration"
-msgstr ""
+msgstr "无法完成注册"
 
 #: accounts/views/registration.py:580
 msgid "Check username availability"

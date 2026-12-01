@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Older Skill and MCP setup failures now show guidance in your interface language without exposing internal configuration details.
+zh-CN: 旧版 Skill 和 MCP 配置失败现在会按界面语言给出处理建议，并隐藏内部配置信息。
+es: Los fallos antiguos de configuración de Skill y MCP ahora muestran cómo proceder en el idioma de la interfaz sin exponer detalles internos.

@@ -152,11 +152,19 @@ RECOVERY_MESSAGES = {
 }
 
 
+LEGACY_RUN_ERROR_CODES = {
+    "ENVIRONMENT_NOT_BOUND": "SKILL_ENVIRONMENT_REQUIRED",
+    "ENVIRONMENT_REFERENCE_MISSING": "SKILL_ENVIRONMENT_REQUIRED",
+    "MISSING MCP ENVIRONMENT VARIABLE": "MCP_ENVIRONMENT_REQUIRED",
+}
+
+
 def public_run_error(value):
     """Expose stable recovery codes without provider messages, host paths or credentials."""
     if not value:
         return ""
     code = str(value).split(":", 1)[0].strip()
+    code = LEGACY_RUN_ERROR_CODES.get(code.upper(), code)
     allowed = PUBLIC_RUNTIME_CODES | {
         "LENS_RUN_FAILED",
         "LENS_RUN_TIMEOUT",
