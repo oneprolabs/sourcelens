@@ -34,23 +34,46 @@ def send_invitation_email(membership, token):
     url = f"{settings.FRONTEND_URL.rstrip('/')}/accept-invitation#token={quote(token, safe='')}"
     hours = invitation_timeout() // 3600
     language = membership.tenant.default_language
+    tenant_name = membership.tenant.name
     copy = {
-        "zh-CN": ("邀请你加入", "设置密码并加入", f"邀请链接将在 {hours} 小时后失效。"),
-        "es": ("Invitación a", "Establecer contraseña y unirse", f"El enlace caduca en {hours} horas."),
-    }.get(language, ("Invitation to", "Set password and join", f"The link expires in {hours} hours."))
-    subject = f"{copy[0]} {membership.tenant.name}".replace("\r", " ").replace("\n", " ")
+        "zh-CN": (
+            "邀请你加入",
+            f"你受邀加入租户 {tenant_name}。",
+            "设置密码并加入",
+            f"邀请链接将在 {hours} 小时后失效。",
+        ),
+        "es": (
+            "Invitación a",
+            f"Se te ha invitado a unirte a la organización {tenant_name}.",
+            "Establecer contraseña y unirse",
+            f"El enlace caduca en {hours} horas.",
+        ),
+    }.get(
+        language,
+        (
+            "Invitation to",
+            f"You have been invited to join {tenant_name}.",
+            "Set password and join",
+            f"The link expires in {hours} hours.",
+        ),
+    )
+    subject_prefix, introduction, action, expiry = copy
+    subject = f"{subject_prefix} {tenant_name}".replace("\r", " ").replace("\n", " ")
     sender, connection = get_email_delivery_options()
     if connection is None:
         connection = get_connection(timeout=10)
     message = EmailMultiAlternatives(
         subject=subject,
-        body=f"{subject}\n\n{copy[1]}\n{url}\n\n{copy[2]}",
+        body=f"{introduction}\n\n{action}\n{url}\n\n{expiry}",
         from_email=sender,
         to=[membership.user.email],
         connection=connection,
     )
     message.attach_alternative(
-        format_html('<h1>{}</h1><p><a href="{}">{}</a></p><p>{}</p>', subject, url, copy[1], copy[2]), "text/html"
+        format_html(
+            '<h1>{}</h1><p>{}</p><p><a href="{}">{}</a></p><p>{}</p>', subject, introduction, url, action, expiry
+        ),
+        "text/html",
     )
     if message.send() != 1:
         raise OSError("Invitation delivery unavailable")
@@ -170,17 +193,21 @@ def _credential(membership):
     )
 
 
-@transaction.atomic
-def accept_invitation(token, password, confirmation):
-    """Activate a still-pending member exactly once after mailbox proof."""
+def _get_valid_invitation(token, *, lock=False):
+    """Resolve the credential against current state, locking only for acceptance."""
 
     try:
         data = signing.loads(token, salt=INVITATION_SALT, max_age=invitation_timeout())
         membership_id = data["membership"]
-        # Serialize with tenant suspension and invitation issuance.
-        tenant_id = TenantMembership.objects.values_list("tenant_id", flat=True).get(pk=membership_id)
-        tenant = Tenant.objects.select_for_update().get(pk=tenant_id)
-        membership = TenantMembership.objects.select_for_update().select_related("user").get(pk=membership_id)
+        memberships = TenantMembership.objects.select_related("user")
+        if lock:
+            # Serialize with tenant suspension and invitation issuance.
+            tenant_id = TenantMembership.objects.values_list("tenant_id", flat=True).get(pk=membership_id)
+            tenant = Tenant.objects.select_for_update().get(pk=tenant_id)
+            membership = memberships.select_for_update().get(pk=membership_id)
+        else:
+            membership = memberships.select_related("tenant").get(pk=membership_id)
+            tenant = membership.tenant
     except (signing.BadSignature, KeyError, TypeError, ValueError, TenantMembership.DoesNotExist, Tenant.DoesNotExist):
         raise ValidationError({"token": "INVITATION_INVALID_OR_EXPIRED"}) from None
     user = membership.user
@@ -195,6 +222,22 @@ def accept_invitation(token, password, confirmation):
         or user.email != data.get("email")
     ):
         raise ValidationError({"token": "INVITATION_INVALID_OR_EXPIRED"})
+    return tenant, membership
+
+
+def get_invitation_tenant_name(token):
+    """Return only the destination name for a currently valid invitation."""
+
+    tenant, _ = _get_valid_invitation(token)
+    return tenant.name
+
+
+@transaction.atomic
+def accept_invitation(token, password, confirmation):
+    """Activate a still-pending member exactly once after mailbox proof."""
+
+    tenant, membership = _get_valid_invitation(token, lock=True)
+    user = membership.user
     if password != confirmation:
         raise ValidationError({"new_password2": "PASSWORDS_DO_NOT_MATCH"})
     validate_password_policy(password, user=user)

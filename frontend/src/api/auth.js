@@ -74,6 +74,10 @@ export const authApi = {
     return api.post('/v1/auth/invitations/accept', data)
   },
 
+  validateTenantInvitation(data) {
+    return api.post('/v1/auth/invitations/validate', data, { timeout: 5000 })
+  },
+
   // Change password (requires authentication)
   changePassword(passwordData) {
     return api.post('/v1/auth/password/change', passwordData)

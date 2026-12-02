@@ -1,5 +1,7 @@
 """Tenant administrator invitation actions and public mailbox acceptance."""
 
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -14,6 +16,7 @@ from accounts.services.member_management import CanManageTenantMembers
 from accounts.services.tenant_invitations import (
     accept_invitation,
     deliver_invitation,
+    get_invitation_tenant_name,
     invitation_timeout,
     prepare_invitation,
     prepare_resend,
@@ -38,6 +41,12 @@ class InvitationAcceptThrottle(AnonRateThrottle):
     rate = "30/minute"
 
 
+class InvitationValidationThrottle(InvitationAcceptThrottle):
+    """Keep read-only link checks separate from the acceptance limit."""
+
+    scope = "tenant_invitation_validate"
+
+
 class InvitationInput(serializers.Serializer):
     """Accept only recipient, tenant role, and tenant-backed auth groups."""
 
@@ -59,10 +68,15 @@ class InvitationInput(serializers.Serializer):
         return value.strip().lower()
 
 
-class InvitationAcceptInput(serializers.Serializer):
-    """Validate bounded public input before signature and password policy checks."""
+class InvitationTokenInput(serializers.Serializer):
+    """Only accept the bounded credential from the request body."""
 
     token = serializers.CharField(max_length=2048, trim_whitespace=False)
+
+
+class InvitationAcceptInput(InvitationTokenInput):
+    """Validate bounded public input before signature and password policy checks."""
+
     new_password1 = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
     new_password2 = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
 
@@ -127,6 +141,22 @@ class TenantInvitationResendView(APIView):
 
         member, token = prepare_resend(current_invitation_tenant(request), user_id, request=request)
         return _delivered(request, member, token)
+
+
+@method_decorator(never_cache, name="dispatch")
+class ValidateTenantInvitationView(APIView):
+    """Disclose the destination name only after verifying a pending invitation."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [InvitationValidationThrottle]
+
+    def post(self, request):
+        """Check an invitation without activating, rotating, or extending it."""
+
+        serializer = InvitationTokenInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response({"tenant_name": get_invitation_tenant_name(serializer.validated_data["token"])})
 
 
 class AcceptTenantInvitationView(APIView):

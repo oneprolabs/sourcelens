@@ -22,7 +22,7 @@
     },
     "bulk": {
       "emails": "邮箱（每行一个，或用逗号分隔）",
-      "placeholder": "li.na@example.com\nnew.hire@example.com",
+      "placeholder": "li.na{'@'}example.com\nnew.hire{'@'}example.com",
       "imported": "已导入 {name}",
       "clearImport": "清除导入",
       "importCsv": "导入 CSV",
@@ -1974,7 +1974,7 @@
       "typeWebhook": "Webhook",
       "typeEmail": "邮件",
       "emailRecipients": "邮件收件人",
-      "emailRecipientsPlaceholder": "ops@example.com",
+      "emailRecipientsPlaceholder": "ops{'@'}example.com",
       "emailRecipientsDesc": "每行一个，或用逗号分隔。",
       "selectAssistantsDesc": "留空表示对所有助手生效。",
       "nameRequired": "请填写名称。",

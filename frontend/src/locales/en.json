@@ -1,7 +1,9 @@
 {
   "invitation": {
     "title": "Accept invitation",
-    "subtitle": "Set a password to activate your tenant account.",
+    "subtitle": "Set a password to join {tenant}.",
+    "unavailableTitle": "Invitation unavailable",
+    "checkFailed": "We couldn't check this invitation. Refresh the page to try again.",
     "submit": "Set password and join",
     "successTitle": "You have joined the tenant",
     "successMessage": "Your account is active. Sign in with your invited email and new password.",

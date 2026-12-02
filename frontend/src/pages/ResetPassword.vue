@@ -13,7 +13,9 @@
         </h1>
         <p v-if="formVisible">
           {{
-            t(invitation ? 'invitation.subtitle' : 'password.reset.subtitle')
+            invitation
+              ? t('invitation.subtitle', { tenant: invitationTenantName })
+              : t('password.reset.subtitle')
           }}
         </p>
       </div>
@@ -70,12 +72,25 @@
             <Clock3 :size="20" aria-hidden="true" />
           </div>
           <h1 id="reset-expired-title" ref="expiredTitle" tabindex="-1">
-            {{ t('password.reset.expiredTitle') }}
+            {{
+              t(
+                invitation
+                  ? 'invitation.unavailableTitle'
+                  : 'password.reset.expiredTitle'
+              )
+            }}
           </h1>
-          <p>{{ t('password.reset.expiredMessage') }}</p>
+          <p>
+            {{
+              t(
+                invitation ? invitationFailure : 'password.reset.expiredMessage'
+              )
+            }}
+          </p>
         </section>
         <div class="reset-expired-actions">
           <RouterLink
+            v-if="!invitation"
             class="reset-recover"
             :to="{ path: '/login', query: { recover: '1' } }"
             replace
@@ -219,9 +234,14 @@ const errorMessage = ref('')
 const resetComplete = ref(false)
 const resetLinkChecking = ref(false)
 const resetLinkInvalid = ref(false)
+const invitationTenantName = ref(null)
+const invitationFailure = ref('invitation.invalid')
 const formVisible = computed(
   () =>
-    !resetComplete.value && !resetLinkChecking.value && !resetLinkInvalid.value
+    !resetComplete.value &&
+    !resetLinkChecking.value &&
+    !resetLinkInvalid.value &&
+    (!props.invitation || invitationTenantName.value !== null)
 )
 const expiredTitle = ref(null)
 const successTitle = ref(null)
@@ -288,6 +308,7 @@ const clearPasswordValues = () => {
 
 const showInvalidLink = async () => {
   clearPasswordValues()
+  invitationTenantName.value = null
   resetLinkChecking.value = false
   resetLinkInvalid.value = true
   await nextTick()
@@ -295,31 +316,65 @@ const showInvalidLink = async () => {
 }
 
 watch(
-  [() => route.params.uid, () => route.params.token],
-  async ([uid, token], _previous, onCleanup) => {
+  [
+    () => props.invitation,
+    invitationToken,
+    () => route.params.uid,
+    () => route.params.token
+  ],
+  async ([invitation, credential, uid, token], _previous, onCleanup) => {
     let current = true
     onCleanup(() => {
       current = false
     })
-    resetLinkChecking.value = !props.invitation && Boolean(uid && token)
-    if (!resetLinkChecking.value) return
+    // Keep the success view when we remove the consumed credential from the URL.
+    if (invitation && !credential && resetComplete.value) return
+    resetLinkChecking.value = invitation
+      ? Boolean(credential)
+      : Boolean(uid && token)
+    if (!invitation && !resetLinkChecking.value) return
 
+    invitationTenantName.value = null
+    invitationFailure.value = 'invitation.invalid'
     resetLinkInvalid.value = false
     resetComplete.value = false
     errorMessage.value = ''
     clearPasswordErrors()
     clearPasswordValues()
+    if (invitation && !credential) {
+      await showInvalidLink()
+      return
+    }
     try {
-      await authApi.validatePasswordResetLink({ uid, token })
+      if (invitation) {
+        const response = await authApi.validateTenantInvitation({
+          token: credential
+        })
+        if (!current) return
+        const name = (response.data.data || response.data).tenant_name
+        if (typeof name === 'string') {
+          invitationTenantName.value = name
+        } else {
+          invitationFailure.value = 'invitation.checkFailed'
+          await showInvalidLink()
+        }
+      } else {
+        await authApi.validatePasswordResetLink({ uid, token })
+      }
     } catch (error) {
-      if (
-        current &&
+      if (!current) return
+      if (invitation) {
+        if (error?.response?.status !== 400) {
+          invitationFailure.value = 'invitation.checkFailed'
+        }
+        await showInvalidLink()
+      } else if (
         error?.response?.status === 400 &&
         getApiErrorData(error).error_code === 'RESET_LINK_INVALID'
       ) {
         await showInvalidLink()
       }
-      // If the check is unavailable, confirmation still validates the token.
+      // Password reset confirmation can still check its token if preflight fails.
     } finally {
       if (current) resetLinkChecking.value = false
     }
@@ -331,11 +386,7 @@ const handleSubmit = async () => {
   if (submitting.value || !formVisible.value || !validateForm()) {
     return
   }
-  if (props.invitation && !invitationToken.value) {
-    errorMessage.value = t('invitation.invalid')
-    return
-  }
-
+  const credential = invitationToken.value
   submitting.value = true
   errorMessage.value = ''
 
@@ -347,7 +398,7 @@ const handleSubmit = async () => {
     props.invitation
       ? await authApi.acceptTenantInvitation({
           ...data,
-          token: invitationToken.value
+          token: credential
         })
       : await authApi.confirmPasswordReset({
           ...data,
@@ -355,22 +406,26 @@ const handleSubmit = async () => {
           token: route.params.token
         })
 
+    if (props.invitation && credential !== invitationToken.value) return
     resetComplete.value = true
+    invitationTenantName.value = null
     clearPasswordValues()
     if (props.invitation) router.replace({ path: route.path, hash: '' })
     await nextTick()
     successTitle.value?.focus()
   } catch (error) {
+    if (props.invitation && credential !== invitationToken.value) return
     const message = getFirstApiError(error)
     const errors = getApiErrorData(error).errors
-    if (!props.invitation && error?.response?.status === 400 && errors?.token) {
+    if (
+      props.invitation
+        ? message === 'INVITATION_INVALID_OR_EXPIRED'
+        : error?.response?.status === 400 && errors?.token
+    ) {
       await showInvalidLink()
       return
     }
-    errorMessage.value =
-      props.invitation && message === 'INVITATION_INVALID_OR_EXPIRED'
-        ? t('invitation.invalid')
-        : t('password.reset.unknownError')
+    errorMessage.value = t('password.reset.unknownError')
   } finally {
     submitting.value = false
   }
@@ -585,6 +640,7 @@ const handleSubmit = async () => {
   color: var(--reset-muted);
   font-size: 13px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .reset-form {
   display: grid;
