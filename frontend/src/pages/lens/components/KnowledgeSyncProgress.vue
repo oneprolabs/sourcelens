@@ -37,7 +37,10 @@ defineProps({
   justify-content: space-between;
   gap: 4px;
   margin-bottom: 5px;
-  font: 500 12px / 1.375 var(--sl-font-mono, monospace);
+  font:
+    500 12px / 1.375 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 .knowledge-table-progress .knowledge-progress-caption {
   margin-bottom: 4px;
