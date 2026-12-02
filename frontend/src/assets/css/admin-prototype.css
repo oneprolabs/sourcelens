@@ -3971,21 +3971,21 @@
   font-size: 17px;
   font-weight: 600;
 }
-.catalog-section > .catalog-section-heading {
+.knowledge-page > .catalog-section > .catalog-section-heading {
   flex-wrap: nowrap;
   justify-content: flex-start;
 }
-.catalog-section > .catalog-section-heading h2 {
+.knowledge-page > .catalog-section > .catalog-section-heading h2 {
   line-height: 1.3;
 }
-.catalog-section > .catalog-section-heading .catalog-count {
+.knowledge-page > .catalog-section > .catalog-section-heading .catalog-count {
   flex-shrink: 0;
   padding-inline: 7px;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 12px;
   font-weight: 500;
 }
-.catalog-section > .catalog-section-heading p {
+.knowledge-page > .catalog-section > .catalog-section-heading p {
   min-width: 0;
   color: var(--sl-text-muted);
   font-size: 13px;
