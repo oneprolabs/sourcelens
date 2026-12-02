@@ -330,9 +330,27 @@
             !records.length &&
             hasActiveFilters
           "
+          class="records-no-results"
           :query="filters.search"
           @clear="clearAllFilters"
-        />
+        >
+          <template #empty-icon>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </template>
+        </ListResultState>
         <div
           v-if="
             !listError &&
@@ -359,7 +377,9 @@
               <path d="M5 12 20 4l-4 16-4-7z" />
             </svg>
           </span>
-          <h2>{{ t('notificationManagement.records.noRecords') }}</h2>
+          <h2 ref="emptyHeadingRef" tabindex="-1">
+            {{ t('notificationManagement.records.noRecords') }}
+          </h2>
           <p>{{ t('notificationManagement.records.emptyDescription') }}</p>
         </div>
         <PaginationBar
@@ -573,6 +593,7 @@ const selectedRecordUuid = ref(null)
 let detailTrigger = null
 const showAdvancedFilters = ref(false)
 const searchInputRef = ref(null)
+const emptyHeadingRef = ref(null)
 const detailActions = computed(() => [
   { key: 'details', label: t('common.viewDetails'), icon: Eye }
 ])
@@ -922,6 +943,12 @@ onBeforeUnmount(() => {
   cancelDebouncedFetch()
   listRequestId++
   detailRequestId++
+})
+
+watch(showFilters, async (visible) => {
+  if (visible || !searchInputRef.value?.matches(':focus')) return
+  await nextTick()
+  if (document.activeElement === document.body) emptyHeadingRef.value?.focus()
 })
 
 watch(locale, () => {
@@ -1465,6 +1492,9 @@ watch(
   height: 44px;
   place-items: center;
   border-radius: 50%;
+}
+.records-empty-icon,
+.records-no-results :deep(.catalog-list-state-icon) {
   background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-subtle);
 }
@@ -1473,12 +1503,38 @@ watch(
   color: var(--sl-text-primary);
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.015em;
   line-height: 1.4;
 }
 .records-empty h2 + p {
+  max-width: 46ch;
   margin: 0;
   font-size: 12.5px;
   line-height: 1.65;
+}
+.records-no-results :deep(p) {
+  overflow-wrap: anywhere;
+}
+.records-no-results :deep(button) {
+  position: relative;
+  height: 36px;
+  padding: 0 18px;
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1;
+}
+.records-no-results :deep(button:hover) {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-secondary);
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .records-no-results :deep(button::after) {
+    position: absolute;
+    inset: -5px -1px;
+    content: '';
+  }
 }
 @media (width > 820px) {
   .record-title:not(:focus-visible) > span {
