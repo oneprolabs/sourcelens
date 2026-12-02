@@ -1,47 +1,7 @@
 # SourceLens PR Review Policy
 
-This file defines the project-specific review policy consumed by the
-SourceLens PR-Agent workflow. The current GitHub Action loads this file alone
-from the repository default branch as review context.
-
-The policy describes what the reviewer should assess. It does not replace the
-PR-Agent system prompt, GitHub branch protection, CODEOWNERS, required human
-approval, or CI.
-
-## Current GitHub Execution
-
-The current implementation is .github/workflows/pr_agent.yml.
-
-- It runs for opened, reopened, ready-for-review, and synchronize pull request
-  events.
-- It skips draft pull requests, bot-triggered events, and pull requests from
-  forks.
-- For opened, reopened, and ready-for-review events, PR-Agent runs describe
-  before review.
-- For synchronize events, PR-Agent runs a full /describe followed by a full
-  /review. It is not configured for incremental /review -i behavior.
-- PR-Agent updates its persistent review comment instead of creating a new
-  top-level review comment on every run.
-- The Action does not run project tests, submit native APPROVE or
-  REQUEST_CHANGES review events, or merge pull requests.
-- The Action sends an operational result notification to Feishu after the
-  PR-Agent step. Notification success is not evidence that code verification
-  passed.
-- Each pull request has one active workflow run. A newer event cancels an
-  older in-progress run.
-- Model requests use streaming through the configured OpenAI-compatible
-  endpoint and have a 300-second inactivity timeout. Client retries are
-  disabled, and a timed-out request is not replayed on the same model. The
-  configured model is not repeated as its own fallback; PR-Agent retains
-  its bounded retries for other transient API errors.
-- The review job has a 35-minute timeout to allow the longer requests and
-  retries to finish and leave time for the result notification.
-
-Automatic describe may update the PR description before review. Generated
-description text is supporting context, not a new source of product
-requirements. When generated text conflicts with a linked Issue,
-maintainer-confirmed discussion, or clearly preserved author requirements,
-report the conflict and use the human-authored source.
+This file describes how to review SourceLens pull requests. GitHub branch
+protection, CODEOWNERS, and required human approval still apply.
 
 ## Objectives
 
@@ -63,34 +23,23 @@ High implementation quality does not compensate for a missing core
 requirement. A pull request should not be required to implement work outside
 its documented scope.
 
-All prose published to GitHub by the review workflow must be in English.
+Publish review comments and other GitHub prose in English.
 Identifiers, paths, logs, and quoted user content may remain in their original
 language when an English explanation is included.
 
 ## Available Context and Evidence Limits
 
-PR-Agent normally receives:
-
-- The PR title, description, source branch, and commit messages.
-- The base-to-head diff, subject to model and diff token limits.
-- Linked GitHub Issue content when PR-Agent recognizes an Issue reference in
-  the PR description or branch name.
-- PR_WORKFLOW.md from the trusted default branch.
-- Repository metadata exposed by the GitHub provider.
-
-The current Action does not guarantee that arbitrary discussion comments,
-native review state, GitHub check results, CI logs, or manual verification
-records are included in the model prompt. Treat them as evidence only when
-they are present in the supplied context or quoted in the PR description.
+Read the PR description and commits, the base-to-head diff, any linked Issue,
+and available CI and manual verification records. Use maintainer-confirmed
+requirements when descriptions or comments conflict. Treat quoted or
+summarized verification as a claim until supported by direct evidence.
 
 Do not claim that tests, builds, lint, deployment checks, or manual
 verification ran without explicit evidence. If evidence is missing, identify
 what remains unverified without presenting the missing evidence as a code
 defect.
 
-The existing build_and_deploy.yml workflow runs only for version tags or
-manual dispatch. It is not a PR validation workflow and is not evidence that
-a pull request passed tests, lint, or builds.
+The release build workflow does not validate pull requests.
 
 ## Mandatory Review Protocol
 
@@ -129,7 +78,7 @@ the invariant holds.
 A behavior-changing pull request over 1,000 changed lines, or over 20 files
 while spanning multiple runtime units, MUST be split before merge unless the
 change is generated, mechanical, or documented as technically indivisible and
-a maintainer explicitly accepts the review risk. The automated reviewer MUST
+a maintainer explicitly accepts the review risk. The reviewer MUST
 not issue a merge-ready conclusion for an oversized exception.
 
 ## Requirement Compliance
@@ -177,8 +126,7 @@ Check that:
   refactoring.
 - Compatibility and verification claims match the actual diff.
 
-When ticket context exists, requirement gaps belong in PR-Agent's
-ticket-compliance section. Without ticket context, report a missing core PR
+Report requirement gaps against the linked ticket when one exists. Without ticket context, report a missing core PR
 requirement as Important only when the human-authored description provides
 concrete evidence. Keep requirement gaps separate from implementation
 defects.
@@ -188,11 +136,8 @@ defects.
 Review only behavior introduced or modified by the pull request. Use current
 head line numbers and changed code locations.
 
-The synchronize workflow performs a full base-to-head review. Do not claim
-that it reviewed only commits added since the previous review. The persistent
-comment prevents duplicate top-level comments, but the current model prompt
-does not provide a complete per-finding history. Within the current output,
-avoid repeating the same root cause across multiple findings.
+Review the full base-to-head diff and avoid reporting one root cause as
+multiple findings.
 
 Read changed tests before implementation. For cross-component changes, inspect
 the changed protocol producer and consumer, persisted state, shared-resource
@@ -202,14 +147,9 @@ human verification rather than silently skipping the check.
 
 ## Finding Priority
 
-The current PR-Agent configuration publishes at most three key implementation
-findings. Use those slots for the highest-impact, actionable problems.
-
-A violated mandatory invariant is merge-blocking and MUST use a key-issue slot
-unless a higher-severity finding consumes every slot. Closely related failures
-may be grouped under one root cause, but their distinct trigger scenarios must
-remain explicit. The three-finding limit must never be used to justify an empty
-finding list or a positive conclusion.
+Prioritize the highest-impact, actionable findings. A violated mandatory
+invariant blocks merge. Closely related failures may be grouped under one
+root cause, with each distinct trigger scenario stated explicitly.
 
 Prefix the issue header with one of:
 
@@ -476,9 +416,8 @@ capability.
 
 ## Verification Evidence
 
-Choose the smallest sufficient evidence set for the changed scope. These
-commands are evidence expectations for the author or CI; the current
-PR-Agent Action does not execute them.
+Choose the smallest sufficient evidence set for the changed scope. The
+author or CI should run the relevant checks.
 
 | Change scope | Minimum evidence |
 |---|---|
@@ -512,17 +451,13 @@ Additional expectations:
 - A new trust-boundary capability without focused abuse-case tests is an
   Important missing protection even when happy-path tests pass.
 
-## PR-Agent Output and Merge Boundary
-
-Use PR-Agent's native persistent PR Reviewer Guide output. Do not require a
-custom AI_REVIEW marker, custom Markdown section layout, or a native GitHub
-review event from the current Action.
+## Review Output and Merge Boundary
 
 The output should prioritize:
 
 - Ticket or Issue compliance when a recognized Issue is linked.
 - Whether relevant tests were added or changed.
-- Up to three Critical or Important implementation findings.
+- Critical and Important implementation findings.
 - Concrete security concerns.
 
 If no key issues are found, do not invent optional or style comments. Absence
@@ -537,5 +472,5 @@ requirement mapping, a cross-component counterpart, or a mandatory invariant
 cannot be established, the output MUST explicitly require human verification
 and MUST NOT present a green or merge-ready conclusion.
 
-The automated reviewer never merges a pull request. Human reviewers and
-GitHub protection rules make the final approval and merge decision.
+Human reviewers and GitHub protection rules determine whether a pull
+request can merge.

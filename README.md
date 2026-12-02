@@ -236,6 +236,28 @@ Code is bind-mounted, so reload behavior differs per service:
 
 New migrations are the one case that needs an API restart.
 
+## Release deployments
+
+Publish a release from GitHub or a user-authenticated GitHub CLI to build and
+push the backend, frontend, and LensNode images on GitHub-hosted runners. Merging to `main` or pushing a tag by itself
+does not start a deployment.
+
+- Publish a **Pre-release**, for example `v0.64.0-rc.1`, to deploy to the preview
+  host through its `sourcelens-246` runner. Preview images use
+  `preview-<run-number>-<commit-sha>` tags and do not update `latest`.
+- Publish a **separate, regular Release**, for example `v0.64.0`, to publish
+  stable image tags and `latest`. Production deploys if
+  `SOURCELENS_AUTO_DEPLOY` is set to `true`.
+
+Tag commits from `main` that already include the release workflow. The preview
+host keeps its settings and data under `/srv/sourcelens-preview`. Install
+`scripts/sourcelens-preview-deploy.sh` as the root-owned
+`/usr/local/sbin/sourcelens-preview-deploy` and allow the runner user to run
+only that command with `sudo`. The helper verifies the published pre-release,
+the commit behind its tag, and that the commit is on `main`. Keep the preview
+`.env` private to root. The GitHub `preview` environment should permit tags
+matching `v*` and have no branch rules.
+
 ## 📄 License
 
 [Apache License 2.0](LICENSE)
