@@ -228,15 +228,22 @@
               <thead class="border-b border-line text-[13px] text-ink-500">
                 <tr>
                   <th>
-                    <input
-                      type="checkbox"
-                      :aria-label="t('lens.qa.selectPage')"
-                      :checked="allPageSelected"
-                      :indeterminate="somePageSelected && !allPageSelected"
-                      :disabled="!selectableShares.length || bulkLoading"
-                      class="h-4 w-4 rounded border-line text-primary-600"
-                      @change="togglePage"
-                    />
+                    <label class="my-shares-table-select">
+                      <input
+                        type="checkbox"
+                        :aria-label="t('lens.qa.selectPage')"
+                        :checked="allPageSelected"
+                        :indeterminate="somePageSelected && !allPageSelected"
+                        :disabled="!selectableShares.length || bulkLoading"
+                        @change="togglePage"
+                      />
+                      <Minus
+                        v-if="somePageSelected && !allPageSelected"
+                        :size="11"
+                        aria-hidden="true"
+                      />
+                      <Check v-else :size="11" aria-hidden="true" />
+                    </label>
                   </th>
                   <th>
                     {{ t('lens.qa.shareTitleLabel') }}
@@ -272,17 +279,18 @@
                   @click="openDetail(row)"
                 >
                   <td>
-                    <input
-                      v-model="selected"
-                      type="checkbox"
-                      :value="row.uuid"
-                      :aria-label="
-                        t('lens.qa.selectShare', { name: row.title })
-                      "
-                      :disabled="row.status !== 'published' || bulkLoading"
-                      class="h-4 w-4 rounded border-line text-primary-600"
-                      @click.stop
-                    />
+                    <label class="my-shares-table-select" @click.stop>
+                      <input
+                        v-model="selected"
+                        type="checkbox"
+                        :value="row.uuid"
+                        :aria-label="
+                          t('lens.qa.selectShare', { name: row.title })
+                        "
+                        :disabled="row.status !== 'published' || bulkLoading"
+                      />
+                      <Check :size="11" aria-hidden="true" />
+                    </label>
                   </td>
                   <td>
                     <div class="flex min-w-0 items-center gap-3">
@@ -339,7 +347,11 @@
                       {{ listStatusLabel(row) }}
                     </span>
                   </td>
-                  <td class="font-mono tabular-nums">{{ row.view_count }}</td>
+                  <td class="tabular-nums">
+                    <span class="my-shares-table-views">{{
+                      row.view_count
+                    }}</span>
+                  </td>
                   <td>
                     <time
                       v-if="row.published_at"
@@ -661,6 +673,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Minus,
   Plus,
   RefreshCw,
   Search,
@@ -1300,38 +1313,51 @@ onBeforeUnmount(() => {
 .my-shares-table-wrap {
   container-type: inline-size;
 }
+.my-shares-table {
+  --share-col-unit: 0.92cqw;
+}
 .my-shares-col-check {
-  width: clamp(36px, 4cqw, 44px);
+  width: clamp(36px, 4.4 * var(--share-col-unit), 44px);
 }
 .my-shares-col-access {
-  width: clamp(62px, 10.7cqw, 116px);
+  width: clamp(62px, 11.6 * var(--share-col-unit), 116px);
 }
 .my-shares-col-listing {
-  width: clamp(50px, 9.8cqw, 106px);
+  width: clamp(50px, 10.6 * var(--share-col-unit), 106px);
 }
 .my-shares-col-status {
-  width: clamp(64px, 12.6cqw, 136px);
+  width: clamp(64px, 13.6 * var(--share-col-unit), 136px);
 }
 .my-shares-col-views {
-  width: clamp(38px, 8cqw, 86px);
+  width: clamp(38px, 8.6 * var(--share-col-unit), 86px);
 }
 .my-shares-col-date {
-  width: clamp(70px, 10.7cqw, 116px);
+  width: clamp(70px, 11.6 * var(--share-col-unit), 116px);
 }
 .my-shares-col-actions {
-  width: clamp(54px, 6.3cqw, 68px);
+  width: clamp(54px, 6.8 * var(--share-col-unit), 68px);
+}
+@container (min-width: 840px) {
+  .my-shares-table {
+    --share-col-unit: 10px;
+  }
+  .my-shares-table th,
+  .my-shares-table td {
+    --share-cell-pad: 8px;
+    --share-check-pad: 16px;
+  }
 }
 .my-shares-table th,
 .my-shares-table td {
-  padding-inline: clamp(5px, 0.75cqw, 8px);
+  padding-inline: var(--share-cell-pad, clamp(5px, 0.75cqw, 8px));
   overflow-wrap: anywhere;
 }
 .my-shares-table th:first-child,
 .my-shares-table td:first-child {
-  padding-left: clamp(10px, 1.5cqw, 16px);
+  padding-left: var(--share-check-pad, clamp(10px, 1.5cqw, 16px));
 }
 .my-shares-table td:last-child {
-  padding-right: clamp(5px, 1.25cqw, 14px);
+  padding-right: clamp(5px, 1.55cqw, 13px);
 }
 .my-shares-table thead {
   border-color: var(--share-card-divider);
@@ -1346,10 +1372,45 @@ onBeforeUnmount(() => {
 .my-shares-table td {
   height: 56px;
   padding-top: 7px;
-  padding-bottom: 7px;
+  padding-bottom: 8px;
   color: var(--share-card-muted);
   font-size: 13px;
   line-height: 1.4;
+}
+.my-shares-table-select {
+  position: relative;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  cursor: pointer;
+}
+.my-shares-table-select input[type='checkbox'],
+.my-shares-card-select input[type='checkbox'] {
+  width: 18px !important;
+  height: 18px !important;
+  border: 1.5px solid var(--share-card-border) !important;
+  border-radius: 4px;
+  background-color: var(--share-card-surface) !important;
+  color: var(--share-card-accent);
+}
+.my-shares-table-select input:checked,
+.my-shares-table-select input:indeterminate,
+.my-shares-card-select input:checked {
+  border-color: var(--share-card-accent) !important;
+  background-color: var(--share-card-accent) !important;
+}
+.my-shares-table-select svg,
+.my-shares-card-select svg {
+  position: absolute;
+  color: var(--share-card-check);
+  visibility: hidden;
+  pointer-events: none;
+}
+.my-shares-table-select input:checked + svg,
+.my-shares-table-select input:indeterminate + svg,
+.my-shares-card-select input:checked + svg {
+  visibility: visible;
 }
 .my-shares-table-icon {
   display: grid;
@@ -1369,16 +1430,21 @@ onBeforeUnmount(() => {
   color: var(--share-card-title);
   font-size: 14px;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.3;
+  letter-spacing: 0.07px;
   text-align: left;
 }
 .my-shares-table-title:hover {
   color: var(--share-card-accent);
 }
 .my-shares-table-by {
-  margin-top: 2px;
+  margin-top: 3px;
   font-size: 12px;
-  line-height: 1.25;
+  line-height: 1.2;
+}
+.my-shares-table-by,
+.my-shares-table-views {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 .my-shares-pill {
   display: inline-flex;
@@ -1434,7 +1500,33 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
-@media (hover: hover) and (pointer: fine) {
+.my-shares-table :deep(.row-action-trigger) {
+  color: var(--share-card-muted);
+}
+.my-shares-table :deep(.row-action-trigger svg) {
+  width: 15px;
+  height: 15px;
+  transform: rotate(90deg);
+}
+@media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  .my-shares-col-check {
+    width: 44px;
+  }
+  .my-shares-table td {
+    padding-block: 5px 6px;
+  }
+  .my-shares-table-select {
+    width: 44px;
+    height: 44px;
+    margin-inline: -10px -16px;
+    padding-inline-end: 6px;
+  }
+  .my-shares-table :deep(.row-action-trigger) {
+    --sl-dropdown-height: 44px;
+    margin-inline-end: -5px;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .my-shares-table :deep(.row-action-menu) {
     opacity: 0;
     transition: opacity 0.12s;
@@ -1673,27 +1765,6 @@ onBeforeUnmount(() => {
     height: 44px;
     place-items: center;
     cursor: pointer;
-  }
-  .my-shares-card-select input[type='checkbox'] {
-    width: 18px !important;
-    height: 18px !important;
-    border: 1.5px solid var(--share-card-border) !important;
-    border-radius: 4px;
-    background-color: var(--share-card-surface) !important;
-    color: var(--share-card-accent);
-  }
-  .my-shares-card-select input:checked {
-    border-color: var(--share-card-accent) !important;
-    background-color: var(--share-card-accent) !important;
-  }
-  .my-shares-card-select svg {
-    position: absolute;
-    color: var(--share-card-check);
-    visibility: hidden;
-    pointer-events: none;
-  }
-  .my-shares-card-select input:checked + svg {
-    visibility: visible;
   }
   .my-shares-card-meta > div {
     display: flex;
