@@ -166,12 +166,13 @@
             <button
               v-if="knowledgeLayout === 'cards'"
               type="button"
-              class="connections-filter-toggle"
+              class="knowledge-toolbar-action knowledge-toolbar-bulk"
               @click="knowledgeLayout = 'table'"
             >
-              <ListFilterIcon :size="14" aria-hidden="true" />{{
-                t('lensAdmin.knowledgeBulk.entry')
-              }}
+              <span class="knowledge-toolbar-face">
+                <ListIcon :size="14" aria-hidden="true" />
+                {{ t('lensAdmin.knowledgeBulk.entry') }}
+              </span>
             </button>
             <button
               type="button"
@@ -187,20 +188,23 @@
             <button
               v-if="knowledgeSummary?.failed || failedOnly"
               type="button"
-              class="connections-filter-toggle knowledge-failure-filter"
+              class="knowledge-toolbar-action knowledge-failure-filter"
               :aria-pressed="failedOnly"
               @click="toggleFailedOnly"
             >
-              <AlertTriangleIcon :size="14" aria-hidden="true" />
-              {{
-                knowledgeSummary
-                  ? t('lensAdmin.knowledgeList.failedOnly', {
-                      count: knowledgeSummary.failed
-                    })
-                  : t('lensAdmin.knowledgeList.failedOnlyUnknown')
-              }}
+              <span class="knowledge-toolbar-face">
+                <AlertTriangleIcon :size="14" aria-hidden="true" />
+                {{
+                  knowledgeSummary
+                    ? t('lensAdmin.knowledgeList.failedOnly', {
+                        count: knowledgeSummary.failed
+                      })
+                    : t('lensAdmin.knowledgeList.failedOnlyUnknown')
+                }}
+              </span>
             </button>
             <BaseButton
+              class="knowledge-toolbar-refresh"
               variant="ghost"
               size="sm"
               :loading="loading"
@@ -878,6 +882,7 @@ import {
   FileText as FileTextIcon,
   GitBranch as GitBranchIcon,
   Upload as UploadIcon,
+  List as ListIcon,
   ListFilter as ListFilterIcon,
   Plus as PlusIcon,
   RefreshCw as RefreshCwIcon,
