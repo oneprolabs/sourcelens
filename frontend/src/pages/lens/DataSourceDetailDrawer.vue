@@ -703,13 +703,16 @@
           class="overflow-hidden rounded-lg border border-line bg-surface"
         >
           <div
-            class="hidden grid-cols-[minmax(0,1fr)_56px_105px_110px] gap-3 bg-surface-sunken px-2 py-2 text-xs font-semibold text-ink-600 sm:grid"
+            class="hidden grid-cols-[minmax(0,1fr)_56px_105px_110px_74px] gap-3 bg-surface-sunken px-2 py-2 text-xs font-semibold text-ink-600 sm:grid"
           >
             <span>{{ t('lensAdmin.datasourceDetail.files.path') }}</span>
             <span>{{ t('lensAdmin.datasourceDetail.files.type') }}</span>
             <span>{{ t('lensAdmin.datasourceDetail.files.syncStatus') }}</span>
             <span>{{
               t('lensAdmin.datasourceDetail.files.conversionStatus')
+            }}</span>
+            <span class="text-right">{{
+              t('lensAdmin.datasourceDetail.fileSize')
             }}</span>
           </div>
           <DataSourceFileTree

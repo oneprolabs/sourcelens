@@ -7,7 +7,7 @@
     :aria-expanded="isDirectory ? expanded : undefined"
   >
     <div
-      class="grid min-h-11 grid-cols-[minmax(0,1fr)] items-center px-2 group-focus-visible/file-entry:bg-surface-sunken min-[821px]:min-h-[30px] sm:grid-cols-[minmax(0,1fr)_56px_105px_110px] sm:gap-3"
+      class="grid min-h-11 grid-cols-[minmax(0,1fr)] items-center px-2 group-focus-visible/file-entry:bg-surface-sunken min-[821px]:min-h-[30px] sm:grid-cols-[minmax(0,1fr)_56px_105px_110px_74px] sm:gap-3"
     >
       <button
         v-if="isDirectory"
@@ -35,14 +35,22 @@
         />
       </button>
       <div v-else class="min-w-0 py-1.5 min-[821px]:py-0">
-        <div class="flex min-w-0 items-center gap-[7px]">
-          <File class="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
-          <span
-            class="file-entry-name file-entry-filename [overflow-wrap:anywhere]"
-            :title="node.path"
-          >
-            {{ node.name }}
-          </span>
+        <div class="flex min-w-0 flex-wrap items-center gap-x-[7px] gap-y-1">
+          <div class="flex min-w-0 flex-[1_1_100px] items-center gap-[7px]">
+            <File
+              class="h-3.5 w-3.5 shrink-0 text-ink-400"
+              aria-hidden="true"
+            />
+            <span
+              class="file-entry-name file-entry-filename [overflow-wrap:anywhere]"
+              :title="node.path"
+            >
+              {{ node.name }}
+            </span>
+          </div>
+          <span v-if="fileSize" class="file-entry-size sm:hidden">{{
+            fileSize
+          }}</span>
         </div>
         <div
           class="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-[21px] text-[11px] text-ink-500 sm:hidden"
@@ -66,6 +74,9 @@
       >
         {{ conversionLabel }}
       </span>
+      <span v-if="fileSize" class="file-entry-size hidden sm:block">{{
+        fileSize
+      }}</span>
     </div>
     <ul
       v-if="isDirectory && expanded"
@@ -121,10 +132,27 @@ const props = defineProps({
   onLoadMore: { type: Function, default: null }
 })
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
 
 const expanded = ref(false)
 const isDirectory = computed(() => props.node.type === 'directory')
+const fileSize = computed(() => {
+  let bytes = props.node.file?.byte_size
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return ''
+
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let unit = 0
+  while (bytes >= 1024 && unit < units.length - 1) {
+    bytes /= 1024
+    unit++
+  }
+  const digits = unit === 0 ? 0 : unit < 3 ? 1 : 2
+  const value = new Intl.NumberFormat(locale.value, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  }).format(bytes)
+  return `${value} ${units[unit]}`
+})
 const syncLabel = computed(() =>
   statusLabel(props.node.file?.sync_status, {
     synced: 'syncSynced',
@@ -171,6 +199,17 @@ function toggle() {
 
 .file-entry-filename {
   line-height: 1.2;
+}
+
+.file-entry-size {
+  margin-inline-start: auto;
+  color: var(--sl-text-subtle);
+  font:
+    400 10.5px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.07px;
+  white-space: nowrap;
 }
 
 .file-entry-directory {

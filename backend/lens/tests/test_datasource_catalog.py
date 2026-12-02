@@ -88,6 +88,53 @@ class DatasourceCatalogTests(SimpleTestCase):
         self.assertEqual(result["count"], 1)
         self.assertEqual(result["results"][0]["path"], "keep.txt")
 
+    def test_catalog_reports_only_sizes_of_available_source_files(self):
+        """Expose original bytes for browsed and matched files, including zero."""
+
+        root = self.storage / "datasources/example/items/one"
+        root.mkdir(parents=True)
+        self.items.append(SimpleNamespace(
+            uuid="one", storage_key="datasources/example/items/one"
+        ))
+        (root / "docs").mkdir()
+        (root / "docs/empty.md").touch()
+        (root / "docs/readme.md").write_bytes(b"source")
+        (root / "docs/not-a-file.md").mkdir()
+        (self.storage / "outside.md").write_bytes(b"outside data")
+        (root / "docs/linked.md").symlink_to(self.storage / "outside.md")
+        (root / "manifest.json").write_text(json.dumps({"items": [
+            {"local_path": f"docs/{name}.md", "metadata": {"size": 99}}
+            for name in ("empty", "readme", "missing", "not-a-file", "linked")
+        ]}))
+
+        result = list_datasource_files(self.datasource)
+        self.assertNotIn("byte_size", result["results"][0])
+        page = list_datasource_files(self.datasource, directory="docs", page_size=1)
+        self.assertEqual(page["count"], 4)
+        self.assertEqual(page["results"][0]["byte_size"], 0)
+        found = list_datasource_files(self.datasource, query=".md")
+        self.assertEqual(
+            {entry["name"]: entry.get("byte_size") for entry in found["results"]},
+            {"empty.md": 0, "readme.md": 6, "missing.md": None, "not-a-file.md": None},
+        )
+
+    def test_catalog_sizes_are_resolved_in_each_item_root(self):
+        """Files with the same name under different items retain their sizes."""
+
+        for item_id, data in (("one", b""), ("two", b"second")):
+            key = f"datasources/example/items/{item_id}"
+            root = self.storage / key
+            root.mkdir(parents=True)
+            self.items.append(SimpleNamespace(uuid=item_id, storage_key=key))
+            (root / "report.md").write_bytes(data)
+            (root / "manifest.json").write_text(json.dumps({"items": [{"file": "report.md"}]}))
+
+        found = list_datasource_files(self.datasource, query="report.md")
+        self.assertEqual(
+            {entry["path"]: entry["byte_size"] for entry in found["results"]},
+            {"one/report.md": 0, "two/report.md": 6},
+        )
+
     def test_directory_browsing_lists_immediate_children(self):
         """Browsing returns one directory level with directories first."""
 
