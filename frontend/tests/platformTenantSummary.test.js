@@ -224,7 +224,7 @@ test('statistics keeps a failed load visible until a retry succeeds', async () =
     .split('<script setup>')[1]
     .split('</script>')[0]
     .replace(/^import[\s\S]*?from ['"][^'"]+['"]\n/gm, '')
-  let fails = true
+  let failure = new Error('offline')
   const context = vm.createContext({
     computed,
     nextTick,
@@ -233,7 +233,7 @@ test('statistics keeps a failed load visible until a retry succeeds', async () =
     useEnterTenant: () => ({ enterTenant() {}, startingTenantId: ref(null) }),
     onMounted() {},
     getPlatformTenantStats: async () => {
-      if (fails) throw new Error('offline')
+      if (failure) throw failure
       return { results: [] }
     },
     Coins: {},
@@ -243,14 +243,16 @@ test('statistics keeps a failed load visible until a retry succeeds', async () =
   })
   vm.runInContext(script, context)
   await vm.runInContext('fetchStats()', context)
-  assert.equal(
-    vm.runInContext('error.value', context),
-    'management.platformStatsLoadFailed'
-  )
-  fails = false
+  assert.equal(vm.runInContext('error.value.requestId', context), '')
+  failure = {
+    response: { status: 503, headers: { 'x-request-id': 'ENV_VALUE=fixture' } }
+  }
+  await vm.runInContext('fetchStats()', context)
+  assert.equal(vm.runInContext('error.value.requestId', context), '')
+  failure = null
   await vm.runInContext('fetchStats()', context)
   assert.equal(vm.runInContext('rows.value.length', context), 0)
-  assert.equal(vm.runInContext('error.value', context), '')
+  assert.equal(vm.runInContext('error.value', context), null)
 })
 
 test('statistics retry preserves failure while loading and replaces old data', async () => {
@@ -285,22 +287,19 @@ test('statistics retry preserves failure while loading and replaces old data', a
   vm.runInContext(script, context)
   vm.runInContext("rows.value = [{ name: 'old' }]", context)
   const failed = vm.runInContext('fetchStats()', context)
-  request.reject(new Error('offline'))
+  const requestId = '0123456789abcdef0123456789abcdef'
+  request.reject({
+    response: { status: 503, headers: { 'x-request-id': requestId } }
+  })
   await failed
-  assert.equal(
-    vm.runInContext('error.value', context),
-    'management.platformStatsLoadFailed'
-  )
+  assert.equal(vm.runInContext('error.value.requestId', context), requestId)
   const retry = vm.runInContext('fetchStats()', context)
   assert.equal(vm.runInContext('loading.value', context), true)
-  assert.equal(
-    vm.runInContext('error.value', context),
-    'management.platformStatsLoadFailed'
-  )
+  assert.equal(vm.runInContext('error.value.requestId', context), requestId)
   request.resolve({ results: [{ name: 'fresh' }] })
   await retry
   assert.equal(vm.runInContext('rows.value[0].name', context), 'fresh')
-  assert.equal(vm.runInContext('error.value', context), '')
+  assert.equal(vm.runInContext('error.value', context), null)
 })
 
 test('statistics warning includes every tenant with a measured failure rate of at least 5%', async () => {

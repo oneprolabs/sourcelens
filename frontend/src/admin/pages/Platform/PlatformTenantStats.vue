@@ -27,18 +27,93 @@
           </BaseButton>
         </div>
 
-        <BaseLoading v-if="loading" />
+        <p class="sr-only" role="status">
+          {{
+            loading
+              ? t('common.loading')
+              : error
+                ? t('management.platformStatsLoadFailed')
+                : ''
+          }}
+        </p>
 
-        <div v-else-if="error" class="tenant-stats-load-error">
-          <ListResultState
-            error
-            :error-message="
-              error === t('management.platformStatsLoadFailed')
-                ? t('management.platformStatsRetryHint')
-                : error
-            "
-            @retry="fetchStats"
-          />
+        <div v-if="error" class="tenant-stats-load-error tenant-stats-empty">
+          <span class="tenant-stats-empty-icon tenant-stats-error-icon">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />
+            </svg>
+          </span>
+          <h2>{{ t('management.platformStatsLoadFailed') }}</h2>
+          <p>
+            {{
+              t(
+                error.requestId
+                  ? 'management.platformStatsRetryHintWithId'
+                  : 'management.platformStatsRetryHint'
+              )
+            }}
+          </p>
+          <p v-if="error.requestId" class="tenant-stats-request-id">
+            {{ t('serviceError.requestId', { id: error.requestId }) }}
+          </p>
+          <div class="tenant-stats-error-actions">
+            <BaseButton
+              class="tenant-stats-empty-action tenant-stats-retry"
+              size="sm"
+              :aria-disabled="loading"
+              @click="fetchStats($event.currentTarget)"
+            >
+              <RefreshCw
+                :size="14"
+                :stroke-width="1.8"
+                :class="{ 'motion-safe:animate-spin': loading }"
+                aria-hidden="true"
+              />
+              {{ t('common.tryAgain') }}
+            </BaseButton>
+            <RouterLink
+              class="tenant-stats-empty-action tenant-stats-outline-action tenant-stats-error-back"
+              :to="{ name: 'ManagementPlatformOverview' }"
+              :aria-label="t('management.platformStatsBackToOverview')"
+              data-ui-button
+              data-variant="outline"
+            >
+              {{ t('common.back') }}
+            </RouterLink>
+          </div>
+        </div>
+
+        <div
+          v-else-if="loading"
+          class="admin-list-panel tenant-stats-loading"
+          aria-busy="true"
+          aria-hidden="true"
+        >
+          <div v-for="row in 7" :key="row" class="tenant-stats-skeleton-row">
+            <div
+              class="tenant-stats-skeleton-shape tenant-stats-skeleton-avatar"
+            />
+            <div>
+              <div
+                class="tenant-stats-skeleton-shape tenant-stats-skeleton-name"
+              />
+              <div
+                class="tenant-stats-skeleton-shape tenant-stats-skeleton-detail"
+              />
+            </div>
+            <div class="tenant-stats-skeleton-shape" />
+            <div class="tenant-stats-skeleton-shape" />
+          </div>
         </div>
 
         <div v-else class="tenant-stats-content">
@@ -428,7 +503,7 @@
                 </p>
                 <BaseButton
                   v-if="rows.length"
-                  class="tenant-stats-empty-action tenant-stats-clear-filters"
+                  class="tenant-stats-empty-action tenant-stats-outline-action tenant-stats-clear-filters"
                   variant="outline"
                   size="sm"
                   @click="clearFilters"
@@ -543,6 +618,7 @@ import {
   Layers,
   MessageSquare,
   Plus,
+  RefreshCw,
   Search,
   X,
   Zap
@@ -556,10 +632,8 @@ import {
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseLoading from '@/components/ui/BaseLoading.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
-import ListResultState from '@/pages/lens/components/ListResultState.vue'
 import { getPlatformTenantStats, getPlatformTenants } from '@/api/platform'
 import { useToast } from '@/composables/useToast'
 import { sumTenantCosts } from './tenantStatsCosts'
@@ -574,7 +648,7 @@ const HIGH_FAILURE_THRESHOLD = 5
 const HIGH_FAILURE_NAME_LIMIT = 3
 const rows = ref([])
 const loading = ref(false)
-const error = ref('')
+const error = ref(null)
 const search = ref('')
 const searchTerm = computed(() => search.value.trim())
 const searchInput = ref(null)
@@ -947,18 +1021,36 @@ function exportCsv() {
   URL.revokeObjectURL(url)
 }
 
-async function fetchStats() {
+async function fetchStats(retryButton) {
   if (loading.value) return
   loading.value = true
+  let restoreFocus = false
   try {
     const data = await getPlatformTenantStats({ days: 7 })
+    restoreFocus = retryButton && document.activeElement === retryButton
     rows.value = data?.results || []
     page.value = 1
-    error.value = ''
+    error.value = null
   } catch (err) {
-    error.value = t('management.platformStatsLoadFailed')
+    const { status, headers } = err?.response || {}
+    const id = headers?.['x-request-id']
+    error.value = {
+      requestId:
+        Number.isInteger(status) &&
+        status >= 500 &&
+        status < 600 &&
+        typeof id === 'string' &&
+        /^[0-9a-f]{32}$/.test(id)
+          ? id
+          : ''
+    }
   } finally {
     loading.value = false
+  }
+  if (restoreFocus) {
+    await nextTick()
+    if (document.activeElement === document.body)
+      pageHeading.value?.focus({ preventScroll: true })
   }
 }
 
@@ -1240,9 +1332,83 @@ onMounted(fetchStats)
   border-radius: 16px;
   background: var(--sl-bg-surface);
 }
-.tenant-stats-load-error :deep(.catalog-list-state) {
-  min-height: 313px;
+.tenant-stats-error-icon {
+  background: #fdeceb;
+  color: #d4503f;
+}
+:global(:root[data-theme='dark'] .tenant-stats-error-icon) {
+  background: rgb(242 128 111 / 14%);
+  color: #f2806f;
+}
+.tenant-stats-load-error .tenant-stats-request-id {
+  max-width: 100%;
+  color: var(--sl-text-muted);
+  font:
+    400 11px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+.tenant-stats-error-actions {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 8px;
+}
+.tenant-stats-error-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid;
+}
+.tenant-stats-retry[aria-disabled='true'] {
+  cursor: wait;
+}
+.tenant-stats-skeleton-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 80px 60px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sl-border-soft);
+}
+.tenant-stats-skeleton-shape {
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--sl-bg-selected-rgb)) 25%,
+    var(--sl-bg-hover) 50%,
+    rgb(var(--sl-bg-selected-rgb)) 75%
+  );
+  background-size: 200% 100%;
+}
+.tenant-stats-skeleton-avatar {
+  height: 30px;
+  border-radius: 6px;
+}
+.tenant-stats-skeleton-name {
+  width: 60%;
+  height: 12px;
+  margin-bottom: 6px;
+}
+.tenant-stats-skeleton-detail {
+  width: 35%;
+  height: 9px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tenant-stats-skeleton-shape {
+    animation: tenant-stats-shimmer 1.3s linear infinite;
+  }
+}
+@keyframes tenant-stats-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (max-width: 820px) {
+  .tenant-stats-load-error {
+    border-radius: 18px;
+  }
 }
 .tenant-stats-empty h2 {
   color: var(--sl-text-primary);
@@ -1266,20 +1432,22 @@ onMounted(fetchStats)
   line-height: 1;
   letter-spacing: normal;
 }
-.tenant-stats-clear-filters {
+.tenant-stats-empty .tenant-stats-outline-action {
   border-color: var(--sl-border-strong);
   background: var(--sl-bg-surface);
   color: var(--sl-text-secondary);
 }
-.tenant-stats-empty .tenant-stats-create[data-variant='primary'] {
+.tenant-stats-empty .tenant-stats-empty-action[data-variant='primary'] {
   color: #0f1530;
 }
 @media (hover: hover) {
-  .tenant-stats-empty .tenant-stats-create[data-variant='primary']:hover {
+  .tenant-stats-empty .tenant-stats-empty-action[data-variant='primary']:hover {
     background: #6384f4;
   }
   :global(
-    :root[data-theme='dark'] .tenant-stats-empty .tenant-stats-create:hover
+    :root[data-theme='dark']
+      .tenant-stats-empty
+      .tenant-stats-empty-action[data-variant='primary']:hover
   ) {
     background: #849df7;
     filter: brightness(1.08);

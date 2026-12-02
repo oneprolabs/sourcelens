@@ -979,6 +979,8 @@
     "platformStatsHighFailureMore": "（另有 {count} 个）",
     "platformStatsLoadFailed": "加载租户统计失败",
     "platformStatsRetryHint": "服务暂时无法响应，请重试。",
+    "platformStatsRetryHintWithId": "服务暂时无法响应，请重试。若问题持续，可将下方诊断编号提供给管理员。",
+    "platformStatsBackToOverview": "返回全局概览",
     "platformStatsActiveTenants": "活跃租户",
     "platformStatsActiveMembers": "活跃成员",
     "platformStatsWindowHint": "近 7 天",

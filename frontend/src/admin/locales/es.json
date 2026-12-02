@@ -979,6 +979,8 @@
     "platformStatsHighFailureMore": " ({count} más)",
     "platformStatsLoadFailed": "No se pudieron cargar las estadísticas",
     "platformStatsRetryHint": "El servicio no está disponible temporalmente. Vuelve a intentarlo.",
+    "platformStatsRetryHintWithId": "El servicio no está disponible temporalmente. Vuelve a intentarlo. Si el problema persiste, comparte el ID de solicitud con un administrador.",
+    "platformStatsBackToOverview": "Volver a la vista general de la plataforma",
     "platformStatsActiveTenants": "Arrendatarios activos",
     "platformStatsActiveMembers": "Miembros activos",
     "platformStatsWindowHint": "Últimos 7 días",

@@ -979,6 +979,8 @@
     "platformStatsHighFailureMore": " ({count} more)",
     "platformStatsLoadFailed": "Failed to load tenant statistics",
     "platformStatsRetryHint": "The service is temporarily unavailable. Please try again.",
+    "platformStatsRetryHintWithId": "The service is temporarily unavailable. Try again. If the problem persists, share the request ID below with an administrator.",
+    "platformStatsBackToOverview": "Back to platform overview",
     "platformStatsActiveTenants": "Active tenants",
     "platformStatsActiveMembers": "Active members",
     "platformStatsWindowHint": "Last 7 days",
