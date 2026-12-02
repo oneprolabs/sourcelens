@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: Simplified LensNode load history by removing the individual sample list while keeping the load chart.
+zh-CN: 简化 LensNode 负载历史，移除逐条采样列表并保留负载图表。
+es: Se simplificó el historial de carga de LensNode al eliminar la lista de muestras individuales y conservar el gráfico.
