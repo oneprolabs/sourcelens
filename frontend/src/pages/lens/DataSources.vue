@@ -381,20 +381,22 @@
               role="group"
               :aria-label="t('lensAdmin.knowledgeBulk.entry')"
             >
-              <button
-                type="button"
-                class="knowledge-clear-selection"
-                :disabled="bulkBusy"
-                :aria-label="t('lensAdmin.knowledgeBulk.clear')"
-                @click="selectedSourceIds = []"
-              >
-                <XIcon :size="14" />
-              </button>
-              <span>{{
-                t('lensAdmin.knowledgeBulk.selection', {
-                  count: selectedSourceIds.length
-                })
-              }}</span>
+              <div class="knowledge-bulk-selection">
+                <button
+                  type="button"
+                  class="knowledge-clear-selection"
+                  :disabled="bulkBusy"
+                  :aria-label="t('lensAdmin.knowledgeBulk.clear')"
+                  @click="clearBulkSelection"
+                >
+                  <XIcon :size="14" aria-hidden="true" />
+                </button>
+                <span>{{
+                  t('lensAdmin.knowledgeBulk.selection', {
+                    count: selectedSourceIds.length
+                  })
+                }}</span>
+              </div>
               <button
                 v-for="action in bulkActions"
                 :key="action.key"
@@ -415,6 +417,7 @@
                     <th class="knowledge-select-cell" role="columnheader">
                       <label class="knowledge-select-target">
                         <input
+                          ref="selectPageCheckbox"
                           type="checkbox"
                           :checked="allSourcesSelected"
                           :indeterminate="
@@ -1008,6 +1011,7 @@ const router = useRouter()
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const selectedSourceIds = ref([])
+const selectPageCheckbox = ref(null)
 const bulkAction = ref('')
 const bulkTargets = ref([])
 const bulkResults = ref([])
@@ -3674,6 +3678,12 @@ onBeforeUnmount(() => {
   stopDynamicRefresh()
   revokePluginIconUrls()
 })
+
+async function clearBulkSelection() {
+  selectedSourceIds.value = []
+  await nextTick()
+  selectPageCheckbox.value?.focus()
+}
 
 function selectSourcePage(checked) {
   if (loading.value || bulkBusy.value || readonly.value) return
