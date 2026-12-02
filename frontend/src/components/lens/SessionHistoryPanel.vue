@@ -332,9 +332,20 @@
                 :title="row.title || t('lens.chat.untitledSession')"
                 @click="$emit('open', row)"
               >
-                <span class="history-icon"
-                  ><MessageSquare :size="15" aria-hidden="true"
-                /></span>
+                <span class="history-icon" aria-hidden="true">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M4 5h16v11H9l-5 4z" />
+                  </svg>
+                </span>
                 <strong>{{
                   row.title || t('lens.chat.untitledSession')
                 }}</strong>
@@ -355,7 +366,7 @@
                 <div>
                   <dt>{{ t('lens.history.messages') }}</dt>
                   <dd>
-                    <span class="font-mono tabular-nums">{{
+                    <span class="history-message-count tabular-nums">{{
                       t('lens.history.messageCount', {
                         count: row.message_count
                       })
@@ -1201,11 +1212,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  background: var(--history-hover);
-  color: var(--history-muted);
-}
-.history-table .history-icon {
   background: var(--history-chip);
+  color: var(--history-muted);
 }
 .history-failed {
   background: var(--history-danger-soft);
@@ -1316,14 +1324,19 @@ onBeforeUnmount(() => {
     padding: 12px 14px;
     border-bottom: 1px solid var(--history-line);
   }
+  .history-mobile-row.history-row-selected {
+    background: var(--history-accent-soft);
+    box-shadow: inset 2px 0 var(--history-accent);
+  }
   .history-mobile-main {
     display: flex;
-    width: calc(100% - 30px);
+    width: calc(100% - 31px);
     min-width: 0;
-    min-height: 39px;
+    min-height: 44px;
+    margin-top: -5px;
     align-items: center;
     gap: 10px;
-    padding-block: 3px 6px;
+    padding-block: 8px 6px;
     text-align: left;
   }
   .history-mobile-main .history-icon {
@@ -1366,7 +1379,11 @@ onBeforeUnmount(() => {
     line-height: 1.5;
   }
   .history-mobile-meta dd {
+    display: flex;
     min-width: 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 4px;
     color: var(--history-muted);
     font-size: 11.5px;
     line-height: 1.4;
@@ -1391,7 +1408,11 @@ onBeforeUnmount(() => {
   .history-mobile-footer :deep(.row-action-trigger svg) {
     width: 15px;
     height: 15px;
+    stroke-width: 1.8;
     transform: rotate(90deg);
+  }
+  .history-mobile-footer :deep(.row-action-trigger circle) {
+    r: 1.2px;
   }
 }
 </style>
