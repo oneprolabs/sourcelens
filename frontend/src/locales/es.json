@@ -385,6 +385,8 @@
       "status": "Estado",
       "allAssistants": "Todos los asistentes",
       "reviewLoadFailed": "No se pudo cargar la cola de revisión. Inténtalo de nuevo.",
+      "reviewFilteredFrom": " (de {total} en total)",
+      "reviewPageSelection": " · {count} seleccionados",
       "basicInfo": "Información básica",
       "reviewEmptyTitle": "Aún no hay preguntas compartidas",
       "reviewEmptyDescription": "Cuando un miembro comparta una respuesta, aparecerá en la cola para decidir si se incluye en la lista pública.",

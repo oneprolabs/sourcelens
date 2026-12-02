@@ -385,6 +385,8 @@
       "status": "状态",
       "allAssistants": "全部助手",
       "reviewLoadFailed": "审核列表加载失败，请重试。",
+      "reviewFilteredFrom": "（已从 {total} 条中筛选）",
+      "reviewPageSelection": " · 已选 {count}",
       "basicInfo": "基本信息",
       "reviewEmptyTitle": "还没有用户分享的问答",
       "reviewEmptyDescription": "成员在对话里点击回答下方的分享后，这条问答会先出现在“待审核”，由你决定是否上榜到该助手的公开问答列表。",

@@ -385,6 +385,8 @@
       "status": "Status",
       "allAssistants": "All assistants",
       "reviewLoadFailed": "Failed to load the review queue. Try again.",
+      "reviewFilteredFrom": " (filtered from {total})",
+      "reviewPageSelection": " · {count} selected",
       "basicInfo": "Basic information",
       "reviewEmptyTitle": "No shared Q&A yet",
       "reviewEmptyDescription": "When a member shares an answer in a conversation, it appears in the review queue for you to decide whether to list it.",

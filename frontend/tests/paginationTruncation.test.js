@@ -38,12 +38,10 @@ test('complete assistant resource reads collect every API page', async () => {
 test('shared Q&A review uses backend pagination metadata', async () => {
   const source = await readSource('admin/pages/lens/ShareReview.vue')
 
-  assert.match(source, /const totalCount = ref\(0\)/)
   assert.match(source, /page: currentPage\.value/)
   assert.match(source, /page_size: pageSize\.value/)
+  assert.match(source, /data\?\.count/)
   assert.match(source, /:total="totalCount"/)
-  assert.match(source, /goPrevPage[\s\S]*load\(\)/)
-  assert.match(source, /goNextPage[\s\S]*load\(\)/)
 })
 
 test('management selectors collect all user and group pages', async () => {

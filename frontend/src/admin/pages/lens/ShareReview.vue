@@ -118,7 +118,7 @@
           </BaseButton>
         </div>
 
-        <div class="share-review-content">
+        <div ref="reviewContent" class="share-review-content">
           <TableBulkActions
             :actions="bulkActions"
             :loading-key="bulkLoadingKey"
@@ -131,10 +131,10 @@
           <div
             v-else-if="loadError"
             role="alert"
-            class="rounded-md border border-danger-200 p-4 text-sm text-danger-700"
+            class="share-review-load-error rounded-md border border-danger-200 p-4 text-sm text-danger-700"
           >
             {{ t('lens.qa.reviewLoadFailed') }}
-            <BaseButton variant="outline" size="sm" @click="load">{{
+            <BaseButton variant="outline" size="sm" @click="retryList">{{
               t('common.tryAgain')
             }}</BaseButton>
           </div>
@@ -395,14 +395,39 @@
           </div>
           <PaginationBar
             v-if="!loading && !loadError && totalCount"
+            class="share-review-pagination"
+            :class="{
+              'has-summary-details': hasFilters || selectedRows.length
+            }"
             prototype
-            v-model:page-size="pageSize"
+            numbered
+            :page-size="pageSize"
             :current-page="currentPage"
             :total="totalCount"
-            @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
-          />
+            @update:page-size="changePageSize"
+            @update:current-page="goToPage"
+          >
+            <template #summary>
+              <template v-if="hasFilters && statusCounts.all > totalCount">
+                {{
+                  t('lens.qa.reviewFilteredFrom', {
+                    total: n(statusCounts.all)
+                  })
+                }}
+              </template>
+              <i18n-t
+                v-if="selectedRows.length"
+                keypath="lens.qa.reviewPageSelection"
+                scope="global"
+              >
+                <template #count
+                  ><strong class="share-review-selected-count">{{
+                    n(selectedRows.length)
+                  }}</strong></template
+                >
+              </i18n-t>
+            </template>
+          </PaginationBar>
         </div>
       </section>
 
@@ -606,7 +631,7 @@ import { useTableSelection } from '@/composables/useTableSelection'
 
 import { applyShareReviewBatch } from './shareReviewBatch'
 
-const { t, locale } = useI18n()
+const { t, n, locale } = useI18n()
 const { showSuccess, showError } = useToast()
 
 const TAB_PARAMS = {
@@ -628,6 +653,7 @@ const activeTab = computed(() => {
 })
 const searchQuery = ref('')
 const searchInput = ref(null)
+const reviewContent = ref(null)
 const assistantFilter = ref('')
 const assistants = ref([])
 const statusCounts = ref({})
@@ -648,6 +674,7 @@ const moderationUnavailable = computed(
   () => readonly.value || actionLoading.value || !!bulkLoadingKey.value
 )
 let listRequest = 0
+let paginationRetry = null
 let detailRequest = 0
 let bulkGeneration = 0
 let pageActive = true
@@ -711,21 +738,59 @@ const hasNoShares = computed(
     statusCounts.value.all === 0
 )
 
-function handlePageSizeChange() {
+function changePageSize(size) {
+  if (loading.value || size === pageSize.value) return
+  pageSize.value = size
   currentPage.value = 1
-  load()
+  return loadPage('[role="combobox"]')
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-  load()
+function goToPage(page) {
+  if (
+    loading.value ||
+    page < 1 ||
+    page > totalPages.value ||
+    page === currentPage.value
+  ) {
+    return
+  }
+  currentPage.value = page
+  return loadPage('[aria-current="page"]')
 }
 
-function goNextPage() {
-  if (currentPage.value >= totalPages.value) return
-  currentPage.value += 1
-  load()
+function retryList() {
+  return paginationRetry?.request === listRequest
+    ? loadPage(paginationRetry.control)
+    : load()
+}
+
+async function loadPage(control) {
+  const active = document.activeElement
+  const restoreFocus = active?.closest(
+    '.share-review-pagination, .share-review-load-error'
+  )
+  const pending = load()
+  const request = listRequest
+  await pending
+  await nextTick()
+  if (!pageActive || request !== listRequest) return
+
+  paginationRetry = loadError.value ? { request, control } : null
+  if (
+    !restoreFocus ||
+    (document.activeElement !== active &&
+      document.activeElement !== document.body)
+  ) {
+    return
+  }
+  const selector = loadError.value
+    ? '.share-review-load-error button'
+    : `.share-review-pagination ${control}`
+  const target =
+    reviewContent.value?.querySelector(selector) ||
+    searchInput.value ||
+    refreshButton.value
+  target?.focus()
 }
 
 function extractRows(data) {
@@ -1360,6 +1425,44 @@ onBeforeUnmount(() => {
 
 .share-review-content {
   min-width: 0;
+}
+.share-review-pagination.admin-pagination-numbered {
+  padding-block: 9px;
+}
+.share-review-selected-count {
+  color: var(--sl-text-primary);
+  font-weight: 600;
+}
+.share-review-pagination :deep(.admin-page-button),
+.share-review-pagination :deep(.admin-page-ellipsis) {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+@media (any-pointer: coarse), (hover: none) {
+  .share-review-pagination :deep(.admin-page-button) {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 820px) {
+  .share-review-pagination.admin-pagination-numbered {
+    padding-block: 2px;
+  }
+}
+@media (390px <= width <= 820px) and (hover: hover) and (not (any-pointer: coarse)) {
+  .share-review-pagination:not(.has-summary-details):has(> nav):not(
+      :has(> nav > :nth-child(7))
+    ) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto minmax(max-content, 1fr);
+    column-gap: 10px;
+    padding-inline: 6px;
+  }
+  .share-review-pagination > :deep(span:first-child) {
+    grid-column: 2;
+  }
+  .share-review-pagination > :deep(.admin-pagination-controls) {
+    justify-self: end;
+  }
 }
 .share-review-empty {
   display: flex;
