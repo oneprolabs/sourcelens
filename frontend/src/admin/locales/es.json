@@ -3438,8 +3438,8 @@
       },
       "files": {
         "searchPlaceholder": "Buscar rutas",
-        "allSync": "Todos los estados de sincronización",
-        "allConversion": "Todos los estados de conversión",
+        "allSync": "Cualquier sincronización",
+        "allConversion": "Cualquier conversión",
         "path": "Ruta",
         "type": "Tipo",
         "syncStatus": "Estado de sincronización",
