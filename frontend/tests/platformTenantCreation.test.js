@@ -3,6 +3,28 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
+import { createI18n } from 'vue-i18n'
+
+for (const locale of ['en', 'es', 'zh-CN']) {
+  test(`creation renders the email example in ${locale}`, async () => {
+    const messages = JSON.parse(
+      await readFile(
+        new URL(`../src/admin/locales/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    )
+    const { global } = createI18n({
+      legacy: false,
+      locale,
+      messages: { [locale]: messages }
+    })
+
+    assert.equal(
+      global.t('management.createTenant.emailPlaceholder'),
+      'admin@xinghai.com'
+    )
+  })
+}
 
 async function createDrawer(
   createPlatformTenant,

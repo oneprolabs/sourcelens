@@ -868,7 +868,7 @@
       "slugPlaceholder": "xinghai-media",
       "slugHelp": "Se usa en enlaces y no se puede cambiar después",
       "email": "Correo del administrador inicial",
-      "emailPlaceholder": "admin@xinghai.com",
+      "emailPlaceholder": "admin{'@'}xinghai.com",
       "emailHelp": "Se enviará una invitación de activación a esta dirección",
       "review": "Se creará",
       "tenantLabel": "Arrendatario",
