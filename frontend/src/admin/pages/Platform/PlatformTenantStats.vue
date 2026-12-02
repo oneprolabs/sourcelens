@@ -73,12 +73,22 @@
               :aria-disabled="loading"
               @click="fetchStats($event.currentTarget)"
             >
-              <RefreshCw
-                :size="14"
-                :stroke-width="1.8"
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
                 :class="{ 'motion-safe:animate-spin': loading }"
                 aria-hidden="true"
-              />
+              >
+                <path
+                  d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"
+                />
+              </svg>
               {{ t('common.tryAgain') }}
             </BaseButton>
             <RouterLink
@@ -618,7 +628,6 @@ import {
   Layers,
   MessageSquare,
   Plus,
-  RefreshCw,
   Search,
   X,
   Zap
@@ -1440,17 +1449,37 @@ onMounted(fetchStats)
 .tenant-stats-empty .tenant-stats-empty-action[data-variant='primary'] {
   color: #0f1530;
 }
+.tenant-stats-empty .tenant-stats-retry[data-variant='primary'] {
+  --tenant-stats-retry-bg: linear-gradient(180deg, #7c99f8, #6384f4);
+  background: var(--tenant-stats-retry-bg);
+}
+:global(
+  :root[data-theme='dark']
+    .tenant-stats-empty
+    .tenant-stats-retry[data-variant='primary']
+) {
+  --tenant-stats-retry-bg: #849df7;
+  border-color: transparent;
+  box-shadow: none;
+}
 @media (hover: hover) {
-  .tenant-stats-empty .tenant-stats-empty-action[data-variant='primary']:hover {
+  .tenant-stats-empty .tenant-stats-create[data-variant='primary']:hover {
     background: #6384f4;
   }
   :global(
     :root[data-theme='dark']
       .tenant-stats-empty
-      .tenant-stats-empty-action[data-variant='primary']:hover
+      .tenant-stats-create[data-variant='primary']:hover
   ) {
     background: #849df7;
     filter: brightness(1.08);
+  }
+  .tenant-stats-empty .tenant-stats-retry[data-variant='primary']:hover {
+    background: var(--tenant-stats-retry-bg);
+    filter: brightness(1.08);
+  }
+  .tenant-stats-empty .tenant-stats-error-back[data-variant='outline']:hover {
+    color: var(--sl-text-secondary);
   }
 }
 @media (max-width: 820px), (any-pointer: coarse), (hover: none) {
