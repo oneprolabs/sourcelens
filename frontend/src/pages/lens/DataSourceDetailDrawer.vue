@@ -640,25 +640,31 @@
         class="space-y-3"
       >
         <div class="knowledge-file-toolbar">
-          <form class="knowledge-file-search" @submit.prevent="searchFiles">
-            <SearchIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <input
-              v-model="fileQuery"
-              :aria-label="
-                t('lensAdmin.datasourceDetail.files.searchPlaceholder')
-              "
-              :placeholder="
-                t('lensAdmin.datasourceDetail.files.searchPlaceholder')
-              "
-              type="search"
-              @input="!$event.target.value && searchFiles()"
-            />
+          <form
+            class="knowledge-file-search-form"
+            @submit.prevent="searchFiles"
+          >
+            <label class="knowledge-file-search">
+              <SearchIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <input
+                v-model="fileQuery"
+                :aria-label="
+                  t('lensAdmin.datasourceDetail.files.searchPlaceholder')
+                "
+                :placeholder="
+                  t('lensAdmin.datasourceDetail.files.searchPlaceholder')
+                "
+                type="search"
+                @input="!$event.target.value && searchFiles()"
+              />
+            </label>
           </form>
           <BaseSelect
             v-model="fileSyncStatus"
             class="min-w-0"
             :aria-label="t('lensAdmin.datasourceDetail.files.syncStatus')"
             size="sm"
+            filter-menu
             @change="searchFiles"
           >
             <option value="">
@@ -679,6 +685,7 @@
             class="min-w-0"
             :aria-label="t('lensAdmin.datasourceDetail.files.conversionStatus')"
             size="sm"
+            filter-menu
             @change="searchFiles"
           >
             <option value="">
@@ -2210,34 +2217,60 @@ function isHttpUrl(value) {
 }
 
 .knowledge-file-search {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
-  padding: 0 9px;
-  border: 1px solid var(--sl-border-strong);
-  border-radius: 8px;
-  background: var(--sl-canvas);
-  color: var(--sl-text-muted);
+  min-block-size: var(--sl-dropdown-height);
+  padding-inline: 15px;
+  color: var(--sl-text-primary);
+  cursor: text;
 }
 
-.knowledge-file-search:focus-within {
+.knowledge-file-search::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  block-size: 30px;
+  margin-block: auto;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-bg-canvas);
+  content: '';
+}
+
+.knowledge-file-search:focus-within::before {
   border-color: var(--sl-accent);
+  background: var(--sl-bg-surface);
+}
+
+.knowledge-file-search svg {
+  opacity: 0.6;
 }
 
 .knowledge-file-search input {
+  align-self: stretch;
   width: 100%;
   min-width: 0;
-  height: 100%;
-  background: transparent;
-  color: var(--sl-text-primary);
-  font-size: 12.5px;
+  padding: 0;
+  border: 0;
+  background-color: transparent !important;
+  font: 400 12.5px/1 var(--admin-font-family, system-ui, sans-serif);
   outline: none;
+  box-shadow: none;
 }
 
-.knowledge-file-toolbar :deep([role='combobox']),
-.knowledge-file-search {
-  min-height: 34px;
+.knowledge-file-search input::placeholder {
+  color: var(--sl-text-subtle);
+  opacity: 1;
+}
+
+.knowledge-file-toolbar :deep([role='combobox'] > span) {
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 639px) {
@@ -2245,20 +2278,8 @@ function isHttpUrl(value) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .knowledge-file-search {
+  .knowledge-file-search-form {
     grid-column: 1 / -1;
-  }
-
-  .knowledge-file-toolbar :deep([role='combobox'] > span) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
-@media (max-width: 820px) {
-  .knowledge-file-toolbar :deep([role='combobox']),
-  .knowledge-file-search {
-    min-height: 44px;
   }
 }
 </style>
