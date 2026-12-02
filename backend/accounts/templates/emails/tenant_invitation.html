@@ -1,0 +1,8 @@
+{% extends "emails/action_email.html" %}
+
+{% block title %}{{ heading }} | SourceLens{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block intro %}{{ introduction }} {{ instructions }} {{ expiry }}{% endblock %}
+{% block action %}{{ action }}{% endblock %}
+{% block fallback %}{{ fallback }}{% endblock %}
+{% block notice %}{{ notice }}{% endblock %}

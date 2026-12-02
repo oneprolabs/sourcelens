@@ -5,8 +5,9 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.db import close_old_connections, connection
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import AuditLog, Tenant, TenantApiKey, TenantGroup, TenantMembership
@@ -220,6 +221,17 @@ class TenantMemberBulkTests(TestCase):
             response = self.client.post(self.url, {"action": "resend", "members": selected}, format="json")
             self.assertEqual(response.status_code, 409)
             send.assert_not_called()
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_bulk_resend_delivers_the_same_branded_invitation(self):
+        first = self.member("bulk-brand-pending", status="invited")
+        response = self.call("resend", first)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["changed"], 1)
+        self.assertEqual(len(mail.outbox), 1)
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertTrue(">SourceLens</span>" in html and ">接受邀请</a>" in html)
+        self.assertTrue("你受邀加入租户 Bulk tenant。" in html)
 
     def test_resend_shares_per_recipient_single_invitation_budget(self):
         """One batch cannot turn one request budget unit into multiple email deliveries."""

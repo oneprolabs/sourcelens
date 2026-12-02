@@ -1,6 +1,9 @@
 """Exercise invitation delivery, activation, tenancy, and token lifecycle."""
 
 from datetime import timedelta
+from email import policy
+from email.parser import BytesParser
+from re import findall
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -119,6 +122,7 @@ class TenantInvitationTests(TestCase):
         user = get_user_model().objects.get(email="new@example.com")
         response = self.client.post(f"{self.url}/{user.pk}/resend", {}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(">SourceLens</span>" in mail.outbox[-1].alternatives[0][0])
         self.assertEqual(get_user_model().objects.filter(email=user.email).count(), 1)
         self.assertEqual(self.accept(token).status_code, 400)
         self.assertEqual(self.accept(self.token()).status_code, 200)
@@ -354,22 +358,33 @@ class TenantInvitationTests(TestCase):
 
     def test_invitation_email_escapes_tenant_markup(self):
         name = 'Orca & <b>QA</b> "Team"'
-        for language, prefix in (
-            ("en-US", "You have been invited to join"),
-            ("zh-CN", "你受邀加入租户"),
-            ("es", "Se te ha invitado a unirte a la organización"),
+        for language, html_lang, prefix, action, expiry in (
+            ("en-US", "en", "You have been invited to join", "Accept invitation", "expires in 72 hours"),
+            ("zh-CN", "zh-CN", "你受邀加入租户", "接受邀请", "72 小时后失效"),
+            ("es", "es", "Se te ha invitado a unirte a la organización", "Aceptar invitación", "caduca en 72 horas"),
         ):
             with self.subTest(language=language):
                 self.tenant.name = name
                 self.tenant.default_language = language
                 self.tenant.save()
                 self.assertEqual(self.invite().status_code, 201)
-                message = mail.outbox[-1]
-                self.assertIn(f"{prefix} {name}", message.body)
-                html, mime_type = message.alternatives[0]
-                self.assertEqual(mime_type, "text/html")
-                self.assertIn(f"{prefix} Orca &amp; &lt;b&gt;QA&lt;/b&gt; &quot;Team&quot;", html)
-                self.assertNotIn("<b>QA</b>", html)
+                message = BytesParser(policy=policy.default).parsebytes(mail.outbox[-1].message().as_bytes())
+                self.assertEqual(message.get_content_type(), "multipart/alternative")
+                plain, alternative = list(message.iter_parts())
+                self.assertEqual(plain.get_content_type(), "text/plain")
+                self.assertEqual(alternative.get_content_type(), "text/html")
+                body, html = plain.get_content(), alternative.get_content()
+                self.assertTrue(f"{prefix} {name}" in body)
+                self.assertTrue(f'<html lang="{html_lang}">' in html)
+                self.assertTrue(">SourceLens</span>" in html)
+                self.assertTrue(f"{prefix} Orca &amp; &lt;b&gt;QA&lt;/b&gt; &quot;Team&quot;" in html)
+                self.assertFalse("<b>QA</b>" in html)
+                self.assertTrue(f">{action}</a>" in html)
+                self.assertTrue(expiry in html)
+                self.assertTrue(expiry in body)
+                link = next(line for line in body.splitlines() if line.startswith("https://"))
+                self.assertTrue(findall(r'href="([^"]+)"', html) == [link, link])
+                self.assertTrue(f">{link}</a>" in html)
 
     def test_accepted_member_can_be_disabled_and_reenabled_without_another_invitation(self):
         self.invite()
