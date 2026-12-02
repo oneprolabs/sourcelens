@@ -212,7 +212,7 @@
               ></BaseButton
             >
             <div
-              class="catalog-segments"
+              class="knowledge-layout-switch"
               role="group"
               :aria-label="t('lensAdmin.knowledgeList.layout')"
             >
@@ -223,7 +223,7 @@
                 :aria-pressed="knowledgeLayout === layout"
                 @click="knowledgeLayout = layout"
               >
-                {{ t(`lensAdmin.knowledgeList.${layout}`) }}
+                <span>{{ t(`lensAdmin.knowledgeList.${layout}`) }}</span>
               </button>
             </div>
           </div>
