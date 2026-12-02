@@ -676,11 +676,23 @@
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
                   <template v-if="isSyncableSourceType(row.source_type)">
+                    <button
+                      v-if="canRetryCardSync(row)"
+                      type="button"
+                      class="knowledge-card-retry"
+                      :disabled="readonly"
+                      :aria-disabled="
+                        syncingSourceIds.has(row.uuid) || undefined
+                      "
+                      @click="sync(row)"
+                    >
+                      <span>{{ t('lensAdmin.actions.retrySync') }}</span>
+                    </button>
                     <BaseButton
-                      v-if="!isDataSourceSyncing(row)"
+                      v-else-if="!isDataSourceSyncing(row)"
                       size="sm"
                       variant="outline"
-                      :disabled="!isDataSourceEnabled(row)"
+                      :disabled="readonly || !isDataSourceEnabled(row)"
                       @click="sync(row)"
                       >{{ t('lensAdmin.actions.sync') }}</BaseButton
                     >
@@ -888,6 +900,7 @@ import {
   X as XIcon
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import { failureCode } from '@/utils/runFailureMessages'
 import {
   taskFailureMessage,
   taskProgressMessage
@@ -1023,6 +1036,7 @@ const saving = ref(false)
 const mode = ref('create')
 const form = ref({})
 const formError = ref('')
+const syncingSourceIds = ref(new Set())
 const showDrawer = ref(false)
 const showDatasourceDetailDrawer = ref(false)
 
@@ -1403,6 +1417,15 @@ function datasourceSyncTags(row) {
     })
   }
   return tags
+}
+
+function canRetryCardSync(row) {
+  return (
+    !isDataSourceSyncing(row) &&
+    hasDataSourceSyncFailure(row) &&
+    failureCode(row.last_error || row.sync_state?.last_error) !==
+      'DATASOURCE_SYNC_CANCELLED'
+  )
 }
 
 function formatDatasourceLastSyncStatus(status) {
@@ -3430,10 +3453,12 @@ async function remove(row) {
 }
 
 async function sync(row) {
+  if (readonly.value || syncingSourceIds.value.has(row.uuid)) return
   if (!isDataSourceEnabled(row)) {
     showError(t('lensAdmin.messages.datasourceDisabled'))
     return
   }
+  syncingSourceIds.value.add(row.uuid)
   try {
     const result = await syncDataSource(row.uuid)
     const taskId = result?.task_id || ''
@@ -3445,6 +3470,8 @@ async function sync(row) {
     await load()
   } catch (error) {
     showOperationError(error, 'syncFailed')
+  } finally {
+    syncingSourceIds.value.delete(row.uuid)
   }
 }
 
