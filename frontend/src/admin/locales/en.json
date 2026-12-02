@@ -4153,7 +4153,6 @@
       "loadHistoryLoading": "Loading load samples…",
       "loadHistoryLoadFailed": "Unable to load load samples.",
       "loadHistoryEmpty": "No load samples yet. Samples are recorded after the node connects.",
-      "loadHistorySamples": "View samples",
       "loadHistorySample": "{time} · Running Run {count}",
       "active": "Active",
       "issuedAt": "issued {time}",

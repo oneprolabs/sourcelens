@@ -4153,7 +4153,6 @@
       "loadHistoryLoading": "Cargando muestras de carga…",
       "loadHistoryLoadFailed": "No se pudieron cargar las muestras de carga.",
       "loadHistoryEmpty": "Aún no hay muestras de carga. Se registran cuando el nodo se conecta.",
-      "loadHistorySamples": "Ver muestras",
       "loadHistorySample": "{time} · Ejecuciones activas {count}",
       "active": "Activo",
       "issuedAt": "emitido {time}",

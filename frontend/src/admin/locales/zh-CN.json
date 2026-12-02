@@ -4153,7 +4153,6 @@
       "loadHistoryLoading": "正在加载负载采样…",
       "loadHistoryLoadFailed": "负载采样加载失败。",
       "loadHistoryEmpty": "暂无负载采样。节点连接后将按分钟记录。",
-      "loadHistorySamples": "查看采样记录",
       "loadHistorySample": "{time} · 运行中 Run {count}",
       "active": "有效",
       "issuedAt": "签发于 {time}",
