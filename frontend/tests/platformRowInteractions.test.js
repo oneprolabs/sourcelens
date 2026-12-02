@@ -178,6 +178,7 @@ test('tenant statistics row opens the summary without menu actions bubbling', as
       formatNumber: (value) => value,
       formatCosts: () => '—',
       failureClass: () => '',
+      formatFailureRate: () => '—',
       formatDuration: () => '—',
       startingTenantId: null,
       handleAction: (action, row) => calls.push([action, row.uuid])
@@ -229,6 +230,7 @@ test('tenant statistics exposes secondary metrics without opening the tenant sum
       formatNumber: String,
       formatCosts: () => 'USD 2.50',
       failureClass: () => '',
+      formatFailureRate: () => '5%',
       formatDuration: () => '3.5 s',
       startingTenantId: null,
       handleAction: (action) => calls.push(action)

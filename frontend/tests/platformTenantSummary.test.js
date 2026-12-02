@@ -307,10 +307,10 @@ test('statistics warning includes every tenant with a measured failure rate of a
   const context = await createContext(async () => [], 'PlatformTenantStats.vue')
   vm.runInContext(
     `rows.value = [
-      { name: 'One run', run_count: 1, fail_rate: 100 },
-      { name: 'At threshold', run_count: 20, fail_rate: 5 },
-      { name: 'Below threshold', run_count: 25, fail_rate: 4 },
-      { name: 'No runs', run_count: 0, fail_rate: 100 }
+      { name: 'One run', run_count: 1, failed_count: 1, fail_rate: 100 },
+      { name: 'At threshold', run_count: 20, failed_count: 1, fail_rate: 5 },
+      { name: 'Below threshold', run_count: 25, failed_count: 1, fail_rate: 4 },
+      { name: 'No runs', run_count: 0, failed_count: 0, fail_rate: null }
     ]`,
     context
   )
@@ -330,8 +330,8 @@ test('statistics warning includes every tenant with a measured failure rate of a
   )
   vm.runInContext(
     `rows.value.push(
-      { name: 'Third tenant', run_count: 10, fail_rate: 10 },
-      { name: 'Fourth tenant', run_count: 10, fail_rate: 10 }
+      { name: 'Third tenant', run_count: 10, failed_count: 1, fail_rate: 10 },
+      { name: 'Fourth tenant', run_count: 10, failed_count: 1, fail_rate: 10 }
     )`,
     context
   )
@@ -345,6 +345,45 @@ test('statistics warning includes every tenant with a measured failure rate of a
     /Fourth tenant/
   )
   assert.equal(vm.runInContext('moreHighFailureTenants.value', context), 1)
+})
+
+test('statistics do not warn when the failure percentage rounds up to 5%', async () => {
+  const context = await createContext(async () => [], 'PlatformTenantStats.vue')
+  vm.runInContext(
+    `rows.value = [
+      { name: 'Almost at threshold', run_count: 401, failed_count: 20, fail_rate: 5 },
+      { name: 'Just below threshold', run_count: 1001, failed_count: 50, fail_rate: 5 },
+      { name: 'At threshold', run_count: 400, failed_count: 20, fail_rate: 5 }
+    ]`,
+    context
+  )
+  assert.equal(
+    vm.runInContext('highFailureNames.value', context),
+    'At threshold'
+  )
+  assert.equal(
+    vm.runInContext('failureClass(rows.value[0])', context),
+    'text-ink-700'
+  )
+  assert.equal(
+    vm.runInContext('formatFailureRate(rows.value[0])', context),
+    '4.99%'
+  )
+  assert.equal(
+    vm.runInContext('formatFailureRate(rows.value[1])', context),
+    '<5%'
+  )
+  assert.equal(
+    vm.runInContext('formatFailureRate(rows.value[2])', context),
+    '5%'
+  )
+  assert.equal(
+    vm.runInContext(
+      "sortKey.value = 'fail_rate'; filteredRows.value[0].name",
+      context
+    ),
+    'At threshold'
+  )
 })
 
 test('statistics paginate sorted results while CSV exports all filtered rows safely', async () => {

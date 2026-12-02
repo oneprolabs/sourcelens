@@ -279,7 +279,7 @@
                       class="px-4 py-3 text-right font-mono text-sm"
                       :class="failureClass(row)"
                     >
-                      {{ row.run_count ? `${row.fail_rate}%` : '—' }}
+                      {{ formatFailureRate(row) }}
                     </td>
                     <td
                       :data-label="t('management.statsP95')"
@@ -522,6 +522,7 @@ import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 const { t, locale } = useI18n()
 const { enterTenant, startingTenantId } = useEnterTenant()
 
+const HIGH_FAILURE_THRESHOLD = 5
 const HIGH_FAILURE_NAME_LIMIT = 3
 const rows = ref([])
 const loading = ref(false)
@@ -674,9 +675,7 @@ const cards = computed(() => {
   ]
 })
 
-const highFailureRows = computed(() =>
-  rows.value.filter((row) => row.run_count > 0 && row.fail_rate >= 5)
-)
+const highFailureRows = computed(() => rows.value.filter(hasHighFailureRate))
 
 const highFailureNames = computed(() =>
   new Intl.ListFormat(locale.value).format(
@@ -719,9 +718,11 @@ const filteredRows = computed(() => {
     )
   })
   const multiplier = sortDir.value === 'asc' ? 1 : -1
+  const key = sortKey.value
+  const sortValue = key === 'fail_rate' ? failureRateValue : (row) => row[key]
   return [...filtered].sort((left, right) => {
-    const leftValue = left[sortKey.value] ?? -1
-    const rightValue = right[sortKey.value] ?? -1
+    const leftValue = sortValue(left) ?? -1
+    const rightValue = sortValue(right) ?? -1
     if (leftValue === rightValue) return left.name.localeCompare(right.name)
     return leftValue > rightValue ? multiplier : -multiplier
   })
@@ -783,10 +784,33 @@ function tenantInitial(row) {
   return (row.name || row.slug || 'T').trim().charAt(0).toUpperCase()
 }
 
+function hasHighFailureRate(row) {
+  return (
+    row.run_count > 0 &&
+    row.failed_count * 100 >= row.run_count * HIGH_FAILURE_THRESHOLD
+  )
+}
+
+function failureRateValue(row) {
+  if (row.fail_rate !== HIGH_FAILURE_THRESHOLD || !row.run_count)
+    return row.fail_rate
+  const exactRate = (row.failed_count * 100) / row.run_count
+  return exactRate < HIGH_FAILURE_THRESHOLD ? exactRate : row.fail_rate
+}
+
 function failureClass(row) {
-  if (row.run_count && row.fail_rate >= 5)
-    return 'font-semibold text-danger-700'
+  if (hasHighFailureRate(row)) return 'font-semibold text-danger-700'
   return 'text-ink-700'
+}
+
+function formatFailureRate(row) {
+  if (!row.run_count) return '—'
+  const rate = failureRateValue(row)
+  if (rate === row.fail_rate) return `${rate}%`
+  const rounded = Number(rate.toFixed(2))
+  return rounded < HIGH_FAILURE_THRESHOLD
+    ? `${rounded}%`
+    : `<${HIGH_FAILURE_THRESHOLD}%`
 }
 
 function formatNumber(value) {
@@ -847,7 +871,7 @@ function exportCsv() {
     row.run_count,
     row.tokens,
     formatCosts(row.costs),
-    row.fail_rate ?? '',
+    failureRateValue(row) ?? '',
     row.p95_duration_ms ?? '',
     row.like_rate ?? '',
     row.running_count
