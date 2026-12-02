@@ -383,8 +383,23 @@
               </table>
               <div v-else class="tenant-stats-empty">
                 <span class="tenant-stats-empty-icon">
-                  <Search v-if="rows.length" :size="22" aria-hidden="true" />
-                  <ChartColumn v-else :size="22" aria-hidden="true" />
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <template v-if="rows.length">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m20 20-3.5-3.5" />
+                    </template>
+                    <path v-else d="M5 20V10M12 20V4M19 20v-7" />
+                  </svg>
                 </span>
                 <h2>
                   {{
@@ -414,7 +429,7 @@
                 <BaseButton
                   v-if="rows.length"
                   class="tenant-stats-empty-action tenant-stats-clear-filters"
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   @click="clearFilters"
                   >{{ t('management.platformStatsClearFilters') }}</BaseButton
@@ -425,7 +440,7 @@
                   size="sm"
                   @click="showCreateTenant = true"
                 >
-                  <Plus :size="14" aria-hidden="true" />
+                  <Plus :size="14" :stroke-width="1.8" aria-hidden="true" />
                   {{ t('management.createTenant.title') }}
                 </BaseButton>
               </div>
@@ -523,7 +538,6 @@
 <script setup>
 import {
   AlertTriangle,
-  ChartColumn,
   Coins,
   Download,
   Layers,
@@ -1253,23 +1267,32 @@ onMounted(fetchStats)
   letter-spacing: normal;
 }
 .tenant-stats-clear-filters {
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
   color: var(--sl-text-secondary);
 }
 .tenant-stats-empty .tenant-stats-create[data-variant='primary'] {
   color: #0f1530;
 }
-.tenant-stats-empty .tenant-stats-create[data-variant='primary']:hover {
-  background: #6384f4;
+@media (hover: hover) {
+  .tenant-stats-empty .tenant-stats-create[data-variant='primary']:hover {
+    background: #6384f4;
+  }
+  :global(
+    :root[data-theme='dark'] .tenant-stats-empty .tenant-stats-create:hover
+  ) {
+    background: #849df7;
+    filter: brightness(1.08);
+  }
 }
-:global(:root[data-theme='dark'])
-  .tenant-stats-empty
-  .tenant-stats-create:hover {
-  background: #849df7;
-  filter: brightness(1.08);
-}
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   .tenant-stats-empty-action {
-    height: 44px;
+    position: relative;
+  }
+  .tenant-stats-empty-action::after {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
   }
 }
 :global(:root[data-theme='dark'] .tenant-stats-warning),
