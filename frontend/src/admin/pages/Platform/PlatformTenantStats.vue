@@ -389,13 +389,14 @@
             </div>
             <PaginationBar
               v-if="visibleRows.length"
+              class="admin-pagination-touch-layout tenant-stats-pagination"
               prototype
+              numbered
               :current-page="page"
               :page-size="pageSize"
               :total="filteredRows.length"
+              @update:current-page="setPage"
               @update:page-size="setPageSize"
-              @prev="page--"
-              @next="page++"
             />
           </div>
 
@@ -726,9 +727,34 @@ function clearFilters() {
   statusFilter.value = ''
 }
 
-function setPageSize(value) {
+async function setPage(value) {
+  const focused = document.activeElement
+  const nav = focused?.closest('.tenant-stats-pagination .admin-page-nav')
+  page.value = value
+  if (!nav) return
+
+  await nextTick()
+  if (
+    focused.disabled &&
+    [focused, document.body].includes(document.activeElement)
+  ) {
+    nav.querySelector('[aria-current="page"]')?.focus()
+  } else if (focused === document.activeElement) {
+    focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+
+async function setPageSize(value) {
+  const focused = document.activeElement
   pageSize.value = value
   page.value = 1
+  await nextTick()
+  if (
+    focused === document.activeElement &&
+    focused?.matches('.tenant-stats-pagination [role="combobox"]')
+  ) {
+    focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 }
 
 function tenantInitial(row) {
@@ -923,6 +949,69 @@ onMounted(fetchStats)
 .tenant-stats-kpi-currency {
   font-size: 0.5em;
   letter-spacing: 0;
+}
+.tenant-stats-list {
+  container: tenant-stats / inline-size;
+}
+.tenant-stats-list .tenant-stats-pagination {
+  padding-block: 9px;
+}
+.tenant-stats-pagination :deep(.admin-page-button:focus) {
+  display: inline-flex;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .tenant-stats-list .tenant-stats-pagination {
+    padding-block: 4px;
+  }
+  .tenant-stats-pagination :deep(.admin-page-button),
+  .tenant-stats-pagination :deep([role='combobox']) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  @container tenant-stats (width <= 580px) {
+    .tenant-stats-pagination :deep(.admin-page-distant:not(:focus)),
+    .tenant-stats-pagination :deep(.admin-page-ellipsis) {
+      display: none;
+    }
+  }
+}
+@media (max-width: 820px) {
+  .tenant-stats-list .tenant-stats-pagination {
+    padding-block: 2px;
+  }
+}
+@container tenant-stats (width <= 580px) {
+  .tenant-stats-pagination {
+    gap: 4px 8px;
+  }
+  .tenant-stats-pagination :deep(.admin-page-size-full) {
+    display: none;
+  }
+  .tenant-stats-pagination :deep(.admin-page-size-compact) {
+    display: inline;
+  }
+  .tenant-stats-pagination :deep([role='combobox']) {
+    padding-inline: 5px 16px;
+  }
+  .tenant-stats-pagination :deep([role='combobox'] > svg) {
+    inset-inline-end: 3px;
+    width: 12px;
+    height: 12px;
+  }
+}
+@container tenant-stats (width <= 400px) {
+  .tenant-stats-pagination
+    :deep(
+      .admin-page-button:not(:first-child, :last-child, [aria-current], :focus)
+    ) {
+    display: none;
+  }
+}
+@container tenant-stats (width <= 330px) {
+  .tenant-stats-pagination {
+    column-gap: 4px;
+    padding-inline: 10px;
+  }
 }
 .tenant-stats-list .admin-status-tabs {
   gap: 2px;
@@ -1126,7 +1215,6 @@ onMounted(fetchStats)
 @media (min-width: 821px) {
   .tenant-stats-list {
     --tenant-stats-action-width: calc(var(--sl-dropdown-height) + 18px);
-    container-type: inline-size;
   }
   .tenant-stats-table-wrap {
     scroll-padding-inline: 224px calc(var(--tenant-stats-action-width) + 4px);
