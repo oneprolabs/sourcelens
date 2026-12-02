@@ -269,7 +269,6 @@
                   </div>
                 </div>
                 <div class="share-review-mobile-meta">
-                  <span>{{ row.assistant_name }}</span>
                   <div>
                     <span>{{ t('lens.qa.status') }}</span>
                     <span
@@ -289,12 +288,17 @@
                     >
                   </div>
                 </div>
-                <div class="share-review-mobile-actions">
-                  <RowActionMenu
-                    :label="`${t('common.moreActions')} — ${row.title}`"
-                    :actions="rowActions(row)"
-                    @select="(key, trigger) => handleAction(row, key, trigger)"
-                  />
+                <div class="share-review-mobile-footer">
+                  <span>{{ row.assistant_name }}</span>
+                  <div class="share-review-mobile-actions">
+                    <RowActionMenu
+                      :label="`${t('common.moreActions')} — ${row.title}`"
+                      :actions="rowActions(row)"
+                      @select="
+                        (key, trigger) => handleAction(row, key, trigger)
+                      "
+                    />
+                  </div>
                 </div>
               </article>
             </div>
@@ -2125,23 +2129,27 @@ table .share-review-status-Hidden::before {
   }
 }
 
-@media (821px <= width <= 1100px) {
-  .share-review-status-col,
-  .share-review-date-col {
-    width: 116px;
+@container (width < 744px) {
+  .share-review-title-col {
+    width: calc((100cqw - 456px) * 2 / 3 + 16px);
   }
 
+  .share-review-publisher {
+    display: none;
+  }
+}
+
+@container (width < 628px) {
   .share-review-title-col {
     width: 25%;
   }
 
-  .share-review-publisher,
   .share-review-views {
     display: none;
   }
 }
 
-@media (821px <= width <= 950px) {
+@container (width < 595px) {
   .share-review-title-col {
     width: auto;
   }
@@ -2191,6 +2199,11 @@ table .share-review-status-Hidden::before {
     border-bottom: 1px solid var(--sl-border-soft);
   }
 
+  .share-review-mobile-card:has(.share-review-select:checked) {
+    background: var(--sl-brand-soft);
+    box-shadow: inset 2px 0 var(--sl-accent);
+  }
+
   .share-review-mobile-heading {
     display: flex;
     align-items: center;
@@ -2206,13 +2219,19 @@ table .share-review-status-Hidden::before {
 
   .share-review-mobile-select {
     position: absolute;
-    top: 0;
+    top: 1px;
     right: 0;
     display: flex;
     width: 44px;
     height: 44px;
+    padding-right: 2px;
     align-items: center;
     justify-content: center;
+  }
+
+  .share-review-mobile-select .share-review-select {
+    width: 18px;
+    flex-basis: 18px;
   }
 
   .share-review-mobile-actions :deep(.row-action-trigger) {
@@ -2247,17 +2266,20 @@ table .share-review-status-Hidden::before {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--sl-text-muted);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 10.5px;
     line-height: 1.2;
   }
 
   .share-review-mobile-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-top: 5px;
+    margin-top: 6px;
+  }
+
+  .share-review-mobile-meta,
+  .share-review-mobile-footer {
     color: var(--sl-text-muted);
     font-size: 12px;
+    line-height: 1.4;
     overflow-wrap: anywhere;
   }
 
@@ -2265,24 +2287,39 @@ table .share-review-status-Hidden::before {
     display: flex;
     align-items: baseline;
     gap: 10px;
+    padding-block: 3px;
   }
 
   .share-review-mobile-meta > div > :first-child {
     flex: 0 0 76px;
     font-size: 11px;
     font-weight: 500;
+    line-height: 1.5;
   }
 
-  .share-review-mobile-meta > div:last-child {
-    min-height: 44px;
+  .share-review-mobile-meta .share-review-status {
+    gap: 6px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .share-review-mobile-meta .share-review-status::before {
+    width: 7px;
+    height: 7px;
+    flex-basis: 7px;
+  }
+
+  .share-review-mobile-footer {
+    display: flex;
+    min-height: 37px;
     align-items: center;
-    padding-right: 44px;
+    padding: 6px 44px 3px 0;
   }
 
   .share-review-mobile-actions {
     position: absolute;
     right: 6px;
-    bottom: 5px;
+    bottom: 7px;
     display: flex;
     justify-content: flex-end;
   }
