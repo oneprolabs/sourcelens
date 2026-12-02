@@ -1,15 +1,17 @@
 """Platform tenant statistics tests."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from decimal import Decimal
+from unittest.mock import patch
 
+from agentcore_metering.adapters.django.models import LLMUsage
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Profile, Tenant, TenantMembership
-from lens.models import Assistant, Message, Run, Session
+from lens.models import Assistant, LLMUsageScope, Message, Run, Session
 
 
 class PlatformTenantStatsTests(TestCase):
@@ -85,28 +87,22 @@ class PlatformTenantStatsTests(TestCase):
             status=Run.Status.RUNNING,
             input_message=question,
         )
-        try:
-            from agentcore_metering.adapters.django.models import LLMUsage
-
-            usage = LLMUsage.objects.create(
-                user=self.platform,
-                model="test-model",
-                total_tokens=120,
-                cost=Decimal("0.5"),
-                cost_currency="USD",
-            )
-            from lens.models import LLMUsageScope
-
-            LLMUsageScope.objects.create(usage=usage, tenant=self.tenant_a)
-        except Exception:
-            pass
+        usage = LLMUsage.objects.create(
+            user=self.platform,
+            model="test-model",
+            total_tokens=120,
+            cost=Decimal("0.5"),
+            cost_currency="USD",
+        )
+        LLMUsageScope.objects.create(usage=usage, tenant=self.tenant_a)
         self.client = APIClient()
         self.client.force_authenticate(self.platform)
         self.regular = APIClient()
         self.regular.force_authenticate(self.member)
 
-    def _row(self, slug="acme"):
-        response = self.client.get("/api/v1/platform/tenant-stats")
+    def _row(self, slug="acme", days=None):
+        params = {} if days is None else {"days": days}
+        response = self.client.get("/api/v1/platform/tenant-stats", params)
         self.assertEqual(response.status_code, 200, response.data)
         return next(row for row in response.data["results"] if row["slug"] == slug)
 
@@ -142,3 +138,49 @@ class PlatformTenantStatsTests(TestCase):
         self.assertIsNone(row["fail_rate"])
         self.assertIsNone(row["p95_duration_ms"])
         self.assertEqual(row["tokens"], 0)
+
+    def test_runs_and_billing_share_the_inclusive_rolling_window(self):
+        end = datetime(2026, 3, 9, 2, 30, tzinfo=datetime_timezone.utc)
+        start = end - timedelta(days=7)
+        tick = timedelta(microseconds=1)
+        Run.objects.filter(tenant=self.tenant_a).update(created_at=start - tick)
+        LLMUsage.objects.filter(ownership__tenant=self.tenant_a).update(created_at=start - tick)
+        question = Message.objects.get(session=self.session, sequence=1)
+        for timestamp, status, tokens, currency, cost in (
+            (start - tick, Run.Status.FAILED, 100, "USD", "10"),
+            (start, Run.Status.FAILED, 20, "EUR", "0.25"),
+            (end, Run.Status.DONE, 40, "USD", "0.75"),
+            (end + tick, Run.Status.FAILED, 200, "JPY", "20"),
+        ):
+            run = Run.objects.create(
+                session=self.session,
+                tenant=self.tenant_a,
+                status=status,
+                input_message=question,
+            )
+            Run.objects.filter(pk=run.pk).update(created_at=timestamp)
+            usage = LLMUsage.objects.create(
+                user=self.platform,
+                model="test-model",
+                total_tokens=tokens,
+                cost=Decimal(cost),
+                cost_currency=currency,
+            )
+            LLMUsage.objects.filter(pk=usage.pk).update(created_at=timestamp)
+            LLMUsageScope.objects.create(usage=usage, tenant=self.tenant_a)
+
+        with timezone.override("America/New_York"), patch(
+            "accounts.views.platform_stats.timezone.now", return_value=end
+        ):
+            weekly = self._row()
+            daily = self._row(days=1)
+
+        self.assertEqual(weekly["run_count"], 2)
+        self.assertEqual(weekly["fail_rate"], 50.0)
+        self.assertEqual(weekly["last_active_at"], end.isoformat())
+        self.assertEqual(weekly["tokens"], 60)
+        self.assertEqual(weekly["costs"], {"EUR": 0.25, "USD": 0.75})
+        self.assertEqual(daily["run_count"], 1)
+        self.assertEqual(daily["fail_rate"], 0.0)
+        self.assertEqual(daily["tokens"], 40)
+        self.assertEqual(daily["costs"], {"USD": 0.75})
