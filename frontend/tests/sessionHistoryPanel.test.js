@@ -239,23 +239,65 @@ test('a failed history refresh clears stale selection and can retry', async () =
   assert.equal(page.run('rows.value[0].uuid'), 'new')
 })
 
-test('history shows the actual HTTP status and clears it on retry', async () => {
+test('history retry keeps its focused action available and only sends one request', async () => {
   let attempts = 0
+  let finish
+  const view = await panel({
+    list: () => {
+      if (++attempts === 1) return Promise.reject(new Error('offline'))
+      return new Promise((resolve) => {
+        finish = resolve
+      })
+    }
+  })
+  await view.run('load()')
+  const retry = view.run('load({ retry: true })')
+  assert.equal(view.run('error.value'), true)
+  assert.equal(view.run('loading.value'), true)
+  await view.run('load({ retry: true })')
+  assert.equal(attempts, 2)
+  view.run(`
+    retryButton.value = { matches: () => true }
+    heading.value = { focused: false, focus() { this.focused = true } }
+  `)
+  finish({ count: 1, results: [{ uuid: 'new' }] })
+  await retry
+  assert.equal(view.run('error.value'), false)
+  assert.equal(view.run('heading.value.focused'), true)
+})
+
+test('history keeps filters after a failed refresh and updates the actual HTTP status on retry', async () => {
+  let attempts = 0
+  const options = []
   const page = await panel({
-    list: async () => {
+    list: async (_, filters) => {
+      options.push(filters)
       attempts++
-      if (attempts === 1) throw { response: { status: 503 } }
-      if (attempts === 2) throw new Error('offline')
+      if (attempts === 1) return { count: 1, results: [{ uuid: 'known' }] }
+      if (attempts === 3) throw { response: { status: 503 } }
+      if (attempts === 4) throw { response: { status: 500 } }
       return { count: 0, results: [] }
     }
   })
   await page.run('load()')
+  page.run("statusFilter.value = 'failed'")
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(page.run('hasHistory.value'), true)
+  assert.equal(page.run('rows.value.length'), 0)
+  await page.run('load()')
   assert.equal(page.run('errorStatus.value'), 503)
-  await page.run('load()')
-  assert.equal(page.run('errorStatus.value'), null)
-  await page.run('load()')
+  await page.run('load({ retry: true })')
+  assert.equal(page.run('errorStatus.value'), 500)
+  await page.run('load({ retry: true })')
   assert.equal(page.run('error.value'), false)
   assert.equal(page.run('errorStatus.value'), null)
+  assert.deepEqual(
+    options.slice(1).map((item) => item.failed),
+    [true, true, true, true]
+  )
+  page.props.assistantSlug = 'other'
+  await vue.nextTick()
+  assert.equal(page.run('hasHistory.value'), false)
 })
 
 test('an older failed history request cannot replace the current error status', async () => {
@@ -311,7 +353,8 @@ async function renderEmptyHistory(
   search = '',
   disabled = false,
   rows = [],
-  error = false
+  error = false,
+  loading = false
 ) {
   const source = await readFile(
     new URL('../src/components/lens/SessionHistoryPanel.vue', import.meta.url),
@@ -346,10 +389,15 @@ async function renderEmptyHistory(
       `const rows = ref(${JSON.stringify(rows)})`
     )
     .replace(
+      'const hasHistory = ref(false)',
+      `const hasHistory = ref(${rows.length > 0})`
+    )
+    .replace(
       "const search = ref('')",
       `const search = ref(${JSON.stringify(search)})`
     )
     .replace('const error = ref(false)', `const error = ref(${error})`)
+    .replace('const loading = ref(false)', `const loading = ref(${loading})`)
     .replace(
       /import \{([^}]+)\} from ['"]vue['"]/g,
       (_, names) =>
@@ -374,6 +422,18 @@ test('initial history failure hides empty filters while active filters remain ed
   const filtered = await renderEmptyHistory('needle', false, [], true)
   assert.match(filtered, /class="history-filters"/)
   assert.match(filtered, /value="needle"/)
+})
+
+test('initial history loading exposes one message and seven decorative rows', async () => {
+  const html = await renderEmptyHistory('', false, [], false, true)
+  assert.match(html, /role="status".*common.loading/)
+  assert.equal(
+    (html.match(/class="history-skeleton-row" aria-hidden="true"/g) || [])
+      .length,
+    7
+  )
+  assert.doesNotMatch(html, /class="history-filters"/)
+  assert.doesNotMatch(html, /lens.history.startConversation/)
 })
 
 test('history dark-theme rules target their elements after scoped CSS compilation', async () => {

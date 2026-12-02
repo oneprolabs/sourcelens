@@ -27,10 +27,7 @@
         </button>
       </div>
       <div class="history-card" :class="{ 'history-card-error': error }">
-        <div
-          v-if="hasActiveFilters || (!error && (loading || rows.length))"
-          class="history-filters"
-        >
+        <div v-if="hasActiveFilters || hasHistory" class="history-filters">
           <div class="history-search">
             <Search :size="14" aria-hidden="true" />
             <input
@@ -123,10 +120,7 @@
           <Trash2 :size="13" aria-hidden="true" />
           {{ t('common.delete') }}
         </SelectedRowsBar>
-        <div v-if="loading" class="history-state" role="status">
-          {{ t('common.loading') }}
-        </div>
-        <div v-else-if="error" class="history-state" role="alert">
+        <div v-if="error" class="history-state" role="alert">
           <span class="history-state-icon history-state-icon-error">
             <AlertTriangle :size="22" aria-hidden="true" />
           </span>
@@ -135,11 +129,14 @@
           <span v-if="errorStatus" class="history-error-code"
             >HTTP {{ errorStatus }}</span
           >
-          <div class="history-error-actions">
+          <div class="history-state-actions">
             <button
+              ref="retryButton"
               type="button"
               class="history-new history-empty-action"
-              @click="load()"
+              :aria-busy="loading || undefined"
+              :aria-disabled="loading || undefined"
+              @click="load({ retry: true })"
             >
               <RefreshCw :size="14" aria-hidden="true" />
               {{ t('common.tryAgain') }}
@@ -151,6 +148,23 @@
             >
               {{ t('common.back') }}
             </button>
+          </div>
+        </div>
+        <div v-else-if="loading" role="status">
+          <span class="sr-only">{{ t('common.loading') }}</span>
+          <div
+            v-for="row in 7"
+            :key="row"
+            class="history-skeleton-row"
+            aria-hidden="true"
+          >
+            <span class="history-skeleton history-skeleton-icon"></span>
+            <div>
+              <span class="history-skeleton history-skeleton-title"></span>
+              <span class="history-skeleton history-skeleton-meta"></span>
+            </div>
+            <span class="history-skeleton"></span>
+            <span class="history-skeleton"></span>
           </div>
         </div>
         <div v-else-if="!rows.length" class="history-state">
@@ -176,23 +190,25 @@
               )
             }}
           </p>
-          <button
-            v-if="hasActiveFilters"
-            type="button"
-            class="history-empty-action"
-            @click="clearFilters"
-          >
-            {{ t('lens.history.clearFilters') }}
-          </button>
-          <button
-            v-else
-            type="button"
-            class="history-new history-empty-action"
-            :disabled="disabled"
-            @click="$emit('new-chat')"
-          >
-            {{ t('lens.history.startConversation') }}
-          </button>
+          <div class="history-state-actions">
+            <button
+              v-if="hasActiveFilters"
+              type="button"
+              class="history-empty-action"
+              @click="clearFilters"
+            >
+              {{ t('lens.history.clearFilters') }}
+            </button>
+            <button
+              v-else
+              type="button"
+              class="history-new history-empty-action"
+              :disabled="disabled"
+              @click="$emit('new-chat')"
+            >
+              {{ t('lens.history.startConversation') }}
+            </button>
+          </div>
         </div>
         <template v-else>
           <div class="history-table-wrap">
@@ -500,6 +516,7 @@ const emit = defineEmits(['open', 'share', 'new-chat', 'deleted', 'back'])
 const { t, locale } = useI18n()
 const { showError } = useToast()
 const rows = ref([])
+const hasHistory = ref(false)
 const selected = ref([])
 const search = ref('')
 const searchInput = ref(null)
@@ -517,6 +534,7 @@ const totalPages = computed(() =>
 const loading = ref(false)
 const error = ref(false)
 const errorStatus = ref(null)
+const retryButton = ref(null)
 const deleteDescriptionId = useId()
 const deleteTargets = ref([])
 const deleting = ref(false)
@@ -555,12 +573,17 @@ function filterOptions() {
     pageSize: pageSize.value
   }
 }
-async function load({ focusPage = false } = {}) {
+async function load({ focusPage = false, retry = false } = {}) {
+  if (retry && loading.value) return
   clearTimeout(timer)
   const request = ++generation
+  const filtered = hasActiveFilters.value
+  let focusAfterRetry = false
   loading.value = true
-  error.value = false
-  errorStatus.value = null
+  if (!retry) {
+    error.value = false
+    errorStatus.value = null
+  }
   selected.value = []
   try {
     const result = await listSessionHistory(
@@ -570,6 +593,11 @@ async function load({ focusPage = false } = {}) {
     if (request !== generation) return
     rows.value = result.results || []
     total.value = result.count || 0
+    const foundHistory = total.value > 0 || rows.value.length > 0
+    if (!filtered || foundHistory) hasHistory.value = foundHistory
+    focusAfterRetry = retry && retryButton.value?.matches(':focus')
+    error.value = false
+    errorStatus.value = null
     selected.value = []
   } catch (cause) {
     if (request === generation) {
@@ -584,9 +612,12 @@ async function load({ focusPage = false } = {}) {
     if (request === generation) {
       const searchFocused = searchInput.value?.matches(':focus')
       loading.value = false
-      if (focusPage || searchFocused) {
+      if (focusPage || focusAfterRetry || searchFocused) {
         await nextTick()
-        if (request === generation && (focusPage || !searchInput.value)) {
+        if (
+          request === generation &&
+          (focusPage || focusAfterRetry || !searchInput.value)
+        ) {
           focusResults()
         }
       }
@@ -728,6 +759,11 @@ watch(
   ) => {
     clearTimeout(timer)
     page.value = 1
+    if (slug !== previousSlug) {
+      hasHistory.value = false
+      rows.value = []
+      total.value = 0
+    }
     if (
       query.trim() &&
       time === previousTime &&
@@ -758,7 +794,9 @@ onBeforeUnmount(() => {
   --history-surface: #fff;
   --history-ink: #17181c;
   --history-muted: #6b6e77;
+  --history-action-ink: #43454c;
   --history-line: #e8e8ec;
+  --history-line-soft: #f1f1f4;
   --history-line-strong: #dcdce1;
   --history-hover: #f1f1f4;
   --history-chip: #ececf0;
@@ -791,7 +829,9 @@ onBeforeUnmount(() => {
   --history-surface: #222328;
   --history-ink: #ececef;
   --history-muted: #9c9fa9;
+  --history-action-ink: #c6c8cf;
   --history-line: #2e3036;
+  --history-line-soft: #292b31;
   --history-line-strong: #3a3c44;
   --history-hover: #26272c;
   --history-chip: #2c2e35;
@@ -870,16 +910,19 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: var(--history-surface);
 }
-@media (min-width: 821px) {
-  .history-card-error {
-    border-radius: 16px;
-  }
+.history-card-error {
+  border-radius: 16px;
 }
 .history-filters {
   flex-wrap: wrap;
   gap: 8px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--history-line);
+}
+@media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  .history-filters {
+    padding-block: 7px;
+  }
 }
 .history-search {
   display: flex;
@@ -1042,6 +1085,49 @@ onBeforeUnmount(() => {
   background: var(--sl-brand-soft);
   box-shadow: inset 2px 0 var(--sl-accent);
 }
+.history-skeleton-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 80px 60px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--history-line-soft);
+}
+.history-skeleton {
+  display: block;
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--history-chip) 25%,
+    var(--history-hover) 50%,
+    var(--history-chip) 75%
+  );
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .history-skeleton {
+    animation: history-shimmer 1.3s linear infinite;
+  }
+}
+@keyframes history-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.history-skeleton-icon {
+  height: 30px;
+  border-radius: 6px;
+}
+.history-skeleton-title {
+  width: 60%;
+  height: 12px;
+  margin-bottom: 6px;
+}
+.history-skeleton-meta {
+  width: 35%;
+  height: 9px;
+}
 .history-state {
   display: flex;
   min-height: 180px;
@@ -1059,7 +1145,7 @@ onBeforeUnmount(() => {
   height: 44px;
   place-items: center;
   border-radius: 22px;
-  background: var(--history-hover);
+  background: var(--history-chip);
   color: var(--history-muted);
 }
 .history-state-icon-error {
@@ -1070,6 +1156,7 @@ onBeforeUnmount(() => {
   color: var(--history-ink);
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.015em;
   line-height: 1.4;
 }
 .history-state p {
@@ -1079,31 +1166,40 @@ onBeforeUnmount(() => {
 }
 .history-empty-action {
   min-height: 36px;
-  margin-top: 4px;
   padding: 0 18px;
   border: 1px solid var(--history-line-strong);
   border-radius: 999px;
   background: var(--history-surface);
-  color: var(--history-ink);
+  color: var(--history-action-ink);
   font-size: 12.5px;
   font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1;
 }
-.history-error-actions {
+.history-empty-action:not(.history-new):hover {
+  background: var(--history-hover);
+}
+.history-empty-action[aria-disabled='true'] {
+  cursor: wait;
+}
+.history-state-actions {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 4px;
 }
 .history-error-code {
   color: var(--history-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 11px;
+  letter-spacing: normal;
   line-height: 1;
 }
 .history-empty-action.history-new {
   border-color: transparent;
   background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
-  color: white;
+  color: #0f1530;
 }
 :global(:root[data-theme='dark'] .history-new) {
   background: #849df7;
@@ -1276,9 +1372,20 @@ onBeforeUnmount(() => {
 .history-pagination > span :deep(strong) {
   color: var(--history-ink);
 }
-@media (max-width: 820px) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .history-state {
+    padding-bottom: 52px;
+  }
+  .history-state-actions {
+    margin-top: 0;
+  }
   .history-empty-action {
     min-height: 44px;
+  }
+}
+@media (max-width: 820px) {
+  .history-card-error {
+    border-radius: 18px;
   }
   .history-content {
     padding: 14px 12px 28px;
