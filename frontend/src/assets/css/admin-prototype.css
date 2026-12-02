@@ -5381,20 +5381,6 @@
 .knowledge-detail-basic > * {
   margin-top: 0;
 }
-.knowledge-detail-storage {
-  order: -1;
-}
-.knowledge-detail-storage dl > div {
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.knowledge-detail-storage dl dd {
-  margin-top: 6px;
-  font:
-    500 13px/1.5 ui-monospace,
-    monospace;
-}
 .knowledge-original-files {
   overflow-x: auto;
 }
