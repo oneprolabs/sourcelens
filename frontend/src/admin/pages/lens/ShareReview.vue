@@ -120,13 +120,53 @@
         </div>
 
         <div ref="reviewContent" class="share-review-content">
-          <TableBulkActions
-            :actions="bulkActions"
-            :loading-key="bulkLoadingKey"
-            :selected-count="selectedRows.length"
-            @action="runBulkAction"
-            @clear="cancelBulkSelection"
-          />
+          <div
+            v-if="selectedRows.length"
+            class="share-review-bulk"
+            role="region"
+            :aria-label="t('common.bulkActions')"
+          >
+            <div class="share-review-bulk-count">
+              <button
+                type="button"
+                class="share-review-bulk-clear"
+                :aria-label="t('common.clearSelection')"
+                @click="cancelBulkSelection"
+              >
+                <X :size="15" aria-hidden="true" />
+              </button>
+              <span role="status">{{
+                t('lens.qa.reviewBulkSelected', {
+                  count: n(selectedRows.length)
+                })
+              }}</span>
+            </div>
+            <span class="share-review-bulk-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="share-review-bulk-button"
+              :disabled="moderationUnavailable || !canBulkApprove"
+              @click="runBulkAction('approve')"
+            >
+              <span
+                ><Check :size="13" aria-hidden="true" />{{
+                  t('lens.qa.approve')
+                }}</span
+              >
+            </button>
+            <button
+              type="button"
+              class="share-review-bulk-button is-danger"
+              :disabled="moderationUnavailable || !bulkHideCount"
+              @click="bulkHideOpen = true"
+            >
+              <span
+                ><Ban :size="13" aria-hidden="true" />{{
+                  t('lens.qa.hide')
+                }}</span
+              >
+            </button>
+          </div>
           <BaseLoading v-if="loading" />
 
           <div
@@ -572,8 +612,12 @@
       </BaseDrawer>
 
       <BaseModal
-        :show="!!hideTarget"
-        :title="t('lens.qa.reviewHideTitle')"
+        :show="!!hideTarget || bulkHideOpen"
+        :title="
+          bulkHideOpen
+            ? t('lens.qa.reviewBulkHideTitle', bulkHideCount)
+            : t('lens.qa.reviewHideTitle')
+        "
         :icon="Ban"
         icon-type="error"
         description-id="share-review-hide-description"
@@ -581,7 +625,13 @@
         @close="closeHideConfirmation"
       >
         <p id="share-review-hide-description" class="confirmation-description">
-          {{ t('lens.qa.reviewHideDescription') }}
+          {{
+            t(
+              bulkHideOpen
+                ? 'lens.qa.reviewBulkHideDescription'
+                : 'lens.qa.reviewHideDescription'
+            )
+          }}
         </p>
         <template #footer>
           <BaseButton variant="outline" @click="closeHideConfirmation">
@@ -626,7 +676,6 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
-import TableBulkActions from '@/components/ui/TableBulkActions.vue'
 import { getAdminShare, listAdminShares, updateAdminShare } from '@/api/lens'
 import { formatDate } from '@/utils/formatting'
 import { qaShareUrl } from '@/utils/lens'
@@ -700,26 +749,16 @@ const {
   someSelected
 } = useTableSelection(rows, (row) => row.uuid)
 
-const bulkActions = computed(() => [
-  {
-    key: 'approve',
-    label: t('lens.qa.approve'),
-    disabled:
-      readonly.value ||
-      !selectedRows.value.some(
-        (row) => row.status === 'published' && !row.is_listed
-      )
-  },
-  {
-    key: 'hide',
-    label: t('lens.qa.hide'),
-    variant: 'danger',
-    confirm: true,
-    disabled:
-      readonly.value ||
-      !selectedRows.value.some((row) => row.status === 'published')
-  }
-])
+const canBulkApprove = computed(() =>
+  selectedRows.value.some((row) => row.status === 'published' && !row.is_listed)
+)
+const bulkHideOpen = ref(false)
+const bulkHideCount = computed(
+  () => selectedRows.value.filter((row) => row.status === 'published').length
+)
+watch(bulkHideCount, (count) => {
+  if (!count) bulkHideOpen.value = false
+})
 
 const tabs = computed(() => [
   { key: 'all', label: t('lens.qa.tabAll') },
@@ -957,6 +996,7 @@ function requestHide(row, trigger) {
 
 function closeHideConfirmation() {
   hideTarget.value = null
+  bulkHideOpen.value = false
 }
 
 function focusAfterHide() {
@@ -974,6 +1014,9 @@ function focusAfterHide() {
 }
 
 async function confirmHide() {
+  if (bulkHideOpen.value) {
+    return runBulkAction('hide')
+  }
   const row = hideTarget.value
   if (!row || moderationUnavailable.value) return
   closeHideConfirmation()
@@ -1060,7 +1103,22 @@ async function cancelBulkSelection() {
   bulkGeneration++
   clearSelection()
   await nextTick()
-  if (!pageActive || document.activeElement !== document.body) return
+  focusReviewSelection()
+}
+
+function focusReviewSelection() {
+  const current = document.activeElement
+  if (
+    !pageActive ||
+    (current !== document.body &&
+      (hideTarget.value ||
+        bulkHideOpen.value ||
+        !current?.closest(
+          '[aria-describedby="share-review-hide-description"]'
+        )))
+  ) {
+    return
+  }
   const target = desktopSelectAll.value?.getClientRects().length
     ? desktopSelectAll.value
     : reviewContent.value?.querySelector('.share-review-mobile-select input')
@@ -1073,10 +1131,14 @@ async function runBulkAction(action) {
     (row) => row.status === 'published' && (action === 'hide' || !row.is_listed)
   )
   if (!targets.length || !['approve', 'hide'].includes(action)) return
+  const shouldRestoreFocus = !!document.activeElement?.closest(
+    '.share-review-bulk, [aria-describedby="share-review-hide-description"]'
+  )
   const identity = reviewIdentity()
   const generation = ++bulkGeneration
   const payload =
     action === 'approve' ? { is_listed: true } : { status: 'hidden' }
+  bulkHideOpen.value = false
   bulkLoadingKey.value = action
   try {
     const result = await applyShareReviewBatch(
@@ -1106,6 +1168,10 @@ async function runBulkAction(action) {
     await load()
   } finally {
     bulkLoadingKey.value = ''
+    if (shouldRestoreFocus) {
+      await nextTick()
+      focusReviewSelection()
+    }
   }
 }
 
@@ -1208,6 +1274,114 @@ onBeforeUnmount(() => {
 
 .share-review-page .admin-filter-chip {
   max-width: 100%;
+}
+
+.share-review-bulk {
+  --review-bulk-danger: #b83f30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--sl-border-default);
+  background: var(--sl-brand-soft);
+}
+
+:global(:root[data-theme='dark'] .share-review-bulk) {
+  --review-bulk-danger: #f2806f;
+}
+
+.share-review-bulk-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-brand-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.share-review-bulk-divider {
+  flex: 0 0 1px;
+  height: 18px;
+  background: var(--sl-accent);
+  opacity: 0.25;
+}
+
+.share-review-bulk-clear,
+.share-review-bulk-button {
+  display: grid;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+}
+
+.share-review-bulk-clear {
+  width: 28px;
+  color: var(--sl-text-muted);
+}
+
+.share-review-bulk-button span {
+  display: inline-flex;
+  min-width: 100%;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: inherit;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.share-review-bulk-button.is-danger span {
+  border-color: var(--review-bulk-danger);
+  color: var(--review-bulk-danger);
+}
+
+.share-review-bulk-button svg {
+  opacity: 0.75;
+}
+
+.share-review-bulk-clear:hover,
+.share-review-bulk-button:hover:not(:disabled) span {
+  background: var(--sl-bg-hover);
+}
+
+.share-review-bulk-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.share-review-bulk button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .share-review-bulk {
+    row-gap: 0;
+    padding-block: 2px;
+  }
+
+  .share-review-bulk button {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .share-review-bulk-clear {
+    margin-inline: -8px;
+  }
+}
+
+@media (max-width: 820px) {
+  .share-review-bulk {
+    padding: 0 14px;
+  }
 }
 
 :global(:root:has(.layout-admin) .share-review-drawer[data-drawer-panel]) {
