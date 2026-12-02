@@ -1390,7 +1390,7 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
 
     @action(detail=True, methods=["get"], url_path="files")
     def files(self, request, uuid=None):
-        """Return the current manifest-backed datasource file catalog."""
+        """List catalog entries with optional byte_size for available source files."""
 
         datasource = self.get_object()
         try:
