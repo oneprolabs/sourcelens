@@ -277,7 +277,10 @@
                     <td
                       :data-label="t('management.statsFailRate')"
                       class="px-4 py-3 text-right font-mono text-sm"
-                      :class="failureClass(row)"
+                      :class="[
+                        failureClass(row),
+                        { 'tenant-stats-failure-empty': !row.run_count }
+                      ]"
                     >
                       {{ formatFailureRate(row) }}
                     </td>
@@ -1444,12 +1447,12 @@ onMounted(fetchStats)
   .tenant-stats-list thead {
     display: none;
   }
-  .tenant-stats-list tbody tr {
+  .tenant-stats-list .tenant-stats-data tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
-    padding: 12px 14px;
+    padding: 12px 14px 5px;
     border-top: 0;
-    border-bottom: 1px solid var(--sl-border-soft);
+    border-bottom: 1px solid var(--sl-border-default);
   }
   .tenant-stats-list tbody td,
   .tenant-stats-list tbody td:first-child,
@@ -1466,6 +1469,9 @@ onMounted(fetchStats)
     gap: 10px;
     overflow-wrap: anywhere;
     font-size: 11.5px;
+  }
+  .tenant-stats-list tbody td[data-label].tenant-stats-failure-empty {
+    font: 400 12px/1.4 var(--admin-font-family);
   }
   .tenant-stats-list td[data-label]::before {
     flex: 0 0 76px;
@@ -1501,7 +1507,7 @@ onMounted(fetchStats)
   .tenant-stats-list tbody td.tenant-stats-mobile-details {
     display: block;
     grid-row: 4;
-    padding-block: 3px 0;
+    padding-block: 0;
   }
   .tenant-stats-mobile-details summary {
     min-height: 44px;
@@ -1528,8 +1534,21 @@ onMounted(fetchStats)
     grid-column: 2;
     grid-row: 4;
     align-self: start;
-    padding-block: 3px 0;
+    padding-block: 0;
     text-align: right;
+  }
+  /* Align the glyph with the prototype's 28px button inside the 44px target. */
+  .tenant-stats-action :deep(.row-action-trigger svg) {
+    position: relative;
+    inset-block-start: -2px;
+    inset-inline-start: 8px;
+    inline-size: 15px;
+    block-size: 15px;
+    rotate: 90deg;
+    stroke-width: 1.8px;
+  }
+  .tenant-stats-action :deep(.row-action-trigger circle) {
+    r: 1.2px;
   }
 }
 @media (max-width: 480px) {
