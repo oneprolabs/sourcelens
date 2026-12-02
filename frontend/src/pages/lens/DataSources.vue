@@ -3834,6 +3834,7 @@ watch(bulkIdentity, () => {
   background: var(--sl-bg-surface);
 }
 .knowledge-pagination {
+  container: knowledge-pagination / inline-size;
   padding-block: 9px;
   font-size: 13px;
 }
@@ -3847,10 +3848,24 @@ watch(bulkIdentity, () => {
     min-height: 44px;
   }
 }
-@media (max-width: 560px) {
+@container knowledge-pagination (max-width: 560px) {
   .knowledge-pagination :deep(.admin-page-nav-wide .admin-page-distant),
-  .knowledge-pagination :deep(.admin-page-nav-wide .admin-page-ellipsis) {
+  .knowledge-pagination :deep(.admin-page-nav-wide .admin-page-ellipsis),
+  .knowledge-pagination :deep(.admin-page-size-full) {
     display: none;
+  }
+  .knowledge-pagination :deep(.admin-page-size-compact) {
+    display: inline;
+  }
+  .knowledge-pagination
+    :deep(.admin-pagination-controls button[role='combobox']) {
+    padding-inline: 5px 16px;
+  }
+  .knowledge-pagination
+    :deep(.admin-pagination-controls button[role='combobox'] > svg) {
+    right: 3px;
+    width: 12px;
+    height: 12px;
   }
 }
 @media (max-width: 820px) {
