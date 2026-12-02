@@ -3534,6 +3534,7 @@
       "issueToken": "Issue",
       "revokeToken": "Revoke",
       "sync": "Sync",
+      "retrySync": "Retry",
       "refreshAvailability": "Check path",
       "uploadFile": "Upload file",
       "reprocess": "Reprocess",
