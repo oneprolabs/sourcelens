@@ -116,7 +116,7 @@
                 >
               </button>
             </div>
-            <label class="my-shares-search">
+            <div class="my-shares-search">
               <Search :size="14" aria-hidden="true" />
               <input
                 ref="searchInput"
@@ -125,7 +125,16 @@
                 :placeholder="t('lens.qa.searchShares')"
                 :aria-label="t('lens.qa.searchShares')"
               />
-            </label>
+              <button
+                v-if="searchQuery"
+                type="button"
+                class="my-shares-search-clear"
+                :aria-label="t('lens.qa.clearSearch')"
+                @click="clearSearch"
+              >
+                <X :size="14" aria-hidden="true" />
+              </button>
+            </div>
             <BaseSelect
               v-model="accessFilter"
               :aria-label="t('lens.qa.accessMode')"
@@ -183,9 +192,10 @@
               "
               type="button"
               class="my-shares-clear-all"
+              :aria-label="t('lens.history.clearFilters')"
               @click="clearFilters"
             >
-              {{ t('lens.history.clearFilters') }}
+              {{ t('lens.history.clearAll') }}
             </button>
           </div>
 
@@ -654,7 +664,8 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Share2
+  Share2,
+  X
 } from '@lucide/vue'
 
 import SelectedRowsBar from '@/components/lens/SelectedRowsBar.vue'
@@ -811,12 +822,16 @@ function goToChat() {
   emit('go-to-chat')
 }
 
+function clearSearch() {
+  searchQuery.value = ''
+  searchInput.value?.focus()
+}
+
 function clearFilters() {
   filterTab.value = 'all'
-  searchQuery.value = ''
   accessFilter.value = ''
   listedFilter.value = ''
-  searchInput.value?.focus()
+  clearSearch()
 }
 
 function accessMode(row) {
@@ -1125,6 +1140,7 @@ onBeforeUnmount(() => {
   --share-card-border: #dcdce1;
   --share-card-hover: #f1f1f4;
   --share-card-accent: #6384f4;
+  --share-card-accent-ink: #4a68d8;
   --share-card-selected: #eff3ff;
   --share-card-check: #fff;
   --share-card-success: #1fa56f;
@@ -1158,6 +1174,7 @@ onBeforeUnmount(() => {
   --share-card-border: #3a3c44;
   --share-card-hover: #26272c;
   --share-card-accent: #849df7;
+  --share-card-accent-ink: #aebdfb;
   --share-card-selected: rgb(132 157 247 / 15%);
   --share-card-check: #0f1530;
   --share-card-success: #49d39a;
@@ -1237,8 +1254,12 @@ onBeforeUnmount(() => {
 }
 .my-shares-tab-count {
   font:
-    500 10px/1 ui-monospace,
+    500 10px/1 'JetBrains Mono',
+    ui-monospace,
     monospace;
+}
+.my-shares-tabs button[aria-pressed='true'] .my-shares-tab-count {
+  color: var(--share-card-accent-ink);
 }
 .my-shares-search {
   display: flex;
@@ -1258,16 +1279,20 @@ onBeforeUnmount(() => {
   border-color: var(--share-card-accent);
   background: var(--share-card-surface);
 }
-.my-shares-search svg {
+.my-shares-search > svg {
   flex: none;
   opacity: 0.6;
 }
 .my-shares-search input {
   min-width: 0;
   width: 100%;
+  align-self: stretch;
   background: transparent !important;
   font-size: 12.5px;
   outline: none;
+}
+.my-shares-search input::-webkit-search-cancel-button {
+  appearance: none;
 }
 .my-shares-search input::placeholder {
   color: var(--share-placeholder);
@@ -1469,17 +1494,51 @@ onBeforeUnmount(() => {
 }
 .my-shares-filter-active :deep(button[role='combobox']) {
   border-style: solid;
-  border-color: var(--sl-accent);
-  background: var(--sl-brand-soft) !important;
-  color: var(--sl-brand-strong) !important;
+  border-color: var(--share-card-accent);
+  background: var(--share-card-selected) !important;
+  color: var(--share-card-accent-ink) !important;
   font-weight: 600;
 }
+.my-shares-search-clear,
 .my-shares-clear-all {
+  flex: none;
   min-height: 28px;
-  padding: 0 9px;
-  color: var(--sl-text-secondary);
+  border-radius: 10px;
+  color: var(--share-card-muted);
+}
+.my-shares-search-clear {
+  display: grid;
+  width: 28px;
+  place-items: center end;
+  margin-inline-end: -14px;
+  padding-inline-end: 14px;
+}
+.my-shares-clear-all {
+  padding-inline: 9px;
   font-size: 12px;
   font-weight: 500;
+  line-height: 1;
+}
+.my-shares-search-clear:hover,
+.my-shares-clear-all:hover {
+  color: var(--share-card-title);
+}
+.my-shares-clear-all:hover {
+  background: var(--share-card-hover);
+}
+.my-shares-search-clear:focus-visible,
+.my-shares-clear-all:focus-visible {
+  outline: 2px solid var(--share-card-accent);
+  outline-offset: -2px;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .my-shares-search-clear,
+  .my-shares-clear-all {
+    min-height: 44px;
+  }
+  .my-shares-search-clear {
+    width: 44px;
+  }
 }
 .my-shares-load-error {
   display: flex;
@@ -1679,9 +1738,6 @@ onBeforeUnmount(() => {
     width: 15px;
     height: 15px;
     transform: rotate(90deg);
-  }
-  .my-shares-clear-all {
-    min-height: 44px;
   }
   .my-shares-empty-action,
   .my-shares-error-back {

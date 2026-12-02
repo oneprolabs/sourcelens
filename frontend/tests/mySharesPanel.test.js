@@ -131,6 +131,57 @@ test('clearing share filters restores the complete list', async () => {
   assert.equal(page.run('filteredShares.value.length'), 2)
 })
 
+test('clearing share search preserves the other filters and restores focus', async () => {
+  const view = await panel([
+    {
+      uuid: 'matching',
+      title: 'Guide',
+      status: 'published',
+      access_policy: 'public',
+      is_listed: true
+    },
+    {
+      uuid: 'unlisted',
+      title: 'Notes',
+      status: 'published',
+      access_policy: 'public',
+      is_listed: false
+    },
+    {
+      uuid: 'restricted',
+      title: 'Internal',
+      status: 'published',
+      access_policy: 'login',
+      is_listed: true
+    },
+    {
+      uuid: 'hidden',
+      title: 'Old guide',
+      status: 'hidden',
+      access_policy: 'public',
+      is_listed: true
+    }
+  ])
+  view.run(`
+    filterTab.value = 'published'
+    accessFilter.value = 'public'
+    listedFilter.value = 'listed'
+    searchQuery.value = 'missing'
+    searchInput.value = { focused: false, focus() { this.focused = true } }
+    page.value = 2
+    selected.value = ['matching']
+  `)
+  assert.equal(view.run('filteredShares.value.length'), 0)
+  view.run('clearSearch()')
+  assert.deepEqual(
+    Array.from(view.run('filteredShares.value.map(row => row.uuid)')),
+    ['matching']
+  )
+  assert.equal(view.run('page.value'), 1)
+  assert.equal(view.run('selected.value.length'), 0)
+  assert.equal(view.run('searchInput.value.focused'), true)
+})
+
 test('my shares filters and exposes the server-provided access mode', async () => {
   const page = await panel([
     {
