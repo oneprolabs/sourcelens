@@ -282,6 +282,19 @@ function updatePageSize(value) {
   color: var(--sl-brand-strong);
   font-weight: 600;
 }
+.admin-pagination-touch-layout .admin-page-button,
+.admin-pagination-touch-layout .admin-page-ellipsis {
+  color: inherit;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+:global(:root[data-theme='dark'] .admin-pagination-touch-layout) {
+  --pagination-active-background: rgb(132 157 247 / 15%);
+  --pagination-active-color: #aebdfb;
+}
+.admin-pagination-touch-layout .admin-page-button[aria-current='page'] {
+  background: var(--pagination-active-background, #eff3ff);
+  color: var(--pagination-active-color, #4a68d8);
+}
 .admin-page-button:focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: 1px;
@@ -302,21 +315,20 @@ function updatePageSize(value) {
     padding-block: 12px;
     font-size: 13px;
   }
+  .admin-pagination-numbered.admin-pagination-touch-layout {
+    padding-block: 9px;
+  }
 }
 @media (any-pointer: coarse) {
+  .admin-pagination-touch-layout {
+    column-gap: 8px;
+  }
   .admin-pagination-touch-layout .admin-page-button {
     min-width: 44px;
     height: 44px;
   }
 }
 @media (max-width: 820px) {
-  .admin-pagination-numbered.admin-pagination-touch-layout:has(> nav) {
-    gap: 10px;
-  }
-  .admin-pagination-touch-layout nav + .admin-pagination-controls {
-    flex-basis: 100%;
-    justify-content: center;
-  }
   .admin-pagination-touch-layout :deep([role='combobox']) {
     min-width: 44px;
   }

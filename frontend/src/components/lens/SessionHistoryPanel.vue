@@ -1105,6 +1105,9 @@ onBeforeUnmount(() => {
   border-color: var(--history-line);
   color: var(--history-muted);
 }
+.history-pagination > span :deep(strong) {
+  color: var(--history-ink);
+}
 @media (max-width: 820px) {
   .history-empty-action {
     min-height: 44px;

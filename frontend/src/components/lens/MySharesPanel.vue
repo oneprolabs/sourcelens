@@ -1184,21 +1184,11 @@ onBeforeUnmount(() => {
   letter-spacing: 0.07px;
 }
 .my-shares-pagination {
-  padding-block: 10px;
   border-color: var(--share-card-divider);
   color: var(--share-card-muted);
-  font-size: 12px;
 }
 .my-shares-pagination > span :deep(strong) {
   color: var(--share-card-title);
-}
-.my-shares-pagination :deep(.admin-page-button:not([aria-current='page'])) {
-  color: var(--share-card-muted);
-}
-@media (min-width: 821px) {
-  .my-shares-pagination {
-    font-size: 13px;
-  }
 }
 .my-shares-count {
   padding: 4px 7px;
