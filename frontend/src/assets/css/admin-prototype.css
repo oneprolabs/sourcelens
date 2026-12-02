@@ -4603,7 +4603,6 @@
 }
 .knowledge-source-description {
   display: -webkit-box;
-  flex: 1;
   min-height: 42px;
   overflow: hidden;
   color: var(--sl-text-secondary);
@@ -4656,6 +4655,7 @@
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
+  letter-spacing: normal;
   white-space: nowrap;
 }
 @media (max-width: 820px) {
