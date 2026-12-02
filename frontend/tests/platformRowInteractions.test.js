@@ -61,7 +61,8 @@ test('tenant row and keyboard-accessible name open its summary while the menu st
     uuid: 't1',
     name: 'Example',
     status: 'active',
-    slug: 'example'
+    slug: 'example',
+    run_count_7d: 3412
   }
   const { tree, menu } = await renderRow(
     'PlatformTenants',
@@ -76,6 +77,7 @@ test('tenant row and keyboard-accessible name open its summary while the menu st
       Play,
       Shield,
       t: (key) => key,
+      n: new Intl.NumberFormat('en').format,
       tenantInitial: () => 'E',
       tenantAdminEmails: () => '',
       tenantStatusLabel: () => 'Active',
@@ -86,6 +88,12 @@ test('tenant row and keyboard-accessible name open its summary while the menu st
   )
   const all = nodes(tree)
   const row = all.find((node) => node.type === 'tr')
+  assert.equal(
+    all.find(
+      (node) => node.props?.['data-label'] === 'management.platformRuns7d'
+    ).children,
+    '3,412'
+  )
   const name = all.find((node) => node.type === 'button')
   const actionCell = all.find(
     (node) => node.type === 'td' && node.props?.class === 'tenant-actions'
