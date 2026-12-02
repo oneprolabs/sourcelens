@@ -1256,6 +1256,32 @@ onBeforeUnmount(() => {
   opacity: 0.55;
 }
 
+@media (821px <= width <= 950px) {
+  .share-review-heading {
+    padding-right: 32px;
+  }
+
+  .share-review-heading .admin-heading-copy {
+    column-gap: 12px;
+  }
+
+  .share-review-refresh {
+    width: 28px;
+  }
+}
+
+@media (any-pointer: coarse), (hover: none) {
+  .share-review-heading {
+    padding-right: 52px;
+  }
+
+  .share-review-refresh {
+    top: -9px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .share-review-notice {
   display: flex;
   gap: 10px;
@@ -2182,7 +2208,7 @@ table .share-review-status-Hidden::before {
   .share-review-refresh {
     top: -14px;
     width: 40px;
-    height: 40px;
+    height: 38px;
   }
 
   .share-review-table-wrap table {
@@ -2379,15 +2405,19 @@ table .share-review-status-Hidden::before {
   }
 }
 
+@media (max-width: 820px) and ((any-pointer: coarse) or (hover: none)) {
+  .share-review-heading h1 {
+    min-height: 28px;
+  }
+}
+
 @media (max-width: 820px) and (pointer: coarse) {
-  .share-review-refresh,
   .share-review-page .admin-toolbar-search,
   .share-review-page .platform-list-search-clear,
   .share-review-page .admin-status-tabs button {
     min-height: 44px;
   }
 
-  .share-review-refresh,
   .share-review-page .platform-list-search-clear {
     min-width: 44px;
   }
