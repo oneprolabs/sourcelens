@@ -397,6 +397,10 @@ const handleSubmit = async () => {
   background: var(--reset-canvas);
   color: var(--reset-text);
 }
+.reset-page:has(.reset-expired) {
+  /* Preserve the card width when the page needs a classic scrollbar. */
+  padding-inline-end: clamp(0px, calc(24px + 100% - 100vw), 24px);
+}
 :global([data-theme='dark'] .reset-page) {
   --reset-canvas: #1b1c20;
   --reset-surface: #222328;
@@ -514,6 +518,7 @@ const handleSubmit = async () => {
   box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
 }
 .reset-login {
+  position: relative;
   min-height: 36px;
   color: #4a68d8;
 }
@@ -551,8 +556,12 @@ const handleSubmit = async () => {
       0 1px 2px rgb(0 0 0 / 30%),
       0 4px 16px rgb(0 0 0 / 18%);
   }
-  .reset-login {
-    min-height: 44px;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .reset-login::after {
+    position: absolute;
+    inset: -4px 0;
+    content: '';
   }
 }
 .reset-header {
