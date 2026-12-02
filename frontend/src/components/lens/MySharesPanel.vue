@@ -365,6 +365,7 @@
                     <RowActionMenu
                       :label="`${t('common.actions')} · ${row.title}`"
                       :actions="rowActions(row)"
+                      icon-anchor
                       @select="
                         (action, trigger) =>
                           handleRowAction(action, row, trigger)
@@ -512,6 +513,7 @@
       :title="t('lens.qa.detailTitle')"
       :subtitle="current?.title || ''"
       width="2xl"
+      panel-class="my-shares-drawer"
       @close="closeDrawer"
     >
       <div v-if="current" class="space-y-6 pt-2">
@@ -526,9 +528,10 @@
               v-model="editTitle"
               type="text"
               :aria-label="t('lens.qa.shareTitleLabel')"
-              class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-800 focus:border-primary-500 focus:outline-none"
+              class="my-shares-detail-control min-w-0 flex-1 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-800 focus:border-primary-500 focus:outline-none"
             />
             <BaseButton
+              class="my-shares-detail-control shrink-0"
               variant="primary"
               size="sm"
               :disabled="!titleDirty"
@@ -571,7 +574,7 @@
               :href="qaShareUrl(current.token)"
               target="_blank"
               rel="noopener"
-              class="min-w-0 flex-1 truncate font-mono text-xs text-ink-500 no-underline transition-colors hover:text-primary-600 hover:underline"
+              class="my-shares-detail-link min-w-0 flex-1 truncate font-mono text-xs text-ink-500 no-underline transition-colors hover:text-primary-600 hover:underline"
               :title="qaShareUrl(current.token)"
             >
               {{ qaShareUrl(current.token) }}
@@ -585,7 +588,7 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded-md p-1.5 text-ink-400 transition-colors enabled:hover:bg-surface-sunken enabled:hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
+              class="my-shares-detail-control my-shares-detail-copy inline-grid shrink-0 place-items-center rounded-md p-1.5 text-ink-400 transition-colors enabled:hover:bg-surface-sunken enabled:hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
               :aria-label="t('lens.share.copyLink')"
               :title="t('lens.share.copyLink')"
               :disabled="!isShareAvailable(current) || !current.token"
@@ -607,13 +610,19 @@
       <template #footer>
         <div class="flex items-center justify-between gap-2">
           <BaseButton
+            class="my-shares-detail-control"
             variant="danger"
             size="sm"
             @click="requestRemove(current)"
           >
             {{ t('lens.qa.unshare') }}
           </BaseButton>
-          <BaseButton variant="secondary" size="sm" @click="closeDrawer">
+          <BaseButton
+            class="my-shares-detail-control"
+            variant="secondary"
+            size="sm"
+            @click="closeDrawer"
+          >
             {{ t('lens.qa.done') }}
           </BaseButton>
         </div>
@@ -1118,15 +1127,20 @@ function requestRemove(row) {
 
 async function confirmRemove() {
   const row = deleteTarget.value
-  if (!row) return
+  if (!row || deleting.value) return
   deleting.value = true
   try {
     await deleteShare(row.uuid)
     shares.value = shares.value.filter((item) => item.uuid !== row.uuid)
+    selected.value = selected.value.filter((id) => id !== row.uuid)
     emit('share-removed', row)
     showSuccess(t('lens.qa.unshared'))
     deleteTarget.value = null
     closeDrawer()
+    // Let the confirmation and drawer finish their focus restoration first.
+    await nextTick()
+    await nextTick()
+    resultsHeading.value?.focus()
   } catch {
     showError(t('lens.qa.shareFailed'))
   } finally {
@@ -1501,6 +1515,7 @@ onBeforeUnmount(() => {
   }
 }
 .my-shares-table :deep(.row-action-trigger) {
+  border-radius: 8px;
   color: var(--share-card-muted);
 }
 .my-shares-table :deep(.row-action-trigger svg) {
@@ -1540,6 +1555,23 @@ onBeforeUnmount(() => {
 .my-shares-row-selected {
   background: var(--sl-brand-soft);
   box-shadow: inset 2px 0 var(--sl-accent);
+}
+:global(.my-shares-drawer [data-drawer-header] > button:focus-visible) {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .my-shares-detail-control,
+  :global(.my-shares-drawer [data-drawer-header] > button) {
+    min-height: 44px;
+  }
+  .my-shares-detail-copy,
+  :global(.my-shares-drawer [data-drawer-header] > button) {
+    min-width: 44px;
+  }
+  .my-shares-detail-link {
+    line-height: 44px;
+  }
 }
 .my-shares-filter {
   max-width: 100%;

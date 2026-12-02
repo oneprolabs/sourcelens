@@ -437,6 +437,37 @@ test('renaming and revoking a share notify the conversation after success', asyn
   assert.equal(page.run('shares.value.length'), 0)
 })
 
+test('revoking a selected share sends one request and focuses the results after removal', async () => {
+  let finishRemoval
+  const removed = []
+  const page = await panel(
+    [
+      { uuid: '1', title: 'First', status: 'published' },
+      { uuid: '2', title: 'Second', status: 'published' }
+    ],
+    (uuid) => {
+      removed.push(uuid)
+      return new Promise((resolve) => {
+        finishRemoval = resolve
+      })
+    }
+  )
+  page.run(`
+    resultsHeading.value = { focused: false, focus() { this.focused = true } }
+    selected.value = ['1', '2']
+    openDetail(shares.value[0])
+    requestRemove(current.value)
+  `)
+  const first = page.run('confirmRemove()')
+  const duplicate = page.run('confirmRemove()')
+  assert.deepEqual(removed, ['1'])
+  finishRemoval()
+  await Promise.all([first, duplicate])
+  assert.deepEqual(Array.from(page.run('selected.value')), ['2'])
+  assert.equal(page.run('drawerOpen.value'), false)
+  assert.equal(page.run('resultsHeading.value.focused'), true)
+})
+
 test('only published shares can be copied', async () => {
   const page = await panel([
     { uuid: '1', token: 'active', title: 'Active', status: 'published' },
