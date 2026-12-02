@@ -4480,6 +4480,22 @@
       }
     },
     "knowledgeList": {
+      "states": {
+        "error": {
+          "title": "加载失败",
+          "description": "服务暂时无法响应，请重试。若问题持续，请联系管理员确认服务状态。"
+        },
+        "empty": {
+          "title": "还没有知识库",
+          "description": "接入 GitHub、GitLab、飞书，或直接上传文件，助手才能基于你的资料回答。"
+        },
+        "filtered": {
+          "title": "没有匹配的知识库",
+          "description": "换个关键词，或清除筛选。"
+        },
+        "browseSources": "浏览知识库来源",
+        "clearFilters": "清除筛选"
+      },
       "summaryTitle": "知识库：让助手读懂你的资料",
       "summaryHint": "一个知识库对应一份资料来源，同步后助手即可带引用回答",
       "count": "{count} 个知识库",
