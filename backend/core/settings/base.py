@@ -556,6 +556,7 @@ CORS_ALLOW_HEADERS = [
     'origin',
     'user-agent',
     'x-csrftoken',
+    'x-console-scope',
     'x-requested-with',
 ]
 

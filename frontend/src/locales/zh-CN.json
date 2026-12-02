@@ -1393,6 +1393,7 @@
     "memberOwnershipHint": "平台只看到归属摘要。成员的用户组、权限、对话与使用情况在租户内部，平台看不到；需要处理请进入租户（代管）。",
     "memberApiKeyCount": "{count} 个",
     "platformApiKeysTitle": "API Key 总览",
+    "myTenant": "我的租户",
     "platformConsole": "平台控制台",
     "platformApiKeysSubtitle": "所有租户的 API Key（只读总览；可停用 / 吊销，不能创建或查看 Key）",
     "platformApiKeysSearch": "搜索名称 / 租户 / 创建人 / Key 前缀",

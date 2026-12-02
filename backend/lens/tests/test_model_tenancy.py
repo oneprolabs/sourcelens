@@ -64,6 +64,19 @@ class ModelTenancyTests(TestCase):
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.get(ROOT + "llm-config/", HTTP_X_MODEL_SCOPE="platform").status_code, 403)
 
+    def test_dual_role_uses_only_own_models_in_tenant_console(self):
+        TenantMembership.objects.create(user=self.platform, tenant=self.a, role="tenant_admin")
+        self.client.force_authenticate(self.platform)
+        url = ROOT + "llm-config/all/"
+        tenant_response = self.client.get(url, HTTP_X_CONSOLE_SCOPE="tenant")
+        self.assertEqual(tenant_response.status_code, 200, tenant_response.data)
+        self.assertEqual([row["uuid"] for row in tenant_response.data], [str(self.ca.uuid)])
+        platform_response = self.client.get(url)
+        self.assertEqual(platform_response.status_code, 200, platform_response.data)
+        self.assertEqual([row["uuid"] for row in platform_response.data], [str(self.cp.uuid)])
+        response = self.client.get(url, HTTP_X_CONSOLE_SCOPE="tenant", HTTP_X_MODEL_SCOPE="platform")
+        self.assertEqual(response.status_code, 403)
+
     def test_cross_scope_detail_update_delete_are_not_found(self):
         for ref in (str(self.cb.uuid), self.cb.pk, str(self.cp.uuid)):
             url = ROOT + f"llm-config/{ref}/"

@@ -26,7 +26,8 @@ from accounts.access import (
     serialize_feature_options,
     serialize_platform_options,
 )
-from accounts.models import Profile, Tenant, normalize_answer_language
+from accounts.delegation import can_manage_membership_tenant
+from accounts.models import Profile, Tenant, TenantMembership, normalize_answer_language
 
 
 def normalize_language_code(value):
@@ -594,6 +595,7 @@ class UserDetailsSerializer(serializers.ModelSerializer):
         read_only=True,
         help_text=_("Built-in tenant role: member or tenant_admin."),
     )
+    tenant_admin_access = serializers.SerializerMethodField()
     platform_role = serializers.SerializerMethodField(
         read_only=True,
         help_text=_("Platform role: none or super_admin."),
@@ -629,6 +631,7 @@ class UserDetailsSerializer(serializers.ModelSerializer):
             'access_profile',
             'tenant',
             'tenant_role',
+            'tenant_admin_access',
             'platform_role',
         ]
         read_only_fields = [
@@ -646,6 +649,7 @@ class UserDetailsSerializer(serializers.ModelSerializer):
             'access_profile',
             'tenant',
             'tenant_role',
+            'tenant_admin_access',
             'platform_role',
         ]
 
@@ -791,6 +795,16 @@ class UserDetailsSerializer(serializers.ModelSerializer):
     def get_tenant_role(self, obj):
         """Serialize the built-in tenant role."""
         return get_user_tenant_role(obj)
+
+    def get_tenant_admin_access(self, obj) -> bool:
+        """Report whether the account has an active administrator membership of its own."""
+        membership = getattr(obj, "membership", None)
+        return (
+            obj.is_active
+            and membership is not None
+            and membership.role == TenantMembership.Role.TENANT_ADMIN
+            and can_manage_membership_tenant(membership)
+        )
 
     def get_platform_role(self, obj):
         """Serialize the platform role from the profile."""

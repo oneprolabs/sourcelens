@@ -1,3 +1,4 @@
+import { consoleScopeHeaders } from '@/utils/consoleScope'
 /**
  * LLM admin API (agentcore-metering: token-stats, llm-usage, llm-config).
  * Models and usage belong to the current platform or tenant scope.
@@ -155,15 +156,7 @@ export const llmAdminApi = {
     if (window.location.pathname.startsWith('/management/platform/llm/')) {
       headers['X-Model-Scope'] = 'platform'
     }
-    try {
-      const delegation = JSON.parse(
-        sessionStorage.getItem('tenant_delegation') || 'null'
-      )
-      if (delegation?.delegation_id)
-        headers['X-Delegation-ID'] = delegation.delegation_id
-    } catch {
-      sessionStorage.removeItem('tenant_delegation')
-    }
+    Object.assign(headers, consoleScopeHeaders())
     if (token) headers.Authorization = `Bearer ${token}`
     if (csrf) headers['X-CSRFToken'] = csrf
     const fetchOpts = {

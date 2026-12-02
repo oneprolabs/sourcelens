@@ -27,6 +27,15 @@
         </span>
       </div>
       <RouterLink
+        v-if="consoleSwitch"
+        :to="consoleSwitch.path"
+        class="admin-account-action sl-dropdown-item sl-dropdown-list-item"
+        @click="open = false"
+      >
+        <Shield :size="18" aria-hidden="true" />
+        <span>{{ t(consoleSwitch.label) }}</span>
+      </RouterLink>
+      <RouterLink
         :to="{ name: 'LensSmartChat', query: { panel: 'shares' } }"
         class="admin-account-action sl-dropdown-item sl-dropdown-list-item"
       >
@@ -77,6 +86,7 @@ import {
   LogOut,
   MoreHorizontal,
   Share2,
+  Shield,
   SlidersHorizontal,
   Sun
 } from '@lucide/vue'
@@ -85,6 +95,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useUiStore } from '@/store/ui'
 import { useUserStore } from '@/store/user'
+import { isPlatformAdmin } from '@/utils/platformAccess'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -126,6 +137,20 @@ const identity = computed(() => {
   return [role, userStore.delegation?.tenant?.name || user.tenant?.name]
     .filter(Boolean)
     .join(' · ')
+})
+const consoleSwitch = computed(() => {
+  if (userStore.delegation || !isPlatformAdmin(userStore.userInfo)) return null
+  if (route.meta.console === 'tenant') {
+    return {
+      path: '/management/platform/overview',
+      label: 'management.platformConsole'
+    }
+  }
+  if (!userStore.userInfo?.tenant_admin_access) return null
+  return {
+    path: '/management/overview',
+    label: 'management.myTenant'
+  }
 })
 function openSettings(tab) {
   menuRef.value?.querySelector('.admin-account-trigger')?.focus()

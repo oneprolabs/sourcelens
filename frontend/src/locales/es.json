@@ -1393,6 +1393,7 @@
     "memberOwnershipHint": "La plataforma solo ve el resumen de pertenencia. Grupos, permisos, conversaciones y uso permanecen dentro del arrendatario; entra en delegación para actuar.",
     "memberApiKeyCount": "{count}",
     "platformApiKeysTitle": "Resumen de claves API",
+    "myTenant": "Mi organización",
     "platformConsole": "Consola de plataforma",
     "platformApiKeysSubtitle": "Claves API de todos los arrendatarios (solo lectura; solo desactivar o revocar, nunca crear ni ver la clave)",
     "platformApiKeysSearch": "Buscar nombre / arrendatario / creador / prefijo",
