@@ -2894,7 +2894,7 @@
       "protocolVersion": "协议",
       "notRecorded": "未记录",
       "intervalSeconds": "{seconds}s",
-      "syncRunning": "正在同步",
+      "syncRunning": "同步中",
       "processingRunning": "正在处理",
       "processingProgress": "处理中 {processed}/{total}，已转换 {converted}，失败 {failed}",
       "notSynced": "未同步",

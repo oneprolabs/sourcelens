@@ -1,3 +1,8 @@
+import {
+  failureCode,
+  runFailureMessage
+} from '../../utils/runFailureMessages.js'
+
 const SYNC_STATUS_REFRESH_BASE_DELAY_MS = 5000
 const SYNC_STATUS_REFRESH_MAX_DELAY_MS = 30000
 const TERMINAL_TASK_STATUSES = new Set(['SUCCESS', 'FAILURE', 'REVOKED'])
@@ -9,6 +14,19 @@ export function hasDataSourceSyncFailure(row) {
     status !== 'running' &&
     (status === 'failed' || Boolean(row?.last_error))
   )
+}
+
+export function dataSourceSyncFailureNotice(row, t) {
+  if (
+    !hasDataSourceSyncFailure(row) ||
+    row.current_sync?.task_id ||
+    ['upload', 'managed_workspace'].includes(row.source_type)
+  ) {
+    return ''
+  }
+  const error = row.last_error || row.sync_state?.last_error
+  if (failureCode(error) === 'DATASOURCE_SYNC_CANCELLED') return ''
+  return runFailureMessage(error, t, t('lensNodeErrors.datasourceSyncFailed'))
 }
 
 export function mergeDataSourceSyncStatuses(rows, statuses) {

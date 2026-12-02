@@ -514,7 +514,7 @@
                         aria-hidden="true"
                         >{{ t('lensAdmin.knowledgeList.sync') }}</span
                       >
-                      <span class="knowledge-table-status">
+                      <div class="knowledge-table-status">
                         <span
                           v-for="tag in datasourceSyncTags(row)"
                           :key="tag.key"
@@ -523,30 +523,19 @@
                           :data-state="tag.key"
                           >{{ tag.label }}</span
                         >
-                        <span
+                        <KnowledgeSyncProgress
                           v-if="dataSourceProgressPercent(row) !== null"
-                          class="knowledge-table-progress"
-                          role="progressbar"
-                          :aria-label="t('lensAdmin.table.syncRunning')"
-                          :aria-valuenow="dataSourceProgressPercent(row)"
+                          compact
+                          :label="datasourceProgressStatus(row)"
+                          :value="dataSourceProgressPercent(row)"
+                        />
+                        <p
+                          v-if="knowledgeSyncNotes[row.uuid]"
+                          class="knowledge-sync-note text-danger-700"
                         >
-                          <span
-                            class="knowledge-progress-value"
-                            aria-hidden="true"
-                            >{{ dataSourceProgressPercent(row) }}%</span
-                          >
-                          <span
-                            class="knowledge-progress-track"
-                            aria-hidden="true"
-                          >
-                            <span
-                              :style="{
-                                width: `${dataSourceProgressPercent(row)}%`
-                              }"
-                            />
-                          </span>
-                        </span>
-                      </span>
+                          {{ knowledgeSyncNotes[row.uuid] }}
+                        </p>
+                      </div>
                     </td>
                     <td role="cell">{{ dataSourcePolicyLabel(row, t) }}</td>
                     <td role="cell">
@@ -585,6 +574,11 @@
                 class="knowledge-source-open"
                 :data-knowledge-detail-trigger="row.uuid"
                 :aria-label="`${t('common.viewDetails')}: ${row.name}`"
+                :aria-describedby="
+                  knowledgeSyncNotes[row.uuid]
+                    ? `knowledge-sync-note-${row.uuid}`
+                    : undefined
+                "
                 @click="selectDataSource(row, $event)"
               />
               <div class="knowledge-card-heading">
@@ -621,26 +615,19 @@
                   :data-state="tag.key"
                   >{{ tag.label }}</span
                 >
-                <span
+                <KnowledgeSyncProgress
                   v-if="dataSourceProgressPercent(row) !== null"
-                  class="knowledge-progress-value"
-                >
-                  {{ dataSourceProgressPercent(row) }}%
-                </span>
-                <div
-                  v-if="dataSourceProgressPercent(row) !== null"
-                  class="knowledge-progress-track"
-                  role="progressbar"
-                  :aria-label="t('lensAdmin.table.syncRunning')"
-                  :aria-valuenow="dataSourceProgressPercent(row)"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                >
-                  <span
-                    :style="{ width: `${dataSourceProgressPercent(row)}%` }"
-                  />
-                </div>
+                  :label="datasourceProgressStatus(row)"
+                  :value="dataSourceProgressPercent(row)"
+                />
               </div>
+              <p
+                v-if="knowledgeSyncNotes[row.uuid]"
+                :id="`knowledge-sync-note-${row.uuid}`"
+                class="knowledge-sync-note text-danger-700"
+              >
+                {{ knowledgeSyncNotes[row.uuid] }}
+              </p>
               <div class="knowledge-card-resource">
                 <FileTextIcon :size="13" aria-hidden="true" />
                 <span
@@ -955,6 +942,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import CatalogTile from './components/CatalogTile.vue'
+import KnowledgeSyncProgress from './components/KnowledgeSyncProgress.vue'
 import ListResultState from './components/ListResultState.vue'
 import { localizePluginManifest, pluginDisplayName } from '@/utils/pluginI18n'
 
@@ -990,6 +978,7 @@ import {
 } from './directoryRefresh'
 import {
   collectCompletedTaskResults,
+  dataSourceSyncFailureNotice,
   hasDataSourceSyncFailure,
   mergeDataSourceSyncStatuses,
   nextSyncStatusRefreshDelay
@@ -1038,6 +1027,14 @@ const showDrawer = ref(false)
 const showDatasourceDetailDrawer = ref(false)
 
 const dataSources = ref([])
+const knowledgeSyncNotes = computed(() =>
+  Object.fromEntries(
+    dataSources.value.map((row) => [
+      row.uuid,
+      dataSourceSyncFailureNotice(row, t)
+    ])
+  )
+)
 const allSourcesSelected = computed(
   () =>
     dataSources.value.length > 0 &&
@@ -1388,11 +1385,13 @@ function datasourceSyncTags(row) {
     return tags
   }
   if (isDataSourceSyncing(row)) {
-    tags.push({
-      key: 'running',
-      label: t('lensAdmin.table.syncRunning'),
-      class: syncTagClass('running')
-    })
+    if (dataSourceProgressPercent(row) === null) {
+      tags.push({
+        key: 'running',
+        label: datasourceProgressStatus(row),
+        class: syncTagClass('running')
+      })
+    }
   } else {
     const scheduleStatus = row.sync_state?.last_status || ''
     const status =
@@ -1526,6 +1525,13 @@ function datasourceTaskKind(row) {
   return 'sync'
 }
 
+function datasourceProgressStatus(row) {
+  const kind = datasourceTaskKind(row)
+  if (kind === 'upload') return t('lensAdmin.upload.uploading')
+  if (kind === 'processing') return t('lensAdmin.table.processingRunning')
+  return t('lensAdmin.table.syncRunning')
+}
+
 function localizedTaskProgress(task, fallback = '') {
   return taskProgressMessage(task, t, fallback)
 }
@@ -1588,10 +1594,7 @@ function datasourceProgressLabel(row) {
       return [task.filename, uploadProgress].filter(Boolean).join(' · ')
     }
   }
-  const fallback =
-    kind === 'processing'
-      ? t('lensAdmin.table.processingRunning')
-      : t('lensAdmin.table.syncRunning')
+  const fallback = datasourceProgressStatus(row)
   const counts = task.progress_counts || {}
   const total = Number(counts.total) || 0
   const processed = Number(counts.processed) || 0
@@ -1606,7 +1609,7 @@ function datasourceProgressLabel(row) {
           failed
         })
       : ''
-  const progress = localizedTaskProgress(task) || task.progress_step || fallback
+  const progress = localizedTaskProgress(task, fallback)
   const parts = []
   if (kind === 'upload' && task.filename) parts.push(task.filename)
   parts.push(detail || progress)
