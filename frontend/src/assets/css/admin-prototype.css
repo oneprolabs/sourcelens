@@ -4241,6 +4241,11 @@
   flex-direction: column;
   gap: 18px;
 }
+.knowledge-page:has(
+    > :is([data-knowledge-state='loading'], [data-knowledge-state='error'])
+  ) {
+  row-gap: 12px;
+}
 .knowledge-page > .catalog-capability-bar {
   margin-block-start: -4px;
   background: linear-gradient(

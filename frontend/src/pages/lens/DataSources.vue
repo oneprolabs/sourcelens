@@ -86,17 +86,16 @@
           >{{ t('tenantSetup.connections') }} ›</router-link
         >
       </div>
-      <BaseLoading v-if="loading" />
-      <div v-else-if="loadError" class="knowledge-load-error">
-        <ListResultState
-          error
-          :error-message="t('lensAdmin.messages.loadFailed')"
-          @retry="load"
-        />
-      </div>
+      <KnowledgeListState v-if="loading && !loadError" kind="loading" />
+      <KnowledgeListState
+        v-else-if="loadError"
+        kind="error"
+        :busy="loading"
+        @action="reloadKnowledgeFromState"
+      />
       <section v-else-if="knowledgeView === 'catalog'" class="catalog-section">
         <header class="catalog-section-heading">
-          <h2>
+          <h2 ref="catalogHeading" tabindex="-1">
             {{ t('lensAdmin.knowledgeList.sources')
             }}<span class="catalog-count">{{ datasourcePlugins.length }}</span>
           </h2>
@@ -155,6 +154,11 @@
           </li>
         </ul>
       </section>
+      <KnowledgeListState
+        v-else-if="!knowledgeFiltersActive && totalDataSources === 0"
+        kind="empty"
+        @action="openKnowledgeSources"
+      />
       <section v-else class="knowledge-list-section">
         <div class="knowledge-view-toolbar">
           <p>{{ t('lensAdmin.knowledgeList.mineHint') }}</p>
@@ -357,22 +361,11 @@
             </div>
           </div>
 
-          <ListResultState
-            v-if="
-              dataSources.length === 0 &&
-              (searchFilters.length || pluginFilter !== 'all' || failedOnly)
-            "
-            :query="searchFilters.map((filter) => filter.value).join(', ')"
-            @clear="clearKnowledgeFilters"
+          <KnowledgeListState
+            v-if="dataSources.length === 0"
+            kind="filtered"
+            @action="reloadKnowledgeFromState($event, true)"
           />
-          <div
-            v-else-if="dataSources.length === 0"
-            class="rounded-lg border border-line bg-surface-sunken py-16 text-center"
-          >
-            <p class="text-sm font-medium text-ink-500">
-              {{ t('common.noData') }}
-            </p>
-          </div>
 
           <div
             v-else-if="knowledgeLayout === 'table'"
@@ -727,7 +720,7 @@
             </article>
           </div>
           <PaginationBar
-            v-if="!loading"
+            v-if="totalDataSources > 0"
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalDataSources"
@@ -946,13 +939,12 @@ import {
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import CatalogTile from './components/CatalogTile.vue'
 import KnowledgeSyncProgress from './components/KnowledgeSyncProgress.vue'
-import ListResultState from './components/ListResultState.vue'
+import KnowledgeListState from './components/KnowledgeListState.vue'
 import { localizePluginManifest, pluginDisplayName } from '@/utils/pluginI18n'
 
 import DataSourceDetailDrawer from './DataSourceDetailDrawer.vue'
@@ -1269,7 +1261,7 @@ function applyPluginFilter() {
 
 function applySearch() {
   currentPage.value = 1
-  load()
+  return load()
 }
 
 function clearKnowledgeFilters() {
@@ -1279,7 +1271,31 @@ function clearKnowledgeFilters() {
   searchKey.value = ''
   searchQuery.value = ''
   searchPickerOpen.value = false
-  applySearch()
+  return applySearch()
+}
+
+async function reloadKnowledgeFromState(event, clearFilters = false) {
+  if (loading.value) return
+  const restoreFocus = document.activeElement === event.currentTarget
+  if (clearFilters) await clearKnowledgeFilters()
+  else await load()
+  await nextTick()
+  if (
+    !loading.value &&
+    restoreFocus &&
+    document.activeElement === document.body
+  )
+    knowledgePage.value
+      ?.querySelector(
+        loadError.value ? '[data-knowledge-state="error"] button' : 'h1'
+      )
+      ?.focus()
+}
+
+async function openKnowledgeSources() {
+  knowledgeView.value = 'catalog'
+  await nextTick()
+  catalogHeading.value?.focus()
 }
 
 function toggleFailedOnly() {
@@ -1435,6 +1451,7 @@ function formatDatasourceLastSyncStatus(status) {
 }
 
 const knowledgePage = ref(null)
+const catalogHeading = ref(null)
 let detailTrigger = null
 let pendingDetailFocus = ''
 
@@ -1815,7 +1832,6 @@ async function load() {
   selectedSourceIds.value = []
   stopDynamicRefresh()
   loading.value = true
-  loadError.value = false
   formError.value = ''
   void refreshKnowledgeSummary(requestId, scope)
   try {
@@ -1862,6 +1878,7 @@ async function load() {
           : 'catalog'
       knowledgeViewInitialized = true
     }
+    loadError.value = false
   } catch {
     if (!isPageRequestCurrent(requestId, scope)) return
     loadError.value = true

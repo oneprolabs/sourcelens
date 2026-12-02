@@ -4480,6 +4480,22 @@
       }
     },
     "knowledgeList": {
+      "states": {
+        "error": {
+          "title": "Couldn't load knowledge bases",
+          "description": "The service is temporarily unavailable. Try again, or contact your administrator if the problem persists."
+        },
+        "empty": {
+          "title": "No knowledge bases yet",
+          "description": "Connect GitHub, GitLab, or Feishu, or upload files so assistants can answer from your sources."
+        },
+        "filtered": {
+          "title": "No matching knowledge bases",
+          "description": "Try another keyword or clear the filters."
+        },
+        "browseSources": "Browse knowledge sources",
+        "clearFilters": "Clear filters"
+      },
       "summaryTitle": "Knowledge bases: give assistants your context",
       "summaryHint": "Each knowledge base connects a source so assistants can answer with citations",
       "summaryUnavailable": "Could not load knowledge base counts.",
