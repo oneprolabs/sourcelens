@@ -92,9 +92,7 @@
             {{ t('lensAdmin.knowledgeList.sources')
             }}<span class="catalog-count">{{ datasourcePlugins.length }}</span>
           </h2>
-          <p class="text-xs text-ink-500">
-            {{ t('lensAdmin.knowledgeList.sourceHint') }}
-          </p>
+          <p>{{ t('lensAdmin.knowledgeList.sourceHint') }}</p>
         </header>
         <ul class="knowledge-grid">
           <li
@@ -106,14 +104,16 @@
               type="button"
               class="knowledge-source-open"
               :aria-label="`${t('lensAdmin.knowledgeList.connect')}: ${formatSourceType({ plugin_key: plugin.key })}`"
-              :disabled="loading"
+              :disabled="loading || saving"
               @click="startSource(plugin)"
             />
             <div class="knowledge-card-heading">
-              <CatalogTile :name="formatSourceType({ plugin_key: plugin.key })"
-                ><component :is="knowledgeSourceIcon(plugin.key)" :size="20"
+              <CatalogTile
+                :name="formatSourceType({ plugin_key: plugin.key })"
+                gradient
+                ><component :is="knowledgeSourceIcon(plugin.key)" :size="14"
               /></CatalogTile>
-              <div class="min-w-0">
+              <div class="knowledge-source-copy">
                 <h3>{{ formatSourceType({ plugin_key: plugin.key }) }}</h3>
                 <span class="knowledge-source-label">{{
                   t('lensAdmin.knowledgeList.sourceLabel')
@@ -131,16 +131,8 @@
               <span>{{ knowledgeSourceContent(plugin.key) }}</span>
             </div>
             <div class="knowledge-source-footer">
-              <span>{{
-                t(
-                  plugin.key === 'file_upload'
-                    ? 'lensAdmin.knowledgeList.noConnection'
-                    : ['github', 'gitlab'].includes(plugin.key)
-                      ? 'lensAdmin.knowledgeList.publicConnection'
-                      : 'lensAdmin.knowledgeList.chooseConnection'
-                )
-              }}</span
-              ><span class="knowledge-connect-label"
+              <span>{{ knowledgeSourceConnectionHint(plugin.key) }}</span>
+              <span class="knowledge-connect-label" aria-hidden="true"
                 >＋ {{ t('lensAdmin.knowledgeList.connect') }}</span
               >
             </div>
@@ -1135,6 +1127,30 @@ const catalogDatasourcePlugins = computed(() => {
     (left, right) => rank(left.key) - rank(right.key)
   )
 })
+
+const activeConnectionCounts = computed(() => {
+  const counts = new Map()
+  for (const connection of connections.value) {
+    if (connection.status !== 'active') continue
+    const key = connection.plugin_key
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return counts
+})
+
+function knowledgeSourceConnectionHint(key) {
+  if (key === 'file_upload') return t('lensAdmin.knowledgeList.noConnection')
+  const count = activeConnectionCounts.value.get(key) ?? 0
+  const params = { count: formatNumLocale(count, locale.value) }
+  if (['github', 'gitlab'].includes(key)) {
+    return count
+      ? t('lensAdmin.knowledgeList.publicConnectionAvailable', params)
+      : t('lensAdmin.knowledgeList.publicConnection')
+  }
+  return count
+    ? t('lensAdmin.datasourceWizard.sourceConnectionsAvailable', params)
+    : t('lensAdmin.knowledgeList.chooseConnection')
+}
 
 function knowledgeSourceContent(key) {
   const labels = {

@@ -4513,6 +4513,7 @@
       "sourceLabel": "Fuente",
       "noConnection": "No requiere conexión",
       "publicConnection": "Repositorios públicos sin conexión · Privados con conexión",
+      "publicConnectionAvailable": "Repositorios públicos sin conexión · Conexiones disponibles: {count}",
       "codeAndDocuments": "Se puede buscar: código y documentos",
       "documentsAndSheets": "Se puede buscar: documentos y hojas de cálculo",
       "uploadedDocuments": "Se puede buscar: PDF / Office / Markdown / imágenes",

@@ -3055,6 +3055,8 @@ watch(
   (show) => {
     if (show) {
       wizardStep.value = 1
+      if (props.mode === 'create' && !props.embedded && props.form.source_type)
+        nextWizardStep()
       creatingDirectoryParent.value = null
       expandedDirectories.value = new Set()
       newDirectoryName.value = ''
