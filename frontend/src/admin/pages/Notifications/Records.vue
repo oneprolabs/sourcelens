@@ -6,8 +6,10 @@
           <h1>
             {{ t('notificationManagement.records.title') }}
             <span
-              v-if="!loading && counts?.total"
+              v-if="counts?.total"
               class="admin-heading-count"
+              :class="{ invisible: hideCounts }"
+              :aria-hidden="hideCounts || undefined"
               >{{ counts.total }}</span
             >
           </h1>
@@ -43,7 +45,12 @@
               @click="setStatus(tab.value)"
             >
               <span>{{ tab.label }}</span>
-              <small v-if="!loading && counts">{{ counts[tab.count] }}</small>
+              <small
+                v-if="counts"
+                :class="{ invisible: hideCounts }"
+                :aria-hidden="hideCounts || undefined"
+                >{{ counts[tab.count] }}</small
+              >
             </button>
           </div>
           <div class="admin-toolbar-search">
@@ -552,6 +559,7 @@ const sourceApps = ref([])
 const providerTypes = ref([])
 const total = ref(0)
 const counts = ref(null)
+const hideCounts = computed(() => loading.value || Boolean(listError.value))
 let listRequestId = 0,
   detailRequestId = 0
 let disposed = false
@@ -900,7 +908,6 @@ async function fetchRecords() {
     listError.value = ''
   } catch {
     if (requestId !== listRequestId) return
-    counts.value = null
     listError.value = 'notificationManagement.loadFailed'
   } finally {
     if (requestId === listRequestId) loading.value = false
@@ -931,6 +938,9 @@ watch(
 </script>
 
 <style scoped>
+:global(.admin-main:has(.records-page .admin-list-toolbar)) {
+  scrollbar-gutter: stable;
+}
 .records-load-error {
   min-width: 0;
   border: 1px solid var(--sl-border-default);
@@ -947,7 +957,7 @@ watch(
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--sl-border-default);
+  border-bottom: 1px solid var(--sl-border-soft);
 }
 .records-skeleton {
   border-radius: 4px;
