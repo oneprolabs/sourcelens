@@ -44,7 +44,7 @@
 # available once install.sh has run at least once.
 set -euo pipefail
 
-REPO="HyperBDR/sourcelens"
+REPO="${DEPLOY_REPO:-HyperBDR/sourcelens}"
 # Must match docker-compose.yml's `image:` lines — used only to prune old
 # version tags after a remote deploy (see prune_old_image_tags below).
 API_IMAGE_REPO="registry.cn-beijing.aliyuncs.com/oneprolabs/sourcelens-backend"
@@ -63,7 +63,7 @@ if [ "$LOCAL_MODE" = "true" ]; then
 else
     GIT_REF="${1:?Usage: install.sh <git-tag-or-ref>, e.g. install.sh v1.2.3 (or: install.sh --local [tag] to test against local files)}"
 fi
-IMAGE_TAG="${GIT_REF#v}"  # docker/metadata-action strips the leading 'v'
+IMAGE_TAG="${DEPLOY_IMAGE_TAG:-${GIT_REF#v}}"
 DEPLOY_PATH="${DEPLOY_PATH:-$(pwd)}"
 POST_SWITCH_OBSERVE_SECONDS="${POST_SWITCH_OBSERVE_SECONDS:-30}"
 # GRACE_HEALTH_RETRIES/GRACE_HEALTH_INTERVAL are declared in
@@ -135,7 +135,7 @@ cd "$DEPLOY_PATH"
 # given the CI concurrency group isn't the only caller (manual runs, ops
 # commands). After MAX_WAIT we take the lock over anyway (a crashed run may have
 # left a stale file).
-LOCK_FILE="/tmp/sourcelens-install.lock"
+LOCK_FILE="${DEPLOY_LOCK_FILE:-/tmp/sourcelens-install.lock}"
 MAX_WAIT=300; WAITED=0
 while ! (set -o noclobber; echo "$$ $(date)" > "$LOCK_FILE") 2>/dev/null; do
     if [ "$WAITED" -ge "$MAX_WAIT" ]; then

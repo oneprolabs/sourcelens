@@ -2,6 +2,8 @@ name: Build and Deploy
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -12,7 +14,7 @@ on:
         default: ''
 
 concurrency:
-  group: sourcelens-deploy
+  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'sourcelens-preview' || 'sourcelens-deploy' }}
   cancel-in-progress: false
 
 permissions:
@@ -34,22 +36,27 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       release_date: ${{ steps.release.outputs.release_date }}
       ref: ${{ steps.version.outputs.ref }}
+      preview: ${{ steps.version.outputs.preview }}
     steps:
       - name: Resolve version
         id: version
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          # version = the image tag (v-stripped); ref = the git ref
-          # scripts/install.sh fetches deploy assets from and derives the same
-          # image tag out of (${ref#v}). For a tag push they line up exactly.
-          # A manual dispatch is assumed to redeploy an existing release, so its
-          # ref is the corresponding v<version> tag.
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ -n "${GITHUB_REF_NAME}" ]; then
+          # Stable tags derive the image version from the release ref.
+          # Preview tags sort by workflow run number and identify the commit.
+          PREVIEW=false
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            PREVIEW=true
+            VERSION="preview-${GITHUB_RUN_NUMBER}-${GITHUB_SHA}"
+            REF="${GITHUB_SHA}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ] && [ -n "${GITHUB_REF_NAME}" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
             REF="${GITHUB_REF_NAME}"
-          elif [ -n "${{ inputs.version }}" ]; then
-            VERSION="${{ inputs.version }}"
-            REF="v${{ inputs.version }}"
+          elif [ -n "${INPUT_VERSION}" ]; then
+            VERSION="${INPUT_VERSION}"
+            REF="v${INPUT_VERSION}"
           else
             # No tag, no manual version: build/deploy the pushed commit. Use the
             # FULL SHA for both — install.sh derives the image tag from the ref
@@ -60,8 +67,7 @@ jobs:
             VERSION="${GITHUB_SHA}"
             REF="${GITHUB_SHA}"
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\nref=%s\npreview=%s\n' "$VERSION" "$REF" "$PREVIEW" >> "$GITHUB_OUTPUT"
 
       - name: Checkout release ref
         uses: actions/checkout@v4
@@ -193,19 +199,19 @@ jobs:
           push: true
           tags: |
             ${{ env.REGISTRY }}/${{ matrix.image_name }}:${{ needs.prepare-version.outputs.version }}
-            ${{ env.REGISTRY }}/${{ matrix.image_name }}:latest
+            ${{ needs.prepare-version.outputs.preview != 'true' && format('{0}/{1}:latest', env.REGISTRY, matrix.image_name) || '' }}
             ${{ env.ALIYUN_REGISTRY }}/${{ env.ALIYUN_NAMESPACE }}/${{ matrix.image_name }}:${{ needs.prepare-version.outputs.version }}
-            ${{ env.ALIYUN_REGISTRY }}/${{ env.ALIYUN_NAMESPACE }}/${{ matrix.image_name }}:latest
+            ${{ needs.prepare-version.outputs.preview != 'true' && format('{0}/{1}/{2}:latest', env.ALIYUN_REGISTRY, env.ALIYUN_NAMESPACE, matrix.image_name) || '' }}
           # Frontend args are ignored by the backend and lensnode builds.
           build-args: |
             USE_MIRROR=false
             APP_VERSION=${{ needs.prepare-version.outputs.version }}
             APP_RELEASE_DATE=${{ needs.prepare-version.outputs.release_date }}
-            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
-            VITE_TURNSTILE_SITE_KEY=${{ vars.VITE_TURNSTILE_SITE_KEY }}
-            VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
-            VITE_SENTRY_ENVIRONMENT=${{ vars.VITE_SENTRY_ENVIRONMENT }}
-            VITE_GA_ID=${{ vars.VITE_GA_ID }}
+            VITE_API_BASE_URL=${{ needs.prepare-version.outputs.preview != 'true' && vars.VITE_API_BASE_URL || '' }}
+            VITE_TURNSTILE_SITE_KEY=${{ needs.prepare-version.outputs.preview != 'true' && vars.VITE_TURNSTILE_SITE_KEY || '' }}
+            VITE_SENTRY_DSN=${{ needs.prepare-version.outputs.preview != 'true' && secrets.VITE_SENTRY_DSN || '' }}
+            VITE_SENTRY_ENVIRONMENT=${{ needs.prepare-version.outputs.preview != 'true' && vars.VITE_SENTRY_ENVIRONMENT || '' }}
+            VITE_GA_ID=${{ needs.prepare-version.outputs.preview != 'true' && vars.VITE_GA_ID || '' }}
           # Aliyun ACR rejects buildx's default OCI attestation manifests
           # (application/vnd.oci.empty.v1+json) with "unknown manifest class".
           # Disable provenance/SBOM so the same image pushes to both Docker Hub
@@ -252,6 +258,23 @@ jobs:
               --notes-file release-artifacts/release-notes.md
           fi
 
+  deploy-preview:
+    runs-on: sourcelens-246
+    needs:
+      - prepare-version
+      - build-images
+    if: ${{ github.repository == 'oneprolabs/sourcelens' && needs.prepare-version.outputs.preview == 'true' }}
+    environment: preview
+    permissions: {}
+    timeout-minutes: 45
+    steps:
+      - name: Deploy preview on the local host
+        shell: bash
+        env:
+          DEPLOY_REF: ${{ needs.prepare-version.outputs.ref }}
+          IMAGE_TAG: ${{ needs.prepare-version.outputs.version }}
+        run: sudo -n /usr/local/sbin/sourcelens-preview-deploy "$DEPLOY_REF" "$IMAGE_TAG"
+
   deploy:
     runs-on: ubuntu-latest
     needs:
@@ -262,7 +285,7 @@ jobs:
     # first blue/green cutover, which is done manually and supervised on the
     # host; a tag push then only builds+pushes images. Set the variable to
     # "true" after the first cutover succeeds to make releases hands-off.
-    if: ${{ vars.SOURCELENS_AUTO_DEPLOY == 'true' }}
+    if: ${{ needs.prepare-version.outputs.preview != 'true' && vars.SOURCELENS_AUTO_DEPLOY == 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

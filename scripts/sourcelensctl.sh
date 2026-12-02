@@ -26,7 +26,7 @@ die() { echo -e "\033[1;31m[sourcelensctl] ERROR:\033[0m $*" >&2; exit 1; }
 # --- Single-flight lock: shared with install.sh's lock file, so an ops command
 # can't race a deploy (or another ops command) in flight.
 acquire_deploy_lock() {
-    local lock_file="/tmp/sourcelens-install.lock"
+    local lock_file="${DEPLOY_LOCK_FILE:-/tmp/sourcelens-install.lock}"
     local max_wait=300 waited=0
     # Atomic acquire via noclobber (see install.sh for why a `[ -f ]` check is a
     # TOCTOU race); take over a stale lock after max_wait.

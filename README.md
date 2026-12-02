@@ -231,6 +231,21 @@ Code is bind-mounted, so reload behavior differs per service:
 
 New migrations are the one case that needs an API restart.
 
+## Preview deployment
+
+Pushes to `main` build and publish the backend, frontend, and LensNode images on
+GitHub-hosted runners as `preview-<run-number>-<commit-sha>`. These builds leave
+the release tags and `latest` unchanged. Once all three images are published,
+the `sourcelens-246` runner calls the blue/green installer on the preview host.
+
+The host keeps preview settings and data under `/srv/sourcelens-preview`. Install
+`scripts/sourcelens-preview-deploy.sh` as the root-owned
+`/usr/local/sbin/sourcelens-preview-deploy` and allow the runner user to run
+only that command with `sudo`. The helper verifies that the requested SHA is
+the current tip of `main` before running the installer. Keep the preview
+`.env` private to root and use separate credentials and data from production.
+GitHub's `preview` environment should allow deployments from `main` only.
+
 ## 📄 License
 
 [Apache License 2.0](LICENSE)
