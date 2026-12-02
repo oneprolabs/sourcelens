@@ -741,7 +741,7 @@
     "tenantStatus": "Estado",
     "tenantSharedNodes": "Nodos compartidos aprobados",
     "tenantVisibleNodes": "Nodos visibles",
-    "tenantSharedNodesHint": "Estos nodos compartidos aprobados están disponibles para este inquilino.",
+    "tenantDetails": "Información del inquilino",
     "tenantSharedNodesLoadFailed": "No se pudieron cargar los nodos compartidos",
     "tenantViewSummary": "Ver resumen",
     "tenantSummary": "Resumen",

@@ -24,10 +24,6 @@
       <h3>{{ t('management.tenantSummary') }}</h3>
       <dl>
         <div>
-          <dt>{{ t('management.tenantAdministrators') }}</dt>
-          <dd>{{ tenantAdminEmails(tenant) || '—' }}</dd>
-        </div>
-        <div>
           <dt>{{ t('management.groupMembers') }}</dt>
           <dd>{{ formatNumber(tenant.member_count) }}</dd>
         </div>
@@ -44,9 +40,13 @@
           <dd>{{ formatNumber(tenant.run_count_7d) }}</dd>
         </div>
         <div>
-          <dt>{{ t('management.tenantSharedNodes') }}</dt>
+          <dt>{{ t('management.tenantVisibleNodes') }}</dt>
           <dd>
-            {{ nodesLoading || nodesError ? '—' : sharedNodes.length }}
+            {{
+              nodesLoading || nodesError
+                ? '—'
+                : formatNumber(sharedNodes.length)
+            }}
           </dd>
         </div>
         <div>
@@ -59,16 +59,9 @@
             }}
           </dd>
         </div>
-        <div>
-          <dt>{{ t('management.tenantCreatedAt') }}</dt>
-          <dd>{{ formatDate(tenant.created_at) }}</dd>
-        </div>
       </dl>
       <section class="tenant-shared-nodes">
         <h3>{{ t('management.tenantSharedNodes') }}</h3>
-        <p class="tenant-shared-nodes-hint">
-          {{ t('management.tenantSharedNodesHint') }}
-        </p>
         <BaseLoading v-if="nodesLoading" />
         <p
           v-else-if="nodesError"
@@ -81,13 +74,24 @@
           </button>
         </p>
         <p v-else-if="!sharedNodes.length" class="tenant-shared-nodes-message">
-          {{ t('common.noData') }}
+          {{ t('tenantSetup.nodeSelection.empty') }}
         </p>
         <ul v-else class="tenant-shared-nodes-list">
           <li v-for="node in sharedNodes" :key="node.uuid">
-            <span class="tenant-node-icon"
-              ><Shield :size="16" aria-hidden="true" /></span
-            ><strong>{{ node.name }}</strong>
+            <span class="tenant-node-icon">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z" />
+              </svg>
+            </span>
+            <strong>{{ node.name }}</strong>
             <span
               class="tenant-node-status"
               :class="
@@ -100,6 +104,19 @@
             </span>
           </li>
         </ul>
+      </section>
+      <section class="tenant-details">
+        <h3>{{ t('management.tenantDetails') }}</h3>
+        <dl>
+          <div>
+            <dt>{{ t('management.tenantAdministrators') }}</dt>
+            <dd>{{ tenantAdminEmails(tenant) || '—' }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('management.tenantCreatedAt') }}</dt>
+            <dd>{{ formatDate(tenant.created_at) }}</dd>
+          </div>
+        </dl>
       </section>
     </div>
     <template #footer>
@@ -249,7 +266,7 @@ function formatNumber(value) {
   content: '';
 }
 .tenant-summary dl {
-  margin: 24px 0 14px;
+  margin: 24px 0 0;
 }
 .tenant-summary dl > div {
   display: grid;
@@ -274,19 +291,26 @@ function formatNumber(value) {
   line-height: 1.5;
 }
 .tenant-shared-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 30px;
+}
+.tenant-details {
   margin-top: 16px;
 }
-.tenant-shared-nodes-hint,
+.tenant-details dl {
+  margin-top: 10px;
+}
 .tenant-shared-nodes-message {
-  margin: 10px 0;
   color: var(--sl-text-muted);
   font-size: 12px;
+  line-height: 1.4;
 }
 .tenant-shared-nodes-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 12px;
 }
 .tenant-shared-nodes-list li {
   display: flex;
@@ -309,6 +333,10 @@ function formatNumber(value) {
   border-radius: 10px;
   background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
+}
+.tenant-node-icon svg {
+  width: 17px;
+  height: 17px;
 }
 .tenant-shared-nodes-list strong {
   min-width: 0;
@@ -360,6 +388,22 @@ function formatNumber(value) {
 @media (max-width: 820px) {
   .tenant-summary dl > div {
     grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .tenant-node-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .tenant-node-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .tenant-shared-nodes-list strong {
+    font-size: 13px;
+  }
+  .tenant-node-status {
+    min-height: 20px;
+    padding-inline: 9px;
+    font-size: 11px;
   }
 }
 </style>
