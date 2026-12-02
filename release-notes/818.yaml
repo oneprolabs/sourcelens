@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: The administrator created during installation can manage the default tenant from My Tenant in the platform account menu.
+zh-CN: 安装时创建的管理员可从平台控制台账号菜单的「我的租户」管理默认租户。
+es: El administrador creado durante la instalación puede gestionar el arrendatario predeterminado desde Mi arrendatario en el menú de la cuenta de plataforma.
