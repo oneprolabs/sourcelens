@@ -489,6 +489,11 @@
                             type="button"
                             class="knowledge-table-name"
                             :data-knowledge-detail-trigger="row.uuid"
+                            :aria-describedby="
+                              knowledgeSyncNotes[row.uuid]
+                                ? `knowledge-table-sync-note-${row.uuid}`
+                                : undefined
+                            "
                             :title="row.name"
                             @click="selectDataSource(row, $event)"
                           >
@@ -531,6 +536,7 @@
                         />
                         <p
                           v-if="knowledgeSyncNotes[row.uuid]"
+                          :id="`knowledge-table-sync-note-${row.uuid}`"
                           class="knowledge-sync-note text-danger-700"
                         >
                           {{ knowledgeSyncNotes[row.uuid] }}
