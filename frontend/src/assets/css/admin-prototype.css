@@ -4246,13 +4246,19 @@
   ) {
   row-gap: 12px;
 }
+.knowledge-page:has(> .catalog-capability-bar) {
+  row-gap: 12px;
+}
 .knowledge-page > .catalog-capability-bar {
-  margin-block-start: -4px;
+  margin-block-start: 2px;
   background: linear-gradient(
     120deg,
     var(--sl-brand-soft),
     var(--sl-bg-surface) 70%
   );
+}
+.knowledge-page > .catalog-tab-row {
+  margin-block-start: 0;
 }
 .knowledge-page .catalog-capability-icon > svg {
   width: 14px;
@@ -4368,7 +4374,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin: 6px 0 14px;
+  margin: 6px 0 12px;
 }
 .knowledge-view-toolbar > p {
   color: var(--sl-text-muted);
