@@ -26,6 +26,7 @@
         /></BaseButton>
       </header>
       <section
+        ref="listPanelRef"
         :class="
           listError && !hasLoaded ? 'records-load-error' : 'admin-list-panel'
         "
@@ -207,7 +208,7 @@
           error
           :loading="loading"
           :error-message="t(listError)"
-          @retry="fetchRecords"
+          @retry="retryRecords"
         />
         <div
           v-else-if="loading || !hasLoaded"
@@ -384,13 +385,14 @@
         </div>
         <PaginationBar
           v-if="!listError && total"
+          class="records-pagination"
           prototype
-          v-model:page-size="pageSize"
+          numbered
+          :page-size="pageSize"
           :current-page="page"
           :total="total"
-          @page-size-change="handlePageSizeChange"
-          @prev="goPrevPage"
-          @next="goNextPage"
+          @update:page-size="changePageSize"
+          @update:current-page="goToPage"
         />
       </section>
 
@@ -592,8 +594,10 @@ const detailRecord = ref(null)
 const selectedRecordUuid = ref(null)
 let detailTrigger = null
 const showAdvancedFilters = ref(false)
+const listPanelRef = ref(null)
 const searchInputRef = ref(null)
 const emptyHeadingRef = ref(null)
+let paginationRetry = null
 const detailActions = computed(() => [
   { key: 'details', label: t('common.viewDetails'), icon: Eye }
 ])
@@ -861,21 +865,57 @@ function closeDetail() {
   )
 }
 
-function handlePageSizeChange() {
+function changePageSize(size) {
+  if (size === pageSize.value) return
+  pageSize.value = size
   page.value = 1
-  fetchRecords()
+  return fetchPage('[role="combobox"]')
 }
 
-function goPrevPage() {
-  if (page.value <= 1) return
-  page.value -= 1
-  fetchRecords()
+function goToPage(nextPage) {
+  if (
+    loading.value ||
+    nextPage < 1 ||
+    nextPage > totalPages.value ||
+    nextPage === page.value
+  ) {
+    return
+  }
+  page.value = nextPage
+  return fetchPage('[aria-current="page"]')
 }
 
-function goNextPage() {
-  if (page.value >= totalPages.value) return
-  page.value += 1
-  fetchRecords()
+function retryRecords() {
+  return paginationRetry?.requestId === listRequestId
+    ? fetchPage(paginationRetry.control)
+    : fetchRecords()
+}
+
+async function fetchPage(control) {
+  const trigger = document.activeElement
+  const restoreFocus = trigger?.closest(
+    '.records-pagination, .records-list-error'
+  )
+  const request = fetchRecords()
+  const requestId = listRequestId
+  await request
+  await nextTick()
+  if (disposed || requestId !== listRequestId) return
+
+  paginationRetry = listError.value ? { requestId, control } : null
+  if (
+    !restoreFocus ||
+    (document.activeElement !== trigger &&
+      document.activeElement !== document.body)
+  ) {
+    return
+  }
+  const selector = listError.value
+    ? '.records-list-error button'
+    : `.records-pagination ${control}`
+  const target =
+    listPanelRef.value?.querySelector(selector) || searchInputRef.value
+  target?.focus()
 }
 
 async function fetchDetail({ refresh = false } = {}) {
@@ -1476,6 +1516,24 @@ watch(
 .records-table time {
   font-size: 13px;
   line-height: 1.4;
+}
+.records-pagination.admin-pagination-numbered {
+  padding-block: 9px;
+}
+.records-pagination :deep(.admin-page-button),
+.records-pagination :deep(.admin-page-ellipsis) {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+@media (any-pointer: coarse), (hover: none) {
+  .records-pagination :deep(.admin-page-button) {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 820px) {
+  .records-pagination.admin-pagination-numbered {
+    padding-block: 2px;
+  }
 }
 .records-empty {
   display: flex;
