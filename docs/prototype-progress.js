@@ -36,7 +36,7 @@ setText('#hero-pages-total', `${pages.length} 个页面`)
 setText('#pages-evidenced', `${pagesWithAllChecks} / ${pages.length}`)
 setText('#pages-partial', `${pagesPartiallyVerified} / ${pages.length}`)
 setText('#pages-passed', `${pagesPassed} / ${pages.length}`)
-document.querySelector('#publist-signoff').hidden = pageStatuses.publist === '验收通过'
+document.querySelector('#publist-signoff').hidden = pageStatuses.publist !== '验收通过'
 document.querySelector('#progress-fill').style.width = total ? `${(verified / total) * 100}%` : '0%'
 const progressTrack = document.querySelector('.progress-track')
 progressTrack.setAttribute('aria-valuemax', total)
