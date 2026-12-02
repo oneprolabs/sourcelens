@@ -81,6 +81,21 @@ test('creation keeps the reviewed form stable and prevents duplicate submissions
   assert.equal(drawer.events[0][1].invitation_delivered, false)
 })
 
+test('creating without opting into platform setup leaves configuration to the tenant', async () => {
+  const drawer = await createDrawer(async () => ({
+    tenant: { uuid: 'tenant' }
+  }))
+  await drawer.run('submit()')
+  assert.equal(drawer.events[0][2], 'self')
+
+  const helpDrawer = await createDrawer(async () => ({
+    tenant: { uuid: 'tenant' }
+  }))
+  helpDrawer.run("setupMode.value = 'proxy'")
+  await helpDrawer.run('submit()')
+  assert.equal(helpDrawer.events[0][2], 'proxy')
+})
+
 test('node choices are sent with the tenant and can be empty', async () => {
   let payload
   const drawer = await createDrawer(

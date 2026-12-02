@@ -238,7 +238,7 @@ const stepList = ref(null)
 const form = reactive({ name: '', slug: '', admin_email: '' })
 const fieldError = reactive({ slug: '', admin_email: '' })
 const step = ref(1)
-const setupMode = ref('proxy')
+const setupMode = ref('self')
 const saving = ref(false)
 const error = ref('')
 const nodes = ref([])
@@ -258,7 +258,7 @@ watch(
     Object.assign(form, { name: '', slug: '', admin_email: '' })
     Object.assign(fieldError, { slug: '', admin_email: '' })
     step.value = 1
-    setupMode.value = 'proxy'
+    setupMode.value = 'self'
     error.value = ''
     nodes.value = []
     selectedNodes.value = []

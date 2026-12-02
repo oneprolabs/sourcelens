@@ -2,6 +2,8 @@ export function consoleScopeHeaders(
   pathname = globalThis.location?.pathname,
   storage = globalThis.sessionStorage
 ) {
+  if (pathname?.startsWith('/management/platform/')) return {}
+
   try {
     const delegation = JSON.parse(
       storage?.getItem('tenant_delegation') || 'null'
@@ -11,10 +13,7 @@ export function consoleScopeHeaders(
   } catch {
     storage?.removeItem?.('tenant_delegation')
   }
-  if (
-    pathname?.startsWith('/management/') &&
-    !pathname.startsWith('/management/platform/')
-  ) {
+  if (pathname?.startsWith('/management/')) {
     return { 'X-Console-Scope': 'tenant' }
   }
   return {}
