@@ -4374,6 +4374,10 @@
   .knowledge-manage-connections {
     min-width: 44px;
     min-height: 44px;
+    margin-block: -2px;
+  }
+  .knowledge-page .catalog-type-tabs > [aria-pressed='true']::after {
+    bottom: 1px;
   }
 }
 @media (min-width: 360px) {
@@ -4867,6 +4871,13 @@
   }
 }
 @media (max-width: 359px) {
+  .knowledge-page .catalog-type-tabs {
+    flex-basis: auto;
+    align-self: stretch;
+  }
+  .knowledge-manage-connections {
+    flex: 0 1 auto;
+  }
   .knowledge-page .catalog-type-tabs button {
     gap: 4px;
     padding-inline: 6px;
