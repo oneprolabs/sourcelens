@@ -83,14 +83,12 @@ test('does not reopen the delete dialog during replacement loading', async () =>
   )
 })
 
-test('shows a retryable node-offline error when run creation is unavailable', async () => {
+test('uses the shared failure messages when run creation is rejected', async () => {
   const source = await chatSource()
-
   assert.match(
     source,
-    /const errorCode\s*=\s*err\?\.response\?\.data\?\.detail/
+    /showError\(\(\) => chatSubmitFailureMessage\(err, t\)\)/
   )
-  assert.match(source, /lensNodeErrorMessage\(errorCode, t\)/)
 })
 
 test('keeps the conversation viewport aligned with runtime events', async () => {

@@ -106,6 +106,16 @@ class RunProjectionTests(TransactionTestCase):
         self.assertNotIn("Private provider", str(response.data))
         self.assertNotIn("/private/", str(response.data))
 
+    def test_usage_run_exposes_safe_node_recovery_codes(self):
+        """Preserve safe recovery reasons without leaking internal diagnostics."""
+        for code in ("LENSNODE_BUSY", "LENSNODE_QUEUE_TIMEOUT", "LENSNODE_DISCONNECTED", "LENSNODE_RESUME_UNSUPPORTED"):
+            with self.subTest(code=code):
+                Run.objects.filter(pk=self.run.pk).update(error=f"{code}: /private/workspace")
+                response = self.client.get(f"/api/lens/runs/{self.run.uuid}/")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["error"], code)
+                self.assertNotIn("/private/", str(response.data))
+
     def test_legacy_run_configuration_failure_uses_public_codes_in_rest_and_stream(self):
         """Keep the recovery category but discard stored configuration diagnostics."""
         for legacy, code in {

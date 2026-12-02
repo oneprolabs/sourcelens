@@ -1,6 +1,8 @@
 import logging
 import uuid
 from contextlib import contextmanager
+from datetime import timedelta
+from functools import partial
 
 from django.db import connection, transaction
 from django.utils import timezone
@@ -13,12 +15,15 @@ from .models import (
     ProtectedRunEnqueue,
     ProtectedRunPreprocessing,
     Run,
+    RunDispatchAttempt,
     RunExecution,
     RunStep,
     RunTenantReservation,
 )
+from .node_access import nodes_available_to_tenant
 from .protected_run_delivery import (
     PREPROCESSING_LEASE,
+    REDELIVERY_INTERVAL,
     expire_preprocessing_run,
     keep_preprocessing_lease,
     lock_live_preprocessing_lease,
@@ -26,6 +31,7 @@ from .protected_run_delivery import (
 from .services import (
     LensNodeDispatchError,
     MultimodalPreprocessingError,
+    _requeue_unstarted_run,
     analyze_multimodal_intent,
     build_loaded_plugin_skills,
     build_loaded_plugins,
@@ -43,6 +49,65 @@ from .services import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+FIRST_DISPATCH_NODE_WAIT = timedelta(minutes=5)
+
+
+def _defer_first_dispatch(run, expected_document_count, delivery_id, *, admission_id=None):
+    """Keep an undispatched Run queued while its assigned node is unavailable."""
+
+    with transaction.atomic():
+        locked = Run.objects.select_for_update(of=("self",)).select_related("lensnode", "session").get(pk=run.pk)
+        expected = Run.Status.RUNNING if admission_id is not None else Run.Status.QUEUED
+        if (
+            locked.status != expected or locked.admission_id != admission_id
+            or locked.lensnode_id != run.lensnode_id or locked.lensnode is None
+            or not locked.lensnode.is_approved or locked.lensnode.token_revoked
+            or locked.tenant_id != locked.session.tenant_id
+            or not nodes_available_to_tenant(locked.tenant_id).filter(pk=locked.lensnode_id).exists()
+            or RunDispatchAttempt.objects.filter(run=locked).exists()
+        ):
+            return False
+        execution = RunExecution.objects.select_for_update().filter(run=locked).first()
+        if (
+            execution is None or execution.lensnode_id != locked.lensnode_id
+            or execution.status != RunExecution.Status.QUEUED or execution.dispatch_id is not None
+            or execution.admitted_at is not None or execution.checkpoint_ready_at is not None
+        ):
+            return False
+        lease = None
+        intent = None
+        if delivery_id is not None:
+            if admission_id is None:
+                intent = ProtectedRunEnqueue.objects.select_for_update().filter(run=locked, pk=delivery_id).first()
+                if intent is None:
+                    return False
+            else:
+                lease = lock_live_preprocessing_lease(locked)
+                if lease is None:
+                    return False
+        now = timezone.now()
+        if now >= locked.created_at + FIRST_DISPATCH_NODE_WAIT:
+            expire_preprocessing_run(locked, now, error="LENSNODE_QUEUE_TIMEOUT")
+            if intent is not None:
+                intent.delete()
+        elif admission_id is not None:
+            if not _requeue_unstarted_run(locked, execution, now, preprocessing=lease):
+                return False
+            RunStep.objects.filter(run=locked, sequence=1, detail__error="LENSNODE_OFFLINE").delete()
+        elif delivery_id is None:
+            from .tasks import enqueue_answer_run_task
+
+            transaction.on_commit(partial(
+                enqueue_answer_run_task, locked.uuid, expected_document_count,
+                countdown=int(REDELIVERY_INTERVAL.total_seconds()),
+            ))
+        if lease is not None:
+            lease.delete()
+        run.status = locked.status
+        run.error = locked.error
+        return True
 
 
 def _admit_queued_run(run, *, delivery_id=None):
@@ -331,6 +396,7 @@ def _lensnode_dispatch(state):
             )
             execution.save(update_fields=["loaded_skills", "loaded_plugins"])
             run.execution = execution
+            run.lensnode = locked.lensnode
             validate_run_dispatch(run)
             execution.status = RunExecution.Status.DISPATCHED
             execution.started_at = execution.started_at or timezone.now()
@@ -449,6 +515,13 @@ def execute_answer_run(
     try:
         from .datasource.routing import prepare_run_datasources
 
+        if (
+            dispatch and run.lensnode
+            and run.lensnode.status in {LensNode.Status.UNRESPONSIVE, LensNode.Status.OFFLINE}
+            and _defer_first_dispatch(run, expected_document_count, delivery_id)
+        ):
+            return run
+
         prepare_options = {"delivery_id": delivery_id} if delivery_id is not None else {}
         if not prepare_run_datasources(run, **prepare_options):
             run.refresh_from_db(fields=["status"])
@@ -490,6 +563,13 @@ def execute_answer_run(
     except RunAdmissionSuperseded:
         return run
     except (LensNodeDispatchError, MultimodalPreprocessingError) as exc:
+        if (
+            dispatch and isinstance(exc, LensNodeDispatchError) and str(exc) == "LENSNODE_OFFLINE"
+            and _defer_first_dispatch(
+                run, expected_document_count, delivery_id, admission_id=admission_id if admitted else None,
+            )
+        ):
+            return run
         logger.error("run %s: dispatch failed: %s", run.uuid, exc)
         _mark_run_failed(run, exc, admitted, admission_id if admitted else None, delivery_id=delivery_id)
         raise

@@ -74,14 +74,14 @@ def lock_live_preprocessing_lease(run):
     return lease
 
 
-def expire_preprocessing_run(run, now):
+def expire_preprocessing_run(run, now, *, error="LENS_RUN_TIMEOUT"):
     """Fail an undispatched Run whose original execution budget is exhausted."""
 
     from .alerts import schedule_run_alert_evaluation
     from .services import fail_running_steps_for_runs, release_undispatched_run_reservations
 
     run.status = Run.Status.FAILED
-    run.error = "LENS_RUN_TIMEOUT"
+    run.error = error
     run.finished_at = now
     run.resume_by = None
     run.save(update_fields=["status", "error", "finished_at", "resume_by", "updated_at"])

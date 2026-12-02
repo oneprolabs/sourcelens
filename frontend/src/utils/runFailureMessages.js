@@ -5,7 +5,10 @@ const RUN_ERROR_KEYS = new Map([
   ['LENS_RUN_TIMEOUT', 'errorRunTimeout'],
   ['RUN_TIMEOUT', 'errorRunTimeout'],
   ['NO_ACTIVITY_TIMEOUT', 'errorRunTimeout'],
+  ['LENSNODE_QUEUE_TIMEOUT', 'errorNodeQueueTimeout'],
+  ['LENSNODE_BUSY', 'errorNodeBusy'],
   ['LENSNODE_DISCONNECTED', 'errorNodeLost'],
+  ['LENSNODE_RESUME_UNSUPPORTED', 'errorNodeLost'],
   ['LENSNODE_RESUME_EXPIRED', 'errorNodeLost'],
   ['IMAGE_ATTACHMENT_UNREADABLE', 'errorImagePreprocessing'],
   ['IMAGE_PREPROCESSING_FAILED', 'errorImagePreprocessing'],
@@ -46,6 +49,22 @@ export function runFailureMessage(
 
 export function runRequestFailureMessage(error, t, fallback) {
   return runFailureMessage(lensRequestErrorCode(error), t, fallback)
+}
+
+export function chatSubmitFailureMessage(error, t) {
+  const status = error?.response?.status
+  let fallback = 'submitFailed'
+  if (status === 429) {
+    fallback = 'errorSubmitBusy'
+  } else if (status >= 500) {
+    fallback = 'errorSubmitService'
+  } else if (
+    !status &&
+    (error?.isAxiosError || error?.code === 'ERR_NETWORK')
+  ) {
+    fallback = 'errorSubmitConnection'
+  }
+  return runRequestFailureMessage(error, t, t(`lens.chat.${fallback}`))
 }
 
 export function trajectoryToolMessage(value) {

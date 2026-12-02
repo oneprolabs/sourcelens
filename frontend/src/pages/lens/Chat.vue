@@ -1638,22 +1638,25 @@
               </div>
             </div>
 
-            <div v-if="runFailureNotice" class="message-row message-row-assistant">
+            <div
+              v-if="runFailureNotice"
+              class="message-row message-row-assistant"
+            >
               <span class="message-avatar-assistant" aria-hidden="true">
                 <Bot :size="15" />
               </span>
               <div class="message-body">
-                <div class="chat-model-failure" role="status">
-                  <div class="chat-model-failure-label">
+                <div class="chat-run-failure" role="status">
+                  <div class="chat-run-failure-label">
                     <TriangleAlert :size="14" aria-hidden="true" />
-                    {{ t('lens.chat.modelFailureTitle') }}
+                    {{ t('lens.chat.runFailureTitle') }}
                   </div>
-                  <div class="chat-model-failure-body">
+                  <div class="chat-run-failure-body">
                     <p>{{ runFailureNotice }}</p>
                     <button
                       v-if="canCompose && canRetryLastQuestion()"
                       type="button"
-                      class="chat-model-retry"
+                      class="chat-run-retry"
                       :disabled="isOffline"
                       @click="retryLastQuestion()"
                     >
@@ -2612,8 +2615,10 @@ import { downloadQaPdf } from '@/utils/qaPdf'
 import { readApiErrorDetail } from '@/utils/api'
 import { copyToClipboard } from '@/utils/clipboard'
 import { stripSourceMarkers } from '@/utils/inlineReferences'
-import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
-import { runFailureMessage } from '@/utils/runFailureMessages'
+import {
+  chatSubmitFailureMessage,
+  runFailureMessage
+} from '@/utils/runFailureMessages'
 import { qaShareUrl } from '@/utils/lens'
 import { calendarDateInTimeZone } from '@/utils/timezone'
 import { shareWithNative, supportsNativeShare } from '@/utils/nativeShare'
@@ -3419,6 +3424,8 @@ const liveStatusText = computed(() => {
     return t('lens.chat.running')
   }
   if (currentRun.value?.status === 'queued') {
+    if (currentRun.value.node_waiting)
+      return t('lens.chat.queuedNodeUnavailable')
     if (queuePosition.value === null) return t('lens.chat.queued')
     if (queuePosition.value === 0) return t('lens.chat.queuedNext')
     return t('lens.chat.queuedPosition', { position: queuePosition.value })
@@ -5464,8 +5471,10 @@ function handleEvent(event) {
   }
   if (event.type === 'queue_position') {
     queuePosition.value = event.position
-    if (currentRun.value)
+    if (currentRun.value) {
       currentRun.value.datasource_waiting = !!event.datasource_waiting
+      currentRun.value.node_waiting = !!event.node_waiting
+    }
   }
   if (event.type === 'step') {
     handleStepEvent(event)
@@ -5830,11 +5839,7 @@ async function submit() {
     if (oversizedAttachment && requestRejected && !attachmentMissing) {
       deleteAttachment(oversizedAttachment.uuid).catch(() => {})
     }
-    const errorCode =
-      err?.response?.data?.detail?.code || readApiErrorDetail(err)
-    showError(
-      () => lensNodeErrorMessage(errorCode, t) || t('lens.chat.submitFailed')
-    )
+    showError(() => chatSubmitFailureMessage(err, t))
   } finally {
     if (!keepAttachments) {
       pendingAttachments.forEach(
@@ -6958,19 +6963,19 @@ onBeforeUnmount(() => {
   background: #b45309;
 }
 
-.chat-model-failure {
+.chat-run-failure {
   --model-failure-bg: #fdeceb;
   --model-failure-text: #a53b2b;
   --model-failure-border: #d4503f;
 }
 
-:global(:root[data-theme='dark'] .chat-model-failure) {
+:global(:root[data-theme='dark'] .chat-run-failure) {
   --model-failure-bg: rgb(242 128 111 / 14%);
   --model-failure-text: #f2806f;
   --model-failure-border: #f2806f;
 }
 
-.chat-model-failure-label {
+.chat-run-failure-label {
   display: flex;
   width: fit-content;
   max-width: 100%;
@@ -6987,7 +6992,7 @@ onBeforeUnmount(() => {
   line-height: 1.3;
 }
 
-.chat-model-failure-body {
+.chat-run-failure-body {
   border: 1px solid var(--model-failure-border);
   border-radius: 10px;
   padding: 2px 4px;
@@ -6997,20 +7002,20 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.chat-model-retry {
+.chat-run-retry {
   @apply mt-2.5 flex w-fit items-center gap-1.5 rounded-full px-3 text-xs font-medium;
   min-height: 30px;
   background: var(--chat-stream-accent, #6384f4);
   color: var(--chat-stream-on-accent, #fff);
 }
 
-.chat-model-retry:disabled {
+.chat-run-retry:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
 
 @media (max-width: 820px) {
-  .chat-model-retry {
+  .chat-run-retry {
     min-height: 44px;
   }
 }

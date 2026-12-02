@@ -142,6 +142,62 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
             lease_expires_at=timezone.now() - timezone.timedelta(seconds=1),
         )
 
+    def test_unresponsive_node_keeps_the_first_delivery_queued_until_recovery(self):
+        intent = self.queue_for_preprocessing()
+        LensNode.objects.filter(pk=self.node.pk).update(status=LensNode.Status.UNRESPONSIVE)
+        message = {"delivery_id": str(intent.pk)}
+
+        execute_answer_run_v2.apply(args=[str(self.run.uuid)], kwargs=message, throw=True)
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, Run.Status.QUEUED)
+        self.assertFalse(RunDispatchAttempt.objects.filter(run=self.run).exists())
+        self.assertFalse(RunTenantReservation.objects.filter(run_uuid=self.run.uuid, released_at=None).exists())
+        self.assertTrue(ProtectedRunEnqueue.objects.filter(pk=intent.pk).exists())
+
+        LensNode.objects.filter(pk=self.node.pk).update(status=LensNode.Status.ONLINE)
+        with patch("lens.protected_run_delivery.publish_protected_run_start") as publish:
+            execute_answer_run_v2.apply(args=[str(self.run.uuid)], kwargs=message, throw=True)
+            execute_answer_run_v2.apply(args=[str(self.run.uuid)], kwargs=message, throw=True)
+        self.assertEqual(RunDispatchAttempt.objects.filter(run=self.run).count(), 1)
+        publish.assert_called_once()
+
+    def test_health_change_after_admission_requeues_without_a_dispatch(self):
+        from lens.services import validate_run_dispatch
+
+        intent = self.queue_for_preprocessing()
+
+        def lose_probe(run):
+            LensNode.objects.filter(pk=self.node.pk).update(status=LensNode.Status.UNRESPONSIVE)
+            run.lensnode.refresh_from_db()
+            validate_run_dispatch(run)
+
+        with patch("lens.execution.validate_run_dispatch", side_effect=lose_probe), patch.object(
+            execute_answer_run_v2, "apply_async",
+        ):
+            execute_answer_run_v2.apply(
+                args=[str(self.run.uuid)], kwargs={"delivery_id": str(intent.pk)}, throw=True,
+            )
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, Run.Status.QUEUED)
+        self.assertIsNone(self.run.admission_id)
+        self.assertNotEqual(ProtectedRunEnqueue.objects.get(run=self.run).pk, intent.pk)
+        self.assertFalse(RunDispatchAttempt.objects.filter(run=self.run).exists())
+        self.assertFalse(RunTenantReservation.objects.filter(run_uuid=self.run.uuid, released_at=None).exists())
+
+    def test_first_delivery_expires_if_node_does_not_recover(self):
+        intent = self.queue_for_preprocessing()
+        LensNode.objects.filter(pk=self.node.pk).update(status=LensNode.Status.UNRESPONSIVE)
+        Run.objects.filter(pk=self.run.pk).update(created_at=timezone.now() - timezone.timedelta(minutes=6))
+
+        execute_answer_run_v2.apply(
+            args=[str(self.run.uuid)], kwargs={"delivery_id": str(intent.pk)}, throw=True,
+        )
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, Run.Status.FAILED)
+        self.assertEqual(self.run.error, "LENSNODE_QUEUE_TIMEOUT")
+        self.assertFalse(ProtectedRunEnqueue.objects.filter(run=self.run).exists())
+        self.assertFalse(RunDispatchAttempt.objects.filter(run=self.run).exists())
+
     def test_old_api_token_rotation_cannot_downgrade_protected_node(self):
         legacy_hash = hashlib.sha256(b"legacy-token").hexdigest()
         with self.assertRaises(IntegrityError), transaction.atomic():

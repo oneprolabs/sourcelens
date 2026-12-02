@@ -4981,12 +4981,14 @@ def stream_run_events(run):
         if run.status == Run.Status.QUEUED:
             position = _queue_position(run)
             waiting = _datasource_waiting(run)
-            if (position, waiting) != last_queue_position:
-                last_queue_position = (position, waiting)
+            node_waiting = _node_waiting(run)
+            if (position, waiting, node_waiting) != last_queue_position:
+                last_queue_position = (position, waiting, node_waiting)
                 yield {
                     "type": "queue_position",
                     "position": position,
                     "datasource_waiting": waiting,
+                    "node_waiting": node_waiting,
                     "ts": timezone.now().isoformat(),
                 }
         else:
@@ -5132,12 +5134,14 @@ async def stream_run_events_async(run):
             if run.status == Run.Status.QUEUED:
                 position = await sync_to_async(_queue_position)(run)
                 waiting = await sync_to_async(_datasource_waiting)(run)
-                if (position, waiting) != last_queue_position:
-                    last_queue_position = (position, waiting)
+                node_waiting = _node_waiting(run)
+                if (position, waiting, node_waiting) != last_queue_position:
+                    last_queue_position = (position, waiting, node_waiting)
                     yield {
                         "type": "queue_position",
                         "position": position,
                         "datasource_waiting": waiting,
+                        "node_waiting": node_waiting,
                         "ts": timezone.now().isoformat(),
                     }
             else:
@@ -5191,6 +5195,7 @@ def _load_run_stream_state(run_pk):
         Run.objects.select_related(
             "output_message",
             "input_message",
+            "lensnode",
             "session__assistant",
         )
         .prefetch_related(
@@ -5327,6 +5332,15 @@ def _terminal_stream_event(run):
         "outcome": run.outcome,
         "termination_detail": sanitize_termination_detail(run.termination_detail),
         "ts": timezone.now().isoformat(),
+    }
+
+
+def _node_waiting(run):
+    """Return whether the run's node is temporarily unavailable."""
+
+    return run.lensnode_id is not None and run.lensnode.status in {
+        LensNode.Status.UNRESPONSIVE,
+        LensNode.Status.OFFLINE,
     }
 
 

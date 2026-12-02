@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import {
+  chatSubmitFailureMessage,
   runFailureMessage,
   runRequestFailureMessage,
   trajectoryFailureMessage
@@ -796,6 +797,58 @@ test('sending a code localizes throttling and hides provider failures', () => {
         ),
         t(key)
       )
+    }
+  }
+})
+
+test('chat submission keeps known failure reasons and falls back safely by HTTP status', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    const response = (status, detail) => ({
+      response: { status, data: { detail } }
+    })
+    assert.equal(
+      chatSubmitFailureMessage(response(503, 'LENSNODE_UNAVAILABLE'), t),
+      t('lensNodeErrors.offline')
+    )
+    assert.equal(
+      chatSubmitFailureMessage(
+        response(503, { code: 'MODEL_UNAVAILABLE', message: internal }),
+        t
+      ),
+      t('lens.chat.errorModelUnavailable')
+    )
+    assert.equal(
+      chatSubmitFailureMessage(response(500, internal), t),
+      t('lens.chat.errorSubmitService')
+    )
+    assert.equal(
+      chatSubmitFailureMessage(response(429, internal), t),
+      t('lens.chat.errorSubmitBusy')
+    )
+    assert.equal(
+      chatSubmitFailureMessage(response(403, internal), t),
+      t('lens.chat.submitFailed')
+    )
+    assert.equal(
+      chatSubmitFailureMessage({ code: 'ERR_NETWORK', message: internal }, t),
+      t('lens.chat.errorSubmitConnection')
+    )
+  }
+})
+
+test('queued and interrupted runs explain what users can do without exposing diagnostics', () => {
+  for (const locale of locales) {
+    const t = translate(locale)
+    for (const [code, key] of [
+      ['LENSNODE_BUSY', 'lens.chat.errorNodeBusy'],
+      ['LENSNODE_QUEUE_TIMEOUT', 'lens.chat.errorNodeQueueTimeout'],
+      ['LENSNODE_DISCONNECTED', 'lens.chat.errorNodeLost'],
+      ['LENSNODE_RESUME_UNSUPPORTED', 'lens.chat.errorNodeLost']
+    ]) {
+      const result = runFailureMessage(`${code}: ${internal}`, t)
+      assert.equal(result, t(key))
+      assert.ok(!result.includes(internal))
     }
   }
 })
