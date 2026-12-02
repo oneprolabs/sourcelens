@@ -268,11 +268,11 @@ class ReleaseNotesTestCase(unittest.TestCase):
             / "build_and_deploy.yml"
         )
         workflow = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
-        publish_steps = workflow["jobs"]["publish-release"]["steps"]
+        publish_steps = workflow["jobs"]["fill-release-notes"]["steps"]
         release_step = next(
             step
             for step in publish_steps
-            if step.get("name") == "Create or update GitHub Release"
+            if step.get("name") == "Fill an empty release description"
         )
 
         self.assertEqual(

@@ -1,20 +1,11 @@
 name: Build and Deploy
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - 'v*'
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Release version without the leading v
-        required: false
-        default: ''
+  release:
+    types: [published]
 
 concurrency:
-  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'sourcelens-preview' || 'sourcelens-deploy' }}
+  group: ${{ github.event.release.prerelease && 'sourcelens-preview' || 'sourcelens-deploy' }}
   cancel-in-progress: false
 
 permissions:
@@ -31,6 +22,7 @@ env:
 
 jobs:
   prepare-version:
+    if: ${{ github.repository == 'oneprolabs/sourcelens' }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -42,38 +34,25 @@ jobs:
         id: version
         shell: bash
         env:
-          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PREVIEW: ${{ github.event.release.prerelease }}
         run: |
-          # Stable tags derive the image version from the release ref.
-          # Preview tags sort by workflow run number and identify the commit.
-          PREVIEW=false
-          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF}" = "refs/heads/main" ]; then
-            PREVIEW=true
-            VERSION="preview-${GITHUB_RUN_NUMBER}-${GITHUB_SHA}"
-            REF="${GITHUB_SHA}"
-          elif [ "${GITHUB_REF_TYPE}" = "tag" ] && [ -n "${GITHUB_REF_NAME}" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-            REF="${GITHUB_REF_NAME}"
-          elif [ -n "${INPUT_VERSION}" ]; then
-            VERSION="${INPUT_VERSION}"
-            REF="v${INPUT_VERSION}"
-          else
-            # No tag, no manual version: build/deploy the pushed commit. Use the
-            # FULL SHA for both — install.sh derives the image tag from the ref
-            # it fetches (${ref#v}), so a 7-char VERSION with a 40-char REF would
-            # tag images :<short> but make install.sh pull :<full> (a nonexistent
-            # tag). raw.githubusercontent.com resolves a full SHA but not a short
-            # one, so the full SHA is the value that works for both.
-            VERSION="${GITHUB_SHA}"
-            REF="${GITHUB_SHA}"
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9][0-9A-Za-z._-]{0,126}$ ]]; then
+            echo "::error::Expected a release tag beginning with v and a digit."
+            exit 1
           fi
-          printf 'version=%s\nref=%s\npreview=%s\n' "$VERSION" "$REF" "$PREVIEW" >> "$GITHUB_OUTPUT"
+          VERSION="${RELEASE_TAG#v}"
+          if [ "$PREVIEW" = "true" ]; then
+            # Keep preview tags separate and ordered even when releases are published out of version order.
+            VERSION="preview-${GITHUB_RUN_NUMBER}-${GITHUB_SHA}"
+          fi
+          printf 'version=%s\nref=%s\npreview=%s\n' "$VERSION" "$RELEASE_TAG" "$PREVIEW" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout release ref
+      - name: Checkout the published commit
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ steps.version.outputs.ref }}
+          ref: ${{ github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -91,6 +70,10 @@ jobs:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          if [ "$(git rev-parse "refs/tags/${RELEASE_REF}^{commit}")" != "$GITHUB_SHA" ]; then
+            echo "::error::The release tag no longer points to the published commit."
+            exit 1
+          fi
           release_date="$(
             git for-each-ref \
               --format='%(taggerdate:format:%Y/%m/%d)' \
@@ -143,7 +126,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare-version.outputs.ref }}
+          ref: ${{ github.sha }}
 
       - name: Download release-note artifacts
         if: ${{ matrix.image_name == 'sourcelens-frontend' }}
@@ -222,40 +205,32 @@ jobs:
           cache-to: type=gha,mode=max
           platforms: linux/amd64
 
-  publish-release:
+  fill-release-notes:
     runs-on: ubuntu-latest
     needs:
       - prepare-version
       - build-images
-    if: ${{ startsWith(needs.prepare-version.outputs.ref, 'v') }}
+    if: ${{ !github.event.release.body }}
     permissions:
       contents: write
     steps:
-      - name: Download release-note artifacts
+      - name: Download generated release notes
         uses: actions/download-artifact@v4
         with:
-          name: >-
-            release-notes-${{ needs.prepare-version.outputs.version }}
+          name: release-notes-${{ needs.prepare-version.outputs.version }}
           path: release-artifacts
 
-      - name: Create or update GitHub Release
+      - name: Fill an empty release description
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_REF: ${{ needs.prepare-version.outputs.ref }}
-          RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
+          RELEASE_TAG: ${{ needs.prepare-version.outputs.ref }}
         run: |
           set -euo pipefail
-          if gh release view "${RELEASE_REF}" >/dev/null 2>&1; then
-            gh release edit "${RELEASE_REF}" \
-              --title "SourceLens ${RELEASE_VERSION}" \
-              --notes-file release-artifacts/release-notes.md
-          else
-            gh release create "${RELEASE_REF}" \
-              --verify-tag \
-              --title "SourceLens ${RELEASE_VERSION}" \
-              --notes-file release-artifacts/release-notes.md
+          body="$(gh release view "$RELEASE_TAG" --json body --jq .body)"
+          if [ -z "$body" ]; then
+            gh release edit "$RELEASE_TAG" --notes-file release-artifacts/release-notes.md
           fi
 
   deploy-preview:
@@ -263,7 +238,7 @@ jobs:
     needs:
       - prepare-version
       - build-images
-    if: ${{ github.repository == 'oneprolabs/sourcelens' && needs.prepare-version.outputs.preview == 'true' }}
+    if: ${{ needs.prepare-version.outputs.preview == 'true' }}
     environment: preview
     permissions: {}
     timeout-minutes: 45
@@ -271,21 +246,18 @@ jobs:
       - name: Deploy preview on the local host
         shell: bash
         env:
-          DEPLOY_REF: ${{ needs.prepare-version.outputs.ref }}
+          RELEASE_TAG: ${{ needs.prepare-version.outputs.ref }}
+          DEPLOY_REF: ${{ github.sha }}
           IMAGE_TAG: ${{ needs.prepare-version.outputs.version }}
-        run: sudo -n /usr/local/sbin/sourcelens-preview-deploy "$DEPLOY_REF" "$IMAGE_TAG"
+        run: sudo -n /usr/local/sbin/sourcelens-preview-deploy "$RELEASE_TAG" "$DEPLOY_REF" "$IMAGE_TAG"
 
-  deploy:
+  deploy-production:
     runs-on: ubuntu-latest
     needs:
       - prepare-version
       - build-images
-    # Gate: auto-deploy runs only when the repo/environment variable
-    # SOURCELENS_AUTO_DEPLOY is "true". It is intentionally left unset for the
-    # first blue/green cutover, which is done manually and supervised on the
-    # host; a tag push then only builds+pushes images. Set the variable to
-    # "true" after the first cutover succeeds to make releases hands-off.
-    if: ${{ needs.prepare-version.outputs.preview != 'true' && vars.SOURCELENS_AUTO_DEPLOY == 'true' }}
+    # Keep the existing production auto-deployment gate.
+    if: ${{ needs.prepare-version.outputs.preview == 'false' && vars.SOURCELENS_AUTO_DEPLOY == 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
