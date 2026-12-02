@@ -405,6 +405,7 @@
       </div>
       <div
         v-show="activeTab === 'details'"
+        ref="taskHistoryPanel"
         :id="`${detailId}-panel-details`"
         role="tabpanel"
         :aria-labelledby="`${detailId}-tab-details`"
@@ -412,9 +413,6 @@
         class="knowledge-task-history"
         :aria-busy="tasksLoading"
       >
-        <p v-if="tasksError" role="alert" class="knowledge-settings-error">
-          {{ t('common.error') }}
-        </p>
         <p
           v-if="tasksLoading && !tasks.length"
           role="status"
@@ -423,12 +421,12 @@
           {{ t('common.loading') }}
         </p>
         <p
-          v-else-if="!tasks.length && !tasksError"
+          v-else-if="!tasks.length && failedTaskPage === null"
           class="knowledge-history-empty"
         >
           {{ t('common.noData') }}
         </p>
-        <ol v-else class="knowledge-timeline">
+        <ol v-else-if="tasks.length" class="knowledge-timeline">
           <li
             v-for="task in tasks"
             :key="task.id"
@@ -494,9 +492,11 @@
                   {{ dataSourceTaskSummary(task, t) }}
                 </span>
                 <span class="knowledge-timeline-meta">
-                  <time :datetime="task.started_at || task.created_at">{{
-                    formatHistoryDate(task.started_at || task.created_at)
-                  }}</time>
+                  <span class="knowledge-timeline-date">
+                    <time :datetime="task.started_at || task.created_at">{{
+                      formatHistoryDate(task.started_at || task.created_at)
+                    }}</time>
+                  </span>
                   <span>{{ formatTrigger(task) }}</span>
                   <span v-if="task.duration != null">
                     {{ t('lensAdmin.datasourceDetail.details.colDuration') }}
@@ -557,6 +557,24 @@
         </ol>
 
         <div
+          v-if="failedTaskPage !== null"
+          class="mt-3 flex flex-wrap items-center gap-x-3"
+        >
+          <p role="alert" class="knowledge-settings-error">
+            {{ t('common.loadFailed') }}
+          </p>
+          <BaseButton
+            class="knowledge-history-retry"
+            variant="outline"
+            size="sm"
+            :aria-disabled="tasksLoadInFlight"
+            @click="retryTaskPage"
+          >
+            {{ t('common.tryAgain') }}
+          </BaseButton>
+        </div>
+
+        <div
           v-if="totalCount > 0"
           class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4"
         >
@@ -567,7 +585,8 @@
             <BaseButton
               variant="outline"
               size="sm"
-              :disabled="tasksLoadInFlight || currentPage <= 1"
+              :disabled="currentPage <= 1"
+              :aria-disabled="tasksLoadInFlight || currentPage <= 1"
               :title="t('common.pagination.previous')"
               @click="goPrevPage"
             >
@@ -589,7 +608,8 @@
             <BaseButton
               variant="outline"
               size="sm"
-              :disabled="tasksLoadInFlight || currentPage >= totalPages"
+              :disabled="currentPage >= totalPages"
+              :aria-disabled="tasksLoadInFlight || currentPage >= totalPages"
               :title="t('common.pagination.next')"
               @click="goNextPage"
             >
@@ -993,7 +1013,8 @@ function formatBytes(bytes) {
 
 const tasks = ref([])
 const tasksLoading = ref(false)
-const tasksError = ref(false)
+const failedTaskPage = ref(null)
+const taskHistoryPanel = ref(null)
 const expandedTaskError = ref(false)
 let expandedTaskSequence = 0
 const currentPage = ref(1)
@@ -1089,16 +1110,20 @@ function formatHistoryDate(value) {
   }).format(date)
 }
 
-function resetTaskList() {
+function clearExpandedTask() {
   expandedTaskSequence++
   expandedTaskDetailLoading.value = false
   expandedTaskError.value = false
-  tasksError.value = false
+  expandedTaskId.value = null
+  expandedTask.value = null
+}
+
+function resetTaskList() {
+  clearExpandedTask()
+  failedTaskPage.value = null
   tasks.value = []
   totalCount.value = 0
   totalPages.value = 1
-  expandedTaskId.value = null
-  expandedTask.value = null
 }
 
 function resetFileList() {
@@ -1352,8 +1377,8 @@ async function loadUploadTasks() {
   }
 }
 
-async function loadTasks(options = {}) {
-  if (tasksLoadInFlight.value) return false
+async function loadTasks({ page = currentPage.value, silent = false } = {}) {
+  if (tasksLoadInFlight.value) return
   const requestSeq = taskRequestSeq.value + 1
   taskRequestSeq.value = requestSeq
   const uuid = props.datasource?.uuid
@@ -1362,13 +1387,10 @@ async function loadTasks(options = {}) {
     return false
   }
   tasksLoadInFlight.value = true
-  tasksError.value = false
-  if (!options.silent) {
-    tasksLoading.value = true
-  }
+  tasksLoading.value = !silent
   try {
     const params = {
-      page: currentPage.value,
+      page,
       page_size: pageSize,
       task_type: 'lens_datasource_all',
       metadata_fields: TASK_METADATA_FIELDS
@@ -1385,11 +1407,15 @@ async function loadTasks(options = {}) {
       : list.length
     if (
       requestSeq !== taskRequestSeq.value ||
+      uuid !== props.datasource?.uuid ||
       !props.show ||
       activeTab.value !== 'details'
     ) {
       return
     }
+    if (page !== currentPage.value) clearExpandedTask()
+    currentPage.value = page
+    if (!silent) failedTaskPage.value = null
     tasks.value = list
     totalCount.value = total
     historyTotal.value =
@@ -1398,16 +1424,16 @@ async function loadTasks(options = {}) {
     if (hasProcessingTasks()) startProcessingRefresh()
     else stopProcessingRefresh()
     return true
-  } catch (e) {
-    if (requestSeq !== taskRequestSeq.value) {
+  } catch {
+    if (
+      requestSeq !== taskRequestSeq.value ||
+      uuid !== props.datasource?.uuid ||
+      !props.show ||
+      activeTab.value !== 'details'
+    ) {
       return
     }
-    if (!options.silent) {
-      resetTaskList()
-      stopProcessingRefresh()
-      historyTotal.value = null
-    }
-    tasksError.value = true
+    if (!silent) failedTaskPage.value = page
     return false
   } finally {
     if (requestSeq === taskRequestSeq.value) {
@@ -1418,7 +1444,7 @@ async function loadTasks(options = {}) {
 }
 
 async function refreshProcessingTasks() {
-  if (processingRefreshInFlight.value) return
+  if (processingRefreshInFlight.value || tasksLoadInFlight.value) return
   const processingTasks = tasks.value.filter((task) =>
     isProcessingStatus(task.status)
   )
@@ -1480,25 +1506,51 @@ function stopProcessingRefresh() {
   processingRefreshTimer.value = null
 }
 
-function goPrevPage() {
-  if (tasksLoadInFlight.value || currentPage.value <= 1) return
-  currentPage.value -= 1
-  loadTasks()
+async function changeTaskPage(page, event) {
+  if (tasksLoadInFlight.value) return
+  const trigger = event?.currentTarget
+  const restoreFocus = trigger && document.activeElement === trigger
+  const request = loadTasks({ page })
+  const requestSeq = taskRequestSeq.value
+  const loaded = await request
+  await nextTick()
+  const panel = taskHistoryPanel.value
+  if (
+    !restoreFocus ||
+    loaded === undefined ||
+    requestSeq !== taskRequestSeq.value ||
+    !panel?.isConnected ||
+    !props.show ||
+    activeTab.value !== 'details' ||
+    (document.activeElement !== trigger &&
+      (document.activeElement !== document.body ||
+        (trigger.isConnected && !trigger.disabled)))
+  )
+    return
+  const target =
+    panel.querySelector(
+      loaded ? '.knowledge-timeline-open' : '.knowledge-history-retry'
+    ) || panel
+  target.focus()
 }
 
-function goNextPage() {
-  if (tasksLoadInFlight.value || currentPage.value >= totalPages.value) return
-  currentPage.value += 1
-  loadTasks()
+function goPrevPage(event) {
+  if (currentPage.value > 1) changeTaskPage(currentPage.value - 1, event)
+}
+
+function goNextPage(event) {
+  if (currentPage.value < totalPages.value)
+    changeTaskPage(currentPage.value + 1, event)
+}
+
+function retryTaskPage(event) {
+  if (failedTaskPage.value !== null) changeTaskPage(failedTaskPage.value, event)
 }
 
 async function toggleTaskExpand(task) {
   if (tasksLoading.value) return
-  expandedTaskSequence++
-  expandedTaskError.value = false
   if (expandedTaskId.value === task.id) {
-    expandedTaskId.value = null
-    expandedTask.value = null
+    clearExpandedTask()
     return
   }
   expandedTaskId.value = task.id
@@ -1569,6 +1621,10 @@ watch(
     }
     if (tab !== 'details') {
       stopProcessingRefresh()
+      taskRequestSeq.value += 1
+      tasksLoadInFlight.value = false
+      tasksLoading.value = false
+      resetTaskList()
       // The basic tab lists the datasource's current upload targets, derived
       // from the same upload task history the editor uses.
       if (tab === 'basic' && isUploadDatasource.value) {
@@ -1579,11 +1635,7 @@ watch(
         }
         return
       }
-      taskRequestSeq.value += 1
       taskListContextKey.value = ''
-      tasksLoadInFlight.value = false
-      tasksLoading.value = false
-      resetTaskList()
       return
     }
     const contextKey = `${uuid}:${tab}`

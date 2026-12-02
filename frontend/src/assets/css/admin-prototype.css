@@ -6506,11 +6506,26 @@
 .knowledge-timeline-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 10px;
-  margin: 7px 0 0;
+  align-items: baseline;
+  gap: 3px 10px;
+  margin: 2.35px 0 0;
   color: var(--sl-text-subtle);
   font:
     400 10.5px/1.4 ui-monospace,
+    monospace;
+}
+.knowledge-timeline-date {
+  letter-spacing: 0.005em;
+  font:
+    14px/1.4 Inter,
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+}
+.knowledge-timeline-date time {
+  font:
+    400 10.5px/1 'JetBrains Mono',
+    ui-monospace,
     monospace;
 }
 .knowledge-timeline-detail {
@@ -6521,7 +6536,11 @@
 .knowledge-timeline-detail > [data-testid='task-summary-card'] {
   box-shadow: none;
 }
-@media (max-width: 820px) {
+.knowledge-task-history [aria-disabled='true']:not(:disabled) {
+  cursor: wait;
+  opacity: 0.5;
+}
+@media (max-width: 820px), (pointer: coarse) {
   :root:has(.layout-admin)
     .knowledge-drawer
     .knowledge-task-history
