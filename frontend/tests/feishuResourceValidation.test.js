@@ -12,7 +12,7 @@ test('adding and editing URLs preserves other results and checks only new URLs',
   const validate = async (url) => {
     calls.push(url)
     if (url === 'bad') throw new Error('unavailable')
-    return 'accessible'
+    return { valid: true }
   }
   validation.update('onepro', ['good'], validate)
   await wait(10)
@@ -45,18 +45,45 @@ test('late replies after removal, connection change or closing cannot overwrite 
   await wait(10)
   validation.update('onepro', ['second'], validate)
   await wait(10)
-  resolvers[0]('old')
+  resolvers[0]({ valid: true })
   await wait(0)
   assert.equal(result.details.resources[0].url, 'second')
   assert.equal(result.details.resources[0].status, 'checking')
   validation.update('other', ['second'], validate)
   await wait(10)
-  resolvers[1]('old connection')
+  resolvers[1]({ valid: true })
   await wait(0)
   assert.equal(result.details.resources[0].status, 'checking')
   validation.reset()
   const previous = result
-  resolvers[2]('closed')
+  resolvers[2]({ valid: true })
   await wait(0)
   assert.equal(result, previous)
+})
+
+test('rejected and incomplete checks never publish an exception as display text', async () => {
+  let result
+  const validation = createFeishuResourceValidation((value) => {
+    result = value
+  }, 0)
+  const unknown = new Error('PRIVATE_NODE_TOKEN=fixture-value')
+  validation.update(
+    'connection',
+    ['valid', 'denied', 'unknown', 'empty', 'valid'],
+    async (url) => {
+      if (url === 'unknown') throw unknown
+      if (url === 'empty') return undefined
+      return url === 'valid' ? { valid: true } : { valid: false }
+    }
+  )
+  await wait(10)
+  const rows = result.details.resources
+  assert.deepEqual(
+    rows.map((row) => row.status),
+    ['success', 'failed', 'failed', 'failed', 'failed']
+  )
+  assert.equal(rows[2].message, undefined)
+  assert.equal(rows[4].duplicate, true)
+  assert.equal(result.status, 'pending')
+  validation.reset()
 })

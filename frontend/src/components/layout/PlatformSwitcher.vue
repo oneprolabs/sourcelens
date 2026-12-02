@@ -2,7 +2,7 @@
   <div v-if="platforms.length > 1" class="relative" ref="switcherRef">
     <button
       @click="open = !open"
-      class="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium shadow-sm transition-colors"
+      class="sl-dropdown-trigger flex items-center gap-2 rounded-lg border px-3 text-sm font-medium shadow-sm transition-colors"
       :class="[buttonClasses, buttonClass]"
     >
       <span class="max-w-[20rem] truncate whitespace-nowrap">{{
@@ -34,8 +34,7 @@
     >
       <div
         v-if="open"
-        class="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border shadow-lg"
-        :class="panelClasses"
+        class="sl-dropdown-panel absolute right-0 z-50 mt-2 w-80 overflow-hidden p-1"
       >
         <div
           class="border-b px-4 py-3 text-xs font-semibold uppercase tracking-wide"
@@ -47,7 +46,7 @@
           v-for="platform in platforms"
           :key="platform.key"
           :to="platform.defaultPath"
-          class="flex items-center justify-between px-4 py-3 text-sm transition-colors"
+          class="sl-dropdown-item sl-dropdown-list-item flex items-center justify-between px-4 transition-colors"
           :class="itemClasses"
           @click="open = false"
         >
@@ -109,10 +108,6 @@ const buttonClasses = computed(() =>
   isDark.value
     ? 'border-slate-600 bg-slate-800 text-slate-100 hover:border-slate-500 hover:bg-slate-700'
     : 'border-line bg-surface text-ink-700 hover:border-primary-200 hover:bg-primary-50 hover:text-primary-700'
-)
-
-const panelClasses = computed(() =>
-  isDark.value ? 'border-line bg-surface' : 'border-line bg-surface'
 )
 
 const headerClasses = computed(() =>

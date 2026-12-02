@@ -22,6 +22,7 @@ FRAGMENT_FIELDS = REQUIRED_FRAGMENT_FIELDS | {"es"}
 FRAGMENT_DIRECTORY = "release-notes"
 MAX_FRAGMENT_BYTES = 16 * 1024
 MAX_ENTRY_CHARACTERS = 1000
+RELEASE_HISTORY_LIMIT = 2
 
 ReleaseFragment = TypedDict(
     "ReleaseFragment",
@@ -44,12 +45,18 @@ LocalizedEntry = TypedDict(
 )
 
 
-class ReleaseManifest(TypedDict):
-    """Build-time release-note manifest consumed by the frontend."""
+class ReleaseVersion(TypedDict):
+    """Localized entries published with one version."""
 
     version: str
     releaseDate: str
     categories: dict[str, list[LocalizedEntry]]
+
+
+class ReleaseManifest(ReleaseVersion):
+    """Build-time release notes with optional history for older consumers."""
+
+    history: NotRequired[list[ReleaseVersion]]
 
 
 class ReleaseNoteError(ValueError):
@@ -167,6 +174,40 @@ def build_manifest(
     repository = Path(repo)
     _ensure_ref(repository, tag)
     previous_tag = find_previous_tag(repository, tag)
+    categories = _release_categories(repository, tag, previous_tag)
+    history: list[ReleaseVersion] = []
+    for _ in range(RELEASE_HISTORY_LIMIT):
+        if not previous_tag:
+            break
+        older_tag = find_previous_tag(repository, previous_tag)
+        history.append(
+            {
+                "version": previous_tag.removeprefix("v"),
+                "releaseDate": _git(
+                    repository,
+                    "for-each-ref",
+                    "--format=%(creatordate:short)",
+                    f"refs/tags/{previous_tag}",
+                ).strip(),
+                "categories": _release_categories(
+                    repository, previous_tag, older_tag
+                ),
+            }
+        )
+        previous_tag = older_tag
+
+    return {
+        "version": version,
+        "releaseDate": release_date,
+        "categories": categories,
+        "history": history,
+    }
+
+
+def _release_categories(
+    repository: Path, tag: str, previous_tag: str | None
+) -> dict[str, list[LocalizedEntry]]:
+    """Read the fragments introduced in this version, at its own ref."""
     paths = collect_fragment_paths(repository, previous_tag, tag)
     categories: dict[str, list[LocalizedEntry]] = {
         category: [] for category in CATEGORY_ORDER
@@ -184,11 +225,7 @@ def build_manifest(
             entry["es"] = fragment["es"]
         categories[fragment["type"]].append(entry)
 
-    return {
-        "version": version,
-        "releaseDate": release_date,
-        "categories": categories,
-    }
+    return categories
 
 
 def find_previous_tag(repo: str | Path, tag: str) -> str | None:
@@ -204,10 +241,9 @@ def find_previous_tag(repo: str | Path, tag: str) -> str | None:
         "--list",
         "v*",
     ).splitlines()
-    for candidate in tags:
-        if candidate != tag:
-            return candidate
-    return None
+    short_tag = tag.removeprefix("refs/tags/")
+    index = tags.index(short_tag) + 1 if short_tag in tags else 0
+    return tags[index] if index < len(tags) else None
 
 
 def collect_fragment_paths(

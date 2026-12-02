@@ -4,9 +4,180 @@
     :title="drawerTitle"
     :subtitle="drawerSubtitle"
     width="6xl"
-    @close="$emit('close')"
+    :panel-class="
+      [
+        'assistant-drawer assistant-form-drawer',
+        mode === 'create' && !embedded && 'assistant-standalone-create',
+        useSetupLayout &&
+          (typePickerOpen
+            ? 'assistant-setup-picker'
+            : quickCreate
+              ? 'assistant-setup-flow assistant-setup-quick'
+              : 'assistant-setup-flow')
+      ]
+        .filter(Boolean)
+        .join(' ')
+    "
+    @close="!saving && $emit('close')"
   >
-    <div class="assistant-wizard-layout">
+    <div v-if="!typePickerOpen && quickCreate" class="assistant-type-summary">
+      <span class="assistant-current-type">{{
+        t('lensAdmin.creation.currentType')
+      }}</span>
+      <span class="text-sm font-medium text-ink-800">{{
+        selectedTypeLabel
+      }}</span>
+      <BaseButton
+        variant="outline"
+        :disabled="saving || (mode === 'edit' && form.status !== 'active')"
+        @click="typePickerOpen = true"
+        >{{ t('lensAdmin.creation.changeType') }}</BaseButton
+      >
+    </div>
+    <div
+      v-if="typePickerOpen"
+      class="space-y-4"
+      data-testid="assistant-type-picker"
+    >
+      <div class="assistant-type-lead">
+        <h3 ref="flowHeading" :tabindex="useSetupLayout ? -1 : undefined">
+          {{ t('lensAdmin.creation.chooseTypeTitle') }}
+        </h3>
+        <p>{{ t('lensAdmin.creation.chooseTypeDescription') }}</p>
+      </div>
+      <div class="assistant-type-grid grid gap-4 sm:grid-cols-2">
+        <div
+          v-for="type in pickerTypeOptions"
+          :key="type.value"
+          class="assistant-type-card space-y-3 rounded-xl border border-line p-4"
+        >
+          <h3 class="assistant-type-title">
+            <component :is="type.icon" :size="14" aria-hidden="true" />{{
+              type.label
+            }}
+          </h3>
+          <p class="assistant-type-description text-sm text-ink-600">
+            {{ t(`lensAdmin.creation.${type.value}Hint`) }}
+          </p>
+          <p class="assistant-type-meta">{{ type.requirement }}</p>
+          <p class="assistant-type-meta">{{ type.steps.join(' → ') }}</p>
+          <div class="assistant-type-actions flex flex-wrap gap-2">
+            <BaseButton
+              :disabled="saving"
+              @click="selectAssistantType(type.value)"
+              >{{ t('lensAdmin.creation.stepByStep') }}</BaseButton
+            >
+            <BaseButton
+              v-if="mode === 'create'"
+              variant="outline"
+              :disabled="saving"
+              @click="selectAssistantType(type.value, true)"
+              >{{ t('lensAdmin.creation.quickCreate') }}</BaseButton
+            >
+          </div>
+        </div>
+      </div>
+    </div>
+    <fieldset
+      v-else-if="quickCreate"
+      :disabled="saving"
+      class="min-w-0 space-y-5"
+      data-testid="assistant-quick-create"
+    >
+      <div class="assistant-quick-lead">
+        <h3 ref="flowHeading" tabindex="-1">
+          {{ t('lensAdmin.creation.quickCreate') }} · {{ selectedTypeLabel }}
+        </h3>
+        <p>{{ t('lensAdmin.creation.quickHint') }}</p>
+      </div>
+      <FormRow :label="t('lensAdmin.fields.name') + ' *'">
+        <input
+          v-model="form.name"
+          class="form-input"
+          required
+          maxlength="160"
+        />
+      </FormRow>
+      <FormRow
+        v-if="requiresWorkspace"
+        :label="t('lensAdmin.datasourceSelection.title') + ' *'"
+      >
+        <div class="space-y-2">
+          <label
+            v-for="source in filteredDatasourceOptions"
+            :key="source.uuid"
+            class="flex items-center gap-2 rounded-lg border border-line p-3 text-sm"
+          >
+            <input
+              type="checkbox"
+              :checked="hasAnySourceBinding(source)"
+              @change="toggleQuickDatasource(source, $event.target.checked)"
+            />
+            <span>{{ source.name }}</span>
+          </label>
+          <p
+            v-if="!filteredDatasourceOptions.length"
+            class="text-sm text-amber-700"
+          >
+            {{ t('lensAdmin.creation.needsKnowledge') }}
+          </p>
+        </div>
+      </FormRow>
+      <FormRow
+        v-else-if="isSmartMode"
+        :label="t('lensAdmin.wizard.collaborationMembers') + ' *'"
+      >
+        <div class="space-y-2">
+          <label
+            v-for="assistant in collaborationMemberOptions"
+            :key="assistant.uuid"
+            class="flex items-center gap-2 rounded-lg border border-line p-3 text-sm"
+          >
+            <input
+              v-model="form.collaboration_member_uuids"
+              type="checkbox"
+              :value="assistant.uuid"
+            />
+            <span>{{ assistant.name }}</span>
+          </label>
+          <p
+            v-if="!collaborationMemberOptions.length"
+            class="text-sm text-amber-700"
+          >
+            {{ t('lensAdmin.wizard.noCollaborationMembers') }}
+          </p>
+        </div>
+      </FormRow>
+      <FormRow v-else :label="t('lensAdmin.wizard.skillsSection') + ' *'">
+        <div class="space-y-2">
+          <label
+            v-for="skill in quickSkillOptions"
+            :key="skill.uuid"
+            class="flex items-center gap-2 rounded-lg border border-line p-3 text-sm"
+          >
+            <input
+              v-model="form.skill_uuids"
+              type="checkbox"
+              :value="skill.uuid"
+            />
+            <span>{{ skill.name }}</span>
+          </label>
+          <p class="text-xs text-ink-500">
+            {{ t('lensAdmin.creation.quickSkillsHint') }}
+          </p>
+        </div>
+      </FormRow>
+      <div
+        class="space-y-2 rounded-lg border border-line bg-surface-sunken p-4 text-sm text-ink-600"
+      >
+        <p>
+          {{ t('lensAdmin.creation.defaultModel') }}:
+          <strong>{{ quickModelLabel }}</strong>
+        </p>
+        <p>{{ t('lensAdmin.creation.quickDefaults') }}</p>
+      </div>
+    </fieldset>
+    <fieldset v-else :disabled="saving" class="assistant-wizard-layout min-w-0">
       <aside class="assistant-wizard-sidebar">
         <nav
           class="assistant-wizard-steps"
@@ -20,7 +191,9 @@
                 'assistant-wizard-step-active': i + 1 === wizardStep,
                 'assistant-wizard-step-complete': i + 1 < wizardStep
               }"
+              :aria-label="step.title"
               :aria-current="i + 1 === wizardStep ? 'step' : undefined"
+              :disabled="saving"
               @click="wizardStep = i + 1"
             >
               <span class="assistant-wizard-number">
@@ -38,7 +211,7 @@
                     d="M5 13l4 4L19 7"
                   />
                 </svg>
-                <span v-else>{{ String(i + 1).padStart(2, '0') }}</span>
+                <span v-else>{{ i + 1 }}</span>
               </span>
               <span class="assistant-wizard-step-copy">
                 <strong>{{ step.title }}</strong>
@@ -55,52 +228,58 @@
           }}
         </p>
       </aside>
+      <div class="assistant-type-summary">
+        <span class="assistant-current-type">{{
+          t('lensAdmin.creation.currentType')
+        }}</span>
+        <span class="text-sm font-medium text-ink-800">{{
+          selectedTypeLabel
+        }}</span>
+        <BaseButton
+          variant="outline"
+          :disabled="saving || (mode === 'edit' && form.status !== 'active')"
+          @click="typePickerOpen = true"
+          >{{ t('lensAdmin.creation.changeType') }}</BaseButton
+        >
+      </div>
 
       <section class="assistant-wizard-panel">
         <header class="assistant-wizard-heading">
           <div>
-            <h3>{{ wizardStepsMeta[wizardStep - 1]?.title }}</h3>
-            <p>{{ wizardStepsMeta[wizardStep - 1]?.description }}</p>
+            <h3 ref="flowHeading" :tabindex="useSetupLayout ? -1 : undefined">
+              {{
+                useSetupLayout
+                  ? t('lensAdmin.creation.stepHeading', {
+                      step: wizardStep,
+                      title: wizardStepsMeta[wizardStep - 1]?.title
+                    })
+                  : wizardStepsMeta[wizardStep - 1]?.title
+              }}
+            </h3>
+            <p>{{ wizardStepDescription }}</p>
           </div>
-          <span>{{ String(wizardStep).padStart(2, '0') }} / 04</span>
+          <span
+            >{{ String(wizardStep).padStart(2, '0') }} /
+            {{ String(wizardStepCount).padStart(2, '0') }}</span
+          >
         </header>
 
         <!-- Wizard Step 1 — Basics & Models -->
         <div
-          v-if="wizardStep === 1"
-          class="min-w-0 space-y-5 overflow-x-hidden"
+          v-if="activeStepKey === 'basic'"
+          class="assistant-basic-fields min-w-0"
         >
           <FormRow :label="t('lensAdmin.fields.name')">
             <input v-model="form.name" class="form-input" required />
           </FormRow>
           <FormRow :label="t('lensAdmin.fields.description')">
-            <textarea
+            <input
               v-model="form.description"
-              class="form-input min-h-24"
+              class="form-input"
               :placeholder="t('lensAdmin.placeholders.assistantDescription')"
             />
             <p class="mt-1 text-xs text-ink-500">
               {{ t('lensAdmin.wizard.assistantDescriptionHint') }}
-            </p>
-          </FormRow>
-          <FormRow :label="t('lensAdmin.fields.routingMode')">
-            <BaseSelect
-              v-model="form.mode"
-              :disabled="mode === 'edit' && form.status !== 'active'"
-            >
-              <option value="direct">
-                {{ t('lensAdmin.routingModes.direct') }}
-              </option>
-              <option value="smart">
-                {{ t('lensAdmin.routingModes.smart') }}
-              </option>
-            </BaseSelect>
-            <p class="mt-1 text-xs text-ink-500">
-              {{
-                t(
-                  `lensAdmin.routingModes.${isSmartMode ? 'smartHint' : 'directHint'}`
-                )
-              }}
             </p>
           </FormRow>
           <FormRow :label="t('lensAdmin.fields.slug')">
@@ -150,6 +329,41 @@
                   `lensAdmin.wizard.${isSmartMode ? 'smartAgentModelHint' : 'agentModelHint'}`
                 )
               }}
+            </p>
+          </FormRow>
+          <FormRow
+            v-if="!isSmartMode"
+            :label="t('lensAdmin.fields.multimodalModel')"
+          >
+            <BaseSelect v-model="form.multimodal_model_ref">
+              <option value="">
+                {{ t('lensAdmin.placeholders.noModel') }}
+              </option>
+              <option
+                v-for="c in visionModelOptions"
+                :key="c.uuid"
+                :value="c.uuid"
+                :disabled="!isVisionModelEligible(c)"
+              >
+                {{ formatLLMConfigLabel(c) }}
+                {{ isVisionModelEligible(c) ? ' · Vision' : ' · Unavailable' }}
+              </option>
+            </BaseSelect>
+            <p
+              v-if="!visionModelOptions.some(isVisionModelEligible)"
+              class="mt-1 text-xs text-amber-700"
+            >
+              {{ t('lensAdmin.wizard.noVisionModel') }}
+              <router-link
+                v-if="isAdmin"
+                to="/management/llm/config"
+                class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+              >
+                {{ t('lensAdmin.wizard.configureVisionModel') }}
+              </router-link>
+            </p>
+            <p class="mt-1 text-xs text-ink-500">
+              {{ t('lensAdmin.wizard.multimodalModelHint') }}
             </p>
           </FormRow>
           <FormRow :label="t('lensAdmin.fields.decisionModel')">
@@ -308,41 +522,6 @@
             </div>
           </FormRow>
           <FormRow
-            v-if="!isSmartMode"
-            :label="t('lensAdmin.fields.multimodalModel')"
-          >
-            <BaseSelect v-model="form.multimodal_model_ref">
-              <option value="">
-                {{ t('lensAdmin.placeholders.noModel') }}
-              </option>
-              <option
-                v-for="c in visionModelOptions"
-                :key="c.uuid"
-                :value="c.uuid"
-                :disabled="!isVisionModelEligible(c)"
-              >
-                {{ formatLLMConfigLabel(c) }}
-                {{ isVisionModelEligible(c) ? ' · Vision' : ' · Unavailable' }}
-              </option>
-            </BaseSelect>
-            <p
-              v-if="!visionModelOptions.some(isVisionModelEligible)"
-              class="mt-1 text-xs text-amber-700"
-            >
-              {{ t('lensAdmin.wizard.noVisionModel') }}
-              <router-link
-                v-if="isAdmin"
-                to="/management/llm/config"
-                class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
-              >
-                {{ t('lensAdmin.wizard.configureVisionModel') }}
-              </router-link>
-            </p>
-            <p class="mt-1 text-xs text-ink-500">
-              {{ t('lensAdmin.wizard.multimodalModelHint') }}
-            </p>
-          </FormRow>
-          <FormRow
             v-if="mode === 'edit'"
             :label="t('lensAdmin.fields.maxConcurrency')"
           >
@@ -357,7 +536,13 @@
               {{ t('lensAdmin.wizard.maxConcurrencyHint') }}
             </p>
           </FormRow>
-          <FormRow :label="t('lensAdmin.fields.executionMaxTokens')">
+          <h4 class="assistant-budget-heading">
+            {{ t('lensAdmin.assistantDetail.executionBudget') }}
+          </h4>
+          <FormRow
+            class="assistant-budget-field"
+            :label="t('lensAdmin.fields.executionMaxTokens')"
+          >
             <input
               v-model.number="form.execution_max_tokens"
               type="number"
@@ -367,7 +552,10 @@
               class="form-input w-40"
             />
           </FormRow>
-          <FormRow :label="t('lensAdmin.fields.executionMaxTurns')">
+          <FormRow
+            class="assistant-budget-field"
+            :label="t('lensAdmin.fields.executionMaxTurns')"
+          >
             <input
               v-model.number="form.execution_max_agent_turns"
               type="number"
@@ -380,44 +568,31 @@
               {{ t('lensAdmin.executionBudgetHint') }}
             </p>
           </FormRow>
+          <div v-if="isSmartMode" class="space-y-2">
+            <span class="text-sm font-medium text-ink-700">{{
+              t('lensAdmin.wizard.contextLabel')
+            }}</span>
+            <p class="mb-2 text-xs text-ink-500">
+              {{
+                t(
+                  `lensAdmin.wizard.${
+                    isSmartMode ? 'smartContextHint' : 'contextHint'
+                  }`
+                )
+              }}
+            </p>
+            <textarea
+              v-model="form.workspace_guide_overview"
+              class="form-input min-h-60"
+              :placeholder="t('lensAdmin.wizard.contextPlaceholder')"
+            />
+          </div>
         </div>
 
         <!-- Wizard Step 2 — Execution -->
-        <div v-else-if="wizardStep === 2" class="space-y-4">
-          <div v-if="form.mode === 'direct'" class="space-y-4">
-            <FormRow :label="t('lensAdmin.fields.type')">
-              <div class="grid gap-2 sm:grid-cols-3" role="radiogroup">
-                <label
-                  v-for="type in assistantTypeOptions"
-                  :key="type.value"
-                  class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm transition-colors"
-                  :class="
-                    form.capability === type.value
-                      ? 'border-brand-600 bg-brand-50 text-brand-700'
-                      : 'border-line bg-surface text-ink-600 hover:border-brand-300'
-                  "
-                >
-                  <input
-                    v-model="form.capability"
-                    type="radio"
-                    :value="type.value"
-                    class="sr-only"
-                  />
-                  <span
-                    class="h-3 w-3 rounded-full border-2"
-                    :class="
-                      form.capability === type.value
-                        ? 'border-brand-600 bg-brand-600'
-                        : 'border-line'
-                    "
-                  />
-                  <span>{{ type.label }}</span>
-                </label>
-              </div>
-            </FormRow>
-          </div>
+        <div v-else-if="activeStepKey === 'execution'" class="space-y-4">
           <div
-            v-else
+            v-if="isSmartMode"
             class="space-y-2 rounded-md border border-primary-200 bg-primary-50/50 p-3"
             data-testid="fixed-collaboration-members"
           >
@@ -449,268 +624,237 @@
               {{ t('lensAdmin.wizard.noCollaborationMembers') }}
             </p>
           </div>
-          <template v-if="form.mode === 'direct'">
+          <template v-if="requiresWorkspace">
             <fieldset
-              class="datasource-picker space-y-4 rounded-xl border border-line bg-surface p-4"
+              ref="knowledgePicker"
+              class="datasource-picker assistant-knowledge-field"
             >
-              <div class="flex items-center justify-between gap-3">
-                <legend class="text-sm font-semibold text-ink-900">
-                  {{ t('lensAdmin.datasourceSelection.title') }}
-                </legend>
-                <span class="text-xs text-ink-500"
-                  >{{ selectedDatasourceCount }}
-                  {{ t('lensAdmin.datasourceSelection.selected') }}</span
-                >
-              </div>
+              <legend class="assistant-knowledge-label">
+                {{ t('lensAdmin.datasourceSelection.knowledgeRequired') }}
+                <span class="text-danger-600" aria-hidden="true">*</span>
+              </legend>
               <div
-                v-if="datasourceOptions.length"
-                ref="datasourceSelectRef"
-                class="datasource-select"
-              >
-                <div
-                  class="datasource-select-trigger flex-wrap gap-2"
-                  :aria-expanded="datasourceMenuOpen"
-                  @click.stop="datasourceMenuOpen = !datasourceMenuOpen"
-                >
-                  <span
-                    v-for="binding in selectedDatasourceLabels"
-                    :key="binding.key"
-                    class="datasource-selection-label"
-                  >
-                    <PluginIcon
-                      :plugin-key="binding.source.plugin_key"
-                      :src="pluginIconUrl(binding.source.plugin_key)"
-                      :label="
-                        binding.source.plugin_key || binding.source.source_type
-                      "
-                    />
-                    <span class="min-w-0 truncate" :title="binding.label">
-                      {{ binding.label }}
-                    </span>
-                    <button
-                      type="button"
-                      class="datasource-selection-remove"
-                      :aria-label="`${t('common.delete')} ${binding.label}`"
-                      :disabled="saving"
-                      @click.stop="removeDatasourceBinding(binding)"
-                    >
-                      ×
-                    </button>
-                  </span>
-                  <span
-                    v-if="!selectedDatasourceLabels.length"
-                    class="min-w-0 flex-1 truncate"
-                  >
-                    {{ selectedDatasourceSummary }}
-                  </span>
-                  <button
-                    type="button"
-                    class="ml-auto rounded px-2 py-1 text-xs text-ink-400"
-                    :aria-expanded="datasourceMenuOpen"
-                    :aria-controls="'assistant-datasource-menu'"
-                    @click.stop="datasourceMenuOpen = !datasourceMenuOpen"
-                  >
-                    ⌄
-                  </button>
-                </div>
-                <div
-                  v-if="datasourceMenuOpen"
-                  id="assistant-datasource-menu"
-                  class="datasource-select-menu"
-                >
-                  <div class="mb-2 flex items-center gap-2">
-                    <input
-                      v-model="datasourceSearch"
-                      class="form-input"
-                      type="search"
-                      :placeholder="t('lensAdmin.datasourceSelection.search')"
-                      :aria-label="t('lensAdmin.datasourceSelection.search')"
-                    />
-                    <button
-                      v-if="selectedDatasourceCount"
-                      type="button"
-                      class="shrink-0 rounded-md px-2 py-2 text-xs text-ink-500 hover:bg-surface-sunken hover:text-ink-800"
-                      @click="clearDatasourceBindings"
-                    >
-                      {{ t('lensAdmin.datasourceSelection.clear') }}
-                    </button>
-                  </div>
-                  <div
-                    v-for="source in filteredDatasourceOptions"
-                    :key="source.uuid"
-                  >
-                    <label class="datasource-option">
-                      <input
-                        type="checkbox"
-                        :checked="isSourceFullySelected(source)"
-                        :indeterminate="
-                          hasAnySourceBinding(source) &&
-                          !isSourceFullySelected(source)
-                        "
-                        :disabled="
-                          saving ||
-                          (source.status !== 'active' &&
-                            !hasAnySourceBinding(source))
-                        "
-                        :aria-label="
-                          source.status === 'active'
-                            ? source.name
-                            : `${source.name} · ${t('lensAdmin.datasourceSelection.disabled')}`
-                        "
-                        class="h-4 w-4 rounded border-line text-brand-600"
-                        @change="
-                          selectSource(source, null, $event.target.checked)
-                        "
-                      />
-                      <PluginIcon
-                        :plugin-key="source.plugin_key"
-                        :src="pluginIconUrl(source.plugin_key)"
-                        :label="source.plugin_key || source.source_type"
-                      />
-                      <span class="min-w-0 flex-1 truncate">{{
-                        source.name
-                      }}</span>
-                      <span
-                        v-if="supportsSourceItemSelection(source)"
-                        class="text-xs text-ink-400"
-                      >
-                        {{ source.items?.length || 0 }}
-                      </span>
-                    </label>
-                    <div
-                      v-if="
-                        supportsSourceItemSelection(source) &&
-                        hasAnySourceBinding(source) &&
-                        source.items?.length > 1
-                      "
-                      class="ml-6 border-l border-line pl-2"
-                    >
-                      <label
-                        v-for="item in source.items"
-                        :key="item.uuid"
-                        class="datasource-item-option"
-                      >
-                        <input
-                          type="checkbox"
-                          :checked="hasSource(source, item)"
-                          :disabled="
-                            saving ||
-                            (source.status !== 'active' &&
-                              !hasSource(source, item)) ||
-                            (item.status !== 'active' &&
-                              !hasSource(source, item))
-                          "
-                          class="h-3.5 w-3.5 rounded border-line text-brand-600"
-                          @change="
-                            selectSource(source, item, $event.target.checked)
-                          "
-                        />
-                        <span class="truncate">{{ item.name }}</span>
-                      </label>
-                    </div>
-                  </div>
-                  <p
-                    v-if="!filteredDatasourceOptions.length"
-                    class="p-3 text-center text-xs text-ink-500"
-                  >
-                    {{ t('lensAdmin.datasourceSelection.empty') }}
-                  </p>
-                </div>
-              </div>
-              <p
-                v-else
-                class="rounded-lg bg-surface-sunken p-4 text-center text-sm text-ink-500"
-              >
-                {{ t('lensAdmin.datasourceSelection.empty') }}
-              </p>
-            </fieldset>
-            <div
-              v-if="isGeneralChatTask"
-              class="rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-700"
-            >
-              {{ t('lensAdmin.wizard.generalChatExecutionHint') }}
-            </div>
-            <FormRow
-              v-if="requiresWorkspace"
-              :label="t('lensAdmin.fields.retrievalPolicy')"
-            >
-              <div
-                class="grid gap-3 rounded-md border border-line bg-surface-sunken p-3"
-              >
-                <label class="block text-xs font-medium text-ink-600">
-                  {{ t('lensAdmin.fields.excludeExtensions') }}
-                  <textarea
-                    v-model="form.exclude_extensions_text"
-                    class="form-input mt-1 min-h-28 font-mono"
-                    :placeholder="t('lensAdmin.placeholders.extensions')"
-                  />
-                </label>
-                <label class="block text-xs font-medium text-ink-600">
-                  {{ t('lensAdmin.fields.excludeDirs') }}
-                  <textarea
-                    v-model="form.exclude_dirs_text"
-                    class="form-input mt-1 min-h-28 font-mono"
-                    :placeholder="t('lensAdmin.placeholders.excludeDirs')"
-                  />
-                </label>
-              </div>
-            </FormRow>
-            <FormRow
-              v-if="isCodeAnalysisTask"
-              :label="t('lensAdmin.fields.enableCodegraph')"
-            >
-              <label
-                class="flex cursor-pointer items-center gap-3 rounded-md border border-line bg-surface-sunken p-3"
+                v-if="knowledgeSources.length > 8"
+                class="assistant-knowledge-actions"
               >
                 <input
-                  type="checkbox"
-                  v-model="form.enable_codegraph"
-                  class="h-4 w-4 flex-shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
+                  v-model="datasourceSearch"
+                  type="search"
+                  class="form-input"
+                  :placeholder="t('lensAdmin.datasourceSelection.search')"
+                  :aria-label="t('lensAdmin.datasourceSelection.search')"
                 />
-                <span class="text-sm text-ink-700">{{
-                  t('lensAdmin.fields.enableCodegraphHint')
+              </div>
+              <div
+                v-if="visibleKnowledgeSources.length"
+                class="assistant-knowledge-list"
+              >
+                <div
+                  v-for="source in visibleKnowledgeSources"
+                  :key="source.uuid"
+                >
+                  <label class="assistant-knowledge-option">
+                    <input
+                      type="checkbox"
+                      :checked="isSourceFullySelected(source)"
+                      :indeterminate="
+                        hasAnySourceBinding(source) &&
+                        !isSourceFullySelected(source)
+                      "
+                      :disabled="
+                        !canSelectSource(source) && !hasAnySourceBinding(source)
+                      "
+                      @change="
+                        selectSource(source, null, $event.target.checked)
+                      "
+                    />
+                    <span>
+                      <strong>{{ source.name }}</strong>
+                      <small>{{ knowledgeSourceStatus(source) }}</small>
+                    </span>
+                  </label>
+                  <div
+                    v-if="
+                      supportsSourceItemSelection(source) &&
+                      hasAnySourceBinding(source) &&
+                      source.items?.length > 1
+                    "
+                    class="assistant-knowledge-items"
+                  >
+                    <label v-for="item in source.items" :key="item.uuid">
+                      <input
+                        type="checkbox"
+                        :checked="hasSource(source, item)"
+                        :disabled="
+                          (source.status !== 'active' ||
+                            item.status !== 'active') &&
+                          !hasSource(source, item)
+                        "
+                        @change="
+                          selectSource(source, item, $event.target.checked)
+                        "
+                      />
+                      <span>{{ item.name }}</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <p v-else class="assistant-knowledge-empty">
+                {{
+                  t(
+                    formResourcesLoading
+                      ? 'common.loading'
+                      : 'lensAdmin.datasourceSelection.empty'
+                  )
+                }}
+              </p>
+              <p class="assistant-knowledge-hint">
+                {{ t('lensAdmin.datasourceSelection.selectedHint') }}
+              </p>
+              <BaseButton
+                v-if="selectedDatasourceCount"
+                class="assistant-knowledge-clear"
+                size="sm"
+                variant="outline"
+                @click="clearDatasourceBindings"
+              >
+                {{ t('lensAdmin.datasourceSelection.clear') }}
+              </BaseButton>
+            </fieldset>
+            <section class="assistant-knowledge-policy">
+              <h4 class="assistant-knowledge-subtitle">
+                {{ t('lensAdmin.fields.retrievalPolicy') }}
+              </h4>
+              <label class="assistant-knowledge-field">
+                <span class="assistant-knowledge-label">{{
+                  t('lensAdmin.fields.excludeExtensions')
+                }}</span>
+                <textarea
+                  v-model="form.exclude_extensions_text"
+                  class="form-input form-input-mono"
+                  rows="1"
+                  :placeholder="t('lensAdmin.placeholders.extensions')"
+                />
+                <span class="assistant-knowledge-hint">
+                  {{ t('lensAdmin.datasourceSelection.excludeExtensionsHint') }}
+                </span>
+              </label>
+              <label class="assistant-knowledge-field">
+                <span class="assistant-knowledge-label">{{
+                  t('lensAdmin.fields.excludeDirs')
+                }}</span>
+                <textarea
+                  v-model="form.exclude_dirs_text"
+                  class="form-input form-input-mono"
+                  rows="1"
+                  :placeholder="t('lensAdmin.placeholders.excludeDirs')"
+                />
+                <span class="assistant-knowledge-hint">
+                  {{ t('lensAdmin.datasourceSelection.excludeDirsHint') }}
+                </span>
+              </label>
+            </section>
+            <button
+              v-if="isCodeAnalysisTask"
+              type="button"
+              role="switch"
+              class="assistant-knowledge-switch"
+              :aria-checked="!!form.enable_codegraph"
+              :disabled="saving"
+              @click="form.enable_codegraph = !form.enable_codegraph"
+            >
+              <span class="assistant-switch-copy">
+                <strong>{{ t('lensAdmin.fields.enableCodegraph') }}</strong
+                ><br />
+                <small>{{ t('lensAdmin.fields.enableCodegraphHint') }}</small>
+              </span>
+              <span class="assistant-switch-track" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              role="switch"
+              class="assistant-knowledge-switch assistant-citation-switch"
+              :aria-checked="form.enable_citations !== false"
+              :disabled="saving"
+              @click="form.enable_citations = form.enable_citations === false"
+            >
+              <span class="assistant-switch-copy">
+                <strong>{{ t('lensAdmin.fields.enableCitations') }}</strong
+                ><br />
+                <small>{{ t('lensAdmin.fields.enableCitationsHint') }}</small>
+              </span>
+              <span class="assistant-switch-track" aria-hidden="true" />
+            </button>
+            <section class="assistant-workspace-guide">
+              <h4 class="assistant-knowledge-subtitle">
+                {{ t('lensAdmin.datasourceSelection.workspaceGuide') }}
+              </h4>
+              <label class="assistant-knowledge-field">
+                <span class="assistant-knowledge-label">{{
+                  t('lensAdmin.wizard.contextLabel')
+                }}</span>
+                <textarea
+                  v-model="form.workspace_guide_overview"
+                  class="form-input form-input-mono"
+                  rows="6"
+                  :placeholder="t('lensAdmin.wizard.contextPlaceholder')"
+                />
+                <span class="assistant-knowledge-hint">{{
+                  t('lensAdmin.wizard.contextHint')
                 }}</span>
               </label>
-            </FormRow>
+            </section>
           </template>
         </div>
 
         <!-- Wizard Step 3 — Workspace, Skills, Environment & MCP -->
-        <div v-else-if="wizardStep === 3" class="flex flex-col space-y-5">
-          <div
-            v-if="isSmartMode"
-            class="rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-700"
-          >
-            {{ t('lensAdmin.wizard.smartResourcesHint') }}
-          </div>
-          <div class="order-1">
-            <span class="text-sm font-medium text-ink-700">{{
-              t('lensAdmin.wizard.contextLabel')
-            }}</span>
-            <p class="mb-2 text-xs text-ink-500">
-              {{
-                t(
-                  `lensAdmin.wizard.${
-                    isSmartMode ? 'smartContextHint' : 'contextHint'
-                  }`
-                )
-              }}
-            </p>
-            <textarea
-              v-model="form.workspace_guide_overview"
-              class="form-input min-h-60"
-              :placeholder="t('lensAdmin.wizard.contextPlaceholder')"
-            />
-          </div>
-          <template v-if="!isSmartMode">
-            <div class="order-3">
-              <div class="mb-2 text-sm font-medium text-ink-700">
-                {{ t('lensAdmin.wizard.skillsSection') }}
-              </div>
-              <p v-if="isGeneralChatTask" class="mb-2 text-xs text-ink-500">
-                {{ t('lensAdmin.wizard.generalChatSkillsHint') }}
+        <div
+          v-else-if="activeStepKey === 'tools'"
+          class="assistant-tool-fields"
+        >
+          <p v-if="isGeneralChatTask" class="assistant-tool-requirement">
+            {{ t('lensAdmin.wizard.setupGeneralChatRequirement') }}
+          </p>
+          <template v-for="section in toolSections" :key="section">
+            <div
+              v-if="section === 'workspace'"
+              class="assistant-workspace-guide"
+            >
+              <span class="text-sm font-medium text-ink-700">{{
+                t('lensAdmin.wizard.contextLabel')
+              }}</span>
+              <p class="mb-2 text-xs text-ink-500">
+                {{
+                  t(
+                    `lensAdmin.wizard.${
+                      isSmartMode ? 'smartContextHint' : 'contextHint'
+                    }`
+                  )
+                }}
               </p>
-              <div v-if="selectableSkills.length" class="space-y-2">
+              <textarea
+                v-model="form.workspace_guide_overview"
+                class="form-input min-h-60"
+                :placeholder="t('lensAdmin.wizard.contextPlaceholder')"
+              />
+            </div>
+            <section
+              v-else-if="section === 'skills'"
+              class="assistant-tool-card assistant-tools-skills"
+            >
+              <AssistantToolCardHeader
+                :icon="Sparkles"
+                :title="t('lensAdmin.wizard.skillsSection')"
+                :description="t('lensAdmin.wizard.skillsOverview')"
+                :count="toolCounts.skills"
+                :expanded="toolCatalogOpen('skills')"
+                @toggle="toggleToolCatalog('skills')"
+              />
+              <div
+                v-if="selectableSkills.length"
+                v-show="toolCatalogOpen('skills')"
+                class="space-y-2"
+              >
                 <div class="relative">
                   <Search
                     :size="16"
@@ -916,19 +1060,42 @@
                   {{ t('lensAdmin.wizard.noMatchingSkills') }}
                 </div>
               </div>
-              <div
-                v-else
-                class="rounded-md border border-line bg-surface-sunken p-3 text-sm text-ink-500"
+              <p
+                v-else-if="toolCatalogOpen('skills')"
+                class="assistant-tool-summary"
+                role="status"
               >
                 {{ t('lensAdmin.wizard.noSkills') }}
-              </div>
-            </div>
-            <div class="order-4">
-              <div class="mb-2 text-sm font-medium text-ink-700">
-                {{ t('lensAdmin.wizard.mcpSection') }}
-              </div>
+              </p>
+              <p
+                v-if="!toolCatalogOpen('skills')"
+                class="assistant-tool-summary"
+              >
+                {{
+                  t(
+                    toolCounts.skills
+                      ? 'lensAdmin.wizard.toolCatalogSummary'
+                      : 'lensAdmin.wizard.toolCatalogEmpty',
+                    { count: toolCounts.skills }
+                  )
+                }}
+              </p>
+            </section>
+            <section
+              v-else-if="section === 'mcp'"
+              class="assistant-tool-card assistant-tools-mcp"
+            >
+              <AssistantToolCardHeader
+                :icon="Plug"
+                :title="t('lensAdmin.wizard.mcpSection')"
+                :description="t('lensAdmin.wizard.mcpOverview')"
+                :count="toolCounts.mcp"
+                :expanded="toolCatalogOpen('mcp')"
+                @toggle="toggleToolCatalog('mcp')"
+              />
               <div
                 v-if="mcps.length"
+                v-show="toolCatalogOpen('mcp')"
                 class="space-y-2 rounded-md border border-line bg-surface-sunken p-2"
               >
                 <div
@@ -1108,30 +1275,49 @@
                   </div>
                 </div>
               </div>
-              <div
-                v-else
-                class="rounded-md border border-line bg-surface-sunken p-3 text-sm text-ink-500"
+              <p
+                v-else-if="toolCatalogOpen('mcp')"
+                class="assistant-tool-summary"
+                role="status"
               >
                 {{ t('lensAdmin.wizard.noMcp') }}
-              </div>
-            </div>
-            <div class="order-2">
-              <div class="mb-2 text-sm font-medium text-ink-700">
-                {{ t('lensAdmin.wizard.pluginSection') }}
-              </div>
+              </p>
+              <p v-if="!toolCatalogOpen('mcp')" class="assistant-tool-summary">
+                {{
+                  t(
+                    toolCounts.mcp
+                      ? 'lensAdmin.wizard.toolCatalogSummary'
+                      : 'lensAdmin.wizard.toolCatalogEmpty',
+                    { count: toolCounts.mcp }
+                  )
+                }}
+              </p>
+            </section>
+            <section v-else class="assistant-tool-card assistant-tools-plugins">
+              <AssistantToolCardHeader
+                :icon="KeyRound"
+                :title="t('lensAdmin.wizard.pluginSection')"
+                :description="t('lensAdmin.wizard.pluginsOverview')"
+                :count="toolCounts.plugins"
+                :expanded="toolCatalogOpen('plugins')"
+                @toggle="toggleToolCatalog('plugins')"
+              />
+              <p
+                v-if="missingSkillPluginRequirements.length"
+                class="mb-2 text-xs leading-5 text-warning-700"
+                role="status"
+              >
+                {{
+                  t('lensAdmin.wizard.pluginRequirementsMissing', {
+                    requirements: missingSkillPluginRequirements.join('; ')
+                  })
+                }}
+              </p>
               <div
+                v-if="activePluginConnections.length"
+                v-show="toolCatalogOpen('plugins')"
                 class="space-y-3 rounded-md border border-line bg-surface-sunken p-3"
               >
-                <p
-                  v-if="missingSkillPluginRequirements.length"
-                  class="text-xs leading-5 text-warning-700"
-                >
-                  {{
-                    t('lensAdmin.wizard.pluginRequirementsMissing', {
-                      requirements: missingSkillPluginRequirements.join('; ')
-                    })
-                  }}
-                </p>
                 <div
                   v-for="connection in activePluginConnections"
                   :key="connection.uuid"
@@ -1389,336 +1575,461 @@
                     </label>
                   </div>
                 </div>
-                <p
-                  v-if="!activePluginConnections.length"
-                  class="text-xs text-ink-500"
-                >
-                  {{ t('lensAdmin.wizard.pluginConnectionOptional') }}
-                </p>
               </div>
-            </div>
+              <p
+                v-else-if="toolCatalogOpen('plugins')"
+                class="assistant-tool-summary"
+                role="status"
+              >
+                {{ t('lensAdmin.wizard.pluginConnectionOptional') }}
+              </p>
+              <p
+                v-if="!toolCatalogOpen('plugins')"
+                class="assistant-tool-summary"
+              >
+                {{
+                  t(
+                    toolCounts.plugins
+                      ? 'lensAdmin.wizard.toolCatalogSummary'
+                      : 'lensAdmin.wizard.toolCatalogEmpty',
+                    { count: toolCounts.plugins }
+                  )
+                }}
+              </p>
+            </section>
           </template>
         </div>
 
         <!-- Wizard Step 4 — Authorization -->
-        <div v-else-if="wizardStep === 4" class="space-y-5">
-          <FormRow :label="t('lensAdmin.fields.visibility')">
-            <div class="grid grid-cols-2 gap-3">
+        <div
+          v-else-if="activeStepKey === 'access'"
+          class="assistant-access-fields"
+        >
+          <h4 class="assistant-access-subsection">
+            {{ t('lensAdmin.wizard.assistantAudience') }}
+            <small>{{ t('lensAdmin.wizard.assistantAudienceHint') }}</small>
+          </h4>
+          <FormRow :label="t('lensAdmin.wizard.assistantVisibilityLabel')">
+            <div
+              class="assistant-visibility-options grid"
+              role="radiogroup"
+              :aria-label="t('lensAdmin.wizard.assistantVisibilityLabel')"
+            >
               <label
-                v-for="opt in ['public', 'private']"
+                v-for="opt in ['public', 'tenant', 'private']"
                 :key="opt"
-                class="flex cursor-pointer items-start gap-3 rounded-lg border-2 p-3 transition-colors"
-                :class="
-                  form.visibility === opt
-                    ? opt === 'private'
-                      ? 'border-amber-400 bg-amber-50'
-                      : 'border-emerald-400 bg-emerald-50'
-                    : 'border-line bg-surface hover:border-brand-300'
-                "
+                class="assistant-visibility-option"
               >
                 <input
                   type="radio"
                   :value="opt"
                   v-model="form.visibility"
-                  class="sr-only"
-                />
-                <component
-                  :is="opt === 'private' ? LockIcon : GlobeIcon"
-                  class="mt-0.5 h-5 w-5 flex-shrink-0"
-                  :class="
-                    form.visibility === opt
-                      ? opt === 'private'
-                        ? 'text-amber-600'
-                        : 'text-emerald-600'
-                      : 'text-ink-400'
-                  "
+                  name="assistant-visibility"
                 />
                 <div class="min-w-0">
-                  <div
-                    class="text-sm font-semibold"
-                    :class="
-                      form.visibility === opt ? 'text-ink-900' : 'text-ink-600'
-                    "
-                  >
+                  <strong class="assistant-visibility-title">
                     {{ t(`lensAdmin.visibility.${opt}`) }}
-                  </div>
-                  <div class="mt-0.5 text-xs leading-5 text-ink-500">
+                  </strong>
+                  <span class="assistant-visibility-description">
                     {{ t(`lensAdmin.visibility.${opt}Desc`) }}
-                  </div>
+                  </span>
                 </div>
               </label>
             </div>
-            <p class="mt-2 text-xs text-ink-500">
-              {{ t('lensAdmin.wizard.visibilityHint') }}
-            </p>
-          </FormRow>
-
-          <FormRow
-            v-if="form.visibility === 'public'"
-            :label="t('lensAdmin.wizard.publicSharePolicyLabel')"
-          >
-            <BaseSelect v-model="form.public_share_policy">
-              <option value="inherit">
-                {{ t('lensAdmin.wizard.publicSharePolicyInherit') }}
-              </option>
-              <option value="public">
-                {{ t('lensAdmin.wizard.publicSharePolicyPublic') }}
-              </option>
-              <option value="login">
-                {{ t('lensAdmin.wizard.publicSharePolicyLogin') }}
-              </option>
-            </BaseSelect>
-            <p class="mt-1 text-xs text-ink-500">
-              {{ t('lensAdmin.wizard.publicSharePolicyHint') }}
-            </p>
-          </FormRow>
-
-          <div v-if="form.visibility === 'private'" class="space-y-4">
-            <div
-              class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700"
+            <p
+              v-if="form.visibility === 'public'"
+              role="status"
+              class="assistant-access-warning"
             >
-              <LockIcon class="mt-0.5 h-4 w-4 flex-shrink-0" />
-              <span>{{ t('lensAdmin.access.hint') }}</span>
-            </div>
-            <div class="grid gap-4 md:grid-cols-2">
+              <TriangleAlert :size="16" aria-hidden="true" />
+              <span>
+                <strong>{{ t('lensAdmin.wizard.publicWarningTitle') }}</strong>
+                {{ t('lensAdmin.wizard.publicWarningDetail') }}
+              </span>
+            </p>
+          </FormRow>
+
+          <p
+            v-if="form.visibility === 'private' && !canManageAccessGrants"
+            class="text-sm text-ink-500"
+          >
+            {{ t('lensAdmin.access.delegatedHint') }}
+          </p>
+          <div
+            v-if="form.visibility === 'private' && canManageAccessGrants"
+            class="assistant-access-selectors"
+          >
+            <section
+              class="assistant-access-selector"
+              data-testid="authorized-groups-selector"
+            >
+              <h5 class="assistant-grant-heading">
+                {{ t('lensAdmin.wizard.grantGroups') }}
+                <span class="assistant-grant-tag">{{
+                  t('lensAdmin.wizard.toolOptional')
+                }}</span>
+                <span
+                  v-if="form.access_group_ids.length"
+                  data-testid="authorized-groups-count"
+                  class="assistant-grant-tag"
+                >
+                  {{
+                    t('lensAdmin.wizard.grantCount', {
+                      count: form.access_group_ids.length
+                    })
+                  }}
+                </span>
+              </h5>
               <div
-                class="overflow-hidden rounded-lg border border-line"
-                data-testid="authorized-groups-selector"
+                v-if="
+                  unfilteredGroupTotal > GROUP_SEARCH_THRESHOLD ||
+                  groupSearch ||
+                  groupFailed
+                "
+                class="assistant-grant-search"
               >
-                <div
-                  class="flex items-center justify-between border-b border-line bg-surface-sunken px-3 py-2"
+                <input
+                  v-model="groupSearch"
+                  type="search"
+                  class="form-input assistant-access-search"
+                  data-testid="authorized-group-search"
+                  :aria-label="t('lensAdmin.access.searchGroups')"
+                  :placeholder="t('lensAdmin.access.searchGroupsPlaceholder')"
+                />
+              </div>
+              <div
+                v-if="orderedGroups.length"
+                class="assistant-grant-list"
+                @scroll.passive="maybeLoadMoreGroups"
+              >
+                <label
+                  v-for="g in orderedGroups"
+                  :key="g.id"
+                  data-testid="authorized-group-option"
+                  class="assistant-grant-row"
                 >
-                  <div
-                    class="flex items-center gap-2 text-sm font-medium text-ink-700"
-                  >
-                    <UsersIcon class="h-4 w-4 text-ink-400" />
-                    {{ t('lensAdmin.access.groups') }}
-                  </div>
-                  <span
-                    data-testid="authorized-groups-count"
-                    class="rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-ink-500"
-                  >
-                    {{ form.access_group_ids.length }}
-                  </span>
-                </div>
-                <div class="border-b border-line p-2">
                   <input
-                    v-model="groupSearch"
-                    type="search"
-                    class="form-input"
-                    data-testid="authorized-group-search"
-                    :aria-label="t('lensAdmin.access.searchGroups')"
-                    :placeholder="t('lensAdmin.access.searchGroupsPlaceholder')"
+                    type="checkbox"
+                    :value="g.id"
+                    v-model="form.access_group_ids"
+                    class="assistant-grant-check"
                   />
-                </div>
-                <div
-                  v-if="orderedGroups.length"
-                  class="max-h-52 space-y-1 overflow-y-auto p-2"
-                  @scroll.passive="maybeLoadMoreGroups"
-                >
-                  <label
-                    v-for="g in orderedGroups"
-                    :key="g.id"
-                    data-testid="authorized-group-option"
-                    class="flex cursor-pointer items-center gap-2.5 rounded-md border px-2.5 py-2 text-sm transition-colors"
-                    :class="
-                      form.access_group_ids.includes(g.id)
-                        ? 'border-brand-300 bg-brand-50 text-ink-900'
-                        : 'border-transparent text-ink-700 hover:bg-surface-sunken'
-                    "
-                  >
-                    <input
-                      type="checkbox"
-                      :value="g.id"
-                      v-model="form.access_group_ids"
-                      class="h-4 w-4 flex-shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
-                    />
-                    <UsersIcon class="h-4 w-4 flex-shrink-0 text-ink-400" />
-                    <span class="truncate">{{ g.name }}</span>
-                  </label>
-                  <p
-                    v-if="groupLoading"
-                    class="px-3 py-2 text-center text-xs text-ink-400"
-                  >
-                    {{ t('lensAdmin.access.loadingGroups') }}
-                  </p>
-                </div>
+                  <span class="min-w-0 break-words">{{ g.name }}</span>
+                </label>
                 <p
-                  v-if="groupLoading && !orderedGroups.length"
-                  class="px-3 py-3 text-center text-xs text-ink-400"
+                  v-if="groupLoading"
+                  class="assistant-grant-message"
+                  role="status"
                 >
                   {{ t('lensAdmin.access.loadingGroups') }}
                 </p>
-                <p
-                  v-else-if="groupFailed"
-                  class="px-3 py-3 text-center text-xs text-danger-700"
+              </div>
+              <p
+                v-if="groupLoading && !orderedGroups.length"
+                class="assistant-grant-message"
+                role="status"
+              >
+                {{ t('lensAdmin.access.loadingGroups') }}
+              </p>
+              <p
+                v-else-if="groupFailed"
+                class="assistant-grant-message text-danger-700"
+                role="status"
+              >
+                {{ t('lensAdmin.access.groupsFailed') }}
+                <button
+                  type="button"
+                  class="assistant-grant-retry"
+                  @click="loadGroups()"
                 >
-                  {{ t('lensAdmin.access.groupsFailed') }}
-                  <button
-                    type="button"
-                    class="ml-1 font-medium underline"
-                    @click="loadGroups()"
-                  >
-                    {{ t('lensAdmin.access.retry') }}
-                  </button>
-                </p>
-                <p
-                  v-else-if="!orderedGroups.length"
-                  class="px-3 py-8 text-center text-xs text-ink-400"
+                  {{ t('lensAdmin.access.retry') }}
+                </button>
+              </p>
+              <p
+                v-else-if="!groupResults.length"
+                class="assistant-grant-message"
+                role="status"
+              >
+                {{
+                  groupSearch.trim()
+                    ? t('lensAdmin.access.noGroupResults')
+                    : t('lensAdmin.access.noGroups')
+                }}
+              </p>
+              <p class="assistant-grant-hint">
+                {{ t('lensAdmin.wizard.grantGroupsHint') }}
+              </p>
+            </section>
+            <section
+              class="assistant-access-selector assistant-access-users"
+              :class="{ 'assistant-access-browse': userSearch.trim() }"
+              data-testid="authorized-users-selector"
+            >
+              <h5 class="assistant-grant-heading">
+                {{ t('lensAdmin.wizard.grantUsers') }}
+                <span class="assistant-grant-tag">{{
+                  t('lensAdmin.wizard.toolOptional')
+                }}</span>
+                <span
+                  v-if="form.access_user_ids.length"
+                  data-testid="authorized-users-count"
+                  class="assistant-grant-tag"
                 >
                   {{
-                    groupSearch.trim()
-                      ? t('lensAdmin.access.noGroupResults')
-                      : t('lensAdmin.access.noGroups')
+                    t('lensAdmin.wizard.grantCount', {
+                      count: form.access_user_ids.length
+                    })
                   }}
-                </p>
+                </span>
+              </h5>
+              <div class="assistant-grant-search">
+                <input
+                  v-model="userSearch"
+                  type="search"
+                  class="form-input assistant-access-search"
+                  data-testid="authorized-user-search"
+                  :aria-label="t('lensAdmin.access.searchUsers')"
+                  :placeholder="t('lensAdmin.access.searchUsersPlaceholder')"
+                />
               </div>
-
               <div
-                class="overflow-hidden rounded-lg border border-line"
-                data-testid="authorized-users-selector"
+                v-if="orderedUsers.length"
+                class="assistant-grant-list"
+                @scroll.passive="maybeLoadMoreUsers"
               >
-                <div
-                  class="flex items-center justify-between border-b border-line bg-surface-sunken px-3 py-2"
+                <label
+                  v-for="u in orderedUsers"
+                  :key="u.id"
+                  data-testid="authorized-user-option"
+                  class="assistant-grant-row"
                 >
-                  <div
-                    class="flex items-center gap-2 text-sm font-medium text-ink-700"
-                  >
-                    <UserIcon class="h-4 w-4 text-ink-400" />
-                    {{ t('lensAdmin.access.users') }}
-                  </div>
-                  <span
-                    data-testid="authorized-users-count"
-                    class="rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-ink-500"
-                  >
-                    {{ form.access_user_ids.length }}
-                  </span>
-                </div>
-                <div class="border-b border-line p-2">
                   <input
-                    v-model="userSearch"
-                    type="search"
-                    class="form-input"
-                    data-testid="authorized-user-search"
-                    :aria-label="t('lensAdmin.access.searchUsers')"
-                    :placeholder="t('lensAdmin.access.searchUsersPlaceholder')"
+                    type="checkbox"
+                    :value="u.id"
+                    v-model="form.access_user_ids"
+                    class="assistant-grant-check"
                   />
-                </div>
-                <div
-                  v-if="orderedUsers.length"
-                  class="max-h-52 space-y-1 overflow-y-auto p-2"
-                  @scroll.passive="maybeLoadMoreUsers"
-                >
-                  <label
-                    v-for="u in orderedUsers"
-                    :key="u.id"
-                    data-testid="authorized-user-option"
-                    class="flex cursor-pointer items-center gap-2.5 rounded-md border px-2.5 py-2 text-sm transition-colors"
-                    :class="
-                      form.access_user_ids.includes(u.id)
-                        ? 'border-brand-300 bg-brand-50'
-                        : 'border-transparent hover:bg-surface-sunken'
-                    "
+                  <span
+                    class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700"
                   >
-                    <input
-                      type="checkbox"
-                      :value="u.id"
-                      v-model="form.access_user_ids"
-                      class="h-4 w-4 flex-shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
-                    />
-                    <span
-                      class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700"
-                    >
-                      {{ userInitial(u) }}
-                    </span>
-                    <div class="min-w-0 flex-1">
-                      <div class="truncate text-ink-900">
-                        {{ userLabel(u) }}
-                      </div>
-                      <div v-if="u.email" class="truncate text-xs text-ink-400">
-                        {{ u.email }}
-                      </div>
+                    {{ userInitial(u) }}
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="break-words text-ink-900">
+                      {{ userLabel(u) }}
                     </div>
-                  </label>
-                  <p
-                    v-if="userLoading"
-                    class="px-3 py-2 text-center text-xs text-ink-400"
-                  >
-                    {{ t('lensAdmin.access.loadingUsers') }}
-                  </p>
-                </div>
+                    <div v-if="u.email" class="break-all text-xs text-ink-500">
+                      {{ u.email }}
+                    </div>
+                  </div>
+                </label>
                 <p
-                  v-if="userLoading && !orderedUsers.length"
-                  class="px-3 py-3 text-center text-xs text-ink-400"
+                  v-if="userLoading"
+                  class="assistant-grant-message"
+                  role="status"
                 >
                   {{ t('lensAdmin.access.loadingUsers') }}
                 </p>
-                <p
-                  v-else-if="userFailed"
-                  class="px-3 py-3 text-center text-xs text-danger-700"
-                >
-                  {{ t('lensAdmin.access.usersFailed') }}
-                  <button
-                    type="button"
-                    class="ml-1 font-medium underline"
-                    @click="loadUsers()"
-                  >
-                    {{ t('lensAdmin.access.retry') }}
-                  </button>
-                </p>
-                <p
-                  v-else-if="!orderedUsers.length"
-                  class="px-3 py-8 text-center text-xs text-ink-400"
-                >
-                  {{
-                    userSearch.trim()
-                      ? t('lensAdmin.access.noUserResults')
-                      : t('lensAdmin.access.noUsers')
-                  }}
-                </p>
               </div>
-            </div>
+              <p
+                v-if="userLoading && !orderedUsers.length"
+                class="assistant-grant-message"
+                role="status"
+              >
+                {{ t('lensAdmin.access.loadingUsers') }}
+              </p>
+              <p
+                v-else-if="userFailed"
+                class="assistant-grant-message text-danger-700"
+                role="status"
+              >
+                {{ t('lensAdmin.access.usersFailed') }}
+                <button
+                  type="button"
+                  class="assistant-grant-retry"
+                  @click="loadUsers()"
+                >
+                  {{ t('lensAdmin.access.retry') }}
+                </button>
+              </p>
+              <p
+                v-else-if="!userResults.length"
+                class="assistant-grant-message"
+                role="status"
+              >
+                {{
+                  userSearch.trim()
+                    ? t('lensAdmin.access.noUserResults')
+                    : t('lensAdmin.access.noUsers')
+                }}
+              </p>
+              <p class="assistant-grant-hint">
+                {{ t('lensAdmin.wizard.grantUsersHint') }}
+              </p>
+            </section>
           </div>
+          <section class="assistant-share-section">
+            <h4 class="assistant-access-subsection">
+              {{ t('lensAdmin.wizard.shareAudience') }}
+              <small>{{ t('lensAdmin.wizard.shareAudienceHint') }}</small>
+            </h4>
+            <FormRow :label="t('lensAdmin.wizard.publicSharePolicyLabel')">
+              <div
+                class="assistant-visibility-options grid"
+                role="radiogroup"
+                :aria-label="t('lensAdmin.wizard.publicSharePolicyLabel')"
+              >
+                <label
+                  v-for="policy in form.visibility === 'public'
+                    ? ['public', 'login', 'inherit']
+                    : ['public', 'login']"
+                  :key="policy"
+                  class="assistant-visibility-option assistant-share-option"
+                >
+                  <input
+                    type="radio"
+                    :value="policy"
+                    name="assistant-share-policy"
+                    :checked="
+                      (form.visibility === 'public'
+                        ? form.public_share_policy
+                        : 'login') === policy
+                    "
+                    :disabled="form.visibility !== 'public'"
+                    @change="form.public_share_policy = policy"
+                  />
+                  <span class="min-w-0">
+                    <strong class="assistant-visibility-title">{{
+                      t(sharePolicyCopy[policy].title)
+                    }}</strong>
+                    <span class="assistant-visibility-description">
+                      {{
+                        t(
+                          policy === 'public' && form.visibility !== 'public'
+                            ? 'lensAdmin.wizard.sharePublicUnavailable'
+                            : sharePolicyCopy[policy].hint
+                        )
+                      }}
+                    </span>
+                  </span>
+                </label>
+              </div>
+              <p class="mt-2 text-xs text-ink-500">
+                {{ t('lensAdmin.wizard.publicSharePolicyHint') }}
+              </p>
+            </FormRow>
+          </section>
         </div>
 
-        <p v-if="formError" class="mt-4 text-sm text-danger-700">
-          {{ formError }}
+        <p
+          v-if="
+            activeStepKey === 'access' &&
+            !canSaveAssistant &&
+            !saving &&
+            !formResourcesLoading
+          "
+          class="mt-4 text-sm text-amber-700"
+        >
+          {{ t('lensAdmin.creation.validationHint') }}
         </p>
       </section>
-    </div>
+    </fieldset>
 
     <template #footer>
-      <div class="flex items-center justify-between">
+      <p
+        v-if="formError"
+        class="mb-2 break-words text-sm text-danger-700"
+        role="alert"
+      >
+        {{ formError }}
+      </p>
+      <div
+        class="assistant-form-actions flex flex-wrap items-center justify-between gap-3"
+        :class="{
+          'assistant-form-step-actions':
+            mode === 'create' &&
+            !embedded &&
+            !typePickerOpen &&
+            !quickCreate &&
+            wizardStep > 1
+        }"
+      >
         <BaseButton
-          variant="outline"
-          @click="wizardStep > 1 ? prevWizardStep() : $emit('close')"
+          :variant="mode === 'create' && !embedded ? 'ghost' : 'outline'"
+          :disabled="saving"
+          @click="
+            (mode !== 'create' || embedded) &&
+            !typePickerOpen &&
+            !quickCreate &&
+            wizardStep > 1
+              ? prevWizardStep()
+              : $emit('close')
+          "
         >
-          {{ wizardStep > 1 ? t('lensAdmin.wizard.back') : t('common.cancel') }}
+          {{
+            (mode !== 'create' || embedded) &&
+            !typePickerOpen &&
+            !quickCreate &&
+            wizardStep > 1
+              ? t('lensAdmin.wizard.back')
+              : t('common.cancel')
+          }}
         </BaseButton>
-        <div class="flex items-center gap-3">
-          <span class="text-xs text-ink-400"
-            >{{ wizardStep }} / {{ WIZARD_STEP_COUNT }}</span
+        <div class="flex flex-wrap items-center gap-3">
+          <span v-if="typePickerOpen" class="text-xs text-ink-500">{{
+            t('lensAdmin.creation.chooseTypeFooter')
+          }}</span>
+          <BaseButton
+            v-else-if="quickCreate"
+            variant="outline"
+            :disabled="saving"
+            @click="useStepByStep"
+            >{{ t('lensAdmin.creation.switchToSteps') }}</BaseButton
+          >
+          <span
+            v-else-if="mode === 'edit' || embedded"
+            class="text-xs text-ink-400"
+            >{{ wizardStep }} / {{ wizardStepCount }}</span
           >
           <BaseButton
-            v-if="wizardStep < WIZARD_STEP_COUNT"
+            v-else-if="wizardStep > 1"
+            variant="ghost"
+            :disabled="saving"
+            @click="prevWizardStep"
+          >
+            {{ t('lensAdmin.wizard.back') }}
+          </BaseButton>
+          <BaseButton
+            v-if="
+              !typePickerOpen && !quickCreate && wizardStep < wizardStepCount
+            "
             variant="primary"
-            :disabled="!canProceedWizard"
+            :disabled="saving || !canProceedWizard"
             @click="nextWizardStep"
           >
             {{ t('lensAdmin.wizard.next') }}
           </BaseButton>
-          <BaseButton
-            v-else
-            variant="primary"
-            :loading="saving"
-            @click="$emit('save')"
-          >
-            {{
-              mode === 'create'
-                ? t('lensAdmin.wizard.finish')
-                : t('common.save')
-            }}
-          </BaseButton>
+          <template v-else-if="!typePickerOpen">
+            <BaseButton
+              :variant="continueLabel ? 'outline' : 'primary'"
+              :loading="saving"
+              :disabled="!canSaveAssistant"
+              @click="submitAssistant()"
+            >
+              {{
+                mode === 'create'
+                  ? t('lensAdmin.creation.create')
+                  : t('common.save')
+              }}
+            </BaseButton>
+            <BaseButton
+              v-if="continueLabel"
+              :loading="saving"
+              :disabled="!canSaveAssistant"
+              @click="submitAssistant(true)"
+              >{{ continueLabel }}</BaseButton
+            >
+          </template>
         </div>
       </div>
     </template>
@@ -1727,26 +2038,39 @@
 
 <script setup>
 import {
+  Cpu,
+  Database,
+  MessageSquare,
   Eye as EyeIcon,
   EyeOff as EyeOffIcon,
-  Globe as GlobeIcon,
-  Lock as LockIcon,
+  KeyRound,
+  Plug,
   Search,
-  User as UserIcon,
+  Sparkles,
+  TriangleAlert,
   Users as UsersIcon
 } from '@lucide/vue'
-import { computed, defineComponent, h, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  computed,
+  defineComponent,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { managementApi } from '@/admin/api/management'
+import { listAssistantAccessSubjects } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import PluginIcon from '@/components/ui/PluginIcon.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useUserStore } from '@/store/user'
 import { pluginDisplayName as translatedPluginDisplayName } from '@/utils/pluginI18n'
+import { generateUUID } from '@/utils/uuid'
 
+import AssistantToolCardHeader from './components/AssistantToolCardHeader.vue'
 import EnvironmentSetValues from './components/EnvironmentSetValues.vue'
 
 import { EMPTY_VALUE, formatLLMConfigLabel } from './adminHelpers'
@@ -1766,10 +2090,12 @@ import {
 } from './assistantSkills'
 
 import { toggleBinding } from './assistantDatasources'
+import { datasourceAvailabilityStatus } from './datasourceHelpers'
 
 const props = defineProps({
   show: Boolean,
   mode: { type: String, default: 'create' },
+  initialStep: { type: String, default: 'basic' },
   // Shared reactive form object owned by the parent; this drawer writes into
   // it directly so the parent's save() can read the result unchanged.
   form: { type: Object, required: true },
@@ -1785,19 +2111,23 @@ const props = defineProps({
   datasourceOptions: { type: Array, default: () => [] },
   formResourcesLoading: Boolean,
   saving: Boolean,
+  embedded: Boolean,
+  continueLabel: { type: String, default: '' },
   formError: { type: String, default: '' }
 })
 
-defineEmits(['close', 'save'])
+const emit = defineEmits(['close', 'save'])
 
 const { t, te } = useI18n()
 const userStore = useUserStore()
+const canManageAccessGrants = computed(() => !userStore.delegation)
 const isAdmin = computed(() => userStore.userHasFeature('admin_console'))
 const isSmartMode = computed(() => props.form.mode === 'smart')
 const collaborationMemberOptions = computed(() =>
   props.assistants.filter(
     (assistant) =>
       assistant.status === 'active' &&
+      assistant.is_enabled !== false &&
       (assistant.mode || assistant.routing_mode || 'direct') === 'direct' &&
       assistant.uuid !== props.form.uuid
   )
@@ -1840,7 +2170,9 @@ const missingSkillPluginRequirements = computed(() => {
 })
 
 const emptyValue = EMPTY_VALUE
-const WIZARD_STEP_COUNT = 4
+const typePickerOpen = ref(false)
+const quickCreate = ref(false)
+const GROUP_SEARCH_THRESHOLD = 8
 const ACCESS_PAGE_SIZE = 20
 const SEARCH_DELAY_MS = 250
 const LOAD_MORE_THRESHOLD_PX = 96
@@ -1874,6 +2206,7 @@ function isVisionModelEligible(config) {
 }
 const groupPage = ref(1)
 const groupTotal = ref(0)
+const unfilteredGroupTotal = ref(0)
 const groupResults = ref([])
 const groupOptions = ref(new Map())
 const groupLoading = ref(false)
@@ -1887,6 +2220,38 @@ const userLoading = ref(false)
 const userFailed = ref(false)
 const userSearch = ref('')
 const skillSearch = ref('')
+const useSetupLayout = computed(() => props.embedded || props.mode === 'create')
+const sharePolicyCopy = {
+  public: {
+    title: 'lensAdmin.wizard.publicSharePolicyPublic',
+    hint: 'lensAdmin.wizard.sharePublicDetail'
+  },
+  login: {
+    title: 'lensAdmin.wizard.publicSharePolicyLogin',
+    hint: 'lensAdmin.wizard.shareLoginDetail'
+  },
+  inherit: {
+    title: 'lensAdmin.wizard.publicSharePolicyInherit',
+    hint: 'lensAdmin.wizard.shareInheritDetail'
+  }
+}
+const toolCatalogStates = ref({})
+const toolCounts = computed(() => ({
+  skills: props.form.skill_uuids?.length || 0,
+  mcp: props.form.mcp_uuids?.length || 0,
+  plugins: selectedPluginBindings.value.filter(
+    (binding) => binding.enabled !== false
+  ).length
+}))
+
+function toolCatalogOpen(kind) {
+  return toolCatalogStates.value[kind] ?? toolCounts.value[kind] > 0
+}
+
+function toggleToolCatalog(kind) {
+  toolCatalogStates.value[kind] = !toolCatalogOpen(kind)
+}
+
 const groupRequest = createLatestRequestRunner()
 const userRequest = createLatestRequestRunner()
 let groupSearchTimer = null
@@ -1899,8 +2264,17 @@ watch(
   () => props.show,
   (show) => {
     if (show) {
-      wizardStep.value = 1
+      wizardStep.value = Math.max(
+        1,
+        wizardStepsMeta.value.findIndex(
+          (step) => step.key === props.initialStep
+        ) + 1
+      )
+      typePickerOpen.value = props.mode === 'create' && !props.form.capability
+      quickCreate.value = false
+      datasourceSearch.value = ''
       skillSearch.value = ''
+      toolCatalogStates.value = {}
       initialSkillSelection.value =
         props.mode === 'edit' ? [...(props.form.skill_uuids || [])] : []
       initialMcpSelection.value =
@@ -1915,7 +2289,8 @@ watch(
 watch(
   groupSearch,
   () => {
-    if (!props.show || resettingAccessSelectors) return
+    if (!props.show || resettingAccessSelectors || !canManageAccessGrants.value)
+      return
     if (groupSearchTimer) clearTimeout(groupSearchTimer)
     groupAbortController?.abort()
     groupRequest.invalidate()
@@ -1933,10 +2308,15 @@ watch(
   { flush: 'sync' }
 )
 
+watch(canManageAccessGrants, () => {
+  if (props.show) initializeAccessSelectors()
+})
+
 watch(
   userSearch,
   () => {
-    if (!props.show || resettingAccessSelectors) return
+    if (!props.show || resettingAccessSelectors || !canManageAccessGrants.value)
+      return
     if (userSearchTimer) clearTimeout(userSearchTimer)
     userAbortController?.abort()
     userRequest.invalidate()
@@ -1956,24 +2336,6 @@ watch(
 
 onBeforeUnmount(resetPendingAccessRequests)
 
-function closeDatasourceMenuOnOutsideClick(event) {
-  if (!datasourceSelectRef.value?.contains(event.target)) {
-    datasourceMenuOpen.value = false
-  }
-}
-
-document.addEventListener('pointerdown', closeDatasourceMenuOnOutsideClick)
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', closeDatasourceMenuOnOutsideClick)
-})
-
-watch(
-  () => props.show,
-  (visible) => {
-    if (!visible) datasourceMenuOpen.value = false
-  }
-)
-
 const FormRow = defineComponent({
   props: {
     label: {
@@ -1983,7 +2345,7 @@ const FormRow = defineComponent({
   },
   setup(rowProps, { slots }) {
     return () =>
-      h('div', [
+      h('div', { class: 'assistant-form-row' }, [
         h(
           'label',
           { class: 'mb-1 block text-sm font-medium text-ink-700' },
@@ -2001,7 +2363,31 @@ const drawerTitle = computed(() =>
 )
 
 const drawerSubtitle = computed(() =>
-  props.mode === 'edit' ? props.form.name || '' : ''
+  typePickerOpen.value
+    ? t(
+        props.mode === 'create'
+          ? 'lensAdmin.creation.chooseTypeStep'
+          : 'lensAdmin.creation.chooseTypeHint'
+      )
+    : quickCreate.value
+      ? `${selectedTypeLabel.value} · ${t('lensAdmin.creation.quickCreate')}`
+      : props.mode === 'create'
+        ? t('lensAdmin.creation.stepSubtitle', {
+            type: selectedTypeLabel.value,
+            step: wizardStep.value,
+            total: wizardStepCount.value
+          })
+        : `${selectedTypeLabel.value} · ${wizardStep.value} / ${wizardStepCount.value}`
+)
+
+const flowHeading = ref(null)
+
+watch(
+  [typePickerOpen, quickCreate, wizardStep],
+  () => {
+    if (useSetupLayout.value && props.show) flowHeading.value?.focus()
+  },
+  { flush: 'post' }
 )
 
 const slugMaxLength = 180
@@ -2021,151 +2407,317 @@ const slugLengthClass = computed(() => {
   return 'text-ink-400'
 })
 
-const wizardStepsMeta = computed(() => [
-  {
-    key: 'basic',
-    title: t('lensAdmin.wizard.step1Title'),
-    description: t('lensAdmin.wizard.step1Desc')
-  },
-  {
-    key: 'execution',
-    title: t('lensAdmin.wizard.step2Title'),
-    description: t(
-      `lensAdmin.wizard.${isSmartMode.value ? 'step2SmartDesc' : 'step2Desc'}`
-    )
-  },
-  {
-    key: 'tools',
-    title: t('lensAdmin.wizard.step3Title'),
-    description: t(
-      `lensAdmin.wizard.${isSmartMode.value ? 'step3SmartDesc' : 'step3Desc'}`
-    )
-  },
-  {
-    key: 'access',
-    title: t('lensAdmin.wizard.step4Title'),
-    description: t('lensAdmin.wizard.step4Desc')
-  }
-])
-
-const canProceedWizard = computed(() => {
-  if (wizardStep.value === 1) {
-    return (
-      !!props.form.name?.trim() &&
-      slugPattern.test(canonicalSlug.value) &&
-      canonicalSlug.value.length <= slugMaxLength &&
-      !!props.form.agent_model_ref
-    )
-  }
-  if (wizardStep.value === 2) {
-    if (isSmartMode.value) {
-      return (props.form.collaboration_member_uuids || []).length > 0
-    }
-    if (!props.form.capability) return false
-    if (isGeneralChatTask.value) return true
-    return (props.form.datasource_bindings || []).length > 0
-  }
-  if (wizardStep.value === 3) {
-    if (isSmartMode.value) return true
-    const hasGeneralChatExecutionTool =
-      !isGeneralChatTask.value ||
-      (props.form.skill_uuids || []).length > 0 ||
-      selectedPluginBindings.value.some((binding) => binding.enabled !== false)
-    return (
-      hasGeneralChatExecutionTool &&
-      selectedSkillEnvironmentsConfigured() &&
-      selectedMcpEnvironmentsConfigured() &&
-      missingSkillPluginRequirements.value.length === 0
-    )
-  }
-  return true
-})
-
+const selectedType = computed(() =>
+  isSmartMode.value ? 'smart' : props.form.capability
+)
 const assistantTypeOptions = computed(() => [
   {
-    value: 'general_chat',
-    label: t('lensAdmin.assistantTypes.generalChat')
+    value: 'knowledge_qa',
+    label: t('lensAdmin.assistantTypes.knowledgeQa'),
+    icon: Database
   },
   {
     value: 'code_analysis',
-    label: t('lensAdmin.assistantTypes.codeAnalysis')
+    label: t('lensAdmin.assistantTypes.codeAnalysis'),
+    icon: Cpu
   },
   {
-    value: 'knowledge_qa',
-    label: t('lensAdmin.assistantTypes.knowledgeQa')
-  }
+    value: 'general_chat',
+    label: t('lensAdmin.assistantTypes.generalChat'),
+    icon: MessageSquare
+  },
+  { value: 'smart', label: t('lensAdmin.routingModes.smart'), icon: UsersIcon }
 ])
-
-const datasourceMenuOpen = ref(false)
-const datasourceSelectRef = ref(null)
-const datasourceSearch = ref('')
-const selectedDatasourceCount = computed(
-  () =>
-    new Set(
-      (props.form.datasource_bindings || []).map(
-        (binding) => binding.datasource_uuid
-      )
-    ).size
+const pickerTypeOptions = computed(() =>
+  assistantTypeOptions.value.map((type) => ({
+    ...type,
+    requirement: t(
+      `lensAdmin.creation.${type.value === 'general_chat' ? 'requiresTools' : type.value === 'smart' ? 'requiresMembers' : 'requiresKnowledge'}`
+    ),
+    steps: [
+      t('lensAdmin.wizard.step1Title'),
+      ...(type.value === 'smart'
+        ? [t('lensAdmin.wizard.collaborationMembers')]
+        : type.value === 'general_chat'
+          ? []
+          : [t('lensAdmin.creation.knowledgeStep')]),
+      ...(type.value === 'smart' ? [] : [t('lensAdmin.wizard.step3Title')]),
+      t('lensAdmin.wizard.step4Title')
+    ]
+  }))
 )
-const selectedDatasourceSummary = computed(() => {
-  const selected = props.datasourceOptions.filter((source) =>
-    hasAnySourceBinding(source)
-  )
-  if (!selected.length) return t('lensAdmin.datasourceSelection.placeholder')
-  const names = selected
-    .slice(0, 2)
-    .map((source) => source.name)
-    .join(', ')
-  return selected.length > 2 ? `${names} +${selected.length - 2}` : names
-})
-const selectedDatasourceLabels = computed(() => {
-  const labels = []
-  const collapsedSources = new Set()
-  for (const binding of props.form.datasource_bindings || []) {
-    const source = props.datasourceOptions.find(
-      (item) => item.uuid === binding.datasource_uuid
-    )
-    if (!source) continue
-    if (
-      supportsSourceItemSelection(source) &&
-      source.items?.length > 0 &&
-      source.items.every((item) =>
-        (props.form.datasource_bindings || []).some(
-          (row) =>
-            row.datasource_uuid === source.uuid && row.item_uuid === item.uuid
-        )
-      )
-    ) {
-      if (collapsedSources.has(source.uuid)) continue
-      collapsedSources.add(source.uuid)
-      labels.push({
-        key: `${source.uuid}:source`,
-        label: source.name,
-        source,
-        item: null
-      })
-      continue
+const selectedTypeLabel = computed(
+  () =>
+    assistantTypeOptions.value.find((type) => type.value === selectedType.value)
+      ?.label || ''
+)
+const wizardStepsMeta = computed(() => {
+  const steps = [
+    {
+      key: 'basic',
+      title: t('lensAdmin.wizard.step1Title'),
+      description: t('lensAdmin.wizard.step1Desc')
     }
-    const item = !supportsSourceItemSelection(source)
-      ? null
-      : source.items?.find((child) => child.uuid === binding.item_uuid)
-    labels.push({
-      key: `${source.uuid}:${binding.item_uuid || 'source'}`,
-      label: item ? `${source.name} / ${item.name}` : source.name,
-      source,
-      item: item || null
+  ]
+  if (isSmartMode.value || requiresWorkspace.value) {
+    steps.push({
+      key: 'execution',
+      title: t(
+        isSmartMode.value
+          ? 'lensAdmin.wizard.collaborationMembers'
+          : 'lensAdmin.creation.knowledgeStep'
+      ),
+      description: t(
+        isSmartMode.value
+          ? 'lensAdmin.wizard.step2SmartDesc'
+          : 'lensAdmin.creation.knowledgeStepHint'
+      )
     })
   }
-  return labels
+  if (!isSmartMode.value) {
+    steps.push({
+      key: 'tools',
+      title: t('lensAdmin.wizard.step3Title'),
+      description: t('lensAdmin.wizard.step3Desc')
+    })
+  }
+  steps.push({
+    key: 'access',
+    title: t('lensAdmin.wizard.step4Title'),
+    description: t('lensAdmin.wizard.step4Desc')
+  })
+  return steps
 })
-const filteredDatasourceOptions = computed(() => {
-  const query = datasourceSearch.value.trim().toLowerCase()
-  return props.datasourceOptions.filter(
-    (source) =>
-      source.status === 'active' &&
-      (!query || source.name.toLowerCase().includes(query))
+const wizardStepCount = computed(() => wizardStepsMeta.value.length)
+const activeStepKey = computed(
+  () => wizardStepsMeta.value[wizardStep.value - 1]?.key
+)
+const wizardStepDescription = computed(() => {
+  if (activeStepKey.value === 'access')
+    return t('lensAdmin.wizard.setupAccessDescription')
+  return wizardStepsMeta.value[wizardStep.value - 1]?.description
+})
+const toolSections = computed(() => {
+  if (isSmartMode.value) return []
+  const workspace = requiresWorkspace.value ? [] : ['workspace']
+  return useSetupLayout.value
+    ? ['skills', 'mcp', 'plugins', ...workspace]
+    : [...workspace, 'plugins', 'skills', 'mcp']
+})
+const basicConfigurationComplete = computed(
+  () =>
+    !!props.form.name?.trim() &&
+    props.form.name.trim().length <= 160 &&
+    slugPattern.test(canonicalSlug.value) &&
+    canonicalSlug.value.length <= slugMaxLength &&
+    chatModelOptions.value.some(
+      (model) => model.uuid === props.form.agent_model_ref
+    )
+)
+const executionConfigurationComplete = computed(() => {
+  if (isSmartMode.value) {
+    const members = props.form.collaboration_member_uuids || []
+    return (
+      members.length > 0 &&
+      (!quickCreate.value ||
+        members.every((uuid) =>
+          collaborationMemberOptions.value.some(
+            (member) => member.uuid === uuid
+          )
+        ))
+    )
+  }
+  if (!requiresWorkspace.value) return !!props.form.capability
+  const bindings = props.form.datasource_bindings || []
+  return (
+    bindings.length > 0 &&
+    (!quickCreate.value ||
+      bindings.every((binding) =>
+        props.datasourceOptions.some(
+          (source) =>
+            source.uuid === binding.datasource_uuid &&
+            source.status === 'active'
+        )
+      ))
   )
 })
+const toolsConfigurationComplete = computed(() => {
+  if (isSmartMode.value) return true
+  const selected = props.form.skill_uuids || []
+  const hasGeneralChatExecutionTool =
+    !isGeneralChatTask.value ||
+    selected.length > 0 ||
+    selectedPluginBindings.value.some((binding) => binding.enabled !== false)
+  return (
+    hasGeneralChatExecutionTool &&
+    selectedSkillEnvironmentsConfigured() &&
+    selectedMcpEnvironmentsConfigured() &&
+    missingSkillPluginRequirements.value.length === 0
+  )
+})
+const canProceedWizard = computed(() => {
+  if (props.saving || props.formResourcesLoading) return false
+  if (activeStepKey.value === 'basic') return basicConfigurationComplete.value
+  if (activeStepKey.value === 'execution')
+    return executionConfigurationComplete.value
+  if (activeStepKey.value === 'tools') return toolsConfigurationComplete.value
+  return true
+})
+const quickSkillOptions = computed(() =>
+  filterSelectableSkills(props.skills, '').filter(
+    (skill) =>
+      skill.enabled !== false &&
+      !skillEnvironment(skill).length &&
+      !(skill.definition?.required_plugins || []).length
+  )
+)
+const quickModelLabel = computed(() => {
+  const model = chatModelOptions.value.find(
+    (item) => item.uuid === props.form.agent_model_ref
+  )
+  return model
+    ? formatLLMConfigLabel(model)
+    : t('lensAdmin.creation.needsModel')
+})
+const canSaveAssistant = computed(
+  () =>
+    !props.saving &&
+    !props.formResourcesLoading &&
+    !typePickerOpen.value &&
+    basicConfigurationComplete.value &&
+    executionConfigurationComplete.value &&
+    toolsConfigurationComplete.value &&
+    (!quickCreate.value ||
+      !isGeneralChatTask.value ||
+      isSmartMode.value ||
+      ((props.form.skill_uuids || []).length > 0 &&
+        props.form.skill_uuids.every((uuid) =>
+          quickSkillOptions.value.some((skill) => skill.uuid === uuid)
+        )))
+)
+
+function selectAssistantType(type, quick = false) {
+  if (props.saving) return
+  const previousType = selectedType.value
+  props.form.mode = type === 'smart' ? 'smart' : 'direct'
+  props.form.capability = type === 'smart' ? 'general_chat' : type
+  if (previousType !== type) {
+    wizardStep.value = 1
+    props.form.collaboration_member_uuids = []
+    if (type === 'general_chat' || type === 'smart') {
+      props.form.datasource_bindings = []
+      props.form.lensnode_uuid = ''
+    }
+  }
+  quickCreate.value = quick && props.mode === 'create'
+  typePickerOpen.value = false
+  if (quickCreate.value) {
+    props.form.slug ||= `assistant-${generateUUID()}`
+    props.form.agent_model_ref = chatModelOptions.value.some(
+      (model) => model.uuid === props.form.agent_model_ref
+    )
+      ? props.form.agent_model_ref
+      : chatModelOptions.value[0]?.uuid || ''
+    props.form.visibility = 'private'
+    props.form.access_group_ids = []
+    props.form.access_user_ids = []
+    props.form.public_share_policy = 'inherit'
+    props.form.lensnode_uuid = ''
+    props.form.pre_prompt = ''
+    props.form.post_prompt = ''
+    props.form.workspace_guide_overview = ''
+    props.form.skill_environment_set_uuids = {}
+    props.form.skill_environment_drafts = {}
+    props.form.mcp_environment_set_uuids = {}
+    props.form.mcp_environment_drafts = {}
+    props.form.execution_max_tokens = 0
+    props.form.execution_max_agent_turns = 0
+    props.form.exclude_extensions_text = ''
+    props.form.exclude_dirs_text = ''
+    props.form.enable_citations = true
+    props.form.mcp_uuids = []
+    props.form.plugin_bindings = []
+    props.form.skill_uuids =
+      isGeneralChatTask.value && !isSmartMode.value
+        ? (props.form.skill_uuids || []).filter((uuid) =>
+            quickSkillOptions.value.some((skill) => skill.uuid === uuid)
+          )
+        : []
+    props.form.multimodal_model_ref = ''
+    props.form.decision_model_ref = ''
+    props.form.decision_auto = true
+    props.form.decision_gates = {}
+    props.form.decision_analyses = {}
+  }
+}
+
+function useStepByStep() {
+  if (props.saving) return
+  quickCreate.value = false
+  wizardStep.value = 1
+}
+
+function toggleQuickDatasource(source, checked) {
+  props.form.datasource_bindings = toggleBinding(
+    props.form.datasource_bindings || [],
+    source,
+    null,
+    checked
+  )
+}
+
+function submitAssistant(advance = false) {
+  if (canSaveAssistant.value) emit('save', advance)
+}
+
+watch(
+  () => props.llmConfigOptions,
+  () => {
+    if (quickCreate.value && !props.form.agent_model_ref && !props.saving) {
+      props.form.agent_model_ref = chatModelOptions.value[0]?.uuid || ''
+    }
+  }
+)
+
+const datasourceSearch = ref('')
+const knowledgePicker = ref(null)
+const selectedDatasourceCount = computed(
+  () => (props.form.datasource_bindings || []).length
+)
+const filteredDatasourceOptions = computed(() =>
+  props.datasourceOptions.filter((source) => source.status === 'active')
+)
+const knowledgeSources = computed(() =>
+  props.datasourceOptions.filter(
+    (source) => source.status === 'active' || hasAnySourceBinding(source)
+  )
+)
+const visibleKnowledgeSources = computed(() => {
+  const query =
+    knowledgeSources.value.length > 8
+      ? datasourceSearch.value.trim().toLowerCase()
+      : ''
+  return knowledgeSources.value.filter(
+    (source) => !query || source.name.toLowerCase().includes(query)
+  )
+})
+
+function knowledgeSourceStatus(source) {
+  if (source.status !== 'active') return t('common.status.disabled')
+  if (source.source_type === 'upload')
+    return t('lensAdmin.datasourceWizard.fileUploadTitle')
+  if (source.source_type === 'managed_workspace')
+    return t(
+      `lensAdmin.availability.${datasourceAvailabilityStatus(source.availability_status)}`
+    )
+  if (source.current_sync || source.sync_state?.last_status === 'running')
+    return t('lensAdmin.table.syncRunning')
+  if (source.last_error || source.sync_state?.last_status === 'failed')
+    return t('lensAdmin.datasourceDetail.files.syncFailed')
+  if (source.last_synced_at)
+    return t('lensAdmin.datasourceDetail.files.syncSynced')
+  return t('lensAdmin.table.notSynced')
+}
 
 const isGeneralChatTask = computed(
   () => props.form.capability === 'general_chat'
@@ -2195,7 +2747,9 @@ watch(
 
 const chatModelOptions = computed(() =>
   props.llmConfigOptions.filter(
-    (config) => !config.model_type || config.model_type === 'llm'
+    (config) =>
+      config.is_active !== false &&
+      (!config.model_type || config.model_type === 'llm')
   )
 )
 const decisionModelOptions = computed(() =>
@@ -2521,15 +3075,22 @@ watch(
 )
 
 function nextWizardStep() {
-  if (wizardStep.value < WIZARD_STEP_COUNT) wizardStep.value++
+  if (canProceedWizard.value && wizardStep.value < wizardStepCount.value)
+    wizardStep.value++
 }
 
 function prevWizardStep() {
-  if (wizardStep.value > 1) wizardStep.value--
+  if (!props.saving && wizardStep.value > 1) wizardStep.value--
 }
 
 function userLabel(user) {
-  return user.display_name || user.username || user.email || `#${user.id}`
+  return (
+    user.display_name ||
+    user.name ||
+    user.username ||
+    user.email ||
+    `#${user.id}`
+  )
 }
 
 function userInitial(user) {
@@ -2602,6 +3163,7 @@ function initializeAccessSelectors() {
   resettingAccessSelectors = true
   groupPage.value = 1
   groupTotal.value = 0
+  unfilteredGroupTotal.value = 0
   groupResults.value = []
   groupFailed.value = false
   groupSearch.value = ''
@@ -2611,12 +3173,18 @@ function initializeAccessSelectors() {
   userFailed.value = false
   userSearch.value = ''
   resettingAccessSelectors = false
+  if (!canManageAccessGrants.value) {
+    groupOptions.value = new Map()
+    userOptions.value = new Map()
+    return
+  }
   seedAssignedOptions()
   loadGroups(1)
   loadUsers(1)
 }
 
 async function loadGroups(page = groupPage.value) {
+  if (!canManageAccessGrants.value) return
   groupPage.value = page
   groupLoading.value = true
   groupFailed.value = false
@@ -2626,34 +3194,34 @@ async function loadGroups(page = groupPage.value) {
   const controller = new AbortController()
   groupAbortController = controller
   const result = await groupRequest.run(() =>
-    managementApi.getGroups(
+    listAssistantAccessSubjects(
       {
         page,
         page_size: ACCESS_PAGE_SIZE,
-        compact: true,
         ...(search ? { search } : {})
       },
       { signal: controller.signal }
     )
   )
-  if (!result.current) return
+  if (!result.current || !canManageAccessGrants.value) return
   if (groupAbortController === controller) groupAbortController = null
   groupLoading.value = false
   if (result.error) {
     groupFailed.value = true
     return
   }
-  const rows = Array.isArray(result.value)
-    ? result.value
-    : (result.value?.results ?? [])
-  groupPage.value = Number(result.value?.page) || page
-  groupTotal.value = Number(result.value?.count) || rows.length
+  const payload = result.value?.groups
+  const rows = payload?.results ?? []
+  groupPage.value = page
+  groupTotal.value = Number(payload?.count) || rows.length
+  if (!search) unfilteredGroupTotal.value = groupTotal.value
   groupResults.value =
     page === 1 ? rows : appendUniqueOptions(groupResults.value, rows)
   cacheOptions(groupOptions, rows)
 }
 
 async function loadUsers(page = userPage.value) {
+  if (!canManageAccessGrants.value) return
   userPage.value = page
   userLoading.value = true
   userFailed.value = false
@@ -2663,28 +3231,26 @@ async function loadUsers(page = userPage.value) {
   const controller = new AbortController()
   userAbortController = controller
   const result = await userRequest.run(() =>
-    managementApi.getUsers(
+    listAssistantAccessSubjects(
       {
         page,
         page_size: ACCESS_PAGE_SIZE,
-        compact: true,
         ...(search ? { search } : {})
       },
       { signal: controller.signal }
     )
   )
-  if (!result.current) return
+  if (!result.current || !canManageAccessGrants.value) return
   if (userAbortController === controller) userAbortController = null
   userLoading.value = false
   if (result.error) {
     userFailed.value = true
     return
   }
-  const rows = Array.isArray(result.value)
-    ? result.value
-    : (result.value?.results ?? [])
-  userPage.value = Number(result.value?.page) || page
-  userTotal.value = Number(result.value?.count) || rows.length
+  const payload = result.value?.users
+  const rows = payload?.results ?? []
+  userPage.value = page
+  userTotal.value = Number(payload?.count) || rows.length
   userResults.value =
     page === 1 ? rows : appendUniqueOptions(userResults.value, rows)
   cacheOptions(userOptions, rows)
@@ -2875,9 +3441,9 @@ function hasSource(source, item = null) {
   return (props.form.datasource_bindings || []).some(
     (binding) =>
       binding.datasource_uuid === source.uuid &&
-      (!supportsSourceItemSelection(source)
-        ? !item
-        : (binding.item_uuid || null) === (item?.uuid || null))
+      (!supportsSourceItemSelection(source) ||
+        !binding.item_uuid ||
+        binding.item_uuid === item?.uuid)
   )
 }
 
@@ -2888,41 +3454,80 @@ function hasAnySourceBinding(source) {
 }
 
 function isSourceFullySelected(source) {
-  if (!supportsSourceItemSelection(source) || !source.items?.length) {
-    return hasSource(source)
-  }
-  return source.items.every((item) => hasSource(source, item))
+  if (hasSource(source)) return true
+  if (!canSelectSource(source)) return hasAnySourceBinding(source)
+  if (!supportsSourceItemSelection(source)) return false
+  const activeItems = (source.items || []).filter(
+    (item) => item.status === 'active'
+  )
+  return (
+    activeItems.length > 0 &&
+    activeItems.every((item) => hasSource(source, item))
+  )
+}
+
+function canSelectSource(source) {
+  return (
+    source.status === 'active' &&
+    (!supportsSourceItemSelection(source) ||
+      !source.items?.length ||
+      source.items.some((item) => item.status === 'active'))
+  )
 }
 
 function selectSource(source, item, checked) {
-  if (!item && supportsSourceItemSelection(source) && source.items?.length) {
-    props.form.datasource_bindings = (
-      props.form.datasource_bindings || []
-    ).filter((binding) => binding.datasource_uuid !== source.uuid)
-    if (checked) {
-      props.form.datasource_bindings = source.items.reduce(
-        (bindings, child) => toggleBinding(bindings, source, child, true),
-        props.form.datasource_bindings
-      )
-    }
+  const bindings = props.form.datasource_bindings || []
+  const otherSources = bindings.filter(
+    (binding) => binding.datasource_uuid !== source.uuid
+  )
+  if (
+    checked &&
+    (!canSelectSource(source) || (item && item.status !== 'active'))
+  ) {
     return
   }
+  const activeItems = (source.items || []).filter(
+    (child) => child.status === 'active'
+  )
+  if (!item) {
+    if (
+      !checked ||
+      !supportsSourceItemSelection(source) ||
+      !source.items?.length
+    ) {
+      props.form.datasource_bindings = checked
+        ? toggleBinding(otherSources, source, null, true)
+        : otherSources
+      return
+    }
+    props.form.datasource_bindings = activeItems.reduce(
+      (rows, child) => toggleBinding(rows, source, child, true),
+      bindings
+    )
+    return
+  }
+  const initialBindings = hasSource(source)
+    ? activeItems.reduce(
+        (rows, child) => toggleBinding(rows, source, child, true),
+        otherSources
+      )
+    : bindings
   props.form.datasource_bindings = toggleBinding(
-    props.form.datasource_bindings || [],
+    initialBindings,
     source,
     item,
     checked
   )
 }
 
-function clearDatasourceBindings() {
+async function clearDatasourceBindings() {
   if (props.saving) return
   props.form.datasource_bindings = []
-}
-
-function removeDatasourceBinding(binding) {
-  if (props.saving) return
-  selectSource(binding.source, binding.item, false)
+  await nextTick()
+  const focus = knowledgePicker.value?.querySelector(
+    'input[type="search"], input[type="checkbox"]:not(:disabled)'
+  )
+  ;(focus || flowHeading.value)?.focus()
 }
 </script>
 
@@ -3077,26 +3682,235 @@ function removeDatasourceBinding(binding) {
   @apply py-1.5 text-xs;
 }
 
-.datasource-select {
+.assistant-knowledge-field,
+.assistant-knowledge-policy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.assistant-knowledge-policy {
+  gap: 14px;
+  padding-top: 14px;
+}
+
+.assistant-knowledge-label {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.assistant-knowledge-field > legend {
+  padding: 0 0 6px;
+}
+
+.assistant-knowledge-subtitle {
+  margin: 0 0 10px;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: normal;
+}
+
+.assistant-knowledge-policy > h4 {
+  margin-bottom: 12px;
+}
+
+.assistant-knowledge-field textarea.form-input.form-input-mono {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.assistant-knowledge-policy textarea.form-input.form-input-mono {
+  min-height: 34px;
+  padding: 6px 10px;
+}
+
+.assistant-knowledge-list {
+  overflow: hidden;
+  margin-bottom: 12px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+}
+
+.assistant-knowledge-field:has(input[type='search']) .assistant-knowledge-list {
+  max-height: 19rem;
+  overflow-y: auto;
+}
+
+.assistant-knowledge-list > div + div {
+  border-top: 1px solid var(--sl-border-soft);
+}
+
+.assistant-knowledge-option,
+.assistant-knowledge-items > label,
+.assistant-knowledge-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  cursor: pointer;
+}
+
+.assistant-knowledge-option:has(input:checked, input:indeterminate) {
+  background: var(--sl-brand-soft);
+}
+
+.assistant-knowledge-option:hover,
+.assistant-knowledge-items > label:hover {
+  background: var(--sl-bg-hover);
+}
+
+.assistant-knowledge-option:focus-within,
+.assistant-knowledge-items > label:focus-within,
+.assistant-knowledge-switch:focus-within {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+
+.assistant-knowledge-option:has(input:disabled),
+.assistant-knowledge-items > label:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.assistant-knowledge-option > span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-knowledge-option strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.assistant-knowledge-option small {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.assistant-knowledge-option input,
+.assistant-knowledge-items input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--sl-accent);
+}
+
+.assistant-knowledge-items > label {
+  padding-inline-start: 36px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-knowledge-switch {
+  width: 100%;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sl-border-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: start;
+}
+
+.assistant-switch-copy {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.assistant-switch-copy strong {
+  font-weight: 600;
+}
+
+.assistant-switch-copy small {
+  color: var(--sl-text-muted);
+  font-size: 13px;
+}
+
+.assistant-switch-track {
   position: relative;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--sl-border-strong);
 }
-.datasource-selection-label {
-  @apply inline-flex max-w-full items-center gap-1 rounded-md border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-800;
+
+.assistant-switch-track::after {
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  content: '';
 }
-.datasource-selection-remove {
-  @apply inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-sm leading-none text-brand-500 hover:bg-brand-100 hover:text-brand-800 disabled:cursor-not-allowed disabled:opacity-50;
+
+.assistant-knowledge-switch[aria-checked='true'] .assistant-switch-track {
+  background: var(--sl-accent);
 }
-.datasource-select-trigger {
-  @apply flex w-full items-center gap-2 rounded-lg border border-line bg-surface-sunken px-3 py-2.5 text-left text-sm text-ink-700;
+
+.assistant-knowledge-switch[aria-checked='true']
+  .assistant-switch-track::after {
+  transform: translateX(14px);
 }
-.datasource-select-menu {
-  @apply absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-line bg-surface p-2 shadow-lg;
+
+@media (forced-colors: active) {
+  .assistant-switch-track {
+    outline: 1px solid ButtonText;
+  }
+
+  .assistant-switch-track::after {
+    border: 1px solid ButtonText;
+  }
 }
-.datasource-option {
-  @apply flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-surface-sunken;
+
+.assistant-knowledge-hint {
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
 }
-.datasource-item-option {
-  @apply flex cursor-pointer items-center gap-2 py-1.5 text-xs text-ink-600;
+
+.assistant-knowledge-empty {
+  padding: 12px 14px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+
+.assistant-knowledge-clear {
+  align-self: flex-start;
+}
+
+@media (min-width: 821px) {
+  .assistant-knowledge-option {
+    padding-bottom: 12.4px;
+  }
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .assistant-knowledge-policy textarea.form-input.form-input-mono {
+    min-height: 44px;
+  }
+
+  .assistant-knowledge-items > label,
+  .assistant-knowledge-switch {
+    min-height: 44px;
+  }
+
+  :global(:root:has(.layout-admin)) .assistant-knowledge-clear[data-ui-button] {
+    min-height: 44px;
+  }
 }
 
 @media (max-width: 767px) {

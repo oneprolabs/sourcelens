@@ -4,7 +4,7 @@ export function createFeishuResourceValidation(onChange, delay = 350) {
   let urls = []
   const entries = new Map()
 
-  function publish(duplicateMessage = 'Duplicate resource address.') {
+  function publish() {
     const seen = new Set()
     const resources = urls.map((url) => {
       const duplicate = url && seen.has(url)
@@ -12,7 +12,8 @@ export function createFeishuResourceValidation(onChange, delay = 350) {
       return {
         url,
         status: duplicate ? 'failed' : entries.get(url)?.status || '',
-        message: duplicate ? duplicateMessage : entries.get(url)?.message || ''
+        duplicate: Boolean(duplicate),
+        failure: duplicate ? undefined : entries.get(url)?.failure
       }
     })
     onChange({
@@ -31,7 +32,7 @@ export function createFeishuResourceValidation(onChange, delay = 350) {
     urls = []
   }
 
-  function update(nextConnection, values, validate, duplicateMessage) {
+  function update(nextConnection, values, validate) {
     if (connection !== nextConnection) reset()
     connection = nextConnection
     urls = (values || []).map((value) => String(value || '').trim())
@@ -43,20 +44,21 @@ export function createFeishuResourceValidation(onChange, delay = 350) {
     }
     for (const url of urls) {
       if (!connection || !url || entries.has(url)) continue
-      const entry = { status: 'checking', message: '', timer: null }
+      const entry = { status: 'checking', timer: null }
       entries.set(url, entry)
       entry.timer = setTimeout(async () => {
         try {
-          entry.message = await validate(url)
-          entry.status = 'success'
+          const result = await validate(url)
+          entry.status = result?.valid === true ? 'success' : 'failed'
+          if (entry.status === 'failed') entry.failure = result
         } catch (error) {
-          entry.message = error.message
+          entry.failure = error?.response?.data
           entry.status = 'failed'
         }
-        if (entries.get(url) === entry) publish(duplicateMessage)
+        if (entries.get(url) === entry) publish()
       }, delay)
     }
-    publish(duplicateMessage)
+    publish()
   }
 
   return { update, reset }

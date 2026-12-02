@@ -11,22 +11,27 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .lensnode_auth import hash_lensnode_token
+from .lensnode_auth import hash_lensnode_token, requires_protected_run_start
 from .models import DataSource, LensNode, Run, SessionCleanupOperation
+from .node_load_history import record_node_load_sample
 from .run_trace import RunTraceValidationError, append_run_trace_events
 from .services import (
     acknowledge_run_admitted,
     acknowledge_run_checkpoint_ready,
     append_lensnode_output,
+    claim_protected_run_start,
+    claim_run_dispatch_delivery,
     finish_lensnode_run,
     lensnode_group_name,
+    protected_run_start_group_name,
     reconcile_lensnode_active_runs,
     record_lensnode_run_activity,
     record_lensnode_run_event,
+    record_run_dispatch_stopped,
+    record_run_stop_confirmation,
+    retry_terminal_run_stops,
     resume_awaiting_runs_for_lensnode,
-    run_live_cache_key,
     schedule_lensnode_disconnect_grace_check,
-    RUN_LIVE_CACHE_TTL_SECONDS,
 )
 from .tasks import CONVERSION_CHECKPOINT_KEY
 from .tasks import conversion_checkpoint_from_metadata
@@ -75,13 +80,22 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
 
         token = self._query_token()
         self._token_hash = hash_lensnode_token(token) if token else ""
+        self._executor_instance_id = self._query_executor_instance_id()
+        self._workspace_id = self._query_workspace_id()
+        self._run_start_nonce = None
+        if requires_protected_run_start(self._token_hash):
+            params = parse_qs(self.scope.get("query_string", b"").decode("utf-8"))
+            self._run_start_nonce = self._parse_uuid((params.get("run_start_nonce") or [""])[0])
+            if not self._workspace_id or not self._executor_instance_id or not self._run_start_nonce:
+                await self.close(code=4400)
+                return
         self.lensnode = await self._authenticate_lensnode(token)
         if self.lensnode is None:
             await self.close(code=4401)
             return
 
         self.group_name = lensnode_group_name(self.lensnode.uuid)
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self._refresh_command_groups()
         await self.accept()
         session_workspace_cleanup_task.delay()
         await self.send_json(
@@ -99,6 +113,8 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if getattr(self, "lensnode", None) is None:
             return
         await self.channel_layer.group_discard(self.group_name, self.channel_name)
+        if getattr(self, "_run_start_nonce", None):
+            await self.channel_layer.group_discard(protected_run_start_group_name(self.lensnode.uuid), self.channel_name)
         disconnected_at = await self._mark_disconnected(
             self.lensnode.uuid, self.channel_name
         )
@@ -136,6 +152,10 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
             await self._handle_run_output(content)
         elif frame_type == "run_done":
             await self._handle_run_done(content)
+        elif frame_type == "run_stopped":
+            await self._handle_run_stopped(content)
+        elif frame_type == "run_dispatch_stopped":
+            await self._handle_run_dispatch_stopped(content)
         elif frame_type == "session_cleanup_done":
             cleanup_error = str(content.get("error") or "")
             await _ack_session_cleanup(
@@ -199,7 +219,50 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
     async def lensnode_command(self, event):
         """Forward a control-plane command to the connected LensNode."""
 
-        await self.send_json(event["payload"])
+        payload = event["payload"]
+        if payload.get("type") == "run_start_v2":
+            return
+        if payload.get("type") == "run_start":
+            if getattr(self, "_run_start_nonce", None):
+                return
+            if payload.get("delivery_fence_v1") is True:
+                allowed = await database_sync_to_async(claim_run_dispatch_delivery)(
+                    payload.get("run_uuid"), payload.get("dispatch_id"), self.lensnode.uuid,
+                    self.channel_name, getattr(self, "_token_hash", ""),
+                    getattr(self, "_executor_instance_id", ""),
+                    getattr(self, "_workspace_id", ""),
+                )
+            else:
+                allowed = await self._is_current_connection()
+            if not allowed:
+                LOGGER.warning(
+                    "Ignored run_start for non-owning LensNode connection node=%s connection=%s",
+                    self.lensnode.uuid,
+                    self.channel_name,
+                )
+                return
+        await self.send_json(payload)
+
+    async def lensnode_run_start_v2(self, event):
+        """Sign the dispatch for the socket that successfully claims it."""
+
+        nonce = getattr(self, "_run_start_nonce", None)
+        if not nonce:
+            return
+        payload = event["payload"]
+        proof = await database_sync_to_async(claim_protected_run_start)(
+            payload, self.lensnode.uuid, self.channel_name, self._query_token(),
+            self._executor_instance_id, self._workspace_id, str(nonce),
+        )
+        if proof:
+            await self.send_json({**payload, "start_proof": proof})
+
+    async def _refresh_command_groups(self):
+        """Refresh group membership for both shared commands and protected starts."""
+
+        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        if getattr(self, "_run_start_nonce", None):
+            await self.channel_layer.group_add(protected_run_start_group_name(self.lensnode.uuid), self.channel_name)
 
     def _query_token(self):
         """Return the token from the WebSocket query string."""
@@ -207,6 +270,25 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         raw = self.scope.get("query_string", b"").decode("utf-8")
         values = parse_qs(raw)
         return (values.get("token") or [""])[0]
+
+    def _query_executor_instance_id(self):
+        """Return the bounded execution identity supplied at connection time."""
+
+        raw = self.scope.get("query_string", b"").decode("utf-8")
+        values = parse_qs(raw)
+        value = (values.get("executor_instance_id") or [""])[0]
+        return value.strip() if isinstance(value, str) and len(value.strip()) <= 128 else ""
+
+    def _query_workspace_id(self):
+        """Return the optional durable workspace identity supplied by a node."""
+
+        raw = self.scope.get("query_string", b"").decode("utf-8")
+        values = parse_qs(raw)
+        value = (values.get("workspace_id") or [""])[0]
+        try:
+            return str(uuid.UUID(value)) if value else ""
+        except (TypeError, ValueError, AttributeError):
+            return ""
 
     @database_sync_to_async
     def _authenticate_lensnode(self, token):
@@ -221,7 +303,7 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         )
         if lensnode is None:
             return None
-        if lensnode.enrollment_status != LensNode.EnrollmentStatus.APPROVED:
+        if not lensnode.is_approved:
             return None
         if lensnode.token_revoked:
             return None
@@ -294,30 +376,52 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
             return
         active_runs = content.get("active_runs") or []
         active_datasource_operations = content.get("active_datasource_operations")
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
-        await self._update_lensnode_report(content, require_versions=True)
+        reported_executor = content.get("executor_instance_id")
+        if isinstance(reported_executor, str) and len(reported_executor.strip()) <= 128:
+            reported_executor = reported_executor.strip()
+            if self._executor_instance_id and reported_executor != self._executor_instance_id:
+                await self.close(code=4400)
+                return
+        else:
+            reported_executor = ""
+        reported_workspace = content.get("workspace_id") or ""
+        connection_workspace = getattr(self, "_workspace_id", "")
+        if reported_workspace != connection_workspace:
+            await self.close(code=4400)
+            return
+        if not await self._update_lensnode_report(content, require_versions=True):
+            await self._ack_superseded_report("hello_ack")
+            return
+        if reported_executor:
+            self._executor_instance_id = reported_executor
+        await self._refresh_command_groups()
         await database_sync_to_async(reconcile_orphaned_datasource_conversions)(
             self.lensnode.uuid,
             self.channel_name,
             active_datasource_operations,
         )
         await database_sync_to_async(reconcile_lensnode_active_runs)(
-            self.lensnode.uuid, active_runs
+            self.lensnode.uuid, active_runs, connection_id=self.channel_name
         )
         # A node that (re)connected may own RUNNING runs with a resume
         # deadline whose checkpoints survived on its workspace volume.
         await database_sync_to_async(resume_awaiting_runs_for_lensnode)(
             self.lensnode.uuid,
             active_runs,
+            connection_id=self.channel_name,
         )
+        await database_sync_to_async(retry_terminal_run_stops)(self.lensnode.uuid)
         await self.send_json({"type": "hello_ack"})
 
     async def _handle_heartbeat(self, content):
         if not await self._is_token_valid():
             await self.close(code=4401)
             return
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
-        await self._update_lensnode_report(content, require_versions=False)
+        if not await self._update_lensnode_report(content, require_versions=False):
+            await self._ack_superseded_report("heartbeat_ack")
+            return
+        await self._refresh_command_groups()
+        await database_sync_to_async(retry_terminal_run_stops)(self.lensnode.uuid)
         await self.send_json(
             {
                 "type": "heartbeat_ack",
@@ -331,6 +435,8 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if not await self._is_token_valid():
             await self.close(code=4401)
             return
+        if not await self._is_current_connection():
+            return
         request_id = str(content.get("request_id") or "")
         if not request_id:
             return
@@ -343,9 +449,40 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         return LensNode.objects.filter(
             pk=self.lensnode.pk,
             auth_token_hash=getattr(self, "_token_hash", ""),
-            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            enrollment_status__in=LensNode.approved_statuses(),
             token_revoked=False,
         ).exists()
+
+    @database_sync_to_async
+    def _is_current_connection(self):
+        """Return whether this socket is still the node's active owner."""
+
+        return LensNode.objects.filter(
+            pk=self.lensnode.pk,
+            connection_id=self.channel_name,
+            auth_token_hash=getattr(self, "_token_hash", ""),
+            enrollment_status__in=LensNode.approved_statuses(),
+            token_revoked=False,
+        ).exists()
+
+    async def _ack_superseded_report(self, frame_type):
+        """Keep an older socket reachable for cancellation while an owner exists."""
+
+        if await self._has_current_connection():
+            await self.send_json({"type": frame_type, "superseded": True})
+        else:
+            await self.close(code=4409)
+
+    @database_sync_to_async
+    def _has_current_connection(self):
+        """Return whether the node currently has an authenticated owner."""
+
+        return LensNode.objects.filter(
+            pk=self.lensnode.pk,
+            auth_token_hash=getattr(self, "_token_hash", ""),
+            enrollment_status__in=LensNode.approved_statuses(),
+            token_revoked=False,
+        ).exclude(connection_id="").exists()
 
     def _cache_health_probe_ack(self, request_id):
         cache.set(
@@ -409,10 +546,21 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
             report["protocol_version"] = content.get("protocol_version", "")
         if require_versions or content.get("agent_version") is not None:
             report["agent_version"] = content.get("agent_version", "")
-        LensNode.objects.filter(pk=lensnode.pk).update(**report)
+        updated = LensNode.objects.filter(
+            pk=lensnode.pk,
+            connection_id=self.channel_name,
+            auth_token_hash=getattr(self, "_token_hash", ""),
+            enrollment_status__in=LensNode.approved_statuses(),
+            token_revoked=False,
+        ).update(**report)
+        if not updated:
+            return False
+        if lensnode.is_approved:
+            record_node_load_sample(lensnode.pk, lensnode.uuid, observed_at=now)
         if lensnode.status != LensNode.Status.UNRESPONSIVE:
             LensNode.objects.filter(
                 pk=lensnode.pk,
+                connection_id=self.channel_name,
                 status__in=[
                     LensNode.Status.ONLINE,
                     LensNode.Status.OFFLINE,
@@ -420,17 +568,22 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
                 ],
             ).update(status=LensNode.Status.ONLINE, updated_at=now)
         self.lensnode = lensnode
+        return True
 
     async def _handle_run_event(self, content):
         run_uuid = self._parse_uuid(content.get("run_uuid"))
         if run_uuid is None:
             await self._send_bad_frame("run_uuid is invalid")
             return
+        identity = await self._run_frame_identity(content)
+        if identity is None:
+            return
         step = await database_sync_to_async(record_lensnode_run_event)(
             run_uuid,
             content.get("step_type") or "retrieval",
             content.get("status") or "running",
             content.get("detail") or {},
+            **identity,
         )
         if step is None:
             return
@@ -448,11 +601,15 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if run_uuid is None:
             await self._send_bad_frame("run_uuid is invalid")
             return
+        identity = await self._run_frame_identity(content)
+        if identity is None:
+            return
         try:
             result = await database_sync_to_async(append_run_trace_events)(
                 run_uuid,
                 self.lensnode.uuid,
                 content.get("events"),
+                identity.get("expected_dispatch_id"),
             )
         except RunTraceValidationError as exc:
             await self._send_bad_frame(str(exc))
@@ -461,9 +618,11 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
             {
                 "type": "run_trace_events_ack",
                 "run_uuid": str(run_uuid),
+                **({"dispatch_id": str(identity["expected_dispatch_id"])} if identity else {}),
                 "inserted_count": result.inserted_count,
                 "duplicate_count": result.duplicate_count,
                 "last_sequence": result.last_sequence,
+                **({"discard_only": True} if result.discarded else {}),
             }
         )
 
@@ -474,16 +633,63 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if run_uuid is None:
             await self._send_bad_frame("run_uuid is invalid")
             return
-        handler = (
-            record_lensnode_run_activity
-            if content.get("activity_heartbeat") is True
-            else acknowledge_run_admitted
+        if content.get("activity_heartbeat") is True:
+            await database_sync_to_async(record_lensnode_run_activity)(
+                run_uuid, content.get("dispatch_id"), self.lensnode.uuid,
+            )
+        else:
+            await database_sync_to_async(acknowledge_run_admitted)(
+                run_uuid, content.get("dispatch_id"), self.lensnode.uuid,
+                content.get("executor_instance_id"),
+            )
+
+    async def _handle_run_stopped(self, content):
+        """Acknowledge a stop only after its evidence has been stored."""
+
+        if not await self._is_token_valid():
+            await self.close(code=4401)
+            return
+        run_uuid = self._parse_uuid(content.get("run_uuid"))
+        if run_uuid is None:
+            await self._send_bad_frame("run_uuid is invalid")
+            return
+        workspace_id = content.get("workspace_id") or ""
+        if workspace_id and workspace_id != getattr(self, "_workspace_id", ""):
+            return
+        persisted = await database_sync_to_async(record_run_stop_confirmation)(
+            run_uuid, self.lensnode.uuid, content,
         )
-        await database_sync_to_async(handler)(
-            run_uuid,
-            content.get("dispatch_id"),
-            self.lensnode.uuid,
+        if persisted:
+            await self.send_json({
+                "type": "run_stopped_ack",
+                "run_uuid": str(run_uuid),
+                "stop_confirmed_at": content["stop_confirmed_at"],
+            })
+
+    async def _handle_run_dispatch_stopped(self, content):
+        """Acknowledge only stop evidence bound to this workspace and dispatch."""
+
+        if not await self._is_token_valid():
+            await self.close(code=4401)
+            return
+        run_uuid = self._parse_uuid(content.get("run_uuid"))
+        if run_uuid is None:
+            await self._send_bad_frame("run_uuid is invalid")
+            return
+        if not content.get("workspace_id") or content["workspace_id"] != getattr(self, "_workspace_id", ""):
+            return
+        persisted = await database_sync_to_async(record_run_dispatch_stopped)(
+            run_uuid, self.lensnode.uuid, content,
+            protected_token_hash=self._token_hash if getattr(self, "_run_start_nonce", None) else "",
+            protected_executor_instance_id=getattr(self, "_executor_instance_id", ""),
         )
+        if persisted:
+            await self.send_json({
+                "type": "run_dispatch_stopped_ack",
+                "run_uuid": str(run_uuid),
+                "dispatch_id": content["dispatch_id"],
+                "stop_confirmed_at": content["stop_confirmed_at"],
+            })
 
     async def _handle_run_checkpoint_ready(self, content):
         """Persist durable checkpoint readiness for one dispatch."""
@@ -503,6 +709,9 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if run_uuid is None:
             await self._send_bad_frame("run_uuid is invalid")
             return
+        identity = await self._run_frame_identity(content)
+        if identity is None:
+            return
         run = await database_sync_to_async(append_lensnode_output)(
             run_uuid,
             content_delta=content.get("content_delta") or "",
@@ -510,15 +719,10 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
             reset=bool(content.get("reset")),
             citations=content.get("citations"),
             planned_evidence=content.get("planned_evidence"),
+            **identity,
         )
-        if run.output_message is not None:
-            # Mirror the live answer so the user-facing SSE stream can read it
-            # without polling the database on every token.
-            await cache.aset(
-                run_live_cache_key(run_uuid),
-                run.output_message.content or "",
-                RUN_LIVE_CACHE_TTL_SECONDS,
-            )
+        if run is None:
+            return
         delta_chars = len(content.get("content_delta") or "")
         final_chars = len(content.get("final_content") or "")
         content_length = 0
@@ -542,12 +746,39 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
                 content_length,
             )
 
+    async def _run_frame_identity(self, content):
+        """Return optional validated dispatch identity for a Run frame."""
+
+        if "dispatch_id" not in content:
+            return {}
+        dispatch_id = self._parse_uuid(content.get("dispatch_id"))
+        if dispatch_id is None:
+            await self._send_bad_frame("dispatch_id is invalid")
+            return None
+        return {"expected_dispatch_id": dispatch_id, "expected_lensnode_uuid": self.lensnode.uuid}
+
     async def _handle_run_done(self, content):
         handler_started = time.monotonic()
         run_uuid = self._parse_uuid(content.get("run_uuid"))
         if run_uuid is None:
             await self._send_bad_frame("run_uuid is invalid")
             return
+        dispatch_id = None
+        if "dispatch_id" in content:
+            dispatch_id = self._parse_uuid(content.get("dispatch_id"))
+            if dispatch_id is None:
+                await self._send_bad_frame("dispatch_id is invalid")
+                return
+        dispatch_identity = (
+            {"expected_dispatch_id": dispatch_id, "expected_lensnode_uuid": self.lensnode.uuid}
+            if dispatch_id is not None
+            else {}
+        )
+        ack = {
+            "type": "run_done_ack",
+            "run_uuid": str(run_uuid),
+            **({"dispatch_id": str(dispatch_id)} if dispatch_id is not None else {}),
+        }
         LOGGER.info(
             "Received LensNode terminal frame run_uuid=%s received_at=%s node_enqueued_at=%s node_sent_at=%s",
             run_uuid, timezone.now().isoformat(),
@@ -555,6 +786,7 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
             _terminal_timestamp(content.get("node_sent_at")),
         )
         status = content.get("status") or Run.Status.DONE
+        retryable_busy = content.get("error") in {"LENSNODE_BUSY", "LENSNODE_DRAINING"}
         if status not in [
             Run.Status.AWAITING_USER_INPUT,
             Run.Status.DONE,
@@ -572,19 +804,15 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
                 citations=content.get("citations"),
                 planned_evidence=content.get("planned_evidence"),
                 deliverable_uuids=content.get("deliverable_uuids"),
+                **dispatch_identity,
             )
         except ValidationError:
             await self._send_bad_frame("Invalid deliverable manifest")
             return
         if run is None:
-            # A redelivered terminal frame for an already-reaped Run: ack it
-            # so the LensNode stops retrying.
-            await self.send_json(
-                {
-                    "type": "run_done_ack",
-                    "run_uuid": str(run_uuid),
-                }
-            )
+            # A stale or reaped dispatch may be acknowledged without letting
+            # it clean resources belonging to a newer execution of this Run.
+            await self.send_json({**ack, **({"discard_only": True} if dispatch_id else {})})
             return
         parent_update = await database_sync_to_async(self._delegation_done_payload)(
             run.pk
@@ -610,12 +838,9 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
             Run.Status.CANCELLED,
             Run.Status.AWAITING_USER_INPUT,
         ]:
-            await self.send_json(
-                {
-                    "type": "run_done_ack",
-                    "run_uuid": str(run_uuid),
-                }
-            )
+            await self.send_json(ack)
+        elif dispatch_id is not None and retryable_busy:
+            await self.send_json({**ack, "discard_only": True})
 
     @staticmethod
     def _delegation_done_payload(run_pk):

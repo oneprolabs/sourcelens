@@ -101,6 +101,21 @@ class SharedQAApiTests(TestCase):
         )
         self.run = self._make_done_run()
 
+    def _set_moderation_tenant(self):
+        """Give moderation fixtures explicit tenant ownership and authority."""
+
+        from accounts.models import Tenant, TenantMembership
+
+        tenant = Tenant.objects.create(name="QA tenant", slug="qa-moderation")
+        TenantMembership.objects.create(user=self.admin, tenant=tenant, role="tenant_admin")
+        TenantMembership.objects.create(user=self.owner, tenant=tenant)
+        Session.objects.filter(pk=self.run.session_id).update(tenant=tenant)
+        Run.objects.filter(pk=self.run.pk).update(tenant=tenant)
+        self.assistant.tenant = tenant
+        self.assistant.save(update_fields=["tenant"])
+        self.assistant.settings = {"public_share": {"policy": "public"}}
+        self.assistant.save(update_fields=["settings"])
+
     def _use_test_deliverable_storage(self):
         """Point callable FileFields at the overridden test storage."""
 
@@ -436,7 +451,8 @@ class SharedQAApiTests(TestCase):
         storage = snapshots[0].file.storage
         self.assertTrue(all(storage.exists(name) for name in storage_names))
 
-        share.delete()
+        with self.captureOnCommitCallbacks(execute=True):
+            share.delete()
 
         self.assertTrue(
             all(not storage.exists(name) for name in storage_names)
@@ -506,6 +522,7 @@ class SharedQAApiTests(TestCase):
         self.client.force_authenticate(self.owner)
         resp = self.client.get(f"/api/lens/public/qa/{token}/")
         self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.data["is_listed"])
 
     def test_listed_single_counts_views_for_anonymous_and_authenticated(self):
         token = self._share().data["token"]
@@ -518,6 +535,8 @@ class SharedQAApiTests(TestCase):
         self.assertEqual(anonymous.status_code, 200)
         self.assertEqual(anonymous.data["answer"], "X is a thing.")
         self.assertEqual(anonymous.data["view_count"], 1)
+        self.assertIs(anonymous.data["is_listed"], True)
+        self.assertEqual(anonymous.data["access_policy"], "public")
 
         self.client.force_authenticate(self.other)
         resp = self.client.get(f"/api/lens/public/qa/{token}/")
@@ -536,6 +555,8 @@ class SharedQAApiTests(TestCase):
         anonymous = self.client.get(f"/api/lens/public/qa/{token}/")
         self.assertEqual(anonymous.status_code, 403)
         self.assertEqual(anonymous.data["code"], "AUTHENTICATION_REQUIRED")
+        self.assertNotIn("access_policy", anonymous.data)
+        self.assertNotIn("is_listed", anonymous.data)
 
         self.client.force_authenticate(self.other)
         denied = self.client.get(f"/api/lens/public/qa/{token}/")
@@ -546,6 +567,7 @@ class SharedQAApiTests(TestCase):
         admin = self.client.get(f"/api/lens/public/qa/{token}/")
         self.assertEqual(admin.status_code, 200)
         self.assertEqual(admin.data["question"], "What is X?")
+        self.assertEqual(admin.data["access_policy"], "login")
 
     def test_private_assistant_single_allows_user_and_group_grants(self):
         token = self._private_share_token()
@@ -583,18 +605,58 @@ class SharedQAApiTests(TestCase):
         share.assistant = None
         share.save(update_fields=["assistant"])
 
-        self.client.force_authenticate(self.admin)
-        resp = self.client.get(f"/api/lens/public/qa/{token}/")
-        self.assertEqual(resp.status_code, 404)
+        url = f"/api/lens/public/qa/{token}/"
+        for viewer in (None, self.admin):
+            self.client.force_authenticate(viewer)
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.data, {"detail": "Shared Q&A not found."})
 
-    def test_hidden_single_returns_404(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data, {
+            "detail": "Shared Q&A not found.",
+            "code": "SHARED_QA_ASSISTANT_UNAVAILABLE",
+        })
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_hidden_share_can_only_explain_its_state_to_eligible_viewers(self):
+        self._set_moderation_tenant()
         token = self._share().data["token"]
         share = SharedQA.objects.get(token=token)
         share.status = SharedQA.Status.HIDDEN
         share.save(update_fields=["status"])
+        url = f"/api/lens/public/qa/{token}/"
         self.client.force_authenticate(user=None)
-        resp = self.client.get(f"/api/lens/public/qa/{token}/")
-        self.assertEqual(resp.status_code, 404)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data, {
+            "detail": "Shared Q&A not found.",
+            "code": "SHARED_QA_UNPUBLISHED",
+            "assistant_slug": self.assistant.slug,
+        })
+        self.assertIn("no-store", response["Cache-Control"])
+
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.save(update_fields=["visibility"])
+        for viewer in (None, self.other):
+            self.client.force_authenticate(viewer)
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.data, {"detail": "Shared Q&A not found."})
+
+        self.assistant.status = Assistant.Status.ARCHIVED
+        self.assistant.save(update_fields=["status"])
+        self.client.force_authenticate(self.admin)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data, {
+            "detail": "Shared Q&A not found.",
+            "code": "SHARED_QA_UNPUBLISHED",
+        })
+        share.refresh_from_db()
+        self.assertEqual(share.view_count, 0)
 
     def test_missing_single_returns_404_for_anonymous_viewer(self):
         self.client.force_authenticate(user=None)
@@ -602,6 +664,7 @@ class SharedQAApiTests(TestCase):
         self.assertEqual(resp.status_code, 404)
 
     def test_public_list_shows_only_listed(self):
+        self._set_moderation_tenant()
         token = self._share().data["token"]
         url = "/api/lens/public/assistants/data-helper/qa/"
         self.client.force_authenticate(user=None)
@@ -676,6 +739,41 @@ class SharedQAApiTests(TestCase):
             english.token,
         )
 
+    def test_public_list_search_matches_question_and_answer_within_curated_scope(self):
+        self._set_moderation_tenant()
+        title_share = self._legacy_share("title-search")
+        title_share.title = "GitLab credentials"
+        title_share.content_language = "en-US"
+        title_share.is_listed = True
+        title_share.save(update_fields=["title", "content_language", "is_listed"])
+        question_share = self._legacy_share("question-search")
+        question_share.question = "How do I connect GitLab?"
+        question_share.content_language = "en-US"
+        question_share.is_listed = True
+        question_share.save(update_fields=["question", "content_language", "is_listed"])
+        answer_share = self._legacy_share("answer-search")
+        answer_share.answer = "Rotate the GitLab token and retry the sync."
+        answer_share.content_language = "en-US"
+        answer_share.is_listed = True
+        answer_share.save(update_fields=["answer", "content_language", "is_listed"])
+        hidden = self._legacy_share("hidden-search")
+        hidden.title = "GitLab hidden"
+        hidden.content_language = "en-US"
+        hidden.save(update_fields=["title", "content_language"])
+
+        self.client.force_authenticate(self.other)
+        response = self.client.get(
+            "/api/lens/public/assistants/data-helper/qa/?search=gitlab",
+            HTTP_ACCEPT_LANGUAGE="en-US",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["total"], 3)
+        self.assertEqual(
+            {row["token"] for row in response.data["results"]},
+            {title_share.token, question_share.token, answer_share.token},
+        )
+
     def test_public_list_does_not_leak_listed_private_assistant_share(self):
         token = self._private_share_token()
         share = SharedQA.objects.get(token=token)
@@ -723,6 +821,40 @@ class SharedQAApiTests(TestCase):
         listing = self.client.get("/api/lens/shares/")
         self.assertEqual(len(_results(listing.data)), 0)
 
+    def test_my_shares_access_policy_follows_effective_policy(self):
+        token = self._share(payload={"require_login": False}).data["token"]
+        self.client.force_authenticate(self.owner)
+        url = "/api/lens/shares/"
+
+        def policy():
+            return _results(self.client.get(url).data)[0]["access_policy"]
+
+        self.assertEqual(policy(), "public")
+        self._set_global_policy("login")
+        self.assertEqual(policy(), "login")
+        self._set_assistant_policy("public")
+        self.assertEqual(policy(), "public")
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.save(update_fields=["visibility"])
+        self.assertEqual(policy(), "login")
+        SharedQA.objects.filter(token=token).update(status=SharedQA.Status.HIDDEN)
+        self.assertIsNone(policy())
+        SharedQA.objects.filter(token=token).update(status=SharedQA.Status.PUBLISHED)
+        SharedQA.objects.filter(token=token).update(assistant=None)
+        self.assertIsNone(policy())
+
+    def test_my_shares_marks_deleted_assistant_as_unavailable(self):
+        token = self._share().data["token"]
+        self.client.force_authenticate(self.owner)
+        SharedQA.objects.filter(token=token).update(assistant=None)
+
+        response = self.client.get("/api/lens/shares/")
+
+        self.assertEqual(response.status_code, 200)
+        row = _results(response.data)[0]
+        self.assertEqual(row["status"], SharedQA.Status.PUBLISHED)
+        self.assertEqual(row["availability_status"], "assistant_deleted")
+
     def test_moderation_requires_admin(self):
         token = self._share().data["token"]
         share = SharedQA.objects.get(token=token)
@@ -739,6 +871,7 @@ class SharedQAApiTests(TestCase):
         self.assertEqual(resp.status_code, 403)
 
     def test_admin_detail_returns_complete_content_for_all_states(self):
+        self._set_moderation_tenant()
         token = self._share().data["token"]
         share = SharedQA.objects.get(token=token)
         self.client.force_authenticate(self.admin)
@@ -773,6 +906,7 @@ class SharedQAApiTests(TestCase):
                 self.assertEqual(share.view_count, before_views)
 
     def test_admin_list_omits_complete_content(self):
+        self._set_moderation_tenant()
         self._share()
         self.client.force_authenticate(self.admin)
 
@@ -876,6 +1010,7 @@ class SharedQAApiTests(TestCase):
         self.client.force_authenticate(user=None)
         anonymous = self.client.get(f"/api/lens/public/qa/{token}/")
         self.assertEqual(anonymous.status_code, 200)
+        self.assertEqual(anonymous.data["access_policy"], "public")
 
     def test_configured_policy_applies_to_a_share_without_a_choice(self):
         token = self._share().data["token"]

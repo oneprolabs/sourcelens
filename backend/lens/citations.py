@@ -76,14 +76,11 @@ def sanitize_planned_evidence(value):
     gaps = value.get("gap_categories")
     if isinstance(gaps, list):
         output["gap_categories"] = [
-            item for item in gaps[:8] if item in GAP_CATEGORIES
+            item for item in gaps[:8] if isinstance(item, str) and item in GAP_CATEGORIES
         ]
     planner_status = value.get("planner_status")
-    if planner_status in PLANNER_STATUSES:
+    if isinstance(planner_status, str) and planner_status in PLANNER_STATUSES:
         output["planner_status"] = planner_status
-    reason = value.get("planner_rejection_reason")
-    if isinstance(reason, str) and reason:
-        output["planner_rejection_reason"] = reason[:500]
     return output
 
 

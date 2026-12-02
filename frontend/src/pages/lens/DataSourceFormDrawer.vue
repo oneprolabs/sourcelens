@@ -4,83 +4,173 @@
     :title="drawerTitle"
     :subtitle="drawerSubtitle"
     width="5xl"
+    :panel-class="
+      embedded
+        ? 'knowledge-drawer knowledge-form-drawer knowledge-setup-drawer'
+        : 'knowledge-drawer knowledge-form-drawer'
+    "
     @close="$emit('close')"
   >
     <div class="datasource-wizard-layout">
       <aside class="datasource-wizard-sidebar">
         <nav
+          ref="wizardNavigation"
           class="datasource-wizard-steps"
+          :class="{ 'datasource-wizard-standalone': !embedded }"
           :aria-label="t('lensAdmin.wizard.stepNavigation')"
         >
-          <template v-for="(step, i) in wizardStepsMeta" :key="step.key">
+          <div
+            v-for="(step, i) in visibleWizardSteps"
+            :key="step.key"
+            class="datasource-wizard-item"
+          >
             <button
               type="button"
               class="datasource-wizard-step"
               :class="{
-                'datasource-wizard-step-active': i + 1 === wizardStep,
-                'datasource-wizard-step-complete': i + 1 < wizardStep
+                'datasource-wizard-step-active': step.index === wizardStep,
+                'datasource-wizard-step-complete':
+                  step.index < wizardStep || step.skipped
               }"
-              :aria-current="i + 1 === wizardStep ? 'step' : undefined"
-              :disabled="mode !== 'edit' && i + 1 > wizardStep"
-              @click="goToWizardStep(i + 1)"
+              :aria-label="step.title"
+              :aria-current="step.index === wizardStep ? 'step' : undefined"
+              :disabled="
+                saving ||
+                step.skipped ||
+                (mode !== 'edit' && step.index > wizardStep)
+              "
+              @click="goToWizardStep(step.index)"
             >
-              <span class="datasource-wizard-number">
-                <CheckIcon v-if="i + 1 < wizardStep" class="h-4 w-4" />
-                <span v-else>{{ String(i + 1).padStart(2, '0') }}</span>
+              <span class="datasource-wizard-number" aria-hidden="true">
+                <CheckIcon
+                  v-if="embedded && (step.index < wizardStep || step.skipped)"
+                  class="h-4 w-4"
+                />
+                <span v-else>{{
+                  step.index < wizardStep || step.skipped ? '✓' : i + 1
+                }}</span>
               </span>
               <span class="datasource-wizard-step-copy">
                 <strong>{{ step.title }}</strong>
-                <small>{{ step.description }}</small>
               </span>
             </button>
-          </template>
+            <span
+              v-if="i < visibleWizardSteps.length - 1"
+              class="datasource-wizard-connector"
+              aria-hidden="true"
+            />
+          </div>
         </nav>
-        <p class="datasource-wizard-sidebar-note">
-          {{
-            mode === 'edit'
-              ? t('lensAdmin.wizard.editProgressHint')
-              : t('lensAdmin.wizard.createProgressHint')
-          }}
-        </p>
       </aside>
 
       <section class="datasource-wizard-panel">
-        <header class="datasource-wizard-heading">
-          <div>
-            <h3>{{ wizardStepsMeta[wizardStep - 1]?.title }}</h3>
-            <p>{{ wizardStepsMeta[wizardStep - 1]?.description }}</p>
-          </div>
-          <span>
-            {{ String(wizardStep).padStart(2, '0') }} /
-            {{ String(wizardStepCount).padStart(2, '0') }}
-          </span>
-        </header>
-
-        <div v-if="activeStepKey === 'basic'" class="space-y-5">
-          <FormRow :label="t('lensAdmin.fields.type')" required>
-            <BaseSelect
-              v-model="form.source_type"
-              @change="$emit('type-change')"
-            >
-              <option
-                v-for="type in sourceTypes"
-                :key="type.value"
-                :value="type.value"
-              >
-                {{ type.label }}
-              </option>
-            </BaseSelect>
-            <p class="mt-1 text-xs text-ink-500">
-              {{ selectedSourceTypeDescription }}
-            </p>
-          </FormRow>
+        <div v-if="embedded" class="datasource-wizard-lead">
+          <h3 ref="stepHeading" tabindex="-1">{{ activeWizardStep.title }}</h3>
+          <p>{{ stepHint }}</p>
         </div>
-
-        <div v-else-if="activeStepKey === 'connection'" class="space-y-5">
-          <FormRow :label="t('lensAdmin.fields.name')" required>
+        <div v-if="activeStepKey === 'basic'" class="space-y-5">
+          <div v-if="!embedded" class="datasource-source-lead">
+            <span>{{ t('lensAdmin.datasourceWizard.sourceLead') }}</span
+            ><strong>{{
+              t('lensAdmin.datasourceWizard.sourceConnectionLead')
+            }}</strong
+            ><span>{{ t('lensAdmin.datasourceWizard.sourcePublicLead') }}</span>
+          </div>
+          <div
+            class="datasource-source-options"
+            :class="{ 'datasource-source-standalone': !embedded }"
+            role="group"
+            :aria-label="t('lensAdmin.fields.type')"
+          >
+            <button
+              v-for="type in sourceTypes"
+              :key="type.value"
+              type="button"
+              class="datasource-source-option"
+              :class="{
+                'datasource-source-selected': form.source_type === type.value
+              }"
+              :aria-pressed="form.source_type === type.value"
+              :disabled="saving"
+              @click="selectSourceType(type.value)"
+            >
+              <span class="datasource-source-icon" aria-hidden="true">
+                <component
+                  :is="sourceTypeIcon(type.value)"
+                  :size="embedded ? 18 : 15"
+                />
+              </span>
+              <span
+                ><strong>{{ type.label }}</strong
+                ><small>{{
+                  type.connectionHint
+                    ? `${type.description} · ${type.connectionHint}`
+                    : type.description
+                }}</small></span
+              >
+            </button>
+          </div>
+        </div>
+        <div
+          v-else-if="['connection', 'content'].includes(activeStepKey)"
+          :class="
+            activeStepKey === 'content' && !embedded
+              ? 'datasource-content-standalone'
+              : 'space-y-5'
+          "
+        >
+          <i18n-t
+            v-if="
+              activeStepKey === 'content' &&
+              !embedded &&
+              (selectedConnection ||
+                (isRepositoryPlugin && !form.connection_uuid))
+            "
+            :keypath="
+              selectedConnection
+                ? 'lensAdmin.datasourceWizard.contentViaConnection'
+                : 'lensAdmin.datasourceWizard.contentViaPublic'
+            "
+            tag="p"
+            scope="global"
+            class="datasource-source-lead datasource-content-lead"
+          >
+            <template #access>
+              <strong>{{
+                selectedConnection?.name ||
+                t('lensAdmin.datasourceWizard.publicAccess')
+              }}</strong>
+            </template>
+          </i18n-t>
+          <p
+            v-else-if="
+              activeStepKey === 'content' && !embedded && connectionUnavailable
+            "
+            class="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
+            role="alert"
+          >
+            {{
+              t('lensAdmin.datasourceWizard.selectedConnectionUnavailable', {
+                source: selectedSourceTypeLabel
+              })
+            }}
+          </p>
+          <FormRow
+            v-if="activeStepKey === 'content'"
+            :label="
+              t(
+                embedded
+                  ? 'lensAdmin.fields.name'
+                  : 'lensAdmin.datasourceWizard.knowledgeName'
+              )
+            "
+            :for-id="datasourceNameId"
+            class="datasource-content-name"
+            required
+          >
             <input
+              :id="datasourceNameId"
               v-model="form.name"
-              :aria-label="t('lensAdmin.fields.name')"
               class="form-input"
               required
             />
@@ -88,16 +178,94 @@
           <template
             v-if="isPluginSourceType(form.source_type) && !isManagedWorkspace"
           >
-            <FormRow
-              :label="t('lensAdmin.pages.connections.label')"
-              :required="!isRepositoryPlugin"
+            <section
+              v-if="activeStepKey === 'connection'"
+              :class="{ 'connection-standalone': !embedded }"
             >
-              <div
-                class="grid gap-3 sm:grid-cols-2"
-                role="group"
-                :aria-label="t('lensAdmin.pages.connections.label')"
-                :aria-invalid="connectionFieldInvalid"
+              <p
+                v-if="connectionUnavailable || !activePluginConnections.length"
+                class="connection-notice"
+                :class="
+                  connectionUnavailable || pluginConnections.length
+                    ? 'bg-danger-50 text-danger-700'
+                    : 'bg-warning-50 text-warning-700'
+                "
               >
+                <KeyRoundIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{{
+                  t(
+                    connectionUnavailable
+                      ? 'lensAdmin.datasourceWizard.selectedConnectionUnavailable'
+                      : pluginConnections.length
+                        ? 'lensAdmin.datasourceWizard.connectionsUnavailable'
+                        : !embedded && isRepositoryPlugin
+                          ? 'lensAdmin.datasourceWizard.noRepositoryConnections'
+                          : 'lensAdmin.datasourceWizard.noConnections',
+                    { source: selectedSourceTypeLabel }
+                  )
+                }}</span>
+              </p>
+              <p v-else class="datasource-source-lead">
+                {{ t('lensAdmin.datasourceWizard.connectionLead') }}
+              </p>
+              <fieldset
+                class="connection-options"
+                :aria-invalid="connectionFieldInvalid || connectionUnavailable"
+              >
+                <legend class="sr-only">
+                  {{ t('lensAdmin.pages.connections.label') }}
+                </legend>
+                <label
+                  v-for="connection in pluginConnections"
+                  :key="connection.uuid"
+                  class="connection-card"
+                  :class="{
+                    'connection-card-selected':
+                      form.connection_uuid === connection.uuid,
+                    'connection-card-disabled': connection.status !== 'active'
+                  }"
+                >
+                  <input
+                    type="radio"
+                    name="datasource-connection"
+                    class="sr-only"
+                    :value="connection.uuid"
+                    :checked="form.connection_uuid === connection.uuid"
+                    :disabled="saving || connection.status !== 'active'"
+                    @change="handlePluginConnectionChange(connection.uuid)"
+                  />
+                  <span class="connection-card-icon" aria-hidden="true">
+                    <KeyRoundIcon class="h-4 w-4" />
+                  </span>
+                  <span class="connection-card-copy">
+                    <span class="connection-card-title">{{
+                      connection.name
+                    }}</span>
+                    <span
+                      v-if="connection.endpoint"
+                      class="connection-card-description"
+                      >{{ connection.endpoint }}</span
+                    >
+                    <span class="connection-card-description">{{
+                      t('lensAdmin.datasourceWizard.connectionUsage', {
+                        count: connection.datasource_count || 0
+                      })
+                    }}</span>
+                  </span>
+                  <span
+                    class="connection-card-status"
+                    :class="
+                      connection.status === 'active'
+                        ? 'text-success-700'
+                        : 'text-danger-700'
+                    "
+                    >{{
+                      connection.status === 'active'
+                        ? t('common.status.active')
+                        : t('common.status.disabled')
+                    }}</span
+                  >
+                </label>
                 <label
                   v-if="isRepositoryPlugin"
                   class="connection-card"
@@ -106,70 +274,63 @@
                   <input
                     type="radio"
                     name="datasource-connection"
+                    class="sr-only"
                     value=""
                     :checked="!form.connection_uuid"
-                    class="h-4 w-4 shrink-0 border-line text-brand-600 focus:ring-brand-500"
+                    :disabled="saving"
                     @change="handlePluginConnectionChange('')"
                   />
-                  <span class="text-sm font-medium text-ink-900">
-                    {{ t('lensAdmin.datasourceWizard.publicAccess') }}
+                  <span class="connection-card-icon" aria-hidden="true">
+                    <EyeIcon class="h-4 w-4" />
+                  </span>
+                  <span class="connection-card-copy">
+                    <span class="connection-card-title">{{
+                      t('lensAdmin.datasourceWizard.publicAccess')
+                    }}</span>
+                    <span class="connection-card-description">{{
+                      t('lensAdmin.datasourceWizard.publicAccessHint')
+                    }}</span>
                   </span>
                 </label>
-                <label
-                  v-for="connection in pluginConnections"
-                  :key="connection.uuid"
+                <component
+                  :is="inlineConnections ? 'button' : 'a'"
+                  :type="inlineConnections ? 'button' : undefined"
+                  :disabled="inlineConnections && saving ? true : undefined"
+                  :href="
+                    inlineConnections
+                      ? undefined
+                      : '/management/lens/resources/connections'
+                  "
+                  :target="inlineConnections ? undefined : '_blank'"
+                  :rel="inlineConnections ? undefined : 'noopener noreferrer'"
                   class="connection-card"
-                  :class="{
-                    'connection-card-selected':
-                      form.connection_uuid === connection.uuid,
-                    'border-danger-500': connectionFieldInvalid
-                  }"
+                  @click="inlineConnections && $emit('create-connection')"
                 >
-                  <input
-                    type="radio"
-                    name="datasource-connection"
-                    class="h-4 w-4 shrink-0 border-line text-brand-600 focus:ring-brand-500"
-                    :value="connection.uuid"
-                    :checked="form.connection_uuid === connection.uuid"
-                    @change="handlePluginConnectionChange(connection.uuid)"
-                  />
-                  <PluginIcon
-                    :plugin-key="connection.plugin_key"
-                    :label="selectedSourceTypeLabel"
-                  />
-                  <span class="min-w-0">
-                    <span
-                      class="block break-words text-sm font-medium text-ink-900"
-                    >
-                      {{ connection.name }}
-                    </span>
-                    <span class="mt-0.5 block text-xs text-ink-500">
-                      {{ selectedSourceTypeLabel }}
-                    </span>
+                  <span class="connection-card-icon" aria-hidden="true">
+                    <PlusIcon class="h-4 w-4" />
                   </span>
-                </label>
-              </div>
-              <p
-                v-if="connectionFieldInvalid"
-                class="mt-1 text-xs text-danger-600"
+                  <span class="connection-card-copy">
+                    <span class="connection-card-title">{{
+                      t('lensAdmin.datasourceWizard.newSourceConnection', {
+                        source: selectedSourceTypeLabel
+                      })
+                    }}</span>
+                    <span class="connection-card-description">{{
+                      t('lensAdmin.datasourceWizard.reuseConnectionHint')
+                    }}</span>
+                  </span>
+                </component>
+              </fieldset>
+              <button
+                v-if="inlineConnections"
+                type="button"
+                class="connection-refresh text-xs font-medium text-brand-600 hover:text-brand-700"
+                :disabled="saving"
+                @click="$emit('refresh-connections')"
               >
-                {{ t('lensAdmin.datasourceWizard.requiredField') }}
-              </p>
-              <p
-                v-if="!isRepositoryPlugin || form.connection_uuid"
-                class="mt-1 text-xs text-ink-500"
-              >
-                {{ t('lensAdmin.datasourceWizard.createConnectionHint') }}
-                <a
-                  class="font-medium text-brand-600 hover:text-brand-700"
-                  href="/management/lens/resources/connections"
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  {{ t('lensAdmin.datasourceWizard.createConnectionLink') }}
-                </a>
-              </p>
-            </FormRow>
+                {{ t('common.refresh') }}
+              </button>
+            </section>
             <div
               v-if="testingConnection && form.plugin_key !== 'feishu'"
               class="flex items-center gap-2 rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-700"
@@ -177,8 +338,20 @@
               <LoaderCircleIcon class="h-4 w-4 animate-spin" />
               <span>{{ t('lensAdmin.datasourceWizard.loadingGitScope') }}</span>
             </div>
+            <p
+              v-if="
+                activeStepKey === 'content' && selectedConnectionScopeSummary
+              "
+              class="text-xs text-ink-500"
+            >
+              {{ selectedConnectionScopeSummary }}
+            </p>
             <ManifestSchemaForm
-              v-if="datasourceSchema"
+              v-if="activeStepKey === 'content' && datasourceSchema"
+              :class="{
+                'datasource-repository-fields min-[821px]:!space-y-0':
+                  !embedded && isRepositoryPlugin
+              }"
               :model-value="config"
               :resources="pluginResources"
               :loading-resource="loadingResourceOptions"
@@ -256,9 +429,9 @@
                       feishuResourceStatus(index) === 'success',
                     'text-danger-600': feishuResourceStatus(index) === 'failed'
                   }"
-                  :title="feishuResourceResult(index)?.message"
+                  :title="feishuResourceLabel(index)"
                   role="status"
-                  :aria-label="feishuResourceResult(index)?.message"
+                  :aria-label="feishuResourceLabel(index)"
                 >
                   <LoaderCircleIcon
                     v-if="feishuResourceStatus(index) === 'checking'"
@@ -275,7 +448,10 @@
                 </span>
               </template>
             </ManifestSchemaForm>
-            <div v-if="isRepositoryPlugin" class="space-y-3">
+            <div
+              v-if="activeStepKey === 'content' && isRepositoryPlugin"
+              class="space-y-3"
+            >
               <BaseButton
                 variant="outline"
                 :disabled="
@@ -310,7 +486,11 @@
             </div>
           </template>
           <template v-else-if="isGitSourceType(form.source_type)">
-            <FormRow :label="t('lensAdmin.fields.credential')" required>
+            <FormRow
+              v-if="activeStepKey === 'connection'"
+              :label="t('lensAdmin.fields.credential')"
+              required
+            >
               <div class="flex flex-col gap-2">
                 <div class="flex gap-2">
                   <BaseSelect
@@ -346,7 +526,7 @@
               </div>
             </FormRow>
             <div
-              v-if="selectedCredential"
+              v-if="activeStepKey === 'connection' && selectedCredential"
               class="grid gap-2 rounded-md border border-line bg-surface-sunken p-3 text-xs text-ink-600"
             >
               <div class="flex flex-wrap items-center gap-2">
@@ -370,7 +550,11 @@
               </div>
             </div>
             <FormRow
-              v-if="!testingConnection && gitBranchOptions.length"
+              v-if="
+                activeStepKey === 'content' &&
+                !testingConnection &&
+                gitBranchOptions.length
+              "
               :label="t('lensAdmin.fields.branch')"
               required
             >
@@ -389,54 +573,30 @@
             </FormRow>
           </template>
           <template v-else-if="isManagedWorkspace">
-            <FormRow :label="t('lensAdmin.fields.lensnode')" required>
-              <BaseSelect v-model="form.lensnode_uuid">
-                <option value="">
-                  {{ t('lensAdmin.placeholders.selectLensNode') }}
-                </option>
-                <option
-                  v-for="node in onlineLensNodes"
-                  :key="node.uuid"
-                  :value="node.uuid"
-                >
-                  {{ node.name }} · {{ node.workspace_path || '/workspace' }}
-                </option>
-              </BaseSelect>
-              <p class="mt-1 text-xs text-ink-500">
-                {{ t('lensAdmin.datasourceWizard.onlineNodeHint') }}
-              </p>
-            </FormRow>
             <div v-if="isFileUpload" class="file-upload-panel">
-              <div class="file-upload-panel-heading">
-                <div class="file-upload-icon">
-                  <UploadCloudIcon class="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h4 class="text-sm font-semibold text-ink-900">
-                    {{ t('lensAdmin.datasourceWizard.fileUploadPanelTitle') }}
-                  </h4>
-                  <p class="mt-1 text-xs leading-5 text-ink-500">
-                    {{ t('lensAdmin.datasourceWizard.fileUploadDesc') }}
-                  </p>
-                </div>
-              </div>
               <button
+                ref="fileUploadDropzone"
                 type="button"
                 class="file-upload-dropzone"
                 :class="{ 'file-upload-dropzone-active': fileUploadDragging }"
+                :aria-labelledby="`${fileUploadId}-label`"
+                :aria-describedby="`${fileUploadId}-hint`"
                 @click="fileUploadInput?.click()"
                 @dragover.prevent="fileUploadDragging = true"
                 @dragleave.prevent="fileUploadDragging = false"
                 @drop.prevent="handleFileUploadDrop"
               >
-                <UploadCloudIcon
-                  class="h-8 w-8 text-brand-500"
+                <ArrowUpToLineIcon
+                  class="h-6 w-6 text-ink-400"
                   aria-hidden="true"
                 />
-                <span class="text-sm font-medium text-ink-800">
-                  {{ t('lensAdmin.actions.uploadFile') }}
+                <span
+                  :id="`${fileUploadId}-label`"
+                  class="text-sm font-semibold leading-[1.4] text-ink-900"
+                >
+                  {{ t('lensAdmin.datasourceWizard.fileUploadChoose') }}
                 </span>
-                <span class="text-xs text-ink-500">
+                <span :id="`${fileUploadId}-hint`" class="file-upload-hint">
                   {{ t('lensAdmin.datasourceWizard.fileUploadHint') }}
                 </span>
               </button>
@@ -448,16 +608,23 @@
                 :accept="DATASOURCE_UPLOAD_ACCEPT"
                 @change="handleFileUploadChange"
               />
+              <p class="text-xs leading-5 text-ink-500">
+                {{ t('lensAdmin.datasourceWizard.fileUploadDesc') }}
+              </p>
               <ul
                 v-if="uploadFiles.length"
+                ref="fileUploadList"
                 class="divide-y divide-line rounded-md border border-line"
               >
                 <li
                   v-for="file in uploadFiles"
                   :key="`${file.name}:${file.size}:${file.lastModified}`"
-                  class="grid grid-cols-[minmax(0,1fr)_5rem_2rem] items-center gap-3 px-3 py-2"
+                  class="file-upload-row"
                 >
-                  <span class="min-w-0 truncate text-sm text-ink-800">
+                  <span
+                    class="min-w-0 truncate text-sm text-ink-800"
+                    :title="file.name"
+                  >
                     {{ file.name }}
                   </span>
                   <span class="shrink-0 text-right text-xs text-ink-500">
@@ -465,20 +632,46 @@
                   </span>
                   <button
                     type="button"
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-400 hover:bg-danger-50 hover:text-danger-600 focus:outline-none focus:ring-2 focus:ring-danger-500/30"
+                    class="file-upload-remove"
                     :aria-label="
                       t('lensAdmin.upload.remove', { name: file.name })
                     "
                     :title="t('common.delete')"
-                    @click="removeUploadFile(file)"
+                    @click="removeUploadFile(file, $event)"
                   >
                     <XIcon class="h-4 w-4" aria-hidden="true" />
                   </button>
                 </li>
               </ul>
             </div>
+            <FormRow
+              :label="t('lensAdmin.fields.lensnode')"
+              :for-id="datasourceNodeId"
+              required
+            >
+              <BaseSelect
+                :id="datasourceNodeId"
+                v-model="form.lensnode_uuid"
+                :aria-label="t('lensAdmin.fields.lensnode')"
+                required
+              >
+                <option value="">
+                  {{ t('lensAdmin.placeholders.selectLensNode') }}
+                </option>
+                <option
+                  v-for="node in onlineLensNodes"
+                  :key="node.uuid"
+                  :value="node.uuid"
+                >
+                  {{ node.name }} · {{ node.workspace_path || '/workspace' }}
+                </option>
+              </BaseSelect>
+              <p v-if="!embedded" class="mt-1 text-xs text-ink-500">
+                {{ t('lensAdmin.datasourceWizard.onlineNodeHint') }}
+              </p>
+            </FormRow>
             <div
-              v-else
+              v-if="!isFileUpload"
               class="rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-800"
             >
               {{ t('lensAdmin.datasourceWizard.managedWorkspaceDesc') }}
@@ -488,7 +681,11 @@
             </p>
           </template>
           <template v-else>
-            <FormRow :label="t('lensAdmin.fields.credential')" required>
+            <FormRow
+              v-if="activeStepKey === 'connection'"
+              :label="t('lensAdmin.fields.credential')"
+              required
+            >
               <div class="flex flex-col gap-2">
                 <div class="flex gap-2">
                   <BaseSelect
@@ -526,7 +723,7 @@
               </div>
             </FormRow>
             <div
-              v-if="selectedCredential"
+              v-if="activeStepKey === 'connection' && selectedCredential"
               class="grid gap-2 rounded-md border border-line bg-surface-sunken p-3 text-xs text-ink-600"
             >
               <div class="flex flex-wrap items-center gap-2">
@@ -558,7 +755,10 @@
                 t('lensAdmin.datasourceWizard.loadingFeishuScope')
               }}</span>
             </div>
-            <div v-else class="grid gap-4 md:grid-cols-2">
+            <div
+              v-else-if="activeStepKey === 'content'"
+              class="grid gap-4 md:grid-cols-2"
+            >
               <FormRow :label="t('lensAdmin.fields.recursive')">
                 <label
                   class="inline-flex items-center gap-2 text-sm text-ink-600"
@@ -625,7 +825,11 @@
             </span>
           </div>
           <section
-            v-if="!testingConnection && gitOrganizationRepositories.length"
+            v-if="
+              activeStepKey === 'content' &&
+              !testingConnection &&
+              gitOrganizationRepositories.length
+            "
             class="space-y-3 rounded-md border border-line bg-surface p-3"
           >
             <div class="flex items-center justify-between gap-3">
@@ -733,21 +937,27 @@
             v-if="
               connectionResult &&
               connectionResult.status !== 'success' &&
+              connectionFailureLabel &&
               !testingConnection &&
               form.plugin_key !== 'feishu'
             "
-            class="rounded-md border p-3 text-sm"
+            class="whitespace-pre-line rounded-md border p-3 text-sm"
+            role="alert"
             :class="
               connectionResult.status === 'success'
                 ? 'border-success-200 bg-success-50 text-success-800'
                 : 'border-danger-200 bg-danger-50 text-danger-800'
             "
           >
-            {{ connectionResultMessage }}
+            {{ connectionFailureLabel }}
           </div>
         </div>
 
-        <div v-else-if="activeStepKey === 'sync'" class="space-y-5">
+        <div
+          v-else-if="activeStepKey === 'sync'"
+          class="space-y-5"
+          :class="{ 'datasource-sync-standalone': !embedded }"
+        >
           <FormRow
             v-if="showTargetPath"
             :label="t('lensAdmin.fields.targetPath')"
@@ -784,24 +994,24 @@
                     class="h-4 w-4 shrink-0 animate-spin text-primary-600"
                   />
                   <CheckCircleIcon
-                    v-else-if="pathResult && pathResult.status !== 'blocked'"
+                    v-else-if="pathResult?.status === 'available'"
                     class="h-4 w-4 shrink-0 text-success-600"
                   />
                   <XCircleIcon
-                    v-else-if="pathResult && pathResult.status === 'blocked'"
+                    v-else-if="pathResult"
                     class="h-4 w-4 shrink-0 text-danger-600"
                   />
                 </div>
                 <p
-                  v-if="pathResultMessage"
+                  v-if="pathCheckLabel"
                   class="mt-1 text-xs"
                   :class="
-                    pathResult?.status === 'blocked'
-                      ? 'text-danger-700'
-                      : 'text-success-700'
+                    pathResult?.status === 'available'
+                      ? 'text-success-700'
+                      : 'text-danger-700'
                   "
                 >
-                  {{ pathResultMessage }}
+                  {{ pathCheckLabel }}
                 </p>
               </div>
               <div class="rounded-md border border-line bg-surface">
@@ -1051,68 +1261,106 @@
               }}
             </p>
           </FormRow>
-          <FormRow
-            v-if="!isManagedWorkspace"
-            :label="t('lensAdmin.fields.syncPolicy')"
-            required
-          >
-            <div class="flex items-center gap-2">
-              <BaseSelect v-model="syncPolicyMode" class="min-w-0 flex-1">
-                <option value="interval">
-                  {{ t('lensAdmin.datasourceWizard.syncPolicyInterval') }}
-                </option>
-                <option value="crontab">
-                  {{ t('lensAdmin.datasourceWizard.syncPolicyCrontab') }}
-                </option>
-              </BaseSelect>
-              <BaseButton
-                class="h-10 w-10 shrink-0"
-                size="sm"
-                variant="outline"
-                :aria-label="t('lensAdmin.datasourceWizard.refreshDirectories')"
-                :disabled="refreshingDirectories || !form.lensnode_uuid"
-                @click="emit('refresh-dirs')"
-              >
-                <RefreshCwIcon
-                  class="h-4 w-4"
-                  :class="{ 'animate-spin': refreshingDirectories }"
-                />
-              </BaseButton>
-            </div>
-          </FormRow>
-          <FormRow
-            v-if="!isManagedWorkspace && syncPolicyMode === 'interval'"
-            :label="t('lensAdmin.fields.syncInterval')"
-            required
-          >
-            <input
-              v-model.number="syncIntervalSeconds"
-              class="form-input w-40"
-              min="600"
-              type="number"
-            />
-            <p class="mt-1 text-xs text-ink-500">
-              {{ t('lensAdmin.datasourceWizard.intervalHint') }}
-            </p>
-          </FormRow>
           <div
-            v-else-if="!isManagedWorkspace"
-            class="grid gap-4 md:grid-cols-2"
+            v-if="!isManagedWorkspace || (!embedded && isFileUpload)"
+            :class="embedded ? 'space-y-5' : 'datasource-sync-grid'"
           >
-            <FormRow :label="t('lensAdmin.fields.cron')" required>
-              <input
-                v-model="syncCron"
-                class="form-input font-mono"
-                placeholder="0 2 * * *"
-              />
-            </FormRow>
-            <FormRow :label="t('lensAdmin.fields.timezone')">
-              <input
-                v-model="syncTimezone"
-                class="form-input"
-                placeholder="Asia/Shanghai"
-              />
-            </FormRow>
+            <div v-if="isFileUpload">
+              <p class="datasource-sync-label">
+                {{ t('lensAdmin.fields.syncPolicy') }}
+              </p>
+              <p class="datasource-sync-readonly">
+                {{ t('lensAdmin.knowledgeBulk.presets.manual') }}
+              </p>
+            </div>
+            <template v-else>
+              <FormRow
+                :label="t('lensAdmin.fields.syncPolicy')"
+                :for-id="syncPolicyId"
+                required
+              >
+                <div class="flex items-center gap-2">
+                  <BaseSelect
+                    :id="syncPolicyId"
+                    v-model="syncPolicyMode"
+                    :aria-label="t('lensAdmin.fields.syncPolicy')"
+                    class="min-w-0 flex-1"
+                    required
+                  >
+                    <option value="interval">
+                      {{ t('lensAdmin.datasourceWizard.syncPolicyInterval') }}
+                    </option>
+                    <option value="crontab">
+                      {{ t('lensAdmin.datasourceWizard.syncPolicyCrontab') }}
+                    </option>
+                    <option value="manual">
+                      {{ t('lensAdmin.knowledgeBulk.presets.manual') }}
+                    </option>
+                  </BaseSelect>
+                  <BaseButton
+                    v-if="form.lensnode_uuid"
+                    class="h-10 w-10 shrink-0"
+                    size="sm"
+                    variant="outline"
+                    :aria-label="
+                      t('lensAdmin.datasourceWizard.refreshDirectories')
+                    "
+                    :disabled="refreshingDirectories"
+                    @click="emit('refresh-dirs')"
+                  >
+                    <RefreshCwIcon
+                      class="h-4 w-4"
+                      :class="{ 'animate-spin': refreshingDirectories }"
+                    />
+                  </BaseButton>
+                </div>
+              </FormRow>
+              <FormRow
+                v-if="syncPolicyMode === 'interval'"
+                :label="t('lensAdmin.fields.syncInterval')"
+                :for-id="syncIntervalId"
+                required
+              >
+                <input
+                  :id="syncIntervalId"
+                  v-model.number="syncIntervalSeconds"
+                  class="form-input w-40"
+                  min="600"
+                  type="number"
+                />
+                <p class="mt-1 text-xs text-ink-500">
+                  {{ t('lensAdmin.datasourceWizard.intervalHint') }}
+                </p>
+              </FormRow>
+              <div
+                v-else-if="syncPolicyMode === 'crontab'"
+                class="datasource-sync-cron grid gap-4 md:grid-cols-2"
+              >
+                <FormRow
+                  :label="t('lensAdmin.fields.cron')"
+                  :for-id="syncCronId"
+                  required
+                >
+                  <input
+                    :id="syncCronId"
+                    v-model="syncCron"
+                    class="form-input font-mono"
+                    placeholder="0 2 * * *"
+                  />
+                </FormRow>
+                <FormRow
+                  :label="t('lensAdmin.fields.timezone')"
+                  :for-id="syncTimezoneId"
+                >
+                  <input
+                    :id="syncTimezoneId"
+                    v-model="syncTimezone"
+                    class="form-input"
+                    placeholder="Asia/Shanghai"
+                  />
+                </FormRow>
+              </div>
+            </template>
           </div>
           <section v-if="form.source_type === 'feishu'" class="space-y-3 pt-1">
             <button
@@ -1174,6 +1422,7 @@
           <button
             type="button"
             class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            :aria-expanded="conversionOpen"
             @click="conversionOpen = !conversionOpen"
           >
             <span>
@@ -1515,21 +1764,35 @@
     </div>
 
     <template #footer>
-      <div class="flex items-center justify-between">
+      <div
+        class="flex flex-wrap items-center justify-between gap-3"
+        :class="
+          embedded ? 'datasource-setup-footer' : 'datasource-wizard-footer'
+        "
+      >
         <div class="flex items-center gap-2">
           <BaseButton
             variant="outline"
+            :disabled="saving"
             @click="wizardStep > 1 ? prevWizardStep() : $emit('close')"
           >
             {{
               wizardStep > 1 ? t('lensAdmin.wizard.back') : t('common.cancel')
             }}
           </BaseButton>
+          <BaseButton
+            v-if="skipLabel"
+            variant="outline"
+            :disabled="saving"
+            @click="$emit('skip')"
+          >
+            {{ skipLabel }}
+          </BaseButton>
         </div>
-        <div class="flex items-center gap-3">
-          <span class="text-xs text-ink-400">
-            {{ wizardStep }} / {{ wizardStepCount }}
-          </span>
+        <div
+          v-if="embedded || activeStepKey !== 'basic'"
+          class="flex flex-wrap items-center gap-3"
+        >
           <BaseButton
             v-if="wizardStep < wizardStepCount"
             variant="primary"
@@ -1538,24 +1801,35 @@
           >
             {{ t('lensAdmin.wizard.next') }}
           </BaseButton>
-          <BaseButton
-            v-else
-            variant="primary"
-            :loading="saving"
-            :disabled="
-              !canProceedWizard ||
-              (!isManagedWorkspace && connectionResult?.status !== 'success')
-            "
-            @click="$emit('save')"
-          >
-            {{
-              isFileUpload && mode === 'create' && uploadFiles.length
-                ? t('lensAdmin.actions.uploadFile')
-                : mode === 'create'
-                  ? t('lensAdmin.wizard.finish')
-                  : t('common.save')
-            }}
-          </BaseButton>
+          <template v-else>
+            <BaseButton
+              :variant="continueLabel ? 'outline' : 'primary'"
+              :loading="saving"
+              :disabled="
+                !canProceedWizard ||
+                (!isManagedWorkspace && connectionResult?.status !== 'success')
+              "
+              @click="$emit('save')"
+            >
+              {{
+                isFileUpload && mode === 'create' && uploadFiles.length
+                  ? t('lensAdmin.actions.uploadFile')
+                  : mode === 'create'
+                    ? t('lensAdmin.wizard.finish')
+                    : t('common.save')
+              }}
+            </BaseButton>
+            <BaseButton
+              v-if="continueLabel"
+              :loading="saving"
+              :disabled="
+                !canProceedWizard ||
+                (!isManagedWorkspace && connectionResult?.status !== 'success')
+              "
+              @click="$emit('save', true)"
+              >{{ continueLabel }}</BaseButton
+            >
+          </template>
         </div>
       </div>
     </template>
@@ -1577,13 +1851,19 @@
 <script setup>
 import { normalizeGitHubRepositoryAddress } from '@/utils/githubRepository'
 import {
+  ArrowUpToLine as ArrowUpToLineIcon,
   CheckCircle as CheckCircleIcon,
   Check as CheckIcon,
   ChevronDown as ChevronDownIcon,
   ChevronRight as ChevronRightIcon,
+  Database as DatabaseIcon,
+  Eye as EyeIcon,
+  FileText as FileTextIcon,
+  GitBranch as GitBranchIcon,
   Folder as FolderIcon,
   FolderOpen as FolderOpenIcon,
   HelpCircle as HelpCircleIcon,
+  KeyRound as KeyRoundIcon,
   LoaderCircle as LoaderCircleIcon,
   Plus as PlusIcon,
   RefreshCw as RefreshCwIcon,
@@ -1591,22 +1871,27 @@ import {
   X as XIcon,
   XCircle as XCircleIcon
 } from '@lucide/vue'
-import { computed, defineComponent, h, nextTick, ref, watch } from 'vue'
+import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
-import PluginIcon from '@/components/ui/PluginIcon.vue'
 import ManifestSchemaForm from '@/components/lens/ManifestSchemaForm.vue'
 import { DATASOURCE_UPLOAD_ACCEPT } from '@/utils/lens'
 import { localizePluginManifest } from '@/utils/pluginI18n'
 
 import { formatLLMConfigLabel } from './adminHelpers'
+import {
+  datasourceAccessMessage,
+  datasourceCheckMessage,
+  isFileUploadDatasource
+} from './datasourceHelpers.js'
 
 const props = defineProps({
   show: Boolean,
+  embedded: Boolean,
   mode: { type: String, default: 'create' },
   form: { type: Object, required: true },
   config: { type: Object, required: true },
@@ -1629,6 +1914,9 @@ const props = defineProps({
   refreshingCredentials: Boolean,
   refreshingDirectories: Boolean,
   saving: Boolean,
+  continueLabel: { type: String, default: '' },
+  inlineConnections: Boolean,
+  skipLabel: { type: String, default: '' },
   formError: { type: String, default: '' },
   uploadFiles: { type: Array, default: () => [] }
 })
@@ -1636,6 +1924,9 @@ const props = defineProps({
 const emit = defineEmits([
   'close',
   'save',
+  'create-connection',
+  'refresh-connections',
+  'skip',
   'upload',
   'upload-files',
   'remove-upload-file',
@@ -1655,6 +1946,8 @@ const emit = defineEmits([
 
 const { t, te } = useI18n()
 const wizardStep = ref(1)
+const wizardNavigation = ref(null)
+const stepHeading = ref(null)
 const creatingDirectoryParent = ref(null)
 const expandedDirectories = ref(new Set())
 const newDirectoryName = ref('')
@@ -1668,6 +1961,15 @@ const pendingCredentialUuid = ref('')
 const previousCredentialUuid = ref('')
 const conversionOpen = ref(false)
 const fileUploadInput = ref(null)
+const fileUploadDropzone = ref(null)
+const fileUploadList = ref(null)
+const fileUploadId = useId()
+const datasourceNameId = useId()
+const datasourceNodeId = useId()
+const syncPolicyId = useId()
+const syncIntervalId = useId()
+const syncCronId = useId()
+const syncTimezoneId = useId()
 const fileUploadDragging = ref(false)
 
 const syncIntervalSeconds = computed({
@@ -1708,6 +2010,10 @@ const syncTimezone = computed({
 
 const FormRow = defineComponent({
   props: {
+    forId: {
+      type: String,
+      default: undefined
+    },
     hint: {
       type: String,
       default: ''
@@ -1752,6 +2058,7 @@ const FormRow = defineComponent({
         h(
           'label',
           {
+            for: rowProps.forId,
             class:
               'mb-1 flex items-center gap-1 text-sm font-medium text-ink-700'
           },
@@ -1800,31 +2107,47 @@ const FormRow = defineComponent({
   }
 })
 
-const drawerTitle = computed(() =>
-  props.mode === 'create'
-    ? t('lensAdmin.datasourceWizard.createTitle')
-    : t('lensAdmin.datasourceWizard.editTitle')
-)
+const drawerTitle = computed(() => {
+  if (props.mode !== 'create') return t('lensAdmin.datasourceWizard.editTitle')
+  const title = t('lensAdmin.datasourceWizard.createTitle')
+  return !props.embedded && activeStepKey.value !== 'basic'
+    ? `${title} · ${selectedSourceTypeLabel.value}`
+    : title
+})
 
 const drawerSubtitle = computed(() =>
-  props.mode === 'edit' ? props.form.name || '' : ''
+  t('lensAdmin.datasourceWizard.stepProgress', {
+    step:
+      visibleWizardSteps.value.findIndex(
+        (step) => step.index === wizardStep.value
+      ) + 1,
+    total: visibleWizardSteps.value.length,
+    title: activeWizardStep.value.title
+  })
 )
 
 const sourceTypes = computed(() => {
+  const nativeUpload = props.form.source_type === 'upload'
   const types = [
     ...props.plugins.map((plugin) => {
       const localized = localizePluginManifest(plugin, t, te)
       const fileUploadPlugin = plugin.key === 'file_upload'
       return {
-        value: `plugin:${plugin.key}`,
+        value:
+          fileUploadPlugin && nativeUpload ? 'upload' : `plugin:${plugin.key}`,
         label: fileUploadPlugin
           ? t('lensAdmin.datasourceWizard.fileUploadTitle')
           : localized.display_name,
-        description: localized.description || ''
+        description: ['github', 'gitlab', 'feishu', 'file_upload'].includes(
+          plugin.key
+        )
+          ? t(`lensAdmin.datasourceWizard.sourceHints.${plugin.key}`)
+          : localized.description || '',
+        connectionHint: props.embedded ? '' : sourceConnectionHint(plugin.key)
       }
     })
   ]
-  if (props.mode === 'edit' && props.form.source_type === 'upload') {
+  if (nativeUpload && !types.some((type) => type.value === 'upload')) {
     types.push({
       value: 'upload',
       label: t('lensAdmin.datasourceWizard.fileUploadTitle'),
@@ -1832,19 +2155,10 @@ const sourceTypes = computed(() => {
     })
   }
   if (props.mode === 'edit' && props.form.source_type === 'managed_workspace') {
-    const fileUpload = props.form.plugin_key === 'file_upload'
     types.push({
       value: 'managed_workspace',
-      label: t(
-        fileUpload
-          ? 'lensAdmin.datasourceWizard.fileUploadTitle'
-          : 'lensAdmin.datasourceWizard.managedWorkspace'
-      ),
-      description: t(
-        fileUpload
-          ? 'lensAdmin.datasourceWizard.fileUploadDesc'
-          : 'lensAdmin.datasourceWizard.managedWorkspaceDesc'
-      )
+      label: t('lensAdmin.datasourceWizard.managedWorkspace'),
+      description: t('lensAdmin.datasourceWizard.managedWorkspaceDesc')
     })
   }
   if (
@@ -1865,14 +2179,18 @@ const sourceTypes = computed(() => {
       description: t('lensAdmin.datasourceWizard.feishuDesc')
     })
   }
-  return types
-})
-
-const selectedSourceTypeDescription = computed(() => {
-  const selected = sourceTypes.value.find(
-    (type) => type.value === props.form.source_type
-  )
-  return selected?.description || ''
+  const order = [
+    'plugin:github',
+    'plugin:gitlab',
+    'plugin:feishu',
+    'plugin:file_upload',
+    'upload'
+  ]
+  return types.sort((a, b) => {
+    const rank = (value) =>
+      order.includes(value) ? order.indexOf(value) : order.length
+    return rank(a.value) - rank(b.value)
+  })
 })
 
 const selectedSourceTypeLabel = computed(() => {
@@ -1881,6 +2199,21 @@ const selectedSourceTypeLabel = computed(() => {
   )
   return selected?.label || t('lensAdmin.datasourceWizard.summaryNotSelected')
 })
+
+function sourceConnectionHint(pluginKey) {
+  if (!['github', 'gitlab', 'feishu'].includes(pluginKey)) return ''
+  const count = props.connections.filter(
+    (connection) =>
+      connection.plugin_key === pluginKey && connection.status === 'active'
+  ).length
+  if (count)
+    return t('lensAdmin.datasourceWizard.sourceConnectionsAvailable', { count })
+  return t(
+    pluginKey === 'feishu'
+      ? 'lensAdmin.datasourceWizard.sourceConnectionRequired'
+      : 'lensAdmin.datasourceWizard.sourcePrivateConnectionRequired'
+  )
+}
 
 const localizedPluginManifest = computed(() =>
   localizePluginManifest(props.pluginManifest, t, te)
@@ -1894,9 +2227,12 @@ const pluginResources = computed(
   () => props.connectionResult?.details?.resources || {}
 )
 
+const isFileUpload = computed(() => isFileUploadDatasource(props.form))
+
 const isManagedWorkspace = computed(
   () =>
-    ['managed_workspace', 'upload'].includes(props.form.source_type) ||
+    isFileUpload.value ||
+    props.form.source_type === 'managed_workspace' ||
     ['managed_workspace', 'upload'].includes(
       localizedPluginManifest.value?.datasource_source_type
     )
@@ -1904,12 +2240,11 @@ const isManagedWorkspace = computed(
 
 const showTargetPath = computed(
   () =>
-    props.form.source_type === 'managed_workspace' ||
-    localizedPluginManifest.value?.datasource_source_type ===
-      'managed_workspace'
+    !isFileUpload.value &&
+    (props.form.source_type === 'managed_workspace' ||
+      localizedPluginManifest.value?.datasource_source_type ===
+        'managed_workspace')
 )
-
-const isFileUpload = computed(() => props.form.plugin_key === 'file_upload')
 
 const wizardStepsMeta = computed(() => {
   return [
@@ -1921,15 +2256,15 @@ const wizardStepsMeta = computed(() => {
     {
       key: 'connection',
       title: t(
-        isFileUpload.value
-          ? 'lensAdmin.datasourceWizard.fileUploadTitle'
+        isManagedWorkspace.value
+          ? 'lensAdmin.datasourceWizard.connectionNotNeeded'
           : 'lensAdmin.datasourceWizard.step2Title'
       ),
-      description: t(
-        isFileUpload.value
-          ? 'lensAdmin.datasourceWizard.fileUploadDesc'
-          : 'lensAdmin.datasourceWizard.step2Desc'
-      )
+      skipped: isManagedWorkspace.value
+    },
+    {
+      key: 'content',
+      title: t('lensAdmin.datasourceWizard.contentTitle')
     },
     {
       key: 'sync',
@@ -1940,22 +2275,44 @@ const wizardStepsMeta = computed(() => {
 })
 
 const wizardStepCount = computed(() => wizardStepsMeta.value.length)
-const activeStepKey = computed(
-  () => wizardStepsMeta.value[wizardStep.value - 1]?.key || 'basic'
+const visibleWizardSteps = computed(() =>
+  wizardStepsMeta.value
+    .map((step, i) => ({ ...step, index: i + 1 }))
+    .filter((step) => !props.embedded || !step.skipped)
 )
+const activeWizardStep = computed(
+  () => wizardStepsMeta.value[wizardStep.value - 1]
+)
+const activeStepKey = computed(() => activeWizardStep.value.key)
+const stepHint = computed(() => {
+  const step = activeWizardStep.value
+  if (step.key === 'basic') {
+    return ['sourceConnectionLead', 'sourcePublicLead']
+      .map((key) => t(`lensAdmin.datasourceWizard.${key}`))
+      .join(' ')
+  }
+  if (step.key === 'content') {
+    return t(
+      isManagedWorkspace.value
+        ? 'lensAdmin.datasourceWizard.onlineNodeHint'
+        : 'lensAdmin.datasourceWizard.step2Desc'
+    )
+  }
+  return step.key === 'sync' && isManagedWorkspace.value
+    ? t('lensAdmin.datasourceWizard.processingHint')
+    : step.description || t('lensAdmin.datasourceWizard.step2Desc')
+})
 
 function goToWizardStep(step) {
   if (step < 1 || step > wizardStepCount.value) return
-  if (props.mode !== 'edit' && step > wizardStep.value) return
+  if (props.saving || (props.mode !== 'edit' && step > wizardStep.value)) return
+  if (wizardStepsMeta.value[step - 1]?.skipped) return
   wizardStep.value = step
 }
 
 const onlineLensNodes = computed(() =>
   props.lensnodes.filter(
-    (node) =>
-      node.status === 'online' &&
-      node.enrollment_status === 'approved' &&
-      !node.token_revoked
+    (node) => node.status === 'online' && !node.token_revoked
   )
 )
 
@@ -2006,7 +2363,7 @@ const canTestConnection = computed(() => {
     return false
   }
   if (isPluginSourceType(props.form.source_type)) {
-    return isRepositoryPlugin.value || !!props.form.connection_uuid
+    return canUsePluginConnection.value
   }
   if (!props.form.lensnode_uuid) {
     return false
@@ -2019,46 +2376,6 @@ const canTestConnection = computed(() => {
   return !!(
     hasFeishuCredential() && credentialScopeUrl(selectedCredential.value)
   )
-})
-
-const pathResultMessage = computed(() => {
-  if (!props.pathResult) {
-    return ''
-  }
-  const code = props.pathResult.message_code
-  if (code) {
-    const key = `lensAdmin.datasourceWizard.pathStatus.${code}`
-    const translated = t(key)
-    if (translated !== key) {
-      return translated
-    }
-  }
-  return props.pathResult.message || ''
-})
-
-const connectionResultMessage = computed(() => {
-  if (!props.connectionResult) {
-    return ''
-  }
-  const code = props.connectionResult.message_code
-  if (code) {
-    const key = `lensAdmin.datasourceWizard.connectionStatus.${code}`
-    const translated = t(key)
-    if (translated !== key) {
-      const error = props.connectionResult.details?.error
-      const attempts = props.connectionResult.details?.attempts
-      if (Array.isArray(attempts) && attempts.length) {
-        const detail = attempts
-          .map((item) =>
-            [item.service, item.error || item.url].filter(Boolean).join(': ')
-          )
-          .join('；')
-        return detail ? `${translated} ${detail}` : translated
-      }
-      return error ? `${translated} ${error}` : translated
-    }
-  }
-  return props.connectionResult.message || ''
 })
 
 const missingDatasourceFields = computed(() => {
@@ -2084,18 +2401,22 @@ const connectionFieldInvalid = computed(
 )
 
 const canProceedWizard = computed(() => {
+  if (props.saving) return false
+  if (activeStepKey.value !== 'basic' && connectionUnavailable.value)
+    return false
   if (activeStepKey.value === 'basic') {
     return !!props.form.source_type
   }
-  if (activeStepKey.value === 'node') return true
   if (activeStepKey.value === 'connection') {
+    if (isManagedWorkspace.value) return true
+    if (isPluginSourceType(props.form.source_type)) {
+      return canUsePluginConnection.value
+    }
+    return !!props.form.credential_uuid
+  }
+  if (activeStepKey.value === 'content') {
     if (!props.form.name?.trim()) return false
     if (isManagedWorkspace.value) {
-      if (isFileUpload.value) {
-        return onlineLensNodes.value.some(
-          (node) => node.uuid === props.form.lensnode_uuid
-        )
-      }
       return onlineLensNodes.value.some(
         (node) => node.uuid === props.form.lensnode_uuid
       )
@@ -2105,7 +2426,7 @@ const canProceedWizard = computed(() => {
     }
     if (isPluginSourceType(props.form.source_type)) {
       return Boolean(
-        (isRepositoryPlugin.value || props.form.connection_uuid) &&
+        canUsePluginConnection.value &&
           schemaRequiredFieldsHaveValues(datasourceSchema.value, props.config)
       )
     }
@@ -2140,17 +2461,36 @@ const organizationBranchOptions = computed(() =>
 )
 
 const pluginConnections = computed(() =>
-  props.connections.filter(
-    (connection) =>
-      connection.plugin_key === props.form.plugin_key &&
-      connection.status === 'active'
-  )
+  props.connections
+    .filter((connection) => connection.plugin_key === props.form.plugin_key)
+    .sort(
+      (a, b) => Number(b.status === 'active') - Number(a.status === 'active')
+    )
+)
+
+const activePluginConnections = computed(() =>
+  pluginConnections.value.filter((connection) => connection.status === 'active')
 )
 
 const selectedConnection = computed(() =>
-  pluginConnections.value.find(
+  activePluginConnections.value.find(
     (connection) => connection.uuid === props.form.connection_uuid
   )
+)
+
+const connectionUnavailable = computed(() =>
+  Boolean(
+    isPluginSourceType(props.form.source_type) &&
+      !isManagedWorkspace.value &&
+      props.form.connection_uuid &&
+      !selectedConnection.value
+  )
+)
+
+const canUsePluginConnection = computed(() =>
+  props.form.connection_uuid
+    ? !!selectedConnection.value
+    : isRepositoryPlugin.value
 )
 
 const selectedConnectionScopeSummary = computed(() => {
@@ -2252,6 +2592,14 @@ function schemaRequiredFieldsHaveValues(schema, value) {
 }
 
 async function handlePluginConnectionChange(connectionUuid) {
+  if (
+    props.saving ||
+    (connectionUuid &&
+      !activePluginConnections.value.some(
+        (connection) => connection.uuid === connectionUuid
+      ))
+  )
+    return
   props.form.connection_uuid = connectionUuid
   props.form.public_endpoint = ''
   Object.keys(props.config).forEach((key) => delete props.config[key])
@@ -2275,8 +2623,21 @@ function emitUploadFiles(files) {
   emit('upload-files', selected)
 }
 
-function removeUploadFile(file) {
+async function removeUploadFile(file, event) {
+  const button = event.currentTarget
+  const index = props.uploadFiles.indexOf(file)
+  const restoreFocus = button === button.ownerDocument.activeElement
   emit('remove-upload-file', file)
+  if (!restoreFocus) return
+  await nextTick()
+  const remaining = fileUploadList.value?.querySelectorAll(
+    '.file-upload-remove'
+  )
+  const nextTarget =
+    remaining?.[index] ??
+    remaining?.[remaining.length - 1] ??
+    fileUploadDropzone.value
+  nextTarget?.focus()
 }
 
 function formatUploadFileSize(bytes) {
@@ -2292,17 +2653,43 @@ function handleFileUploadDrop(event) {
   emitUploadFiles(event.dataTransfer?.files)
 }
 
+const connectionFailureLabel = computed(() => {
+  const result = props.connectionResult
+  if (result?.accessFailure)
+    return datasourceAccessMessage(
+      result.accessFailure,
+      props.form.plugin_key,
+      t
+    )
+  return result?.checkResult
+    ? datasourceCheckMessage(result.checkResult, 'connection', t)
+    : ''
+})
+
+const pathCheckLabel = computed(() =>
+  props.pathResult ? datasourceCheckMessage(props.pathResult, 'path', t) : ''
+)
+
 function feishuResourceResult(index) {
   const url = String(props.config.resource_urls?.[index] || '').trim()
-  if (!url) return null
-  const resources = props.connectionResult?.details?.resources
-  return Array.isArray(resources)
-    ? resources.find((resource) => resource.url === url)
-    : null
+  const result = props.connectionResult?.details?.resources?.[index]
+  return url && result?.url === url ? result : null
 }
 
 function feishuResourceStatus(index) {
   return feishuResourceResult(index)?.status || ''
+}
+
+function feishuResourceLabel(index) {
+  const result = feishuResourceResult(index)
+  if (result?.duplicate)
+    return t('lensAdmin.datasourceWizard.duplicateResourceUrl')
+  if (result?.status === 'success')
+    return t('lensAdmin.credentials.validationSuccess')
+  if (result?.status === 'failed') {
+    return datasourceAccessMessage(result.failure, 'feishu', t)
+  }
+  return ''
 }
 
 function credentialOptionLabel(credential) {
@@ -2355,12 +2742,37 @@ function credentialScopeUrl(credential) {
   )
 }
 
+function sourceTypeIcon(value) {
+  if (/github|gitlab|^git$/.test(value)) return GitBranchIcon
+  if (/feishu/.test(value)) return FileTextIcon
+  if (/upload/.test(value))
+    return props.embedded ? UploadCloudIcon : ArrowUpToLineIcon
+  return DatabaseIcon
+}
+
+async function selectSourceType(value) {
+  if (props.saving) return
+  if (props.form.source_type !== value) {
+    props.form.source_type = value
+    emit('type-change')
+  }
+  await nextTick()
+  if (props.show && !props.saving && activeStepKey.value === 'basic')
+    nextWizardStep()
+}
+
 function nextWizardStep() {
-  if (wizardStep.value < wizardStepCount.value) wizardStep.value++
+  if (!canProceedWizard.value) return
+  const next =
+    wizardStep.value +
+    (wizardStep.value === 1 && isManagedWorkspace.value ? 2 : 1)
+  if (next <= wizardStepCount.value) wizardStep.value = next
 }
 
 function prevWizardStep() {
-  if (wizardStep.value > 1) wizardStep.value--
+  if (props.saving) return
+  if (wizardStep.value === 3 && isManagedWorkspace.value) wizardStep.value = 1
+  else if (wizardStep.value > 1) wizardStep.value--
 }
 
 function normalizeDirectoryNode(raw) {
@@ -2556,11 +2968,11 @@ function shouldConfirmCredentialChange(nextUuid, previousUuid) {
 function testConnectionIfVisible() {
   const pluginConnectionStep =
     isPluginSourceType(props.form.source_type) &&
-    (activeStepKey.value === 'connection' || activeStepKey.value === 'sync')
+    ['connection', 'content', 'sync'].includes(activeStepKey.value)
   const legacyConnectionStep =
     !isPluginSourceType(props.form.source_type) &&
     !isManagedWorkspace.value &&
-    activeStepKey.value === 'sync'
+    ['connection', 'content', 'sync'].includes(activeStepKey.value)
   if (
     props.show &&
     (pluginConnectionStep || legacyConnectionStep) &&
@@ -2706,6 +3118,16 @@ watch(
 watch(
   () => wizardStep.value,
   () => {
+    if (props.show) {
+      const target = props.embedded
+        ? stepHeading.value
+        : wizardNavigation.value?.querySelector('[aria-current="step"]')
+      const body = target?.closest('[data-drawer-body]')
+      if (body) {
+        body.scrollTop = 0
+        target.focus({ preventScroll: true })
+      }
+    }
     testConnectionIfVisible()
   },
   { flush: 'post' }
@@ -2725,173 +3147,590 @@ function datasourceConnectionConfigSignature() {
 <style scoped>
 .datasource-wizard-layout {
   display: grid;
-  grid-template-columns: minmax(10.5rem, 13rem) minmax(0, 1fr);
-  align-items: start;
-  gap: 1.5rem;
+  gap: 16px;
 }
-
-.datasource-wizard-sidebar {
+.datasource-wizard-sidebar,
+.datasource-wizard-panel {
   min-width: 0;
 }
-
 .datasource-wizard-steps {
-  display: grid;
-  gap: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
-
+.datasource-wizard-item {
+  display: contents;
+}
+.datasource-wizard-standalone {
+  --datasource-step-complete: #1fa56f;
+}
+:global(:root[data-theme='dark'] .datasource-wizard-standalone) {
+  --datasource-step-complete: #49d39a;
+}
+.datasource-wizard-standalone .datasource-wizard-item {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+}
 .datasource-wizard-step {
   display: flex;
-  width: 100%;
-  min-height: 3.75rem;
-  align-items: flex-start;
-  gap: 0.75rem;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
-  background: transparent;
-  color: var(--sl-text-muted);
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-text-subtle);
+  font-size: 12.5px;
   text-align: left;
-  transition:
-    border-color 150ms ease,
-    background-color 150ms ease,
-    color 150ms ease;
 }
-
-.datasource-wizard-step:hover:not(:disabled) {
-  border-color: var(--sl-border-default);
-  background: var(--sl-bg-surface);
-  color: var(--sl-text-secondary);
+.datasource-wizard-standalone .datasource-wizard-step {
+  min-width: 0;
+  font-family: var(--admin-font-family, inherit);
+  line-height: 1;
 }
-
+.datasource-wizard-standalone .datasource-wizard-step-copy {
+  overflow-wrap: anywhere;
+}
+.datasource-wizard-number {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid var(--sl-border-strong);
+  border-radius: 50%;
+  font:
+    600 10.5px/1 ui-monospace,
+    monospace;
+}
+.datasource-wizard-step-copy strong {
+  font-weight: 500;
+}
 .datasource-wizard-step-active {
-  border-color: var(--sl-border-default);
-  background: var(--sl-bg-surface);
   color: var(--sl-text-primary);
 }
-
+.datasource-wizard-step-active .datasource-wizard-number {
+  border-color: var(--sl-accent);
+  background: var(--sl-accent);
+  color: white;
+}
 .datasource-wizard-step-complete {
   color: var(--sl-text-secondary);
 }
-
-.datasource-wizard-number {
-  display: grid;
-  width: 1.75rem;
-  height: 1.75rem;
-  flex: none;
-  place-items: center;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 9999px;
-  color: var(--sl-text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
-}
-
-.datasource-wizard-step-active .datasource-wizard-number,
 .datasource-wizard-step-complete .datasource-wizard-number {
-  border-color: var(--sl-brand-strong);
-  background: var(--sl-brand-strong);
+  border-color: #389d76;
+  background: #389d76;
+  color: white;
+}
+.datasource-wizard-standalone
+  .datasource-wizard-step-complete
+  .datasource-wizard-number {
+  border-color: var(--datasource-step-complete);
+  background: var(--datasource-step-complete);
   color: var(--sl-on-accent);
 }
-
-.datasource-wizard-step-copy {
-  display: grid;
-  min-width: 0;
-  gap: 0.25rem;
+.datasource-wizard-step:disabled {
+  cursor: not-allowed;
 }
-
-.datasource-wizard-step-copy strong {
-  font-size: 0.875rem;
+.datasource-wizard-step:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 3px;
+}
+.knowledge-setup-drawer .datasource-wizard-step {
+  line-height: 1;
+}
+.datasource-wizard-step-active strong {
   font-weight: 600;
 }
-
-.datasource-wizard-step-copy small {
+.datasource-wizard-connector {
+  width: 24px;
+  height: 1.5px;
+  flex: none;
+  background: var(--sl-border-strong);
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .datasource-wizard-standalone {
+    margin-block: -11px;
+  }
+  .datasource-wizard-standalone .datasource-wizard-step {
+    min-width: 44px;
+    min-height: 44px;
+    margin-inline: -11px;
+    padding-inline: 11px;
+  }
+  .datasource-wizard-standalone .datasource-wizard-step:focus-visible {
+    outline-offset: -2px;
+  }
+}
+.datasource-wizard-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--sl-accent);
+  border-radius: 8px;
+  background: #ebebee;
   color: var(--sl-text-muted);
-  font-size: 0.75rem;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.datasource-wizard-lead h3 {
+  color: var(--sl-text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+:global(:root[data-theme='dark'] .datasource-wizard-lead) {
+  background: #151619;
+}
+.datasource-setup-footer,
+.datasource-setup-footer > div {
+  gap: 8px;
+}
+.datasource-wizard-footer :deep([data-ui-button]) {
+  position: relative;
+  line-height: 1;
+}
+.datasource-wizard-footer :deep([data-variant='outline']) {
+  background: var(--sl-bg-surface);
+  border-color: var(--sl-border-strong);
+}
+.datasource-wizard-footer :deep([data-variant='outline']:hover:not(:disabled)) {
+  background: var(--sl-bg-hover);
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .datasource-wizard-footer :deep([data-ui-button])::after {
+    position: absolute;
+    inset: -6px 0;
+    content: '';
+  }
+}
+@media (max-width: 820px) {
+  .datasource-wizard-footer {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .datasource-wizard-footer:has(> div + div) {
+    gap: 16px;
+  }
+  .datasource-wizard-footer > div {
+    display: contents;
+  }
+  .datasource-wizard-footer > :only-child :deep(button) {
+    margin-inline-end: 8px;
+  }
+}
+@media (min-width: 821px) {
+  :global(.knowledge-form-drawer[data-drawer-panel]) {
+    border-inline-start: 1px solid var(--sl-border-default);
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  :global(
+    :root:has(.layout-admin)
+      .knowledge-setup-drawer
+      [data-drawer-footer]
+      button[data-ui-button]
+  ) {
+    height: auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 8px;
+    line-height: 16px;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 820px) {
+  :global(.knowledge-setup-drawer [data-drawer-footer]) {
+    padding-block: 5px;
+  }
+  .datasource-setup-footer > div {
+    display: contents;
+  }
+  .datasource-setup-footer :deep(button) {
+    flex: 1 1 44px;
+    max-width: 100%;
+  }
+  .datasource-setup-footer > :first-child :deep(button + button) {
+    flex-grow: 3;
+  }
+  .datasource-setup-footer :deep(button[data-variant='primary']) {
+    flex-grow: 4;
+  }
+}
+.datasource-source-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 16px 0 30px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--sl-accent);
+  border-radius: 8px;
+  background: #ebebee;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--sl-text-primary);
+}
+.datasource-source-lead strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.datasource-content-standalone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 16px;
+}
+.datasource-content-lead {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+.datasource-content-standalone .datasource-content-name :deep(label),
+.datasource-sync-grid :deep(label),
+.datasource-sync-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--sl-text-secondary);
+  font: 600 12px / 1.3 var(--admin-font-family, inherit);
+}
+.datasource-content-standalone .datasource-content-name input {
+  height: 34px;
+  padding: 0 10px;
+  font: 400 13px / 1 var(--admin-font-family, inherit);
+}
+.datasource-sync-standalone {
+  padding-top: 16px;
+}
+.datasource-sync-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.datasource-sync-grid .datasource-sync-cron {
+  display: contents;
+}
+.datasource-sync-grid input.form-input,
+.datasource-sync-readonly {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.datasource-sync-readonly {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+}
+@media (min-width: 821px) {
+  .datasource-sync-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .datasource-repository-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .datasource-repository-fields :deep(> div) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .datasource-repository-fields
+    :deep(
+      > div:has(
+          > label:is(
+              [for='manifest-field-branch'],
+              [for='manifest-field-directory']
+            )
+        )
+    ) {
+    grid-column: auto;
+  }
+}
+@media (max-width: 820px) {
+  .datasource-content-standalone .datasource-content-name input,
+  .datasource-sync-grid input.form-input,
+  .datasource-sync-readonly {
+    height: 42px;
+    font-size: 15px;
+  }
+}
+.datasource-source-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.datasource-source-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 18px;
+  padding: 11px 13px;
+  text-align: left;
+  background: var(--sl-bg-surface);
+}
+.datasource-source-option:hover {
+  background: var(--sl-bg-hover);
+}
+.datasource-source-selected {
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft);
+}
+.datasource-source-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+.datasource-source-option > span {
+  min-width: 0;
+}
+.datasource-source-option strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.datasource-source-option small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sl-text-muted);
+  overflow-wrap: anywhere;
+}
+.datasource-source-standalone .datasource-source-option {
+  font-family: var(--admin-font-family, inherit);
+}
+.datasource-source-standalone .datasource-source-icon {
+  width: 30px;
+  height: 30px;
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+.datasource-source-standalone
+  .datasource-source-selected
+  .datasource-source-icon {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.datasource-source-standalone .datasource-source-option strong {
+  color: var(--sl-text-muted);
+}
+.datasource-source-standalone .datasource-source-option small {
+  margin-top: 0;
+}
+.datasource-source-standalone .datasource-source-option:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+@media (max-width: 820px) {
+  .datasource-source-options {
+    grid-template-columns: 1fr;
+  }
+  .datasource-wizard-step:not(.datasource-wizard-step-active)
+    .datasource-wizard-step-copy {
+    display: none;
+  }
 }
 
-.datasource-wizard-sidebar-note {
-  margin: 1.25rem 0.75rem 0;
-  border-top: 1px solid var(--sl-border-soft);
-  padding-top: 1.25rem;
-  color: var(--sl-text-muted);
-  font-size: 0.75rem;
+.connection-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+  font-size: 12.5px;
   line-height: 1.55;
 }
 
-.datasource-wizard-panel {
+.connection-options {
+  display: grid;
   min-width: 0;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 0.75rem;
-  padding: 1.5rem;
-  background: var(--sl-bg-surface);
-}
-
-.datasource-wizard-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--sl-border-soft);
-  padding-bottom: 1.25rem;
-}
-
-.datasource-wizard-heading h3 {
-  color: var(--sl-text-primary);
-  font-size: 1.125rem;
-  font-weight: 650;
-}
-
-.datasource-wizard-heading p {
-  margin-top: 0.375rem;
-  color: var(--sl-text-muted);
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.datasource-wizard-heading > span {
-  flex: none;
-  color: var(--sl-text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
-}
-
-@media (max-width: 767px) {
-  .datasource-wizard-layout {
-    grid-template-columns: 1fr;
-    gap: 1rem;
-  }
-
-  .datasource-wizard-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .datasource-wizard-sidebar-note {
-    display: none;
-  }
-
-  .datasource-wizard-panel {
-    padding: 1rem;
-  }
-}
-
-.datasource-wizard-step:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.datasource-wizard-step:focus-visible {
-  outline: 2px solid var(--sl-brand-strong);
-  outline-offset: 2px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
 }
 
 .connection-card {
-  @apply flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border border-line bg-surface p-3 transition-colors hover:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  cursor: pointer;
+  text-align: left;
 }
 
-.connection-card-selected {
-  @apply border-brand-600 bg-brand-50;
+.connection-card:not(.connection-card-disabled):hover {
+  background: var(--sl-bg-hover);
+}
+
+.connection-card.connection-card-selected {
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft);
+}
+
+.connection-card:is(:focus-visible, :has(input:focus-visible)) {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+
+.connection-card:is(
+  .connection-card-disabled,
+  :disabled,
+  :has(input:disabled)
+) {
+  cursor: not-allowed;
+}
+
+.connection-card-disabled {
+  color: var(--sl-text-muted);
+}
+
+.connection-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--sl-bg-selected);
+  color: var(--sl-text-muted);
+}
+
+.connection-card-selected .connection-card-icon {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+
+.connection-card-copy {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.connection-card-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.connection-card-description {
+  color: var(--sl-text-muted);
+}
+
+.connection-card-description + .connection-card-description::before {
+  content: ' · ';
+}
+
+.connection-card-status {
+  flex: 0 1 auto;
+  max-width: 35%;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.connection-card-status::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+  content: '';
+}
+
+.connection-standalone .connection-notice > svg {
+  margin-top: 2px;
+}
+
+.connection-standalone .connection-card {
+  border-radius: 18px;
+  font-family: var(--admin-font-family, inherit);
+}
+
+.connection-standalone .connection-card.connection-card-selected {
+  background: var(--sl-brand-soft);
+}
+
+.connection-standalone .connection-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.connection-standalone
+  .connection-card:not(.connection-card-selected)
+  .connection-card-icon {
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+
+.connection-standalone .connection-card-icon > svg {
+  width: 17px;
+  height: 17px;
+}
+
+.connection-standalone .connection-card-title {
+  color: var(--sl-text-muted);
+}
+
+.connection-refresh {
+  min-height: 32px;
+}
+
+.connection-standalone .connection-refresh {
+  min-height: 34px;
+  min-width: 44px;
+  text-align: start;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .connection-standalone .connection-refresh {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 820px) {
+  .connection-options {
+    grid-template-columns: 1fr;
+  }
+
+  .connection-standalone .connection-card-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .connection-standalone .connection-card-icon > svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .connection-refresh {
+    min-height: 44px;
+  }
 }
 
 .form-input {
@@ -2907,22 +3746,43 @@ function datasourceConnectionConfigSignature() {
 }
 
 .file-upload-panel {
-  @apply space-y-4 rounded-lg border border-line bg-surface p-4;
-}
-
-.file-upload-panel-heading {
-  @apply flex items-start gap-3;
-}
-
-.file-upload-icon {
-  @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-50 text-primary-700;
+  @apply space-y-3;
 }
 
 .file-upload-dropzone {
-  @apply flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line bg-surface-sunken px-4 py-8 text-center transition-colors hover:border-brand-200 hover:bg-brand-50/40 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply flex w-full flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong bg-surface-sunken px-4 py-7 text-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500;
 }
 
+.file-upload-dropzone:hover,
 .file-upload-dropzone-active {
-  @apply border-brand-200 bg-brand-50;
+  @apply border-brand-500 bg-brand-50;
+}
+
+.file-upload-hint {
+  @apply text-[13px] leading-[1.4] text-ink-500;
+}
+
+.file-upload-row {
+  @apply grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-3 px-3 py-2;
+}
+
+.file-upload-remove {
+  @apply flex h-7 w-7 items-center justify-center rounded text-ink-400 hover:bg-danger-50 hover:text-danger-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .file-upload-row {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+  }
+
+  .file-upload-remove {
+    @apply h-11 w-11;
+  }
+}
+
+@media (max-width: 820px) {
+  .file-upload-hint {
+    @apply text-xs leading-[1.4];
+  }
 }
 </style>

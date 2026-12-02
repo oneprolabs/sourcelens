@@ -8,7 +8,7 @@
   >
     <button
       type="button"
-      class="assistant-switcher-flyout-trigger"
+      class="assistant-switcher-flyout-trigger sl-dropdown-trigger"
       :class="{ 'assistant-switcher-flyout-trigger-open': open }"
       :aria-label="t('settings.modal.allAssistants')"
       @click="toggleOpen"
@@ -36,7 +36,10 @@
       leave-from-class="transform opacity-100 translate-x-0 scale-100"
       leave-to-class="transform opacity-0 translate-x-1 scale-[0.98]"
     >
-      <div v-if="open" class="assistant-switcher-flyout-panel">
+      <div
+        v-if="open"
+        class="assistant-switcher-flyout-panel sl-dropdown-panel"
+      >
         <div class="assistant-switcher-flyout-panel-head">
           <div class="assistant-switcher-flyout-panel-title">
             {{ t('settings.modal.allAssistants') }}
@@ -59,7 +62,7 @@
             v-for="assistant in sortedAssistants"
             :key="assistant.uuid"
             type="button"
-            class="assistant-switcher-flyout-item"
+            class="assistant-switcher-flyout-item sl-dropdown-item sl-dropdown-list-item"
             :class="
               assistant.slug === currentAssistantSlug
                 ? 'assistant-switcher-flyout-item-active'
@@ -184,42 +187,64 @@
   <div
     v-if="['floating', 'menu', 'header'].includes(mode) && isVisible"
     class="relative"
+    :class="{
+      'assistant-switcher-header': mode === 'header',
+      'assistant-switcher-header-with-detail': mode === 'header' && headerDetail
+    }"
     ref="switcherRef"
+    @keydown.esc="closeFromKeyboard"
   >
     <button
       v-if="mode === 'header'"
       type="button"
-      class="assistant-switcher-header-trigger"
+      class="assistant-switcher-header-trigger sl-dropdown-trigger"
       :class="open ? 'assistant-switcher-header-trigger-open' : ''"
-      :aria-label="t('settings.modal.switchAssistantTitle')"
+      :aria-label="`${t('settings.modal.switchAssistantTitle')}: ${currentAssistantLabel}`"
+      :aria-description="headerAccessibleDescription || undefined"
+      :aria-expanded="open"
+      :title="currentAssistantDescription || currentAssistantLabel"
       @click="toggleOpen"
     >
-      <span class="assistant-switcher-header-name">
-        {{ currentAssistantLabel }}
+      <span class="assistant-switcher-header-copy">
+        <span class="assistant-switcher-header-face">
+          <span class="assistant-switcher-header-name">
+            {{ currentAssistantLabel }}
+          </span>
+          <svg
+            class="assistant-switcher-header-chevron"
+            :class="{ 'rotate-180': open }"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            aria-hidden="true"
+          >
+            <path
+              d="m6 9 6 6 6-6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        <span v-if="headerDetail" class="assistant-switcher-header-detail">
+          {{ headerDetail }}
+        </span>
       </span>
-      <svg
-        class="assistant-switcher-header-chevron"
-        :class="{ 'rotate-180': open }"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.5"
-        aria-hidden="true"
-      >
-        <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
     </button>
 
     <button
       v-else
       type="button"
-      class="assistant-switcher-trigger"
+      class="assistant-switcher-trigger sl-dropdown-trigger"
       :class="[
         mode === 'menu' ? 'assistant-switcher-trigger-menu' : '',
         open ? 'assistant-switcher-trigger-open' : '',
-        compact ? 'assistant-switcher-trigger-compact' : ''
+        compact
+          ? 'assistant-switcher-trigger-compact sl-dropdown-icon-trigger'
+          : ''
       ]"
       :aria-label="t('settings.modal.switchAssistantTitle')"
+      :aria-expanded="open"
       @click="toggleOpen"
     >
       <div class="assistant-switcher-mark-wrap">
@@ -237,21 +262,12 @@
           {{ assistants.length }}
         </span>
       </div>
-      <div
+      <span
         v-if="!compact"
-        class="min-w-0 flex-1 text-left"
-        :class="mode === 'menu' ? 'assistant-switcher-menu-copy' : ''"
+        class="min-w-0 flex-1 truncate text-sm font-semibold text-theme"
       >
-        <div class="assistant-switcher-label">
-          {{ t('settings.modal.switchAssistantTitle') }}
-        </div>
-        <div class="truncate text-sm font-semibold text-theme">
-          {{ currentAssistantLabel }}
-        </div>
-        <div class="assistant-switcher-hint">
-          {{ t('common.current') }}
-        </div>
-      </div>
+        {{ currentAssistantLabel }}
+      </span>
       <div v-if="!compact" class="assistant-switcher-count">
         {{ assistants.length }}
       </div>
@@ -279,10 +295,10 @@
     >
       <div
         v-if="open"
-        class="assistant-switcher-panel"
+        class="assistant-switcher-panel sl-dropdown-panel"
         :class="mode === 'header' ? 'assistant-switcher-panel-down' : ''"
       >
-        <div class="assistant-switcher-head">
+        <div v-if="mode !== 'header'" class="assistant-switcher-head">
           <div class="assistant-switcher-title">
             {{ t('settings.modal.switchAssistantTitle') }}
           </div>
@@ -298,7 +314,16 @@
           {{ t('settings.modal.assistantEmpty') }}
         </div>
         <div v-else class="assistant-switcher-list">
-          <div v-if="assistants.length > 2" class="assistant-switcher-search">
+          <div
+            v-if="assistants.length > (mode === 'header' ? 6 : 2)"
+            class="assistant-switcher-search"
+          >
+            <Search
+              v-if="mode === 'header'"
+              class="assistant-switcher-search-icon"
+              :size="15"
+              aria-hidden="true"
+            />
             <input
               v-model="query"
               type="search"
@@ -308,20 +333,31 @@
               autocapitalize="none"
               spellcheck="false"
               class="assistant-switcher-input"
-              :placeholder="t('common.search')"
+              :aria-label="t('lens.chat.searchParticipatingAssistants')"
+              :placeholder="t('lens.chat.searchParticipatingAssistants')"
             />
           </div>
-          <div class="max-h-80 space-y-0.5 overflow-y-auto px-2 pb-2 pt-1">
+          <div class="assistant-switcher-results">
+            <p
+              v-if="!showSmartCollaboration && !filteredAssistants.length"
+              class="assistant-switcher-empty"
+              role="status"
+            >
+              {{ t('lens.chat.participatingAssistantsEmpty') }}
+            </p>
             <button
+              v-if="showSmartCollaboration"
               type="button"
-              class="assistant-switcher-item assistant-switcher-item-smart"
+              class="assistant-switcher-item assistant-switcher-item-smart sl-dropdown-item sl-dropdown-list-item"
               :class="
                 isSmartCollaboration ? 'assistant-switcher-item-active' : ''
               "
+              :aria-current="isSmartCollaboration ? 'page' : undefined"
               @click="selectSmartCollaboration"
             >
               <span
                 class="assistant-switcher-item-avatar assistant-tone-violet"
+                aria-hidden="true"
               >
                 ✦
               </span>
@@ -338,27 +374,40 @@
                   {{ t('lens.chat.smartCollaborationDescription') }}
                 </span>
               </span>
+              <Check
+                v-if="mode === 'header' && isSmartCollaboration"
+                class="assistant-switcher-current-mark"
+                :size="14"
+                aria-hidden="true"
+              />
             </button>
             <button
               v-for="assistant in filteredAssistants"
               :key="assistant.uuid"
               type="button"
-              class="assistant-switcher-item"
+              class="assistant-switcher-item sl-dropdown-item sl-dropdown-list-item"
               :class="
                 assistant.slug === currentAssistantSlug
                   ? 'assistant-switcher-item-active'
                   : ''
+              "
+              :aria-current="
+                assistant.slug === currentAssistantSlug ? 'page' : undefined
               "
               @click="selectAssistant(assistant.slug)"
             >
               <span
                 class="assistant-switcher-item-avatar"
                 :class="assistantToneClass(assistant)"
+                aria-hidden="true"
               >
                 {{ assistantInitial(assistant) }}
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">
+                <span
+                  class="assistant-switcher-item-name font-medium"
+                  :title="assistant.name || assistant.slug"
+                >
                   {{ assistant.name || assistant.slug }}
                 </span>
                 <span
@@ -369,8 +418,40 @@
                   {{ assistant.description }}
                 </span>
               </span>
+              <Check
+                v-if="
+                  mode === 'header' && assistant.slug === currentAssistantSlug
+                "
+                class="assistant-switcher-current-mark"
+                :size="14"
+                aria-hidden="true"
+              />
               <span
-                v-if="assistant.slug === currentAssistantSlug"
+                v-if="
+                  mode === 'header' &&
+                  ['public', 'tenant', 'private'].includes(assistant.visibility)
+                "
+                class="assistant-switcher-visibility"
+                :class="{
+                  'assistant-switcher-visibility-public':
+                    assistant.visibility === 'public'
+                }"
+                :title="
+                  t(
+                    `lensAdmin.assistantList.visibility.${assistant.visibility}`
+                  )
+                "
+              >
+                {{
+                  t(
+                    `lensAdmin.assistantList.visibility.${assistant.visibility}`
+                  )
+                }}
+              </span>
+              <span
+                v-else-if="
+                  mode !== 'header' && assistant.slug === currentAssistantSlug
+                "
                 class="assistant-switcher-pill"
               >
                 {{ t('common.current') }}
@@ -384,7 +465,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { Check, Search } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -414,6 +496,7 @@ const switchingSlug = ref('')
 const switchingStartedAt = ref(0)
 const switchingTimer = ref(null)
 const switcherRef = ref(null)
+let openedFrom = null
 const flyoutGridStyle = computed(() => {
   const count = sortedAssistants.value.length
   if (count <= 4) {
@@ -429,14 +512,33 @@ const assistants = computed(() => lensStore.activeAssistants)
 const loading = computed(() => lensStore.loading)
 const currentAssistantSlug = computed(() => route.params.slug || '')
 const isSmartCollaboration = computed(() => route.name === 'LensSmartChat')
+const currentAssistant = computed(() =>
+  lensStore.assistants.find((item) => item.slug === currentAssistantSlug.value)
+)
 
 const currentAssistantLabel = computed(() => {
   if (isSmartCollaboration.value) return t('lens.chat.smartCollaboration')
-  const match = assistants.value.find(
-    (item) => item.slug === currentAssistantSlug.value
+  return (
+    currentAssistant.value?.name ||
+    currentAssistant.value?.slug ||
+    t('settings.modal.assistantFallback')
   )
-  return match?.name || match?.slug || t('settings.modal.assistantFallback')
 })
+
+const headerDetail = computed(() => {
+  if (isSmartCollaboration.value || !currentAssistant.value?.slug) return ''
+  const { slug, visibility } = currentAssistant.value
+  if (!['public', 'tenant', 'private'].includes(visibility)) return slug
+  return `${t(`lensAdmin.assistantList.visibility.${visibility}`)} · ${slug}`
+})
+const currentAssistantDescription = computed(
+  () => currentAssistant.value?.description?.trim() || ''
+)
+const headerAccessibleDescription = computed(() =>
+  [headerDetail.value, currentAssistantDescription.value]
+    .filter(Boolean)
+    .join('. ')
+)
 
 function assistantInitial(assistant) {
   const label = (assistant?.name || assistant?.slug || '').trim()
@@ -478,8 +580,13 @@ const sortedAssistants = computed(() =>
   })
 )
 
+const searchTerm = computed(() => query.value.trim().toLowerCase())
+const showSmartCollaboration = computed(() =>
+  t('lens.chat.smartCollaboration').toLowerCase().includes(searchTerm.value)
+)
+
 const filteredAssistants = computed(() => {
-  const term = query.value.trim().toLowerCase()
+  const term = searchTerm.value
   if (!term) return assistants.value
   return assistants.value.filter((assistant) =>
     [assistant.name, assistant.slug]
@@ -491,8 +598,36 @@ const filteredAssistants = computed(() => {
 const isVisible = computed(() => assistants.value.length > 0)
 
 const toggleOpen = () => {
+  openedFrom = null
+  if (!open.value) query.value = ''
   open.value = !open.value
 }
+
+async function openFrom(trigger) {
+  openedFrom = trigger
+  if (!open.value) query.value = ''
+  open.value = true
+  await nextTick()
+  switcherRef.value
+    ?.querySelector('.assistant-switcher-input, .assistant-switcher-item')
+    ?.focus()
+}
+
+function closeFromKeyboard(event) {
+  if (!open.value) return
+  event.stopPropagation()
+  event.preventDefault()
+  closeAndRestoreFocus()
+}
+
+function closeAndRestoreFocus() {
+  open.value = false
+  const trigger = openedFrom || switcherRef.value?.querySelector('button')
+  openedFrom = null
+  trigger?.focus({ preventScroll: true })
+}
+
+defineExpose({ openFrom, isOpen: open })
 
 function clearSwitchingState(delay = 0) {
   if (switchingTimer.value) {
@@ -504,13 +639,14 @@ function clearSwitchingState(delay = 0) {
   switchingTimer.value = window.setTimeout(() => {
     switchingSlug.value = ''
     switchingStartedAt.value = 0
-    open.value = false
     switchingTimer.value = null
   }, remain)
 }
 
 const selectAssistant = async (slug) => {
-  if (!slug || slug === currentAssistantSlug.value) return
+  if (!slug) return
+  closeAndRestoreFocus()
+  if (slug === currentAssistantSlug.value) return
   switchingSlug.value = slug
   switchingStartedAt.value = Date.now()
   try {
@@ -521,17 +657,15 @@ const selectAssistant = async (slug) => {
 }
 
 const selectSmartCollaboration = async () => {
+  closeAndRestoreFocus()
   if (isSmartCollaboration.value) return
   await router.push('/lens/chat')
-  open.value = false
 }
 
 const handleClickOutside = (event) => {
-  if (
-    switchingSlug.value ||
-    (switcherRef.value && !switcherRef.value.contains(event.target))
-  ) {
+  if (switcherRef.value && !switcherRef.value.contains(event.target)) {
     open.value = false
+    openedFrom = null
   }
 }
 
@@ -564,11 +698,11 @@ onUnmounted(() => {
 
 <style scoped>
 .assistant-switcher-trigger {
-  @apply flex w-full items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-3 text-left shadow-sm transition-colors;
+  @apply flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 text-left shadow-sm transition-colors;
 }
 
 .assistant-switcher-trigger-menu {
-  @apply rounded-xl border-0 bg-transparent px-3 py-2 shadow-none;
+  @apply border-0 bg-transparent shadow-none;
   box-shadow: none;
 }
 
@@ -585,11 +719,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-trigger-compact {
-  @apply justify-center gap-0 px-0 py-0 min-h-[56px];
-}
-
-.assistant-switcher-menu-copy {
-  @apply flex-col items-start gap-0;
+  @apply justify-center gap-0 px-0;
 }
 
 .assistant-switcher-mark-wrap {
@@ -597,19 +727,11 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-mark {
-  @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink-900 text-white;
+  @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink-900 text-white;
 }
 
 .assistant-switcher-mark svg {
   @apply h-[18px] w-[18px];
-}
-
-.assistant-switcher-label {
-  @apply text-[11px] font-semibold uppercase tracking-wide text-theme-muted;
-}
-
-.assistant-switcher-hint {
-  @apply mt-0.5 text-[11px] text-theme-muted;
 }
 
 .assistant-switcher-count {
@@ -624,13 +746,43 @@ onUnmounted(() => {
   @apply ml-auto;
 }
 
-.assistant-switcher-header-trigger {
-  @apply flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition-colors;
+.assistant-switcher-header-with-detail {
+  @apply flex items-center;
+  min-height: 36.4px;
 }
 
-.assistant-switcher-header-trigger:hover,
-.assistant-switcher-header-trigger-open {
-  @apply bg-line-soft;
+.assistant-switcher-header-trigger {
+  @apply flex max-w-full items-center rounded-lg text-left;
+}
+
+.assistant-switcher-header-copy {
+  @apply flex min-w-0 flex-col items-start;
+}
+
+.assistant-switcher-header-with-detail .assistant-switcher-header-copy {
+  transform: translateY(-1px);
+}
+
+.assistant-switcher-header-face {
+  @apply flex max-w-full items-center gap-1.5;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+.assistant-switcher-header-trigger:hover .assistant-switcher-header-face,
+.assistant-switcher-header-trigger-open .assistant-switcher-header-face {
+  background: var(--chat-header-hover, var(--sl-bg-hover));
+}
+
+.assistant-switcher-header-detail {
+  @apply max-w-full truncate;
+  padding-inline: 8px;
+  margin-top: 3px;
+  color: var(--chat-muted-ink, var(--sl-text-muted));
+  font:
+    400 11px/1.2 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 
 .assistant-switcher-header-name {
@@ -638,15 +790,41 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-header-chevron {
-  @apply h-4 w-4 shrink-0 text-theme-subtle transition-transform;
+  @apply h-3.5 w-3.5 shrink-0 transition-transform;
+  color: var(--chat-muted-ink, var(--sl-text-muted));
 }
 
 .assistant-switcher-panel {
-  @apply absolute bottom-full left-0 z-50 mb-2 w-[24rem] overflow-hidden rounded-2xl border border-line bg-surface shadow-xl;
+  @apply absolute bottom-full left-0 z-50 mb-2 w-[24rem] overflow-hidden;
 }
 
 .assistant-switcher-panel-down {
-  @apply bottom-auto top-full mb-0 mt-2;
+  @apply bottom-auto mb-0 flex flex-col;
+  --assistant-switcher-edge: #dcdce1;
+  --assistant-switcher-surface: #fff;
+  --assistant-switcher-search-bg: #f3f3f5;
+  --assistant-switcher-hover: #f1f1f4;
+  --assistant-switcher-accent: #6384f4;
+  --assistant-switcher-badge-bg: #ececf0;
+  --assistant-switcher-public-bg: #e6f7ef;
+  --assistant-switcher-public-ink: #147a50;
+
+  top: calc(100% + 6px);
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(344px, calc(var(--chat-viewport-height, 100dvh) - 64px));
+  background: var(--assistant-switcher-surface);
+  border-color: var(--assistant-switcher-edge);
+}
+
+:global(:root[data-theme='dark'] .assistant-switcher-panel-down) {
+  --assistant-switcher-edge: #3a3c44;
+  --assistant-switcher-surface: #2a2b31;
+  --assistant-switcher-search-bg: #1b1c20;
+  --assistant-switcher-hover: #26272c;
+  --assistant-switcher-accent: #849df7;
+  --assistant-switcher-badge-bg: #2c2e35;
+  --assistant-switcher-public-bg: rgb(73 211 154 / 14%);
+  --assistant-switcher-public-ink: #49d39a;
 }
 
 .assistant-switcher-head {
@@ -673,8 +851,45 @@ onUnmounted(() => {
   @apply border-primary-200;
 }
 
+.assistant-switcher-panel-down .assistant-switcher-search {
+  @apply relative shrink-0;
+  padding: 6px 6px 0;
+}
+
+.assistant-switcher-search-icon {
+  @apply pointer-events-none absolute left-4 text-theme-muted;
+  top: calc(6px + var(--sl-dropdown-height) / 2);
+  transform: translateY(-50%);
+}
+
+.assistant-switcher-panel-down .assistant-switcher-input {
+  height: var(--sl-dropdown-height);
+  padding-block: 0;
+  padding-inline-start: 33px;
+  background: var(--assistant-switcher-search-bg);
+  border-color: var(--assistant-switcher-edge);
+  border-radius: 999px;
+}
+
+.assistant-switcher-panel-down .assistant-switcher-input:focus {
+  background: var(--assistant-switcher-surface);
+  border-color: var(--assistant-switcher-accent);
+}
+
 .assistant-switcher-list {
   @apply pb-2;
+}
+
+.assistant-switcher-results {
+  @apply max-h-80 space-y-0.5 overflow-y-auto px-2 pb-2 pt-1;
+}
+
+.assistant-switcher-panel-down .assistant-switcher-list {
+  @apply flex min-h-0 flex-col pb-0;
+}
+
+.assistant-switcher-panel-down .assistant-switcher-results {
+  @apply min-h-0 max-h-none overscroll-contain px-[5px] pb-[5px];
 }
 
 .assistant-switcher-empty {
@@ -682,7 +897,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-item {
-  @apply flex w-full items-start gap-3 rounded-xl px-2.5 py-2 text-left text-sm text-theme-secondary transition-colors;
+  @apply flex w-full items-center gap-3 px-2.5 text-left text-theme-secondary transition-colors;
 }
 
 .assistant-switcher-item:hover {
@@ -693,8 +908,43 @@ onUnmounted(() => {
   @apply bg-primary-50 text-primary-700;
 }
 
+.assistant-switcher-panel-down .assistant-switcher-item-active {
+  background: transparent;
+  color: var(--chat-heading-ink, var(--sl-text-primary));
+}
+
+.assistant-switcher-panel-down .assistant-switcher-item:hover {
+  background: var(--assistant-switcher-hover);
+}
+
+.assistant-switcher-panel-down .assistant-switcher-item:focus-visible {
+  outline: 2px solid var(--assistant-switcher-accent);
+  outline-offset: -2px;
+}
+
+.assistant-switcher-current-mark {
+  flex: none;
+  color: var(--assistant-switcher-accent);
+}
+
+.assistant-switcher-visibility {
+  @apply max-w-[42%] shrink-0 truncate rounded-full px-2 text-[11px] font-medium leading-5;
+  background: var(--assistant-switcher-badge-bg);
+  color: var(--sl-text-muted);
+}
+
+.assistant-switcher-visibility-public {
+  background: var(--assistant-switcher-public-bg);
+  color: var(--assistant-switcher-public-ink);
+}
+
 .assistant-switcher-item-avatar {
-  @apply mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
+  @apply flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
+}
+
+.assistant-switcher-item-name {
+  @apply line-clamp-2;
+  overflow-wrap: anywhere;
 }
 
 .assistant-switcher-item-description {
@@ -709,22 +959,8 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1023px) {
-  .assistant-switcher-header-trigger {
-    min-height: 44px;
-  }
-
   .assistant-switcher-header-name {
     @apply text-sm;
-  }
-
-  .assistant-switcher-panel-down {
-    position: fixed;
-    top: calc(env(safe-area-inset-top) + 3.5rem);
-    right: 1rem;
-    left: 1rem;
-    width: auto;
-    max-height: calc(100dvh - env(safe-area-inset-top) - 4.5rem);
-    overflow-y: auto;
   }
 }
 
@@ -765,7 +1001,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-flyout-trigger {
-  @apply flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-theme-secondary transition-colors;
+  @apply flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium text-theme-secondary transition-colors;
 }
 
 .assistant-switcher-flyout-trigger:hover,
@@ -782,7 +1018,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-flyout-panel {
-  @apply absolute left-full top-0 z-50 ml-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-xl;
+  @apply absolute left-full top-0 z-50 ml-2 overflow-hidden;
   min-width: 24rem;
   max-width: min(44rem, calc(100vw - 24rem));
 }
@@ -805,7 +1041,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-flyout-item {
-  @apply flex items-center gap-2 rounded-xl border border-transparent px-3 py-2 text-left text-theme-secondary transition-colors;
+  @apply flex items-center gap-2 border border-transparent px-3 text-left text-theme-secondary transition-colors;
 }
 
 .assistant-switcher-flyout-item:hover {
@@ -821,7 +1057,7 @@ onUnmounted(() => {
 }
 
 .assistant-switcher-flyout-avatar {
-  @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
+  @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white;
 }
 
 .assistant-tone-sky {

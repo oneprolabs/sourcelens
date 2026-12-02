@@ -34,6 +34,10 @@ async function contextFor(name, api) {
     pageSize: ref(20),
     subject: ref(''),
     eventType: ref(''),
+    assistant: ref(''),
+    status: ref(''),
+    searchApplied: ref(''),
+    counts: ref(null),
     loading: ref(false),
     error: ref(''),
     route: { query: {} },
@@ -93,4 +97,40 @@ test('notification filters keep the newest list response', async () => {
   await first
   assert.equal(context.events.value[0].uuid, 'new')
   assert.equal(context.total.value, 1)
+})
+
+test('diagnosis notice tracks active waiting deliveries without showing stale results', async () => {
+  const source = await readFile(
+    new URL('../src/admin/pages/Alerts/AlertEventDetail.vue', import.meta.url),
+    'utf8'
+  )
+  const start = source.indexOf('const diagnosisState = computed(')
+  const end = source.indexOf('\nfunction formatDate(', start)
+  assert.ok(start >= 0 && end > start)
+  const context = vm.createContext({
+    props: { event: { deliveries: [] } },
+    computed: (evaluate) => ({
+      get value() {
+        return evaluate()
+      }
+    })
+  })
+  vm.runInContext(source.slice(start, end), context)
+  const state = () => vm.runInContext('diagnosisState.value', context)
+  assert.equal(state(), '')
+  context.props.event.deliveries = [
+    { status: 'diagnosing', diagnosis: { status: 'pending' } },
+    { status: 'sent', diagnosis: { status: 'running' } }
+  ]
+  assert.equal(state(), 'pending')
+  context.props.event.deliveries.push({
+    status: 'diagnosing',
+    diagnosis: { status: 'running' }
+  })
+  assert.equal(state(), 'running')
+  context.props.event.deliveries = [
+    { status: 'diagnosing', diagnosis: { status: 'completed' } },
+    { status: 'failed', diagnosis: { status: 'failed' } }
+  ]
+  assert.equal(state(), '')
 })

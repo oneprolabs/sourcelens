@@ -35,6 +35,36 @@ export function selectLocalizedReleaseNotes(manifest, locale, isAdmin = false) {
   }).filter((group) => group.entries.length > 0)
 }
 
+export function selectLocalizedReleaseTimeline(
+  manifest,
+  locale,
+  isAdmin = false
+) {
+  return [manifest, ...(manifest.history || [])].flatMap((release, index) => {
+    const current = index === 0
+    const notes = selectLocalizedReleaseNotes(release, locale, isAdmin)
+    if (!current && !notes.length) return []
+    const [first, ...groups] = notes
+    if (first?.entries.length > 1) {
+      groups.unshift({ ...first, entries: first.entries.slice(1) })
+    }
+    return [
+      {
+        version: release.version,
+        date: release.releaseDate?.replaceAll('/', '-') || '',
+        current,
+        summary: first?.entries[0],
+        summaryType: first?.type,
+        groups,
+        moreCount: groups.reduce(
+          (count, group) => count + group.entries.length,
+          0
+        )
+      }
+    ]
+  })
+}
+
 export function hasReleaseNotesForAudience(manifest, isAdmin = false) {
   const categories = manifest?.categories || {}
   return CATEGORY_ORDER.some((type) => {

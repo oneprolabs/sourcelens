@@ -33,6 +33,50 @@ export function detectLanguage() {
   return 'en'
 }
 
+function zonedDateParts(value, timeZone) {
+  // Format the instant directly. Rebuilding it in the system zone can cross a DST gap.
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: timeZone || 'UTC',
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  })
+  return Object.fromEntries(
+    formatter
+      .formatToParts(new Date(value))
+      .map(({ type, value }) => [type, value])
+  )
+}
+
+function formatCalendarParts({ year, month, day }) {
+  return `${year.padStart(4, '0')}-${month}-${day}`
+}
+
+export function calendarDateInTimeZone(value, timeZone) {
+  return formatCalendarParts(zonedDateParts(value, timeZone))
+}
+
+export function formatZonedTimestamp(
+  value,
+  timeZone,
+  { includeSeconds = false } = {}
+) {
+  if (!value) return '-'
+  try {
+    const parts = zonedDateParts(value, timeZone)
+    const time = `${parts.hour}:${parts.minute}`
+    return `${formatCalendarParts(parts)} ${time}${includeSeconds ? `:${parts.second}` : ''}`
+  } catch {
+    return value
+  }
+}
+
 export function formatDate(
   date,
   timezone,

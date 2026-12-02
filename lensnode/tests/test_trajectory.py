@@ -11,6 +11,23 @@ from lensnode.agent_runtime.tracing import TraceObservationMiddleware
 from lensnode.trajectory import RunTrajectory
 
 
+def test_resume_can_restore_open_calls_without_advancing_unpersisted_cursor():
+    frames = []
+    trajectory = RunTrajectory("run-1", frames.append, start_sequence=3, attempt=2)
+    trajectory.record("run.started", {"name": "run"}, call_id="run:run-1")
+    trajectory.merge_resume_state({
+        "trace_schema_version": 1,
+        "last_trace_seq": 99,
+        "current_attempt": 1,
+        "open_call_ids": ["old-model"],
+        "call_categories": {"old-model": "model"},
+    }, include_sequence=False)
+    trajectory.record("checkpoint.restored", {})
+    trajectory.interrupt_open_calls("checkpoint_resume")
+    assert [frame["events"][0]["sequence"] for frame in frames] == [4, 5, 6]
+    assert frames[-1]["events"][0]["call_id"] == "old-model"
+
+
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize(
     "tool_name,content,artifact",

@@ -70,7 +70,7 @@ test('Smart Collaboration starts with an empty searchable routing scope', async 
   assert.match(source, /routingScopeDraft\.value = \[\]/)
   assert.match(
     source,
-    /async function createNewSession\(\s*notify = true,\s*allowedAssistantUuids = \[\]\s*\)/
+    /routing_mode: 'smart',[\s\S]*?allowed_assistant_uuids: allowedAssistantUuids/
   )
   assert.match(
     source,

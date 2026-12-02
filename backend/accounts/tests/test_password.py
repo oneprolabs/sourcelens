@@ -23,6 +23,7 @@ class PasswordRecoveryTests(TestCase):
     """Cover password reset privacy, validation, and token behavior."""
 
     reset_url = "/api/v1/auth/password/reset"
+    validate_url = "/api/v1/auth/password/reset/validate"
     confirm_url = "/api/v1/auth/password/reset/confirm"
     strong_password = "R7vM2Qp9Lx4"
 
@@ -226,6 +227,44 @@ class PasswordRecoveryTests(TestCase):
         self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(self.strong_password))
+
+    def test_check_does_not_consume_the_token_or_return_account_data(self):
+        """Repeated checks do not prevent a subsequent password change."""
+        payload = self.token_payload()
+        link = {key: payload[key] for key in ("uid", "token")}
+        for _ in range(2):
+            with self.subTest():
+                response = self.client.post(self.validate_url, link, format="json")
+                self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+                self.assertEqual(response.content, b"")
+                self.assertIn("no-store", response["Cache-Control"])
+
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Original7Qx9"))
+        self.assertEqual(
+            self.client.post(self.confirm_url, payload, format="json").status_code,
+            status.HTTP_200_OK,
+        )
+        used = self.client.post(self.validate_url, link, format="json")
+        self.assertEqual(used.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(used.data["error_code"], "RESET_LINK_INVALID")
+
+    def test_check_gives_the_same_result_for_expired_and_bad_links(self):
+        """The response does not reveal account details or the supplied token."""
+        payload = self.token_payload()
+        link = {key: payload[key] for key in ("uid", "token")}
+        with patch.object(
+            default_token_generator, "_now", return_value=default_token_generator._now() + timedelta(days=2)
+        ):
+            expired = self.client.post(self.validate_url, link, format="json")
+        for bad_link in ({**link, "uid": "invalid"}, {**link, "token": "wrong"}, {}):
+            with self.subTest(input_fields=tuple(bad_link)):
+                invalid = self.client.post(self.validate_url, bad_link, format="json")
+                self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(invalid.data, expired.data)
+                self.assertEqual(invalid.data["error_code"], "RESET_LINK_INVALID")
+        self.assertNotIn(link["token"], str(expired.data))
+        self.assertNotIn(self.user.email, str(expired.data))
 
     def test_expired_reset_token_is_rejected(self):
         """A token older than the configured timeout cannot be used."""

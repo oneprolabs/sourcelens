@@ -9,6 +9,37 @@ export const isManagementPath = (pathname) => {
   return path === '/management' || path.startsWith('/management/')
 }
 
+export const requiresLightManagementTheme = (pathname) => {
+  if (!isManagementPath(pathname)) return false
+  const path = pathname.split(/[?#]/, 1)[0]
+  return (
+    path !== '/management/platform' &&
+    !path.startsWith('/management/platform/') &&
+    path !== '/management/overview' &&
+    path !== '/management/setup' &&
+    path !== '/management/tenant' &&
+    path !== '/management/api-keys' &&
+    path !== '/management/users' &&
+    path !== '/management/groups' &&
+    path !== '/management/lens/assistants' &&
+    path !== '/management/lens/runs' &&
+    path !== '/management/lens/shares' &&
+    path !== '/management/lens/environment-variables' &&
+    path !== '/management/lens/datasources' &&
+    path !== '/management/lens/evaluation' &&
+    !/^\/management\/lens\/evaluation\/(datasets|runs)\/[^/]+\/?$/.test(path) &&
+    path !== '/management/lens/resources/connections' &&
+    path !== '/management/lens/resources/marketplace' &&
+    path !== '/management/llm/stats' &&
+    path !== '/management/llm/usage' &&
+    path !== '/management/llm/config' &&
+    path !== '/management/alerts/rules' &&
+    path !== '/management/alerts/events' &&
+    path !== '/management/alerts/messages' &&
+    path !== '/management/notifier/channels'
+  )
+}
+
 export const resolveTheme = (mode, now, systemPrefersDark) => {
   const normalizedMode = normalizeThemeMode(mode)
 

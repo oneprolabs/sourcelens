@@ -29,48 +29,34 @@ export function extractResponseData(response) {
 }
 
 /**
- * Extract error message from API error response
- * @param {Object} error - Axios error object
- * @param {string} defaultMessage - Default error message
- * @returns {string} - Error message
+ * Read raw failure details for matching against known codes or validation rules.
+ * Callers must translate a known failure or use an operation-specific fallback.
  */
-export function extractErrorMessage(
-  error,
-  defaultMessage = 'An error occurred'
-) {
-  if (error.response?.data) {
-    const data = error.response.data
-    const inner = data.data && typeof data.data === 'object' ? data.data : data
+export function readApiErrorDetail(error) {
+  const payload = error?.response?.data
+  const details = payload?.data ?? payload
+  if (typeof details === 'string') return details
 
-    if (inner !== data && inner.detail) {
-      return typeof inner.detail === 'string'
-        ? inner.detail
-        : inner.detail[0] || String(inner.detail)
-    }
-
-    if (inner.detail) {
-      return typeof inner.detail === 'string'
-        ? inner.detail
-        : inner.detail[0] || String(inner.detail)
-    }
-
-    if (inner.non_field_errors && Array.isArray(inner.non_field_errors)) {
-      return inner.non_field_errors[0]
-    }
-
-    const firstFieldError = Object.values(inner).find(
-      (value) => Array.isArray(value) && value.length > 0
-    )
-    if (firstFieldError) {
-      return firstFieldError[0]
-    }
-
-    if (data.message && data.message !== 'failed') {
-      return data.message
-    }
+  const candidates = [
+    details?.detail?.code,
+    details?.error?.code,
+    details?.error_code,
+    payload?.error_code,
+    details?.detail,
+    details?.error,
+    details?.code,
+    details?.non_field_errors,
+    ...Object.values(details || {}).filter(Array.isArray),
+    payload?.code,
+    details?.message,
+    payload?.message
+  ]
+  for (const candidate of candidates) {
+    const value = Array.isArray(candidate) ? candidate[0] : candidate
+    if (typeof value?.code === 'string') return value.code
+    if (typeof value === 'string' && value && value !== 'failed') return value
   }
-
-  return error.message || defaultMessage
+  return ''
 }
 
 /**

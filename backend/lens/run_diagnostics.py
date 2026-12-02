@@ -13,6 +13,7 @@ from django.utils import timezone
 from accounts.models import answer_language_name, normalize_answer_language
 
 from .llm import run_completion
+from .model_scope import is_platform_model
 from .models import (
     GlobalSetting,
     Run,
@@ -302,6 +303,8 @@ def execute_diagnostic(diagnostic_uuid):
             ),
             node_name="run_diagnostics",
             user_id=diagnostic.requested_by_id,
+            run_uuid=diagnostic.run_id,
+            platform_model=is_platform_model(diagnostic.model_ref),
         )
         _set_diagnostic_progress(diagnostic, "validating")
         result = validate_diagnostic_result(
@@ -373,6 +376,8 @@ def execute_diagnostic_follow_up(turn_uuid):
             ),
             node_name="run_diagnostics_follow_up",
             user_id=turn.requested_by_id,
+            run_uuid=diagnostic.run_id,
+            platform_model=is_platform_model(diagnostic.model_ref),
         )
         result = _validate_follow_up_result(
             _parse_json_object(completion.content),
@@ -451,16 +456,16 @@ def validate_diagnostic_result(result, evidence):
 def serialize_diagnostic(diagnostic):
     """Return one diagnosis and its controlled follow-up turns."""
 
+    snapshot = diagnostic.evidence.payload
+    evidence = snapshot.get("evidence") or {}
     return {
         "uuid": str(diagnostic.uuid),
         "run_uuid": str(diagnostic.run.uuid),
         "status": diagnostic.status,
         "evidence_uuid": str(diagnostic.evidence.uuid),
         "evidence_hash": diagnostic.evidence.payload_hash,
-        "evidence_ids": list(
-            (diagnostic.evidence.payload.get("evidence") or {}).keys()
-        ),
-        "deterministic_findings": diagnostic.deterministic_findings,
+        "evidence_ids": list(evidence),
+        "deterministic_checks": _serialize_deterministic_checks(snapshot, evidence),
         "prompt_version": diagnostic.prompt_version,
         "language": diagnostic.language,
         "progress": diagnostic.progress or {},
@@ -482,6 +487,25 @@ def serialize_diagnostic(diagnostic):
         "turns": [
             serialize_diagnostic_turn(item) for item in diagnostic.turns.all()
         ],
+    }
+
+
+def _serialize_deterministic_checks(snapshot, evidence):
+    """Expose fixed checks as data rather than stored presentation text."""
+
+    run = evidence.get("E-RUN", {}).get("data") or {}
+    response = evidence.get("E-RESPONSE", {}).get("data") or {}
+    status = run.get("status")
+    outcome = run.get("outcome")
+    missing = [
+        item if item in ("runtime_snapshot", "model_usage") else "unknown"
+        for item in snapshot.get("missing_evidence") or []
+    ]
+    return {
+        "run_status": status if status in Run.Status.values else None,
+        "run_outcome": outcome if outcome in Run.Outcome.values else None,
+        "negative_feedback": response.get("feedback") == Run.Feedback.NEGATIVE,
+        "missing_evidence": list(dict.fromkeys(missing)),
     }
 
 
@@ -762,7 +786,7 @@ def _diagnostic_model_snapshot(run):
         or {}
     )
     model_refs = runtime_snapshot.get("model_refs") or {}
-    raw_model_ref = configured or model_refs.get("agent")
+    raw_model_ref = configured if is_platform_model(configured) else model_refs.get("agent")
     try:
         model_ref = uuid.UUID(str(raw_model_ref)) if raw_model_ref else None
     except (TypeError, ValueError):
@@ -778,10 +802,9 @@ def _diagnostic_model_snapshot(run):
 def _run_answer_language(run):
     execution = getattr(run, "execution", None)
     runtime_snapshot = execution.runtime_snapshot if execution else {}
-    profile = getattr(run.session.user, "profile", None)
     return normalize_answer_language(
         runtime_snapshot.get("answer_language")
-        or getattr(profile, "language", None)
+        or run.session.preferred_language
     )
 
 

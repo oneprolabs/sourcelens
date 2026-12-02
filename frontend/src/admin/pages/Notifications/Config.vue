@@ -1,137 +1,163 @@
 <template>
   <AdminLayout>
-    <div class="w-full max-w-full p-6">
-      <div class="mb-4">
-        <h1 class="text-lg font-semibold text-gray-900">
-          {{ t('notificationManagement.settings.title') }}
-        </h1>
-        <p class="mt-1 text-sm text-gray-500">
-          {{ t('notificationManagement.settings.subtitle') }}
-        </p>
-      </div>
+    <div class="notification-config">
+      <header class="admin-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{ t('notificationManagement.settings.title') }}
+          </h1>
+          <p>
+            {{ t('notificationManagement.settings.subtitle') }}
+          </p>
+        </div>
+      </header>
 
-      <div
-        class="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden"
-      >
-        <div class="p-6">
+      <div class="config-panel">
+        <div class="config-content">
           <BaseLoading v-if="loading" />
+          <p
+            v-else-if="loadFailed"
+            role="alert"
+            class="text-sm text-danger-700"
+          >
+            {{ t('notificationManagement.loadFailed') }}
+            <button class="underline" type="button" @click="load">
+              {{ t('common.refresh') }}
+            </button>
+          </p>
           <template v-else>
-            <h2 class="text-base font-semibold text-gray-900 mb-6">
-              {{ t('notificationManagement.settings.scheduleSection') }}
-            </h2>
-
-            <section
-              class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start pb-6"
-            >
-              <div class="md:col-span-2">
-                <h3 class="text-sm font-semibold text-gray-900 mb-1">
-                  {{ t('notificationManagement.settings.retentionTitle') }}
-                </h3>
-                <p class="text-sm text-gray-600">
-                  {{ t('notificationManagement.settings.retentionDesc') }}
-                </p>
+            <div class="config-panel-header">
+              <div class="config-panel-copy">
+                <h2>
+                  {{ t('notificationManagement.settings.scheduleSection') }}
+                </h2>
+                <p>{{ t('notificationManagement.settings.saveHint') }}</p>
               </div>
-              <div class="md:col-span-1 flex justify-end">
-                <div class="w-full md:w-64 flex items-center justify-end gap-2">
-                  <input
-                    v-model.number="form.retention_days"
-                    type="number"
-                    min="1"
-                    max="3650"
-                    :placeholder="
-                      t(
-                        'notificationManagement.settings.retentionDaysPlaceholder'
-                      )
-                    "
-                    class="rounded-md border border-gray-300 px-3 py-2 text-sm w-24 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                  <span class="text-sm text-gray-500 w-14">
-                    {{ t('notificationManagement.settings.daysUnit') }}
-                  </span>
-                </div>
-              </div>
-            </section>
 
-            <section class="pt-6 pb-6 border-t border-gray-200">
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-                <div class="md:col-span-2">
-                  <h3 class="text-sm font-semibold text-gray-900 mb-1">
-                    {{ t('notificationManagement.settings.cleanupTitle') }}
-                  </h3>
-                  <p class="text-sm text-gray-600">
-                    {{ t('notificationManagement.settings.cleanupDesc') }}
+              <div class="config-actions">
+                <BaseButton
+                  variant="secondary"
+                  size="sm"
+                  :disabled="saving || !dirty"
+                  @click="resetForm"
+                >
+                  {{ t('notificationManagement.settings.reset') }}
+                </BaseButton>
+                <BaseButton
+                  variant="primary"
+                  size="sm"
+                  :loading="saving"
+                  :disabled="!dirty"
+                  @click="saveConfig"
+                >
+                  {{ t('notificationManagement.settings.saveChanges') }}
+                </BaseButton>
+              </div>
+            </div>
+            <div class="config-fields">
+              <div class="config-row">
+                <div class="config-field-copy">
+                  <label for="notification-retention">
+                    {{ t('notificationManagement.settings.retentionTitle') }}
+                  </label>
+                  <p id="notification-retention-help">
+                    {{ t('notificationManagement.settings.retentionDesc') }}
                   </p>
                 </div>
-                <div class="md:col-span-1 flex justify-end">
-                  <div class="w-full md:w-64 flex justify-end">
-                    <label
-                      class="relative inline-flex items-center cursor-pointer"
-                    >
-                      <input
-                        v-model="form.cleanup_enabled"
-                        type="checkbox"
-                        class="sr-only peer"
-                      />
-                      <div
-                        class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"
-                      />
-                    </label>
-                  </div>
-                </div>
+                <input
+                  id="notification-retention"
+                  ref="retentionInput"
+                  v-model.number="form.retention_days"
+                  aria-describedby="notification-retention-help"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  required
+                  :disabled="saving"
+                  :placeholder="
+                    t(
+                      'notificationManagement.settings.retentionDaysPlaceholder'
+                    )
+                  "
+                />
               </div>
-              <div
-                class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center mt-4"
-              >
-                <div class="md:col-span-2">
-                  <label class="text-sm font-medium text-gray-700">
+
+              <div class="config-row">
+                <div class="config-field-copy">
+                  <label for="notification-cleanup">
+                    {{ t('notificationManagement.settings.cleanupTitle') }}
+                  </label>
+                  <p v-if="!cleanupAvailable" id="notification-cleanup-help">
+                    {{
+                      t(
+                        'notificationManagement.settings.cleanupRuntimeDisabled'
+                      )
+                    }}
+                  </p>
+                </div>
+                <label class="config-switch">
+                  <input
+                    id="notification-cleanup"
+                    v-model="form.cleanup_enabled"
+                    :disabled="saving || !cleanupAvailable"
+                    :aria-describedby="
+                      !cleanupAvailable
+                        ? 'notification-cleanup-help'
+                        : cleanupRejected
+                          ? 'notification-config-save-error'
+                          : undefined
+                    "
+                    type="checkbox"
+                    role="switch"
+                    @change="clearFieldError(cleanupDisabledKey)"
+                  />
+                  <span class="config-switch-track" aria-hidden="true" />
+                </label>
+              </div>
+
+              <div class="config-row">
+                <div class="config-field-copy">
+                  <label for="notification-cleanup-cron">
                     {{ t('notificationManagement.settings.cleanupCrontab') }}
                   </label>
-                  <p class="text-xs text-gray-500 mt-0.5">
+                  <p id="notification-cron-help">
                     {{ t('notificationManagement.settings.crontabHelp') }}
                   </p>
                 </div>
-                <div class="md:col-span-1 flex justify-end">
-                  <div class="w-full md:w-64">
-                    <input
-                      v-model="form.cleanup_crontab"
-                      type="text"
-                      :placeholder="
-                        t(
-                          'notificationManagement.settings.cleanupCrontabPlaceholder'
-                        )
-                      "
-                      :disabled="!form.cleanup_enabled"
-                      class="rounded-md border border-gray-300 px-3 py-2 text-sm w-full font-mono focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
-                    />
-                  </div>
-                </div>
+                <input
+                  id="notification-cleanup-cron"
+                  v-model="form.cleanup_crontab"
+                  type="text"
+                  :aria-invalid="invalidCleanupSchedule || undefined"
+                  :aria-describedby="
+                    invalidCleanupSchedule
+                      ? 'notification-config-save-error notification-cron-help'
+                      : 'notification-cron-help'
+                  "
+                  :placeholder="
+                    t(
+                      'notificationManagement.settings.cleanupCrontabPlaceholder'
+                    )
+                  "
+                  :disabled="saving || !form.cleanup_enabled"
+                  @input="clearFieldError(invalidScheduleKey)"
+                />
               </div>
-            </section>
-
-            <div
-              class="flex items-center justify-end gap-3 border-t border-gray-200 pt-6"
-            >
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :disabled="saving"
-                @click="resetForm"
-              >
-                {{ t('notificationManagement.settings.reset') }}
-              </BaseButton>
-              <BaseButton
-                variant="primary"
-                size="sm"
-                :loading="saving"
-                @click="saveConfig"
-              >
-                {{ t('notificationManagement.settings.saveChanges') }}
-              </BaseButton>
             </div>
-            <p v-if="saveError" class="text-sm text-red-600 mt-2">
-              {{ saveError }}
+
+            <p
+              v-if="saveErrorKey"
+              id="notification-config-save-error"
+              role="alert"
+              class="text-sm text-danger-700"
+            >
+              {{ t(saveErrorKey) }}
             </p>
-            <p v-if="saveSuccess" class="text-sm text-green-600 mt-2">
+            <p
+              v-if="saveSuccess"
+              role="status"
+              class="text-sm text-green-600 mt-2"
+            >
               {{ t('notificationManagement.settings.saveSuccess') }}
             </p>
           </template>
@@ -142,7 +168,15 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import {
+  ref,
+  reactive,
+  computed,
+  nextTick,
+  onMounted,
+  onBeforeUnmount
+} from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
 import { notificationsAdminApi } from '@/admin/api'
@@ -151,11 +185,23 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 
 const { t } = useI18n()
-const { showSuccess, showError } = useToast()
+const { showSuccess } = useToast()
 const loading = ref(false)
+const loadFailed = ref(false)
+const cleanupAvailable = ref(true)
 const saving = ref(false)
-const saveError = ref('')
+const retentionInput = ref(null)
+const saveErrorKey = ref('')
 const saveSuccess = ref(false)
+const invalidScheduleKey = 'notificationManagement.invalidCleanupSchedule'
+const cleanupDisabledKey =
+  'notificationManagement.settings.cleanupRuntimeDisabled'
+const invalidCleanupSchedule = computed(
+  () => saveErrorKey.value === invalidScheduleKey
+)
+const cleanupRejected = computed(
+  () => saveErrorKey.value === cleanupDisabledKey
+)
 
 const form = reactive({
   retention_days: 180,
@@ -169,16 +215,25 @@ const initialValues = reactive({
   cleanup_crontab: '0 2 * * *'
 })
 
+const dirty = computed(() =>
+  Object.keys(form).some((key) => form[key] !== initialValues[key])
+)
+
+function clearFieldError(key) {
+  if (saveErrorKey.value === key) saveErrorKey.value = ''
+}
+
 function resetForm() {
   form.retention_days = initialValues.retention_days
   form.cleanup_enabled = initialValues.cleanup_enabled
   form.cleanup_crontab = initialValues.cleanup_crontab
-  saveError.value = ''
+  saveErrorKey.value = ''
   saveSuccess.value = false
 }
 
 function assignFromValue(raw) {
   if (!raw || typeof raw !== 'object') return
+  cleanupAvailable.value = raw.cleanup_available !== false
   const rd = raw.retention_days
   form.retention_days = typeof rd === 'number' && rd > 0 ? rd : 180
   form.cleanup_enabled = raw.cleanup_enabled !== false
@@ -192,53 +247,284 @@ function assignFromValue(raw) {
 }
 
 async function load() {
+  if (
+    dirty.value &&
+    !window.confirm(t('notificationManagement.settings.confirmLeave'))
+  )
+    return
   loading.value = true
-  saveError.value = ''
+  loadFailed.value = false
+  saveErrorKey.value = ''
   saveSuccess.value = false
   try {
     const data = await notificationsAdminApi.getGlobalConfig()
     const raw = data?.value
     assignFromValue(raw)
   } catch {
-    assignFromValue(null)
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
 }
 
-async function saveConfig() {
-  saveError.value = ''
+async function saveConfig(event) {
+  const saveButton = event?.currentTarget
+  const ownerDocument = saveButton?.ownerDocument
+  const hadSaveFocus =
+    !!saveButton && ownerDocument?.activeElement === saveButton
+  saveErrorKey.value = ''
   saveSuccess.value = false
-  const value = {
-    retention_days: Math.max(
-      1,
-      Math.min(3650, Number(form.retention_days) || 180)
-    ),
+  const retentionDays = Number(form.retention_days)
+  if (
+    !Number.isInteger(retentionDays) ||
+    retentionDays < 1 ||
+    retentionDays > 3650
+  ) {
+    retentionInput.value?.reportValidity()
+    return
+  }
+  const proposed = {
+    retention_days: retentionDays,
     cleanup_enabled: !!form.cleanup_enabled,
     cleanup_crontab: (form.cleanup_crontab || '').trim() || '0 2 * * *'
   }
+  const value = Object.fromEntries(
+    Object.keys(proposed)
+      .filter((key) => proposed[key] !== initialValues[key])
+      .map((key) => [key, proposed[key]])
+  )
   saving.value = true
   try {
-    await notificationsAdminApi.putGlobalConfig(value)
-    initialValues.retention_days = value.retention_days
-    initialValues.cleanup_enabled = value.cleanup_enabled
-    initialValues.cleanup_crontab = value.cleanup_crontab
+    const result = await notificationsAdminApi.putGlobalConfig(value)
+    assignFromValue(result.value)
     saveSuccess.value = true
     showSuccess(t('notificationManagement.settings.saveSuccess'))
     setTimeout(() => {
       saveSuccess.value = false
     }, 3000)
-  } catch (e) {
-    const detail = e?.response?.data?.data?.detail ?? e?.response?.data?.detail
-    saveError.value =
-      detail || e?.message || t('notificationManagement.settings.saveFailed')
-    showError(saveError.value)
+  } catch (error) {
+    const payload = error?.response?.data
+    const fields = payload?.data ?? payload
+    if (fields?.cleanup_crontab) {
+      saveErrorKey.value = invalidScheduleKey
+    } else if (proposed.cleanup_enabled && fields?.cleanup_enabled) {
+      saveErrorKey.value = cleanupDisabledKey
+    } else {
+      saveErrorKey.value = 'notificationManagement.settings.saveFailed'
+    }
   } finally {
     saving.value = false
   }
+  if (!saveErrorKey.value || !hadSaveFocus) return
+  await nextTick()
+  if (
+    saveButton.isConnected &&
+    !saveButton.disabled &&
+    ownerDocument.activeElement === ownerDocument.body
+  ) {
+    saveButton.focus()
+  }
 }
 
+function beforeUnload(event) {
+  if (!dirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+onBeforeRouteLeave(
+  () =>
+    !dirty.value ||
+    window.confirm(t('notificationManagement.settings.confirmLeave'))
+)
 onMounted(() => {
   load()
+  window.addEventListener('beforeunload', beforeUnload)
 })
+onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 </script>
+
+<style scoped>
+:global(.admin-page-content:has(> .notification-config)) {
+  height: auto;
+}
+.notification-config {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+}
+.notification-config .admin-page-heading {
+  min-height: 26px;
+}
+.config-panel {
+  overflow: hidden;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.config-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 32px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sl-border-default);
+}
+.config-panel-copy h2 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+  color: var(--sl-text-primary);
+}
+.config-panel-copy p {
+  color: var(--sl-text-subtle);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.config-panel .config-actions > [data-ui-button] {
+  height: 30px;
+}
+.config-fields {
+  padding: 6px 16px 16px;
+}
+.config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--sl-border-soft);
+}
+.config-row:last-child {
+  border-bottom: 0;
+}
+.config-field-copy {
+  min-width: 0;
+}
+.config-field-copy label {
+  display: block;
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.config-field-copy p {
+  color: var(--sl-text-secondary);
+  font-size: 11.6667px;
+  line-height: 19.6px;
+}
+.config-row > input {
+  --sl-form-bg: var(--sl-bg-surface);
+  --sl-form-text: var(--sl-text-primary);
+  width: 170px;
+  max-width: 100%;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 12px;
+  padding: 0 10px;
+  color: var(--sl-form-text);
+  background: var(--sl-form-bg);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1;
+}
+.config-row > input:disabled {
+  --sl-form-bg: var(--sl-bg-canvas);
+  --sl-form-text: var(--sl-text-muted);
+}
+.config-row > input[aria-invalid='true'] {
+  border-color: var(--sl-danger, #c23932);
+}
+.config-row > input:focus-visible,
+.config-switch input:focus-visible + span {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+.config-switch {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+}
+.config-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.config-switch-track {
+  display: block;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--sl-border-default);
+}
+.config-switch-track::after {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  transform: translate(2px, 2px);
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+.config-switch input:checked + span {
+  background: var(--sl-accent);
+}
+.config-switch input:checked + span::after {
+  transform: translate(16px, 2px);
+}
+.config-switch input:disabled {
+  cursor: not-allowed;
+}
+.config-switch input:disabled + span {
+  opacity: 0.5;
+}
+.config-content > p {
+  margin: 12px 16px;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .config-panel-header {
+    padding-block: 7px;
+  }
+  .config-panel .config-actions > [data-ui-button] {
+    min-height: 44px;
+  }
+  .config-switch {
+    width: 44px;
+    height: 44px;
+    margin-block: -12px;
+  }
+}
+@media (max-width: 820px) {
+  .config-panel-header,
+  .config-fields {
+    padding-inline: 12px;
+  }
+  .config-row {
+    flex-wrap: wrap;
+  }
+  .config-field-copy {
+    width: 100%;
+  }
+  .config-row > input {
+    height: 44px;
+  }
+  .config-switch {
+    justify-content: flex-start;
+  }
+}
+</style>

@@ -1,5 +1,7 @@
 <template>
   <button
+    data-ui-button
+    :data-variant="variant"
     :type="type"
     :disabled="disabled || loading"
     :class="buttonClasses"
@@ -90,6 +92,7 @@ const handleClick = (event) => {
 }
 
 const handleKeydown = (event) => {
+  if (props.type === 'submit') return
   if (
     (event.key === 'Enter' || event.key === ' ') &&
     !props.disabled &&

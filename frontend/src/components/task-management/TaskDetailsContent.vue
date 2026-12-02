@@ -1,8 +1,14 @@
 <template>
   <div>
-    <section v-if="isDatasourceTask && summaryPanelVisible" class="mb-4">
+    <section v-if="summaryPanelVisible" class="mb-4">
       <h3 class="mb-4 text-sm font-semibold text-gray-900">
-        {{ t('taskManagement.list.syncOverview') }}
+        {{
+          t(
+            isDatasourceTask
+              ? 'taskManagement.list.syncOverview'
+              : 'taskManagement.list.conversionSummary'
+          )
+        }}
       </h3>
       <div
         class="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
@@ -29,13 +35,18 @@
               class="flex items-center justify-between text-xs text-gray-500"
             >
               <span>
-                {{ progressLabel || t('taskManagement.list.scanTotalUnknown') }}
+                {{
+                  progressLabel ||
+                  (isScanningProgress
+                    ? t('taskManagement.list.scanTotalUnknown')
+                    : '—')
+                }}
               </span>
               <span
                 v-if="progressPercent !== null"
                 class="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-semibold text-blue-800"
               >
-                {{ progressPercent }}%
+                {{ n(progressPercent) }}%
               </span>
             </div>
             <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-100">
@@ -50,7 +61,7 @@
               />
             </div>
           </div>
-          <div class="mt-3 grid gap-2 sm:grid-cols-3">
+          <div v-if="isDatasourceTask" class="mt-3 grid gap-2 sm:grid-cols-3">
             <div
               v-for="phase in datasourcePhases"
               :key="phase.key"
@@ -76,7 +87,9 @@
               </h3>
               <span class="text-xs text-gray-500">
                 {{ t('taskManagement.list.files') }}:
-                {{ syncSummary.files ?? syncSummary.documents ?? 0 }}
+                {{
+                  formatMetric(syncSummary.files ?? syncSummary.documents ?? 0)
+                }}
               </span>
             </div>
             <div class="space-y-3 rounded-md border border-gray-200 p-3">
@@ -97,7 +110,7 @@
                       {{ item.label }}
                     </div>
                     <div class="mt-1 text-base font-semibold leading-5">
-                      {{ item.value }}
+                      {{ formatMetric(item.value) }}
                     </div>
                   </div>
                 </div>
@@ -119,7 +132,7 @@
                       {{ item.label }}
                     </div>
                     <div class="mt-0.5 text-sm font-semibold text-gray-900">
-                      {{ item.value }}
+                      {{ formatMetric(item.value) }}
                     </div>
                   </div>
                 </div>
@@ -129,12 +142,15 @@
 
           <section v-if="conversionSectionVisible" class="space-y-3">
             <div class="flex items-center justify-between gap-3">
-              <h3 class="text-sm font-semibold text-gray-900">
+              <h3
+                v-if="isDatasourceTask"
+                class="text-sm font-semibold text-gray-900"
+              >
                 {{ t('taskManagement.list.conversionSummary') }}
               </h3>
               <span class="text-xs text-gray-500">
                 {{ t('taskManagement.list.estimatedTokens') }}:
-                {{ conversionTokenCount }}
+                {{ formatMetric(conversionTokenCount) }}
               </span>
             </div>
             <div
@@ -161,7 +177,7 @@
                       {{ item.label }}
                     </div>
                     <div class="mt-1 text-base font-semibold leading-5">
-                      {{ item.value }}
+                      {{ formatMetric(item.value) }}
                     </div>
                   </div>
                 </div>
@@ -183,7 +199,7 @@
                       {{ item.label }}
                     </div>
                     <div class="mt-0.5 text-sm font-semibold text-gray-900">
-                      {{ item.value }}
+                      {{ formatMetric(item.value) }}
                     </div>
                   </div>
                 </div>
@@ -248,7 +264,7 @@
                       {{ item.path || '-' }}
                     </td>
                     <td class="px-3 py-2 text-gray-600">
-                      {{ item.status || '-' }}
+                      {{ stepStatusText(item) || '-' }}
                     </td>
                     <td class="px-3 py-2 text-gray-600">
                       {{ item.reason || detailStatsText(item.stats) || '-' }}
@@ -278,7 +294,7 @@
                   {{ item.label }}
                 </span>
                 <span class="font-semibold text-gray-900">
-                  {{ item.value }}
+                  {{ formatMetric(item.value) }}
                 </span>
               </span>
             </div>
@@ -356,9 +372,9 @@
                   <div
                     v-if="item.error"
                     class="mt-1 max-w-xs truncate text-xs text-red-700"
-                    :title="item.error"
+                    :title="taskFailureMessage(item.error, t)"
                   >
-                    {{ item.error }}
+                    {{ taskFailureMessage(item.error, t) }}
                   </div>
                 </td>
                 <td class="px-3 py-2 font-mono text-xs text-gray-600">
@@ -417,26 +433,24 @@
                   class="inline-flex px-2 py-0.5 text-xs font-medium rounded"
                   :class="logLevelClass(item.level)"
                 >
-                  {{ item.level }}
+                  {{ logLevelLabel(item.level) }}
                 </span>
                 <span
                   v-if="item.step || item.name"
                   class="text-xs font-semibold text-gray-700"
                 >
-                  {{ item.step || item.name }}
+                  {{ stepNameLabel(item.step || item.name) }}
                 </span>
                 <span v-if="item.timestamp" class="text-xs text-gray-500">
                   {{ formatStepTime(item.timestamp) }}
                 </span>
               </div>
-              <p class="text-sm text-gray-800 whitespace-pre-wrap break-words">
-                {{ item.message }}
-              </p>
-              <pre
-                v-if="item.exception"
-                class="mt-2 text-xs font-mono text-red-700 whitespace-pre-wrap bg-red-50 p-2 rounded border border-red-100"
-                >{{ item.exception }}</pre
+              <p
+                v-if="item.status || item.error || item.level"
+                class="text-sm text-gray-800"
               >
+                {{ stepStatusText(item) }}
+              </p>
             </div>
           </div>
         </div>
@@ -448,18 +462,6 @@
     >
       {{ t('taskManagement.list.noStepsOrLogs') }}
     </p>
-
-    <div v-if="task?.traceback" class="border-t border-gray-200 pt-6 mt-6">
-      <h3 class="text-sm font-semibold text-gray-900 mb-4">
-        {{ t('taskManagement.list.traceback') }}
-      </h3>
-      <div class="bg-red-50 border border-red-200 rounded-lg p-4 shadow-sm">
-        <pre
-          class="text-xs font-mono text-red-800 whitespace-pre-wrap overflow-auto max-h-96"
-          >{{ task.traceback }}</pre
-        >
-      </div>
-    </div>
   </div>
 </template>
 
@@ -469,13 +471,22 @@ import { useI18n } from 'vue-i18n'
 import { format } from 'date-fns'
 import { ChevronDown, ChevronRight } from '@lucide/vue'
 
+import {
+  datasourceConversionSummary,
+  datasourceTaskKind,
+  taskConversionReason,
+  taskFailureMessage,
+  taskMetricNumber,
+  taskProgressMessage,
+  taskSyncItemReason
+} from '@/utils/taskFailureMessages'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 
 const props = defineProps({
   task: { type: Object, default: null }
 })
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 
 const changedItemsExpanded = ref(false)
 const detailStepsExpanded = ref(false)
@@ -490,7 +501,6 @@ const detailSteps = computed(() => {
       step: s.step ?? s.name,
       name: s.name ?? s.step,
       status: s.status,
-      message: s.message ?? s.description ?? '',
       timestamp: s.timestamp ?? s.time,
       category: s.category,
       kind: s.kind,
@@ -499,16 +509,17 @@ const detailSteps = computed(() => {
       item_name: s.item_name,
       file: s.file,
       file_extension: s.file_extension,
-      error: s.error,
+      error: s.error_code || s.error || s.failure_reason || s.error_detail,
       summary: s.summary
     }))
   }
   if (Array.isArray(meta.logs) && meta.logs.length > 0) {
     return meta.logs.map((log) => ({
       level: log.level,
-      message: log.message ?? '',
-      timestamp: log.timestamp,
-      exception: log.exception
+      error: ['ERROR', 'CRITICAL'].includes(log.level)
+        ? log.error_code || log.exception || log.message
+        : '',
+      timestamp: log.timestamp
     }))
   }
   return []
@@ -519,42 +530,22 @@ const latestStep = computed(() => {
   return detailSteps.value[detailSteps.value.length - 1]
 })
 
-const latestStepSummary = computed(() => {
-  return latestStep.value?.summary || {}
-})
-
-const currentProgressText = computed(() => {
-  const meta = metadata.value
-  const percent = meta.progress_percent
-  const msg = meta.progress_message
-  const step = meta.progress_step
-  if (percent != null && (msg || step)) {
-    const parts = []
-    if (step) parts.push(step)
-    if (msg) parts.push(msg)
-    return parts.join(' · ')
-  }
-  if (msg) return msg
-  if (step) return step
-  return ''
-})
+const currentProgressText = computed(() => taskProgressMessage(props.task, t))
 
 const progressPercent = computed(() => {
-  const meta = metadata.value
-  const percent = meta.progress_percent
-  if (percent == null) return null
-  const value = Number(percent)
-  if (!Number.isFinite(value)) return null
-  return Math.max(0, Math.min(100, value))
+  const percent = taskMetricNumber(metadata.value.progress_percent)
+  return percent === null ? null : Math.min(100, percent)
 })
 
 const progressDescription = computed(() => {
-  if (isScanningProgress.value) {
+  if (isScanningProgress.value && !props.task?.error && !metadata.value.error) {
     const summary = syncSummary.value
     return t(scanningDescriptionKey.value, {
-      scanned: summary.scanned ?? metadata.value.progress_current ?? 0,
-      folders: summary.folders ?? 0,
-      skipped: summary.skipped ?? 0
+      scanned: formatMetric(
+        summary.scanned ?? metadata.value.progress_current ?? 0
+      ),
+      folders: formatMetric(summary.folders ?? 0),
+      skipped: formatMetric(summary.skipped ?? 0)
     })
   }
   return currentProgressText.value || progressLabel.value
@@ -562,10 +553,10 @@ const progressDescription = computed(() => {
 
 const progressLabel = computed(() => {
   const meta = metadata.value
-  const current = meta.progress_current
-  const total = meta.progress_total
+  const current = taskMetricNumber(meta.progress_current)
+  const total = taskMetricNumber(meta.progress_total)
   if (current == null || total == null) return ''
-  return `${current}/${total} ${t('taskManagement.list.itemsUnit')}`
+  return `${n(current)}/${n(total)} ${t('taskManagement.list.itemsUnit')}`
 })
 
 const progressStatusKey = computed(() => {
@@ -592,10 +583,8 @@ const progressStatusClass = computed(() => {
   return map[progressStatusKey.value] || map.pending
 })
 
-const isDatasourceTask = computed(() => {
-  const meta = metadata.value
-  return props.task?.module === 'lens_datasource' || meta.type === 'datasource'
-})
+const taskKind = computed(() => datasourceTaskKind(props.task))
+const isDatasourceTask = computed(() => taskKind.value === 'sync')
 
 const datasourceSourceType = computed(() => {
   const meta = metadata.value
@@ -644,14 +633,17 @@ const isTaskActive = computed(() => {
 
 const isScanningProgress = computed(() => {
   if (!isDatasourceTask.value || !isTaskActive.value) return false
-  if (progressPercent.value !== null || metadata.value.progress_total != null) {
+  if (
+    progressPercent.value !== null ||
+    taskMetricNumber(metadata.value.progress_total) !== null
+  ) {
     return false
   }
   const stepName = latestStep.value?.name || latestStep.value?.step
   const summary = syncSummary.value
   return (
     ['scan_folder', 'scan_progress'].includes(stepName) ||
-    summary.scanned != null
+    taskMetricNumber(summary.scanned) !== null
   )
 })
 
@@ -683,23 +675,17 @@ const datasourcePhases = computed(() => {
   )
     ? progressStatusKey.value
     : ''
-  const syncFailed = Number(syncSummary.value.failed || 0) > 0
-  const conversionFailed = Number(conversionSummary.value.failed || 0) > 0
   const scanStatus =
     syncDone || isScanningProgress.value
       ? 'success'
       : terminalStatus || 'pending'
   const syncStatus = isTaskActive.value
     ? 'processing'
-    : syncFailed
-      ? 'failed'
-      : syncDone
-        ? 'success'
-        : terminalStatus || 'pending'
+    : syncDone
+      ? summaryStatus(syncSummary.value.failed)
+      : terminalStatus || 'pending'
   const conversionStatus = conversionDone
-    ? conversionFailed
-      ? 'failed'
-      : 'success'
+    ? summaryStatus(conversionSummary.value.failed)
     : !conversionEnabled.value
       ? 'disabled'
       : isTaskActive.value
@@ -710,31 +696,31 @@ const datasourcePhases = computed(() => {
     {
       key: 'scan',
       label: scanningPhaseLabel.value,
-      description: `${t('taskManagement.list.scannedItems')} ${
+      description: `${t('taskManagement.list.scannedItems')} ${formatMetric(
         syncSummary.value.scanned ?? metadata.value.progress_current ?? 0
-      }`,
+      )}`,
       status: scanStatus,
       class: phaseToneClass(scanStatus)
     },
     {
       key: 'sync',
       label: syncingPhaseLabel.value,
-      description: `${t('taskManagement.list.changedItems')} ${
+      description: `${t('taskManagement.list.changedItems')} ${formatMetric(
         syncSummary.value.changed ?? syncSummary.value.synced ?? 0
-      } · ${t('taskManagement.list.skippedItems')} ${
+      )} · ${t('taskManagement.list.skippedItems')} ${formatMetric(
         syncSummary.value.skipped ?? 0
-      }`,
+      )}`,
       status: syncStatus,
       class: phaseToneClass(syncStatus)
     },
     {
       key: 'conversion',
       label: t('taskManagement.list.conversionSummary'),
-      description: `${t('taskManagement.list.convertedItems')} ${
+      description: `${t('taskManagement.list.convertedItems')} ${formatMetric(
         conversionSummary.value.converted ?? 0
-      } · ${t('taskManagement.list.conversionFailedItems')} ${
+      )} · ${t('taskManagement.list.conversionFailedItems')} ${formatMetric(
         conversionSummary.value.failed ?? 0
-      }`,
+      )}`,
       status: conversionStatus,
       class: phaseToneClass(conversionStatus)
     }
@@ -752,9 +738,7 @@ const itemResults = computed(() => {
 })
 
 const syncChangedItems = computed(() => {
-  return metricDetails(syncSummary.value, 'changed', {
-    legacyItems: syncSummary.value.changed_items
-  }).map((item) => ({
+  return syncChangedItemDetails.value.map((item) => ({
     status: item.status === 'synced' ? 'done' : item.status || 'done',
     item_name: item.name || item.path || '-',
     item_type: item.extension || item.source_type || '-',
@@ -765,7 +749,7 @@ const syncChangedItems = computed(() => {
 })
 
 const syncChangedItemDetails = computed(() => {
-  return metricDetails(syncSummary.value, 'changed', {
+  return syncMetricDetails('changed', {
     legacyItems: syncSummary.value.changed_items
   })
 })
@@ -785,7 +769,7 @@ const syncStats = computed(() => {
       key: 'scanned',
       label: t('taskManagement.list.scannedItems'),
       value: summary.scanned ?? totalItemEvents.value,
-      details: metricDetails(summary, 'scanned')
+      details: syncMetricDetails('scanned')
     },
     {
       key: 'changed',
@@ -797,43 +781,43 @@ const syncStats = computed(() => {
       key: 'skipped',
       label: t('taskManagement.list.skippedItems'),
       value: summary.skipped ?? skipped,
-      details: metricDetails(summary, 'skipped')
+      details: syncMetricDetails('skipped')
     },
     {
       key: 'success',
       label: t('taskManagement.list.successItems'),
       value: successCount(summary, done),
-      details: metricDetails(summary, 'success')
+      details: syncMetricDetails('success')
     },
     {
       key: 'failed',
       label: t('taskManagement.list.failedItems'),
       value: summary.failed ?? failed,
-      details: metricDetails(summary, 'failed')
+      details: syncMetricDetails('failed')
     },
     {
       key: 'deleted',
       label: t('taskManagement.list.deletedItems'),
       value: summary.deleted ?? 0,
-      details: metricDetails(summary, 'deleted')
+      details: syncMetricDetails('deleted')
     },
     {
       key: 'folders',
       label: t('taskManagement.list.folders'),
       value: summary.folders ?? 0,
-      details: metricDetails(summary, 'folders')
+      details: syncMetricDetails('folders')
     },
     {
       key: 'documents',
       label: t('taskManagement.list.documents'),
       value: summary.documents ?? 0,
-      details: metricDetails(summary, 'documents')
+      details: syncMetricDetails('documents')
     },
     {
       key: 'files',
       label: t('taskManagement.list.files'),
       value: summary.files ?? done,
-      details: metricDetails(summary, 'files')
+      details: syncMetricDetails('files')
     }
   ]
 })
@@ -850,20 +834,15 @@ const syncSecondaryStats = computed(() => syncStats.value.slice(6))
 const syncSummary = computed(() => {
   return (
     metadata.value.sync_summary ||
-    latestStepSummary.value ||
+    latestStep.value?.summary ||
     props.task?.result ||
     {}
   )
 })
 
-const conversionSummary = computed(() => {
-  return (
-    metadata.value.conversion_summary ||
-    metadata.value.markdown_summary ||
-    props.task?.result?.conversion_summary ||
-    {}
-  )
-})
+const conversionSummary = computed(
+  () => datasourceConversionSummary(props.task) || {}
+)
 
 const conversionItemDetails = computed(() => {
   return metricDetails(conversionSummary.value, 'candidates', {
@@ -908,18 +887,22 @@ const conversionEnabled = computed(() => {
 })
 
 const conversionSectionVisible = computed(() => {
-  return isDatasourceTask.value
+  return (
+    isDatasourceTask.value ||
+    (['conversion', 'upload'].includes(taskKind.value) &&
+      Object.keys(conversionSummary.value).length > 0)
+  )
 })
 
 const conversionNotice = computed(() => {
-  if (!conversionEnabled.value) {
+  if (isDatasourceTask.value && !conversionEnabled.value) {
     return t('taskManagement.list.conversionDisabledNotice')
   }
   return ''
 })
 
 const conversionStats = computed(() => {
-  if (!isDatasourceTask.value) return []
+  if (!conversionSectionVisible.value) return []
   const summary = conversionSummary.value
   const cost = summary.cost || {}
   return [
@@ -1099,7 +1082,15 @@ const conversionSecondaryStats = computed(() => conversionStats.value.slice(6))
 
 const conversionWarnings = computed(() => {
   const warnings = conversionSummary.value.warnings
-  return Array.isArray(warnings) ? warnings.filter(Boolean) : []
+  return Array.isArray(warnings)
+    ? [
+        ...new Set(
+          warnings
+            .filter(Boolean)
+            .map((warning) => taskConversionReason(warning, t))
+        )
+      ]
+    : []
 })
 
 const conversionTokenCount = computed(() => {
@@ -1144,14 +1135,24 @@ function successCount(summary, fallbackDone) {
     summary.files != null ||
     summary.skipped != null
   ) {
-    return (
-      Number(summary.documents || 0) +
-      Number(summary.files || 0) +
-      Number(summary.skipped || 0)
+    const counts = [summary.documents, summary.files, summary.skipped].map(
+      (value) => taskMetricNumber(value ?? 0)
     )
+    return counts.includes(null) ? null : counts.reduce((a, b) => a + b)
   }
   if (summary.synced != null) return summary.synced
   return fallbackDone
+}
+
+function formatMetric(value) {
+  const number = taskMetricNumber(value)
+  return number === null ? '—' : n(number)
+}
+
+function summaryStatus(failed) {
+  const count = taskMetricNumber(failed ?? 0)
+  if (count === null) return 'unknown'
+  return count > 0 ? 'failed' : 'success'
 }
 
 function extensionFromPath(path) {
@@ -1217,22 +1218,32 @@ function selectMetricDetail(group, item) {
   selectedMetric.value = next
 }
 
-function metricDetails(summary, key, options = {}) {
-  const grouped = summary?.details?.[key]
-  if (Array.isArray(grouped) && grouped.length > 0) {
-    return detailItemsFromArray(grouped)
-  }
-  return detailItemsFromArray(options.legacyItems)
+function syncMetricDetails(key, options = {}) {
+  return metricDetails(syncSummary.value, key, {
+    ...options,
+    reasonLabel: taskSyncItemReason
+  })
 }
 
-function detailItemsFromArray(items) {
+function metricDetails(
+  summary,
+  key,
+  { legacyItems, reasonLabel = taskConversionReason } = {}
+) {
+  const grouped = summary?.details?.[key]
+  const items =
+    Array.isArray(grouped) && grouped.length > 0 ? grouped : legacyItems
+  return detailItemsFromArray(items, reasonLabel)
+}
+
+function detailItemsFromArray(items, reasonLabel) {
   if (!Array.isArray(items)) return []
   return items
     .map((item) => ({
       status: item.status || '',
       path: item.path || item.file || '',
       name: item.name || item.path || item.file || '',
-      reason: item.reason || '',
+      reason: reasonLabel(item.reason, t),
       extension: item.extension || extensionFromPath(item.path || item.file),
       stats: item.stats || {}
     }))
@@ -1246,35 +1257,49 @@ function statDetailsTitle(details) {
     return `${item.path || item.name}${reason}`
   })
   if (details.length > lines.length) {
-    lines.push(`... ${details.length - lines.length} more`)
+    lines.push(
+      t('taskManagement.list.moreMetricDetails', {
+        count: n(details.length - lines.length)
+      })
+    )
   }
   return lines.join('\n')
 }
 
 function detailStatsText(stats) {
   if (!stats || typeof stats !== 'object') return ''
-  const parts = []
-  if (stats.rows != null) parts.push(`rows: ${stats.rows}`)
-  if (stats.sheets != null) parts.push(`sheets: ${stats.sheets}`)
-  if (stats.chars != null) parts.push(`chars: ${stats.chars}`)
-  if (stats.images_recognized != null) {
-    parts.push(`images: ${stats.images_recognized}`)
-  }
-  const cost = stats.cost || {}
-  if (cost.model_calls != null) parts.push(`calls: ${cost.model_calls}`)
-  if (cost.total_tokens != null) parts.push(`tokens: ${cost.total_tokens}`)
-  return parts.join(' · ')
+  return [
+    ['rowItems', stats.rows],
+    ['sheetItems', stats.sheets],
+    ['characterCount', stats.chars],
+    ['imagesRecognized', stats.images_recognized],
+    ['modelCalls', stats.cost?.model_calls],
+    ['totalTokens', stats.cost?.total_tokens]
+  ]
+    .map(([key, value]) => [key, taskMetricNumber(value)])
+    .filter(([, value]) => value !== null)
+    .map(([key, value]) => `${t(`taskManagement.list.${key}`)}: ${n(value)}`)
+    .join(' · ')
 }
 
+const logLevels = new Map([
+  ['ERROR', ['error', 'bg-red-100 text-red-800']],
+  ['WARNING', ['warning', 'bg-amber-100 text-amber-800']],
+  ['INFO', ['info', 'bg-blue-100 text-blue-800']],
+  ['DEBUG', ['debug', 'bg-gray-100 text-gray-600']],
+  ['CRITICAL', ['critical', 'bg-red-200 text-red-900']]
+])
+const stepNames = new Set(['prepare', 'admission', 'dispatch', 'resume'])
+
 function logLevelClass(level) {
-  const map = {
-    ERROR: 'bg-red-100 text-red-800',
-    WARNING: 'bg-amber-100 text-amber-800',
-    INFO: 'bg-blue-100 text-blue-800',
-    DEBUG: 'bg-gray-100 text-gray-600',
-    CRITICAL: 'bg-red-200 text-red-900'
-  }
-  return map[level] || 'bg-gray-100 text-gray-700'
+  return logLevels.get(level)?.[1] || 'bg-gray-100 text-gray-700'
+}
+
+function logLevelLabel(level) {
+  const key = logLevels.get(level)?.[0]
+  return key
+    ? t(`taskManagement.list.logLevels.${key}`)
+    : t('common.status.unknown')
 }
 
 function formatStepTime(value) {
@@ -1282,15 +1307,37 @@ function formatStepTime(value) {
   try {
     const date =
       typeof value === 'number' ? new Date(value * 1000) : new Date(value)
-    if (Number.isNaN(date.getTime())) return String(value)
+    if (Number.isNaN(date.getTime())) return ''
     return format(date, 'yyyy-MM-dd HH:mm:ss')
   } catch {
-    return String(value)
+    return ''
   }
+}
+
+function stepNameLabel(name) {
+  return stepNames.has(name)
+    ? t(`taskManagement.list.stepNames.${name}`)
+    : t('taskManagement.list.stepLabel')
+}
+
+function stepStatusText(item) {
+  if (item.error) return taskFailureMessage(item.error, t)
+  if (item.status) {
+    const status = mapStepStatus(item.status)
+    if (
+      ['processing', 'success', 'failed', 'cancelled', 'pending'].includes(
+        status
+      )
+    ) {
+      return t(`common.status.${status}`)
+    }
+  }
+  return ''
 }
 
 function mapStepStatus(status) {
   const m = {
+    queued: 'pending',
     running: 'processing',
     done: 'success',
     failed: 'failed',

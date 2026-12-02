@@ -1,0 +1,1358 @@
+<template>
+  <AdminLayout>
+    <div class="tenant-stats-page">
+      <section class="tenant-stats-surface">
+        <div class="admin-page-heading tenant-stats-heading">
+          <div class="admin-heading-copy">
+            <h1>
+              {{ t('management.platformStatsTitle') }}
+              <span
+                v-if="!loading && !error && rows.length"
+                class="admin-heading-count"
+                >{{ rows.length }}</span
+              >
+            </h1>
+            <p>
+              {{ t('management.platformStatsSubtitle') }}
+            </p>
+          </div>
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :disabled="loading || !!error"
+            @click="exportCsv"
+          >
+            <Download :size="14" aria-hidden="true" />
+            {{ t('management.platformStatsExport') }}
+          </BaseButton>
+        </div>
+
+        <BaseLoading v-if="loading" />
+
+        <div v-else-if="error" class="tenant-stats-load-error">
+          <ListResultState
+            error
+            :error-message="
+              error === t('management.platformStatsLoadFailed')
+                ? t('management.platformStatsRetryHint')
+                : error
+            "
+            @retry="fetchStats"
+          />
+        </div>
+
+        <div v-else class="tenant-stats-content">
+          <div v-if="rows.length" class="tenant-stats-kpis">
+            <article
+              v-for="card in cards"
+              :key="card.key"
+              class="tenant-stats-kpi"
+            >
+              <p class="tenant-stats-kpi-label">
+                <component :is="card.icon" :size="13" aria-hidden="true" />
+                <span>{{ card.label }}</span>
+              </p>
+              <p
+                v-if="card.amounts?.length"
+                class="tenant-stats-kpi-value tenant-stats-kpi-costs"
+              >
+                <span
+                  v-for="[currency, amount] in card.amounts"
+                  :key="currency"
+                  class="tenant-stats-kpi-cost"
+                >
+                  <span class="tenant-stats-kpi-currency">{{ currency }}</span>
+                  <span>{{ amount.toFixed(2) }}</span>
+                </span>
+              </p>
+              <p v-else class="tenant-stats-kpi-value">
+                {{ card.value }}
+              </p>
+            </article>
+          </div>
+
+          <div v-if="highFailureRows.length" class="tenant-stats-warning">
+            <AlertTriangle :size="16" aria-hidden="true" />
+            <span>
+              {{
+                t('management.platformStatsHighFailure', {
+                  count: highFailureRows.length,
+                  tenants: highFailureNames
+                })
+              }}
+            </span>
+          </div>
+
+          <div class="admin-list-panel tenant-stats-list">
+            <div v-if="rows.length" class="admin-list-toolbar">
+              <div
+                class="admin-status-tabs"
+                role="group"
+                :aria-label="t('management.memberStatus')"
+              >
+                <button
+                  v-for="segment in segments"
+                  :key="segment.value"
+                  type="button"
+                  :aria-pressed="statusFilter === segment.value"
+                  @click="setStatusFilter(segment.value)"
+                >
+                  <span>{{ segment.label }}</span>
+                  <small>{{ segment.count }}</small>
+                </button>
+              </div>
+              <div class="admin-toolbar-search platform-list-search">
+                <Search :size="14" aria-hidden="true" />
+                <input
+                  ref="searchInput"
+                  v-model="search"
+                  type="search"
+                  :aria-label="t('common.search')"
+                  :placeholder="t('management.platformStatsSearch')"
+                  @input="page = 1"
+                />
+                <button
+                  v-if="search"
+                  type="button"
+                  class="platform-list-search-clear"
+                  :aria-label="t('lensAdmin.datasourceSearch.clear')"
+                  @click="clearSearch"
+                >
+                  <X :size="14" aria-hidden="true" />
+                </button>
+              </div>
+              <BaseButton
+                v-if="search || statusFilter"
+                type="button"
+                size="sm"
+                variant="ghost"
+                @click="clearFilters"
+              >
+                {{ t('management.memberClearFilters') }}
+              </BaseButton>
+            </div>
+            <div class="tenant-stats-table-wrap">
+              <table
+                v-if="visibleRows.length"
+                class="tenant-stats-data w-full divide-y divide-line"
+              >
+                <colgroup>
+                  <col class="tenant-stats-name-col" />
+                  <col span="2" class="tenant-stats-wide-col" />
+                  <col class="tenant-stats-value-col tenant-stats-runs-col" />
+                  <col span="2" class="tenant-stats-token-col" />
+                  <col span="3" class="tenant-stats-value-col" />
+                  <col class="tenant-stats-running-col" />
+                  <col class="tenant-stats-actions-col" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="table-head">
+                      {{ t('management.platformTenant') }}
+                    </th>
+                    <th class="table-head">
+                      {{ t('management.statsActiveMembers') }}
+                    </th>
+                    <th class="table-head">
+                      {{ t('management.statsAssistantsData') }}
+                    </th>
+                    <template
+                      v-for="column in sortableColumns"
+                      :key="column.key"
+                    >
+                      <th
+                        class="table-head"
+                        :aria-sort="
+                          sortKey === column.key
+                            ? sortDir === 'asc'
+                              ? 'ascending'
+                              : 'descending'
+                            : 'none'
+                        "
+                      >
+                        <button
+                          type="button"
+                          class="tenant-sort"
+                          @click="toggleSort(column.key)"
+                          @focus="revealSortControl"
+                        >
+                          {{ t(column.label) }}
+                          <span
+                            v-if="sortKey === column.key"
+                            aria-hidden="true"
+                            >{{ sortDir === 'asc' ? '▲' : '▼' }}</span
+                          >
+                        </button>
+                      </th>
+                      <th v-if="column.key === 'tokens'" class="table-head">
+                        {{ t('management.statsCost') }}
+                      </th>
+                    </template>
+                    <th class="table-head">
+                      <span class="sr-only">{{ t('common.actions') }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line bg-surface">
+                  <tr
+                    v-for="row in visibleRows"
+                    :key="row.uuid"
+                    class="hover:bg-line-soft"
+                    @click="handleAction('summary', row)"
+                  >
+                    <td class="px-4 py-3 tenant-stats-identity">
+                      <div class="flex items-center gap-3">
+                        <span class="tenant-stats-avatar">
+                          {{ tenantInitial(row) }}
+                        </span>
+                        <div class="min-w-0">
+                          <button
+                            type="button"
+                            class="tenant-stats-tenant-link truncate text-left text-sm font-medium text-ink-900"
+                            :aria-label="
+                              t('management.tenantViewSummary') +
+                              ' — ' +
+                              row.name
+                            "
+                            @click.stop="handleAction('summary', row)"
+                          >
+                            {{ row.name }}
+                          </button>
+                          <span
+                            class="tenant-stats-status"
+                            :class="'is-' + publicTenantStatus(row.status)"
+                          >
+                            {{ tenantStatusLabel(row.status, t) }}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    <td
+                      :data-label="t('management.statsActiveMembers')"
+                      class="tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
+                    >
+                      {{ row.active_member_count }} / {{ row.member_count }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsAssistantsData')"
+                      class="tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
+                    >
+                      {{ row.assistant_count }} / {{ row.datasource_count }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsRuns')"
+                      class="px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ formatNumber(row.run_count) }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsTokens')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ formatNumber(row.tokens) }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsCost')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ formatCosts(row.costs) }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsFailRate')"
+                      class="px-4 py-3 text-right font-mono text-sm"
+                      :class="failureClass(row)"
+                    >
+                      {{ row.run_count ? `${row.fail_rate}%` : '—' }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsP95')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ formatDuration(row.p95_duration_ms) }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsLikeRate')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ row.like_rate == null ? '—' : `${row.like_rate}%` }}
+                    </td>
+                    <td
+                      :data-label="t('management.statsRunning')"
+                      class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
+                    >
+                      {{ row.running_count }}
+                    </td>
+                    <td class="tenant-stats-mobile-details" @click.stop>
+                      <details>
+                        <summary>
+                          {{ t('management.platformStatsMoreMetrics') }}
+                        </summary>
+                        <dl>
+                          <div>
+                            <dt>{{ t('management.statsActiveMembers') }}</dt>
+                            <dd>
+                              {{ row.active_member_count }} /
+                              {{ row.member_count }}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsAssistantsData') }}</dt>
+                            <dd>
+                              {{ row.assistant_count }} /
+                              {{ row.datasource_count }}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsTokens') }}</dt>
+                            <dd>{{ formatNumber(row.tokens) }}</dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsCost') }}</dt>
+                            <dd>{{ formatCosts(row.costs) }}</dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsP95') }}</dt>
+                            <dd>{{ formatDuration(row.p95_duration_ms) }}</dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsLikeRate') }}</dt>
+                            <dd>
+                              {{
+                                row.like_rate == null
+                                  ? '—'
+                                  : `${row.like_rate}%`
+                              }}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{{ t('management.statsRunning') }}</dt>
+                            <dd>{{ row.running_count }}</dd>
+                          </div>
+                        </dl>
+                      </details>
+                    </td>
+                    <td
+                      class="px-4 py-3 text-right tenant-stats-action"
+                      @click.stop
+                    >
+                      <RowActionMenu
+                        :label="t('common.moreActions') + ' — ' + row.name"
+                        :actions="[
+                          {
+                            key: 'enter',
+                            label: t('management.enterTenant'),
+                            disabled: !!startingTenantId
+                          },
+                          {
+                            key: 'summary',
+                            label: t('management.tenantViewSummary')
+                          }
+                        ]"
+                        @select="(action) => handleAction(action, row)"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div v-else class="tenant-stats-empty">
+                <span class="tenant-stats-empty-icon">
+                  <Search v-if="rows.length" :size="22" aria-hidden="true" />
+                  <ChartColumn v-else :size="22" aria-hidden="true" />
+                </span>
+                <h2>
+                  {{
+                    t(
+                      rows.length
+                        ? 'management.platformStatsEmpty'
+                        : 'management.platformStatsNoData'
+                    )
+                  }}
+                </h2>
+                <p>
+                  {{
+                    t(
+                      rows.length
+                        ? 'management.platformStatsEmptyHint'
+                        : 'management.platformStatsNoDataHint'
+                    )
+                  }}
+                </p>
+                <BaseButton
+                  v-if="rows.length"
+                  class="tenant-stats-clear-filters"
+                  variant="ghost"
+                  size="sm"
+                  @click="clearFilters"
+                  >{{ t('management.platformStatsClearFilters') }}</BaseButton
+                >
+              </div>
+            </div>
+            <PaginationBar
+              v-if="visibleRows.length"
+              prototype
+              :current-page="page"
+              :page-size="pageSize"
+              :total="filteredRows.length"
+              @update:page-size="setPageSize"
+              @prev="page--"
+              @next="page++"
+            />
+          </div>
+
+          <section class="tenant-stats-metrics admin-metric-definitions">
+            <header>
+              <h2 id="tenant-stats-metrics-title">
+                {{ t('management.statsMetricsTitle') }}
+              </h2>
+              <p>
+                {{
+                  t('management.statsMetricsHint', {
+                    count: pendingMetricCount
+                  })
+                }}
+              </p>
+            </header>
+            <table role="table" aria-labelledby="tenant-stats-metrics-title">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">
+                    {{ t('management.statsMetric') }}
+                  </th>
+                  <th scope="col" role="columnheader">
+                    {{ t('management.statsDefinition') }}
+                  </th>
+                  <th scope="col" role="columnheader">
+                    {{ t('management.statsSource') }}
+                  </th>
+                  <th scope="col" role="columnheader">
+                    {{ t('management.statsStatus') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr v-for="metric in metrics" :key="metric.key" role="row">
+                  <th scope="row" role="rowheader">
+                    {{ t(metric.name) }}
+                  </th>
+                  <td role="cell">
+                    {{ t(metric.definition) }}
+                  </td>
+                  <td class="admin-metric-source" role="cell">
+                    {{ metric.source }}
+                  </td>
+                  <td role="cell">
+                    <span
+                      class="admin-metric-status"
+                      :class="{ 'is-pending': !metric.ready }"
+                    >
+                      {{
+                        metric.ready
+                          ? t('management.statsReady')
+                          : t('management.statsPending')
+                      }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </section>
+      <TenantSummaryDrawer
+        :tenant="selectedTenant"
+        :starting-tenant-id="startingTenantId"
+        :summary-loading="summaryLoading"
+        :summary-error="summaryError"
+        @close="closeSummary"
+        @enter="enterTenant"
+        @retry="loadSummary"
+      />
+    </div>
+  </AdminLayout>
+</template>
+
+<script setup>
+import {
+  AlertTriangle,
+  ChartColumn,
+  Coins,
+  Download,
+  Layers,
+  MessageSquare,
+  Search,
+  X,
+  Zap
+} from '@lucide/vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {
+  publicTenantStatus,
+  tenantStatusLabel
+} from '@/admin/utils/tenantStatus'
+
+import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseLoading from '@/components/ui/BaseLoading.vue'
+import PaginationBar from '@/components/ui/PaginationBar.vue'
+import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import ListResultState from '@/pages/lens/components/ListResultState.vue'
+import { getPlatformTenantStats, getPlatformTenants } from '@/api/platform'
+import { sumTenantCosts } from './tenantStatsCosts'
+import { useEnterTenant } from './useEnterTenant'
+import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
+
+const { t } = useI18n()
+const { enterTenant, startingTenantId } = useEnterTenant()
+
+const rows = ref([])
+const loading = ref(false)
+const error = ref('')
+const search = ref('')
+const searchInput = ref(null)
+const statusFilter = ref('')
+const sortKey = ref('run_count')
+const sortDir = ref('desc')
+const page = ref(1)
+const pageSize = ref(20)
+const selectedTenant = ref(null)
+const summaryLoading = ref(false)
+const summaryError = ref(false)
+let summaryRequest = 0
+
+async function handleAction(action, row) {
+  if (action === 'enter') return enterTenant(row.uuid)
+  if (action === 'summary') {
+    await nextTick()
+    selectedTenant.value = row
+    loadSummary()
+  }
+}
+
+function closeSummary() {
+  summaryRequest++
+  selectedTenant.value = null
+}
+
+async function loadSummary() {
+  const uuid = selectedTenant.value?.uuid
+  if (!uuid) return
+  const request = ++summaryRequest
+  summaryLoading.value = true
+  summaryError.value = false
+  try {
+    const data = await getPlatformTenants()
+    const tenant = data?.results?.find((item) => item.uuid === uuid)
+    if (!tenant) throw new Error('Tenant not found')
+    if (request === summaryRequest) selectedTenant.value = tenant
+  } catch {
+    if (request === summaryRequest) summaryError.value = true
+  } finally {
+    if (request === summaryRequest) summaryLoading.value = false
+  }
+}
+
+const sortableColumns = [
+  { key: 'run_count', label: 'management.statsRuns' },
+  { key: 'tokens', label: 'management.statsTokens' },
+  { key: 'fail_rate', label: 'management.statsFailRate' },
+  { key: 'p95_duration_ms', label: 'management.statsP95' },
+  { key: 'like_rate', label: 'management.statsLikeRate' },
+  { key: 'running_count', label: 'management.statsRunning' }
+]
+
+const metrics = [
+  {
+    key: 'runs',
+    name: 'management.metricRunsName',
+    definition: 'management.metricRunsDefinition',
+    source: 'Run.created_at',
+    ready: true
+  },
+  {
+    key: 'failure',
+    name: 'management.metricFailureName',
+    definition: 'management.metricFailureDefinition',
+    source: 'Run.status / Run.outcome',
+    ready: true
+  },
+  {
+    key: 'duration',
+    name: 'management.metricDurationName',
+    definition: 'management.metricDurationDefinition',
+    source: 'Run.started_at / finished_at',
+    ready: true
+  },
+  {
+    key: 'feedback',
+    name: 'management.metricFeedbackName',
+    definition: 'management.metricFeedbackDefinition',
+    source: 'Run.feedback',
+    ready: true
+  },
+  {
+    key: 'tokens',
+    name: 'management.metricTokensName',
+    definition: 'management.metricTokensDefinition',
+    source: 'LLMUsage / LLMUsageScope',
+    ready: true
+  },
+  {
+    key: 'active',
+    name: 'management.metricActiveName',
+    definition: 'management.metricActiveDefinition',
+    source: 'Run / Session.user',
+    ready: true
+  },
+  {
+    key: 'storage',
+    name: 'management.metricStorageName',
+    definition: 'management.metricStorageDefinition',
+    source: 'LensNode.last_metrics',
+    ready: false
+  },
+  {
+    key: 'keyusage',
+    name: 'management.metricKeyUsageName',
+    definition: 'management.metricKeyUsageDefinition',
+    source: 'TenantApiKey.last_used_at / TenantApiKeyCall',
+    ready: true
+  }
+]
+const pendingMetricCount = metrics.filter((metric) => !metric.ready).length
+
+const cards = computed(() => {
+  const activeTenants = rows.value.filter(
+    (row) => row.status === 'active'
+  ).length
+  const runs = rows.value.reduce((total, row) => total + row.run_count, 0)
+  const tokens = rows.value.reduce((total, row) => total + row.tokens, 0)
+  return [
+    {
+      key: 'tenants',
+      icon: Layers,
+      label: t('management.platformStatsActiveTenants'),
+      value: `${activeTenants} / ${rows.value.length}`
+    },
+    {
+      key: 'runs',
+      icon: MessageSquare,
+      label: t('management.platformRuns7d'),
+      value: formatNumber(runs)
+    },
+    {
+      key: 'tokens',
+      icon: Zap,
+      label: t('management.platformTokens7d'),
+      value: formatNumber(tokens)
+    },
+    {
+      key: 'costs',
+      icon: Coins,
+      label: t('platformOverview.modelCosts'),
+      amounts: Object.entries(sumTenantCosts(rows.value)),
+      value: '—'
+    }
+  ]
+})
+
+const highFailureRows = computed(() =>
+  rows.value.filter((row) => row.run_count > 0 && row.fail_rate >= 5)
+)
+
+const highFailureNames = computed(() =>
+  highFailureRows.value
+    .slice(0, 3)
+    .map((row) => row.name)
+    .join('、')
+)
+
+const segments = computed(() => [
+  { value: '', label: t('common.all'), count: rows.value.length },
+  {
+    value: 'active',
+    label: t('management.tenantActive'),
+    count: rows.value.filter((row) => row.status === 'active').length
+  },
+  {
+    value: 'pending',
+    label: t('management.tenantPending'),
+    count: rows.value.filter((row) => row.status === 'pending').length
+  },
+  {
+    value: 'suspended',
+    label: t('management.tenantSuspended'),
+    count: rows.value.filter((row) => row.status === 'suspended').length
+  }
+])
+
+const filteredRows = computed(() => {
+  const keyword = search.value.trim().toLowerCase()
+  const filtered = rows.value.filter((row) => {
+    if (statusFilter.value && row.status !== statusFilter.value) return false
+    if (!keyword) return true
+    return (
+      row.name.toLowerCase().includes(keyword) ||
+      row.slug.toLowerCase().includes(keyword)
+    )
+  })
+  const multiplier = sortDir.value === 'asc' ? 1 : -1
+  return [...filtered].sort((left, right) => {
+    const leftValue = left[sortKey.value] ?? -1
+    const rightValue = right[sortKey.value] ?? -1
+    if (leftValue === rightValue) return left.name.localeCompare(right.name)
+    return leftValue > rightValue ? multiplier : -multiplier
+  })
+})
+const visibleRows = computed(() =>
+  filteredRows.value.slice(
+    (page.value - 1) * pageSize.value,
+    page.value * pageSize.value
+  )
+)
+
+function setStatusFilter(value) {
+  statusFilter.value = value
+  page.value = 1
+}
+
+function clearSearch() {
+  search.value = ''
+  page.value = 1
+  searchInput.value?.focus()
+}
+
+function clearFilters() {
+  clearSearch()
+  statusFilter.value = ''
+}
+
+function setPageSize(value) {
+  pageSize.value = value
+  page.value = 1
+}
+
+function tenantInitial(row) {
+  return (row.name || row.slug || 'T').trim().charAt(0).toUpperCase()
+}
+
+function failureClass(row) {
+  if (row.run_count && row.fail_rate >= 5)
+    return 'font-semibold text-danger-700'
+  return 'text-ink-700'
+}
+
+function formatNumber(value) {
+  return new Intl.NumberFormat().format(value || 0)
+}
+
+function formatCosts(costs) {
+  const entries = Object.entries(costs || {})
+  if (!entries.length) return '—'
+  return entries
+    .map(([currency, value]) => `${currency} ${value.toFixed(2)}`)
+    .join(' / ')
+}
+
+function formatDuration(value) {
+  if (value == null) return '—'
+  if (value < 1000) return `${value} ms`
+  return `${(value / 1000).toFixed(1)} s`
+}
+
+function toggleSort(key) {
+  page.value = 1
+  if (sortKey.value === key) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+    return
+  }
+  sortKey.value = key
+  sortDir.value = 'desc'
+}
+
+function revealSortControl(event) {
+  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
+function exportCsv() {
+  const header = [
+    'tenant',
+    'status',
+    'active_members',
+    'members',
+    'assistants',
+    'datasources',
+    'runs',
+    'tokens',
+    'costs',
+    'fail_rate',
+    'p95_duration_ms',
+    'like_rate',
+    'running'
+  ]
+  const lines = filteredRows.value.map((row) => [
+    row.name,
+    row.status,
+    row.active_member_count,
+    row.member_count,
+    row.assistant_count,
+    row.datasource_count,
+    row.run_count,
+    row.tokens,
+    formatCosts(row.costs),
+    row.fail_rate ?? '',
+    row.p95_duration_ms ?? '',
+    row.like_rate ?? '',
+    row.running_count
+  ])
+  const csv = [header, ...lines]
+    .map((line) =>
+      line
+        .map((value) => {
+          let text = String(value ?? '')
+          if (/^[\s]*[=+\-@\t\r]/.test(text)) text = `'${text}`
+          return `"${text.replaceAll('"', '""')}"`
+        })
+        .join(',')
+    )
+    .join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'tenant-stats.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+async function fetchStats() {
+  if (loading.value) return
+  loading.value = true
+  try {
+    const data = await getPlatformTenantStats({ days: 7 })
+    rows.value = data?.results || []
+    page.value = 1
+    error.value = ''
+  } catch (err) {
+    error.value = t('management.platformStatsLoadFailed')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(fetchStats)
+</script>
+
+<style scoped>
+.tenant-stats-page,
+.tenant-stats-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+.tenant-stats-surface {
+  display: contents;
+}
+.tenant-stats-heading {
+  flex-wrap: wrap;
+}
+.tenant-stats-heading > button[data-variant='outline'] {
+  flex: none;
+  gap: 6px;
+  margin-inline-start: auto;
+  background: var(--sl-bg-surface);
+  white-space: nowrap;
+}
+.tenant-stats-heading > button[data-variant='outline']:hover {
+  background: var(--sl-bg-hover);
+}
+.tenant-stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.tenant-stats-kpi {
+  min-width: 0;
+  min-height: 88px;
+  padding: 18px 20px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.tenant-stats-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.tenant-stats-kpi-label svg {
+  flex: none;
+}
+.tenant-stats-kpi-label span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tenant-stats-kpi-value {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  color: var(--sl-text-primary);
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.tenant-stats-kpi-costs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.tenant-stats-kpi-cost {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 4px;
+}
+.tenant-stats-kpi-cost > span {
+  min-width: 0;
+}
+.tenant-stats-kpi-currency {
+  font-size: 0.5em;
+  letter-spacing: 0;
+}
+.tenant-stats-list .admin-status-tabs {
+  gap: 2px;
+}
+.tenant-stats-list .admin-status-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.tenant-stats-list .admin-status-tabs small {
+  margin-left: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tenant-stats-list .admin-toolbar-search {
+  gap: 7px;
+  min-width: 0;
+  padding-inline: 14px;
+}
+.tenant-stats-list .admin-toolbar-search > svg {
+  flex: none;
+}
+.tenant-stats-list .admin-toolbar-search input {
+  padding: 0;
+}
+.tenant-stats-warning {
+  padding: 10px 14px;
+  border: 1px solid #f2c5bd;
+  border-radius: 14px;
+  background: #fdeeea;
+  color: #c84b3a;
+  font-size: 12.5px;
+}
+.tenant-stats-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-color: rgba(212, 80, 63, 0.22);
+  border-radius: 18px;
+  background: #fdeceb;
+  color: #d4503f;
+  line-height: 1.55;
+}
+.tenant-stats-warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+.tenant-stats-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 56px 20px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  text-align: center;
+}
+.tenant-stats-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-subtle);
+}
+.tenant-stats-load-error {
+  border: 1px solid var(--sl-border-default);
+  border-radius: 16px;
+  background: var(--sl-bg-surface);
+}
+.tenant-stats-load-error :deep(.catalog-list-state) {
+  min-height: 313px;
+  justify-content: center;
+}
+.tenant-stats-empty h2 {
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+.tenant-stats-empty p {
+  max-width: 46ch;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.tenant-stats-empty {
+  border: 0;
+  border-radius: 0;
+}
+.tenant-stats-clear-filters {
+  margin-top: 4px;
+  padding-right: 18px;
+  padding-left: 18px;
+}
+@media (min-width: 768px) {
+  .tenant-stats-clear-filters {
+    height: 36px;
+  }
+}
+:global(:root[data-theme='dark'] .tenant-stats-warning),
+:global(:root[data-theme='dark'] .tenant-stats-error) {
+  border-color: rgba(242, 128, 111, 0.3);
+  background: rgba(242, 128, 111, 0.14);
+  color: #f2806f;
+}
+:global(:root[data-theme='dark'] .tenant-stats-warning) {
+  border-color: rgba(242, 128, 111, 0.22);
+}
+.tenant-stats-table-wrap {
+  overflow-x: auto;
+}
+.tenant-stats-mobile-details {
+  display: none;
+}
+.tenant-stats-avatar {
+  display: grid;
+  flex: 0 0 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+}
+.tenant-stats-list tbody tr {
+  cursor: pointer;
+}
+.tenant-stats-tenant-link {
+  display: block;
+  max-width: 100%;
+}
+.tenant-stats-tenant-link:hover {
+  color: var(--sl-brand-strong);
+}
+.tenant-stats-tenant-link:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
+}
+.tenant-stats-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+}
+.tenant-stats-status::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #18a76b;
+  content: '';
+}
+.tenant-stats-status.is-pending::before {
+  background: #d28a0b;
+}
+.tenant-stats-status.is-suspended::before {
+  background: #8d9099;
+}
+.tenant-stats-list td:last-child button {
+  white-space: nowrap;
+}
+@media (hover: hover) and (min-width: 821px) {
+  .tenant-stats-action :deep(.row-action-menu) {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .tenant-stats-list tr:hover :deep(.row-action-menu),
+  .tenant-stats-list tr:focus-within :deep(.row-action-menu),
+  .tenant-stats-action :deep(.row-action-menu-open) {
+    opacity: 1;
+  }
+}
+.tenant-stats-list th {
+  line-height: 1.3;
+  white-space: normal;
+}
+.tenant-sort {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+}
+.tenant-sort span {
+  margin-inline-start: 4px;
+  font-size: 10px;
+}
+@media (min-width: 821px) {
+  .tenant-stats-list {
+    --tenant-stats-action-width: calc(var(--sl-dropdown-height) + 18px);
+    container-type: inline-size;
+  }
+  .tenant-stats-table-wrap {
+    scroll-padding-inline: 224px calc(var(--tenant-stats-action-width) + 4px);
+  }
+  .tenant-stats-list .tenant-stats-data {
+    min-width: 1080px;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .tenant-stats-wide-col {
+    width: clamp(100px, 9.3cqi, 116px);
+  }
+  .tenant-stats-value-col {
+    width: clamp(88px, 7.7cqi, 96px);
+  }
+  .tenant-stats-token-col {
+    width: clamp(96px, 8.5cqi, 106px);
+  }
+  .tenant-stats-running-col {
+    width: clamp(78px, 6.9cqi, 86px);
+  }
+  .tenant-stats-actions-col {
+    width: var(--tenant-stats-action-width);
+  }
+  .tenant-stats-data th {
+    border-bottom: 1px solid var(--sl-border-default);
+  }
+  .tenant-stats-data th:not(:first-child, :last-child) {
+    padding-inline: 4px;
+  }
+  .tenant-stats-action :deep(.row-action-menu) {
+    vertical-align: middle;
+  }
+  .tenant-stats-data :is(th, td) {
+    overflow-wrap: anywhere;
+  }
+  .tenant-stats-data
+    :is(th:first-child, th:last-child, td:first-child, td:last-child) {
+    position: sticky;
+    z-index: 1;
+    background: inherit;
+  }
+  .tenant-stats-data :is(th:first-child, td:first-child) {
+    inset-inline-start: 0;
+  }
+  .tenant-stats-data :is(th:last-child, td:last-child) {
+    inset-inline-end: 0;
+    padding-inline: 8px 10px;
+  }
+  .tenant-stats-data tbody tr {
+    background: var(--sl-bg-surface);
+  }
+  .tenant-stats-data tbody tr:hover {
+    background: var(--sl-bg-hover);
+  }
+  .tenant-stats-avatar {
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .tenant-stats-tenant-link {
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  .tenant-stats-status {
+    margin-top: 3px;
+    line-height: 1.2;
+  }
+  .tenant-stats-status::before {
+    flex: none;
+  }
+  @container (width < 1080px) {
+    .tenant-stats-data :is(th:first-child, td:first-child) {
+      box-shadow: 1px 0 var(--sl-border-soft);
+    }
+    .tenant-stats-data :is(th:last-child, td:last-child) {
+      box-shadow: -1px 0 var(--sl-border-soft);
+    }
+    .tenant-stats-action :deep(.row-action-menu) {
+      opacity: 1;
+    }
+  }
+  @container (max-width: 720px) {
+    .tenant-stats-list .tenant-stats-data {
+      min-width: 998px;
+    }
+    .tenant-stats-wide-col {
+      width: 86px;
+    }
+    .tenant-stats-runs-col {
+      width: 68px;
+    }
+    .tenant-stats-table-wrap {
+      scroll-padding-inline-start: 180px;
+    }
+  }
+}
+@media (min-width: 821px) and (max-width: 1023px) {
+  .tenant-stats-kpi {
+    padding-inline: 10px;
+  }
+  .tenant-stats-kpi-costs {
+    font-size: 24px;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .tenant-stats-list .admin-toolbar-search,
+  .tenant-stats-list .admin-status-tabs button,
+  .tenant-stats-list .admin-list-toolbar > button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 820px) {
+  .tenant-stats-heading {
+    gap: 10px;
+  }
+  .tenant-stats-heading p {
+    margin-top: 2px;
+  }
+  .tenant-stats-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tenant-stats-kpi {
+    padding: 12px;
+    min-height: 71px;
+  }
+  .tenant-stats-kpi-value {
+    font-size: 21px;
+  }
+  .tenant-stats-list .admin-status-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .tenant-stats-list .admin-status-tabs button {
+    flex: 1 0 auto;
+    min-width: 44px;
+    padding-inline: 6px;
+  }
+  .tenant-stats-list table,
+  .tenant-stats-list tbody,
+  .tenant-stats-list tr,
+  .tenant-stats-list td {
+    display: block;
+    min-width: 0;
+  }
+  .tenant-stats-list colgroup,
+  .tenant-stats-list thead {
+    display: none;
+  }
+  .tenant-stats-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--sl-border-soft);
+  }
+  .tenant-stats-list tbody td,
+  .tenant-stats-list tbody td:first-child,
+  .tenant-stats-list tbody td:last-child {
+    height: auto;
+    padding: 4px 0;
+    border: 0;
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .tenant-stats-list td[data-label]::before {
+    display: inline-block;
+    width: 76px;
+    color: var(--sl-text-subtle);
+    content: attr(data-label);
+    font-family: inherit;
+  }
+  .tenant-stats-list tbody td.tenant-stats-secondary {
+    display: none;
+  }
+  .tenant-stats-list tbody td.tenant-stats-mobile-details {
+    display: block;
+    grid-row: 4;
+  }
+  .tenant-stats-mobile-details summary {
+    min-height: 44px;
+    margin-right: 44px;
+    padding: 10px 0;
+    color: var(--sl-brand-strong);
+    cursor: pointer;
+  }
+  .tenant-stats-mobile-details dl > div {
+    display: flex;
+    gap: 12px;
+    padding: 4px 0;
+  }
+  .tenant-stats-mobile-details dt {
+    flex: 0 0 120px;
+    color: var(--sl-text-subtle);
+  }
+  .tenant-stats-mobile-details dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono, monospace);
+  }
+  .tenant-stats-list tbody td.tenant-stats-action {
+    grid-column: 2;
+    grid-row: 4;
+    align-self: start;
+    padding-top: 4px;
+    text-align: right;
+  }
+}
+@media (max-width: 480px) {
+  .tenant-stats-list .admin-status-tabs button {
+    flex-direction: column;
+    gap: 3px;
+  }
+}
+@media (max-width: 820px) and (pointer: fine) {
+  .tenant-stats-list .admin-toolbar-search {
+    height: 36px;
+    min-height: 0;
+  }
+  .tenant-stats-list .platform-list-search-clear {
+    height: 34px;
+  }
+  .tenant-stats-list .admin-status-tabs {
+    min-width: 272px;
+  }
+  .tenant-stats-list .admin-status-tabs button {
+    height: 28px;
+    min-height: 0;
+  }
+}
+@media (max-width: 480px) and (pointer: fine) {
+  .tenant-stats-list .admin-status-tabs {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: min(272px, 100%);
+  }
+}
+</style>

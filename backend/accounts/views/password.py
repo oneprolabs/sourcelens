@@ -12,9 +12,10 @@ from django.utils.decorators import method_decorator
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -24,6 +25,7 @@ from rest_framework.views import APIView
 from ..serializers import (
     CustomPasswordResetSerializer,
     PasswordResetConfirmSerializer,
+    PasswordResetLinkSerializer,
     SuccessResponseSerializer,
 )
 from ..services import PasswordResetEmailService
@@ -97,6 +99,37 @@ class SendPasswordResetEmailView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+@method_decorator(never_cache, name='dispatch')
+class ValidatePasswordResetLinkView(APIView):
+    """Check a reset link without consuming it or exposing account data."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=['auth'],
+        summary=_("Check a password reset link"),
+        request=PasswordResetLinkSerializer,
+        responses={
+            204: None,
+            400: OpenApiResponse(description="Invalid or expired reset link (RESET_LINK_INVALID)"),
+        },
+    )
+    def post(self, request):
+        """Return only whether the supplied link is usable."""
+        serializer = PasswordResetLinkSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'error_code': 'RESET_LINK_INVALID',
+                    'message': _('Invalid or expired reset link'),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @method_decorator(csrf_exempt, name='dispatch')

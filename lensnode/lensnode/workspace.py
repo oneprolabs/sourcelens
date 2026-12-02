@@ -10,6 +10,7 @@ import subprocess
 from wcmatch import glob as wcglob
 
 from .path_rules import SIDECAR_SUFFIX
+from .tenant_storage import TenantPaths, is_tenant_storage_path
 
 LOGGER = logging.getLogger("lensnode")
 
@@ -79,12 +80,12 @@ def available_dirs(workspace_path):
 
     dirs = []
     for child in sorted(root.iterdir(), key=lambda item: item.name):
-        if not child.is_dir() or child.name.startswith("."):
+        if not child.is_dir() or child.name.startswith(".") or is_tenant_storage_path(root, child.absolute()):
             continue
         children = []
         try:
             for sub in sorted(child.iterdir(), key=lambda x: x.name):
-                if sub.is_dir() and not sub.name.startswith("."):
+                if sub.is_dir() and not sub.name.startswith(".") and not is_tenant_storage_path(root, sub.absolute()):
                     children.append({"path": str(sub), "name": sub.name})
                     if len(children) >= 30:
                         break
@@ -1059,19 +1060,18 @@ def _matches_glob_pattern(relative, pattern):
 def _symlink_boundary(root):
     """Return the trusted boundary for Session datasource symlinks."""
 
-    parts = root.resolve().parts
-    if "sessions" in parts:
-        workspace = Path(*parts[: parts.index("sessions")])
-        return workspace / "datasources"
+    paths = TenantPaths.from_session_path(root)
+    if paths is not None:
+        return paths.datasources
     return root.resolve()
 
 
 def _workspace_boundary(root):
     """Return the workspace root allowed for resolved session paths."""
 
-    parts = root.resolve().parts
-    if "sessions" in parts:
-        return Path(*parts[: parts.index("sessions")])
+    paths = TenantPaths.from_session_path(root)
+    if paths is not None:
+        return paths.workspace
     return root.resolve()
 
 

@@ -61,9 +61,24 @@ test('creates editable form rows from an uploaded Skill declaration', () => {
       {
         name: 'SERVICE_URL',
         description: 'Service endpoint',
-        required: true,
+        required: false,
         secret: false
       }
     ]
   )
+})
+
+test('preserves optional declarations when editing an uploaded Skill', () => {
+  const rows = skillEnvironmentForm([
+    { name: 'OPTIONAL_REGION', description: 'Region', required: false },
+    { name: 'REQUIRED_REGION', required: true },
+    { name: 'DEFAULT_REGION' }
+  ])
+  rows[0].description = 'Updated region'
+  const saved = buildSkillEnvironment(rows)
+  assert.deepEqual(
+    saved.map((item) => item.required),
+    [false, true, true]
+  )
+  assert.equal(saved[0].description, 'Updated region')
 })

@@ -60,6 +60,7 @@ yarn-error.log*
 # Project specific
 data/
 cache/
+plugins/demo_catalog_*/
 
 # Tool caches and generated analysis output
 .codegraph/

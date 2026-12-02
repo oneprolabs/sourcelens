@@ -1,12 +1,61 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { notificationTargetLabel } from '../src/admin/utils/notificationTargets.js'
 import {
   alertRulePayload,
   alertApiError,
+  alertDeliveryErrorMessage,
+  alertEventErrorMessage,
+  alertPublicationError,
+  alertEventTypeLabel,
   alertEventTitle,
   alertEventSource,
-  eventsForSubject
+  alertSubjectLabel,
+  alertEvaluationModeLabel,
+  alertDiagnosisModeLabel,
+  alertNotificationLanguageLabel,
+  alertMetricValue,
+  eventsForSubject,
+  defaultEventsForSubject,
+  toggleAlertChannel
 } from '../src/admin/pages/Alerts/alertOptions.js'
+
+test('legacy alert metadata is localized without rendering unexpected values', () => {
+  const t = (key) =>
+    ({
+      'alertManagement.unified.subjects.sync': 'Sincronización',
+      'alertManagement.unified.terminal': 'Al finalizar',
+      'alertManagement.unified.running': 'Durante la respuesta',
+      'alertManagement.diagnosis.modes.direct': 'Enviar directamente',
+      'alertManagement.diagnosis.modes.diagnose_first': 'Diagnosticar primero',
+      'common.status.unknown': 'Desconocido'
+    })[key] ?? key
+  assert.equal(alertSubjectLabel('sync', t), 'Sincronización')
+  assert.equal(alertEvaluationModeLabel('running', t), 'Durante la respuesta')
+  assert.equal(alertEvaluationModeLabel('', t), 'Al finalizar')
+  assert.equal(
+    alertDiagnosisModeLabel('diagnose_first', t),
+    'Diagnosticar primero'
+  )
+  assert.equal(alertDiagnosisModeLabel(null, t), 'Enviar directamente')
+  assert.equal(alertNotificationLanguageLabel('es', t), 'Español')
+  for (const value of ['PRIVATE_ALERT_URL=fixture-only', '__proto__']) {
+    for (const label of [
+      alertSubjectLabel,
+      alertEvaluationModeLabel,
+      alertDiagnosisModeLabel,
+      alertNotificationLanguageLabel
+    ]) {
+      assert.equal(label(value, t), 'Desconocido')
+    }
+    assert.equal(alertMetricValue(value), null)
+  }
+  assert.equal(alertMetricValue(null), null)
+  assert.equal(alertMetricValue(false), null)
+  assert.equal(alertMetricValue([12]), null)
+  assert.equal(alertMetricValue('13.25'), 13.25)
+  assert.equal(alertMetricValue(0), 0)
+})
 
 test('notification titles identify business content and fall back to named resources for older records', () => {
   const t = (key) =>
@@ -65,6 +114,22 @@ test('notification titles identify business content and fall back to named resou
   assert.equal(alertEventTitle({ event_type: 'run_failed' }, t), '问答失败')
 })
 
+test('unknown alert identifiers never become visible labels or translation keys', () => {
+  const t = (key) => {
+    const labels = {
+      'alertManagement.unified.events.sync_failed': 'Error de sincronización',
+      'alertManagement.events.eventType': 'Tipo de evento'
+    }
+    assert.ok(Object.hasOwn(labels, key), `Unexpected translation key: ${key}`)
+    return labels[key]
+  }
+  const raw = 'PRIVATE_CONNECTOR_TOKEN=fixture-value at /private/config'
+  assert.equal(alertEventTypeLabel(raw, t), 'Tipo de evento')
+  assert.equal(alertEventTypeLabel(raw, t, ''), '')
+  assert.equal(alertEventTypeLabel('sync_failed', t), 'Error de sincronización')
+  assert.equal(alertEventTitle({ event_type: raw }, t), 'Tipo de evento')
+})
+
 test('running reminders exclude terminal failures and budget termination', () => {
   const catalog = {
     run: ['run_failed', 'token_exceeded', 'run_token_limit', 'run_slow']
@@ -73,6 +138,42 @@ test('running reminders exclude terminal failures and budget termination', () =>
     'token_exceeded',
     'run_slow'
   ])
+})
+
+test('event choices follow the prototype order without dropping supported events', () => {
+  const catalog = {
+    run: [
+      'rounds_exceeded',
+      'run_partial',
+      'run_timeout',
+      'run_failed',
+      'token_exceeded',
+      'run_slow'
+    ]
+  }
+  assert.deepEqual(eventsForSubject(catalog, 'run', 'terminal'), [
+    'run_failed',
+    'run_timeout',
+    'token_exceeded',
+    'rounds_exceeded',
+    'run_slow',
+    'run_partial'
+  ])
+})
+
+test('switching to a message source selects its supported publication event', () => {
+  assert.deepEqual(defaultEventsForSubject('message', ['message_published']), [
+    'message_published'
+  ])
+  assert.deepEqual(defaultEventsForSubject('message', []), [])
+  assert.deepEqual(
+    defaultEventsForSubject('sync', [
+      'sync_failed',
+      'sync_partial',
+      'sync_timeout'
+    ]),
+    ['sync_failed', 'sync_partial', 'sync_timeout']
+  )
 })
 
 test('changing a subject never submits incompatible scopes or thresholds', () => {
@@ -112,6 +213,68 @@ test('destination identities survive edits and recipients are normalized', () =>
   ])
 })
 
+test('channel cards restore destination identities and settings when reselected', () => {
+  const rows = [
+    {
+      uuid: 'first',
+      channel_uuid: 'email',
+      enabled: true,
+      email_recipients: 'a@example.test'
+    },
+    {
+      uuid: 'second',
+      channel_uuid: 'email',
+      enabled: false,
+      email_recipients: 'b@example.test'
+    },
+    { uuid: 'other', channel_uuid: 'webhook', enabled: true }
+  ]
+  const disabled = toggleAlertChannel(rows, 'email', 'zh-CN')
+  assert.deepEqual(
+    disabled.map((row) => row.uuid),
+    ['other']
+  )
+  const restored = toggleAlertChannel(disabled, 'email', 'zh-CN', [
+    { index: 0, row: rows[0] },
+    { index: 1, row: rows[1] }
+  ])
+  assert.deepEqual(restored, rows)
+  assert.equal(rows[0].enabled, true)
+})
+
+test('channel cards reuse a blank destination and add distinct channels without erasing settings', () => {
+  const first = toggleAlertChannel(
+    [{ channel_uuid: '', enabled: true, language: 'es' }],
+    'email',
+    'zh-CN'
+  )
+  assert.equal(first.length, 1)
+  assert.equal(first[0].language, 'es')
+  const second = toggleAlertChannel(first, 'webhook', 'zh-CN')
+  assert.deepEqual(
+    second.map((row) => row.channel_uuid),
+    ['email', 'webhook']
+  )
+  assert.equal(second[1].language, 'zh-CN')
+})
+
+test('an untouched blank destination does not block a personal-only subscription', () => {
+  const body = alertRulePayload({
+    subject: 'run',
+    events: ['run_failed'],
+    personal_subscription_enabled: true,
+    personal_channel_uuid: 'email',
+    subscriptions: [{ channel_uuid: '', enabled: true }]
+  })
+  assert.deepEqual(body.subscriptions, [])
+  const existing = alertRulePayload({
+    subject: 'run',
+    events: ['run_failed'],
+    subscriptions: [{ uuid: 'existing', channel_uuid: '', enabled: false }]
+  })
+  assert.equal(existing.subscriptions[0].uuid, 'existing')
+})
+
 test('message topic subscriptions clear execution scopes and retain personal opt-in', () => {
   const body = alertRulePayload({
     subject: 'message',
@@ -131,19 +294,50 @@ test('message topic subscriptions clear execution scopes and retain personal opt
   assert.equal(body.personal_subscription_enabled, true)
 })
 
-test('publication conflicts show the actionable server message', () => {
+test('publication conflicts give local guidance without using the server message', () => {
   const error = {
     response: {
-      data: {
-        code: 409,
-        message: 'failed',
-        data: { detail: 'Use a new business key for changed content.' }
-      }
+      status: 409,
+      data: { detail: 'Conflict for PRIVATE_CONFIGURATION_KEY' }
     }
   }
   assert.equal(
-    alertApiError(error),
-    'Use a new business key for changed content.'
+    alertPublicationError(error, (key) => key),
+    'alertManagement.messages.publishConflict'
+  )
+})
+
+test('alert details map known reasons and hide unknown configuration and provider errors', () => {
+  const t = (key) => key
+  assert.equal(
+    alertEventErrorMessage('MCP_ENVIRONMENT_REQUIRED:INTERNAL_API_KEY', t),
+    'lensNodeErrors.mcpEnvironmentRequired'
+  )
+  assert.equal(
+    alertEventErrorMessage('DATASOURCE_UNAVAILABLE:/private/workspace', t),
+    'lensNodeErrors.datasourceUnavailable'
+  )
+  assert.equal(
+    alertEventErrorMessage('UNKNOWN_INTERNAL_ERROR:PROVIDER_ENDPOINT', t),
+    'alertManagement.events.errorUnavailable'
+  )
+  assert.equal(
+    alertDeliveryErrorMessage(
+      { status: 'failed', error_message: 'Webhook rejected PRIVATE_TOKEN' },
+      t
+    ),
+    'alertManagement.events.deliveryError'
+  )
+  assert.equal(
+    alertDeliveryErrorMessage(
+      { status: 'suppressed', destination: { deduplicated_by: 'original' } },
+      t
+    ),
+    'alertManagement.events.deliverySkippedDuplicate'
+  )
+  assert.equal(
+    alertApiError(new Error('INTERNAL_HOOK_URL is unset'), t),
+    'alertManagement.loadFailed'
   )
 })
 
@@ -182,6 +376,32 @@ test('message and running rules always use direct notification', () => {
       'direct'
     )
   }
+})
+
+test('switching to an ineligible source repairs invalid hidden diagnosis fields', () => {
+  for (const form of [
+    { subject: 'message' },
+    { subject: 'run', evaluation_mode: 'running' }
+  ]) {
+    const payload = alertRulePayload({
+      ...form,
+      events: [],
+      diagnosis_timeout_seconds: '4',
+      diagnosis_max_tokens: '',
+      cooldown_seconds: '-1'
+    })
+    assert.equal(payload.cooldown_seconds, 0)
+    assert.equal(payload.diagnosis_timeout_seconds, 60)
+    assert.equal(payload.diagnosis_max_tokens, 2048)
+  }
+  const valid = alertRulePayload({
+    subject: 'message',
+    events: [],
+    diagnosis_timeout_seconds: '42',
+    diagnosis_max_tokens: '1000'
+  })
+  assert.equal(valid.diagnosis_timeout_seconds, 42)
+  assert.equal(valid.diagnosis_max_tokens, 1000)
 })
 
 test('new exception subscriptions start with failure events and a visible channel selector', async () => {
@@ -286,4 +506,49 @@ test('notification sources identify the initiating user and preserve publisher a
     ),
     '未知用户'
   )
+})
+
+test('alert statuses and diagnostic content use a safe fallback for unrecognized records', async () => {
+  const { alertStatusLabel, alertDiagnosisStatusLabel, alertDiagnosisResult } =
+    await import('../src/admin/pages/Alerts/alertOptions.js')
+  const t = (key) =>
+    ({
+      'alertManagement.unified.statuses.sent': '已受理',
+      'alertManagement.unified.statuses.unknown': '状态未知',
+      'alertManagement.events.compactStatuses.diagnosing': '诊断中',
+      'alertManagement.diagnosis.statuses.completed': '分析完成',
+      'alertManagement.diagnosis.statuses.unknown': '诊断状态未知'
+    })[key] ?? key
+  const internal = 'MISSING_PROVIDER_CONFIG: INTERNAL_ALERT_URL'
+  const report = { summary: 'Validated diagnosis' }
+  assert.equal(alertStatusLabel('sent', t), '已受理')
+  assert.equal(alertStatusLabel('diagnosing', t, true), '诊断中')
+  assert.equal(alertStatusLabel(internal, t, true), '状态未知')
+  assert.equal(alertDiagnosisStatusLabel('completed', t), '分析完成')
+  assert.equal(alertDiagnosisStatusLabel(internal, t), '诊断状态未知')
+  assert.equal(
+    alertDiagnosisResult({ status: 'completed', result: report }),
+    report
+  )
+  for (const status of ['failed', 'timed_out', internal]) {
+    assert.equal(
+      alertDiagnosisResult({ status, result: { summary: internal } }),
+      null
+    )
+  }
+})
+
+test('notification channel names do not display internal provider identifiers', () => {
+  const t = (key) =>
+    ({
+      'notificationManagement.channels.typeEmail': 'Correo',
+      'notificationManagement.channels.typeWecom': 'WeCom',
+      'notificationManagement.channels.typeUnknown': 'Tipo de canal desconocido'
+    })[key] ?? key
+  assert.equal(notificationTargetLabel('email', t), 'Correo')
+  assert.equal(notificationTargetLabel('wechat', t), 'WeCom')
+  assert.equal(notificationTargetLabel('', t), '–')
+  for (const type of ['PRIVATE_PROVIDER_URL', '__proto__']) {
+    assert.equal(notificationTargetLabel(type, t), 'Tipo de canal desconocido')
+  }
 })

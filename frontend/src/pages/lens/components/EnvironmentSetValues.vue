@@ -63,7 +63,6 @@ import { revealEnvironmentVariableSet } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useToast } from '@/composables/useToast'
 import { scopeEnvironmentSetValues } from '@/pages/lens/assistantEnvironment'
-import { extractErrorMessage } from '@/utils/api'
 
 const props = defineProps({
   variableSet: {
@@ -107,7 +106,7 @@ async function loadValues(uuid) {
     const payload = await revealEnvironmentVariableSet(uuid)
     items.value = (payload.values || []).map((item) => ({ ...item }))
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+    showError(t('lensAdmin.messages.loadFailed'))
   } finally {
     loading.value = false
   }

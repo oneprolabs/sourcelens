@@ -23,7 +23,8 @@ from .document_convert import convert_one
 from .path_rules import SIDECAR_SUFFIX, safe_filename
 from .plugins import collect_mcp_servers
 from .session_datasources import materialize_datasources
-from .session_workspace import session_lock, session_root
+from .session_workspace import session_lock
+from .tenant_storage import RunResourcePaths, TenantPaths
 from .tls import create_config_ssl_context
 
 MAX_SKILL_PACKAGE_BYTES = 25 * 1024 * 1024
@@ -43,7 +44,6 @@ MAX_FILENAME_COMPONENT_BYTES = 255
 STALE_RUNTIME_MAX_AGE_S = 24 * 60 * 60
 RUNTIME_ACTIVITY_INTERVAL_S = 15
 RUNTIME_CONVERSION_POLL_S = 0.25
-RUN_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 MCP_ENVIRONMENT_REFERENCE_PATTERN = re.compile(
     r"\$\{([A-Z_][A-Z0-9_]*)\}"
 )
@@ -51,6 +51,15 @@ MCP_ENVIRONMENT_REFERENCE_PATTERN = re.compile(
 FEATURE_FLAG_MAPPING = {
     "codegraph": "mcp_enable_codegraph",
 }
+
+
+class McpEnvironmentRequiredError(ValueError):
+    """Report a missing MCP value without exposing its variable name."""
+
+    code = "MCP_ENVIRONMENT_REQUIRED"
+
+    def __init__(self):
+        super().__init__(self.code)
 
 
 def _apply_feature_flags(config, features):
@@ -110,10 +119,8 @@ def prepare_runtime_resources(
     """Materialize Skill/MCP snapshots into cache and run directories."""
 
     config = _apply_feature_flags(config, command.get("features"))
-    workspace = Path(config.workspace_path)
-    runtime_base = workspace
-    base = runtime_base / ".sourcelens"
-    cache_root = base / "cache"
+    paths = TenantPaths.for_config(config)
+    cache_root = paths.runtime_cache
     runtime_instance_id = (
         command.get("runtime_instance_id") or command["run_uuid"]
     )
@@ -123,8 +130,7 @@ def prepare_runtime_resources(
     # disposable. Without a parent Session id it falls back to run scratch.
     delegated = bool(command.get("parent_run_uuid"))
     session_id = None if delegated else command.get("session_uuid")
-    runtime_root = _run_runtime_path(
-        runtime_base,
+    runtime_root = paths.run(
         runtime_instance_id,
         session_id=session_id,
         parent_session_id=(
@@ -135,12 +141,12 @@ def prepare_runtime_resources(
         ),
     )
     shared_root = (
-        session_root(config, session_id) if session_id else runtime_root
+        paths.session(session_id) if session_id else runtime_root
     )
     shared_root.mkdir(parents=True, exist_ok=True)
     runtime_root.mkdir(parents=True, exist_ok=True)
     if session_id:
-        session_metadata = shared_root / "session.json"
+        session_metadata = paths.session_metadata(shared_root)
         _write_private_json(
             session_metadata,
             {
@@ -148,8 +154,8 @@ def prepare_runtime_resources(
                 "workspace_guide": command.get("workspace_guide", ""),
             },
         )
-    skills_root = runtime_root / "skills"
-    mcp_root = runtime_root / "mcp"
+    run_paths = RunResourcePaths(runtime_root)
+    skills_root, mcp_root = run_paths.skills, run_paths.mcp
 
     skills_root.mkdir(parents=True, exist_ok=True)
     mcp_root.mkdir(parents=True, exist_ok=True)
@@ -303,7 +309,7 @@ def _materialize_history_artifacts(
     if len(artifacts) > MAX_HISTORY_ARTIFACTS:
         raise ValueError("History artifact count exceeds limit")
 
-    artifact_dir = runtime_root / "conversation-artifacts"
+    artifact_dir = RunResourcePaths(runtime_root).artifacts
     artifact_dir.mkdir(parents=True, exist_ok=True)
     run_uuid = str(command.get("run_uuid") or "").strip()
     paths = []
@@ -379,7 +385,7 @@ def _materialize_subject_documents(
     if len(documents) > MAX_RUN_ATTACHMENTS:
         raise ValueError("Run attachment count exceeds limit")
 
-    subject_dir = runtime_root / "subject-documents"
+    subject_dir = RunResourcePaths(runtime_root).subject_documents
     subject_dir.mkdir(parents=True, exist_ok=True)
     run_uuid = str(command.get("run_uuid") or "").strip()
     conversion_deadline = time.monotonic() + max(
@@ -730,12 +736,7 @@ def cleanup_runtime_resources(resources):
     """Release transient resources while retaining the Run workspace."""
 
     root = Path(resources.root)
-    parts = root.parts
-    # Delegated Runs are transient even though they live under ``sessions/``.
-    if "delegations" in parts:
-        shutil.rmtree(root, ignore_errors=True)
-        return
-    if "sessions" in parts and "runs" in parts:
+    if TenantPaths.keeps_runtime(root):
         return
     shutil.rmtree(root, ignore_errors=True)
 
@@ -750,12 +751,9 @@ def cleanup_run_runtime_resources(workspace_path, run_uuid):
     if not workspace_path or not run_uuid:
         return False
     try:
-        workspace_root = Path(workspace_path).resolve()
-        runtime_roots = list(
-            (workspace_root / "sessions").glob(f"*/runs/{run_uuid}")
-        )
-        runtime_roots.append(_run_runtime_path(workspace_root, run_uuid))
-    except (OSError, ValueError):
+        paths = TenantPaths.for_workspace(workspace_path)
+        runtime_roots = [paths.run(run_uuid), *paths.session_run_entries(run_uuid)]
+    except (OSError, RuntimeError, ValueError):
         return False
     return all(path.exists() for path in runtime_roots)
 
@@ -766,85 +764,20 @@ def delete_skill_cache(workspace_path, skill_uuid):
     if not workspace_path or not skill_uuid:
         return False
     try:
-        skill_identifier = str(uuid.UUID(str(skill_uuid)))
-    except (ValueError, AttributeError, TypeError):
+        skill_root = TenantPaths.for_workspace(workspace_path).skill_cache(skill_uuid)
+    except (ValueError, OSError, RuntimeError):
         return False
-
-    cache_root = (
-        Path(workspace_path) / ".sourcelens" / "cache" / "skills"
-    ).resolve()
-    skill_root = cache_root / skill_identifier
     if skill_root.is_symlink():
         skill_root.unlink(missing_ok=True)
         return True
     try:
-        skill_root.resolve().relative_to(cache_root)
+        skill_root.resolve().relative_to(skill_root.parent)
     except ValueError:
         return False
     if not skill_root.exists():
         return True
     shutil.rmtree(skill_root, ignore_errors=True)
     return not skill_root.exists()
-
-
-def _run_runtime_path(
-    workspace_path,
-    run_uuid,
-    session_id=None,
-    parent_session_id=None,
-    parent_run_uuid=None,
-):
-    """Return a contained runtime path for one validated Run identifier.
-
-    A delegated Run is nested under its parent Run as
-    ``sessions/<parent_session>/runs/<parent_run>/delegations/<run>`` so it
-    remains attributable to the parent conversation.
-    """
-
-    identifier = str(run_uuid).strip()
-    if not RUN_IDENTIFIER_PATTERN.fullmatch(identifier):
-        raise ValueError("Invalid Run identifier")
-
-    workspace_root = Path(workspace_path).resolve()
-    if parent_run_uuid and parent_session_id:
-        try:
-            session_identifier = str(uuid.UUID(str(parent_session_id)))
-        except (ValueError, AttributeError, TypeError) as exc:
-            raise ValueError("Invalid Session identifier") from exc
-        parent_identifier = str(parent_run_uuid).strip()
-        if not RUN_IDENTIFIER_PATTERN.fullmatch(parent_identifier):
-            raise ValueError("Invalid Run identifier")
-        runs_root = (
-            workspace_root
-            / "sessions"
-            / session_identifier
-            / "runs"
-            / parent_identifier
-            / "delegations"
-        )
-    elif session_id:
-        try:
-            session_identifier = str(uuid.UUID(str(session_id)))
-        except (ValueError, AttributeError, TypeError) as exc:
-            raise ValueError("Invalid Session identifier") from exc
-        runs_root = workspace_root / "sessions" / session_identifier / "runs"
-    else:
-        runs_root = workspace_root / ".sourcelens" / "runtime" / "runs"
-    resolved_runs_root = runs_root.resolve()
-    try:
-        resolved_runs_root.relative_to(workspace_root)
-    except ValueError as exc:
-        raise ValueError("Runtime root escapes workspace") from exc
-
-    runtime_root = runs_root / identifier
-    if runtime_root.is_symlink():
-        raise ValueError("Run runtime path cannot be a symlink")
-    resolved_runtime_root = runtime_root.resolve()
-    try:
-        resolved_runtime_root.relative_to(resolved_runs_root)
-    except ValueError as exc:
-        raise ValueError("Run runtime path escapes runtime root") from exc
-    return resolved_runtime_root
 
 
 def cleanup_stale_runtime_resources(
@@ -854,36 +787,38 @@ def cleanup_stale_runtime_resources(
 ):
     """Remove abandoned per-Run directories older than the safety window."""
 
-    runs_root = Path(workspace_path) / ".sourcelens" / "runtime" / "runs"
-    sessions = Path(workspace_path) / "sessions"
-    session_runs = list(sessions.glob("*/runs/*"))
     cutoff = float(time.time() if now is None else now) - max(
         0,
         int(max_age_s),
     )
     try:
-        candidates = list(runs_root.iterdir()) + session_runs
-    except (FileNotFoundError, OSError):
+        paths = TenantPaths.for_workspace(workspace_path)
+        runs_root, sessions = paths.scratch_runs, paths.sessions
+        candidates = list(paths.session_run_entries())
+        if runs_root.exists():
+            candidates.extend(runs_root.iterdir())
+    except (OSError, RuntimeError, ValueError):
         return 0
 
     removed = 0
     for path in candidates:
         try:
-            if path.is_symlink() or not path.is_dir():
+            if path.resolve() != path or not path.is_dir():
                 continue
             if path.stat().st_mtime > cutoff:
                 continue
             # A parent Run directory contains delegated child directories.
             # Keep it while any descendant was recently active.
-            if (path / "delegations").is_dir():
+            delegations = paths.delegations(path)
+            if delegations.is_dir():
                 descendant_mtimes = [
                     item.stat().st_mtime
-                    for item in (path / "delegations").rglob("*")
+                    for item in delegations.rglob("*")
                     if not item.is_symlink()
                 ]
                 if descendant_mtimes and max(descendant_mtimes) > cutoff:
                     continue
-        except (FileNotFoundError, OSError):
+        except (OSError, RuntimeError, ValueError):
             continue
         shutil.rmtree(path, ignore_errors=True)
         if not path.exists():
@@ -910,11 +845,10 @@ def cleanup_stale_runtime_resources(
                 total -= size
                 removed += 1
     session_quota = int(os.getenv("LENSNODE_SESSION_MAX_BYTES", "0") or 0)
-    sessions_root_path = Path(workspace_path) / "sessions"
-    if session_quota > 0 and sessions_root_path.exists():
+    if session_quota > 0 and sessions.exists():
         entries = []
         total = 0
-        for path in sessions_root_path.iterdir():
+        for path in sessions.iterdir():
             if path.is_symlink() or not path.is_dir():
                 continue
             try:
@@ -925,7 +859,10 @@ def cleanup_stale_runtime_resources(
             total += size
             if mtime > cutoff:
                 continue
-            lock_path = sessions_root_path.parent / ".session-locks" / (path.name + ".lock")
+            try:
+                lock_path = paths.session_lock(path)
+            except (OSError, RuntimeError, ValueError):
+                continue
             if lock_path.exists():
                 try:
                     with lock_path.open("a+") as lock_handle:
@@ -1211,7 +1148,7 @@ def _expand_mcp_environment(value, environment, *, require_all=True):
         name = match.group(1)
         if name not in environment:
             if require_all:
-                raise ValueError(f"Missing MCP environment variable: {name}")
+                raise McpEnvironmentRequiredError()
             return match.group(0)
         return str(environment[name])
 

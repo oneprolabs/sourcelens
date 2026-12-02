@@ -51,6 +51,11 @@ export const notificationsAdminApi = {
       .post('/v1/admin/notifications/channels/', body)
       .then(extractResponseData)
   },
+  testChannel(id) {
+    return apiClient
+      .post(`/v1/admin/notifications/channels/${id}/test/`)
+      .then(extractResponseData)
+  },
   getChannel(id) {
     return apiClient
       .get(`/v1/admin/notifications/channels/${id}/`)
@@ -79,17 +84,5 @@ export const notificationsAdminApi = {
     return apiClient
       .post('/v1/admin/notifications/channels/validate/', body)
       .then(extractResponseData)
-      .catch((err) => {
-        const data = err.response?.data
-        const inner = typeof data === 'object' && data?.data
-        let message =
-          (typeof inner === 'object' && (inner?.error ?? inner?.detail)) ??
-          (typeof data === 'object' && (data?.error ?? data?.detail)) ??
-          err.message
-        if (Array.isArray(message)) message = message.join('; ')
-        if (typeof message !== 'string') message = ''
-        if (message === 'Request failed with status code 400') message = ''
-        throw new Error(message)
-      })
   }
 }

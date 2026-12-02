@@ -446,7 +446,7 @@ async function confirmDelete() {
     showSuccess(t('management.groupDeleted'))
     await Promise.all([fetchGroups(), loadUsers()])
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    showError(t('common.error'))
   } finally {
     deletingId.value = null
   }
@@ -461,7 +461,7 @@ async function runBulkDelete() {
     showSuccess(t('management.bulkDeleted', { count: targets.length }))
     await Promise.all([fetchGroups(), loadUsers()])
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    showError(t('common.error'))
   } finally {
     bulkLoadingKey.value = ''
   }
@@ -495,8 +495,7 @@ async function submitGroup() {
     if (e?.response?.data?.code === 'name_taken') {
       submitError.value = t('management.groupNameTaken')
     } else {
-      submitError.value =
-        e?.response?.data?.detail || e?.message || t('common.error')
+      submitError.value = t('common.error')
     }
   } finally {
     submitLoading.value = false
@@ -518,7 +517,7 @@ async function fetchGroups() {
   } catch (e) {
     groups.value = []
     totalCount.value = 0
-    error.value = e?.response?.data?.detail || e?.message || t('common.error')
+    error.value = t('common.error')
   } finally {
     loading.value = false
   }

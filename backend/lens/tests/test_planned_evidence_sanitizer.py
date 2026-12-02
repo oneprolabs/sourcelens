@@ -10,7 +10,7 @@ class SanitizePlannedEvidenceTest(SimpleTestCase):
         output = sanitize_planned_evidence(
             {
                 "sufficient": True,
-                "gap_categories": ["source", "unexpected"],
+                "gap_categories": ["source", "unexpected", {"invalid": "shape"}],
                 "internal_secret": "x",
             }
         )
@@ -19,22 +19,17 @@ class SanitizePlannedEvidenceTest(SimpleTestCase):
         self.assertEqual(output["gap_categories"], ["source"])
         self.assertNotIn("internal_secret", output)
 
-    def test_keeps_planner_status_and_bounded_rejection_reason(self):
+    def test_keeps_planner_status_without_raw_rejection_reason(self):
         output = sanitize_planned_evidence(
             {
                 "planner_status": "fallback",
                 "planner_rejection_reason": (
-                    "unsupported CodeGraph operation: symbol_search | "
-                    "codegraph query must be an object"
+                    "Invalid plan: FIXTURE_PROVIDER_TOKEN=example in /private/fixture/config"
                 ),
             }
         )
 
-        self.assertEqual(output["planner_status"], "fallback")
-        self.assertIn(
-            "unsupported CodeGraph operation: symbol_search",
-            output["planner_rejection_reason"],
-        )
+        self.assertEqual(output, {"planner_status": "fallback"})
 
     def test_rejects_unknown_planner_status_and_non_string_reason(self):
         output = sanitize_planned_evidence(

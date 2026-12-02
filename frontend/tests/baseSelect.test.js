@@ -51,8 +51,7 @@ test('BaseSelect owns a themed listbox instead of the browser popup', async () =
   assert.match(component, /<Teleport to="body">/)
   assert.match(component, /role="listbox"/)
   assert.match(component, /role="option"/)
-  assert.match(component, /bg-surface/)
-  assert.match(component, /shadow-lg/)
+  assert.match(component, /sl-dropdown-panel fixed/)
 })
 
 test('BaseSelect removes the listbox immediately when it closes', async () => {

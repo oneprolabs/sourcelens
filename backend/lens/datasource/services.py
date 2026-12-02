@@ -11,8 +11,10 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from ..models import DataSource, DataSourceCredential, GlobalSetting, LensNode
+from ..node_access import nodes_available_to_tenant
 from ..plugins.snapshots import create_datasource_sync_snapshot
 from ..services import lensnode_group_name
+from .storage_paths import NodeDatasourcePaths
 
 logger = logging.getLogger(__name__)
 
@@ -75,44 +77,23 @@ class DataSourceDispatchError(RuntimeError):
 
 
 def normalize_workspace_target_path(value, workspace_path=WORKSPACE_ROOT):
-    """Return a safe absolute target path under a LensNode workspace."""
+    """Return a safe configured target reference for a LensNode."""
 
-    raw = str(value or "").strip()
-    workspace = str(workspace_path or WORKSPACE_ROOT).rstrip("/")
-    if not workspace.startswith("/"):
-        raise DataSourcePathError("LENS_SOURCE_WORKSPACE_PATH_INVALID")
-
-    if not raw:
-        raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_REQUIRED")
-
-    if raw == workspace:
-        raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_REQUIRED")
-
-    if raw.startswith(f"{workspace}/"):
-        relative = raw[len(workspace) + 1 :]
-    else:
-        if raw.startswith("/"):
-            raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_INVALID")
-        relative = raw
-
-    path = PurePosixPath(relative)
-    if path.is_absolute():
-        raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_INVALID")
-    if any(part in {"", ".", ".."} for part in path.parts):
-        raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_INVALID")
-
-    return f"{workspace}/{path.as_posix()}"
+    try:
+        return NodeDatasourcePaths.for_workspace(workspace_path or WORKSPACE_ROOT).configured_target(value)
+    except ValueError as exc:
+        raise DataSourcePathError(str(exc)) from exc
 
 
 def datasource_default_target_path(lensnode, datasource_uuid):
-    """Return the unified /datasources/<uuid> directory on a LensNode."""
+    """Return the legacy target reference for a node-managed datasource."""
 
-    workspace = str(
-        getattr(lensnode, "workspace_path", "") or ""
-    ).strip().rstrip("/")
-    if not workspace:
-        raise DataSourcePathError("LENS_SOURCE_WORKSPACE_PATH_INVALID")
-    return f"{workspace}/datasources/{datasource_uuid}"
+    try:
+        return NodeDatasourcePaths.for_workspace(getattr(lensnode, "workspace_path", None)).default_target(
+            datasource_uuid,
+        )
+    except ValueError as exc:
+        raise DataSourcePathError(str(exc)) from exc
 
 
 def datasource_storage_target_path(datasource, lensnode=None):
@@ -127,14 +108,16 @@ def datasource_storage_target_path(datasource, lensnode=None):
     )
 
 
-def validate_datasource_lensnode(lensnode):
+def validate_datasource_lensnode(lensnode, *, datasource=None):
     """Validate that a LensNode can execute datasource work."""
 
     if lensnode is None:
         raise DataSourceDispatchError("LENSNODE_REQUIRED")
+    if datasource is not None and not nodes_available_to_tenant(datasource.tenant_id).filter(pk=lensnode.pk).exists():
+        raise DataSourceDispatchError("LENSNODE_UNAVAILABLE")
     if lensnode.status != LensNode.Status.ONLINE:
         raise DataSourceDispatchError("LENSNODE_OFFLINE")
-    if lensnode.enrollment_status != LensNode.EnrollmentStatus.APPROVED:
+    if not lensnode.is_approved:
         raise DataSourceDispatchError("LENSNODE_NOT_APPROVED")
     if lensnode.token_revoked:
         raise DataSourceDispatchError("LENSNODE_TOKEN_REVOKED")
@@ -144,14 +127,17 @@ def resolve_datasource_lensnode(datasource):
     """Resolve an approved online node for datasource execution."""
 
     if datasource.lensnode_id:
-        validate_datasource_lensnode(datasource.lensnode)
+        validate_datasource_lensnode(datasource.lensnode, datasource=datasource)
         return datasource.lensnode
-    node = LensNode.objects.filter(
-        status=LensNode.Status.ONLINE,
-        enrollment_status=LensNode.EnrollmentStatus.APPROVED,
-        token_revoked=False,
+    node = nodes_available_to_tenant(
+        datasource.tenant_id,
+        LensNode.objects.filter(
+            status=LensNode.Status.ONLINE,
+            enrollment_status__in=LensNode.approved_statuses(),
+            token_revoked=False,
+        ),
     ).order_by("updated_at").first()
-    validate_datasource_lensnode(node)
+    validate_datasource_lensnode(node, datasource=datasource)
     return node
 
 
@@ -285,7 +271,18 @@ def get_datasource_upload_limits():
     }
 
 
-def check_datasource_path(lensnode, target_path, source_type, config=None):
+def _datasource_identity(datasource, lensnode):
+    """Send the datasource owner recorded by the control plane."""
+
+    if datasource is None:
+        return {}
+    payload = {"datasource_uuid": str(datasource.uuid)}
+    if datasource.tenant_id and (getattr(lensnode, "labels", None) or {}).get("tenant_storage_v1"):
+        payload["tenant_uuid"] = str(datasource.tenant_id)
+    return payload
+
+
+def check_datasource_path(lensnode, target_path, source_type, config=None, *, datasource=None):
     """Ask a LensNode to inspect a datasource target path."""
 
     target_path = normalize_workspace_target_path(
@@ -297,6 +294,7 @@ def check_datasource_path(lensnode, target_path, source_type, config=None):
         lensnode,
         {
             "type": "datasource_check_path",
+            **_datasource_identity(datasource, lensnode),
             "request_id": request_id,
             "target_path": target_path,
             "source_type": source_type,
@@ -323,6 +321,7 @@ def list_datasource_files(datasource, page=1, page_size=20, **filters):
         pk=datasource.pk
     )
     lensnode = datasource.lensnode or resolve_datasource_lensnode(datasource)
+    validate_datasource_lensnode(lensnode, datasource=datasource)
     target_path = datasource_storage_target_path(datasource, lensnode)
     request_id = uuid.uuid4().hex
     _send_lensnode_command(
@@ -330,7 +329,7 @@ def list_datasource_files(datasource, page=1, page_size=20, **filters):
         {
             "type": "datasource_list_files",
             "request_id": request_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, lensnode),
             "source_type": datasource.source_type,
             "target_path": target_path,
             "page": page,
@@ -351,6 +350,7 @@ def delete_datasource_upload(datasource, filename, version=1):
     """Delete one uploaded file or extracted archive on LensNode."""
 
     lensnode = datasource.lensnode or resolve_datasource_lensnode(datasource)
+    validate_datasource_lensnode(lensnode, datasource=datasource)
     raw_name = PurePosixPath(str(filename or "")).name
     if not raw_name or raw_name in {".", ".."}:
         raise DataSourceDispatchError("DATASOURCE_UPLOAD_FILE_INVALID")
@@ -364,7 +364,7 @@ def delete_datasource_upload(datasource, filename, version=1):
         {
             "type": "datasource_upload_delete",
             "request_id": request_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, lensnode),
             "filename": raw_name,
             "upload_version": upload_version,
         },
@@ -436,7 +436,12 @@ def dispatch_datasource_sync_async(
     ):
         raise DataSourceDispatchError("DATASOURCE_SYNC_NOT_SUPPORTED")
     lensnode = lensnode or resolve_datasource_lensnode(datasource)
-    validate_datasource_lensnode(lensnode)
+    validate_datasource_lensnode(lensnode, datasource=datasource)
+    sync_policy = datasource.sync_policy or {}
+    conversion = datasource_conversion_policy(sync_policy)
+    conversion_token = _conversion_model_grant(datasource, lensnode, task_id, conversion, sync_policy.get("conversion"))
+    conversion["queue"] = "parallel"
+    conversion["workers"] = get_datasource_sync_max_workers()
     if datasource.connection_id and datasource.plugin_key:
         snapshot = create_datasource_sync_snapshot(
             datasource, lensnode=lensnode
@@ -446,9 +451,11 @@ def dispatch_datasource_sync_async(
             lensnode,
             {
                 "type": "plugin_datasource_sync",
+                "conversion": conversion,
+                "conversion_token": conversion_token,
                 "request_id": request_id,
                 "task_id": task_id,
-                "datasource_uuid": str(datasource.uuid),
+                **_datasource_identity(datasource, lensnode),
                 "lensnode_id": str(datasource.lensnode_id or ""),
                 "snapshot_uuid": str(snapshot.uuid),
                 "plugin_key": snapshot.plugin_key,
@@ -464,18 +471,15 @@ def dispatch_datasource_sync_async(
         )
         return request_id
     config = datasource_runtime_config(datasource)
-    sync_policy = datasource.sync_policy or {}
-    conversion = datasource_conversion_policy(sync_policy)
-    conversion["queue"] = "parallel"
-    conversion["workers"] = get_datasource_sync_max_workers()
     request_id = uuid.uuid4().hex
     _send_lensnode_command(
         lensnode,
         {
             "type": "datasource_sync",
+            "conversion_token": conversion_token,
             "request_id": request_id,
             "task_id": task_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, lensnode),
             "source_type": datasource.source_type,
             "name": datasource.name,
             "config": config,
@@ -509,23 +513,19 @@ def dispatch_datasource_conversion_async(
     datasource = DataSource.objects.select_related("lensnode").get(
         pk=datasource.pk
     )
-    lensnode = datasource.lensnode or resolve_datasource_lensnode(datasource)
-    validate_datasource_lensnode(lensnode)
-    conversion = {
-        **datasource_conversion_policy(datasource.sync_policy),
-        **dict(conversion or {}),
-    }
-    for key, value in datasource_conversion_defaults().items():
-        if value and not conversion.get(key):
-            conversion[key] = value
+    lensnode = resolve_datasource_lensnode(datasource)
+    overrides = {**((datasource.sync_policy or {}).get("conversion") or {}), **dict(conversion or {})}
+    conversion = datasource_conversion_policy({"conversion": overrides})
+    conversion_token = _conversion_model_grant(datasource, lensnode, task_id, conversion, overrides)
     request_id = uuid.uuid4().hex
     _send_lensnode_command(
         lensnode,
         {
             "type": "datasource_convert",
+            "conversion_token": conversion_token,
             "request_id": request_id,
             "task_id": task_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, lensnode),
             "source_type": datasource.source_type,
             "name": datasource.name,
             "conversion": conversion,
@@ -588,20 +588,24 @@ def dispatch_datasource_upload_begin(
     execution_node = resolve_datasource_lensnode(datasource)
     if total_bytes > DATASOURCE_UPLOAD_MAX_BYTES:
         raise DataSourceDispatchError("DATASOURCE_UPLOAD_TOO_LARGE")
-    upload_conversion = {"document": True, "image": True}
-    upload_conversion.update(
-        datasource_conversion_policy(datasource.sync_policy)
-    )
-    upload_conversion.update(conversion or {})
+    overrides = {
+        "document": True,
+        "image": True,
+        **((datasource.sync_policy or {}).get("conversion") or {}),
+        **(conversion or {}),
+    }
+    upload_conversion = datasource_conversion_policy({"conversion": overrides})
+    conversion_token = _conversion_model_grant(datasource, execution_node, task_id, upload_conversion, overrides)
     request_id = uuid.uuid4().hex
     _send_lensnode_command(
         execution_node,
         {
             "type": "datasource_upload_begin",
+            "conversion_token": conversion_token,
             "plugin_key": datasource.plugin_key,
             "request_id": request_id,
             "task_id": task_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, execution_node),
             "datasource_name": datasource.name,
             "source_type": DataSource.SourceType.UPLOAD,
             "target_path": datasource_storage_target_path(
@@ -640,6 +644,17 @@ def send_datasource_upload_chunk(lensnode, task_id, offset, data):
             "data_base64": base64.b64encode(data).decode("ascii"),
         },
     )
+
+
+def _conversion_model_grant(datasource, lensnode, task_id, conversion, overrides):
+    """Translate model authorization failures into the existing dispatch contract."""
+
+    from .model_access import conversion_model_grant
+
+    try:
+        return conversion_model_grant(datasource, lensnode, task_id, conversion, overrides)
+    except ValueError as exc:
+        raise DataSourceDispatchError(str(exc)) from exc
 
 
 def datasource_conversion_policy(sync_policy):

@@ -3,11 +3,14 @@
 import uuid
 from datetime import timedelta
 
-from django.db.models import Count
+from django.db.models import Count, F, Q
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse
 from django.utils import timezone
 from lens.models import (
+    Assistant,
+    AssistantMCP,
+    AssistantPluginBinding,
     Connection,
     CredentialLease,
     ExecutionSnapshot,
@@ -51,12 +54,15 @@ from lens.serializers import (
 )
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAdminUser
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import ViewSet
 
-from .base import BaseAdminViewSet, LensNodeAuthMixin
+from accounts.access import get_user_tenant
+from accounts.delegation import is_delegated_request
+from accounts.permissions import HasPlatformSuperAdmin, HasTenantOrLegacyAdminAccess
+from .base import BaseAuthenticatedViewSet, BaseAdminViewSet, LensNodeAuthMixin
 
 SENSITIVE_KEYS = frozenset(
     {
@@ -75,7 +81,7 @@ SENSITIVE_KEYS = frozenset(
 class PluginRPCView(APIView):
     """Dispatch a declared Plugin-owned control RPC method."""
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [HasTenantOrLegacyAdminAccess]
 
     def post(self, request, plugin_key):
         """Run one bounded control RPC for an administrator."""
@@ -259,6 +265,14 @@ class PluginRuntimeNoStoreMixin:
 class PluginRegistryViewSet(BaseAdminViewSet, ViewSet):
     """Expose installed Plugin identities without runtime internals."""
 
+    permission_classes = [HasTenantOrLegacyAdminAccess]
+
+    def get_permissions(self):
+        """Allow tenant admins to read connector templates while retaining existing RPC gates."""
+        if self.request.method in {"GET", "HEAD", "OPTIONS"}:
+            return [(HasTenantOrLegacyAdminAccess | HasPlatformSuperAdmin)()]
+        return super().get_permissions()
+
     http_method_names = ["get", "post", "head", "options"]
     lookup_field = "key"
 
@@ -274,15 +288,15 @@ class PluginRegistryViewSet(BaseAdminViewSet, ViewSet):
     def _installed_plugins():
         """Return the sorted installed Plugins without retired entries."""
 
-        plugins = []
-        for key in sorted({plugin.key for plugin in discover_plugins()}):
-            if key in RETIRED_PLUGIN_KEYS:
+        plugins = {}
+        for plugin in discover_plugins():
+            if plugin.key in RETIRED_PLUGIN_KEYS:
                 continue
-            try:
-                plugins.append(installed_plugin(key))
-            except PluginNotFoundError:
-                continue
-        return plugins
+            previous = plugins.get(plugin.key)
+            version = tuple(int(part) for part in plugin.version.split("."))
+            if previous is None or version > tuple(int(part) for part in previous.version.split(".")):
+                plugins[plugin.key] = plugin
+        return [plugins[key] for key in sorted(plugins)]
 
     @classmethod
     def _manifest_payload(cls, plugin):
@@ -348,6 +362,52 @@ class PluginRegistryViewSet(BaseAdminViewSet, ViewSet):
                 for plugin in self._installed_plugins()
             ]
         )
+
+    @action(detail=False, methods=["get"], url_path="usage")
+    def usage(self, request):
+        """Count configured tenants and distinct bound assistants for each Plugin."""
+
+        if (
+            not request.user.is_active
+            or is_delegated_request()
+            or not HasPlatformSuperAdmin().has_permission(request, self)
+        ):
+            raise PermissionDenied("Platform administration access is required.")
+        tenants = (
+            Connection.objects.filter(tenant__isnull=False)
+            .order_by()
+            .values("plugin_key")
+            .annotate(total=Count("tenant_id", distinct=True))
+        )
+        result = {
+            row["plugin_key"]: {"tenant_count": row["total"], "assistant_count": 0}
+            for row in tenants
+        }
+        direct = (
+            AssistantPluginBinding.objects.filter(
+                assistant__tenant__isnull=False,
+                assistant__status=Assistant.Status.ACTIVE,
+                connection__tenant_id=F("assistant__tenant_id"),
+            )
+            .order_by()
+            .values_list("connection__plugin_key", "assistant_id")
+        )
+        adapters = (
+            AssistantMCP.objects.filter(
+                Q(mcp__tenant__isnull=True) | Q(mcp__tenant_id=F("assistant__tenant_id")),
+                assistant__tenant__isnull=False,
+                assistant__status=Assistant.Status.ACTIVE,
+                mcp__transport="plugin",
+                mcp__connection__tenant_id=F("assistant__tenant_id"),
+            )
+            .order_by()
+            .values_list("mcp__connection__plugin_key", "assistant_id")
+        )
+        for key, _assistant_id in direct.union(adapters).iterator():
+            result.setdefault(key, {"tenant_count": 0, "assistant_count": 0})["assistant_count"] += 1
+        response = Response(result)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     @action(detail=True, methods=["get"], url_path="tools")
     def tools(self, request, key=None):
@@ -423,6 +483,7 @@ class PluginInvocationViewSet(BaseAdminViewSet):
     """Expose secret-free Plugin execution audit records to administrators."""
 
     http_method_names = ["get", "head", "options"]
+    permission_classes = [HasTenantOrLegacyAdminAccess]
     serializer_class = PluginInvocationSerializer
     queryset = PluginInvocation.objects.select_related(
         "snapshot",
@@ -436,7 +497,20 @@ class PluginInvocationViewSet(BaseAdminViewSet):
     def get_queryset(self):
         """Apply bounded exact-match audit filters."""
 
-        queryset = super().get_queryset()
+        tenant = get_user_tenant(self.request.user)
+        queryset = super().get_queryset().filter(
+            Q(
+                snapshot__run__tenant=tenant,
+                snapshot__run__session__tenant=tenant,
+                snapshot__run__session__assistant__tenant=tenant,
+                snapshot__run__isnull=False,
+            )
+            | Q(snapshot__datasource__tenant=tenant, snapshot__datasource__isnull=False),
+        ).filter(
+            Q(connection__isnull=True) | Q(connection__tenant=tenant),
+            Q(datasource__isnull=True) | Q(datasource__tenant=tenant),
+            Q(run__isnull=True) | Q(run__tenant=tenant, run__session__tenant=tenant),
+        )
         for field in ("plugin_key", "kind", "status", "tool_key"):
             value = self.request.query_params.get(field)
             if value:
@@ -447,9 +521,10 @@ class PluginInvocationViewSet(BaseAdminViewSet):
         return queryset
 
 
-class ConnectionViewSet(BaseAdminViewSet):
-    """Admin CRUD for reusable Plugin connections."""
+class ConnectionViewSet(BaseAuthenticatedViewSet):
+    """Tenant-admin CRUD for reusable Plugin connections."""
 
+    permission_classes = [HasTenantOrLegacyAdminAccess]
     queryset = (
         Connection.objects.exclude(ANONYMOUS_CONNECTION_FILTER)
         .exclude(plugin_key__in=RETIRED_PLUGIN_KEYS)
@@ -565,9 +640,9 @@ class ConnectionViewSet(BaseAdminViewSet):
         return response
 
     def get_queryset(self):
-        """Filter connections by Plugin or lifecycle status."""
+        """Filter connections by tenant, Plugin, or lifecycle status."""
 
-        queryset = super().get_queryset()
+        queryset = super().get_queryset().filter(tenant=get_user_tenant(self.request.user))
         plugin_key = self.request.query_params.get("plugin_key")
         status_value = self.request.query_params.get("status")
         if plugin_key:
@@ -575,6 +650,25 @@ class ConnectionViewSet(BaseAdminViewSet):
         if status_value:
             queryset = queryset.filter(status=status_value)
         return queryset
+
+    @action(detail=True, methods=["get"])
+    def usage(self, request, *args, **kwargs):
+        """List a small preview of same-tenant resources using this connection."""
+
+        connection = self.get_object()
+        datasources = connection.datasources.filter(tenant_id=connection.tenant_id)
+        assistants = Assistant.objects.filter(
+            tenant_id=connection.tenant_id,
+            plugin_bindings__connection=connection,
+        )
+
+        def preview(queryset):
+            return {
+                "total": queryset.count(),
+                "items": list(queryset.order_by("name", "uuid").values("uuid", "name")[:6]),
+            }
+
+        return Response({"datasources": preview(datasources), "assistants": preview(assistants)})
 
     def destroy(self, request, *args, **kwargs):
         """Reject deletion while a connection is referenced."""
@@ -815,7 +909,15 @@ class PluginCredentialLeaseView(
         ):
             return Response({"detail": "SECRET_MATERIAL_DISABLED"}, status=409)
         now = timezone.now()
+        lease_tenant = None
+        if snapshot.run_id:
+            lease_tenant = snapshot.run.tenant
+        elif snapshot.connection_id:
+            lease_tenant = snapshot.connection.tenant
+        elif snapshot.datasource_id:
+            lease_tenant = snapshot.datasource.tenant
         lease = CredentialLease.objects.create(
+            tenant=lease_tenant,
             snapshot=snapshot,
             lensnode=node,
             expires_at=now + timedelta(minutes=5),

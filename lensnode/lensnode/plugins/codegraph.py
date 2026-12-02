@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 from ..mcp_tools import MCPToolFirstMiddleware
+from ..tenant_storage import TenantPaths
 from . import AgentRuntimeContribution, LensNodePlugin
 
 CODEGRAPH_SERVER_NAME = "codegraph"
@@ -132,7 +133,7 @@ def _codegraph_workspace(config, command):
     entirely rather than indexing the whole workspace.
     """
 
-    workspace_root = Path(config.workspace_path).resolve()
+    workspace_root = TenantPaths.for_config(config).workspace
     entries = [
         item
         for item in (command or {}).get("target_dirs") or []
@@ -347,10 +348,9 @@ def _has_indexable_code(workspace):
 def _symlink_boundary(workspace):
     """Return the trusted workspace boundary for datasource links."""
 
-    parts = workspace.resolve().parts
-    if "sessions" in parts:
-        workspace_root = Path(*parts[: parts.index("sessions")])
-        return workspace_root / "datasources"
+    paths = TenantPaths.from_session_path(workspace)
+    if paths is not None:
+        return paths.datasources
     return workspace.resolve()
 
 

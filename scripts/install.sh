@@ -167,6 +167,8 @@ fi
 # new initdb script means adding a line here too.
 ASSETS=(
     docker-compose.yml
+    docker/nginx/conf.d/ui-errors/service-unavailable.html
+    docker/nginx/conf.d/ui-errors/service-unavailable.location
     docker/nginx/conf.d/default.conf
     docker/nginx/upstream.conf.default
     docker/nginx/certs/README.md

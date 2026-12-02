@@ -4,6 +4,7 @@ const toastState = reactive({
   show: false,
   message: '',
   type: 'info',
+  placement: 'top',
   duration: 3000
 })
 
@@ -24,26 +25,26 @@ const clearShowTimer = () => {
   }
 }
 
-const showToast = (message, type, duration) => {
+const showToast = (message, type, duration, { placement = 'top' } = {}) => {
   clearTimer()
   clearShowTimer()
 
+  const display = () => {
+    Object.assign(toastState, {
+      message,
+      type,
+      duration,
+      placement,
+      show: true
+    })
+    startAutoHide(duration)
+    showTimer = null
+  }
   if (toastState.show) {
     toastState.show = false
-    showTimer = setTimeout(() => {
-      toastState.message = message
-      toastState.type = type
-      toastState.duration = duration
-      toastState.show = true
-      startAutoHide(duration)
-      showTimer = null
-    }, 150)
+    showTimer = setTimeout(display, 150)
   } else {
-    toastState.message = message
-    toastState.type = type
-    toastState.duration = duration
-    toastState.show = true
-    startAutoHide(duration)
+    display()
   }
 }
 
@@ -61,11 +62,11 @@ const hide = () => {
 
 export function useToast() {
   return {
-    showSuccess: (message, duration = 3000) => {
-      showToast(message, 'success', duration)
+    showSuccess: (message, duration = 3000, options) => {
+      showToast(message, 'success', duration, options)
     },
-    showError: (message, duration = 5000) => {
-      showToast(message, 'error', duration)
+    showError: (message, duration = 5000, options) => {
+      showToast(message, 'error', duration, options)
     },
     showWarning: (message, duration = 4000) => {
       showToast(message, 'warning', duration)

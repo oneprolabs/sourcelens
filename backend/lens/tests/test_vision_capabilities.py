@@ -1,15 +1,12 @@
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.contrib.auth import get_user_model
+from agentcore_metering.adapters.django.models import LLMConfig
 from django.test import TestCase
 
-from agentcore_metering.adapters.django.models import LLMConfig
-from lens.models import Assistant, LensNode
+from lens.models import Assistant, LensNode, LLMConfigScope
 from lens.serializers import AssistantSerializer
 from lens.vision_capabilities import resolve_model_capability
-
-User = get_user_model()
 
 
 class VisionCapabilityTests(TestCase):
@@ -24,21 +21,19 @@ class VisionCapabilityTests(TestCase):
         data = {"model": "custom-model", "api_key": "test-key"}
         if vision is not None:
             data["vision"] = vision
-        return LLMConfig.objects.create(
+        config = LLMConfig.objects.create(
             scope=LLMConfig.Scope.GLOBAL,
             model_type=LLMConfig.MODEL_TYPE_LLM,
             provider=provider,
             config=data,
             is_active=True,
         )
+        LLMConfigScope.objects.create(config=config, tenant=None)
+        return config
 
-    @patch(
-        "agentcore_metering.adapters.django.services.runtime_config.get_litellm_params"
-    )
+    @patch("agentcore_metering.adapters.django.services.runtime_config.get_litellm_params")
     @patch("litellm.utils.supports_vision", return_value=False)
-    def test_explicit_custom_vision_is_supported(
-        self, mock_catalog, mock_params
-    ):
+    def test_explicit_custom_vision_is_supported(self, mock_catalog, mock_params):
         config = self.config(vision=True)
         mock_params.return_value = {"model": "custom-model"}
 
@@ -49,13 +44,9 @@ class VisionCapabilityTests(TestCase):
         self.assertEqual(result["vision_capability_source"], "explicit")
         mock_catalog.assert_not_called()
 
-    @patch(
-        "agentcore_metering.adapters.django.services.runtime_config.get_litellm_params"
-    )
+    @patch("agentcore_metering.adapters.django.services.runtime_config.get_litellm_params")
     @patch("litellm.utils.supports_vision", return_value=False)
-    def test_unknown_custom_model_is_not_assignable(
-        self, mock_catalog, mock_params
-    ):
+    def test_unknown_custom_model_is_not_assignable(self, mock_catalog, mock_params):
         config = self.config()
         mock_params.return_value = {"model": "custom-model"}
         assistant = Assistant(
@@ -66,9 +57,7 @@ class VisionCapabilityTests(TestCase):
             selected_dirs=[{"path": "/workspace"}],
             multimodal_model_ref=config.uuid,
         )
-        serializer = AssistantSerializer(assistant, data={
-            "multimodal_model_ref": str(config.uuid),
-        }, partial=True)
+        serializer = AssistantSerializer(assistant, data={"multimodal_model_ref": str(config.uuid)}, partial=True)
 
         self.assertFalse(serializer.is_valid())
         self.assertEqual(
@@ -88,12 +77,10 @@ class VisionCapabilityTests(TestCase):
             selected_task="knowledge_qa",
             selected_dirs=[{"path": "/workspace"}],
         )
-        serializer = AssistantSerializer(assistant, data={
-            "multimodal_model_ref": str(config.uuid),
-        }, partial=True)
+        serializer = AssistantSerializer(assistant, data={"multimodal_model_ref": str(config.uuid)}, partial=True)
 
         self.assertFalse(serializer.is_valid())
         self.assertEqual(
-            serializer.errors["multimodal_model_ref"]["code"],
-            "VISION_MODEL_DISABLED",
+            serializer.errors["multimodal_model_ref"],
+            ["Model configuration is unavailable in this scope."],
         )

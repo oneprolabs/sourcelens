@@ -610,14 +610,12 @@ async function submitUser() {
     closeModal()
     await fetchUsers()
   } catch (e) {
-    const detail = e?.response?.data?.detail
     if (e?.response?.data?.code === 'username_taken') {
       submitError.value = t('management.usernameTaken')
     } else if (e?.response?.data?.code === 'email_taken') {
       submitError.value = t('management.emailTaken')
     } else {
-      submitError.value =
-        typeof detail === 'string' ? detail : t('common.error')
+      submitError.value = t('common.error')
     }
   } finally {
     submitLoading.value = false
@@ -633,7 +631,7 @@ async function toggleActive(user) {
     showSuccess(t('management.statusUpdated'))
     await fetchUsers()
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    showError(t('common.error'))
   } finally {
     togglingId.value = null
   }
@@ -693,7 +691,7 @@ async function runBulkAction(action) {
     showSuccess(t('management.bulkUpdated', { count: targets.length }))
     await fetchUsers()
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    showError(t('common.error'))
   } finally {
     bulkLoadingKey.value = ''
   }
@@ -737,7 +735,7 @@ async function fetchUsers() {
   } catch (e) {
     users.value = []
     totalCount.value = 0
-    error.value = e?.response?.data?.detail || e?.message || t('common.error')
+    error.value = t('common.error')
   } finally {
     loading.value = false
   }

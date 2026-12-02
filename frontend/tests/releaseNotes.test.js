@@ -6,6 +6,7 @@ import {
   hasReleaseNotesForAudience,
   hasUnreadReleaseNotes,
   markReleaseNotesViewed,
+  selectLocalizedReleaseTimeline,
   selectLocalizedReleaseNotes
 } from '../src/utils/releaseNotes.js'
 
@@ -96,6 +97,45 @@ test('includes administrator entries only for administrators', () => {
     { audience: 'user', text: 'Added release notes.' },
     { audience: 'admin', text: 'Added an administrator control.' }
   ])
+})
+
+test('shows older releases only when their notes are visible to the reader', () => {
+  const timeline = {
+    ...manifest,
+    history: [
+      {
+        version: '1.1.0',
+        releaseDate: '2026-08-02',
+        categories: { fix: [manifest.categories.feature[1]] }
+      },
+      {
+        version: '1.0.0',
+        releaseDate: '2026-08-01',
+        categories: { fix: [manifest.categories.feature[0]] }
+      }
+    ]
+  }
+  const user = selectLocalizedReleaseTimeline(timeline, 'es')
+  assert.deepEqual(
+    user.map((release) => release.version),
+    ['1.2.0', '1.0.0']
+  )
+  assert.equal(user[0].date, '2026-08-03')
+  assert.equal(user[0].summary.text, 'Se añadieron notas de la versión.')
+  assert.deepEqual(user[0].groups, [
+    {
+      type: 'improvement',
+      entries: [{ audience: 'user', text: 'Improved fallback behavior.' }]
+    }
+  ])
+
+  const admin = selectLocalizedReleaseTimeline(timeline, 'es', true)
+  assert.deepEqual(
+    admin.map((release) => release.version),
+    ['1.2.0', '1.1.0', '1.0.0']
+  )
+  assert.equal(admin[1].summary.text, 'Added an administrator control.')
+  assert.deepEqual(admin[1].groups, [])
 })
 
 test('reports whether the current audience has visible release notes', () => {

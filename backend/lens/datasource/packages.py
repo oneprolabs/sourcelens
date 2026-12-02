@@ -3,9 +3,8 @@
 import os
 import tempfile
 import zipfile
-from pathlib import Path, PurePosixPath
 
-from django.conf import settings
+from .storage_paths import DatasourceMediaPaths
 
 
 MAX_DATASOURCE_BYTES = 1024 * 1024 * 1024
@@ -40,15 +39,9 @@ def run_datasource_snapshots(run):
 def datasource_version_archive(version):
     """Package one version with bounded size and no escaping links."""
 
-    media = Path(settings.MEDIA_ROOT).resolve()
-    key = PurePosixPath(version.storage_key)
-    if key.is_absolute() or ".." in key.parts or not key.parts:
-        raise ValueError("DATASOURCE_STORAGE_PATH_INVALID")
-    source = media / key
-    root = source.resolve()
-    if source.is_symlink() or not root.is_relative_to(media):
-        raise ValueError("DATASOURCE_STORAGE_PATH_INVALID")
-    if root == media or not root.is_dir():
+    paths = DatasourceMediaPaths.for_datasource(version.item.datasource)
+    root = paths.resolve_key(version.storage_key)
+    if not root.is_dir():
         raise ValueError("DATASOURCE_TARGET_UNAVAILABLE")
     archive = tempfile.TemporaryFile()
     count = total = 0

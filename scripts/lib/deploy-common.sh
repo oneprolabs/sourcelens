@@ -56,12 +56,23 @@ wait_for_healthy() {
 # same way, only what happens before/after it differs).
 switch_traffic() {
     local from="$1" to="$2"
-    log "Switching nginx upstream: ${from} -> ${to}"
-    sed -i \
+    local upstream="$DEPLOY_PATH/docker/nginx/conf.d/upstream.conf"
+    local scratch
+    scratch="$(mktemp -d "${upstream}.switch.XXXXXX")"
+    cp -p "$upstream" "$scratch/previous"
+    cp -p "$upstream" "$scratch/next"
+    sed \
         -e "s/sourcelens-api-${from}/sourcelens-api-${to}/" \
         -e "s/sourcelens-ui-${from}/sourcelens-ui-${to}/" \
-        "$DEPLOY_PATH/docker/nginx/conf.d/upstream.conf"
-    docker exec sourcelens-nginx nginx -t
-    docker exec sourcelens-nginx nginx -s reload
+        "$upstream" > "$scratch/next"
+    log "Switching nginx upstream: ${from} -> ${to}"
+    mv -f "$scratch/next" "$upstream"
+    if ! docker exec sourcelens-nginx nginx -t || ! docker exec sourcelens-nginx nginx -s reload; then
+        mv -f "$scratch/previous" "$upstream"
+        rmdir "$scratch"
+        die "nginx did not switch to ${to}; the upstream configuration was restored to ${from}"
+    fi
+    rm -f "$scratch/previous"
+    rmdir "$scratch"
     log "Traffic switched to ${to}"
 }

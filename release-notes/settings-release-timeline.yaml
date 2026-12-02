@@ -1,0 +1,5 @@
+type: improvement
+audience: user
+en: Settings shows a timeline of recent releases. Expand a version to read its additional changes in your preferred language.
+zh-CN: 设置中的更新日志按时间顺序展示近期版本。展开版本可继续查看其他变更，优先显示当前界面语言的说明。
+es: Los ajustes muestran una cronología de versiones recientes. Expande una versión para leer sus demás cambios en el idioma de la interfaz.

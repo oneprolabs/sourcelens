@@ -65,6 +65,35 @@ test('keeps a cited line range in the linked label', () => {
   assert.match(output, /title="src\/app\.py"/)
 })
 
+test('shows a single line once for markers and explicit path mentions', () => {
+  const references = [
+    { id: 'line', path: 'logs/sync.log', startLine: 128, endLine: 128 }
+  ]
+
+  for (const html of [
+    '<p>[[source: logs/sync.log:128]]</p>',
+    '<p>logs/sync.log:128-128</p>'
+  ]) {
+    const output = linkifyReferences(html, references)
+    assert.match(output, /data-inline-citation-id="line"/)
+    assert.match(output, />sync\.log:128<\/button>/)
+    assert.doesNotMatch(output, /128-128/)
+  }
+})
+
+test('preserves a multi-line citation range', () => {
+  const references = [
+    { id: 'range', path: 'logs/sync.log', startLine: 128, endLine: 130 }
+  ]
+
+  const output = linkifyReferences(
+    '<p>[[source: logs/sync.log]]</p>',
+    references
+  )
+  assert.match(output, /data-inline-citation-id="range"/)
+  assert.match(output, />sync\.log:128-130<\/button>/)
+})
+
 test('links a unique bare basename but not a longer path suffix', () => {
   const output = linkifyReferences(
     '<p>app.py and my-app.py and src/app.py</p>',

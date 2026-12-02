@@ -142,10 +142,6 @@ class SendRegistrationEmailView(APIView):
                     {
                         'success': False,
                         'error': _('Failed to send registration email'),
-                        'error_detail': (
-                            'Email service returned failure. '
-                            'Check email configuration and SMTP settings.'
-                        ),
                         'error_code': 'EMAIL_SEND_FAILED'
                     },
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -173,7 +169,6 @@ class SendRegistrationEmailView(APIView):
                 {
                     'success': False,
                     'error': _('Failed to process registration request'),
-                    'error_detail': f'{error_type}: {error_message}',
                     'error_code': 'REGISTRATION_FLOW_ERROR'
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -376,7 +371,9 @@ class CompleteRegistrationView(APIView):
         try:
             profile = Profile.objects.select_related('user').get(
                 registration_token=token,
-                registration_completed=False
+                registration_completed=False,
+                user__is_active=True,
+                user__membership__isnull=True,
             )
         except Profile.DoesNotExist:
             username = safe_request_data.get('virtual_email_username', 'N/A')
@@ -559,7 +556,6 @@ class CompleteRegistrationView(APIView):
                 {
                     'success': False,
                     'error': _('Failed to complete registration'),
-                    'error_detail': f'{error_type}: {error_message}',
                     'error_code': error_code
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR

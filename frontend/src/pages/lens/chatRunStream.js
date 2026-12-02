@@ -1,3 +1,5 @@
+import { isRunAccessDenied } from '../../utils/runAccess.js'
+
 const TERMINAL_STATUSES = new Set([
   'awaiting_user_input',
   'done',
@@ -26,6 +28,7 @@ export async function recoverRunStream({
   getRun,
   onEvent,
   onRun,
+  onConnectionChange,
   isCurrent,
   signal,
   wait = waitForRetry,
@@ -37,13 +40,19 @@ export async function recoverRunStream({
     }
   }
 
+  let retryAttempt = 0
   for (;;) {
     assertCurrent()
     let reader
     try {
       const response = await openStream(signal)
       assertCurrent()
-      if (!response.ok || !response.body) throw new Error('SSE failed')
+      if (!response.ok || !response.body) {
+        const error = new Error('SSE failed')
+        // Let REST use the existing token refresh flow for an expired JWT.
+        if (response.status !== 401) error.status = response.status
+        throw error
+      }
       reader = response.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
@@ -66,6 +75,10 @@ export async function recoverRunStream({
           if (data) {
             const event = JSON.parse(data)
             assertCurrent()
+            if (retryAttempt) {
+              retryAttempt = 0
+              onConnectionChange?.(0)
+            }
             onEvent(event)
             terminal =
               event.type === 'done' ||
@@ -76,8 +89,9 @@ export async function recoverRunStream({
           boundary = buffer.indexOf('\n\n')
         }
       }
-    } catch {
+    } catch (error) {
       assertCurrent()
+      if (isRunAccessDenied(error)) throw error
     } finally {
       await reader?.cancel().catch(() => {})
     }
@@ -87,10 +101,15 @@ export async function recoverRunStream({
       const run = await getRun(runUuid)
       assertCurrent()
       onRun(run)
-      if (TERMINAL_STATUSES.has(run?.status)) return run
-    } catch {
+      if (TERMINAL_STATUSES.has(run?.status)) {
+        if (retryAttempt) onConnectionChange?.(0)
+        return run
+      }
+    } catch (error) {
       assertCurrent()
+      if (isRunAccessDenied(error)) throw error
     }
+    onConnectionChange?.(++retryAttempt)
     await wait(retryMs, signal)
   }
 }

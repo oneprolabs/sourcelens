@@ -191,6 +191,36 @@ class ReleaseNotesTestCase(unittest.TestCase):
                     }
                 ],
             )
+            self.assertEqual(
+                [release["version"] for release in manifest["history"]],
+                ["1.0.0"],
+            )
+            self.assertEqual(
+                manifest["history"][0]["categories"]["fix"][0]["en"],
+                "Fixed the old issue.",
+            )
+            self.assertNotIn("Fixed the old issue.", render_release_body(manifest))
+
+    def test_release_history_is_bounded_and_respects_tag_order(self) -> None:
+        """Same-commit tags must not cause history to repeat a newer version."""
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            self._git(repo, "init", "-b", "main")
+            self._git(repo, "config", "user.name", "Test User")
+            self._git(repo, "config", "user.email", "test@example.com")
+            (repo / "README").write_text("Sample repository\n")
+            self._commit_all(repo, "First release")
+            for version in ("1.0.0", "1.1.0", "1.2.0", "1.3.0"):
+                self._git(repo, "tag", f"v{version}")
+
+            manifest = build_manifest(repo, "v1.3.0", "1.3.0", "2026/08/03")
+
+        self.assertEqual(
+            [release["version"] for release in manifest["history"]],
+            ["1.2.0", "1.1.0"],
+        )
+        for release in manifest["history"]:
+            self.assertRegex(release["releaseDate"], r"^\d{4}-\d{2}-\d{2}$")
 
     def test_release_body_uses_only_english_user_facing_text(
         self,

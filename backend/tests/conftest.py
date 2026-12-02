@@ -5,10 +5,10 @@ import os
 import django
 
 os.environ.setdefault("DJANGO_DEBUG", "true")
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tests.admin_bulk_settings")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings")
 
 
 def pytest_configure():
-    """Initialize the isolated Django registry before test collection."""
+    """Initialize the project Django registry before test collection."""
 
     django.setup()

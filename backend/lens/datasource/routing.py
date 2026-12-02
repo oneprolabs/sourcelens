@@ -4,7 +4,8 @@ import logging
 
 from django.db import transaction
 
-from ..models import Run, RunExecution, SessionDataSource
+from ..models import ProtectedRunEnqueue, Run, RunExecution, SessionDataSource
+from ..node_access import nodes_available_to_tenant
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ def _unavailable_datasource_uuids(run, rows):
                 lensnode,
                 target,
                 row.datasource.source_type,
+                datasource=row.datasource,
             )
         except Exception:
             # Fail open: a transient control-plane fault must not block a run.
@@ -79,7 +81,7 @@ def _session_snapshots(run, skipped_uuids):
     ]
 
 
-def prepare_run_datasources(run):
+def prepare_run_datasources(run, *, delivery_id=None):
     """Drop unavailable datasources before the run dispatches.
 
     A datasource with no usable files is skipped whenever at least one bound
@@ -87,6 +89,10 @@ def prepare_run_datasources(run):
     with a named error only when nothing usable is left.
     """
 
+    if run.tenant_id != run.session.tenant_id or not nodes_available_to_tenant(run.tenant_id).filter(
+        pk=run.lensnode_id
+    ).exists():
+        raise DatasourceRoutingError("LENSNODE_UNAVAILABLE")
     rows = list(
         SessionDataSource.objects.filter(session=run.session).select_related(
             "datasource"
@@ -96,6 +102,8 @@ def prepare_run_datasources(run):
     with transaction.atomic():
         locked = Run.objects.select_for_update().get(pk=run.pk)
         if locked.status != Run.Status.QUEUED:
+            return False
+        if delivery_id is not None and not ProtectedRunEnqueue.objects.filter(run=locked, pk=delivery_id).exists():
             return False
         execution = RunExecution.objects.select_for_update().get(run=run)
         state = dict(execution.runtime_snapshot or {})

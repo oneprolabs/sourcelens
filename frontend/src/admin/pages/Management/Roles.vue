@@ -490,8 +490,7 @@ async function submitRole() {
     if (e?.response?.data?.code === 'name_taken') {
       submitError.value = t('management.roleNameTaken')
     } else {
-      submitError.value =
-        e?.response?.data?.detail || e?.message || t('common.error')
+      submitError.value = t('common.error')
     }
   } finally {
     submitLoading.value = false
@@ -518,7 +517,7 @@ async function runBulkAction(action) {
     showSuccess(t('management.bulkUpdated', { count: targets.length }))
     await fetchRoles()
   } catch (e) {
-    showError(e?.response?.data?.detail || e?.message || t('common.error'))
+    showError(t('common.error'))
   } finally {
     bulkLoadingKey.value = ''
   }
@@ -539,7 +538,7 @@ async function fetchRoles() {
   } catch (e) {
     roles.value = []
     totalCount.value = 0
-    error.value = e?.response?.data?.detail || e?.message || t('common.error')
+    error.value = t('common.error')
   } finally {
     loading.value = false
   }

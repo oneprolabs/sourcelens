@@ -1,6 +1,6 @@
 /**
  * LLM admin API (agentcore-metering: token-stats, llm-usage, llm-config).
- * Global config: list (GET), add (POST), get/put/delete by id (GET/PUT/DELETE llm-config/<pk>/).
+ * Models and usage belong to the current platform or tenant scope.
  * Providers schema: GET llm-config/providers/. Test: POST llm-config/test/.
  */
 import apiClient from '@/api/index'
@@ -39,17 +39,37 @@ export const llmAdminApi = {
     return apiClient.get('/v1/admin/llm-usage/', { params }).then(extractData)
   },
 
-  /** GET global LLM config list (array). */
+  getUsageAttempts(id) {
+    return apiClient
+      .get(`/v1/admin/llm-usage/${id}/attempts/`)
+      .then(extractData)
+  },
+
+  getUsageModels() {
+    return apiClient.get('/v1/admin/llm-usage/models/').then(extractData)
+  },
+
+  exportLLMUsage(params = {}) {
+    return apiClient
+      .get('/v1/admin/llm-usage/export/', {
+        params,
+        responseType: 'blob',
+        timeout: LLM_ADMIN_REQUEST_TIMEOUT
+      })
+      .then((response) => response.data)
+  },
+
+  /** GET configurations in the current scope (array). */
   getLLMConfig() {
     return apiClient.get('/v1/admin/llm-config/').then(extractData)
   },
-  /** GET all LLM configs (global + user). Params: scope=all|global|user, user_id (optional). */
+  /** GET configurations in the current scope. Optional model_type filter. */
   getLLMConfigAll(params = {}) {
     return apiClient
       .get('/v1/admin/llm-config/all/', { params })
       .then(extractData)
   },
-  /** POST add config. Body: { provider, config?, is_active?, order?, scope?, user_id? }. */
+  /** POST add config. Ownership is selected by the server. */
   postLLMConfig(body) {
     return apiClient.post('/v1/admin/llm-config/', body).then(extractData)
   },
@@ -62,6 +82,11 @@ export const llmAdminApi = {
     return apiClient
       .put(`/v1/admin/llm-config/${encodeURIComponent(configUuid)}/`, body)
       .then(extractData)
+  },
+  resetFallbackCircuit(configUuid) {
+    return apiClient.post(
+      `/v1/admin/llm-config/${encodeURIComponent(configUuid)}/fallback-reset/`
+    )
   },
   deleteLLMConfigDetail(configUuid) {
     return apiClient.delete(
@@ -115,7 +140,7 @@ export const llmAdminApi = {
 
   /**
    * POST test call with stream: true. Response is SSE (text/event-stream).
-   * callbacks: { onChunk(content), onReasoning(content), onDone(usage), onError(detail) }.
+   * callbacks: { onChunk(content), onReasoning(content), onDone(usage), onError(payload) }.
    * signal: optional AbortSignal to stop the stream (e.g. from AbortController).
    */
   async postLLMConfigTestCallStream(body, callbacks = {}, signal = null) {
@@ -127,6 +152,18 @@ export const llmAdminApi = {
         : null
     const csrf = getCookie('csrftoken')
     const headers = { 'Content-Type': 'application/json' }
+    if (window.location.pathname.startsWith('/management/platform/llm/')) {
+      headers['X-Model-Scope'] = 'platform'
+    }
+    try {
+      const delegation = JSON.parse(
+        sessionStorage.getItem('tenant_delegation') || 'null'
+      )
+      if (delegation?.delegation_id)
+        headers['X-Delegation-ID'] = delegation.delegation_id
+    } catch {
+      sessionStorage.removeItem('tenant_delegation')
+    }
     if (token) headers.Authorization = `Bearer ${token}`
     if (csrf) headers['X-CSRFToken'] = csrf
     const fetchOpts = {
@@ -141,12 +178,10 @@ export const llmAdminApi = {
       const err = new Error(res.statusText)
       err.response = { status: res.status }
       try {
-        const data = await res.json()
-        if (data?.detail) err.detail = data.detail
+        err.response.data = await res.json()
       } catch {
         // Ignore non-JSON error bodies.
       }
-      if (callbacks.onError) callbacks.onError(err.detail || err.message)
       throw err
     }
     const reader = res.body.getReader()
@@ -180,7 +215,7 @@ export const llmAdminApi = {
               if (payload.ok && callbacks.onDone)
                 callbacks.onDone(payload.usage || {})
               else if (!payload.ok && callbacks.onError)
-                callbacks.onError(payload.detail || 'Unknown error')
+                callbacks.onError(payload)
             }
           } catch {
             // Ignore malformed stream events.
@@ -199,18 +234,14 @@ export const llmAdminApi = {
               !payload.ok &&
               callbacks.onError
             )
-              callbacks.onError(payload.detail || 'Unknown error')
+              callbacks.onError(payload)
           } catch {
             // Ignore malformed trailing stream events.
           }
         }
       }
-    } catch (readErr) {
-      if (readErr?.name === 'AbortError' && callbacks.onError) {
-        callbacks.onError('aborted')
-      } else {
-        throw readErr
-      }
+    } finally {
+      reader.releaseLock()
     }
   },
 

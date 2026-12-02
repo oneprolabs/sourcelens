@@ -1,14 +1,17 @@
 <template>
-  <div class="relative" ref="dropdownRef">
+  <div class="relative" ref="dropdownRef" @keydown.esc="closeOnEscape">
     <button
+      ref="triggerRef"
+      type="button"
       @click="toggleDropdown"
       :class="[
-        'flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors md:min-h-0 md:min-w-0',
+        'sl-dropdown-trigger sl-dropdown-icon-trigger flex items-center justify-center gap-1.5 rounded-lg text-sm transition-colors',
         variant === 'dark'
           ? 'text-white/80 hover:bg-surface-hover/20 hover:text-white'
           : 'text-theme-muted hover:bg-line-soft hover:text-theme'
       ]"
       :title="t('common.language')"
+      :aria-expanded="showDropdown"
     >
       <span class="text-base leading-none">{{ currentLanguageDisplay }}</span>
       <svg
@@ -33,13 +36,14 @@
     >
       <div
         v-if="showDropdown"
-        class="absolute right-0 z-50 mt-1.5 w-36 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-soft-md"
+        class="sl-dropdown-panel absolute right-0 z-50 mt-1.5 w-36 overflow-hidden p-1"
       >
         <button
           v-for="lang in languages"
           :key="lang.value"
+          type="button"
           @click="selectLanguage(lang.value)"
-          class="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors md:min-h-0"
+          class="sl-dropdown-item sl-dropdown-list-item flex w-full items-center gap-2.5 px-3 transition-colors"
           :class="
             locale === lang.value
               ? 'bg-line-soft font-medium text-theme'
@@ -87,6 +91,7 @@ const userStore = useUserStore()
 
 const showDropdown = ref(false)
 const dropdownRef = ref(null)
+const triggerRef = ref(null)
 
 const languages = computed(() => getUiLanguageOptions())
 
@@ -97,6 +102,14 @@ const currentLanguageDisplay = computed(() => {
 
 const toggleDropdown = () => {
   showDropdown.value = !showDropdown.value
+}
+
+function closeOnEscape(event) {
+  if (!showDropdown.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  showDropdown.value = false
+  triggerRef.value?.focus()
 }
 
 const selectLanguage = async (language) => {

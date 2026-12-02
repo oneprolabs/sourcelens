@@ -18,9 +18,47 @@ import {
   sortTrajectoryEvents,
   timelineLane,
   trajectoryEventKey,
+  trajectoryHealth,
   workspaceRelativePath,
   applyTrajectoryStreamUpdate
 } from '../src/admin/pages/lens/runTrajectory.js'
+
+test('trajectory health only reports a clean completed run after reading the full trace', () => {
+  const trace = {
+    status: 'done',
+    outcome: 'completed',
+    eventCount: 5,
+    errorCount: 0,
+    diagnosticCount: 0,
+    complete: true
+  }
+  assert.equal(trajectoryHealth(trace), 'clear')
+  assert.equal(trajectoryHealth({ ...trace, complete: false }), '')
+  assert.equal(trajectoryHealth({ ...trace, eventCount: 0 }), '')
+  assert.equal(trajectoryHealth({ ...trace, status: 'cancelled' }), '')
+  assert.equal(trajectoryHealth({ ...trace, outcome: '' }), '')
+})
+
+test('known failures remain visible in active and incomplete trajectories', () => {
+  const running = {
+    status: 'running',
+    outcome: '',
+    eventCount: 2,
+    errorCount: 0,
+    diagnosticCount: 0,
+    complete: false
+  }
+  assert.equal(trajectoryHealth(running), 'running')
+  assert.equal(trajectoryHealth({ ...running, errorCount: 1 }), 'issues')
+  assert.equal(trajectoryHealth({ ...running, diagnosticCount: 1 }), 'issues')
+  assert.equal(trajectoryHealth({ ...running, status: 'failed' }), 'issues')
+  for (const outcome of ['partial', 'blocked']) {
+    assert.equal(
+      trajectoryHealth({ ...running, status: 'done', outcome }),
+      'issues'
+    )
+  }
+})
 
 test('trajectory stream merges immutable events by run and event identity', () => {
   const existing = [
@@ -177,6 +215,114 @@ const events = [
     payload: { result: 'found' }
   }
 ]
+
+test('historical tool calls with unsuccessful results are not shown as completed', () => {
+  const cases = [
+    [
+      'tool',
+      'call_skill_api',
+      { result: { status: 'success', content: '{"ok":false}' } },
+      'failed'
+    ],
+    ['subtool', 'connector', { output: { ok: false } }, 'failed'],
+    ['tool', 'connector', { result: { status: 'error' } }, 'failed'],
+    ['subtool', 'connector', { status: 'FAILED' }, 'failed'],
+    [
+      'tool',
+      'connector',
+      {
+        result: {
+          content: '{"success":false,"code":"MCP_ENVIRONMENT_REQUIRED"}'
+        }
+      },
+      'failed'
+    ],
+    [
+      'tool',
+      'execute',
+      { result: { status: 'success', artifact: { exit_code: 1 } } },
+      'failed'
+    ],
+    [
+      'tool',
+      'execute',
+      { result: { status: 'success', artifact: { exit_code: 0 } } },
+      'completed'
+    ],
+    [
+      'tool',
+      'connector',
+      { result: { status: 'success', content: '{"ok":true}' } },
+      'completed'
+    ],
+    [
+      'tool',
+      'read_file',
+      { result: { status: 'success', content: '{"ok":false}' } },
+      'completed'
+    ],
+    ['model', 'agent', { result: { content: '{"ok":false}' } }, 'completed']
+  ]
+  for (const [category, name, payload, status] of cases) {
+    const [span] = buildTrajectorySpans([
+      {
+        event_id: 'start',
+        sequence: 1,
+        call_id: 'call',
+        event_type: `${category}.started`,
+        payload: { name }
+      },
+      {
+        event_id: 'end',
+        sequence: 2,
+        call_id: 'call',
+        event_type: `${category}.completed`,
+        payload
+      }
+    ])
+    assert.equal(
+      span.status,
+      status,
+      `${category}/${name}: ${JSON.stringify(payload)}`
+    )
+  }
+})
+
+test('timeout events close a tool span instead of leaving it running', () => {
+  const [span] = buildTrajectorySpans([
+    {
+      sequence: 1,
+      call_id: 'call',
+      event_type: 'tool.started',
+      timestamp: '2026-12-01T00:00:00Z',
+      payload: { name: 'connector' }
+    },
+    {
+      sequence: 2,
+      call_id: 'call',
+      event_type: 'tool.timeout',
+      timestamp: '2026-12-01T00:00:05Z',
+      payload: { error: 'connector did not respond' }
+    }
+  ])
+  assert.equal(span.status, 'failed')
+  assert.equal(span.lifecycle, 'failed')
+  assert.equal(span.durationMs, 5000)
+})
+
+test('standalone LensNode timeout diagnostics are failed steps', () => {
+  const [span] = buildTrajectorySpans([
+    {
+      sequence: 1,
+      event_type: 'step.event',
+      payload: {
+        name: 'tool.run_skill_transform.timeout',
+        agent_event: 'tool.run_skill_transform.timeout'
+      }
+    }
+  ])
+  assert.equal(span.status, 'failed')
+})
 
 test('trajectory rows preserve chronological parent depth', () => {
   const rows = buildTrajectoryRows(events, new Set())

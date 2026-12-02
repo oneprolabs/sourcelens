@@ -1,13 +1,13 @@
 """Generic lifecycle protocol for installed Plugin agent extensions."""
 
 import copy
-import hashlib
 import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .plugin_package_loader import PluginPackageLoadError, load_runtime_contract
+from .tenant_storage import TenantPaths
 
 EXTENSION_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{0,127}$")
 
@@ -79,15 +79,10 @@ class AgentExtension:
 def plugin_state_root(workspace, run_uuid):
     """Locate private per-Run state without accepting a caller-selected path."""
 
-    root = Path(workspace).resolve()
-    key = hashlib.sha256(str(run_uuid).encode()).hexdigest()
-    path = root / ".sourcelens" / "plugin-state" / key
-    for parent in (path, *path.parents):
-        if parent == root:
-            break
-        if parent.is_symlink():
-            raise PluginPackageLoadError("plugin state path is invalid")
-    return path
+    try:
+        return TenantPaths.for_workspace(workspace).plugin_state(run_uuid)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise PluginPackageLoadError("plugin state path is invalid") from exc
 
 
 def cleanup_plugin_state(workspace, run_uuid):

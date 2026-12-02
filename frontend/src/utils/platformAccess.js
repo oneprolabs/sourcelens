@@ -60,6 +60,43 @@ export function isAdminUser(user) {
   return !!(user?.is_staff || user?.is_superuser)
 }
 
+export function isPlatformAdmin(user) {
+  return user?.platform_role === 'super_admin' || !!user?.is_superuser
+}
+
+export function getManagementEntry(user) {
+  return isPlatformAdmin(user)
+    ? '/management/platform/overview'
+    : '/management/overview'
+}
+
+export function getProtectedRouteRedirect(user, meta, delegation = null) {
+  const platformAdmin = isPlatformAdmin(user)
+  if (meta.console === 'platform' && !platformAdmin) return '/403'
+  if (meta.console === 'tenant') {
+    if (platformAdmin) {
+      if (
+        !delegation?.delegation_id ||
+        !(Date.parse(delegation.expires_at) > Date.now())
+      ) {
+        return '/management/platform/tenants'
+      }
+      if (meta.tenantIdentityOnly) return '/management/lens/assistants'
+    } else if (!hasFeature(user, 'admin_console')) {
+      return '/403'
+    }
+  }
+
+  if (
+    (meta.requiredFeature && !hasFeature(user, meta.requiredFeature)) ||
+    !hasPermission(user, meta.requiredPermission) ||
+    !hasAnyPermission(user, meta.requiredAnyPermission)
+  ) {
+    return '/403'
+  }
+  return null
+}
+
 export function normalizeFeatureKeys(values) {
   if (!Array.isArray(values)) return []
 
@@ -96,20 +133,37 @@ export function hasFeature(user, featureKey) {
     return !!user
   }
 
-  if (normalizedFeatureKey === 'run_evaluations' && isAdminUser(user)) return true
-
-  if (normalizedFeatureKey === 'admin_console') {
-    return isAdminUser(user)
-  }
-
   const visibleFeatures = normalizeFeatureKeys(
     getAccessProfile(user).visible_features
   )
+  if (normalizedFeatureKey === 'run_evaluations') {
+    return (
+      isAdminUser(user) ||
+      isPlatformAdmin(user) ||
+      user?.tenant_role === 'tenant_admin' ||
+      visibleFeatures.includes(normalizedFeatureKey)
+    )
+  }
+  if (normalizedFeatureKey === 'admin_console') {
+    return (
+      isAdminUser(user) ||
+      isPlatformAdmin(user) ||
+      user?.tenant_role === 'tenant_admin' ||
+      visibleFeatures.includes(normalizedFeatureKey)
+    )
+  }
   return visibleFeatures.includes(normalizedFeatureKey)
 }
 
 export function hasPermission(user, permission) {
-  if (!permission || (permission === 'lens.run_evaluations' && isAdminUser(user))) return true
+  if (
+    !permission ||
+    (permission === 'lens.run_evaluations' &&
+      (isAdminUser(user) ||
+        isPlatformAdmin(user) ||
+        user?.tenant_role === 'tenant_admin'))
+  )
+    return true
   const permissions = Array.isArray(user?.permissions) ? user.permissions : []
   return permissions.includes(permission)
 }
@@ -141,7 +195,9 @@ export function getLandingPath(user) {
 
 export function getCurrentPlatformKey(path) {
   const matched = FEATURE_DEFINITIONS.flatMap((item) =>
-    item.matchers.filter((matcher) => path.startsWith(matcher)).map((matcher) => ({ item, matcher }))
+    item.matchers
+      .filter((matcher) => path.startsWith(matcher))
+      .map((matcher) => ({ item, matcher }))
   ).sort((a, b) => b.matcher.length - a.matcher.length)[0]?.item
   return matched?.key || 'workspace'
 }

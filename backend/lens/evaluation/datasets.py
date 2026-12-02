@@ -4,7 +4,26 @@ import csv
 import io
 import json
 
+from lens.evaluation.revisions import record_dataset_revision
+
 MAX_IMPORT_ROWS = 2000
+
+
+def delete_selected_cases(dataset, case_uuids):
+    """Delete unreferenced cases and record one revision under the dataset lock."""
+    selected = dataset.cases.filter(pk__in=case_uuids)
+    if selected.count() != len(case_uuids):
+        return None
+
+    protected = set(selected.filter(results__isnull=False).order_by().values_list("pk", flat=True).distinct())
+    removable = [case_uuid for case_uuid in case_uuids if case_uuid not in protected]
+    if removable:
+        selected.filter(pk__in=removable).delete()
+        record_dataset_revision(dataset)
+    return {
+        "deleted": len(removable),
+        "protected_case_uuids": [case_uuid for case_uuid in case_uuids if case_uuid in protected],
+    }
 
 
 def _split_list(value):

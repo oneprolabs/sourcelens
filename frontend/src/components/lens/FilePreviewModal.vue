@@ -1,15 +1,23 @@
 <script setup>
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Download, Maximize2, Minimize2, X } from '@lucide/vue'
 
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
+import {
+  acquireBodyScrollLock,
+  isTopDialog,
+  registerDialog,
+  releaseBodyScrollLock,
+  unregisterDialog
+} from '@/components/ui/dialogScrollLock'
 import { fetchDeliverableBlob, previewKind } from '@/utils/filePreview'
 import { escapeHtml } from '@/utils/sanitize'
 
 const props = defineProps({
   // The delivered file to preview, or null when the modal is closed.
-  file: { type: Object, default: null }
+  file: { type: Object, default: null },
+  drawer: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['close', 'download'])
@@ -25,8 +33,13 @@ const docxHost = ref(null)
 const workbook = ref(null)
 const sheetNames = ref([])
 const selectedSheet = ref('')
+const sheetId = useId()
 const pptxHost = ref(null)
+const pptxScale = ref(1)
+const slidePosition = ref(0)
+const slideCount = ref(0)
 const previewPanel = ref(null)
+const closeButton = ref(null)
 const isFullscreen = ref(false)
 const loading = ref(false)
 const failed = ref(false)
@@ -34,10 +47,14 @@ let currentUrl = ''
 let loadSeq = 0
 let pptxPreviewer = null
 let pptxBuffer = null
+let previousFocus = null
+let dialogActive = false
+const dialogToken = Symbol('file-preview')
+const pptxViewport = { width: 900, height: 620 }
 
 function getPptxPreviewSize() {
-  if (!isFullscreen.value || !previewPanel.value) {
-    return { width: 900, height: 620 }
+  if (props.drawer || !isFullscreen.value || !previewPanel.value) {
+    return pptxViewport
   }
 
   const header = previewPanel.value.querySelector('.preview-header')
@@ -62,16 +79,20 @@ async function renderPptx(buffer, seq) {
   if (seq !== loadSeq || !pptxHost.value) {
     return
   }
-  if (pptxPreviewer) {
-    pptxPreviewer.destroy()
-  }
-  pptxHost.value.innerHTML = ''
   const { init: initPptxPreview } = await import('pptx-preview')
-  pptxPreviewer = initPptxPreview(pptxHost.value, {
+  if (seq !== loadSeq || !pptxHost.value) return
+  pptxPreviewer?.destroy()
+  pptxHost.value.innerHTML = ''
+  const previewer = initPptxPreview(pptxHost.value, {
     ...getPptxPreviewSize(),
     mode: 'slide'
   })
-  await pptxPreviewer.preview(buffer)
+  pptxPreviewer = previewer
+  await previewer.preview(buffer)
+  if (seq === loadSeq && pptxPreviewer === previewer) {
+    slideCount.value = previewer.slideCount
+    slidePosition.value = previewer.currentIndex + 1
+  }
 }
 
 function renderSheet(name) {
@@ -96,6 +117,25 @@ function updateSheet(name) {
   selectedSheet.value = name
 }
 
+function onSheetKeydown(event) {
+  const names = sheetNames.value
+  if (!names.length) return
+  const index = names.indexOf(selectedSheet.value)
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  const next = step
+    ? (index + names.length + step) % names.length
+    : event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? names.length - 1
+        : null
+  if (next === null) return
+  event.preventDefault()
+  const tab = event.currentTarget.querySelectorAll('[role="tab"]')[next]
+  updateSheet(names[next])
+  nextTick(() => tab?.focus())
+}
+
 function cleanup() {
   if (currentUrl) {
     URL.revokeObjectURL(currentUrl)
@@ -106,6 +146,8 @@ function cleanup() {
   showSource.value = false
   htmlPreviewDocument.value = ''
   pptxBuffer = null
+  slideCount.value = 0
+  slidePosition.value = 0
   workbook.value = null
   sheetNames.value = []
   selectedSheet.value = ''
@@ -213,9 +255,9 @@ async function load(file) {
 function buildHtmlPreviewDocument(source) {
   const parser = new DOMParser()
   const document = parser.parseFromString(source, 'text/html')
-  document.querySelectorAll('script, base, meta[http-equiv="refresh"]').forEach(
-    (element) => element.remove()
-  )
+  document
+    .querySelectorAll('script, base, meta[http-equiv="refresh"]')
+    .forEach((element) => element.remove())
   document.querySelectorAll('a[href], area[href]').forEach((element) => {
     element.removeAttribute('href')
   })
@@ -241,7 +283,7 @@ async function enterFullscreen() {
       // Keep the CSS fallback when the browser denies fullscreen access.
     }
   }
-  if (kind.value === 'pptx' && pptxBuffer) {
+  if (!props.drawer && kind.value === 'pptx' && pptxBuffer) {
     await renderPptx(pptxBuffer, loadSeq)
   }
 }
@@ -251,7 +293,7 @@ async function exitFullscreen() {
     await document.exitFullscreen().catch(() => {})
   }
   isFullscreen.value = false
-  if (kind.value === 'pptx' && pptxBuffer) {
+  if (!props.drawer && kind.value === 'pptx' && pptxBuffer) {
     await renderPptx(pptxBuffer, loadSeq)
   }
 }
@@ -266,7 +308,7 @@ function toggleFullscreen() {
 
 function onFullscreenChange() {
   isFullscreen.value = Boolean(document.fullscreenElement)
-  if (kind.value === 'pptx' && pptxBuffer) {
+  if (!props.drawer && kind.value === 'pptx' && pptxBuffer) {
     renderPptx(pptxBuffer, loadSeq)
   }
 }
@@ -277,8 +319,14 @@ function onDownload() {
   }
 }
 
+function retryPreview() {
+  if (!props.file || loading.value) return
+  closeButton.value?.focus()
+  load(props.file)
+}
+
 function turnPptxPage(direction) {
-  if (!pptxPreviewer || kind.value !== 'pptx') {
+  if (!pptxPreviewer || !slideCount.value || kind.value !== 'pptx') {
     return
   }
   if (direction > 0 && pptxPreviewer.renderNextSlide) {
@@ -286,10 +334,13 @@ function turnPptxPage(direction) {
   } else if (direction < 0 && pptxPreviewer.renderPreSlide) {
     pptxPreviewer.renderPreSlide()
   }
+  slidePosition.value = pptxPreviewer.currentIndex + 1
 }
 
 function onKeydown(event) {
+  if (!isTopDialog(dialogToken)) return
   if (event.key === 'Escape') {
+    event.preventDefault()
     if (isFullscreen.value) {
       exitFullscreen()
       return
@@ -297,9 +348,35 @@ function onKeydown(event) {
     close()
     return
   }
+  if (event.key === 'Tab') {
+    const focusable = [
+      ...(previewPanel.value?.querySelectorAll(
+        'button:not([disabled]), a[href], iframe, input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+      ) || [])
+    ].filter(
+      (element) =>
+        element.tabIndex !== -1 && element.getClientRects().length > 0
+    )
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (!first) {
+      event.preventDefault()
+      previewPanel.value?.focus()
+    } else if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+    return
+  }
   if (
     kind.value === 'pptx' &&
-    [' ', 'ArrowRight', 'ArrowLeft'].includes(event.key)
+    !loading.value &&
+    (['ArrowRight', 'ArrowLeft'].includes(event.key) ||
+      (event.key === ' ' &&
+        !event.target?.closest?.('button, a[href], input, select, textarea')))
   ) {
     event.preventDefault()
     event.stopPropagation()
@@ -307,58 +384,86 @@ function onKeydown(event) {
   }
 }
 
-let locked = false
-let prevOverflow = ''
-
-function lockScroll() {
-  if (!locked) {
-    prevOverflow = document.body.style.overflow
-    locked = true
-  }
-  document.body.style.overflow = 'hidden'
+function activateDialog() {
+  if (dialogActive) return
+  dialogActive = true
+  previousFocus = document.activeElement
+  acquireBodyScrollLock()
+  registerDialog(dialogToken)
+  document.addEventListener('keydown', onKeydown)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  nextTick(() => {
+    if (dialogActive) closeButton.value?.focus()
+  })
 }
 
-function unlockScroll() {
-  if (locked) {
-    document.body.style.overflow = prevOverflow
-    locked = false
-  }
+function deactivateDialog() {
+  if (!dialogActive) return
+  dialogActive = false
+  document.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  unregisterDialog(dialogToken)
+  releaseBodyScrollLock()
+  const focusTarget = previousFocus
+  previousFocus = null
+  nextTick(() => {
+    if (!dialogActive && focusTarget?.isConnected) focusTarget.focus()
+  })
 }
+
+watch(pptxHost, (host, _, onCleanup) => {
+  if (!props.drawer || !host) return
+  const fit = () => {
+    const scale = host.clientWidth / pptxViewport.width
+    pptxScale.value = Math.min(scale || 1, isFullscreen.value ? 2 : 1)
+  }
+  fit()
+  const observer = new ResizeObserver(fit)
+  observer.observe(host)
+  onCleanup(() => observer.disconnect())
+})
 
 watch(
   () => props.file,
   (file) => {
     load(file)
     if (file) {
-      document.addEventListener('keydown', onKeydown)
-      document.addEventListener('fullscreenchange', onFullscreenChange)
-      lockScroll()
+      activateDialog()
     } else {
-      document.removeEventListener('keydown', onKeydown)
-      document.removeEventListener('fullscreenchange', onFullscreenChange)
       exitFullscreen()
-      unlockScroll()
+      deactivateDialog()
     }
   },
   { immediate: true }
 )
 
 onUnmounted(() => {
+  loadSeq++
   cleanup()
-  document.removeEventListener('keydown', onKeydown)
-  document.removeEventListener('fullscreenchange', onFullscreenChange)
   exitFullscreen()
-  unlockScroll()
+  deactivateDialog()
 })
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="file" class="preview-backdrop" @click="close">
+    <div
+      v-if="file"
+      class="preview-backdrop"
+      :class="{ 'preview-backdrop--drawer': drawer }"
+      @click="close"
+    >
       <div
         ref="previewPanel"
         class="preview-panel"
-        :class="{ 'preview-panel--fullscreen': isFullscreen }"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="file.filename"
+        tabindex="-1"
+        :class="{
+          'preview-panel--fullscreen': isFullscreen,
+          'preview-panel--drawer': drawer
+        }"
         @click.stop
       >
         <header class="preview-header">
@@ -403,14 +508,17 @@ onUnmounted(() => {
               <Maximize2 v-else :size="18" />
             </button>
             <button
+              v-if="!drawer"
               type="button"
               class="preview-tool"
               :title="t('lens.chat.download')"
+              :aria-label="t('lens.chat.download')"
               @click="onDownload"
             >
               <Download :size="18" />
             </button>
             <button
+              ref="closeButton"
               type="button"
               class="preview-tool"
               :aria-label="t('common.close')"
@@ -421,18 +529,38 @@ onUnmounted(() => {
           </div>
         </header>
 
-        <div class="preview-body">
-          <div v-if="kind === 'html' && !showSource" class="preview-security-note">
+        <div
+          class="preview-body"
+          :tabindex="kind === 'docx' && !loading && !failed ? 0 : undefined"
+        >
+          <div
+            v-if="kind === 'html' && !showSource"
+            class="preview-security-note"
+          >
             {{ t('lens.chat.htmlPreviewRestricted') }}
           </div>
-          <div v-if="kind === 'pptx'" ref="pptxHost" class="preview-pptx"></div>
+          <div
+            v-if="kind === 'pptx'"
+            ref="pptxHost"
+            class="preview-pptx"
+            :class="{ 'preview-pptx--drawer': drawer }"
+            :style="drawer ? { '--preview-slide-scale': pptxScale } : undefined"
+          ></div>
           <div v-if="kind === 'docx'" ref="docxHost" class="preview-docx"></div>
 
-          <div v-if="loading" class="preview-status">
+          <div v-if="loading" class="preview-status" role="status">
             {{ t('lens.chat.previewLoading') }}
           </div>
           <div v-else-if="failed" class="preview-status">
-            {{ t('lens.chat.previewFailed') }}
+            <p role="alert">{{ t('lens.chat.previewFailed') }}</p>
+            <button
+              v-if="drawer"
+              type="button"
+              class="preview-action preview-retry"
+              @click="retryPreview"
+            >
+              {{ t('common.tryAgain') }}
+            </button>
           </div>
 
           <img
@@ -441,6 +569,34 @@ onUnmounted(() => {
             :alt="file.filename"
             class="preview-image"
           />
+
+          <div
+            v-else-if="kind === 'pptx' && drawer && slideCount > 1"
+            class="preview-slide-navigation"
+          >
+            <button
+              type="button"
+              class="preview-action"
+              @click="turnPptxPage(-1)"
+            >
+              {{ t('common.previous') }}
+            </button>
+            <p role="status">
+              {{
+                t('common.pageInfo', {
+                  current: slidePosition,
+                  total: slideCount
+                })
+              }}
+            </p>
+            <button
+              type="button"
+              class="preview-action"
+              @click="turnPptxPage(1)"
+            >
+              {{ t('common.next') }}
+            </button>
+          </div>
 
           <iframe
             v-else-if="kind === 'pdf'"
@@ -452,7 +608,8 @@ onUnmounted(() => {
           <pre
             v-else-if="kind === 'html' && showSource"
             class="preview-source"
-          >{{ textContent }}</pre>
+            >{{ textContent }}</pre
+          >
 
           <iframe
             v-else-if="kind === 'html'"
@@ -463,22 +620,34 @@ onUnmounted(() => {
           ></iframe>
 
           <div v-else-if="kind === 'xlsx'" class="preview-xlsx">
-            <div class="preview-sheet-tabs" role="tablist">
+            <div
+              class="preview-sheet-tabs"
+              role="tablist"
+              :aria-label="file.filename"
+              @keydown="onSheetKeydown"
+            >
               <button
-                v-for="name in sheetNames"
+                v-for="(name, index) in sheetNames"
+                :id="`${sheetId}-${index}`"
                 :key="name"
                 type="button"
                 class="preview-sheet-tab"
                 :class="{ 'preview-sheet-tab--active': name === selectedSheet }"
                 role="tab"
                 :aria-selected="name === selectedSheet"
+                :aria-controls="`${sheetId}-content`"
+                :tabindex="name === selectedSheet ? 0 : -1"
                 @click="updateSheet(name)"
               >
                 {{ name }}
               </button>
             </div>
             <div
+              :id="`${sheetId}-content`"
               class="preview-sheet-content"
+              role="tabpanel"
+              :aria-labelledby="`${sheetId}-${sheetNames.indexOf(selectedSheet)}`"
+              tabindex="0"
               v-html="renderSheet(selectedSheet)"
             ></div>
           </div>
@@ -493,6 +662,31 @@ onUnmounted(() => {
             textContent
           }}</pre>
         </div>
+        <footer v-if="drawer" class="preview-footer">
+          <button type="button" class="preview-action" @click="onDownload">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
+            </svg>
+            {{ t('lens.chat.download') }}
+          </button>
+          <button
+            type="button"
+            class="preview-action preview-action--primary"
+            @click="close"
+          >
+            {{ t('common.close') }}
+          </button>
+        </footer>
       </div>
     </div>
   </Teleport>
@@ -565,6 +759,12 @@ onUnmounted(() => {
   color: var(--sl-accent);
   background: var(--sl-bg-hover);
 }
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
+  .preview-tool {
+    width: 44px;
+    height: 44px;
+  }
+}
 .preview-body {
   flex: 1;
   min-height: 0;
@@ -601,6 +801,27 @@ onUnmounted(() => {
   overflow: auto;
   background: #202124;
 }
+.preview-pptx--drawer {
+  min-height: 0;
+  overflow: hidden;
+  background: var(--preview-surface);
+}
+.preview-pptx--drawer :deep(.pptx-preview-wrapper) {
+  zoom: var(--preview-slide-scale);
+}
+.preview-pptx--drawer :deep([class^='pptx-preview-wrapper-']) {
+  display: none;
+}
+.preview-slide-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--preview-muted);
+  font-size: 12.5px;
+}
 .preview-markdown {
   padding: 20px 24px;
 }
@@ -628,6 +849,185 @@ onUnmounted(() => {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.preview-backdrop--drawer {
+  --preview-surface: #fff;
+  --preview-ink: #17181c;
+  --preview-muted: #6b6e77;
+  --preview-line: #e8e8ec;
+  --preview-line-strong: #dcdce1;
+  --preview-secondary-ink: #43454c;
+  --preview-code: #ebebee;
+  --preview-hover: #f1f1f4;
+  --preview-highlight: linear-gradient(180deg, #7c99f8, #6384f4);
+  --preview-on-highlight: #fff;
+  --preview-shadow:
+    0 6px 20px rgb(23 24 28 / 10%), 0 18px 48px rgb(23 24 28 / 8%);
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  background: rgb(23 24 28 / 38%);
+}
+html[data-theme='dark'] .preview-backdrop--drawer {
+  --preview-surface: #222328;
+  --preview-ink: #ececef;
+  --preview-muted: #9c9fa9;
+  --preview-line: #2e3036;
+  --preview-line-strong: #3a3c44;
+  --preview-secondary-ink: #c6c8cf;
+  --preview-code: #151619;
+  --preview-hover: #26272c;
+  --preview-highlight: #849df7;
+  --preview-on-highlight: #0f1530;
+  --preview-shadow: 0 8px 24px rgb(0 0 0 / 50%), 0 20px 48px rgb(0 0 0 / 40%);
+  background: rgb(0 0 0 / 55%);
+}
+.preview-panel--drawer {
+  width: min(860px, 100%);
+  max-width: none;
+  max-height: none;
+  border-left: 1px solid transparent;
+  border-radius: 0;
+  background: var(--preview-surface);
+  box-shadow: var(--preview-shadow);
+}
+.preview-panel--drawer:is(.preview-panel--fullscreen, :fullscreen) {
+  width: 100%;
+  border-left: 0;
+}
+.preview-panel--drawer .preview-header {
+  flex: none;
+  min-height: 68px;
+  gap: 10px;
+  padding: 14px 18px;
+  border-color: var(--preview-line);
+}
+.preview-panel--drawer .preview-title {
+  color: var(--preview-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.preview-panel--drawer .preview-tool {
+  color: var(--preview-muted);
+  transition-property: background-color, color;
+}
+.preview-panel--drawer .preview-tool:hover,
+.preview-action:not(.preview-action--primary):hover {
+  background: var(--preview-hover);
+  color: var(--preview-ink);
+}
+.preview-panel--drawer .preview-body {
+  padding: 16px 18px;
+  background: var(--preview-surface);
+}
+.preview-panel--drawer .preview-body:has(> .preview-frame) {
+  display: flex;
+  flex-direction: column;
+}
+.preview-panel--drawer .preview-frame {
+  flex: 1;
+  min-height: 200px;
+}
+.preview-panel--drawer .preview-security-note {
+  flex: none;
+  margin-bottom: 12px;
+}
+.preview-panel--drawer :is(.preview-text, .preview-source) {
+  min-height: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--preview-line);
+  border-radius: 10px;
+  background: var(--preview-code);
+  color: var(--preview-ink);
+  font-size: 12px;
+  line-height: 1.75;
+}
+.preview-panel--drawer .preview-status {
+  color: var(--preview-muted);
+}
+.preview-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--preview-line);
+}
+.preview-action {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--preview-line-strong);
+  border-radius: 8px;
+  color: var(--preview-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.preview-action--primary {
+  border-color: transparent;
+  background: var(--preview-highlight);
+  color: var(--preview-on-highlight);
+}
+.preview-footer .preview-action {
+  position: relative;
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    system-ui,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    sans-serif;
+  line-height: 1;
+}
+.preview-footer .preview-action:not(.preview-action--primary, :hover) {
+  color: var(--preview-secondary-ink);
+}
+html:not([data-theme='dark']) .preview-footer .preview-action--primary {
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+}
+.preview-retry {
+  margin-top: 12px;
+}
+@media (max-width: 820px) {
+  .preview-panel--drawer {
+    width: 100%;
+    border-left: 0;
+  }
+  .preview-panel--drawer .preview-header {
+    min-height: 64px;
+    padding: 9.5px 12px;
+  }
+  .preview-panel--drawer .preview-body {
+    padding: 14px 12px;
+  }
+  .preview-footer {
+    padding: 10px 12px;
+  }
+  .preview-footer .preview-action {
+    flex: 1;
+  }
+}
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
+  .preview-body .preview-action {
+    min-height: 44px;
+  }
+}
+@media (width < 821px), (hover: none), (any-pointer: coarse) {
+  /* Extend into the footer padding so the actions still have a 44px target. */
+  .preview-footer .preview-action::after {
+    position: absolute;
+    inset: -6px 0;
+    content: '';
+  }
+}
 .preview-docx {
   max-width: 860px;
   min-height: 100%;
@@ -635,6 +1035,22 @@ onUnmounted(() => {
   margin: 0 auto;
   color: var(--sl-text-primary);
   background: var(--sl-bg-surface);
+}
+.preview-panel--drawer .preview-docx {
+  padding: 0;
+}
+.preview-panel--drawer .preview-docx :deep(.docx-wrapper) {
+  padding: 0;
+  background: transparent;
+}
+.preview-panel--drawer .preview-docx :deep(section.docx) {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+@media (max-width: 820px) {
+  .preview-panel--drawer .preview-docx :deep(section.docx) {
+    padding-inline: clamp(12px, 4vw, 32px) !important;
+  }
 }
 .preview-docx :deep(img) {
   max-width: 100%;
@@ -720,12 +1136,13 @@ onUnmounted(() => {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .preview-xlsx {
-  min-width: max-content;
+  min-width: 0;
   min-height: 100%;
   padding: 12px;
 }
 .preview-sheet-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 12px;
 }
@@ -738,6 +1155,11 @@ onUnmounted(() => {
 .preview-sheet-tab:hover {
   color: var(--sl-text-primary);
   background: var(--sl-bg-surface);
+}
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
+  .preview-sheet-tab {
+    min-height: 44px;
+  }
 }
 .preview-sheet-content {
   overflow: auto;

@@ -111,7 +111,7 @@ def _post_run_decision_gates(state, answer):
         try:
             save_decision_gates(
                 state.run_uuid,
-                state.config.workspace_path,
+                getattr(state.config, "storage_paths", None) or state.config.workspace_path,
                 verdicts,
             )
         except Exception:

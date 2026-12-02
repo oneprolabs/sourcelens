@@ -44,6 +44,7 @@ class LensNode(TimestampedUUIDModel):
     class EnrollmentStatus(models.TextChoices):
         PENDING = "pending", "Pending"
         APPROVED = "approved", "Approved"
+        PRIVATE_APPROVED = "private_approved", "Private approved"
         REJECTED = "rejected", "Rejected"
 
     class Pool(models.TextChoices):
@@ -51,6 +52,13 @@ class LensNode(TimestampedUUIDModel):
         EVALUATION = "evaluation", "Evaluation"
 
     name = models.CharField(max_length=160)
+    owner_tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="private_nodes",
+    )
     pool = models.CharField(
         max_length=16,
         choices=Pool.choices,
@@ -58,6 +66,7 @@ class LensNode(TimestampedUUIDModel):
         db_index=True,
     )
     evaluation_concurrency_limit = models.PositiveSmallIntegerField(default=1)
+    tenant_concurrency_limit = models.PositiveIntegerField(null=True, blank=True, default=None, db_default=None)
     status = models.CharField(
         max_length=16,
         choices=Status.choices,
@@ -94,6 +103,19 @@ class LensNode(TimestampedUUIDModel):
     registered_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(tenant_concurrency_limit__isnull=True) | Q(tenant_concurrency_limit__gte=1),
+                name="lens_node_tenant_limit_positive",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(owner_tenant__isnull=False, enrollment_status="approved")
+                    & ~Q(owner_tenant__isnull=True, enrollment_status="private_approved")
+                ),
+                name="lens_node_approval_scope",
+            ),
+        ]
         indexes = [
             models.Index(fields=["status"], name="lens_lensnode_status_idx"),
             models.Index(
@@ -105,6 +127,73 @@ class LensNode(TimestampedUUIDModel):
 
     def __str__(self):
         return self.name
+
+    @classmethod
+    def approved_statuses(cls):
+        return (cls.EnrollmentStatus.APPROVED, cls.EnrollmentStatus.PRIVATE_APPROVED)
+
+    @property
+    def is_approved(self):
+        return self.enrollment_status in self.approved_statuses()
+
+
+class TenantNodePolicy(models.Model):
+    """Restrict a tenant to an explicit set of shared execution nodes.
+
+    A missing policy preserves the existing shared-node behavior for tenants
+    created before node selection is available.
+    """
+
+    tenant = models.OneToOneField(
+        "accounts.Tenant",
+        on_delete=models.CASCADE,
+        related_name="node_policy",
+    )
+    nodes = models.ManyToManyField(
+        LensNode,
+        blank=True,
+        related_name="tenant_node_policies",
+    )
+
+    def __str__(self):
+        return f"Node policy for {self.tenant_id}"
+
+
+class LensNodePolicy(models.Model):
+    """Override legacy tenant grants for one shared node."""
+
+    class Mode(models.TextChoices):
+        WHITELIST = "whitelist", "Whitelist"
+        BLACKLIST = "blacklist", "Blacklist"
+
+    node = models.OneToOneField(
+        LensNode,
+        on_delete=models.CASCADE,
+        related_name="visibility_policy",
+    )
+    mode = models.CharField(max_length=16, choices=Mode.choices)
+    tenants = models.ManyToManyField(
+        "accounts.Tenant",
+        blank=True,
+        related_name="lensnode_visibility_policies",
+    )
+    version = models.PositiveBigIntegerField(default=1)
+
+    def __str__(self):
+        return f"Visibility policy for {self.node_id}"
+
+
+class TenantNodeSelection(models.Model):
+    """Store the tenant's choice within the platform's shared-node grant."""
+
+    tenant = models.OneToOneField(
+        "accounts.Tenant",
+        on_delete=models.CASCADE,
+        related_name="node_selection",
+    )
+    nodes = models.ManyToManyField(LensNode, blank=True, related_name="tenant_node_selections")
+    version = models.PositiveBigIntegerField(default=1)
+
 
 def user_sees_all_assistants(user):
     """Return True when the user manages assistants (sees private ones).
@@ -129,15 +218,45 @@ class AssistantQuerySet(models.QuerySet):
     def visible_to(self, user):
         """Return assistants the user is allowed to see."""
 
-        if user_sees_all_assistants(user):
-            return self
+        from accounts.access import get_user_membership
+        from accounts.principals import ApiKeyPrincipal
+        from accounts.delegation import can_manage_membership_tenant, is_delegated_request
+
+        membership = get_user_membership(user) if user and user.is_authenticated else None
+        visible_tenants = Q(tenant__isnull=True) | Q(tenant__status="active")
+        if membership and membership.tenant.status == "pending" and can_manage_membership_tenant(membership):
+            visible_tenants |= Q(tenant=membership.tenant)
+        queryset = self.filter(visible_tenants)
         public = Q(visibility=Assistant.Visibility.PUBLIC)
         if not (user and user.is_authenticated):
-            return self.filter(public)
-        granted = Q(access_grants__user=user) | Q(
-            access_grants__group__in=user.groups.all()
-        )
-        return self.filter(public | granted).distinct()
+            return queryset.filter(public)
+        if not user.is_active:
+            return queryset.none()
+        if isinstance(user, ApiKeyPrincipal):
+            queryset = queryset.filter(tenant=user.tenant)
+            if user.key.scope == "selected":
+                queryset = queryset.filter(uuid__in=user.key.assistant_uuids or [])
+            return queryset
+        if membership is not None:
+            if not can_manage_membership_tenant(membership):
+                return queryset.none()
+            owned = Q(tenant=membership.tenant)
+            if membership.role == "tenant_admin":
+                return queryset.filter(public | owned)
+        elif is_delegated_request():
+            return queryset.none()
+        else:
+            owned = Q(tenant__isnull=True)
+            if user_sees_all_assistants(user):
+                return queryset.filter(public | owned)
+        groups = user.groups.all()
+        if membership is not None:
+            groups = groups.filter(tenant_group__tenant=membership.tenant)
+        granted = Q(owner_user=user) | Q(access_grants__user=user) | Q(access_grants__group__in=groups)
+        allowed = granted
+        if membership is not None:
+            allowed |= Q(visibility=Assistant.Visibility.TENANT)
+        return queryset.filter(public | (owned & allowed)).distinct()
 
 
 class Assistant(TimestampedUUIDModel):
@@ -149,7 +268,8 @@ class Assistant(TimestampedUUIDModel):
 
     class Visibility(models.TextChoices):
         PUBLIC = "public", "Public"
-        PRIVATE = "private", "Private"
+        TENANT = "tenant", "Tenant members"
+        PRIVATE = "private", "Selected members or groups"
 
     class TokenBudgetProfile(models.TextChoices):
         STANDARD = "standard", "Standard"
@@ -171,6 +291,20 @@ class Assistant(TimestampedUUIDModel):
 
     objects = AssistantQuerySet.as_manager()
 
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="assistants",
+    )
+    owner_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="owned_assistants",
+    )
     name = models.CharField(max_length=160)
     description = models.TextField(blank=True, default="")
     routing_description = models.TextField(blank=True, default="")
@@ -238,6 +372,7 @@ class Assistant(TimestampedUUIDModel):
     max_concurrency = models.PositiveSmallIntegerField(default=5)
     settings = models.JSONField(default=dict, blank=True)
     is_system = models.BooleanField(default=False)
+    is_enabled = models.BooleanField(default=True, db_default=True)
     status = models.CharField(
         max_length=16,
         choices=Status.choices,
@@ -249,6 +384,10 @@ class Assistant(TimestampedUUIDModel):
             models.Index(
                 fields=["lensnode"],
                 name="lens_assistant_lensnode_idx",
+            ),
+            models.Index(
+                fields=["tenant", "status"],
+                name="lens_asst_tenant_status_idx",
             ),
         ]
         ordering = ["name"]
@@ -319,21 +458,14 @@ class Assistant(TimestampedUUIDModel):
     def is_accessible_by(self, user):
         """Return True when the user may view/use this assistant."""
 
-        if self.visibility == Assistant.Visibility.PUBLIC:
-            return True
-        if not (user and user.is_authenticated):
-            return False
-        if user_sees_all_assistants(user):
-            return True
-        if self.access_grants.filter(user=user).exists():
-            return True
-        return self.access_grants.filter(group__in=user.groups.all()).exists()
+        return Assistant.objects.visible_to(user).filter(pk=self.pk).exists()
 
     def is_runnable_by(self, user):
         """Return True when the user may start work with this assistant."""
 
         return (
             self.status == Assistant.Status.ACTIVE
+            and self.is_enabled
             and self.is_accessible_by(user)
         )
 
@@ -468,7 +600,9 @@ class AssistantAccess(TimestampedUUIDModel):
 
 
 class Skill(TimestampedUUIDModel):
-    """Global skill resource."""
+    """Platform catalog or tenant-owned skill resource."""
+
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT, related_name="skills")
 
     name = models.CharField(max_length=160)
     package_name = models.CharField(max_length=180, blank=True, default="")
@@ -509,13 +643,32 @@ class Skill(TimestampedUUIDModel):
 class EnvironmentVariableSet(TimestampedUUIDModel):
     """Reusable encrypted environment values for Skill and MCP bindings."""
 
-    name = models.CharField(max_length=160, unique=True)
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="environment_variable_sets",
+    )
+    name = models.CharField(max_length=160)
     description = models.TextField(blank=True, default="")
     encrypted_values = models.TextField(blank=True, default="")
     enabled = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "name"],
+                name="lens_envset_tenant_name_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "enabled"],
+                name="lens_envset_tenant_idx",
+            ),
+        ]
 
     def set_values(self, values):
         """Encrypt and store a mapping of environment-variable values."""
@@ -552,7 +705,9 @@ class EnvironmentVariableSet(TimestampedUUIDModel):
 
 
 class MCPServer(TimestampedUUIDModel):
-    """Global MCP server resource."""
+    """Platform catalog or tenant-owned MCP server resource."""
+
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT, related_name="mcp_servers")
 
     class Transport(models.TextChoices):
         URL = "url", "URL"
@@ -590,6 +745,28 @@ class MCPServer(TimestampedUUIDModel):
         return result
 
 
+class TenantSkill(models.Model):
+    """One tenant's opt-in to an official Skill."""
+
+    tenant = models.ForeignKey("accounts.Tenant", on_delete=models.CASCADE)
+    skill = models.ForeignKey(Skill, on_delete=models.CASCADE, related_name="tenant_entries")
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "skill"], name="lens_tenant_skill_uniq")]
+
+
+class TenantMCPServer(models.Model):
+    """One tenant's opt-in to an official MCP server."""
+
+    tenant = models.ForeignKey("accounts.Tenant", on_delete=models.CASCADE)
+    mcp = models.ForeignKey(MCPServer, on_delete=models.CASCADE, related_name="tenant_entries")
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "mcp"], name="lens_tenant_mcp_uniq")]
+
+
 class DataSource(TimestampedUUIDModel):
     """Cataloged external data resource bound to a LensNode."""
 
@@ -610,6 +787,13 @@ class DataSource(TimestampedUUIDModel):
         UNAVAILABLE = "unavailable", "Unavailable"
         ERROR = "error", "Error"
 
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="datasources",
+    )
     name = models.CharField(max_length=160)
     source_type = models.CharField(max_length=32, choices=SourceType.choices)
     lensnode = models.ForeignKey(
@@ -666,6 +850,10 @@ class DataSource(TimestampedUUIDModel):
             models.Index(
                 fields=["lensnode"],
                 name="lens_datasource_lensnode_idx",
+            ),
+            models.Index(
+                fields=["tenant", "status"],
+                name="lens_ds_tenant_status_idx",
             ),
         ]
         ordering = ["name"]
@@ -775,6 +963,13 @@ class DataSourceCredential(TimestampedUUIDModel):
         HTTPS_TOKEN = "https_token", "HTTPS Token"
         FEISHU_APP = "feishu_app", "Feishu App"
 
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="datasource_credentials",
+    )
     name = models.CharField(max_length=160)
     provider = models.CharField(
         max_length=32,
@@ -797,6 +992,12 @@ class DataSourceCredential(TimestampedUUIDModel):
 
     class Meta:
         ordering = ["name"]
+        indexes = [
+            models.Index(
+                fields=["tenant", "provider"],
+                name="lens_cred_tenant_idx",
+            ),
+        ]
 
     def set_secret(self, value):
         """Encrypt and store a plaintext credential secret."""
@@ -887,6 +1088,13 @@ class Connection(TimestampedUUIDModel):
         ACTIVE = "active", "Active"
         DISABLED = "disabled", "Disabled"
 
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="connections",
+    )
     name = models.CharField(max_length=160)
     plugin_key = models.CharField(max_length=64)
     endpoint = models.URLField(max_length=500)
@@ -907,6 +1115,12 @@ class Connection(TimestampedUUIDModel):
 
     class Meta:
         ordering = ["name"]
+        indexes = [
+            models.Index(
+                fields=["tenant", "status"],
+                name="lens_conn_tenant_idx",
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -1032,6 +1246,13 @@ class ExecutionSnapshot(TimestampedUUIDModel):
 class CredentialLease(TimestampedUUIDModel):
     """Short-lived authorization handle bound to one execution snapshot."""
 
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="credential_leases",
+    )
     snapshot = models.ForeignKey(
         ExecutionSnapshot,
         on_delete=models.PROTECT,
@@ -1047,6 +1268,12 @@ class CredentialLease(TimestampedUUIDModel):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["tenant", "expires_at"],
+                name="lens_lease_tenant_idx",
+            ),
+        ]
 
 
 class PluginInvocation(TimestampedUUIDModel):
@@ -1267,7 +1494,7 @@ class AssistantPluginBinding(models.Model):
 
 
 class Session(TimestampedUUIDModel):
-    """Conversation session for a user and assistant."""
+    """Conversation session owned by one human or tenant API key."""
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -1288,6 +1515,13 @@ class Session(TimestampedUUIDModel):
         GENERATED = "generated", "Generated"
         FAILED = "failed", "Failed"
 
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="sessions",
+    )
     assistant = models.ForeignKey(Assistant, on_delete=models.PROTECT)
     routing_mode = models.CharField(
         max_length=16,
@@ -1301,7 +1535,10 @@ class Session(TimestampedUUIDModel):
         db_default=[],
     )
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True
+    )
+    api_key = models.ForeignKey(
+        "accounts.TenantApiKey", on_delete=models.PROTECT, null=True, blank=True, related_name="sessions"
     )
     source = models.CharField(
         max_length=16,
@@ -1334,6 +1571,33 @@ class Session(TimestampedUUIDModel):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(user__isnull=False, api_key__isnull=True) | Q(user__isnull=True, api_key__isnull=False)),
+                name="lens_session_exactly_one_owner",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "status"],
+                name="lens_sess_tenant_status_idx",
+            ),
+        ]
+
+    @property
+    def preferred_language(self):
+        """Use the human preference or the owning tenant's default for machine work."""
+        profile = getattr(self.user, "profile", None)
+        if profile is not None:
+            return profile.language
+        return self.tenant.default_language if self.tenant_id else None
+
+    @property
+    def execution_principal(self):
+        """Restore the actual owner for background execution and delegated children."""
+        from accounts.principals import ApiKeyPrincipal
+
+        return ApiKeyPrincipal(self.api_key) if self.api_key_id else self.user
 
     def __str__(self):
         return self.title or str(self.uuid)
@@ -1349,6 +1613,7 @@ class SessionCleanupOperation(TimestampedUUIDModel):
         FAILED = "failed", "Failed"
 
     session_uuid = models.UUIDField(db_index=True)
+    tenant_uuid = models.UUIDField(null=True, blank=True)
     lensnode_uuid = models.UUIDField(db_index=True)
     status = models.CharField(max_length=16, choices=Status.choices,
                               default=Status.PENDING)
@@ -1510,6 +1775,13 @@ class Run(models.Model):
         NEGATIVE = "negative", "Negative"
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="runs",
+    )
     session = models.ForeignKey(Session, on_delete=models.CASCADE)
     source = models.CharField(
         max_length=16,
@@ -1550,6 +1822,7 @@ class Run(models.Model):
         on_delete=models.SET_NULL,
         related_name="delegated_runs",
     )
+    configuration_evidence_restricted = models.BooleanField(default=False, db_default=False, editable=False)
     lensnode = models.ForeignKey(
         LensNode,
         null=True,
@@ -1578,6 +1851,7 @@ class Run(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     last_activity_at = models.DateTimeField(null=True, blank=True)
+    admission_id = models.UUIDField(null=True, blank=True, editable=False)
     resume_by = models.DateTimeField(null=True, blank=True)
     clarification_answered_at = models.DateTimeField(null=True, blank=True)
     idempotency_key = models.CharField(max_length=128, blank=True, default="")
@@ -1599,6 +1873,10 @@ class Run(models.Model):
             ),
             models.Index(fields=["lensnode"], name="lens_run_lensnode_idx"),
             models.Index(fields=["parent_run"], name="lens_run_parent_idx"),
+            models.Index(
+                fields=["tenant", "status"],
+                name="lens_run_tenant_status_idx",
+            ),
         ]
         ordering = ["-started_at", "-created_at"]
 
@@ -1649,6 +1927,13 @@ class RunTraceEvent(models.Model):
         default=uuid.uuid4,
         editable=False,
     )
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="run_trace_events",
+    )
     run = models.ForeignKey(
         Run,
         on_delete=models.CASCADE,
@@ -1695,6 +1980,10 @@ class RunTraceEvent(models.Model):
             models.Index(
                 fields=["run", "event_type"],
                 name="lens_trace_run_type_idx",
+            ),
+            models.Index(
+                fields=["tenant", "run"],
+                name="lens_trace_tenant_idx",
             ),
         ]
 
@@ -1755,6 +2044,104 @@ class RunExecution(models.Model):
             models.Index(
                 fields=["lensnode"], name="lens_runexec_lensnode_idx"
             ),
+        ]
+
+
+class ProtectedRunEnqueue(models.Model):
+    """Durable intent to admit one queued generation of a protected Run."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    run = models.OneToOneField(Run, on_delete=models.CASCADE)
+    expected_document_count = models.IntegerField()
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+
+class ProtectedRunPreprocessing(models.Model):
+    """Own one admitted generation until its first node dispatch is committed."""
+
+    admission_id = models.UUIDField(primary_key=True, editable=False)
+    run = models.OneToOneField(Run, on_delete=models.CASCADE)
+    lensnode = models.ForeignKey(LensNode, on_delete=models.PROTECT)
+    tenant = models.ForeignKey("accounts.Tenant", null=True, on_delete=models.PROTECT)
+    expected_document_count = models.IntegerField()
+    lease_expires_at = models.DateTimeField(db_index=True)
+    deadline_at = models.DateTimeField()
+    retry_after = models.DateTimeField(null=True)
+
+    def matches(self, run):
+        """Verify the original admission and ownership against the locked Run."""
+
+        return (
+            self.admission_id == run.admission_id
+            and self.lensnode_id == run.lensnode_id
+            and self.tenant_id == run.tenant_id == run.session.tenant_id
+        )
+
+
+class RunTenantReservation(models.Model):
+    """Preserve a tenant's node slot beyond the lifetime of a Run row."""
+
+    run_uuid = models.UUIDField()
+    lensnode = models.ForeignKey(LensNode, on_delete=models.PROTECT)
+    tenant = models.ForeignKey("accounts.Tenant", null=True, on_delete=models.PROTECT)
+    acquired_at = models.DateTimeField(default=timezone.now)
+    released_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run_uuid", "lensnode"], name="lens_run_node_reservation_uniq"),
+        ]
+        indexes = [
+            models.Index(fields=["lensnode", "tenant", "released_at"], name="lens_node_tenant_reserve_idx"),
+        ]
+
+
+class RunDispatchAttempt(models.Model):
+    """Control-plane identity and execution observations for one delivery."""
+
+    run = models.ForeignKey(Run, on_delete=models.CASCADE, related_name="dispatch_attempts")
+    lensnode = models.ForeignKey(LensNode, on_delete=models.PROTECT, related_name="dispatch_attempts")
+    dispatch_id = models.UUIDField(unique=True, editable=False)
+    protected_admission_id = models.UUIDField(null=True, blank=True, editable=False)
+    delivery_connection_id = models.CharField(max_length=255, blank=True, default="", db_default="")
+    delivery_executor_instance_id = models.CharField(max_length=128, blank=True, default="", db_default="")
+    delivery_workspace_id = models.CharField(max_length=64, blank=True, default="", db_default="")
+    executor_instance_ids = models.JSONField(default=list, blank=True)
+    dispatched_at = models.DateTimeField(auto_now_add=True)
+    stopped_at = models.DateTimeField(null=True, blank=True)
+    dispatch_stopped_at = models.DateTimeField(null=True, blank=True)
+    stop_requested_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["run", "lensnode"], name="lens_dispatch_run_node_idx"),
+        ]
+
+
+class ProtectedRunStart(models.Model):
+    """Replay inputs for a protected start without resolved credentials or wire payloads."""
+
+    attempt = models.OneToOneField(RunDispatchAttempt, on_delete=models.CASCADE, primary_key=True)
+    question = models.TextField()
+    document_uuids = models.JSONField(default=list)
+    resume = models.BooleanField(default=False)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+
+class RunStopConfirmation(models.Model):
+    """Durable evidence reported by one node after stopping a Run."""
+
+    run = models.ForeignKey(Run, on_delete=models.CASCADE, related_name="stop_confirmations")
+    lensnode = models.ForeignKey(LensNode, on_delete=models.PROTECT)
+    executor_instance_ids = models.JSONField(default=list, blank=True)
+    started_executions = models.JSONField(default=list, blank=True)
+    stop_confirmed_at = models.DateTimeField()
+    source = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "lensnode"], name="lens_run_node_stop_unique"),
         ]
 
 
@@ -2114,6 +2501,13 @@ class RunOutputFile(TimestampedUUIDModel):
     frontend can offer the download under that answer.
     """
 
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="run_output_files",
+    )
     run = models.ForeignKey(
         Run,
         on_delete=models.CASCADE,
@@ -2150,6 +2544,10 @@ class RunOutputFile(TimestampedUUIDModel):
         indexes = [
             models.Index(fields=["message"], name="lens_outfile_msg_idx"),
             models.Index(fields=["session"], name="lens_outfile_sess_idx"),
+            models.Index(
+                fields=["tenant", "session"],
+                name="lens_outfile_tenant_idx",
+            ),
         ]
 
     def __str__(self):
@@ -2229,6 +2627,7 @@ class AlertRule(TimestampedUUIDModel):
         SYNC = "sync", "Datasource sync"
         PROCESSING = "processing", "Document processing"
 
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
     topic = models.CharField(max_length=120, blank=True, default="", db_default="")
     name = models.CharField(max_length=160)
     subject = models.CharField(max_length=16, choices=Subject.choices, default=Subject.RUN, db_default="run")
@@ -2318,6 +2717,7 @@ class AlertEvent(models.Model):
         SKIPPED = "skipped", "Skipped"
         FAILED = "failed", "Failed"
 
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     rule = models.ForeignKey(
         AlertRule,
@@ -2363,6 +2763,16 @@ class AlertEvent(models.Model):
         return f"{self.event_type}:{self.run_id}"
 
 
+class AlertEventRead(models.Model):
+    """Record which console alert previews an administrator has read."""
+
+    event = models.ForeignKey(AlertEvent, on_delete=models.CASCADE, related_name="read_receipts")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["event", "user"], name="lens_alert_event_read_uniq")]
+
+
 class AlertSubscription(TimestampedUUIDModel):
     """One managed destination or a user's personal email subscription."""
 
@@ -2392,6 +2802,7 @@ class AlertSubscription(TimestampedUUIDModel):
 class AlertOutbox(TimestampedUUIDModel):
     """Durable occurrence persisted together with the business state change."""
 
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
     source_key = models.CharField(max_length=320, unique=True)
     subject = models.CharField(max_length=16)
     source_uuid = models.CharField(max_length=255)
@@ -2446,3 +2857,53 @@ class AlertDelivery(TimestampedUUIDModel):
             models.UniqueConstraint(fields=["event", "subscription", "phase"], name="lens_alert_delivery_phase_uniq")
         ]
         ordering = ["created_at"]
+
+
+class LLMConfigScope(models.Model):
+    """Own vendor model configurations without modifying the dependency schema."""
+
+    config = models.OneToOneField(
+        "agentcore_metering.LLMConfig", on_delete=models.CASCADE, related_name="ownership"
+    )
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
+
+
+class LLMUsageScope(models.Model):
+    """Keep billing ownership stable when users or model configurations change."""
+
+    usage = models.OneToOneField("agentcore_metering.LLMUsage", on_delete=models.CASCADE, related_name="ownership")
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
+
+
+class ModelFailoverState(models.Model):
+    """Track an open circuit separately for each model and billing tenant."""
+
+    config = models.ForeignKey("agentcore_metering.LLMConfig", on_delete=models.CASCADE)
+    billing_scope = models.CharField(max_length=36)
+    config_revision = models.DateTimeField()
+    open_until = models.DateTimeField()
+    probe_token = models.UUIDField(null=True, blank=True)
+    probe_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("config", "billing_scope"), name="lens_model_failover_scope_uniq"),
+        ]
+
+
+class NotificationChannelScope(models.Model):
+    """SourceLens ownership for channels stored by the notifier dependency."""
+
+    channel = models.OneToOneField(
+        "agentcore_notifier.NotificationChannel", on_delete=models.CASCADE, related_name="ownership"
+    )
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
+
+
+class NotificationRecordScope(models.Model):
+    """Immutable ownership that survives deletion of the sending channel."""
+
+    record = models.OneToOneField(
+        "agentcore_notifier.NotificationRecord", on_delete=models.CASCADE, related_name="ownership"
+    )
+    tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)

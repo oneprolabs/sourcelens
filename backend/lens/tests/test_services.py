@@ -61,7 +61,7 @@ from lens.runtime_events import (
     sanitize_runtime_event,
     sanitize_termination_detail,
 )
-from lens.serializers import DataSourceSerializer, MessageSerializer, RunSerializer
+from lens.serializers import DataSourceSerializer, MessageSerializer, RunExecutionSerializer, RunSerializer
 from lens.services import (
     AssistantNotRunnableError,
     LensNodeDispatchError,
@@ -132,6 +132,34 @@ TEST_CHANNEL_LAYERS = {
 
 @override_settings(CACHES=TEST_CACHES, CHANNEL_LAYERS=TEST_CHANNEL_LAYERS)
 class LensServiceTests(TransactionTestCase):
+    @patch("lens.services.nodes_available_to_tenant")
+    @patch("lens.services._publish_lensnode_message")
+    def test_run_storage_scope_is_pinned_across_resume(self, publish, available_nodes):
+        """Only capable nodes receive the authoritative tenant namespace."""
+
+        from accounts.models import Tenant
+
+        tenant = Tenant.objects.create(name="Storage tenant", slug="storage-tenant")
+        self.session.tenant = tenant
+        self.session.save(update_fields=["tenant"])
+        self.lensnode.labels = {"tenant_storage_v1": True}
+        self.lensnode.save(update_fields=["labels"])
+        available_nodes.return_value = LensNode.objects.all()
+
+        scoped = create_execution_run(session=self.session, question="Analyze", enqueue=False)
+        dispatch_run_to_lensnode(scoped, "Analyze")
+        self.assertEqual(publish.call_args.args[2]["payload"]["tenant_uuid"], str(tenant.uuid))
+        scoped.execution.refresh_from_db()
+        self.assertIs(scoped.execution.runtime_snapshot["tenant_storage_v1"], True)
+        dispatch_run_to_lensnode(scoped, "Analyze", resume=True)
+        self.assertEqual(publish.call_args.args[2]["payload"]["tenant_uuid"], str(tenant.uuid))
+
+        legacy = create_execution_run(session=self.session, question="Continue", enqueue=False)
+        dispatch_run_to_lensnode(legacy, "Continue", resume=True)
+        self.assertNotIn("tenant_uuid", publish.call_args.args[2]["payload"])
+        legacy.execution.refresh_from_db()
+        self.assertIs(legacy.execution.runtime_snapshot["tenant_storage_v1"], False)
+
     @patch("lens.services.async_to_sync")
     @patch("lens.services.get_channel_layer")
     def test_independent_execution_budgets_are_frozen_in_both_modes(self, get_channel_layer, mock_async_to_sync):
@@ -147,7 +175,7 @@ class LensServiceTests(TransactionTestCase):
             payload = mock_async_to_sync.return_value.call_args.args[1]["payload"]
             self.assertEqual(payload["token_budget"]["max_tokens"], 200000)
             self.assertEqual(payload["max_agent_turns"], 40)
-            self.assertEqual(RunSerializer(run).data["execution"]["max_agent_turns"], 40)
+            self.assertEqual(RunExecutionSerializer(run.execution).data["max_agent_turns"], 40)
 
     def test_thinking_default_override_and_continuation(self):
         """Assistant edits cannot change the chosen mode of existing or continued work."""
@@ -747,12 +775,11 @@ class LensServiceTests(TransactionTestCase):
             question="How was revenue last year?",
             enqueue=False,
         )
-        empty_uuid = str(empty.uuid)
-
-        def check_path(lensnode, target_path, source_type, config=None):
+        def check_path(lensnode, target_path, source_type, config=None, *, datasource):
+            self.assertIn(str(datasource.uuid), target_path)
             return {
                 "exists": True,
-                "is_empty": empty_uuid in target_path,
+                "is_empty": datasource.uuid == empty.uuid,
             }
 
         with patch(
@@ -3425,6 +3452,9 @@ class LensServiceTests(TransactionTestCase):
         payload = RunSerializer(run).data
 
         self.assertNotIn("secret-token", str(payload))
+        self.assertEqual(set(payload["execution"]), {"uuid", "status", "started_at", "finished_at"})
+        payload = {"execution": RunExecutionSerializer(run.execution).data}
+        self.assertNotIn("secret-token", str(payload))
         self.assertEqual(payload["execution"]["agent_rounds"], "balanced")
         self.assertEqual(payload["execution"]["run_timeout_s"], 3600)
         self.assertNotIn("endpoint", payload["execution"]["loaded_mcps"][0])
@@ -4061,14 +4091,24 @@ class LensServiceTests(TransactionTestCase):
     def test_upload_dispatches_file_and_conversion_policy(
         self,
     ):
+        from agentcore_metering.adapters.django.models import LLMConfig
+        from accounts.models import Tenant
+        from lens.models import LLMConfigScope
+
+        tenant = Tenant.objects.create(name="Upload tenant", slug="upload-tenant")
+        model = LLMConfig.objects.create(
+            provider="openai", config={"model": "gpt-4o", "api_key": "test-key", "supports_vision": True}
+        )
+        LLMConfigScope.objects.create(config=model, tenant=tenant)
         datasource = DataSource.objects.create(
+            tenant=tenant,
             name="Manual Upload",
             plugin_key="file_upload",
             source_type=DataSource.SourceType.UPLOAD,
             lensnode=self.lensnode,
             sync_policy={
                 "conversion": {
-                    "vision_model_ref": "qwen-vision-ref",
+                    "vision_model_ref": str(model.uuid),
                 }
             },
         )
@@ -4107,7 +4147,7 @@ class LensServiceTests(TransactionTestCase):
             {
                 "document": True,
                 "image": True,
-                "vision_model_ref": "qwen-vision-ref",
+                "vision_model_ref": str(model.uuid),
             },
         )
         self.assertEqual(payload["ai_gateway_url"], "http://gateway.test")

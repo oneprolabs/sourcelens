@@ -1,5 +1,211 @@
+import {
+  failureCode,
+  runFailureMessage,
+  trajectoryToolMessage
+} from '../../../utils/runFailureMessages.js'
+
 export function eventCategory(event) {
   return String(event?.event_type || '').split('.', 1)[0] || 'other'
+}
+
+const NOTICE_REASON_KEYS = new Map([
+  ['execution_failed', 'lensRuns.termination.reason.execution_failed'],
+  ['model_length_capped', 'lensRuns.termination.reason.model_length_capped'],
+  ['invalid_summary', 'lensRuns.termination.reason.context_compaction_failed'],
+  ['tool_protocol_error', 'lensRuns.trajectoryNoticeReason.protocol'],
+  ['timeout', 'lensRuns.trajectoryState_timeout']
+])
+
+const RECOVERY_TYPES = new Set([
+  'capability',
+  'configuration',
+  'policy',
+  'transient',
+  'request',
+  'tool',
+  'verification'
+])
+
+export function trajectoryNoticeReason(value, t) {
+  const code =
+    typeof value === 'string'
+      ? value
+      : value?.code || value?.error_code || value?.errorCode
+  const key = NOTICE_REASON_KEYS.get(code)
+  return key
+    ? t(key)
+    : runFailureMessage(code, t, t('lensRuns.trajectoryNoticeReason.unknown'))
+}
+
+const DIAGNOSTIC_FIELDS = new Set([
+  'error',
+  'errormessage',
+  'errorcode',
+  'errordetail',
+  'failurereason',
+  'lasterror',
+  'exception',
+  'traceback',
+  'errors'
+])
+const WARNING_FIELDS = new Set([
+  'warning',
+  'warnings',
+  'diagnostic',
+  'diagnostics'
+])
+const NOTICE_TEXT_FIELDS = new Set(['message', 'detail', 'reason', 'summary'])
+const TOOL_OUTPUT_FIELDS = new Set(['content', 'output', 'response', 'result'])
+const ENVIRONMENT_FAILURE_CODES = new Set([
+  'ENVIRONMENT_NOT_BOUND',
+  'ENVIRONMENT_REFERENCE_MISSING',
+  'MCP_ENVIRONMENT_REQUIRED',
+  'SKILL_ENVIRONMENT_REQUIRED'
+])
+const FAILURE_STATUSES = new Set(['error', 'failure', 'failed', 'timed_out'])
+const diagnosticField = (key) => key.replaceAll('_', '').toLowerCase()
+const hasDiagnostic = (value) =>
+  value && (typeof value !== 'object' || Object.keys(value).length > 0)
+
+function isStructuredFailure(entry) {
+  return (
+    entry?.ok === false ||
+    entry?.success === false ||
+    (typeof entry?.status === 'string' &&
+      FAILURE_STATUSES.has(entry.status.trim().toLowerCase()))
+  )
+}
+
+function diagnosticTextValues(value) {
+  if (typeof value === 'string') return value.trim() ? [value.trim()] : []
+  if (Array.isArray(value)) return value.flatMap(diagnosticTextValues)
+  if (!value || typeof value !== 'object') return []
+  return ['code', 'error_code', 'errorCode', ...NOTICE_TEXT_FIELDS].flatMap(
+    (key) => diagnosticTextValues(value[key])
+  )
+}
+
+export function trajectoryDisplayPayload(value, t, diagnosticLabel) {
+  const localize = (entry, isOutput) => {
+    if (Array.isArray(entry)) {
+      return entry.map((item) => localizeContent(item, isOutput))
+    }
+    if (!entry || typeof entry !== 'object') return entry
+    const fields = Object.entries(entry)
+    const hasError = fields.some(
+      ([key, data]) =>
+        DIAGNOSTIC_FIELDS.has(diagnosticField(key)) && hasDiagnostic(data)
+    )
+    const failed = isStructuredFailure(entry)
+    const warnings = fields
+      .filter(([key]) => {
+        const field = diagnosticField(key)
+        return WARNING_FIELDS.has(field) || field === 'stderr'
+      })
+      .flatMap(([, data]) => diagnosticTextValues(data))
+    const result = fields.flatMap(([key, data]) => {
+      const field = diagnosticField(key)
+      // References and synopses can include subprocess paths or excerpts.
+      if (field === 'stderrref' || field === 'stderrsynopsis') return []
+      if (failed && /^(stdout|stderr)/.test(field)) return []
+      if (field === 'stderr' && hasDiagnostic(data))
+        return [[key, trajectoryNoticeReason(data, t)]]
+      if (field === 'code' && (hasError || failed)) return []
+      if (
+        NOTICE_TEXT_FIELDS.has(field) &&
+        (hasError ||
+          failed ||
+          (typeof data === 'string' &&
+            warnings.some((text) => data.includes(text))))
+      ) {
+        return []
+      }
+      if (field === 'fallbackreason' && data) {
+        return [[key, trajectoryNoticeReason(data, t)]]
+      }
+      if (
+        (DIAGNOSTIC_FIELDS.has(field) || WARNING_FIELDS.has(field)) &&
+        hasDiagnostic(data)
+      ) {
+        const customLabel = field === 'diagnostics' && diagnosticLabel
+        const label = customLabel || ((item) => trajectoryNoticeReason(item, t))
+        if (Array.isArray(data) || customLabel) {
+          const values = Array.isArray(data) ? data : [data]
+          return [[key, [...new Set(values.filter(Boolean).map(label))]]]
+        }
+        return [[key, label(data)]]
+      }
+      return [[key, localizeContent(data, TOOL_OUTPUT_FIELDS.has(field))]]
+    })
+    if (failed && !hasError) {
+      result.push([
+        'error',
+        trajectoryNoticeReason(
+          entry.code ||
+            entry.reason ||
+            entry.message ||
+            entry.detail ||
+            entry.summary ||
+            entry.stderr,
+          t
+        )
+      ])
+    }
+    return Object.fromEntries(result)
+  }
+
+  function localizeContent(content, isOutput) {
+    if (typeof content !== 'string') return localize(content, isOutput)
+    if (isOutput && ENVIRONMENT_FAILURE_CODES.has(failureCode(content))) {
+      return runFailureMessage(content, t)
+    }
+    const first = content.trimStart()[0]
+    if (first !== '{' && first !== '[') return content
+    let parsed
+    try {
+      parsed = JSON.parse(content)
+    } catch {
+      return content
+    }
+    const cleaned = JSON.stringify(localize(parsed, isOutput))
+    return cleaned === JSON.stringify(parsed) ? content : cleaned
+  }
+
+  return localizeContent(value, true)
+}
+
+export function trajectoryNoticePayload(event, t, diagnosticLabel) {
+  const payload = event?.payload
+  if (
+    !payload ||
+    (!payload.agent_event &&
+      event.event_type !== 'model.recovered' &&
+      !['retry', 'compaction'].includes(eventCategory(event)))
+  ) {
+    return trajectoryDisplayPayload(payload, t, diagnosticLabel)
+  }
+
+  const fields = { ...payload }
+  // Runtime logs can repeat diagnostic details in free text.
+  delete fields.message
+  if (fields.agent_event === 'tool.run_skill_transform.start') {
+    delete fields.environment_names
+  }
+
+  const errorType = RECOVERY_TYPES.has(fields.error_type)
+    ? fields.error_type
+    : 'tool'
+  if (fields.error_type) {
+    fields.error_type = t(`lensRuns.termination.errorType.${errorType}`)
+  }
+  if (fields.recovery) {
+    fields.recovery = t(`lens.chat.runtime.recovery.${errorType}`)
+  }
+
+  const localized = trajectoryDisplayPayload(fields, t, diagnosticLabel)
+  if (payload.reason)
+    localized.reason = trajectoryNoticeReason(payload.reason, t)
+  return localized
 }
 
 export const ACTIVE_TRAJECTORY_RUN_STATUSES = new Set([
@@ -7,6 +213,34 @@ export const ACTIVE_TRAJECTORY_RUN_STATUSES = new Set([
   'running',
   'streaming'
 ])
+
+export function trajectoryHealth({
+  status,
+  outcome,
+  eventCount,
+  errorCount,
+  diagnosticCount,
+  complete
+}) {
+  if (
+    status === 'failed' ||
+    outcome === 'partial' ||
+    outcome === 'blocked' ||
+    errorCount > 0 ||
+    diagnosticCount > 0
+  )
+    return 'issues'
+  if (ACTIVE_TRAJECTORY_RUN_STATUSES.has(status)) return 'running'
+  if (
+    status === 'done' &&
+    outcome === 'completed' &&
+    complete &&
+    eventCount > 0
+  ) {
+    return 'clear'
+  }
+  return ''
+}
 
 export function shouldKeepTrajectoryStream({
   active,
@@ -352,6 +586,45 @@ const FAILED_STATUSES = new Set([
   'interrupted'
 ])
 
+const BUILTIN_TEXT_TOOLS = new Set([
+  'read_file',
+  'grep',
+  'ls',
+  'glob',
+  'execute',
+  'write_todos'
+])
+
+export function trajectoryEventOutput(payload) {
+  return payload?.result ?? payload?.output ?? payload?.response
+}
+
+export function isFailedTrajectoryResult(
+  event,
+  toolName = event?.payload?.name
+) {
+  const payload = event?.payload
+  const output = trajectoryEventOutput(payload)
+  if (payload?.ok === false || output?.status === 'error') return true
+  const category = eventCategory(event)
+  if (category !== 'tool' && category !== 'subtool') return false
+  if (
+    isStructuredFailure(payload) ||
+    isStructuredFailure(output) ||
+    (Number.isInteger(output?.artifact?.exit_code) &&
+      output.artifact.exit_code !== 0)
+  ) {
+    return true
+  }
+  if (BUILTIN_TEXT_TOOLS.has(toolName)) return false
+  const content = trajectoryToolMessage(output?.content ?? output)
+  return (
+    isStructuredFailure(content) ||
+    (typeof content === 'string' &&
+      ENVIRONMENT_FAILURE_CODES.has(failureCode(content)))
+  )
+}
+
 function clamp(value, minimum, maximum) {
   return Math.min(Math.max(value, minimum), maximum)
 }
@@ -431,21 +704,34 @@ function splitStepName(event) {
   return { base: match[1], suffix: match[2] }
 }
 
-function spanStatus(ordered) {
-  const suffixes = ordered.map((event) =>
-    eventCategory(event) === 'step'
-      ? splitStepName(event).suffix
-      : eventSuffix(event)
-  )
+export function trajectoryLifecycleSuffix(event) {
+  const category = eventCategory(event)
+  const step = category === 'step' ? splitStepName(event) : null
+  const suffix = step ? step.suffix : eventSuffix(event)
+  if (
+    suffix === 'timeout' &&
+    (category === 'tool' ||
+      category === 'subtool' ||
+      step?.base.startsWith('tool.'))
+  ) {
+    return 'failed'
+  }
+  return suffix
+}
+
+function spanStatus(ordered, toolName) {
+  const suffixes = ordered.map(trajectoryLifecycleSuffix)
   if (suffixes.includes('cancelled')) return 'cancelled'
   if (suffixes.includes('interrupted')) return 'interrupted'
   if (suffixes.some((suffix) => FAILED_STATUSES.has(suffix))) return 'failed'
-  const last = ordered[ordered.length - 1]?.payload || {}
+  const lastEvent = ordered.at(-1)
+  const last = lastEvent?.payload || {}
   if (['partial', 'blocked', 'awaiting_user_input'].includes(last.outcome))
     return last.outcome
   if (last.fallback_reason === 'timeout') return 'timeout'
   if (last.fallback_reason || last.verdict === 'fallback') return 'fallback'
-  if (last.ok === false || last.health === 'failed') return 'failed'
+  if (last.health === 'failed' || isFailedTrajectoryResult(lastEvent, toolName))
+    return 'failed'
   if (last.health === 'degraded' || last.truncated) return 'degraded'
   if (suffixes.some((suffix) => ['done', 'completed'].includes(suffix)))
     return 'completed'
@@ -504,8 +790,6 @@ function buildSpan({
               : eventCategory(event) === category)
         )
       : []
-  const boundarySuffix = (event) =>
-    category === 'step' ? splitStepName(event).suffix : eventSuffix(event)
   let statusEvents = boundaryEvents.length ? boundaryEvents : ordered
   if (category === 'run') {
     const latestStart = statusEvents.findLastIndex(
@@ -515,18 +799,19 @@ function buildSpan({
   }
   const started = boundaryEvents.find(
     (event) =>
-      ['start', 'started'].includes(boundarySuffix(event)) ||
+      ['start', 'started'].includes(trajectoryLifecycleSuffix(event)) ||
       ['deepagents.agent.create', 'deepagents.agent.invoke'].includes(
         event.payload?.name
       )
   )
   const finished = (recordType === 'call' ? [...statusEvents] : [])
     .reverse()
-    .find(
-      (event) =>
-        ['done', 'completed'].includes(boundarySuffix(event)) ||
-        FAILED_STATUSES.has(boundarySuffix(event))
-    )
+    .find((event) => {
+      const suffix = trajectoryLifecycleSuffix(event)
+      return (
+        ['done', 'completed'].includes(suffix) || FAILED_STATUSES.has(suffix)
+      )
+    })
   const diagnostics = [
     ...new Set(ordered.flatMap((event) => event.payload?.diagnostics || []))
   ]
@@ -538,7 +823,7 @@ function buildSpan({
   ) {
     diagnostics.push('unbound_lifecycle')
   }
-  const status = spanStatus(statusEvents)
+  const status = spanStatus(statusEvents, baseName)
   const historyPreserved =
     category === 'model' &&
     name === 'model.summarization' &&

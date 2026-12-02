@@ -14,6 +14,7 @@
     </div>
 
     <header
+      v-if="!embedded"
       class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between"
     >
       <div class="flex min-w-0 items-start gap-3">
@@ -30,7 +31,15 @@
             >
               {{ assistant.name || emptyValue }}
             </h1>
-            <StatusBadge :status="assistant.status" />
+            <StatusBadge
+              :status="
+                assistant.status === 'archived'
+                  ? 'archived'
+                  : assistant.is_enabled === false
+                    ? 'disabled'
+                    : 'enabled'
+              "
+            />
           </div>
           <p class="mt-1 text-sm text-ink-500">
             <span class="font-mono">{{ assistant.slug || emptyValue }}</span>
@@ -70,6 +79,7 @@
     </header>
 
     <nav
+      v-if="!embedded"
       class="detail-tabs flex gap-6 border-b border-line"
       :aria-label="t('lensAdmin.assistantDetail.title')"
     >
@@ -86,22 +96,181 @@
       </button>
     </nav>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_272px]">
+    <div class="assistant-detail-content">
       <main class="space-y-5">
+        <AssistantRuntimePanel
+          v-if="embedded"
+          v-show="activeTab === 'runtime'"
+          :key="assistant.uuid"
+          ref="runtimeForm"
+          :assistant="assistant"
+          :form-id="runtimeFormId"
+          :active="activeTab === 'runtime'"
+          :editable="runtimeEditable"
+          :lensnode-name="lensnodeName"
+          :node-state="nodeState"
+          :model-names="modelNames"
+          :other-settings="otherRuntimeSettings"
+          @updated="(...args) => $emit('runtime-updated', ...args)"
+        />
         <template v-if="activeTab === 'overview'">
+          <div
+            v-if="overviewIssue"
+            class="assistant-detail-banner"
+            :data-tone="state?.tone"
+          >
+            <TriangleAlert :size="16" aria-hidden="true" />
+            <p>
+              <strong>{{ overviewIssuePresentation.label }}</strong>
+            </p>
+            <BaseButton
+              v-if="overviewIssueAction"
+              class="assistant-issue-action"
+              variant="outline"
+              size="sm"
+              @click="reviewOverviewIssue"
+            >
+              {{
+                t(
+                  overviewIssue.field === 'lensnode'
+                    ? 'lensAdmin.assistantDetail.inspectNode'
+                    : 'lensAdmin.assistantDetail.resolveIssue'
+                )
+              }}
+            </BaseButton>
+          </div>
           <section class="detail-panel detail-overview-panel">
             <div class="detail-panel-heading">
-              <h2>{{ t('lensAdmin.assistantDetail.overview') }}</h2>
+              <h2>{{ t('lensAdmin.assistantDetail.basicInformation') }}</h2>
             </div>
             <dl class="detail-definition-grid detail-overview-grid">
               <div>
-                <dt>{{ t('lensAdmin.assistantDetail.identifier') }}</dt>
+                <dt>{{ t('lensAdmin.fields.name') }}</dt>
+                <dd>{{ assistant.name || emptyValue }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.fields.slug') }}</dt>
                 <dd class="font-mono">{{ assistant.slug || emptyValue }}</dd>
               </div>
+              <div>
+                <dt>{{ t('lensAdmin.fields.visibility') }}</dt>
+                <dd>
+                  <span
+                    class="assistant-visibility-chip"
+                    :data-visibility="assistant.visibility"
+                  >
+                    {{ visibilityLabel }}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.columns.status') }}</dt>
+                <dd>
+                  <span
+                    class="assistant-state assistant-overview-state"
+                    :data-tone="state?.tone"
+                  >
+                    {{ state?.label || emptyValue }}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.assistantDetail.owner') }}</dt>
+                <dd>{{ assistant.owner_name || emptyValue }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.columns.updatedAt') }}</dt>
+                <dd>
+                  {{
+                    formatDateTime(assistant.updated_at || assistant.updated)
+                  }}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <section class="detail-panel">
+            <div class="detail-panel-heading">
+              <h2>
+                {{
+                  isSmart
+                    ? t('lensAdmin.assistantDetail.collaborationContext')
+                    : t('lensAdmin.assistantDetail.workspaceContext')
+                }}
+              </h2>
+            </div>
+            <p class="detail-copy">
+              {{
+                assistant.workspace_guide?.content ||
+                assistant.settings?.pre_prompt ||
+                t('lensAdmin.assistantDetail.notConfigured')
+              }}
+            </p>
+          </section>
+          <section v-if="assistant.description" class="detail-panel">
+            <div class="detail-panel-heading">
+              <h2>{{ t('lensAdmin.fields.description') }}</h2>
+            </div>
+            <p class="assistant-overview-description">
+              {{ assistant.description }}
+            </p>
+          </section>
+          <details class="detail-panel detail-summary-card">
+            <summary class="assistant-detail-summary-toggle">
+              {{ t('lensAdmin.assistantDetail.summary') }}
+            </summary>
+            <dl>
               <div>
                 <dt>{{ t('lensAdmin.fields.type') }}</dt>
                 <dd>{{ assistantType }}</dd>
               </div>
+              <div>
+                <dt>{{ t('lensAdmin.fields.routingMode') }}</dt>
+                <dd>
+                  {{
+                    isSmart
+                      ? t('lensAdmin.routingModes.smart')
+                      : t('lensAdmin.routingModes.direct')
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>
+                  {{
+                    isSmart
+                      ? t('lensAdmin.assistantDetail.collaborationMembers')
+                      : t('lensAdmin.datasourceSelection.title')
+                  }}
+                </dt>
+                <dd>
+                  {{
+                    isSmart
+                      ? assistant.collaboration_members?.length || 0
+                      : datasourceCount
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.assistantDetail.skills') }}</dt>
+                <dd>{{ detail.skills.length }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.assistantDetail.mcpServers') }}</dt>
+                <dd>{{ detail.mcps.length }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('lensAdmin.assistantDetail.access') }}</dt>
+                <dd>{{ visibilityLabel }}</dd>
+              </div>
+            </dl>
+          </details>
+        </template>
+
+        <template v-else-if="activeTab === 'runtime' && !embedded">
+          <section class="detail-panel">
+            <div class="detail-panel-heading">
+              <h2>{{ t('lensAdmin.assistantDetail.modelsAndBudget') }}</h2>
+            </div>
+            <dl class="detail-definition-grid">
               <div>
                 <dt>{{ t('lensAdmin.fields.agentModel') }}</dt>
                 <dd>
@@ -149,100 +318,34 @@
                 </dd>
               </div>
               <div>
-                <dt>{{ t('lensAdmin.columns.updatedAt') }}</dt>
+                <dt>{{ t('lensAdmin.fields.executionMaxTokens') }}</dt>
                 <dd>
                   {{
-                    formatDateTime(assistant.updated_at || assistant.updated)
+                    assistant.settings?.execution_budget?.max_tokens ??
+                    emptyValue
                   }}
                 </dd>
               </div>
-              <div class="detail-definition-wide">
-                <dt>{{ t('lensAdmin.fields.description') }}</dt>
-                <dd class="whitespace-pre-wrap">
+              <div>
+                <dt>{{ t('lensAdmin.fields.executionMaxTurns') }}</dt>
+                <dd>
                   {{
-                    assistant.description ||
-                    t('lensAdmin.wizard.noAssistantDescription')
+                    assistant.settings?.execution_budget?.max_agent_turns ??
+                    emptyValue
                   }}
                 </dd>
               </div>
             </dl>
           </section>
-          <section class="detail-panel">
-            <div class="detail-panel-heading">
-              <h2>
-                {{
-                  isSmart
-                    ? t('lensAdmin.assistantDetail.collaborationContext')
-                    : t('lensAdmin.assistantDetail.workspaceContext')
-                }}
-              </h2>
-            </div>
-            <p class="detail-copy">
-              {{
-                assistant.workspace_guide?.content ||
-                assistant.settings?.pre_prompt ||
-                t('lensAdmin.assistantDetail.notConfigured')
-              }}
-            </p>
-          </section>
         </template>
 
         <template v-else-if="activeTab === 'data'">
-          <section class="detail-panel">
-            <div class="detail-panel-heading">
-              <h2>{{ t('lensAdmin.datasourceSelection.title') }}</h2>
-              <span class="detail-chip">{{ dataModeLabel }}</span>
-            </div>
-            <ul
-              v-if="assistant.datasource_bindings?.length"
-              class="detail-record-list"
-            >
-              <li
-                v-for="binding in assistant.datasource_bindings"
-                :key="
-                  binding.uuid ||
-                  binding.datasource_uuid ||
-                  binding.datasource_name
-                "
-              >
-                <PluginIcon
-                  :plugin-key="binding.plugin_key"
-                  :label="
-                    datasourceTypeLabel(
-                      binding.plugin_key || binding.source_type
-                    )
-                  "
-                />
-                <div>
-                  <strong>
-                    {{
-                      binding.datasource_name ||
-                      t('lensAdmin.assistantDetail.unnamedDatasource')
-                    }}
-                  </strong>
-                  <small>
-                    <span v-if="binding.source_type">
-                      {{
-                        datasourceTypeLabel(
-                          binding.plugin_key || binding.source_type
-                        )
-                      }}
-                      <template v-if="binding.item_name"> · </template>
-                    </span>
-                    <template v-if="binding.item_name">{{
-                      binding.item_name
-                    }}</template>
-                    <template v-else-if="binding.item_names?.length">
-                      {{ binding.item_names.join('、') }}
-                    </template>
-                  </small>
-                </div>
-              </li>
-            </ul>
-            <p v-else class="detail-empty">
-              {{ t('lensAdmin.assistantPresentation.noSources') }}
-            </p>
-          </section>
+          <AssistantDataAccessPanel
+            :bindings="assistant.datasource_bindings"
+            :can-associate="canAssociateDatasources"
+            :collaborative="isSmart"
+            @associate="$emit('associate-datasources', assistant)"
+          />
           <section v-if="isSmart" class="detail-panel">
             <div class="detail-panel-heading">
               <h2>{{ t('lensAdmin.assistantDetail.collaborationMembers') }}</h2>
@@ -262,6 +365,9 @@
                     t('lensAdmin.assistantDetail.unnamedAssistant')
                   }}</strong>
                   <small>{{ memberCapabilityLabel(member.capability) }}</small>
+                  <small v-if="member.is_enabled === false">{{
+                    t('lensAdmin.enablement.disabled')
+                  }}</small>
                 </div>
               </li>
             </ul>
@@ -270,6 +376,11 @@
             </p>
           </section>
         </template>
+
+        <AssistantUsagePanel
+          v-else-if="activeTab === 'usage'"
+          :assistant-uuid="assistant.uuid"
+        />
 
         <template v-else-if="activeTab === 'capabilities'">
           <section class="detail-panel">
@@ -304,29 +415,43 @@
           </section>
         </template>
 
-        <template v-else>
+        <template v-else-if="activeTab === 'access'">
           <section class="detail-panel">
             <div class="detail-panel-heading">
               <h2>{{ t('lensAdmin.assistantDetail.access') }}</h2>
               <span class="detail-chip">{{ visibilityLabel }}</span>
             </div>
-            <div class="access-summary">
+            <div v-if="visibility !== 'unknown'" class="access-summary">
               <component
-                :is="assistant.visibility === 'private' ? Lock : Globe"
+                :is="
+                  visibility === 'private'
+                    ? Lock
+                    : visibility === 'tenant'
+                      ? UsersRound
+                      : Globe
+                "
                 :size="18"
                 aria-hidden="true"
               />
               <p>
-                {{
-                  assistant.visibility === 'private'
-                    ? t('lensAdmin.visibility.privateDesc')
-                    : t('lensAdmin.visibility.publicDesc')
-                }}
+                {{ t(`lensAdmin.visibility.${visibility}Desc`) }}
               </p>
             </div>
+            <BaseButton
+              v-if="
+                embedded &&
+                assistant.status === 'active' &&
+                assistant.is_enabled !== false
+              "
+              class="assistant-access-copy"
+              variant="outline"
+              @click="$emit('copy-share', assistant)"
+            >
+              {{ t('lens.share.copyLink') }}
+            </BaseButton>
           </section>
           <div
-            v-if="assistant.visibility === 'private'"
+            v-if="assistant.visibility === 'private' && canViewMemberGrants"
             class="grid gap-5 md:grid-cols-2"
           >
             <section class="detail-panel">
@@ -370,66 +495,12 @@
           </div>
         </template>
       </main>
-
-      <aside
-        class="detail-summary-card h-fit rounded-xl border border-line bg-surface p-4"
-      >
-        <h2>{{ t('lensAdmin.assistantDetail.summary') }}</h2>
-        <dl>
-          <div>
-            <dt>{{ t('lensAdmin.fields.routingMode') }}</dt>
-            <dd>
-              {{
-                isSmart
-                  ? t('lensAdmin.routingModes.smart')
-                  : t('lensAdmin.routingModes.direct')
-              }}
-            </dd>
-          </div>
-          <div>
-            <dt>
-              {{
-                isSmart
-                  ? t('lensAdmin.assistantDetail.collaborationMembers')
-                  : t('lensAdmin.datasourceSelection.title')
-              }}
-            </dt>
-            <dd>
-              {{
-                isSmart
-                  ? assistant.collaboration_members?.length || 0
-                  : datasourceCount
-              }}
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('lensAdmin.assistantDetail.skills') }}</dt>
-            <dd>{{ detail.skills.length }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('lensAdmin.assistantDetail.mcpServers') }}</dt>
-            <dd>{{ detail.mcps.length }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('lensAdmin.assistantDetail.access') }}</dt>
-            <dd>{{ visibilityLabel }}</dd>
-          </div>
-        </dl>
-        <BaseButton
-          class="mt-4 w-full"
-          variant="outline"
-          :disabled="assistant.status !== 'active'"
-          @click="$emit('copy-share', assistant)"
-        >
-          <Copy :size="16" aria-hidden="true" />{{ t('lens.share.copyLink') }}
-        </BaseButton>
-      </aside>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowLeft,
@@ -437,50 +508,58 @@ import {
   Code2,
   MessageCircle,
   Bot,
-  Copy,
-  Database,
   Globe,
   Lock,
   Pencil,
   Plug,
   Server,
+  TriangleAlert,
   User,
   UsersRound
 } from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
-import PluginIcon from '@/components/ui/PluginIcon.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { EMPTY_VALUE, formatAssistantType } from './adminHelpers'
-import { buildAssistantDetail } from './assistantDetails'
+import {
+  assistantManagementIssue,
+  assistantVisibility,
+  assistantVisibilityLabel,
+  buildAssistantDetail
+} from './assistantDetails'
 import { useShortDateTime } from './useShortDateTime'
+import { useUserStore } from '@/store/user'
+import AssistantDataAccessPanel from './AssistantDataAccessPanel.vue'
+import AssistantRuntimePanel from './AssistantRuntimePanel.vue'
+import AssistantUsagePanel from './AssistantUsagePanel.vue'
 
 const props = defineProps({
   assistant: { type: Object, required: true },
   lensnodeName: { type: String, default: '' },
   assistantType: { type: String, default: '' },
   restoring: { type: Boolean, default: false },
-  embedded: { type: Boolean, default: false }
+  embedded: { type: Boolean, default: false },
+  state: { type: Object, default: null },
+  canRepair: Boolean,
+  dataEditable: { type: Boolean, default: false },
+  runtimeEditable: { type: Boolean, default: false },
+  runtimeFormId: { type: String, default: '' },
+  nodeState: { type: String, default: '' },
+  modelNames: { type: Object, default: () => ({}) }
 })
 
-defineEmits(['back', 'copy-share', 'edit', 'restore'])
+const emit = defineEmits([
+  'back',
+  'copy-share',
+  'edit',
+  'restore',
+  'runtime-updated',
+  'associate-datasources',
+  'review-runtime',
+  'replace-model'
+])
 
 const { t } = useI18n()
-
-function datasourceTypeLabel(sourceType) {
-  const translationKey = {
-    feishu: 'feishu',
-    managed_workspace: 'managedWorkspace'
-  }[sourceType]
-  if (translationKey) {
-    return t(`lensAdmin.datasourceWizard.${translationKey}`)
-  }
-  return (
-    { git: 'Git', github: 'GitHub', gitlab: 'GitLab', jira: 'Jira' }[
-      sourceType
-    ] || sourceType
-  )
-}
 
 const assistantIcon = computed(() => {
   if (isSmart.value) return UsersRound
@@ -494,8 +573,31 @@ const assistantIcon = computed(() => {
 })
 
 const emptyValue = EMPTY_VALUE
+const userStore = useUserStore()
+const canViewMemberGrants = computed(() => !userStore.delegation)
 const formatDateTime = useShortDateTime()
 const activeTab = ref('overview')
+const runtimeForm = ref(null)
+const otherRuntimeSettings = computed(() => [
+  {
+    label: t('lensAdmin.fields.decisionModel'),
+    value: modelLabel(
+      props.assistant.decision_model_name,
+      props.assistant.decision_model_ref
+    )
+  },
+  {
+    label: t('lensAdmin.fields.multimodalModel'),
+    value: modelLabel(
+      props.assistant.multimodal_model_name,
+      props.assistant.multimodal_model_ref
+    )
+  },
+  {
+    label: t('lensAdmin.fields.maxConcurrency'),
+    value: props.assistant.max_concurrency ?? emptyValue
+  }
+])
 const detail = computed(() => buildAssistantDetail(props.assistant))
 const isSmart = computed(
   () => (props.assistant.mode || props.assistant.routing_mode) === 'smart'
@@ -509,13 +611,43 @@ const toolCount = computed(
     detail.value.mcps.length +
     detail.value.plugins.length
 )
-const visibilityLabel = computed(() =>
-  t(
-    `lensAdmin.visibility.${props.assistant.visibility === 'private' ? 'private' : 'public'}`
-  )
+const visibility = computed(() =>
+  assistantVisibility(props.assistant.visibility)
 )
-const dataModeLabel = computed(() =>
-  t('lensAdmin.datasourceSelection.selected')
+const visibilityLabel = computed(() =>
+  assistantVisibilityLabel(visibility.value, t)
+)
+const overviewIssue = computed(() => {
+  if (
+    props.assistant.status !== 'active' ||
+    props.assistant.is_enabled === false
+  )
+    return null
+  const issues = props.assistant.management_checks?.issues || []
+  return issues.find(({ code }) => code === 'model_unavailable') || issues[0]
+})
+const overviewIssuePresentation = computed(() =>
+  assistantManagementIssue(overviewIssue.value, t)
+)
+const overviewIssueAction = computed(() =>
+  props.canRepair || overviewIssue.value?.field === 'lensnode'
+    ? overviewIssuePresentation.value.action
+    : ''
+)
+
+function reviewOverviewIssue() {
+  if (overviewIssueAction.value === 'runtime') {
+    emit('review-runtime')
+  } else if (overviewIssueAction.value === 'replace-model') {
+    emit('replace-model', overviewIssue.value.field)
+  }
+}
+
+const canAssociateDatasources = computed(
+  () =>
+    props.dataEditable &&
+    !isSmart.value &&
+    ['code_analysis', 'knowledge_qa'].includes(props.assistant.capability)
 )
 const capabilityGroups = computed(() =>
   [
@@ -541,13 +673,29 @@ const capabilityGroups = computed(() =>
 )
 const tabs = computed(() => [
   { id: 'overview', label: t('lensAdmin.assistantDetail.overview') },
-  { id: 'data', label: t('lensAdmin.assistantDetail.dataAccess') },
+  {
+    id: 'data',
+    label: t('lensAdmin.assistantDetail.dataAccess'),
+    count: datasourceCount.value
+  },
+  { id: 'runtime', label: t('lensAdmin.assistantDetail.runtime') },
+  ...(props.embedded
+    ? [{ id: 'usage', label: t('lensAdmin.assistantUsage.title') }]
+    : []),
   { id: 'capabilities', label: t('lensAdmin.assistantDetail.capabilities') },
   { id: 'access', label: t('lensAdmin.assistantDetail.access') }
 ])
 
+watch(
+  () => props.assistant.uuid,
+  () => {
+    activeTab.value = 'overview'
+  }
+)
+defineExpose({ activeTab, tabs, runtimeForm })
+
 function modelLabel(name, ref) {
-  if (name) return name
+  if (name || props.modelNames?.[ref]) return name || props.modelNames[ref]
   return ref
     ? t('lensAdmin.assistantDetail.modelConfigured')
     : t('lensAdmin.assistantDetail.notConfigured')

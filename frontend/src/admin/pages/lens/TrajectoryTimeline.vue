@@ -1,5 +1,8 @@
 <template>
-  <section class="trajectory-timeline" aria-label="Trajectory timeline">
+  <section
+    class="trajectory-timeline"
+    :aria-label="t('lensRuns.trajectoryNodeTimeline')"
+  >
     <div class="plot" :style="timelineStyle">
       <div class="labels" aria-hidden="true">
         <div
@@ -553,6 +556,8 @@ function durationText(value) {
 
 <style scoped>
 .trajectory-timeline {
+  --timeline-label-width: clamp(96px, 35%, 188px);
+
   position: relative;
   z-index: 1;
   isolation: isolate;
@@ -563,7 +568,7 @@ function durationText(value) {
 
 .plot {
   display: grid;
-  grid-template-columns: 188px minmax(0, 1fr);
+  grid-template-columns: var(--timeline-label-width) minmax(0, 1fr);
   height: var(--timeline-height, 50px);
   overflow: hidden;
   background: var(--t-bg-2);
@@ -638,7 +643,7 @@ function durationText(value) {
   box-sizing: border-box;
   width: 100%;
   height: 18px;
-  padding: 0 4px 0 192px;
+  padding: 0 4px 0 calc(var(--timeline-label-width) + 4px);
   border-bottom: 1px solid var(--t-border-l2);
   color: var(--t-text-4);
   font:

@@ -37,14 +37,19 @@ export const authApi = {
   },
 
   // Mint a long-lived token for external agent clients (Codex / Claude)
-  generateAgentToken(lifetimeMonths) {
+  generateAgentToken(lifetimeMonths, description = '') {
     return api.post('/v1/auth/agent/token', {
-      lifetime_months: lifetimeMonths
+      lifetime_months: lifetimeMonths,
+      description
     })
   },
 
   listAgentTokens() {
     return api.get('/v1/auth/agent/tokens')
+  },
+
+  updateAgentTokenDescription(id, description) {
+    return api.patch(`/v1/auth/agent/tokens/${id}`, { description })
   },
 
   revokeAgentToken(id) {
@@ -56,9 +61,17 @@ export const authApi = {
     return api.post('/v1/auth/password/reset', { email })
   },
 
+  validatePasswordResetLink(data) {
+    return api.post('/v1/auth/password/reset/validate', data, { timeout: 5000 })
+  },
+
   // Confirm password reset with uid and token
   confirmPasswordReset(data) {
     return api.post('/v1/auth/password/reset/confirm', data)
+  },
+
+  acceptTenantInvitation(data) {
+    return api.post('/v1/auth/invitations/accept', data)
   },
 
   // Change password (requires authentication)
@@ -100,6 +113,7 @@ export const {
   refreshToken,
   generateAgentToken,
   listAgentTokens,
+  updateAgentTokenDescription,
   revokeAgentToken,
   resetPassword,
   confirmPasswordReset,

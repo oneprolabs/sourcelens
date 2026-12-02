@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authApi } from '@/api/auth'
+import i18n from '@/i18n'
+import { getVerificationErrorMessage } from '@/utils/verificationError'
 import { usePreferencesStore } from '@/store/preferences'
 import {
   getAvailablePlatforms,
@@ -15,10 +17,20 @@ export const useUserStore = defineStore('user', () => {
 
   // State
   const user = ref(null)
+  const delegation = ref(
+    (() => {
+      try {
+        return JSON.parse(sessionStorage.getItem('tenant_delegation') || 'null')
+      } catch {
+        return null
+      }
+    })()
+  )
   const token = ref(localStorage.getItem('access_token'))
   const loading = ref(false)
   const error = ref(null)
   let pendingAuthCheck = Promise.resolve()
+  let pendingSessionCheck = null
 
   // Getters
   const isAuthenticated = computed(() => !!token.value && !!user.value)
@@ -27,9 +39,17 @@ export const useUserStore = defineStore('user', () => {
   const landingPath = computed(() => getLandingPath(user.value))
 
   const loadUserPreferences = async () => {
-    const language = user.value?.profile?.language
+    const { language, timezone } = user.value?.profile || {}
     if (language && !localStorage.getItem('userLanguage')) {
       await preferencesStore.setLanguage(language)
+    }
+    if (timezone) {
+      try {
+        new Intl.DateTimeFormat(undefined, { timeZone: timezone })
+      } catch {
+        return
+      }
+      preferencesStore.setTimezone(timezone)
     }
   }
 
@@ -65,10 +85,11 @@ export const useUserStore = defineStore('user', () => {
 
       return data
     } catch (err) {
-      error.value =
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        'Login failed'
+      error.value = getVerificationErrorMessage(
+        err,
+        i18n.global.t,
+        'auth.loginError'
+      )
       throw err
     } finally {
       loading.value = false
@@ -100,22 +121,32 @@ export const useUserStore = defineStore('user', () => {
 
       return user.value
     } catch (err) {
-      error.value =
-        err.response?.data?.message ||
-        err.response?.data?.detail ||
-        'Login failed'
+      error.value = getVerificationErrorMessage(err, i18n.global.t)
       throw err
     } finally {
       loading.value = false
     }
   }
 
+  const setDelegation = (value) => {
+    delegation.value = value
+    if (value) {
+      sessionStorage.setItem('tenant_delegation', JSON.stringify(value))
+    } else {
+      sessionStorage.removeItem('tenant_delegation')
+    }
+  }
+
+  const clearDelegation = () => setDelegation(null)
+
   const clearAuthState = () => {
     user.value = null
     token.value = null
+    delegation.value = null
     pendingAuthCheck = Promise.resolve()
     localStorage.removeItem('access_token')
     localStorage.removeItem('refresh_token')
+    sessionStorage.removeItem('tenant_delegation')
   }
 
   const logout = async () => {
@@ -145,30 +176,43 @@ export const useUserStore = defineStore('user', () => {
       return true
     }
 
-    await pendingAuthCheck
-    if (user.value) {
-      return true
+    if (!pendingSessionCheck) {
+      pendingSessionCheck = (async () => {
+        await pendingAuthCheck
+        if (user.value) return true
+
+        try {
+          const response = await authApi.getProfile()
+          user.value = response.data.data || response.data
+          await loadUserPreferences()
+          return true
+        } catch (err) {
+          const status = err?.response?.status
+          if (
+            (status >= 500 && status < 600) ||
+            ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(err?.code)
+          ) {
+            throw err
+          }
+          clearAuthState()
+          return false
+        }
+      })().finally(() => {
+        pendingSessionCheck = null
+      })
     }
 
-    pendingAuthCheck = (async () => {
-      try {
-        const response = await authApi.getProfile()
-        const data = response.data.data || response.data
-        user.value = data
-        await loadUserPreferences()
-        return true
-      } catch (err) {
-        clearAuthState()
-        return false
-      }
-    })()
-
-    return pendingAuthCheck
+    return pendingSessionCheck
   }
 
   const checkAuthStatus = async () => {
     if (user.value) {
       return user.value
+    }
+
+    if (pendingSessionCheck) {
+      await pendingSessionCheck.catch(() => false)
+      if (user.value) return user.value
     }
 
     await pendingAuthCheck
@@ -208,7 +252,7 @@ export const useUserStore = defineStore('user', () => {
       user.value = data
       return data
     } catch (err) {
-      error.value = err.response?.data?.message || 'Update failed'
+      error.value = i18n.global.t('settings.modal.profileSaveFailed')
       throw err
     } finally {
       loading.value = false
@@ -254,6 +298,7 @@ export const useUserStore = defineStore('user', () => {
     // Getters
     isAuthenticated,
     userInfo,
+    delegation,
     availablePlatforms,
     landingPath,
     // Actions
@@ -264,6 +309,8 @@ export const useUserStore = defineStore('user', () => {
     checkAuthStatus,
     updateProfile,
     updateLanguage,
+    setDelegation,
+    clearDelegation,
     setUser,
     setToken,
     userHasFeature,
