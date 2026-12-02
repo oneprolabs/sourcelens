@@ -125,13 +125,14 @@
                 :key="tab.key"
                 type="button"
                 :aria-pressed="filterTab === tab.key"
+                @focus="revealStatusTab"
                 @click="filterTab = tab.key"
               >
                 {{ t(tab.label) }}
                 <span
                   class="my-shares-tab-count"
                   :class="{
-                    'hidden min-[821px]:inline':
+                    'sr-only':
                       tab.key === 'hidden' || tab.key === 'assistant_deleted'
                   }"
                   >{{ tab.count }}</span
@@ -857,6 +858,10 @@ function goToChat() {
   emit('go-to-chat')
 }
 
+function revealStatusTab(event) {
+  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
 function clearSearch() {
   searchQuery.value = ''
   searchInput.value?.focus()
@@ -1280,6 +1285,9 @@ onBeforeUnmount(() => {
   background: var(--share-card-surface);
   color: var(--share-card-title);
 }
+.my-shares-list {
+  container: my-shares-list / inline-size;
+}
 .my-shares-toolbar {
   padding: 12px 16px;
   border-color: var(--share-card-divider);
@@ -1299,7 +1307,7 @@ onBeforeUnmount(() => {
   flex: none;
   align-items: center;
   gap: 5px;
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: 6px;
   color: var(--share-card-muted);
   font-size: 12px;
@@ -1875,11 +1883,21 @@ onBeforeUnmount(() => {
     line-height: 1.5;
   }
   .my-shares-toolbar {
-    row-gap: 6px;
-    padding: 10px 12px 6px;
+    row-gap: 0;
+    padding: 6px 12px;
   }
-  .my-shares-tabs button {
-    padding: 0 12px;
+  .my-shares-tabs,
+  .my-shares-search {
+    margin-block: 4px;
+  }
+  @container my-shares-list (max-width: 333px) {
+    /* The clear action wraps below the two filters at this width. */
+    .my-shares-toolbar:has(.my-shares-clear-all) {
+      padding-bottom: 2px;
+    }
+    .my-shares-toolbar:has(.my-shares-clear-all) .my-shares-tabs {
+      margin-block: 2px;
+    }
   }
   .my-shares-search {
     max-width: none;
@@ -1978,9 +1996,15 @@ onBeforeUnmount(() => {
     transform: rotate(90deg);
   }
 }
-@media (min-width: 561px) and (max-width: 820px) {
+@media (min-width: 821px) and (pointer: coarse) {
   .my-shares-toolbar {
-    row-gap: 4px;
+    min-height: 59px;
+    align-content: center;
+    row-gap: 0;
+    padding-block: 6px;
+  }
+  .my-shares-tabs {
+    margin-block: 4px;
   }
 }
 :global(:root[data-theme='dark'] .my-shares-empty-action) {
