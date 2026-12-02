@@ -165,3 +165,22 @@ test('requests distinguish platform, own tenant, and delegated tenant consoles',
     { 'X-Delegation-ID': 'support' }
   )
 })
+
+test('platform requests ignore a retained tenant delegation without clearing it', () => {
+  const storage = new Map([
+    ['tenant_delegation', '{"delegation_id":"support"}']
+  ])
+  const session = {
+    getItem: (key) => storage.get(key),
+    removeItem: (key) => storage.delete(key)
+  }
+  for (const path of [
+    '/management/platform/overview',
+    '/management/platform/tenants'
+  ]) {
+    assert.deepEqual(consoleScopeHeaders(path, session), {})
+  }
+  assert.deepEqual(consoleScopeHeaders('/management/overview', session), {
+    'X-Delegation-ID': 'support'
+  })
+})

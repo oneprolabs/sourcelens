@@ -8,7 +8,10 @@
     }"
     @keydown="handleNavigationKeydown"
   >
-    <div v-if="userStore.delegation" class="admin-delegation-bar">
+    <div
+      v-if="!isPlatformConsole && userStore.delegation"
+      class="admin-delegation-bar"
+    >
       <Shield :size="15" aria-hidden="true" />
       <p
         ref="delegationCopy"

@@ -238,6 +238,14 @@ router.beforeEach(async (to, from, next) => {
       to.meta,
       userStore.delegation
     )
+    if (
+      !destination &&
+      to.meta.console === 'platform' &&
+      userStore.delegation &&
+      !(Date.parse(userStore.delegation.expires_at) > Date.now())
+    ) {
+      userStore.clearDelegation()
+    }
     destination ? next(destination) : next()
   } else if (to.meta.requiresGuest && userStore.isAuthenticated) {
     next(getLandingPath(userStore.userInfo))
