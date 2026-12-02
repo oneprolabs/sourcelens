@@ -73,14 +73,31 @@
 
           <div v-if="highFailureRows.length" class="tenant-stats-warning">
             <AlertTriangle :size="16" aria-hidden="true" />
-            <span>
-              {{
-                t('management.platformStatsHighFailure', {
-                  count: highFailureRows.length,
-                  tenants: highFailureNames
-                })
-              }}
-            </span>
+            <i18n-t
+              keypath="management.platformStatsHighFailure"
+              scope="global"
+              tag="p"
+            >
+              <template #heading>
+                <strong>{{
+                  t(
+                    'management.platformStatsHighFailureHeading',
+                    highFailureRows.length
+                  )
+                }}</strong>
+              </template>
+              <template #tenants>
+                {{ highFailureNames
+                }}<template v-if="moreHighFailureTenants">
+                  {{
+                    t(
+                      'management.platformStatsHighFailureMore',
+                      moreHighFailureTenants
+                    )
+                  }}
+                </template>
+              </template>
+            </i18n-t>
           </div>
 
           <div class="admin-list-panel tenant-stats-list">
@@ -502,9 +519,10 @@ import { sumTenantCosts } from './tenantStatsCosts'
 import { useEnterTenant } from './useEnterTenant'
 import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { enterTenant, startingTenantId } = useEnterTenant()
 
+const HIGH_FAILURE_NAME_LIMIT = 3
 const rows = ref([])
 const loading = ref(false)
 const error = ref('')
@@ -661,10 +679,14 @@ const highFailureRows = computed(() =>
 )
 
 const highFailureNames = computed(() =>
-  highFailureRows.value
-    .slice(0, 3)
-    .map((row) => row.name)
-    .join('、')
+  new Intl.ListFormat(locale.value).format(
+    highFailureRows.value
+      .slice(0, HIGH_FAILURE_NAME_LIMIT)
+      .map((row) => row.name)
+  )
+)
+const moreHighFailureTenants = computed(() =>
+  Math.max(0, highFailureRows.value.length - HIGH_FAILURE_NAME_LIMIT)
 )
 
 const segments = computed(() => [
@@ -899,7 +921,6 @@ onMounted(fetchStats)
 }
 .tenant-stats-kpi {
   min-width: 0;
-  min-height: 88px;
   padding: 18px 20px;
   border: 1px solid var(--sl-border-default);
   border-radius: 16px;
@@ -935,6 +956,9 @@ onMounted(fetchStats)
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
+}
+.tenant-stats-kpi-costs:has(> span + span) {
+  font-size: 24px;
 }
 .tenant-stats-kpi-cost {
   display: inline-flex;
@@ -1067,22 +1091,22 @@ onMounted(fetchStats)
   padding: 0;
 }
 .tenant-stats-warning {
-  padding: 10px 14px;
-  border: 1px solid #f2c5bd;
-  border-radius: 14px;
-  background: #fdeeea;
-  color: #c84b3a;
-  font-size: 12.5px;
-}
-.tenant-stats-warning {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  border-color: rgba(212, 80, 63, 0.22);
-  border-radius: 18px;
+  padding: 10px 14px;
+  border: 1px solid rgba(212, 80, 63, 0.22);
+  border-radius: 14px;
   background: #fdeceb;
   color: #d4503f;
+  font-size: 12.5px;
   line-height: 1.55;
+}
+.tenant-stats-warning p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #a73729;
 }
 .tenant-stats-warning svg {
   flex: none;
@@ -1150,6 +1174,9 @@ onMounted(fetchStats)
 }
 :global(:root[data-theme='dark'] .tenant-stats-warning) {
   border-color: rgba(242, 128, 111, 0.22);
+}
+:global(:root[data-theme='dark'] .tenant-stats-warning p) {
+  color: inherit;
 }
 .tenant-stats-table-wrap {
   overflow-x: auto;
@@ -1344,6 +1371,12 @@ onMounted(fetchStats)
     font-size: 24px;
   }
 }
+@media (max-width: 1023px) {
+  .tenant-stats-kpi-costs:has(> span + span) {
+    row-gap: 3px;
+    font-size: 18px;
+  }
+}
 @media (max-width: 820px), (pointer: coarse) {
   .tenant-stats-list .admin-toolbar-search,
   .tenant-stats-list .admin-status-tabs button,
@@ -1363,7 +1396,6 @@ onMounted(fetchStats)
   }
   .tenant-stats-kpi {
     padding: 12px;
-    min-height: 71px;
   }
   .tenant-stats-kpi-value {
     font-size: 21px;

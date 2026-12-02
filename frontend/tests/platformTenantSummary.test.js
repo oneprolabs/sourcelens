@@ -317,12 +317,34 @@ test('statistics warning includes every tenant with a measured failure rate of a
   assert.equal(vm.runInContext('highFailureRows.value.length', context), 2)
   assert.equal(
     vm.runInContext('highFailureNames.value', context),
-    'One run、At threshold'
+    'One run and At threshold'
+  )
+  vm.runInContext("locale.value = 'es'", context)
+  assert.equal(
+    vm.runInContext('highFailureNames.value', context),
+    'One run y At threshold'
   )
   assert.equal(
     vm.runInContext('failureClass(rows.value[0])', context),
     'font-semibold text-danger-700'
   )
+  vm.runInContext(
+    `rows.value.push(
+      { name: 'Third tenant', run_count: 10, fail_rate: 10 },
+      { name: 'Fourth tenant', run_count: 10, fail_rate: 10 }
+    )`,
+    context
+  )
+  assert.equal(vm.runInContext('highFailureRows.value.length', context), 4)
+  assert.match(
+    vm.runInContext('highFailureNames.value', context),
+    /Third tenant/
+  )
+  assert.doesNotMatch(
+    vm.runInContext('highFailureNames.value', context),
+    /Fourth tenant/
+  )
+  assert.equal(vm.runInContext('moreHighFailureTenants.value', context), 1)
 })
 
 test('statistics paginate sorted results while CSV exports all filtered rows safely', async () => {
