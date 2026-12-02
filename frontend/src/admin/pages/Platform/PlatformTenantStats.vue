@@ -1041,6 +1041,13 @@ onMounted(fetchStats)
 .tenant-stats-mobile-details {
   display: none;
 }
+.tenant-stats-data tbody td[data-label] {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  line-height: 1.4;
+}
+.tenant-stats-data tbody td[data-label]:not(.text-danger-700) {
+  color: var(--sl-text-muted);
+}
 .tenant-stats-avatar {
   display: grid;
   flex: 0 0 34px;
@@ -1057,6 +1064,8 @@ onMounted(fetchStats)
 .tenant-stats-tenant-link {
   display: block;
   max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .tenant-stats-tenant-link:hover {
   color: var(--sl-brand-strong);
@@ -1076,6 +1085,7 @@ onMounted(fetchStats)
 .tenant-stats-status::before {
   width: 7px;
   height: 7px;
+  flex: none;
   border-radius: 50%;
   background: #18a76b;
   content: '';
@@ -1174,21 +1184,16 @@ onMounted(fetchStats)
     background: var(--sl-bg-hover);
   }
   .tenant-stats-avatar {
-    border-radius: 10px;
     font-size: 15px;
     font-weight: 700;
   }
   .tenant-stats-tenant-link {
     font-weight: 600;
     line-height: 1.3;
-    white-space: normal;
   }
   .tenant-stats-status {
     margin-top: 3px;
     line-height: 1.2;
-  }
-  .tenant-stats-status::before {
-    flex: none;
   }
   @container (width < 1080px) {
     .tenant-stats-data :is(th:first-child, td:first-child) {
@@ -1271,24 +1276,53 @@ onMounted(fetchStats)
   .tenant-stats-list tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
-    padding: 12px 16px;
+    padding: 12px 14px;
+    border-top: 0;
     border-bottom: 1px solid var(--sl-border-soft);
   }
   .tenant-stats-list tbody td,
   .tenant-stats-list tbody td:first-child,
   .tenant-stats-list tbody td:last-child {
     height: auto;
-    padding: 4px 0;
+    padding: 3px 0;
     border: 0;
     grid-column: 1 / -1;
     text-align: left;
   }
+  .tenant-stats-list tbody td[data-label]:not(.tenant-stats-secondary) {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    overflow-wrap: anywhere;
+    font-size: 11.5px;
+  }
   .tenant-stats-list td[data-label]::before {
-    display: inline-block;
-    width: 76px;
+    flex: 0 0 76px;
     color: var(--sl-text-subtle);
     content: attr(data-label);
-    font-family: inherit;
+    font: 500 11px/1.5 var(--admin-font-family);
+  }
+  .tenant-stats-list tbody td.tenant-stats-identity {
+    padding-bottom: 6px;
+  }
+  .tenant-stats-identity > div {
+    gap: 10px;
+  }
+  .tenant-stats-avatar {
+    flex-basis: 30px;
+    height: 30px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .tenant-stats-tenant-link {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .tenant-stats-status {
+    margin-top: 2px;
+    font-weight: 500;
+    line-height: 1.05;
   }
   .tenant-stats-list tbody td.tenant-stats-secondary {
     display: none;
@@ -1296,10 +1330,11 @@ onMounted(fetchStats)
   .tenant-stats-list tbody td.tenant-stats-mobile-details {
     display: block;
     grid-row: 4;
+    padding-block: 3px 0;
   }
   .tenant-stats-mobile-details summary {
     min-height: 44px;
-    margin-right: 44px;
+    margin-inline-end: 44px;
     padding: 10px 0;
     color: var(--sl-brand-strong);
     cursor: pointer;
@@ -1322,7 +1357,7 @@ onMounted(fetchStats)
     grid-column: 2;
     grid-row: 4;
     align-self: start;
-    padding-top: 4px;
+    padding-block: 3px 0;
     text-align: right;
   }
 }
