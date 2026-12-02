@@ -461,7 +461,7 @@
       class="main-shell"
       :class="{
         'main-shell-empty':
-          isEmptyConversation && !mySharesOpen && !historyOpen,
+          isEmptyConversation && !showMyShares && !historyOpen,
         'main-shell-guest': isAnonymous
       }"
     >
@@ -489,7 +489,7 @@
         v-else-if="isMobile"
         ref="mobileTopbar"
         class="mobile-topbar"
-        :class="{ 'mobile-topbar-panel': mySharesOpen || historyOpen }"
+        :class="{ 'mobile-topbar-panel': showMyShares || historyOpen }"
       >
         <button
           ref="mobileSidebarToggle"
@@ -497,7 +497,7 @@
           class="sidebar-collapse-btn"
           :aria-label="
             t(
-              mySharesOpen || historyOpen
+              showMyShares || historyOpen
                 ? 'management.openNavigation'
                 : 'lens.chat.sessions'
             )
@@ -506,7 +506,7 @@
           aria-controls="chat-sidebar"
           @click="openMobileSidebar"
         >
-          <Menu v-if="mySharesOpen || historyOpen" aria-hidden="true" />
+          <Menu v-if="showMyShares || historyOpen" aria-hidden="true" />
           <PanelLeftOpen
             v-else
             :size="20"
@@ -515,7 +515,7 @@
           />
         </button>
         <button
-          v-if="mySharesOpen || historyOpen"
+          v-if="showMyShares || historyOpen"
           ref="mobilePanelBack"
           type="button"
           class="sidebar-collapse-btn"
@@ -525,7 +525,7 @@
           <ArrowLeft aria-hidden="true" />
         </button>
         <div class="mobile-topbar-title">
-          <span v-if="mySharesOpen" class="mobile-topbar-title-text">
+          <span v-if="showMyShares" class="mobile-topbar-title-text">
             {{ t('lens.qa.mineTitle') }}
           </span>
           <span
@@ -546,7 +546,7 @@
         </div>
         <button
           v-if="
-            !isAnonymous && !historyOpen && !mySharesOpen && selectedSession
+            !isAnonymous && !historyOpen && !showMyShares && selectedSession
           "
           type="button"
           class="sidebar-collapse-btn"
@@ -558,7 +558,7 @@
           <Share2 :size="19" :stroke-width="2" aria-hidden="true" />
         </button>
         <router-link
-          v-if="assistantSlug && !isAnonymous && !historyOpen && !mySharesOpen"
+          v-if="assistantSlug && !isAnonymous && !historyOpen && !showMyShares"
           :to="{
             name: 'LensAssistantHistory',
             params: { slug: assistantSlug }
@@ -569,7 +569,7 @@
           <History :size="20" :stroke-width="2.1" aria-hidden="true" />
         </router-link>
         <button
-          v-if="hasAssistant && !mySharesOpen && !historyOpen"
+          v-if="hasAssistant && !showMyShares && !historyOpen"
           type="button"
           class="sidebar-collapse-btn"
           :aria-label="t('lens.chat.newSession')"
@@ -580,17 +580,17 @@
         </button>
       </div>
       <header
-        v-else-if="mySharesOpen || historyOpen || assistantName"
+        v-else-if="showMyShares || historyOpen || assistantName"
         ref="desktopHeader"
         class="chat-header"
-        :class="{ 'chat-header-list': mySharesOpen || historyOpen }"
+        :class="{ 'chat-header-list': showMyShares || historyOpen }"
       >
-        <template v-if="mySharesOpen">
+        <template v-if="showMyShares">
           <button
             type="button"
             class="chat-header-back"
             :aria-label="t('common.back')"
-            @click="mySharesOpen = false"
+            @click="closeMyShares"
           >
             <ArrowLeft :size="18" :stroke-width="2.1" aria-hidden="true" />
           </button>
@@ -683,8 +683,8 @@
         </template>
       </header>
       <MySharesPanel
-        v-if="mySharesOpen"
-        @go-to-chat="mySharesOpen = false"
+        v-if="showMyShares"
+        @go-to-chat="closeMyShares"
         @share-updated="handleShareUpdated"
         @share-removed="handleShareRemoved"
       />
@@ -2911,6 +2911,13 @@ const shareExisting = ref(null)
 const sharesByRun = ref({})
 const shareRevision = ref(0)
 const mySharesOpen = ref(false)
+const sharesFromRoute = computed(
+  () =>
+    route.name === 'LensSmartChat' &&
+    route.query.panel === 'shares' &&
+    userStore.isAuthenticated
+)
+const showMyShares = computed(() => mySharesOpen.value || sharesFromRoute.value)
 const historyOpen = computed(() => route.name === 'LensAssistantHistory')
 // False until the current bootstrap settles, so the view can distinguish
 // "still loading" from "loaded, but no assistant to show".
@@ -3232,7 +3239,7 @@ const sidebarCollapsedActive = computed(
 const sidebarToggleInHeader = computed(
   () =>
     !isMobile.value &&
-    !mySharesOpen.value &&
+    !showMyShares.value &&
     !historyOpen.value &&
     Boolean(assistantName.value)
 )
@@ -4535,9 +4542,24 @@ async function openMyShares() {
   }
 }
 
+function closeMyShares() {
+  mySharesOpen.value = false
+  if (sharesFromRoute.value) {
+    return router.replace({
+      name: 'LensSmartChat',
+      query: selectedSessionUuid.value
+        ? {
+            session: selectedSessionUuid.value,
+            ...(showArchivedSessions.value ? { archived: 'true' } : {})
+          }
+        : {}
+    })
+  }
+}
+
 async function closePanel() {
-  if (mySharesOpen.value) {
-    mySharesOpen.value = false
+  if (showMyShares.value) {
+    await closeMyShares()
   } else if (historyOpen.value) {
     await router.push({
       name: 'LensAssistantChat',
@@ -4672,10 +4694,12 @@ async function loadSessions(
       return
     }
   }
+  const updateRoute =
+    route.name !== 'LensSmartChat' || route.query.panel !== 'shares'
   if (targetUuid) {
-    await selectSession({ uuid: targetUuid })
+    await selectSession({ uuid: targetUuid }, updateRoute)
   } else {
-    clearSessionSelection()
+    clearSessionSelection(updateRoute)
   }
   if (focusComposer) await nextTick(() => composerRef.value?.focus())
 }
@@ -4820,7 +4844,7 @@ function setSessionTitle(uuid, title) {
   }
 }
 
-function clearSessionSelection() {
+function clearSessionSelection(updateRoute = true) {
   sessionLoadGeneration += 1
   clearAttachments()
   selectedSessionUuid.value = ''
@@ -4833,7 +4857,7 @@ function clearSessionSelection() {
   clarificationAnswers.value = {}
   clarificationErrors.value = {}
   resetStreamState()
-  router.replace({ path: route.path })
+  if (updateRoute) router.replace({ path: route.path })
 }
 
 async function switchSessionView(archived) {

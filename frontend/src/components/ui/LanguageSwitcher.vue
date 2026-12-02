@@ -5,10 +5,7 @@
       type="button"
       @click="toggleDropdown"
       :class="[
-        'sl-dropdown-trigger flex items-center transition-colors',
-        inline
-          ? 'sl-language-menu-trigger sl-dropdown-item sl-dropdown-list-item'
-          : 'sl-dropdown-icon-trigger justify-center gap-1.5 rounded-lg text-sm',
+        'sl-dropdown-trigger sl-dropdown-icon-trigger flex items-center justify-center gap-1.5 rounded-lg text-sm transition-colors',
         variant === 'dark'
           ? 'text-white/80 hover:bg-surface-hover/20 hover:text-white'
           : 'text-theme-muted hover:bg-line-soft hover:text-theme'
@@ -16,14 +13,10 @@
       :title="t('common.language')"
       :aria-expanded="showDropdown"
     >
-      <span class="text-base leading-none" aria-hidden="true">{{
-        currentLanguageDisplay
-      }}</span>
-      <span v-if="inline" class="flex-1">{{ t('common.language') }}</span>
+      <span class="text-base leading-none">{{ currentLanguageDisplay }}</span>
       <svg
-        class="h-3 w-3 shrink-0 transition-transform"
+        class="h-3 w-3 transition-transform"
         :class="showDropdown ? 'rotate-180' : ''"
-        aria-hidden="true"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -43,17 +36,12 @@
     >
       <div
         v-if="showDropdown"
-        :class="
-          inline
-            ? 'sl-language-menu-options'
-            : 'sl-dropdown-panel absolute right-0 z-50 mt-1.5 w-36 overflow-hidden p-1'
-        "
+        class="sl-dropdown-panel absolute right-0 z-50 mt-1.5 w-36 overflow-hidden p-1"
       >
         <button
           v-for="lang in languages"
           :key="lang.value"
           type="button"
-          :aria-pressed="locale === lang.value"
           @click="selectLanguage(lang.value)"
           class="sl-dropdown-item sl-dropdown-list-item flex w-full items-center gap-2.5 px-3 transition-colors"
           :class="
@@ -62,13 +50,10 @@
               : 'text-theme-secondary hover:bg-line-soft hover:text-theme'
           "
         >
-          <span class="text-base leading-none" aria-hidden="true">{{
-            lang.flag
-          }}</span>
+          <span class="text-base leading-none">{{ lang.flag }}</span>
           <span class="flex-1 text-left">{{ lang.label }}</span>
           <svg
             v-if="locale === lang.value"
-            aria-hidden="true"
             class="h-3.5 w-3.5 shrink-0 text-primary-600"
             viewBox="0 0 24 24"
             fill="none"
@@ -94,7 +79,6 @@ import { useUserStore } from '@/store/user'
 import { getUiLanguageOptions } from '@/utils/languages'
 
 defineProps({
-  inline: Boolean,
   variant: {
     type: String,
     default: 'default',
@@ -130,9 +114,6 @@ function closeOnEscape(event) {
 
 const selectLanguage = async (language) => {
   await userStore.updateLanguage(language)
-  if (dropdownRef.value?.contains(document.activeElement)) {
-    triggerRef.value?.focus()
-  }
   showDropdown.value = false
 }
 
