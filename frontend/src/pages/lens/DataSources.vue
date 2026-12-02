@@ -632,13 +632,12 @@
                 class="datasource-run-summary knowledge-card-footer"
                 @click.stop
               >
-                <div class="min-w-0 text-xs text-ink-500">
-                  <p v-if="isDataSourceSyncing(row)" class="truncate">
+                <div class="knowledge-card-footer-copy">
+                  <p v-if="isDataSourceSyncing(row)">
                     {{ datasourceProgressLabel(row) }}
                   </p>
                   <p
                     v-else-if="completedTaskResult(row)"
-                    class="truncate"
                     :class="completedTaskClass(row)"
                   >
                     {{ completedTaskLabel(row) }}
@@ -666,7 +665,7 @@
                   </p>
                   <p v-else>{{ dataSourceCardPolicyLabel(row, t) }}</p>
                 </div>
-                <div class="flex shrink-0 items-center gap-2">
+                <div class="knowledge-card-footer-actions">
                   <template v-if="isSyncableSourceType(row.source_type)">
                     <button
                       v-if="canRetryCardSync(row)"
@@ -680,25 +679,30 @@
                     >
                       <span>{{ t('lensAdmin.actions.retrySync') }}</span>
                     </button>
-                    <BaseButton
+                    <button
                       v-else-if="!isDataSourceSyncing(row)"
-                      size="sm"
-                      variant="outline"
+                      type="button"
+                      class="knowledge-card-sync"
                       :disabled="readonly || !isDataSourceEnabled(row)"
                       @click="sync(row)"
-                      >{{ t('lensAdmin.actions.sync') }}</BaseButton
                     >
+                      <span>{{ t('lensAdmin.actions.sync') }}</span>
+                    </button>
                     <BaseButton
                       v-else
                       size="sm"
                       variant="danger"
                       :title="t('lensAdmin.actions.cancelSync')"
+                      :aria-label="t('lensAdmin.actions.cancelSync')"
                       @click="cancelSync(row)"
                     >
-                      <span class="sm:hidden">{{ t('common.cancel') }}</span>
-                      <span class="hidden sm:inline">{{
-                        t('lensAdmin.actions.cancelSync')
+                      <span class="knowledge-card-cancel-short sm:hidden">{{
+                        t('common.cancel')
                       }}</span>
+                      <span
+                        class="knowledge-card-cancel-long hidden sm:inline"
+                        >{{ t('lensAdmin.actions.cancelSync') }}</span
+                      >
                     </BaseButton>
                   </template>
                   <BaseButton
