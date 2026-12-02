@@ -1328,20 +1328,25 @@ watch(
 }
 .records-table thead tr {
   height: 40px;
+  border-bottom: 1px solid var(--sl-border-default);
 }
 .records-table tbody tr {
   box-sizing: border-box;
   min-height: 56px;
-  border-top: 1px solid var(--sl-border-default);
+  border-bottom: 1px solid var(--sl-border-soft);
   cursor: pointer;
+}
+.records-table tbody tr:last-child {
+  border-bottom: 0;
 }
 .records-table th {
   height: auto;
   padding: 0;
   text-align: left;
   color: var(--sl-text-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
+  line-height: 1;
 }
 .records-table td {
   min-width: 0;
@@ -1425,11 +1430,21 @@ watch(
 .record-status.is-pending::before {
   background: #c27a0a;
 }
-.record-actions {
-  text-align: right;
-}
 .records-table td.record-actions {
+  display: flex;
+  justify-content: flex-end;
   padding-block: 0;
+}
+.record-actions :deep(.row-action-menu) {
+  align-items: center;
+  height: 28px;
+  margin-inline-end: calc((28px - var(--sl-dropdown-height)) / 2);
+}
+.record-actions :deep(.row-action-trigger svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.7;
+  transform: rotate(90deg);
 }
 .records-table time {
   font-size: 13px;
@@ -1466,6 +1481,14 @@ watch(
   line-height: 1.65;
 }
 @media (width > 820px) {
+  .record-title:not(:focus-visible) > span {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
   @container notification-records (max-width: 540px) {
     .records-table tr {
       grid-template-columns: minmax(0, 1fr) 72px 76px 84px 44px;
@@ -1474,14 +1497,6 @@ watch(
     .records-table th {
       overflow-wrap: anywhere;
       line-height: 1.2;
-    }
-    .record-title:not(:focus-visible) > span {
-      display: -webkit-box;
-      overflow: hidden;
-      overflow-wrap: anywhere;
-      white-space: normal;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
     }
   }
 }
@@ -1523,8 +1538,8 @@ watch(
     display: block;
   }
   .records-table tbody tr {
-    padding: 12px 14px 4px;
-    border-top: 1px solid var(--sl-border-default);
+    padding: 15px 14px 12px;
+    border-bottom-color: var(--sl-border-default);
   }
   .records-table td {
     height: auto;
@@ -1533,6 +1548,16 @@ watch(
   }
   .records-table td:first-child {
     padding: 0 0 6px;
+  }
+  .record-title {
+    font-size: 13px;
+  }
+  .record-secondary {
+    margin-top: 2px;
+    font-size: 10.5px;
+  }
+  .record-secondary:not(.record-delivery-error) {
+    color: var(--sl-text-muted);
   }
   .records-table td.record-mobile-field {
     display: grid;
@@ -1545,11 +1570,14 @@ watch(
     color: var(--sl-text-muted);
     font-size: 11px;
     font-weight: 500;
+    line-height: 1.5;
+  }
+  .records-table .record-status,
+  .records-table time {
+    font-size: 12px;
   }
   .records-table td.record-actions {
-    display: flex;
-    justify-content: flex-end;
-    padding-block: 0;
+    padding-block: 6px 3px;
   }
   :global(
     :root:has(.layout-admin)
