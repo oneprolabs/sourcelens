@@ -261,6 +261,7 @@
                 <tr>
                   <th class="table-head share-review-checkbox">
                     <input
+                      ref="desktopSelectAll"
                       type="checkbox"
                       class="share-review-select"
                       :aria-label="t('common.selectAll')"
@@ -293,7 +294,7 @@
                 <tr
                   v-for="row in rows"
                   :key="row.uuid"
-                  class="cursor-pointer transition-colors hover:bg-line-soft"
+                  class="cursor-pointer transition-colors"
                   @click="openDetail(row)"
                 >
                   <td class="table-cell share-review-checkbox" @click.stop>
@@ -309,19 +310,19 @@
                   <td class="table-cell share-review-title-cell">
                     <div class="share-review-title-content">
                       <span class="share-review-icon" aria-hidden="true">
-                        <Share2 :size="15" />
+                        <Share2 :size="17" />
                       </span>
-                      <div class="min-w-0">
+                      <div class="share-review-desktop-copy">
                         <button
                           type="button"
-                          class="share-review-truncate font-medium text-ink-800"
+                          class="share-review-desktop-title"
                           :title="row.title"
                           @click.stop="openDetail(row)"
                         >
                           {{ row.title }}
                         </button>
                         <div
-                          class="share-review-truncate text-xs text-ink-400"
+                          class="share-review-truncate share-review-desktop-snippet"
                           :title="row.answer_snippet"
                         >
                           {{ row.answer_snippet }}
@@ -333,16 +334,19 @@
                     <div class="share-review-assistant-copy">
                       <span
                         class="share-review-visibility"
-                        :data-visibility="row.assistant_visibility || 'private'"
+                        :data-visibility="
+                          assistantVisibility(row.assistant_visibility ?? null)
+                        "
                         :title="
-                          t(
-                            `lensAdmin.visibility.${row.assistant_visibility || 'private'}Desc`
+                          assistantVisibilityDescription(
+                            row.assistant_visibility
                           )
                         "
                       >
                         {{
-                          t(
-                            `lensAdmin.visibility.${row.assistant_visibility || 'private'}`
+                          assistantVisibilityLabel(
+                            row.assistant_visibility ?? null,
+                            t
                           )
                         }}
                       </span>
@@ -483,7 +487,8 @@
               <dd>
                 {{ detail.assistant_name || '-'
                 }}<template v-if="detail.assistant_visibility">
-                  · {{ assistantVisibilityLabel(detail.assistant_visibility) }}
+                  ·
+                  {{ assistantVisibilityLabel(detail.assistant_visibility, t) }}
                 </template>
               </dd>
               <dt>{{ t('lens.qa.publishedBy') }}</dt>
@@ -629,6 +634,10 @@ import { formatRelativeTime } from '@/utils/timezone'
 import { useUserStore } from '@/store/user'
 import { useToast } from '@/composables/useToast'
 import { useTableSelection } from '@/composables/useTableSelection'
+import {
+  assistantVisibility,
+  assistantVisibilityLabel
+} from '@/pages/lens/assistantDetails'
 
 import { applyShareReviewBatch } from './shareReviewBatch'
 
@@ -655,6 +664,7 @@ const activeTab = computed(() => {
 const searchQuery = ref('')
 const searchInput = ref(null)
 const reviewContent = ref(null)
+const desktopSelectAll = ref(null)
 const assistantFilter = ref('')
 const assistants = ref([])
 const statusCounts = ref({})
@@ -885,8 +895,11 @@ function reviewStatus(row) {
       : 'Pending'
 }
 
-function assistantVisibilityLabel(visibility) {
-  return t(`lensAdmin.visibility.${visibility}`)
+function assistantVisibilityDescription(visibility) {
+  const key = assistantVisibility(visibility ?? null)
+  return key === 'unknown'
+    ? assistantVisibilityLabel(key, t)
+    : t(`lensAdmin.visibility.${key}Desc`)
 }
 
 function rowActions(row) {
@@ -1043,9 +1056,15 @@ function reviewIdentity() {
 
 watch(reviewIdentity, closeHideConfirmation)
 
-function cancelBulkSelection() {
+async function cancelBulkSelection() {
   bulkGeneration++
   clearSelection()
+  await nextTick()
+  if (!pageActive || document.activeElement !== document.body) return
+  const target = desktopSelectAll.value?.getClientRects().length
+    ? desktopSelectAll.value
+    : reviewContent.value?.querySelector('.share-review-mobile-select input')
+  target?.focus()
 }
 
 async function runBulkAction(action) {
@@ -1511,10 +1530,23 @@ onBeforeUnmount(() => {
 .share-review-mobile-list {
   display: none;
 }
+.share-review-table-wrap {
+  container-type: inline-size;
+}
+
 .share-review-table-wrap table {
+  --review-status-listed: #1fa56f;
+  --review-status-pending: #c27a0a;
+  --review-status-hidden: #d4503f;
   min-width: 0;
   border-collapse: separate;
   border-spacing: 0;
+}
+
+:global(:root[data-theme='dark'] .share-review-table-wrap table) {
+  --review-status-listed: #49d39a;
+  --review-status-pending: #efb04c;
+  --review-status-hidden: #f2806f;
 }
 
 .share-review-check-col {
@@ -1522,20 +1554,20 @@ onBeforeUnmount(() => {
 }
 
 .share-review-title-col {
-  width: 33.8%;
+  width: calc((100cqw - 562px) * 2 / 3 + 16px);
 }
 
 col.share-review-publisher {
-  width: 9.7%;
+  width: 106px;
 }
 
 .share-review-status-col,
 .share-review-date-col {
-  width: 10.6%;
+  width: 116px;
 }
 
 col.share-review-views {
-  width: 7.3%;
+  width: 80px;
 }
 
 .share-review-action-col {
@@ -1569,13 +1601,29 @@ tbody tr:last-child .table-cell {
   border-bottom: 0;
 }
 
+.share-review-table-wrap tbody tr:hover {
+  background: var(--sl-bg-hover);
+}
+
+.share-review-table-wrap tbody tr:has(.share-review-select:checked) {
+  background: var(--sl-brand-soft);
+}
+
+tbody tr:has(.share-review-select:checked) .share-review-checkbox {
+  box-shadow: inset 2px 0 var(--sl-accent);
+}
+
 :is(.table-head, .table-cell).share-review-views {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
+.table-cell.share-review-views {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
 .table-cell.share-review-actions-cell {
-  padding-right: 16px;
+  padding-inline-end: calc(30px - var(--sl-dropdown-height) / 2);
   text-align: right;
 }
 
@@ -1597,9 +1645,33 @@ tbody tr:last-child .table-cell {
   min-width: 0;
 }
 
-.share-review-title-content button {
-  max-width: 100%;
+.share-review-desktop-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.share-review-desktop-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   text-align: left;
+  color: var(--sl-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.share-review-desktop-snippet {
+  color: var(--sl-text-muted);
+  font:
+    400 12px/1.2 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 
 .share-review-icon {
@@ -1620,26 +1692,26 @@ tbody tr:last-child .table-cell {
 }
 
 .share-review-visibility {
-  display: inline-flex;
+  display: block;
+  height: 22px;
+  max-width: 100%;
   flex-shrink: 0;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: #eef0f4;
-  color: #747d8d;
-  font-size: 11px;
-  line-height: 1.4;
+  overflow: hidden;
+  padding-inline: 10px;
+  border-radius: 6px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 22px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .share-review-visibility[data-visibility='tenant'],
 .share-review-visibility[data-visibility='public'] {
-  background: #e5f7ee;
-  color: #189a68;
-}
-
-:global(:root[data-theme='dark'] .share-review-visibility) {
-  background: #30323a;
-  color: #a7a9b5;
+  background: #e6f7ef;
+  color: #166447;
 }
 
 :global(
@@ -1648,7 +1720,7 @@ tbody tr:last-child .table-cell {
 :global(
   :root[data-theme='dark'] .share-review-visibility[data-visibility='public']
 ) {
-  background: #233d36;
+  background: rgba(73, 211, 154, 0.14);
   color: #49d39a;
 }
 
@@ -1678,6 +1750,31 @@ tbody tr:last-child .table-cell {
   background: #8d94a3;
 }
 
+table .share-review-status {
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+table .share-review-status::before {
+  width: 7px;
+  height: 7px;
+  flex-basis: 7px;
+}
+
+table .share-review-status-Listed::before {
+  background: var(--review-status-listed);
+}
+
+table .share-review-status-Pending::before {
+  background: var(--review-status-pending);
+}
+
+table .share-review-status-Hidden::before {
+  background: var(--review-status-hidden);
+}
+
 .table-cell:is(
   .share-review-title-cell,
   .share-review-assistant,
@@ -1689,16 +1786,11 @@ tbody tr:last-child .table-cell {
 .share-review-assistant-copy {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 2px 6px;
-}
-
-.share-review-assistant-copy .share-review-visibility {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 5px;
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 .share-review-truncate {
@@ -1802,14 +1894,6 @@ tbody tr:last-child .table-cell {
   .share-review-publisher,
   .share-review-views {
     display: none;
-  }
-
-  .share-review-title-content button {
-    display: -webkit-box;
-    overflow-wrap: anywhere;
-    white-space: normal;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
   }
 }
 
