@@ -18,7 +18,7 @@
         :class="
           accessState && !loading
             ? 'public-qa-detail-gate flex flex-col justify-center p-6'
-            : 'px-3 pt-3.5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] min-[821px]:px-8 min-[821px]:pt-4 min-[821px]:pb-8'
+            : 'public-qa-detail-main px-3 pt-3.5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] min-[821px]:px-8 min-[821px]:pt-4 min-[821px]:pb-8'
         "
       >
         <BaseLoading v-if="loading" />
@@ -482,6 +482,42 @@ onBeforeUnmount(() => {
 @media (min-width: 860px) {
   .public-qa-detail-scroll {
     scrollbar-gutter: stable both-edges;
+  }
+}
+
+@media (width < 360px) {
+  .qa-detail-page .public-qa-detail-scroll {
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (360px <= width < 860px) {
+  .qa-detail-page {
+    container-type: inline-size;
+  }
+
+  .qa-detail-page .public-qa-detail-main {
+    --qa-detail-padding: 12px;
+    --qa-detail-width: min(100cqi, 820px);
+    --qa-detail-start: calc((100cqi - var(--qa-detail-width)) / 2);
+    --qa-detail-room: calc(100% - var(--qa-detail-start));
+    width: var(--qa-detail-room);
+    margin-inline-start: var(--qa-detail-start);
+    /* Take the scrollbar from the end padding so the content stays put. */
+    padding-inline-end: clamp(
+      0px,
+      calc(
+        var(--qa-detail-room) - var(--qa-detail-width) +
+          var(--qa-detail-padding)
+      ),
+      var(--qa-detail-padding)
+    );
+  }
+}
+
+@media (821px <= width < 860px) {
+  .qa-detail-page .public-qa-detail-main {
+    --qa-detail-padding: 32px;
   }
 }
 
