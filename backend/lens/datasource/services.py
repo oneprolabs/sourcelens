@@ -14,6 +14,7 @@ from ..models import DataSource, DataSourceCredential, GlobalSetting, LensNode
 from ..node_access import nodes_available_to_tenant
 from ..plugins.snapshots import create_datasource_sync_snapshot
 from ..services import lensnode_group_name
+from .storage_paths import NodeDatasourcePaths
 
 logger = logging.getLogger(__name__)
 
@@ -76,44 +77,23 @@ class DataSourceDispatchError(RuntimeError):
 
 
 def normalize_workspace_target_path(value, workspace_path=WORKSPACE_ROOT):
-    """Return a safe absolute target path under a LensNode workspace."""
+    """Return a safe configured target reference for a LensNode."""
 
-    raw = str(value or "").strip()
-    workspace = str(workspace_path or WORKSPACE_ROOT).rstrip("/")
-    if not workspace.startswith("/"):
-        raise DataSourcePathError("LENS_SOURCE_WORKSPACE_PATH_INVALID")
-
-    if not raw:
-        raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_REQUIRED")
-
-    if raw == workspace:
-        raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_REQUIRED")
-
-    if raw.startswith(f"{workspace}/"):
-        relative = raw[len(workspace) + 1 :]
-    else:
-        if raw.startswith("/"):
-            raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_INVALID")
-        relative = raw
-
-    path = PurePosixPath(relative)
-    if path.is_absolute():
-        raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_INVALID")
-    if any(part in {"", ".", ".."} for part in path.parts):
-        raise DataSourcePathError("LENS_SOURCE_TARGET_PATH_INVALID")
-
-    return f"{workspace}/{path.as_posix()}"
+    try:
+        return NodeDatasourcePaths.for_workspace(workspace_path or WORKSPACE_ROOT).configured_target(value)
+    except ValueError as exc:
+        raise DataSourcePathError(str(exc)) from exc
 
 
 def datasource_default_target_path(lensnode, datasource_uuid):
-    """Return the unified /datasources/<uuid> directory on a LensNode."""
+    """Return the legacy target reference for a node-managed datasource."""
 
-    workspace = str(
-        getattr(lensnode, "workspace_path", "") or ""
-    ).strip().rstrip("/")
-    if not workspace:
-        raise DataSourcePathError("LENS_SOURCE_WORKSPACE_PATH_INVALID")
-    return f"{workspace}/datasources/{datasource_uuid}"
+    try:
+        return NodeDatasourcePaths.for_workspace(getattr(lensnode, "workspace_path", None)).default_target(
+            datasource_uuid,
+        )
+    except ValueError as exc:
+        raise DataSourcePathError(str(exc)) from exc
 
 
 def datasource_storage_target_path(datasource, lensnode=None):
@@ -291,7 +271,18 @@ def get_datasource_upload_limits():
     }
 
 
-def check_datasource_path(lensnode, target_path, source_type, config=None):
+def _datasource_identity(datasource, lensnode):
+    """Send the datasource owner recorded by the control plane."""
+
+    if datasource is None:
+        return {}
+    payload = {"datasource_uuid": str(datasource.uuid)}
+    if datasource.tenant_id and (getattr(lensnode, "labels", None) or {}).get("tenant_storage_v1"):
+        payload["tenant_uuid"] = str(datasource.tenant_id)
+    return payload
+
+
+def check_datasource_path(lensnode, target_path, source_type, config=None, *, datasource=None):
     """Ask a LensNode to inspect a datasource target path."""
 
     target_path = normalize_workspace_target_path(
@@ -303,6 +294,7 @@ def check_datasource_path(lensnode, target_path, source_type, config=None):
         lensnode,
         {
             "type": "datasource_check_path",
+            **_datasource_identity(datasource, lensnode),
             "request_id": request_id,
             "target_path": target_path,
             "source_type": source_type,
@@ -337,7 +329,7 @@ def list_datasource_files(datasource, page=1, page_size=20, **filters):
         {
             "type": "datasource_list_files",
             "request_id": request_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, lensnode),
             "source_type": datasource.source_type,
             "target_path": target_path,
             "page": page,
@@ -372,7 +364,7 @@ def delete_datasource_upload(datasource, filename, version=1):
         {
             "type": "datasource_upload_delete",
             "request_id": request_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, lensnode),
             "filename": raw_name,
             "upload_version": upload_version,
         },
@@ -463,7 +455,7 @@ def dispatch_datasource_sync_async(
                 "conversion_token": conversion_token,
                 "request_id": request_id,
                 "task_id": task_id,
-                "datasource_uuid": str(datasource.uuid),
+                **_datasource_identity(datasource, lensnode),
                 "lensnode_id": str(datasource.lensnode_id or ""),
                 "snapshot_uuid": str(snapshot.uuid),
                 "plugin_key": snapshot.plugin_key,
@@ -487,7 +479,7 @@ def dispatch_datasource_sync_async(
             "conversion_token": conversion_token,
             "request_id": request_id,
             "task_id": task_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, lensnode),
             "source_type": datasource.source_type,
             "name": datasource.name,
             "config": config,
@@ -533,7 +525,7 @@ def dispatch_datasource_conversion_async(
             "conversion_token": conversion_token,
             "request_id": request_id,
             "task_id": task_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, lensnode),
             "source_type": datasource.source_type,
             "name": datasource.name,
             "conversion": conversion,
@@ -613,7 +605,7 @@ def dispatch_datasource_upload_begin(
             "plugin_key": datasource.plugin_key,
             "request_id": request_id,
             "task_id": task_id,
-            "datasource_uuid": str(datasource.uuid),
+            **_datasource_identity(datasource, execution_node),
             "datasource_name": datasource.name,
             "source_type": DataSource.SourceType.UPLOAD,
             "target_path": datasource_storage_target_path(

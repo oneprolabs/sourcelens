@@ -16,6 +16,7 @@ from lensnode.session_workspace import (
     session_lock,
     session_root,
 )
+from lensnode.tenant_storage import TenantPaths, scoped_config
 
 
 @pytest.fixture
@@ -42,6 +43,31 @@ def test_runs_share_session_root_but_have_distinct_directories(config):
         expected / "runs" / second_run
     )
     assert not (Path(config.workspace_path) / "sessions").exists()
+
+
+def test_tenant_scopes_isolate_the_same_session_id(config):
+    session_id, run_id, tenant_a, tenant_b = (str(uuid4()) for _ in range(4))
+    first = scoped_config(config, tenant_a)
+    second = scoped_config(config, tenant_b)
+    left = run_root(first, session_id, run_id)
+    right = run_root(second, session_id, run_id)
+    left.mkdir(parents=True)
+    right.mkdir(parents=True)
+    assert left == Path(config.runtime_path) / "tenants" / tenant_a / "sessions" / session_id / "runs" / run_id
+    assert cleanup_session(first, session_id)
+    assert right.is_dir()
+    assert not left.exists()
+
+
+def test_tenant_scope_rejects_symlink_alias(config, tmp_path):
+    tenant = str(uuid4())
+    shared = Path(config.workspace_path)
+    (shared / "tenants").mkdir(parents=True)
+    other = tmp_path / "other"
+    other.mkdir()
+    (shared / "tenants" / tenant).symlink_to(other, target_is_directory=True)
+    with pytest.raises(ValueError, match="Tenant"):
+        TenantPaths.from_roots(shared, tenant_uuid=tenant)
 
 
 @pytest.mark.parametrize("runtime_path", [None, ""])

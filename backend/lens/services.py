@@ -3302,6 +3302,15 @@ def _publish_lensnode_message(
         publish(lensnode_group_name(lensnode_uuid))
 
 
+def _run_storage_identity(run):
+    """Return the namespace pinned at dispatch for later Run commands."""
+
+    execution = getattr(run, "execution", None)
+    if run.tenant_id and execution and (execution.runtime_snapshot or {}).get("tenant_storage_v1"):
+        return {"tenant_uuid": str(run.tenant_id)}
+    return {}
+
+
 def dispatch_run_to_lensnode(
     run,
     rewritten_question,
@@ -3337,12 +3346,24 @@ def dispatch_run_to_lensnode(
     from .datasource.packages import run_datasource_snapshots
 
     snapshots = runtime_snapshot.get("datasource_snapshots")
+    snapshot_changed = False
     if snapshots is None:
         try:
             snapshots = run_datasource_snapshots(run)
         except ValueError as exc:
             raise LensNodeDispatchError(str(exc)) from exc
         runtime_snapshot["datasource_snapshots"] = snapshots
+        snapshot_changed = True
+    if "tenant_storage_v1" not in runtime_snapshot:
+        runtime_snapshot["tenant_storage_v1"] = bool(
+            not resume and run.tenant_id and (run.lensnode.labels or {}).get("tenant_storage_v1")
+            and (not run.parent_run_id or _run_storage_identity(run.parent_run))
+        )
+        snapshot_changed = True
+    scoped_storage = runtime_snapshot["tenant_storage_v1"]
+    if scoped_storage and not (run.lensnode.labels or {}).get("tenant_storage_v1"):
+        raise LensNodeDispatchError("LENSNODE_TENANT_STORAGE_UNAVAILABLE")
+    if snapshot_changed:
         execution.runtime_snapshot = runtime_snapshot
         if protected:
             if not RunExecution.objects.filter(pk=execution.pk, dispatch_id=dispatch_id).update(
@@ -3448,6 +3469,7 @@ def dispatch_run_to_lensnode(
                 **({"admission_id": str(run.admission_id)} if protected else {}),
                 "run_uuid": str(run.uuid),
                 "session_uuid": str(run.session.uuid),
+                **({"tenant_uuid": str(run.tenant_id)} if scoped_storage else {}),
                 "parent_run_uuid": (
                     str(run.parent_run.uuid) if run.parent_run_id else ""
                 ),
@@ -3568,6 +3590,7 @@ def cancel_run_on_lensnode(run):
                 "payload": {
                     "type": "run_cancel",
                     "run_uuid": str(run.uuid),
+                    **_run_storage_identity(run),
                     **({"confirm_stopped": True} if node_uuid in dispatched_nodes else {}),
                     **({"dispatch_stops": dispatch_stops} if dispatch_stops else {}),
                 },
@@ -3763,6 +3786,7 @@ def retry_terminal_run_stops(lensnode_uuid, limit=100):
                 "payload": {
                     "type": "run_cancel",
                     "run_uuid": str(attempt.run.uuid),
+                    **_run_storage_identity(attempt.run),
                     "confirm_stopped": True,
                     **({"dispatch_stops": dispatch_stops} if dispatch_stops else {}),
                 },

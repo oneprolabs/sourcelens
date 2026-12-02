@@ -5,7 +5,8 @@ import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from pathlib import Path
+
+from .tenant_storage import TenantPaths
 
 try:
     import fcntl
@@ -35,8 +36,9 @@ class RunStopStore:
     """Keep a cancellation fence across reconnects and LensNode restarts."""
 
     def __init__(self, workspace_path):
-        self.path = Path(workspace_path) / ".lensnode" / "run-stops.sqlite3"
-        self.lock_path = self.path.parent / "run-locks"
+        paths = TenantPaths.for_workspace(workspace_path)
+        self.path = paths.run_stop_database
+        self.lock_path = paths.run_execution_locks
 
     @property
     def workspace_id(self):

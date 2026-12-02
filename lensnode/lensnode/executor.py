@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from .agent_runtime import LensDeepAgentRuntime
 from .checkpoint import cleanup_run_checkpoint
+from .tenant_storage import scoped_config
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
 from .runtime_resources import cleanup_run_runtime_resources
 from .run_stop import RunStopStore
@@ -167,6 +168,7 @@ async def _cleanup_after_cancelled_worker(
     run_uuid,
     workspace_path,
     runtime_path=None,
+    execution_workspace=None,
 ):
     """Clean durable Run state after its synchronous worker has stopped."""
 
@@ -181,8 +183,8 @@ async def _cleanup_after_cancelled_worker(
         except Exception:
             break
     lock = None
-    if workspace_path:
-        store = RunStopStore(workspace_path)
+    if execution_workspace or workspace_path:
+        store = RunStopStore(execution_workspace or getattr(workspace_path, "legacy_workspace", workspace_path))
         while lock is None:
             try:
                 lock = store.acquire_run_lock(run_uuid, exclusive=True)
@@ -321,6 +323,7 @@ class LensNodeExecutor:
                     run_uuid,
                     workspace_path,
                     runtime_path,
+                    getattr(getattr(getattr(self, "agent", None), "config", None), "workspace_path", None),
                 )
             finally:
                 cleanup_runs.discard(run_uuid)
@@ -359,6 +362,22 @@ class LensNodeExecutor:
     async def execute(self, command, emit):
         """Execute one run_start command and emit protocol frames."""
 
+        try:
+            config = scoped_config(self.agent.config, command.get("tenant_uuid"))
+        except (OSError, ValueError, RuntimeError):
+            emit({
+                "type": "run_done",
+                "run_uuid": command["run_uuid"],
+                "status": "failed",
+                "error": "TENANT_STORAGE_INVALID",
+                "detail": {"message": "The workspace is temporarily unavailable."},
+            })
+            return
+        agent = self.agent
+        if config is not self.agent.config:
+            agent = LensDeepAgentRuntime(
+                config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
+            )
         started_at = utc_now()
         run_uuid = command["run_uuid"]
         trajectory = RunTrajectory(
@@ -403,7 +422,7 @@ class LensNodeExecutor:
         cleanup_deferred = False
         remaining_timeout_s = _remaining_run_timeout_seconds(command)
         idle_timeout_s = getattr(
-            self.agent.config, "run_idle_timeout_s", 180
+            config, "run_idle_timeout_s", 180
         )
         target_dir_names = ", ".join(
             item.get("path", "") for item in target_dirs
@@ -552,7 +571,7 @@ class LensNodeExecutor:
                     emit_checkpoint_ready
                 )
             answer_task = asyncio.create_task(
-                self.agent.answer(command, **answer_options)
+                agent.answer(command, **answer_options)
             )
 
             async def emit_run_activity():
@@ -646,8 +665,9 @@ class LensNodeExecutor:
                 cancel_event.set()
                 self._track_pending_worker(run_uuid, answer_task)
                 if command.get("_explicit_cancel"):
-                    workspace_path = getattr(self.agent.config, "workspace_path", None)
-                    runtime_path = getattr(self.agent.config, "runtime_path", None)
+                    paths = getattr(config, "storage_paths", None)
+                    workspace_path = paths or getattr(config, "workspace_path", None)
+                    runtime_path = paths or getattr(config, "runtime_path", None)
                     cleanup_deferred = self.defer_cleanup_until_worker_stops(
                         run_uuid,
                         workspace_path,
@@ -843,16 +863,9 @@ class LensNodeExecutor:
             )
         finally:
             if command.get("_explicit_cancel") and not cleanup_deferred:
-                workspace_path = getattr(
-                    self.agent.config,
-                    "workspace_path",
-                    None,
-                )
-                runtime_path = getattr(
-                    self.agent.config,
-                    "runtime_path",
-                    None,
-                )
+                paths = getattr(config, "storage_paths", None)
+                workspace_path = paths or getattr(config, "workspace_path", None)
+                runtime_path = paths or getattr(config, "runtime_path", None)
                 cleanup_deferred = self.defer_cleanup_until_worker_stops(
                     run_uuid,
                     workspace_path,

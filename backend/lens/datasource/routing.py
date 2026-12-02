@@ -50,6 +50,7 @@ def _unavailable_datasource_uuids(run, rows):
                 lensnode,
                 target,
                 row.datasource.source_type,
+                datasource=row.datasource,
             )
         except Exception:
             # Fail open: a transient control-plane fault must not block a run.

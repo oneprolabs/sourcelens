@@ -1,5 +1,7 @@
-from dataclasses import dataclass
 import os
+from dataclasses import dataclass
+
+from .tenant_storage import TenantPaths
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class LensNodeConfig:
     max_concurrent_datasource_syncs: int = 1
     runtime_path: str = "/workspace"
     git_max_bytes: int = 1024 * 1024 * 1024
+    storage_paths: TenantPaths | None = None
 
 
 def _optional_int(value):

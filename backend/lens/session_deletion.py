@@ -73,7 +73,7 @@ def _clean_session_storage(sessions):
 def delete_sessions(queryset):
     """Remove protected run dependents before sessions while retaining published shares."""
 
-    sessions = list(queryset.select_for_update().only("pk", "uuid", "user_id").order_by("uuid"))
+    sessions = list(queryset.select_for_update().only("pk", "uuid", "user_id", "tenant_id").order_by("uuid"))
     if not sessions:
         return
     session_ids = [session.pk for session in sessions]
@@ -82,13 +82,21 @@ def delete_sessions(queryset):
     runs = Run.objects.filter(session_id__in=session_ids)
     targets = set(runs.exclude(lensnode=None).values_list("session__uuid", "lensnode__uuid"))
     targets.update(runs.filter(execution__isnull=False).values_list("session__uuid", "execution__lensnode__uuid"))
+    tenant_ids = {session.uuid: session.tenant_id for session in sessions}
     SessionCleanupOperation.objects.bulk_create(
         [
-            SessionCleanupOperation(session_uuid=session_uuid, lensnode_uuid=node_uuid)
+            SessionCleanupOperation(
+                session_uuid=session_uuid, lensnode_uuid=node_uuid, tenant_uuid=tenant_ids[session_uuid],
+            )
             for session_uuid, node_uuid in targets
         ],
         ignore_conflicts=True,
     )
+    for session_uuid, tenant_uuid in tenant_ids.items():
+        if tenant_uuid is not None:
+            SessionCleanupOperation.objects.filter(session_uuid=session_uuid, tenant_uuid__isnull=True).update(
+                tenant_uuid=tenant_uuid,
+            )
     snapshots = ExecutionSnapshot.objects.filter(run__in=runs)
     CredentialLease.objects.filter(snapshot__in=snapshots).delete()
     PluginInvocation.objects.filter(snapshot__in=snapshots).delete()

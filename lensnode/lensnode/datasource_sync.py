@@ -33,6 +33,7 @@ from .path_rules import sidecar_path
 from .path_rules import source_sha256
 from .path_rules import stable_suffix
 from .path_rules import unique_child_path
+from .tenant_storage import TenantPaths
 
 WORKSPACE_ROOT = "/workspace"
 GIT_SHALLOW_DEPTH = "1"
@@ -86,7 +87,7 @@ def utc_timestamp():
 def normalize_target_path(target_path, workspace_path=WORKSPACE_ROOT):
     """Return a safe target path inside the LensNode workspace."""
 
-    workspace = Path(workspace_path or WORKSPACE_ROOT).resolve()
+    workspace = TenantPaths.for_workspace(workspace_path or WORKSPACE_ROOT).workspace
     raw = str(target_path or "").strip()
     if not raw:
         raise DataSourceSyncError("LENS_SOURCE_TARGET_PATH_REQUIRED")
@@ -877,9 +878,19 @@ def _upload_datasource_root(datasource_uuid, workspace_path=WORKSPACE_ROOT):
     safe_uuid = safe_filename(datasource_uuid)
     if not safe_uuid:
         raise DataSourceSyncError("DATASOURCE_UPLOAD_DATASOURCE_INVALID")
-    root = (Path(workspace_path).resolve() / "datasources" / safe_uuid)
+    root = _existing_upload_root(workspace_path, safe_uuid)
     root.mkdir(parents=True, exist_ok=True)
     return root
+
+
+def _existing_upload_root(workspace_path, datasource_uuid):
+    """Resolve an upload datasource without creating it."""
+
+    try:
+        paths = TenantPaths.for_workspace(workspace_path)
+        return paths.datasource(datasource_uuid, legacy_name=paths.tenant_uuid is None)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise DataSourceSyncError("DATASOURCE_UPLOAD_DATASOURCE_INVALID") from exc
 
 
 def upload_part_paths(datasource_root, task_id):
@@ -1280,9 +1291,7 @@ def delete_datasource_upload(command, workspace_path=WORKSPACE_ROOT):
         version = int(command.get("upload_version") or 1)
     except (TypeError, ValueError):
         version = 1
-    root = (
-        Path(workspace_path).resolve() / "datasources" / datasource_uuid
-    ).resolve()
+    root = _existing_upload_root(workspace_path, datasource_uuid)
     deleted = ""
     if _is_upload_archive(filename):
         stem = Path(filename).stem

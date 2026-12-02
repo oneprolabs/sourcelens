@@ -72,6 +72,7 @@ from .session_datasources import (
     local_datasource_target,
 )
 from .session_workspace import cleanup_session
+from .tenant_storage import TenantPaths, datasource_command, is_tenant_storage_path, scoped_config, storage_roots
 from .tls import create_config_ssl_context
 from .tls import warn_if_verification_disabled
 from .workspace import available_dirs
@@ -431,21 +432,17 @@ class LensNodeClient:
             await asyncio.sleep(RUNTIME_CLEANUP_INTERVAL_S)
             if self.stopping.is_set():
                 break
-            await asyncio.to_thread(
-                cleanup_stale_runtime_resources,
-                workspace_path,
-                int(checkpoint_ttl_hours() * 3600),
-            )
+            for root in storage_roots(workspace_path):
+                await asyncio.to_thread(
+                    cleanup_stale_runtime_resources, root, int(checkpoint_ttl_hours() * 3600),
+                )
             active_run_uuids = [
                 run_uuid
                 for run_uuid in self.running_tasks
                 if not run_uuid.startswith("datasource:")
             ]
-            await asyncio.to_thread(
-                cleanup_expired_checkpoints,
-                workspace_path,
-                active_run_uuids,
-            )
+            for root in storage_roots(getattr(self.config, "workspace_path", None) or workspace_path):
+                await asyncio.to_thread(cleanup_expired_checkpoints, root, active_run_uuids)
 
     async def stop(self):
         """Gracefully drain in-flight runs, then stop the client.
@@ -866,9 +863,13 @@ class LensNodeClient:
         elif message_type == "session_cleanup":
             session_uuid = str(message.get("session_uuid") or "")
             try:
+                config = scoped_config(self.config, message.get("tenant_uuid"))
                 removed = await asyncio.to_thread(
-                    cleanup_session, self.config, session_uuid
+                    cleanup_session, config, session_uuid
                 )
+                if config is not self.config:
+                    legacy_removed = await asyncio.to_thread(cleanup_session, self.config, session_uuid)
+                    removed = removed or legacy_removed
                 self._enqueue({
                     "type": "session_cleanup_done",
                     "session_uuid": session_uuid,
@@ -884,11 +885,11 @@ class LensNodeClient:
         elif message_type == "delegation_done":
             delegation_events.publish(message)
         elif message_type == "skill_cache_invalidate":
-            await asyncio.to_thread(
-                delete_skill_cache,
-                getattr(self.config, "workspace_path", None),
-                message.get("skill_uuid"),
-            )
+            workspace = getattr(self.config, "workspace_path", None)
+            runtime = getattr(self.config, "runtime_path", None)
+            for base in dict.fromkeys(value for value in (workspace, runtime) if value):
+                for root in storage_roots(base):
+                    await asyncio.to_thread(delete_skill_cache, root, message.get("skill_uuid"))
         elif message_type == "health_probe":
             request_id = str(message.get("request_id") or "")
             if request_id:
@@ -985,33 +986,8 @@ class LensNodeClient:
                         task.cancel()
                 else:
                     task.cancel()
-            if task is None:
-                runtime_path = getattr(self.config, "runtime_path", None)
-                if not runtime_path:
-                    runtime_path = getattr(
-                        self.config,
-                        "workspace_path",
-                        None,
-                    )
-                workspace_path = getattr(self.config, "workspace_path", None)
-                cleanup_deferred = self.executor.defer_cleanup_until_worker_stops(
-                    run_uuid,
-                    workspace_path,
-                    runtime_path,
-                )
-                if not cleanup_deferred:
-                    cleanup_run_checkpoint(run_uuid, workspace_path)
-                    cleanup_run_runtime_resources(runtime_path, run_uuid)
-            elif command is None:
-                workspace_path = getattr(self.config, "workspace_path", None)
-                runtime_path = getattr(self.config, "runtime_path", None) or workspace_path
-                cleanup_deferred = self.executor.defer_cleanup_until_worker_stops(
-                    run_uuid,
-                    workspace_path,
-                    runtime_path,
-                )
-                if not cleanup_deferred:
-                    cleanup_run_checkpoint(run_uuid, workspace_path)
+            if command is None:
+                self._cleanup_run_storage(run_uuid, message.get("tenant_uuid"), cleanup_runtime=task is None)
             if confirm_stopped:
                 self._request_run_stop_confirmation(run_uuid, task)
             LOGGER.info(
@@ -1055,18 +1031,8 @@ class LensNodeClient:
                 return
             if len(pending_items) > len(matching_items):
                 return
-            workspace_path = getattr(self.config, "workspace_path", None)
-            runtime_path = getattr(self.config, "runtime_path", None)
-            if not runtime_path:
-                runtime_path = workspace_path
-            cleanup_deferred = self.executor.defer_cleanup_until_worker_stops(
-                run_uuid,
-                workspace_path,
-                runtime_path,
-            )
-            if not cleanup_deferred:
-                cleanup_run_checkpoint(run_uuid, workspace_path)
-                cleanup_run_runtime_resources(runtime_path, run_uuid)
+            terminal = matching_items[0][1] if matching_items else {}
+            self._cleanup_run_storage(run_uuid, terminal.get("tenant_uuid"))
         elif message_type == "run_stopped_ack":
             run_uuid = str(message.get("run_uuid") or "")
             confirmed_at = message.get("stop_confirmed_at")
@@ -1330,16 +1296,7 @@ class LensNodeClient:
         self.admitted_runs.discard(run_uuid)
         try:
             if command.get("_explicit_cancel"):
-                workspace_path = getattr(self.config, "workspace_path", None)
-                runtime_path = getattr(self.config, "runtime_path", None) or workspace_path
-                cleanup_deferred = self.executor.defer_cleanup_until_worker_stops(
-                    run_uuid,
-                    workspace_path,
-                    runtime_path,
-                )
-                if not cleanup_deferred:
-                    cleanup_run_checkpoint(run_uuid, workspace_path)
-                    cleanup_run_runtime_resources(runtime_path, run_uuid)
+                self._cleanup_run_storage(run_uuid, command.get("tenant_uuid"))
         finally:
             self._release_run_execution_lock(run_uuid)
 
@@ -1457,6 +1414,22 @@ class LensNodeClient:
             }
         )
 
+    def _cleanup_run_storage(self, run_uuid, tenant_uuid, *, cleanup_runtime=True):
+        """Delete disposable resources from the Run's original storage namespace."""
+
+        try:
+            config = scoped_config(self.config, tenant_uuid)
+        except (OSError, ValueError, RuntimeError):
+            LOGGER.warning("Invalid storage namespace for Run %s", run_uuid)
+            return
+        workspace_path = getattr(config, "storage_paths", None) or getattr(config, "workspace_path", None)
+        runtime_path = getattr(config, "storage_paths", None) or getattr(config, "runtime_path", None) or workspace_path
+        deferred = self.executor.defer_cleanup_until_worker_stops(run_uuid, workspace_path, runtime_path)
+        if not deferred:
+            cleanup_run_checkpoint(run_uuid, workspace_path)
+            if cleanup_runtime:
+                cleanup_run_runtime_resources(runtime_path, run_uuid)
+
     async def _handle_list_dirs(self, message):
         """List immediate subdirectories for requested paths and reply."""
 
@@ -1468,10 +1441,14 @@ class LensNodeClient:
         for path in paths:
             p = Path(path)
             subdirs = []
-            if p.is_dir():
+            if p.is_dir() and not is_tenant_storage_path(self.config.workspace_path, p):
                 try:
                     for sub in sorted(p.iterdir(), key=lambda x: x.name):
-                        if sub.is_dir() and not sub.name.startswith("."):
+                        if (
+                            sub.is_dir()
+                            and not sub.name.startswith(".")
+                            and not is_tenant_storage_path(self.config.workspace_path, sub)
+                        ):
                             subdirs.append({"path": str(sub), "name": sub.name})
                             if len(subdirs) >= 30:
                                 break
@@ -1491,9 +1468,10 @@ class LensNodeClient:
 
         request_id = str(message.get("request_id") or "")
         try:
+            message = datasource_command(self.config.workspace_path, message)
             result = inspect_datasource_path(
                 message,
-                workspace_path=self.config.workspace_path,
+                workspace_path=message.get("_datasource_paths", self.config.workspace_path),
             )
         except DataSourceSyncError as exc:
             result = {
@@ -1515,10 +1493,11 @@ class LensNodeClient:
 
         request_id = str(message.get("request_id") or "")
         try:
+            message = datasource_command(self.config.workspace_path, message)
             result = await asyncio.to_thread(
                 list_datasource_files,
                 message,
-                self.config.workspace_path,
+                message.get("_datasource_paths", self.config.workspace_path),
             )
         except DataSourceSyncError as exc:
             result = {"error": str(exc)}
@@ -1535,10 +1514,11 @@ class LensNodeClient:
 
         request_id = str(message.get("request_id") or "")
         try:
+            message = datasource_command(self.config.workspace_path, message)
             result = await asyncio.to_thread(
                 delete_datasource_upload,
                 message,
-                self.config.workspace_path,
+                message.get("_datasource_paths", self.config.workspace_path),
             )
         except DataSourceSyncError as exc:
             result = {"status": "failed", "error": str(exc)}
@@ -1626,16 +1606,7 @@ class LensNodeClient:
             self._enqueue_from_thread(loop, payload)
 
         try:
-            local_target = local_datasource_target(
-                message.get("datasource_uuid"),
-                self.config.workspace_path,
-            )
-            target = local_target or default_datasource_target(
-                message.get("datasource_uuid"),
-                self.config.workspace_path,
-            )
-            if target is not None:
-                message = {**message, "target_path": str(target)}
+            message = datasource_command(self.config.workspace_path, message, default_target=True)
             if plugin:
                 slot_acquired = False
 
@@ -1744,7 +1715,7 @@ class LensNodeClient:
                 result = await asyncio.to_thread(
                     sync_datasource,
                     command,
-                    self.config.workspace_path,
+                    message.get("_datasource_paths", self.config.workspace_path),
                     emit,
                 )
             finally:
@@ -1899,15 +1870,11 @@ class LensNodeClient:
                 material,
                 message.get("trigger") or "plugin",
             )
-            local_target = local_datasource_target(
-                message.get("datasource_uuid"),
-                self.config.workspace_path,
-            )
-            target = local_target or default_datasource_target(
-                message.get("datasource_uuid"),
-                self.config.workspace_path,
-            )
-            if target is not None:
+            workspace = message.get("_datasource_paths", self.config.workspace_path)
+            target = message.get("target_path") or local_datasource_target(
+                message.get("datasource_uuid"), workspace,
+            ) or default_datasource_target(message.get("datasource_uuid"), workspace)
+            if target:
                 command["target_path"] = str(target)
             plugin_http_pool = getattr(
                 self,
@@ -1949,7 +1916,7 @@ class LensNodeClient:
             command["git_max_bytes"] = self.config.git_max_bytes
             result = runtime.sync_datasource(
                 command,
-                self.config.workspace_path,
+                str(TenantPaths.for_workspace(workspace).workspace),
                 emit,
                 sync_datasource,
             )
@@ -2081,6 +2048,7 @@ class LensNodeClient:
             self._enqueue_from_thread(loop, payload)
 
         try:
+            message = datasource_command(self.config.workspace_path, message)
             command = {
                 **message,
                 "ai_gateway_url": self.config.ai_gateway_url,
@@ -2131,7 +2099,8 @@ class LensNodeClient:
             )
             try:
                 worker = loop.run_in_executor(
-                    None, copy_context().run, convert_managed_workspace, command, self.config.workspace_path, emit
+                    None, copy_context().run, convert_managed_workspace, command,
+                    message.get("_datasource_paths", self.config.workspace_path), emit,
                 )
                 while True:
                     try:
@@ -2213,7 +2182,7 @@ class LensNodeClient:
         """Abort an in-flight chunked upload and drop its staged part."""
 
         with self._datasource_transfer_lock:
-            state = self.datasource_upload_transfers.pop(task_id, None)
+            state = self.datasource_upload_transfers.get(task_id)
         if state is None:
             return
         await self._finish_datasource_upload(
@@ -2245,10 +2214,11 @@ class LensNodeClient:
             message.get("datasource_name"),
         )
         try:
+            message = datasource_command(self.config.workspace_path, message)
             state = await asyncio.to_thread(
                 prepare_managed_upload,
                 message,
-                self.config.workspace_path,
+                message.get("_datasource_paths", self.config.workspace_path),
             )
         except DataSourceSyncError as exc:
             await self._finish_datasource_upload(
@@ -2435,7 +2405,7 @@ class LensNodeClient:
             result = await asyncio.to_thread(
                 upload_managed_workspace,
                 command,
-                self.config.workspace_path,
+                command.get("_datasource_paths", self.config.workspace_path),
                 staged_path,
             )
             self._enqueue(
@@ -2475,11 +2445,12 @@ class LensNodeClient:
         finally:
             if slot_acquired:
                 await self.execution_queue.release(ExecutionClass.EXCLUSIVE)
-            await asyncio.to_thread(
-                cleanup_managed_upload,
-                command,
-                self.config.workspace_path,
-            )
+            if state is not None:
+                await asyncio.to_thread(
+                    cleanup_managed_upload,
+                    command,
+                    command.get("_datasource_paths", self.config.workspace_path),
+                )
             with self._datasource_transfer_lock:
                 self.datasource_upload_transfers.pop(task_id, None)
             self.datasource_upload_cancels.pop(task_id, None)
@@ -2586,6 +2557,8 @@ class LensNodeClient:
         loop = asyncio.get_running_loop()
 
         def emit(payload):
+            if payload.get("type") == "run_done" and message.get("tenant_uuid"):
+                payload = {**payload, "tenant_uuid": message["tenant_uuid"]}
             if message.get("dispatch_id") and (
                 payload.get("type") in {"run_event", "run_output", "run_done"}
                 or (payload.get("type") == "run_trace_events" and message.get("trace_dispatch_fence_v1"))
@@ -2825,6 +2798,7 @@ class LensNodeClient:
                         "run_checkpoint_resume": checkpoint_resume_ready,
                         "run_admission_checkpoint_v1": True,
                         "run_checkpoint_ttl_hours": checkpoint_ttl_hours(),
+                        "tenant_storage_v1": True,
                     },
                 },
                 ensure_ascii=False,

@@ -91,7 +91,7 @@ def session_workspace_cleanup_task():
         ).values_list("uuid", flat=True).distinct()
         for node_uuid in node_ids:
             SessionCleanupOperation.objects.get_or_create(
-                session_uuid=session.uuid, lensnode_uuid=node_uuid
+                session_uuid=session.uuid, lensnode_uuid=node_uuid, defaults={"tenant_uuid": session.tenant_id},
             )
     sent = 0
     operations = SessionCleanupOperation.objects.filter(
@@ -130,11 +130,13 @@ def session_workspace_cleanup_task():
                 "status", "attempts", "next_retry_at", "updated_at",
             ])
             session_id = locked.session_uuid
+            tenant_uuid = locked.tenant_uuid
             node_id = node.uuid
         async_to_sync(channel_layer.group_send)(
             lensnode_group_name(node_id),
             {"type": "lensnode.command", "payload": {
                 "type": "session_cleanup", "session_uuid": str(session_id),
+                **({"tenant_uuid": str(tenant_uuid)} if tenant_uuid else {}),
             }},
         )
         sent += 1

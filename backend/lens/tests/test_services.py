@@ -132,6 +132,34 @@ TEST_CHANNEL_LAYERS = {
 
 @override_settings(CACHES=TEST_CACHES, CHANNEL_LAYERS=TEST_CHANNEL_LAYERS)
 class LensServiceTests(TransactionTestCase):
+    @patch("lens.services.nodes_available_to_tenant")
+    @patch("lens.services._publish_lensnode_message")
+    def test_run_storage_scope_is_pinned_across_resume(self, publish, available_nodes):
+        """Only capable nodes receive the authoritative tenant namespace."""
+
+        from accounts.models import Tenant
+
+        tenant = Tenant.objects.create(name="Storage tenant", slug="storage-tenant")
+        self.session.tenant = tenant
+        self.session.save(update_fields=["tenant"])
+        self.lensnode.labels = {"tenant_storage_v1": True}
+        self.lensnode.save(update_fields=["labels"])
+        available_nodes.return_value = LensNode.objects.all()
+
+        scoped = create_execution_run(session=self.session, question="Analyze", enqueue=False)
+        dispatch_run_to_lensnode(scoped, "Analyze")
+        self.assertEqual(publish.call_args.args[2]["payload"]["tenant_uuid"], str(tenant.uuid))
+        scoped.execution.refresh_from_db()
+        self.assertIs(scoped.execution.runtime_snapshot["tenant_storage_v1"], True)
+        dispatch_run_to_lensnode(scoped, "Analyze", resume=True)
+        self.assertEqual(publish.call_args.args[2]["payload"]["tenant_uuid"], str(tenant.uuid))
+
+        legacy = create_execution_run(session=self.session, question="Continue", enqueue=False)
+        dispatch_run_to_lensnode(legacy, "Continue", resume=True)
+        self.assertNotIn("tenant_uuid", publish.call_args.args[2]["payload"])
+        legacy.execution.refresh_from_db()
+        self.assertIs(legacy.execution.runtime_snapshot["tenant_storage_v1"], False)
+
     @patch("lens.services.async_to_sync")
     @patch("lens.services.get_channel_layer")
     def test_independent_execution_budgets_are_frozen_in_both_modes(self, get_channel_layer, mock_async_to_sync):
@@ -747,12 +775,11 @@ class LensServiceTests(TransactionTestCase):
             question="How was revenue last year?",
             enqueue=False,
         )
-        empty_uuid = str(empty.uuid)
-
-        def check_path(lensnode, target_path, source_type, config=None):
+        def check_path(lensnode, target_path, source_type, config=None, *, datasource):
+            self.assertIn(str(datasource.uuid), target_path)
             return {
                 "exists": True,
-                "is_empty": empty_uuid in target_path,
+                "is_empty": datasource.uuid == empty.uuid,
             }
 
         with patch(

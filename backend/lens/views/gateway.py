@@ -64,6 +64,7 @@ class LensNodeDatasourceSyncResultView(LensNodeAuthMixin, APIView):
         """Store a bounded archive and publish a datasource version."""
 
         from lens.models import DataSource
+        from lens.datasource.storage_paths import DatasourceMediaPaths
         from lens.datasource.versions import record_datasource_versions
 
         lensnode = self._authenticate_lensnode(request)
@@ -88,16 +89,20 @@ class LensNodeDatasourceSyncResultView(LensNodeAuthMixin, APIView):
         upload = request.FILES.get("archive")
         if upload is None:
             return Response({"detail": "archive is required"}, status=400)
+        paths = DatasourceMediaPaths.for_datasource(datasource)
         item = datasource.items.filter(status="active").order_by("uuid").first()
         if item is None:
             item = datasource.items.create(
                 name=datasource.name,
                 source_type=datasource.source_type,
                 config=datasource.datasource_config,
-                storage_key=f"datasources/{datasource.uuid}/items/{uuid.uuid4()}",
+                storage_key=paths.item_key(uuid.uuid4()),
             )
-        root = Path(settings.MEDIA_ROOT) / item.storage_key
-        temporary = Path(tempfile.mkdtemp(dir=settings.MEDIA_ROOT))
+        try:
+            root = paths.resolve_key(item.storage_key)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=409)
+        temporary = Path(tempfile.mkdtemp(dir=paths.media))
         try:
             if upload.size > 1_100 * 1024 * 1024:
                 return Response({"detail": "archive too large"}, status=413)
@@ -124,9 +129,10 @@ class LensNodeDatasourceSyncResultView(LensNodeAuthMixin, APIView):
             shutil.rmtree(root, ignore_errors=True)
             temporary.rename(root)
             record_datasource_versions(datasource)
-        except (OSError, zipfile.BadZipFile):
-            shutil.rmtree(temporary, ignore_errors=True)
+        except (OSError, ValueError, zipfile.BadZipFile):
             return Response({"detail": "DATASOURCE_PUBLISH_FAILED"}, status=409)
+        finally:
+            shutil.rmtree(temporary, ignore_errors=True)
         return Response({"status": "success"})
 
 
@@ -750,7 +756,7 @@ class LensNodeRunDatasourceView(LensNodeAuthMixin, APIView):
         if snapshot is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         version = get_object_or_404(
-            DataSourceVersion,
+            DataSourceVersion.objects.select_related("item__datasource"),
             uuid=snapshot["version_uuid"],
             item__datasource__uuid=snapshot["datasource_uuid"],
             status="ready",

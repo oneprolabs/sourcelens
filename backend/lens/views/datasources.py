@@ -29,6 +29,7 @@ from lens.datasource.services import (
     validate_datasource_lensnode,
 )
 from lens.datasource.stop_confirmation import describe_conversion_stop
+from lens.datasource.storage_paths import DatasourceMediaPaths
 from lens.models import (
     CredentialLease,
     DataSource,
@@ -250,9 +251,8 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
         serializer.is_valid(raise_exception=True)
         item = serializer.save(
             datasource=datasource,
-            storage_key=(
-                f"datasources/{datasource.uuid}/items/"
-                f"{serializer.validated_data.get('uuid', uuid_mod.uuid4())}"
+            storage_key=DatasourceMediaPaths.for_datasource(datasource).item_key(
+                serializer.validated_data.get("uuid", uuid_mod.uuid4()),
             ),
         )
         return Response(
@@ -312,12 +312,9 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
                 {"detail": "DATASOURCE_ITEM_IN_USE"},
                 status=status.HTTP_409_CONFLICT,
             )
-        from pathlib import Path
-        from django.conf import settings
-
-        storage = (Path(settings.MEDIA_ROOT) / item.storage_key).resolve()
-        root = Path(settings.MEDIA_ROOT).resolve()
-        if root not in storage.parents:
+        try:
+            storage = DatasourceMediaPaths.for_datasource(datasource).resolve_key(item.storage_key)
+        except ValueError:
             return Response({"detail": "Invalid storage key"}, status=400)
         item.delete()
         if storage.exists() and storage.is_dir():
@@ -1367,6 +1364,7 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
                 datasource.lensnode,
                 datasource.target_path,
                 datasource.source_type,
+                datasource=datasource,
             )
         except (DataSourcePathError, DataSourceDispatchError) as exc:
             datasource.availability_status = DataSource.AvailabilityStatus.ERROR
