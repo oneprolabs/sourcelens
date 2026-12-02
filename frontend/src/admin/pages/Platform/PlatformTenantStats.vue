@@ -950,6 +950,33 @@ onMounted(fetchStats)
   font-size: 0.5em;
   letter-spacing: 0;
 }
+.tenant-stats-metrics {
+  --tenant-metric-ready: #1fa56f;
+  --tenant-metric-pending: #d4503f;
+}
+:global(:root[data-theme='dark'] .tenant-stats-metrics) {
+  --tenant-metric-ready: #49d39a;
+  --tenant-metric-pending: #f2806f;
+}
+.tenant-stats-metrics .admin-metric-status {
+  display: inline-flex;
+  max-width: 100%;
+  color: var(--sl-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+.tenant-stats-metrics .admin-metric-status::before {
+  background: var(--tenant-metric-ready);
+}
+.tenant-stats-metrics .admin-metric-status.is-pending::before {
+  background: var(--tenant-metric-pending);
+}
+@media (max-width: 820px) {
+  .tenant-stats-metrics .admin-metric-status {
+    font-size: 12px;
+  }
+}
 .tenant-stats-list {
   container: tenant-stats / inline-size;
 }
