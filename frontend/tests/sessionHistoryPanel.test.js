@@ -69,6 +69,47 @@ test('history requests the selected page and real status and time filters', asyn
   assert.ok(calls.at(-1).options.updatedBefore)
 })
 
+test('clearing history search preserves filters; clearing all resets them in one request', async () => {
+  const calls = []
+  const view = await panel({
+    list: async (_, options) => {
+      calls.push(options)
+      return { count: 1, results: [{ uuid: 'one' }] }
+    }
+  })
+  view.run(`
+    statusFilter.value = 'failed'
+    timeRange.value = 'older'
+    search.value = 'before'
+    searchInput.value = {
+      focused: false,
+      focus() { this.focused = true },
+      matches() { return this.focused }
+    }
+  `)
+  await vue.nextTick()
+  calls.length = 0
+
+  view.run("page.value = 3; search.value = 'pending'")
+  await vue.nextTick()
+  view.run('clearSearch()')
+  await vue.nextTick()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].page, 1)
+  assert.equal(calls[0].search, '')
+  assert.equal(calls[0].failed, true)
+  assert.ok(calls[0].updatedBefore)
+  assert.equal(view.run('searchInput.value.focused'), true)
+
+  view.run("search.value = 'pending again'; clearFilters()")
+  await vue.nextTick()
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].search, '')
+  assert.equal(calls[1].page, 1)
+  assert.equal(calls[1].failed, undefined)
+  assert.equal(calls[1].updatedBefore, undefined)
+})
+
 test('history pagination selector requests the selected size on page one', async () => {
   const calls = []
   const page = await panel({
@@ -288,7 +329,7 @@ async function renderEmptyHistory(
         if (module === 'vue-i18n')
           return "const useI18n = () => ({t: (key) => key, locale: ref('en')})"
         if (module === '@lucide/vue')
-          return 'const AlertTriangle = "i", Clock = "i", MessageSquare = "i", Plus = "i", RefreshCw = "i", Search = "i", Share2 = "i", Trash2 = "i"'
+          return 'const AlertTriangle = "i", Clock = "i", MessageSquare = "i", Plus = "i", RefreshCw = "i", Search = "i", Share2 = "i", Trash2 = "i", X = "i"'
         if (module === '@/api/lens')
           return 'const deleteSession = () => {}, listSessionHistory = () => {}'
         if (module === '@/composables/useToast')

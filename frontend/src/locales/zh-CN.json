@@ -221,6 +221,8 @@
       "empty": "暂无符合条件的会话",
       "emptyFilterHint": "当前筛选条件下没有记录，请调整或清除筛选。",
       "clearFilters": "清除全部筛选",
+      "clearAll": "清除全部",
+      "clearSearch": "清除搜索",
       "noHistory": "还没有历史会话",
       "noHistoryHint": "你和助手的对话会出现在这里，方便回看和继续。",
       "startConversation": "开始第一次对话",

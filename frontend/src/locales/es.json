@@ -221,6 +221,8 @@
       "empty": "No hay conversaciones coincidentes",
       "emptyFilterHint": "Ninguna conversación coincide con estos filtros. Ajústalos o bórralos para volver a intentar.",
       "clearFilters": "Borrar todos los filtros",
+      "clearAll": "Borrar todo",
+      "clearSearch": "Borrar búsqueda",
       "noHistory": "Aún no hay historial de conversaciones",
       "noHistoryHint": "Tus conversaciones con este asistente aparecerán aquí para que puedas revisarlas y continuarlas.",
       "startConversation": "Iniciar la primera conversación",

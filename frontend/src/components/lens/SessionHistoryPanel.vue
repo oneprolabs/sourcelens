@@ -31,15 +31,25 @@
           v-if="hasActiveFilters || (!error && (loading || rows.length))"
           class="history-filters"
         >
-          <label class="history-search">
+          <div class="history-search">
             <Search :size="14" aria-hidden="true" />
             <input
+              ref="searchInput"
               v-model="search"
               type="search"
               :placeholder="t('lens.history.search')"
               :aria-label="t('lens.history.search')"
             />
-          </label>
+            <button
+              v-if="search"
+              type="button"
+              class="history-search-clear"
+              :aria-label="t('lens.history.clearSearch')"
+              @click="clearSearch"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </div>
           <BaseSelect
             v-model="timeRange"
             :full-width="false"
@@ -93,6 +103,15 @@
             <option value="normal">{{ t('lens.history.normal') }}</option>
             <option value="failed">{{ t('lens.history.failed') }}</option>
           </BaseSelect>
+          <button
+            v-if="hasActiveFilters"
+            type="button"
+            class="history-clear-all"
+            :aria-label="t('lens.history.clearFilters')"
+            @click="clearFilters"
+          >
+            {{ t('lens.history.clearAll') }}
+          </button>
         </div>
         <SelectedRowsBar
           v-if="selected.length && !loading && !error"
@@ -426,7 +445,8 @@ import {
   RefreshCw,
   Search,
   Share2,
-  Trash2
+  Trash2,
+  X
 } from '@lucide/vue'
 import { deleteSession, listSessionHistory } from '@/api/lens'
 import SelectedRowsBar from '@/components/lens/SelectedRowsBar.vue'
@@ -449,6 +469,7 @@ const { showError } = useToast()
 const rows = ref([])
 const selected = ref([])
 const search = ref('')
+const searchInput = ref(null)
 const timeRange = ref('all')
 const statusFilter = ref('all')
 const page = ref(1)
@@ -528,10 +549,13 @@ async function load({ focusPage = false } = {}) {
     }
   } finally {
     if (request === generation) {
+      const searchFocused = searchInput.value?.matches(':focus')
       loading.value = false
-      if (focusPage) {
+      if (focusPage || searchFocused) {
         await nextTick()
-        if (request === generation) focusResults()
+        if (request === generation && (focusPage || !searchInput.value)) {
+          focusResults()
+        }
       }
     }
   }
@@ -547,10 +571,14 @@ function clearSelection() {
 function togglePage() {
   selected.value = allSelected.value ? [] : rows.value.map((row) => row.uuid)
 }
-function clearFilters() {
+function clearSearch() {
   search.value = ''
+  searchInput.value?.focus()
+}
+function clearFilters() {
   timeRange.value = 'all'
   statusFilter.value = 'all'
+  clearSearch()
 }
 function rowActions(row) {
   return [
@@ -659,17 +687,27 @@ async function deleteSelected() {
   if (rows.value.length === deleted.length && page.value > 1) page.value -= 1
   await load()
 }
-watch(search, () => {
-  clearTimeout(timer)
-  generation += 1
-  page.value = 1
-  timer = setTimeout(load, 250)
-})
-watch([timeRange, statusFilter, () => props.assistantSlug], () => {
-  clearTimeout(timer)
-  page.value = 1
-  load()
-})
+watch(
+  [search, timeRange, statusFilter, () => props.assistantSlug],
+  (
+    [query, time, status, slug],
+    [, previousTime, previousStatus, previousSlug]
+  ) => {
+    clearTimeout(timer)
+    page.value = 1
+    if (
+      query.trim() &&
+      time === previousTime &&
+      status === previousStatus &&
+      slug === previousSlug
+    ) {
+      generation += 1
+      timer = setTimeout(load, 250)
+    } else {
+      load()
+    }
+  }
+)
 watch(
   () => props.shareRevision,
   () => load()
@@ -690,6 +728,9 @@ onBeforeUnmount(() => {
   --history-line: #e8e8ec;
   --history-line-strong: #dcdce1;
   --history-hover: #f1f1f4;
+  --history-accent: #6384f4;
+  --history-accent-ink: #4a68d8;
+  --history-accent-soft: #eff3ff;
   --history-danger: #d4503f;
   --history-danger-soft: #fdeceb;
   flex: 1;
@@ -719,6 +760,9 @@ onBeforeUnmount(() => {
   --history-line: #2e3036;
   --history-line-strong: #3a3c44;
   --history-hover: #26272c;
+  --history-accent: #849df7;
+  --history-accent-ink: #aebdfb;
+  --history-accent-soft: rgb(132 157 247 / 15%);
   --history-danger: #f2806f;
   --history-danger-soft: rgb(242 128 111 / 14%);
 }
@@ -816,20 +860,66 @@ onBeforeUnmount(() => {
   background: var(--history-canvas);
 }
 .history-search:focus-within {
-  border-color: var(--sl-accent);
+  border-color: var(--history-accent);
   background: var(--history-surface);
 }
-.history-search svg {
+.history-search > svg {
   flex: none;
   opacity: 0.6;
 }
 .history-search input {
   min-width: 0;
   width: 100%;
+  align-self: stretch;
   background: transparent !important;
   outline: none;
   color: var(--history-ink);
   font-size: 12.5px;
+}
+.history-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.history-search-clear,
+.history-clear-all {
+  flex: none;
+  min-height: 28px;
+  border-radius: 10px;
+  color: var(--history-muted);
+}
+.history-search-clear {
+  display: grid;
+  width: 28px;
+  place-items: center end;
+  margin-inline-end: -14px;
+  padding-inline-end: 14px;
+}
+.history-clear-all {
+  padding-inline: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.history-search-clear:hover,
+.history-clear-all:hover {
+  color: var(--history-ink);
+}
+.history-clear-all:hover {
+  background: var(--history-hover);
+}
+.history-search-clear:focus-visible,
+.history-clear-all:focus-visible {
+  outline: 2px solid var(--history-accent);
+  outline-offset: -2px;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .history-search-clear,
+  .history-clear-all {
+    min-height: 44px;
+  }
+  .history-search-clear {
+    width: 44px;
+  }
 }
 .history-table input[type='checkbox'],
 .history-mobile input[type='checkbox'] {
@@ -911,9 +1001,9 @@ onBeforeUnmount(() => {
 }
 .history-select-active :deep(button[role='combobox']) {
   border-style: solid;
-  border-color: var(--sl-accent);
-  background: var(--sl-brand-soft) !important;
-  color: var(--sl-brand-strong) !important;
+  border-color: var(--history-accent);
+  background: var(--history-accent-soft) !important;
+  color: var(--history-accent-ink) !important;
   font-weight: 600;
 }
 .history-row-selected {

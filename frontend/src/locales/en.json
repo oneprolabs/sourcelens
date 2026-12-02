@@ -221,6 +221,8 @@
       "empty": "No matching conversations",
       "emptyFilterHint": "No conversations match these filters. Adjust or clear them to try again.",
       "clearFilters": "Clear all filters",
+      "clearAll": "Clear all",
+      "clearSearch": "Clear search",
       "noHistory": "No conversation history yet",
       "noHistoryHint": "Your conversations with this assistant will appear here so you can revisit and continue them.",
       "startConversation": "Start your first conversation",
