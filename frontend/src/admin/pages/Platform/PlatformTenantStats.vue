@@ -65,7 +65,14 @@
                   <span>{{ amount.toFixed(2) }}</span>
                 </span>
               </p>
-              <p v-else class="tenant-stats-kpi-value">
+              <p
+                v-else
+                class="tenant-stats-kpi-value"
+                :class="{
+                  'tenant-stats-kpi-count':
+                    card.key === 'runs' || card.key === 'tokens'
+                }"
+              >
                 {{ card.value }}
               </p>
             </article>
@@ -945,13 +952,17 @@ onMounted(fetchStats)
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+  container-type: inline-size;
 }
 .tenant-stats-kpi {
+  --tenant-stats-kpi-value-size: 26px;
+  --tenant-stats-kpi-multi-size: 24px;
   min-width: 0;
-  padding: 18px 20px;
+  padding: 18px clamp(8px, calc(3cqi - 6px), 20px);
   border: 1px solid var(--sl-border-default);
   border-radius: 16px;
   background: var(--sl-bg-surface);
+  container-type: inline-size;
 }
 .tenant-stats-kpi-label {
   display: flex;
@@ -973,19 +984,23 @@ onMounted(fetchStats)
   margin-top: 8px;
   overflow-wrap: anywhere;
   color: var(--sl-text-primary);
-  font-size: 26px;
+  font-size: var(--tenant-stats-kpi-value-size);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1;
 }
+.tenant-stats-kpi-count,
+.tenant-stats-kpi-costs {
+  font-size: clamp(16px, 18cqi, var(--tenant-stats-kpi-value-size));
+}
 .tenant-stats-kpi-costs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 3px 8px;
 }
 .tenant-stats-kpi-costs:has(> span + span) {
-  font-size: 24px;
+  font-size: clamp(16px, 13cqi, var(--tenant-stats-kpi-multi-size));
 }
 .tenant-stats-kpi-cost {
   display: inline-flex;
@@ -998,8 +1013,15 @@ onMounted(fetchStats)
   min-width: 0;
 }
 .tenant-stats-kpi-currency {
-  font-size: 0.5em;
+  font-size: max(10px, 0.5em);
   letter-spacing: 0;
+}
+@media (min-width: 821px) {
+  @container (width < 96px) {
+    .tenant-stats-kpi-costs:has(> span:nth-child(2):last-child) {
+      line-height: 1.2;
+    }
+  }
 }
 .tenant-stats-metrics {
   --tenant-metric-ready: #1fa56f;
@@ -1390,20 +1412,6 @@ onMounted(fetchStats)
     }
   }
 }
-@media (min-width: 821px) and (max-width: 1023px) {
-  .tenant-stats-kpi {
-    padding-inline: 10px;
-  }
-  .tenant-stats-kpi-costs {
-    font-size: 24px;
-  }
-}
-@media (max-width: 1023px) {
-  .tenant-stats-kpi-costs:has(> span + span) {
-    row-gap: 3px;
-    font-size: 18px;
-  }
-}
 @media (max-width: 820px), (pointer: coarse) {
   .tenant-stats-list .admin-toolbar-search,
   .tenant-stats-list .admin-status-tabs button,
@@ -1422,10 +1430,10 @@ onMounted(fetchStats)
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .tenant-stats-kpi {
+    --tenant-stats-kpi-value-size: 21px;
+    --tenant-stats-kpi-multi-size: 18px;
     padding: 12px;
-  }
-  .tenant-stats-kpi-value {
-    font-size: 21px;
+    border-radius: 18px;
   }
   .tenant-stats-list .admin-status-tabs {
     flex-wrap: wrap;
