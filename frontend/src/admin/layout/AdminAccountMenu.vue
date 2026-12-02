@@ -30,7 +30,7 @@
       >
         <Settings :size="18" aria-hidden="true" />{{ t('common.settings') }}
       </button>
-      <div class="admin-account-language"><LanguageSwitcher /></div>
+      <LanguageSwitcher inline />
       <button
         type="button"
         class="sl-dropdown-item sl-dropdown-list-item"

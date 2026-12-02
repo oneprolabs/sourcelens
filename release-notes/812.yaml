@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: Language choices now expand inside the administration account menu without covering account details, Settings, or Sign out.
+zh-CN: 后台账号菜单的语言选项现在会在菜单内展开，不再遮挡账号信息、设置或退出登录。
+es: Las opciones de idioma ahora se muestran dentro del menú de cuenta de administración sin tapar los datos de la cuenta, la configuración ni el cierre de sesión.
