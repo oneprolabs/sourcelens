@@ -96,6 +96,9 @@ curl -f http://<host>:10083/health
 打开 `http://<host>:10083`，用户名 `admin`，密码在
 `<安装目录>/install-info.env`。
 
+全新安装后，此账号同时是平台管理员和 `default` 租户管理员。
+在平台控制台的账号菜单选择 **我的租户**，即可管理租户成员。
+
 <details>
 <summary><b>常用参数与其他说明</b></summary>
 

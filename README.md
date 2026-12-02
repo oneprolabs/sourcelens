@@ -96,6 +96,9 @@ curl -f http://<host>:10083/health
 Open `http://<host>:10083`. User `admin`, password in
 `<install-dir>/install-info.env`.
 
+On a fresh install, this account administers both the platform and the `default` tenant.
+Open **My tenant** in the platform console’s account menu to manage tenant members.
+
 <details>
 <summary><b>Options and notes</b></summary>
 

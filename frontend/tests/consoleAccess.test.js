@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { adminRoutes } from '../src/admin/routes.js'
+import { consoleScopeHeaders } from '../src/utils/consoleScope.js'
 
 import {
   getProtectedRouteRedirect,
@@ -128,4 +129,39 @@ test('legacy task URLs redirect to guarded platform pages and retain filters', a
       }
     }
   }
+})
+
+test('a dual-role platform admin can open their own tenant without delegation', () => {
+  const own = {
+    ...platform,
+    tenant_admin_access: true
+  }
+  assert.equal(
+    getProtectedRouteRedirect(own, {
+      console: 'tenant',
+      tenantIdentityOnly: true
+    }),
+    null
+  )
+  assert.equal(
+    getProtectedRouteRedirect(
+      own,
+      { console: 'tenant', tenantIdentityOnly: true },
+      { delegation_id: 'support', expires_at: '2099-01-01T00:00:00Z' }
+    ),
+    '/management/lens/assistants'
+  )
+})
+
+test('requests distinguish platform, own tenant, and delegated tenant consoles', () => {
+  assert.deepEqual(consoleScopeHeaders('/management/platform/overview'), {})
+  assert.deepEqual(consoleScopeHeaders('/management/overview'), {
+    'X-Console-Scope': 'tenant'
+  })
+  assert.deepEqual(
+    consoleScopeHeaders('/management/overview', {
+      getItem: () => '{"delegation_id":"support"}'
+    }),
+    { 'X-Delegation-ID': 'support' }
+  )
 })

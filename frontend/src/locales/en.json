@@ -1393,6 +1393,7 @@
     "memberOwnershipHint": "Platform only sees the ownership summary. Groups, permissions, conversations, and usage stay inside the tenant; enter delegation to act.",
     "memberApiKeyCount": "{count}",
     "platformApiKeysTitle": "API key overview",
+    "myTenant": "My tenant",
     "platformConsole": "Platform console",
     "platformApiKeysSubtitle": "API keys across all tenants (read-only; disable or revoke only, never create or view a key)",
     "platformApiKeysSearch": "Search name / tenant / creator / key prefix",

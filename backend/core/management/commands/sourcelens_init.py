@@ -11,6 +11,9 @@ import os
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
+from django.db import transaction
+
+from accounts.models import Tenant, TenantMembership
 
 
 class Command(BaseCommand):
@@ -77,8 +80,9 @@ class Command(BaseCommand):
                 )
             )
 
+    @transaction.atomic
     def _ensure_superuser(self):
-        """Create the default superuser if it does not already exist."""
+        """Create the configured superuser and bootstrap their own tenant access."""
 
         username = os.environ.get("DJANGO_SUPERUSER_USERNAME", "admin")
         email = os.environ.get("DJANGO_SUPERUSER_EMAIL", "admin@example.com")
@@ -87,21 +91,24 @@ class Command(BaseCommand):
             "adminpassword",
         )
 
+        tenant = Tenant.objects.select_for_update().filter(slug="default").first()
         User = get_user_model()
-        if User.objects.filter(username=username).exists():
-            self.stdout.write(
-                f'Superuser "{username}" already exists, skipping.'
-            )
-            return
+        user = User.objects.filter(username=username).first()
+        created = user is None
+        if created:
+            user = User.objects.create_superuser(username=username, email=email, password=password)
+            self.stdout.write(self.style.SUCCESS(f'Superuser "{username}" created.'))
 
-        User.objects.create_superuser(
-            username=username,
-            email=email,
-            password=password,
-        )
-        self.stdout.write(
-            self.style.SUCCESS(f'Superuser "{username}" created.')
-        )
+        if tenant and user.is_active and user.is_superuser and (created or not tenant.memberships.exists()):
+            TenantMembership.objects.get_or_create(
+                user=user,
+                defaults={
+                    "tenant": tenant,
+                    "role": TenantMembership.Role.TENANT_ADMIN,
+                    "status": TenantMembership.Status.ACTIVE,
+                    "joined_at": user.date_joined,
+                },
+            )
 
     def _ensure_default_lensnode(self):
         """Create the default local LensNode used by Docker development."""
