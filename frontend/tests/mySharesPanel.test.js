@@ -27,6 +27,7 @@ async function panel(rows, remove = async () => {}) {
     Ban: {},
     Copy: {},
     ExternalLink: {},
+    document: { activeElement: null },
     window: { open: (...args) => opened.push(args) },
     defineEmits:
       () =>
@@ -384,19 +385,46 @@ test('a failed list request is reported separately from an empty list', async ()
   assert.equal(page.run('loading.value'), false)
 })
 
-test('share loading reports the actual HTTP status and clears it after retry', async () => {
-  let attempt = 0
-  const page = await panel(async () => {
-    if (!attempt++) throw { response: { status: 503 } }
-    return [{ uuid: '1', title: 'Recovered', status: 'published' }]
+for (const moveFocus of [false, true]) {
+  test(`share retry keeps the error in place and ${moveFocus ? 'respects moved focus' : 'focuses recovered results'}`, async () => {
+    const initialFailure = Object.assign(new Error('unavailable'), {
+      response: { status: 503 }
+    })
+    const page = await panel(initialFailure)
+    page.run(`
+      globalThis.retry = {}
+      document.activeElement = retry
+      resultsHeading.value = { focused: false, focus() { this.focused = true } }
+      globalThis.calls = 0
+      listMyShares = () => new Promise((resolve, reject) => {
+        calls++
+        globalThis.complete = resolve
+        globalThis.fail = reject
+      })
+    `)
+    const firstRetry = page.run('load({ retry: true, trigger: retry })')
+    assert.equal(page.run('loadError.value'), true)
+    assert.equal(page.run('errorStatus.value'), 503)
+    assert.equal(page.run('loading.value'), true)
+    page.run('load({ retry: true, trigger: retry })')
+    assert.equal(page.run('calls'), 1)
+    page.run('fail({ response: { status: 502 } })')
+    await firstRetry
+    assert.equal(page.run('loadError.value'), true)
+    assert.equal(page.run('errorStatus.value'), 502)
+    assert.equal(page.run('loading.value'), false)
+    assert.equal(page.run('document.activeElement === retry'), true)
+
+    const recovery = page.run('load({ retry: true, trigger: retry })')
+    if (moveFocus) page.run('document.activeElement = {}')
+    page.run("complete([{ uuid: '1', title: 'Recovered' }])")
+    await recovery
+    assert.equal(page.run('loadError.value'), false)
+    assert.equal(page.run('errorStatus.value'), null)
+    assert.equal(page.run('shares.value[0].title'), 'Recovered')
+    assert.equal(page.run('resultsHeading.value.focused'), !moveFocus)
   })
-  assert.equal(page.run('loadError.value'), true)
-  assert.equal(page.run('errorStatus.value'), 503)
-  await page.run('load()')
-  assert.equal(page.run('loadError.value'), false)
-  assert.equal(page.run('errorStatus.value'), null)
-  assert.equal(page.run('shares.value[0].title'), 'Recovered')
-})
+}
 
 test('a network failure does not invent an HTTP status', async () => {
   const page = await panel(new Error('network unavailable'))

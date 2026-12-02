@@ -30,66 +30,88 @@
         </span>
       </div>
 
-      <BaseLoading v-if="loading && !shares.length" />
-
       <div
-        v-else-if="loadError"
-        class="my-shares-load-error rounded-lg border border-line bg-surface px-5 py-14 text-center"
-        role="alert"
+        v-if="loadError"
+        class="my-shares-state my-shares-state-card my-shares-load-error"
+        :aria-busy="loading || undefined"
       >
-        <span class="my-shares-load-error-icon" aria-hidden="true">
-          <AlertTriangle :size="22" />
-        </span>
-        <h2>{{ t('common.loadFailed') }}</h2>
-        <p>{{ t('lens.qa.mineLoadFailed') }}</p>
-        <span v-if="errorStatus" class="my-shares-error-code"
-          >HTTP {{ errorStatus }}</span
-        >
-        <div class="my-shares-error-actions">
-          <BaseButton
-            class="my-shares-empty-action mt-1"
-            variant="primary"
-            size="md"
-            @click="load"
+        <div class="my-shares-error-message" role="alert">
+          <span
+            class="my-shares-state-icon my-shares-load-error-icon"
+            aria-hidden="true"
+          >
+            <AlertTriangle :size="22" />
+          </span>
+          <h2>{{ t('common.loadFailed') }}</h2>
+          <p>{{ t('lens.qa.mineLoadFailed') }}</p>
+          <span v-if="errorStatus" class="my-shares-error-code"
+            >HTTP {{ errorStatus }}</span
+          >
+        </div>
+        <div class="my-shares-state-actions">
+          <button
+            type="button"
+            class="my-shares-state-action my-shares-empty-action my-shares-retry"
+            :aria-disabled="loading || undefined"
+            @click="load({ retry: true, trigger: $event.currentTarget })"
           >
             <RefreshCw :size="14" aria-hidden="true" />
             {{ t('common.tryAgain') }}
-          </BaseButton>
-          <button type="button" class="my-shares-error-back" @click="goToChat">
+          </button>
+          <button
+            type="button"
+            class="my-shares-state-action my-shares-error-back"
+            @click="goToChat"
+          >
             {{ t('common.back') }}
           </button>
         </div>
       </div>
 
       <div
-        v-else-if="!shares.length"
-        class="flex flex-col items-center gap-[11px] rounded-lg border border-line bg-surface px-5 py-14 text-center"
+        v-else-if="loading && !shares.length"
+        class="my-shares-state-card"
+        role="status"
       >
-        <span
-          class="mx-auto grid h-11 w-11 place-items-center rounded-[22px] bg-surface-selected text-ink-400"
+        <span class="sr-only">{{ t('common.loading') }}</span>
+        <div
+          v-for="row in 7"
+          :key="row"
+          class="lens-list-skeleton-row"
+          aria-hidden="true"
         >
+          <span class="my-shares-skeleton my-shares-skeleton-icon"></span>
+          <div>
+            <span class="my-shares-skeleton my-shares-skeleton-title"></span>
+            <span class="my-shares-skeleton my-shares-skeleton-meta"></span>
+          </div>
+          <span class="my-shares-skeleton"></span>
+          <span class="my-shares-skeleton"></span>
+        </div>
+      </div>
+
+      <div
+        v-else-if="!shares.length"
+        class="my-shares-state my-shares-state-card"
+      >
+        <span class="my-shares-state-icon">
           <Share2 :size="22" aria-hidden="true" />
         </span>
-        <p class="text-[15px] font-bold leading-[1.4] text-ink-900">
-          {{ t('lens.qa.mineEmptyTitle') }}
-        </p>
-        <p
-          class="mx-auto max-w-[46ch] text-[12.5px] leading-[1.65] text-ink-500"
-        >
-          {{ t('lens.qa.mineEmptyDescription') }}
-        </p>
-        <BaseButton
-          class="my-shares-empty-action mt-1"
-          variant="primary"
-          size="md"
-          @click="goToChat"
-        >
-          {{ t('lens.qa.goToChat') }}
-        </BaseButton>
+        <h2>{{ t('lens.qa.mineEmptyTitle') }}</h2>
+        <p>{{ t('lens.qa.mineEmptyDescription') }}</p>
+        <div class="my-shares-state-actions">
+          <button
+            type="button"
+            class="my-shares-state-action my-shares-empty-action"
+            @click="goToChat"
+          >
+            {{ t('lens.qa.goToChat') }}
+          </button>
+        </div>
       </div>
 
       <template v-else>
-        <div class="my-shares-list rounded-lg border">
+        <div class="my-shares-list my-shares-state-card">
           <div
             class="my-shares-toolbar flex flex-wrap items-center gap-2 border-b"
           >
@@ -468,29 +490,21 @@
             </article>
           </div>
 
-          <div
-            v-if="!filteredShares.length"
-            class="flex flex-col items-center gap-[11px] px-5 py-14 text-center"
-          >
-            <span
-              class="grid h-11 w-11 place-items-center rounded-[22px] bg-surface-selected text-ink-400"
-            >
+          <div v-if="!filteredShares.length" class="my-shares-state">
+            <span class="my-shares-state-icon">
               <Search :size="22" aria-hidden="true" />
             </span>
-            <p class="text-[15px] font-bold leading-[1.4] text-ink-900">
-              {{ t('lens.qa.filterEmpty') }}
-            </p>
-            <p class="max-w-[46ch] text-[12.5px] leading-[1.65] text-ink-500">
-              {{ t('lens.history.emptyFilterHint') }}
-            </p>
-            <BaseButton
-              class="my-shares-clear-filters mt-1"
-              variant="outline"
-              size="md"
-              @click="clearFilters"
-            >
-              {{ t('lens.history.clearFilters') }}
-            </BaseButton>
+            <h2>{{ t('lens.qa.filterEmpty') }}</h2>
+            <p>{{ t('lens.history.emptyFilterHint') }}</p>
+            <div class="my-shares-state-actions">
+              <button
+                type="button"
+                class="my-shares-state-action my-shares-clear-filters"
+                @click="clearFilters"
+              >
+                {{ t('lens.history.clearFilters') }}
+              </button>
+            </div>
           </div>
           <PaginationBar
             v-if="filteredShares.length"
@@ -692,7 +706,6 @@ import {
 
 import SelectedRowsBar from '@/components/lens/SelectedRowsBar.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
@@ -1035,14 +1048,23 @@ function handleRowAction(action, row, trigger) {
   }
 }
 
-async function load() {
+async function load({ retry = false, trigger } = {}) {
+  if (retry && loading.value) return
+
   const request = ++loadGeneration
   loading.value = true
-  loadError.value = false
-  errorStatus.value = null
+  if (!retry) {
+    loadError.value = false
+    errorStatus.value = null
+  }
+  let restoreFocus = false
   try {
     const result = await listMyShares()
-    if (request === loadGeneration) shares.value = result
+    if (request !== loadGeneration) return
+    restoreFocus = !!trigger && document.activeElement === trigger
+    shares.value = result
+    loadError.value = false
+    errorStatus.value = null
   } catch (cause) {
     if (request === loadGeneration) {
       loadError.value = true
@@ -1055,6 +1077,7 @@ async function load() {
   } finally {
     if (request === loadGeneration) loading.value = false
   }
+  if (restoreFocus) await showPageStart()
 }
 
 function statusLabel(row) {
@@ -1158,12 +1181,17 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .my-shares-scroll {
+  --share-state-icon: #8d9099;
+  --share-state-primary: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
+  --share-state-shadow:
+    0 1px 2px rgb(23 24 28 / 3%), 0 4px 16px rgb(23 24 28 / 4%);
   --share-card-surface: #fff;
   --share-card-title: #17181c;
   --share-card-text: #43454c;
   --share-card-muted: #6b6e77;
   --share-card-chip: #ececf0;
   --share-card-divider: #e8e8ec;
+  --share-skeleton-divider: #f1f1f4;
   --share-card-border: #dcdce1;
   --share-card-hover: #f1f1f4;
   --share-card-accent: #6384f4;
@@ -1192,12 +1220,15 @@ onBeforeUnmount(() => {
     sans-serif;
 }
 :global(:root[data-theme='dark'] .my-shares-scroll) {
+  --share-state-icon: #7c7f89;
+  --share-state-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 18%);
   --share-card-surface: #222328;
   --share-card-title: #ececef;
   --share-card-text: #c6c8cf;
   --share-card-muted: #9c9fa9;
   --share-card-chip: #2c2e35;
   --share-card-divider: #2e3036;
+  --share-skeleton-divider: #292b31;
   --share-card-border: #3a3c44;
   --share-card-hover: #26272c;
   --share-card-accent: #849df7;
@@ -1243,9 +1274,11 @@ onBeforeUnmount(() => {
     500 10.5px/1 ui-monospace,
     monospace;
 }
-.my-shares-list {
-  border-color: var(--share-card-divider);
+.my-shares-state-card {
+  border: 1px solid var(--share-card-divider);
+  border-radius: 8px;
   background: var(--share-card-surface);
+  color: var(--share-card-title);
 }
 .my-shares-toolbar {
   padding: 12px 16px;
@@ -1664,73 +1697,175 @@ onBeforeUnmount(() => {
     width: 44px;
   }
 }
-.my-shares-load-error {
+.my-shares-state,
+.my-shares-error-message {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 11px;
 }
-.my-shares-load-error-icon {
+.my-shares-state {
+  padding: 56px 20px;
+  text-align: center;
+}
+.my-shares-load-error {
+  border-radius: 16px;
+}
+.my-shares-state-icon {
   display: grid;
   width: 44px;
   height: 44px;
   place-items: center;
   border-radius: 22px;
-  background: #fdeceb;
-  color: #d4503f;
+  background: var(--share-card-chip);
+  color: var(--share-state-icon);
 }
-.my-shares-load-error h2 {
-  color: var(--sl-text-primary);
+.my-shares-load-error-icon {
+  background: #fdeceb;
+  color: var(--share-card-missing);
+}
+.my-shares-state h2 {
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.015em;
   line-height: 1.4;
 }
-.my-shares-load-error p {
+.my-shares-state p {
   max-width: 46ch;
-  color: var(--sl-text-muted);
+  color: var(--share-card-muted);
   font-size: 12.5px;
+  letter-spacing: 0.07px;
   line-height: 1.65;
 }
 .my-shares-error-code {
-  color: var(--sl-text-subtle);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--share-card-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 11px;
+  letter-spacing: 0.07px;
   line-height: 1;
 }
-.my-shares-error-actions {
+.my-shares-state-actions {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-.my-shares-error-back {
-  min-height: 36px;
   margin-top: 4px;
-  padding: 0 18px;
-  border: 1px solid var(--sl-form-border);
-  border-radius: 999px;
-  background: var(--sl-bg-surface);
-  color: var(--sl-text-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
 }
-.my-shares-clear-filters {
-  padding-right: 18px;
-  padding-left: 18px;
+.my-shares-state-action {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  min-width: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
   border-radius: 999px;
+  color: var(--share-card-text);
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
+}
+.my-shares-state-action::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  border: 1px solid var(--share-card-border);
+  border-radius: inherit;
+  background: var(--share-card-surface);
+  content: '';
+  pointer-events: none;
+}
+.my-shares-state-action:not(.my-shares-empty-action):hover::before {
+  background: var(--share-card-hover);
+}
+.my-shares-state-action:focus-visible {
+  outline: 2px solid var(--share-card-accent-ink);
+  outline-offset: 2px;
+}
+.my-shares-state-action[aria-disabled='true'] {
+  cursor: wait;
 }
 .my-shares-empty-action {
-  padding-right: 18px;
-  padding-left: 18px;
+  color: #0f1530;
+}
+.my-shares-empty-action::before {
   border-color: transparent;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
-  font-size: 12.5px;
-  font-weight: 600;
+  background: var(--share-state-primary);
+}
+.my-shares-empty-action:not([aria-disabled='true']):hover::before {
+  filter: brightness(1.08);
+}
+.my-shares-retry[aria-disabled='true']::before {
+  opacity: 0.75;
+}
+.lens-list-skeleton-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 80px 60px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--share-skeleton-divider);
+}
+.my-shares-skeleton {
+  display: block;
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--share-card-chip) 25%,
+    var(--share-card-hover) 50%,
+    var(--share-card-chip) 75%
+  );
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .my-shares-skeleton {
+    animation: my-shares-shimmer 1.3s linear infinite;
+  }
+}
+@keyframes my-shares-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.my-shares-skeleton-icon {
+  height: 30px;
+  border-radius: 6px;
+}
+.my-shares-skeleton-title {
+  width: 60%;
+  height: 12px;
+  margin-bottom: 6px;
+}
+.my-shares-skeleton-meta {
+  width: 35%;
+  height: 9px;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .my-shares-state {
+    padding-bottom: 52px;
+  }
+  .my-shares-state-actions {
+    margin-top: 0;
+    row-gap: 0;
+  }
+  .my-shares-state-action {
+    min-height: 44px;
+  }
+  .my-shares-state-action::before {
+    inset-block: 3px;
+  }
 }
 @media (max-width: 820px) {
+  .my-shares-state-card {
+    box-shadow: var(--share-state-shadow);
+  }
+  .my-shares-load-error {
+    border-radius: 18px;
+  }
   .my-shares-heading {
     display: block;
   }
@@ -1842,10 +1977,6 @@ onBeforeUnmount(() => {
     height: 15px;
     transform: rotate(90deg);
   }
-  .my-shares-empty-action,
-  .my-shares-error-back {
-    height: 44px;
-  }
 }
 @media (min-width: 561px) and (max-width: 820px) {
   .my-shares-toolbar {
@@ -1853,11 +1984,9 @@ onBeforeUnmount(() => {
   }
 }
 :global(:root[data-theme='dark'] .my-shares-empty-action) {
-  background: #849df7;
-  color: #0f1530;
+  --share-state-primary: #849df7;
 }
 :global(:root[data-theme='dark'] .my-shares-load-error-icon) {
   background: rgb(242 128 111 / 0.14);
-  color: #f2806f;
 }
 </style>
