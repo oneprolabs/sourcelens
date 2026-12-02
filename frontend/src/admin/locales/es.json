@@ -4511,6 +4511,7 @@
       },
       "connect": "Conectar",
       "sourceLabel": "Fuente",
+      "sourceCount": "Conectadas: {count}",
       "noConnection": "No requiere conexión",
       "publicConnection": "Repositorios públicos sin conexión · Privados con conexión",
       "publicConnectionAvailable": "Repositorios públicos sin conexión · Conexiones disponibles: {count}",

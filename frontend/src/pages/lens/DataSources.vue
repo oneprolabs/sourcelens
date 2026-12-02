@@ -104,6 +104,11 @@
               type="button"
               class="knowledge-source-open"
               :aria-label="`${t('lensAdmin.knowledgeList.connect')}: ${formatSourceType({ plugin_key: plugin.key })}`"
+              :aria-describedby="
+                plugin.connectedCount > 0
+                  ? `${knowledgeCountId}-${plugin.key}`
+                  : undefined
+              "
               :disabled="loading || saving"
               @click="startSource(plugin)"
             />
@@ -119,6 +124,16 @@
                   t('lensAdmin.knowledgeList.sourceLabel')
                 }}</span>
               </div>
+              <span
+                v-if="plugin.connectedCount > 0"
+                :id="`${knowledgeCountId}-${plugin.key}`"
+                class="knowledge-source-count"
+                >{{
+                  t('lensAdmin.knowledgeList.sourceCount', {
+                    count: formatNumLocale(plugin.connectedCount, locale)
+                  })
+                }}</span
+              >
             </div>
             <p class="knowledge-source-description">
               {{ knowledgeSourceDescription(plugin) }}
@@ -855,6 +870,7 @@ import {
   onMounted,
   ref,
   toValue,
+  useId,
   watch
 } from 'vue'
 import {
@@ -1033,6 +1049,7 @@ const showKnowledgeFilters = ref(false)
 let knowledgeViewInitialized = false
 const totalDataSources = ref(0)
 const knowledgeSummary = ref(null)
+const knowledgeCountId = useId()
 const failedOnly = ref(false)
 const currentPage = ref(1)
 const pageSize = ref(20)
@@ -1123,9 +1140,12 @@ const catalogDatasourcePlugins = computed(() => {
     const index = order.indexOf(key)
     return index < 0 ? order.length : index
   }
-  return [...datasourcePlugins.value].sort(
-    (left, right) => rank(left.key) - rank(right.key)
-  )
+  return [...datasourcePlugins.value]
+    .sort((left, right) => rank(left.key) - rank(right.key))
+    .map((plugin) => ({
+      ...plugin,
+      connectedCount: knowledgeSummary.value?.by_plugin?.[plugin.key] ?? 0
+    }))
 })
 
 const activeConnectionCounts = computed(() => {

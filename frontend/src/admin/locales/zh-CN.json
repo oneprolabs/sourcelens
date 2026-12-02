@@ -4511,6 +4511,7 @@
       },
       "connect": "接入",
       "sourceLabel": "资料来源",
+      "sourceCount": "已接入 {count}",
       "noConnection": "无需连接",
       "publicConnection": "公开仓库免连接 · 私有需添加连接",
       "publicConnectionAvailable": "公开仓库免连接 · 已有 {count} 个可用连接",
