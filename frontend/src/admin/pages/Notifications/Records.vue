@@ -1615,6 +1615,35 @@ watch(
     min-height: var(--sl-dropdown-height);
   }
 }
+@media (width > 820px) and (pointer: fine) {
+  .admin-list-toolbar .admin-toolbar-search {
+    /* Leave room for two 146px filters, two actions, and their gaps. */
+    flex-basis: clamp(110px, calc(100% - 388px), 176px);
+  }
+  .admin-list-toolbar .admin-status-tabs {
+    column-gap: 2px;
+  }
+  .admin-list-toolbar .admin-status-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    line-height: 1;
+  }
+  .admin-list-toolbar .admin-status-tabs button[aria-pressed='false'] {
+    color: color-mix(in srgb, var(--sl-text-muted) 90%, var(--sl-text-primary));
+  }
+  .admin-list-toolbar .admin-status-tabs small {
+    margin-inline-start: 0;
+    font:
+      500 10px/1 'JetBrains Mono',
+      ui-monospace,
+      monospace;
+  }
+  .admin-list-toolbar .admin-status-tabs button[aria-pressed='false'] small {
+    color: inherit;
+  }
+}
 @media (max-width: 820px) and (pointer: fine) {
   .admin-list-toolbar {
     row-gap: 8px;
