@@ -4447,27 +4447,16 @@
   align-items: center;
   justify-content: space-between;
 }
-.knowledge-progress-value {
-  color: var(--sl-text-primary);
+.knowledge-sync-note {
+  overflow-wrap: anywhere;
   font-size: 12px;
-  font-weight: 600;
+  line-height: 1.45;
 }
-.knowledge-progress-track {
-  width: 100%;
-  height: 6px;
-  overflow: hidden;
-  margin-top: 6px;
-  border-radius: 999px;
-  background: var(--sl-bg-raised);
-}
-.knowledge-progress-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #6384f4;
+.knowledge-table-status .knowledge-sync-note {
+  margin-top: 4px;
 }
 .knowledge-card:has(.knowledge-sync-state.text-danger-700) {
-  border-color: #ee594d;
+  border-color: #d4503f;
 }
 .knowledge-card-status .knowledge-sync-state {
   border: 0;
@@ -5437,6 +5426,11 @@
 .knowledge-table td {
   padding-block: 8px;
 }
+@media (min-width: 821px) {
+  .knowledge-table td:has(.knowledge-table-progress) {
+    padding-inline-end: 2px;
+  }
+}
 .knowledge-table-source :is(.knowledge-table-name, small) {
   display: block;
   max-width: 100%;
@@ -5463,15 +5457,6 @@
 .knowledge-table td:nth-child(5),
 .knowledge-table td:nth-child(6) {
   font-variant-numeric: tabular-nums;
-}
-.knowledge-table-progress {
-  display: block;
-  width: min(100%, 110px);
-}
-.knowledge-table-progress .knowledge-progress-track {
-  display: block;
-  height: 4px;
-  margin-top: 2px;
 }
 .knowledge-mobile-field-label,
 .knowledge-select-target > span {
