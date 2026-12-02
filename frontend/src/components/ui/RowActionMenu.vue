@@ -244,6 +244,12 @@ onBeforeUnmount(() => closeMenu())
   }
 }
 
+@media (max-width: 820px), (pointer: coarse) {
+  .row-action-item {
+    padding-block: 2px;
+  }
+}
+
 @media (max-width: 820px) {
   .row-action-menu-mobile-sheet {
     display: flex;

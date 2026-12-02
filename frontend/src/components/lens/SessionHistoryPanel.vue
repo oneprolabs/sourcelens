@@ -208,13 +208,15 @@
               <thead>
                 <tr>
                   <th class="check">
-                    <input
-                      type="checkbox"
-                      :checked="allSelected"
-                      :indeterminate="selected.length > 0 && !allSelected"
-                      :aria-label="t('lens.history.selectPage')"
-                      @change="togglePage"
-                    />
+                    <label class="history-table-select">
+                      <input
+                        type="checkbox"
+                        :checked="allSelected"
+                        :indeterminate="selected.length > 0 && !allSelected"
+                        :aria-label="t('lens.history.selectPage')"
+                        @change="togglePage"
+                      />
+                    </label>
                   </th>
                   <th>{{ t('lens.history.conversation') }}</th>
                   <th>{{ t('lens.history.messages') }}</th>
@@ -234,16 +236,18 @@
                   }"
                 >
                   <td class="check">
-                    <input
-                      v-model="selected"
-                      type="checkbox"
-                      :value="row.uuid"
-                      :aria-label="
-                        t('lens.history.selectConversation', {
-                          title: row.title || t('lens.chat.untitledSession')
-                        })
-                      "
-                    />
+                    <label class="history-table-select">
+                      <input
+                        v-model="selected"
+                        type="checkbox"
+                        :value="row.uuid"
+                        :aria-label="
+                          t('lens.history.selectConversation', {
+                            title: row.title || t('lens.chat.untitledSession')
+                          })
+                        "
+                      />
+                    </label>
                   </td>
                   <td>
                     <button
@@ -252,19 +256,30 @@
                       :title="row.title || t('lens.chat.untitledSession')"
                       @click="$emit('open', row)"
                     >
-                      <span class="history-icon"
-                        ><MessageSquare :size="17" aria-hidden="true" /></span
-                      ><span>{{
+                      <span class="history-icon" aria-hidden="true">
+                        <svg
+                          width="17"
+                          height="17"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M4 5h16v11H9l-5 4z" />
+                        </svg>
+                      </span>
+                      <span>{{
                         row.title || t('lens.chat.untitledSession')
                       }}</span>
                     </button>
                   </td>
-                  <td class="font-mono tabular-nums">
-                    {{
+                  <td>
+                    <span class="history-message-count tabular-nums">{{
                       t('lens.history.messageCount', {
                         count: row.message_count
                       })
-                    }}
+                    }}</span>
                   </td>
                   <td>
                     <span v-if="row.has_shared_qa" class="history-shared">{{
@@ -276,8 +291,14 @@
                       >{{ t('lens.history.failed') }}</span
                     ><span v-else>—</span>
                   </td>
-                  <td :title="formatDate(row.last_activity_at)">
-                    {{ formatRelativeDate(row.last_activity_at) }}
+                  <td>
+                    <time
+                      v-if="row.last_activity_at"
+                      :datetime="row.last_activity_at"
+                      :title="formatDate(row.last_activity_at)"
+                      >{{ formatRelativeDate(row.last_activity_at) }}</time
+                    >
+                    <span v-else>—</span>
                   </td>
                   <td>
                     <RowActionMenu
@@ -287,6 +308,7 @@
                         })
                       "
                       :actions="rowActions(row)"
+                      icon-anchor
                       @select="
                         (action, trigger) =>
                           handleRowAction(action, row, trigger)
@@ -685,7 +707,7 @@ async function deleteSelected() {
     )
   }
   if (rows.value.length === deleted.length && page.value > 1) page.value -= 1
-  await load()
+  await load({ focusPage: true })
 }
 watch(
   [search, timeRange, statusFilter, () => props.assistantSlug],
@@ -728,6 +750,7 @@ onBeforeUnmount(() => {
   --history-line: #e8e8ec;
   --history-line-strong: #dcdce1;
   --history-hover: #f1f1f4;
+  --history-chip: #ececf0;
   --history-accent: #6384f4;
   --history-accent-ink: #4a68d8;
   --history-accent-soft: #eff3ff;
@@ -760,6 +783,7 @@ onBeforeUnmount(() => {
   --history-line: #2e3036;
   --history-line-strong: #3a3c44;
   --history-hover: #26272c;
+  --history-chip: #2c2e35;
   --history-accent: #849df7;
   --history-accent-ink: #aebdfb;
   --history-accent-soft: rgb(132 157 247 / 15%);
@@ -926,12 +950,9 @@ onBeforeUnmount(() => {
   width: 18px !important;
   height: 18px !important;
   appearance: none !important;
-  border: 1px solid var(--history-line-strong) !important;
+  border: 1.5px solid var(--history-line-strong) !important;
   border-radius: 4px;
   background: var(--history-surface) !important;
-}
-.history-mobile input[type='checkbox'] {
-  border-width: 1.5px !important;
 }
 .history-table input[type='checkbox']:indeterminate,
 .history-table input[type='checkbox']:checked,
@@ -1104,6 +1125,20 @@ onBeforeUnmount(() => {
 .history-col-actions {
   width: 68px;
 }
+@container (min-width: 660px) {
+  .history-col-count {
+    width: 86px;
+  }
+  .history-col-status,
+  .history-col-updated {
+    width: 126px;
+  }
+}
+@container (max-width: 520px) {
+  .history-table .history-icon {
+    display: none;
+  }
+}
 .history-table th {
   height: 40px;
   border-bottom: 1px solid var(--history-line);
@@ -1111,19 +1146,30 @@ onBeforeUnmount(() => {
 }
 .history-table td {
   height: 56px;
+  padding-bottom: 1px;
   border-top: 1px solid var(--history-hover);
 }
 .history-table th:not(.check),
 .history-table td:not(.check) {
-  padding: 0 8px;
+  padding-inline: 8px;
   overflow-wrap: anywhere;
 }
 .history-table .check {
   padding-left: 16px;
 }
+.history-table-select {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  cursor: pointer;
+}
 .history-table td:last-child {
-  padding-right: 16px;
+  padding-right: 13px;
   text-align: right;
+}
+.history-message-count {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 .history-table input,
 .history-mobile input {
@@ -1138,7 +1184,7 @@ onBeforeUnmount(() => {
   color: var(--history-ink);
   font-size: 14px;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.3;
 }
 .history-title > span:last-child {
   display: -webkit-box;
@@ -1157,6 +1203,9 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: var(--history-hover);
   color: var(--history-muted);
+}
+.history-table .history-icon {
+  background: var(--history-chip);
 }
 .history-failed {
   background: var(--history-danger-soft);
@@ -1181,7 +1230,28 @@ onBeforeUnmount(() => {
   background: rgb(132 157 247 / 0.15);
   color: #aebdfb;
 }
-@media (hover: hover) and (pointer: fine) {
+.history-table :deep(.row-action-trigger) {
+  border-radius: 8px;
+  color: var(--history-muted);
+}
+.history-table :deep(.row-action-trigger svg) {
+  width: 15px;
+  height: 15px;
+  transform: rotate(90deg);
+}
+@media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  .history-table-select {
+    width: 44px;
+    height: 44px;
+    margin-inline-start: -16px;
+    padding-inline-start: 6px;
+  }
+  .history-table :deep(.row-action-trigger) {
+    --sl-dropdown-height: 44px;
+    margin-inline-end: -5px;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .history-table
     tr:not(:hover):not(:focus-within)
     :deep(.row-action-menu:not(.row-action-menu-open)) {

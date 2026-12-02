@@ -458,12 +458,15 @@ test('partial delete reports failures and emits only successfully removed sessio
       if (uuid === 'failed') throw new Error('failed')
     }
   })
-  page.run(
-    "deleteTargets.value = ['deleted', 'failed']; rows.value = [{ uuid: 'deleted' }, { uuid: 'failed' }]"
-  )
+  page.run(`
+    heading.value = { focused: false, focus() { this.focused = true } }
+    deleteTargets.value = ['deleted', 'failed']
+    rows.value = [{ uuid: 'deleted' }, { uuid: 'failed' }]
+  `)
   await page.run('deleteSelected()')
   assert.equal(page.events[0][0], 'deleted')
   assert.deepEqual(Array.from(page.events[0][1]), ['deleted'])
   assert.deepEqual(page.errors, ['lens.history.deleteFailed'])
   assert.equal(page.run('rows.value[0].uuid'), 'failed')
+  assert.equal(page.run('heading.value.focused'), true)
 })
