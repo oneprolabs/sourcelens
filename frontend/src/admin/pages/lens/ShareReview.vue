@@ -27,11 +27,12 @@
         </button>
       </div>
       <div class="share-review-notice" role="note">
-        <Info :size="16" aria-hidden="true" />
-        <div>
-          <strong>{{ t('lens.qa.noticeTitle') }}</strong>
-          {{ t('lens.qa.noticeDescription') }}
-        </div>
+        <Info :size="16" :stroke-width="1.8" aria-hidden="true" />
+        <i18n-t keypath="lens.qa.noticeDescription" tag="div" scope="global">
+          <template #title>
+            <strong>{{ t('lens.qa.noticeTitle') }}</strong>
+          </template>
+        </i18n-t>
       </div>
       <section class="admin-list-panel">
         <div
@@ -1151,6 +1152,11 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+.share-review-notice > div {
+  min-width: 0;
+  flex: 1;
+}
+
 .share-review-notice svg {
   flex: 0 0 16px;
   margin-top: 2px;
@@ -1175,7 +1181,10 @@ onBeforeUnmount(() => {
 
 .share-review-page .admin-status-tabs small {
   margin: 0;
-  font-family: var(--sl-font-mono, monospace);
+  font:
+    500 10px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 
 .share-review-page .admin-filter-chip {
@@ -1705,6 +1714,13 @@ tbody tr:last-child .table-cell {
   white-space: nowrap;
 }
 
+.share-review-table-wrap :deep(.row-action-trigger svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.7;
+  transform: rotate(90deg);
+}
+
 @media (max-width: 820px) {
   :global(.share-review-drawer [data-drawer-header]) {
     padding: 12px;
@@ -1851,7 +1867,7 @@ tbody tr:last-child .table-cell {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding-right: 44px;
+    padding: 3px 30px 0 0;
   }
 
   .share-review-mobile-heading .share-review-icon {
@@ -1877,26 +1893,34 @@ tbody tr:last-child .table-cell {
   }
 
   .share-review-mobile-copy {
+    display: flex;
     min-width: 0;
     flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 
   .share-review-mobile-title {
     display: block;
     min-width: 0;
+    max-width: 100%;
     text-align: left;
     overflow-wrap: anywhere;
     color: var(--sl-text-primary);
     font-size: 13px;
     font-weight: 600;
+    line-height: 1.3;
   }
 
   .share-review-mobile-snippet {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--sl-text-muted);
-    font-size: 12px;
+    font-size: 10.5px;
+    line-height: 1.2;
   }
 
   .share-review-mobile-meta {
@@ -1929,8 +1953,8 @@ tbody tr:last-child .table-cell {
 
   .share-review-mobile-actions {
     position: absolute;
-    right: 14px;
-    bottom: 12px;
+    right: 6px;
+    bottom: 5px;
     display: flex;
     justify-content: flex-end;
   }
@@ -1956,21 +1980,45 @@ tbody tr:last-child .table-cell {
   }
 
   .share-review-page .admin-filter-chip :deep(button[role='combobox']) {
-    height: 36px;
-    min-height: 36px;
+    isolation: isolate;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .share-review-page .admin-filter-chip :deep(button[role='combobox']::before) {
+    position: absolute;
+    z-index: -1;
+    inset: 3px -1px;
+    border: 1px dashed var(--sl-border-strong);
+    border-radius: 8px;
+    pointer-events: none;
+    content: '';
+  }
+
+  .share-review-page
+    .admin-filter-chip.is-set
+    :deep(button[role='combobox']::before) {
+    border: 1px solid var(--sl-accent);
+    background: var(--sl-brand-soft);
+  }
+
+  .share-review-page .admin-filter-chip :deep(button:focus-visible::before) {
+    outline: 2px solid var(--sl-accent);
+    outline-offset: 1px;
+  }
+}
+
+@media (max-width: 820px) and (hover: hover) and (not (any-pointer: coarse)) {
+  .share-review-page .admin-filter-chip {
+    margin-block: -4px;
   }
 }
 
 @media (max-width: 820px) and (pointer: coarse) {
-  .share-review-heading .admin-page-subtitle {
-    padding-right: 44px;
-  }
-
   .share-review-refresh,
   .share-review-page .admin-toolbar-search,
   .share-review-page .platform-list-search-clear,
-  .share-review-page .admin-status-tabs button,
-  .share-review-page .admin-filter-chip :deep(button[role='combobox']) {
+  .share-review-page .admin-status-tabs button {
     min-height: 44px;
   }
 

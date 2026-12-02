@@ -379,7 +379,7 @@
       "shareAccessFollowsAssistant": "Shares follow the assistant’s visibility. Viewers must sign in and have access to this assistant.",
       "adminSubtitle": "Decide which shared answers appear in an assistant’s public Q&A list.",
       "noticeTitle": "Listed means visible in the assistant’s public Q&A list.",
-      "noticeDescription": "Shared answers are link-only by default. Listing makes them visible to people who can access the assistant.",
+      "noticeDescription": "{title} Shared answers are link-only by default. Listing makes them visible to people who can access the assistant.",
       "tabAll": "All",
       "searchPlaceholder": "Search question / answer / publisher",
       "status": "Status",

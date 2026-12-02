@@ -379,7 +379,7 @@
       "shareAccessFollowsAssistant": "Los enlaces siguen la visibilidad del asistente. Es necesario iniciar sesión y tener acceso a este asistente.",
       "adminSubtitle": "Decide qué respuestas compartidas aparecen en la lista pública de preguntas y respuestas del asistente.",
       "noticeTitle": "En la lista significa visible en la lista pública del asistente.",
-      "noticeDescription": "Las respuestas compartidas solo son visibles por enlace de forma predeterminada. Al incluirlas, las verán quienes puedan acceder al asistente.",
+      "noticeDescription": "{title} Las respuestas compartidas solo son visibles por enlace de forma predeterminada. Al incluirlas, las verán quienes puedan acceder al asistente.",
       "tabAll": "Todas",
       "searchPlaceholder": "Buscar pregunta / respuesta / autor",
       "status": "Estado",
