@@ -868,7 +868,7 @@
       "slugPlaceholder": "xinghai-media",
       "slugHelp": "用于登录与链接，创建后不可修改",
       "email": "初始管理员邮箱",
-      "emailPlaceholder": "admin@xinghai.com",
+      "emailPlaceholder": "admin{'@'}xinghai.com",
       "emailHelp": "将向此邮箱发送激活邮件",
       "review": "即将创建",
       "tenantLabel": "租户",

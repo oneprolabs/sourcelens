@@ -868,7 +868,7 @@
       "slugPlaceholder": "xinghai-media",
       "slugHelp": "Used in links and cannot be changed later",
       "email": "Initial administrator email",
-      "emailPlaceholder": "admin@xinghai.com",
+      "emailPlaceholder": "admin{'@'}xinghai.com",
       "emailHelp": "An activation invitation will be sent to this address",
       "review": "About to create",
       "tenantLabel": "Tenant",
