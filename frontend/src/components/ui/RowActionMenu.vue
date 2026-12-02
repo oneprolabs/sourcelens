@@ -84,6 +84,7 @@
 import { MoreVertical } from '@lucide/vue'
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { rowActionMenuPosition } from './rowActionMenuPosition'
 
 const props = defineProps({
   actions: {
@@ -119,74 +120,81 @@ const menuRef = ref(null)
 const menuStyle = ref({})
 const open = ref(false)
 const triggerRef = ref(null)
+let viewportFrame
 
 function closeMenu({ restoreFocus = false, type, target } = {}) {
   if (type === 'scroll' && target === menuRef.value) return
   open.value = false
   window.removeEventListener('scroll', closeMenu, true)
-  window.removeEventListener('resize', closeMenu)
+  window.removeEventListener('resize', handleViewportChange)
+  window.visualViewport?.removeEventListener('resize', handleViewportChange)
+  window.visualViewport?.removeEventListener('scroll', handleViewportChange)
+  if (viewportFrame !== undefined) {
+    cancelAnimationFrame(viewportFrame)
+    viewportFrame = undefined
+  }
   if (restoreFocus) nextTick(() => triggerRef.value?.focus())
 }
 
-function focusAction(index = 0) {
-  nextTick(() => {
-    const items = [
-      ...(menuRef.value?.querySelectorAll('[role="menuitem"]') || [])
-    ].filter((item) => !item.disabled)
-    items[index]?.focus({ preventScroll: true })
+function menuItems() {
+  return [
+    ...(menuRef.value?.querySelectorAll('[role="menuitem"]') || [])
+  ].filter((item) => !item.disabled)
+}
+
+function revealFocusedAction() {
+  const menu = menuRef.value
+  const item = document.activeElement
+  if (
+    !open.value ||
+    !item?.matches('[role="menuitem"]') ||
+    !menu?.contains(item)
+  )
+    return
+  const panel = menu.getBoundingClientRect()
+  const option = item.getBoundingClientRect()
+  if (option.top < panel.top + menu.clientTop) {
+    menu.scrollTop += option.top - panel.top - menu.clientTop
+  } else if (option.bottom > panel.top + menu.clientHeight + menu.clientTop) {
+    menu.scrollTop +=
+      option.bottom - panel.top - menu.clientHeight - menu.clientTop
+  }
+}
+
+function focusItem(item) {
+  item?.focus({ preventScroll: true })
+  revealFocusedAction()
+}
+
+function updateMenuPosition() {
+  const rect = triggerRef.value?.getBoundingClientRect()
+  if (!rect) return
+  menuStyle.value = rowActionMenuPosition(rect, props, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    visualViewport: window.visualViewport
+  })
+}
+
+function handleViewportChange() {
+  if (viewportFrame !== undefined) return
+  viewportFrame = requestAnimationFrame(() => {
+    viewportFrame = undefined
+    if (!open.value) return
+    updateMenuPosition()
+    nextTick(revealFocusedAction)
   })
 }
 
 function openMenu(focusFirst = false) {
-  const rect = triggerRef.value?.getBoundingClientRect()
-  if (!rect) return
-
-  const menuWidth = Math.min(204, window.innerWidth - 16)
-  const menuGap = props.iconAnchor
-    ? Math.max(0, 22 - rect.height / 2)
-    : props.prototypeDesktop
-      ? 8
-      : 4
-  const estimatedHeight = props.actions.reduce((height, action) => {
-    const dividerHeight = action.divider ? 9 : 0
-    const itemHeight = !action.divider || action.label ? rect.height : 0
-    return height + dividerHeight + itemHeight
-  }, 10)
-  const below = window.innerHeight - rect.bottom - menuGap - 8
-  const above = rect.top - menuGap - 8
-  const opensUpward = estimatedHeight > below && above > below
-  const rightPosition = rect.right + 4
-  const leftPosition = rect.left - menuWidth - 4
-  const endAnchor = props.iconAnchor
-    ? rect.left + rect.width / 2 + 6
-    : rect.right - (props.prototypeDesktop ? 8 : 0)
-  const preferredLeft =
-    props.placement === 'right' ? rightPosition : endAnchor - menuWidth
-  const fallbackLeft =
-    props.placement === 'right' ? leftPosition : preferredLeft
-  const boundedLeft =
-    preferredLeft + menuWidth <= window.innerWidth - 8
-      ? preferredLeft
-      : fallbackLeft
-  menuStyle.value =
-    props.mobileSheet && window.innerWidth <= 820
-      ? { left: '8px', right: '8px', bottom: '8px', width: 'auto' }
-      : {
-          width: `${menuWidth}px`,
-          left: `${Math.max(
-            8,
-            Math.min(boundedLeft, window.innerWidth - menuWidth - 8)
-          )}px`,
-          top: opensUpward ? undefined : `${rect.bottom + menuGap}px`,
-          bottom: opensUpward
-            ? `${window.innerHeight - rect.top + menuGap}px`
-            : undefined,
-          maxHeight: `${Math.max(0, opensUpward ? above : below)}px`
-        }
+  if (open.value || !triggerRef.value) return
+  updateMenuPosition()
   open.value = true
   window.addEventListener('scroll', closeMenu, true)
-  window.addEventListener('resize', closeMenu)
-  if (focusFirst) focusAction()
+  window.addEventListener('resize', handleViewportChange)
+  window.visualViewport?.addEventListener('resize', handleViewportChange)
+  window.visualViewport?.addEventListener('scroll', handleViewportChange)
+  if (focusFirst) nextTick(() => focusItem(menuItems()[0]))
 }
 
 function toggleMenu() {
@@ -211,9 +219,7 @@ function actionAriaLabel(action) {
 }
 
 function handleMenuKeydown(event) {
-  const items = [...menuRef.value.querySelectorAll('[role="menuitem"]')].filter(
-    (item) => !item.disabled
-  )
+  const items = menuItems()
   const currentIndex = items.indexOf(document.activeElement)
 
   if (event.key === 'Escape') {
@@ -221,16 +227,16 @@ function handleMenuKeydown(event) {
     closeMenu({ restoreFocus: true })
   } else if (event.key === 'ArrowDown') {
     event.preventDefault()
-    items[(currentIndex + 1) % items.length]?.focus()
+    focusItem(items[(currentIndex + 1) % items.length])
   } else if (event.key === 'ArrowUp') {
     event.preventDefault()
-    items[(currentIndex - 1 + items.length) % items.length]?.focus()
+    focusItem(items[(currentIndex - 1 + items.length) % items.length])
   } else if (event.key === 'Home') {
     event.preventDefault()
-    items[0]?.focus()
+    focusItem(items[0])
   } else if (event.key === 'End') {
     event.preventDefault()
-    items.at(-1)?.focus()
+    focusItem(items.at(-1))
   }
 }
 
@@ -238,13 +244,13 @@ onBeforeUnmount(() => closeMenu())
 </script>
 
 <style scoped>
-@media (min-width: 821px) and (pointer: fine) {
+@media (width > 820px) and (hover: hover) and (not (any-pointer: coarse)) {
   .row-action-item {
     font-size: 12.5px;
   }
 }
 
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   .row-action-item {
     padding-block: 2px;
   }

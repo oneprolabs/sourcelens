@@ -271,6 +271,7 @@
                   </td>
                   <td class="tenant-actions" @click.stop>
                     <RowActionMenu
+                      icon-anchor
                       :label="t('common.moreActions') + ' — ' + tenant.name"
                       :actions="[
                         {
@@ -1101,7 +1102,7 @@ onMounted(fetchTenants)
 .tenant-actions {
   text-align: right !important;
 }
-@media (hover: hover) and (min-width: 821px) {
+@media (width > 820px) and (hover: hover) and (not (any-pointer: coarse)) {
   .tenant-actions :deep(.row-action-menu) {
     opacity: 0;
     transition: opacity 0.12s;
@@ -1110,6 +1111,10 @@ onMounted(fetchTenants)
   .tenant-table tr:focus-within :deep(.row-action-menu),
   .tenant-actions :deep(.row-action-menu-open) {
     opacity: 1;
+  }
+  .tenant-actions :deep(.row-action-trigger) {
+    position: relative;
+    inset-inline-end: 5px;
   }
 }
 
