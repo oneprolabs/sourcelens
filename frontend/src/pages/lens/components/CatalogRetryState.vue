@@ -2,7 +2,7 @@
   <span v-if="loading" class="sr-only" role="status">
     {{ t('common.loading') }}
   </span>
-  <ListResultState error>
+  <ListResultState error :error-message="errorMessage">
     <template #retry-action>
       <BaseButton
         class="catalog-retry"
@@ -29,7 +29,10 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 
 import ListResultState from './ListResultState.vue'
 
-const props = defineProps({ loading: Boolean })
+const props = defineProps({
+  loading: Boolean,
+  errorMessage: { type: String, default: '' }
+})
 const emit = defineEmits(['retry'])
 const { t } = useI18n()
 

@@ -26,7 +26,7 @@
           <RefreshCw :size="15" aria-hidden="true" />
         </button>
       </div>
-      <div class="share-review-notice" role="note">
+      <div v-if="showListContext" class="share-review-notice" role="note">
         <Info :size="16" :stroke-width="1.8" aria-hidden="true" />
         <i18n-t keypath="lens.qa.noticeDescription" tag="div" scope="global">
           <template #title>
@@ -36,7 +36,7 @@
       </div>
       <section class="admin-list-panel">
         <div
-          v-if="!hasNoShares"
+          v-if="showListContext && !hasKnownEmptyList"
           class="admin-list-toolbar admin-list-toolbar-compact-touch"
         >
           <div
@@ -111,6 +111,7 @@
           </BaseSelect>
           <BaseButton
             v-if="hasFilters"
+            class="share-review-clear-filters"
             variant="ghost"
             size="sm"
             @click="resetFilters"
@@ -167,59 +168,70 @@
               >
             </button>
           </div>
-          <BaseLoading v-if="loading" />
-
-          <div
-            v-else-if="loadError"
-            role="alert"
-            class="share-review-load-error rounded-md border border-danger-200 p-4 text-sm text-danger-700"
-          >
-            {{ t('lens.qa.reviewLoadFailed') }}
-            <BaseButton variant="outline" size="sm" @click="retryList">{{
-              t('common.tryAgain')
-            }}</BaseButton>
+          <div v-if="loadError" class="share-review-load-error">
+            <CatalogRetryState
+              :loading="loading"
+              :error-message="t('lens.qa.reviewLoadFailed')"
+              @retry="retryList"
+            />
           </div>
+          <ListLoadingState v-else-if="loading" class="share-review-loading" />
           <div
             v-else-if="!rows.length"
             class="share-review-empty"
             role="status"
           >
-            <template v-if="hasNoShares">
-              <span class="share-review-empty-icon" aria-hidden="true"
-                ><Share2 :size="20"
-              /></span>
-              <p class="share-review-empty-title">
-                {{ t('lens.qa.reviewEmptyTitle') }}
-              </p>
-              <p class="share-review-empty-description">
-                {{ t('lens.qa.reviewEmptyDescription') }}
-              </p>
-            </template>
-            <template v-else>
-              <span class="share-review-empty-icon" aria-hidden="true"
-                ><Search :size="20"
-              /></span>
-              <p class="share-review-empty-title">
-                {{ t('management.memberNoResults') }}
-              </p>
-              <p class="share-review-empty-description">
-                {{
-                  searchQuery.trim()
+            <span class="share-review-empty-icon" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <template v-if="hasNoShares">
+                  <circle cx="18" cy="5" r="2.5" />
+                  <circle cx="6" cy="12" r="2.5" />
+                  <circle cx="18" cy="19" r="2.5" />
+                  <path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6" />
+                </template>
+                <template v-else>
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </template>
+              </svg>
+            </span>
+            <h2 ref="emptyHeading" tabindex="-1">
+              {{
+                hasNoShares
+                  ? t('lens.qa.reviewEmptyTitle')
+                  : t('management.memberNoResults')
+              }}
+            </h2>
+            <p>
+              {{
+                hasNoShares
+                  ? t('lens.qa.reviewEmptyDescription')
+                  : searchQuery.trim()
                     ? t('alertManagement.events.noResultsSearch', {
                         query: searchQuery.trim()
                       })
                     : t('alertManagement.events.noResults')
-                }}
-              </p>
+              }}
+            </p>
+            <div v-if="!hasNoShares" class="share-review-empty-actions">
               <BaseButton
                 class="share-review-empty-action"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 @click="resetFilters"
               >
                 {{ t('management.memberClearFilters') }}
               </BaseButton>
-            </template>
+            </div>
           </div>
 
           <div v-else class="share-review-table-wrap bg-surface">
@@ -676,6 +688,8 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
+import CatalogRetryState from '@/pages/lens/components/CatalogRetryState.vue'
+import ListLoadingState from '@/pages/lens/components/ListLoadingState.vue'
 import { getAdminShare, listAdminShares, updateAdminShare } from '@/api/lens'
 import { formatDate } from '@/utils/formatting'
 import { qaShareUrl } from '@/utils/lens'
@@ -706,12 +720,14 @@ const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const rows = ref([])
 const totalCount = ref(0)
 const loading = ref(true)
+const hasLoadedList = ref(false)
 const activeTab = computed(() => {
   const tab = route.query.tab
   return typeof tab === 'string' && Object.hasOwn(TAB_PARAMS, tab) ? tab : 'all'
 })
 const searchQuery = ref('')
 const searchInput = ref(null)
+const emptyHeading = ref(null)
 const reviewContent = ref(null)
 const desktopSelectAll = ref(null)
 const assistantFilter = ref('')
@@ -778,15 +794,18 @@ const hasFilters = computed(
     !!assistantFilter.value
 )
 
-const hasNoShares = computed(
+const hasKnownEmptyList = computed(
   () =>
-    !loading.value &&
-    !loadError.value &&
-    activeTab.value === 'all' &&
-    !searchQuery.value.trim() &&
-    !assistantFilter.value &&
-    statusCounts.value.all === 0
+    hasLoadedList.value &&
+    !hasFilters.value &&
+    (statusCounts.value.all ?? totalCount.value) === 0
 )
+
+const hasNoShares = computed(
+  () => hasKnownEmptyList.value && !loading.value && !loadError.value
+)
+
+const showListContext = computed(() => hasLoadedList.value || hasFilters.value)
 
 function changePageSize(size) {
   if (loading.value || size === pageSize.value) return
@@ -809,9 +828,10 @@ function goToPage(page) {
 }
 
 function retryList() {
+  if (loading.value) return
   return paginationRetry?.request === listRequest
     ? loadPage(paginationRetry.control)
-    : load()
+    : loadPage()
 }
 
 async function loadPage(control) {
@@ -825,7 +845,7 @@ async function loadPage(control) {
   await nextTick()
   if (!pageActive || request !== listRequest) return
 
-  paginationRetry = loadError.value ? { request, control } : null
+  paginationRetry = loadError.value && control ? { request, control } : null
   if (
     !restoreFocus ||
     (document.activeElement !== active &&
@@ -835,10 +855,11 @@ async function loadPage(control) {
   }
   const selector = loadError.value
     ? '.share-review-load-error button'
-    : `.share-review-pagination ${control}`
+    : control && `.share-review-pagination ${control}`
   const target =
-    reviewContent.value?.querySelector(selector) ||
+    (selector && reviewContent.value?.querySelector(selector)) ||
     searchInput.value ||
+    emptyHeading.value ||
     refreshButton.value
   target?.focus()
 }
@@ -856,8 +877,9 @@ async function load() {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = null
   const request = ++listRequest
+  const searchWasFocused =
+    searchInput.value?.ownerDocument?.activeElement === searchInput.value
   loading.value = true
-  loadError.value = false
   try {
     const data = await listAdminShares({
       ...TAB_PARAMS[activeTab.value],
@@ -873,11 +895,22 @@ async function load() {
     totalCount.value = Array.isArray(data)
       ? data.length
       : Number(data?.count ?? rows.value.length)
+    hasLoadedList.value = true
+    loadError.value = false
   } catch {
     if (request !== listRequest) return
     loadError.value = true
   } finally {
     if (request === listRequest) loading.value = false
+  }
+  if (!searchWasFocused || !hasNoShares.value) return
+  await nextTick()
+  if (
+    pageActive &&
+    request === listRequest &&
+    document.activeElement === document.body
+  ) {
+    emptyHeading.value?.focus()
   }
 }
 
@@ -1276,6 +1309,15 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 
+.share-review-clear-filters {
+  height: 28px;
+  padding: 0 9px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
 .share-review-bulk {
   --review-bulk-danger: #b83f30;
   display: flex;
@@ -1668,13 +1710,11 @@ onBeforeUnmount(() => {
 }
 .share-review-empty {
   display: flex;
-  min-height: 240px;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 32px 20px;
+  gap: 11px;
+  padding: 56px 20px;
   color: var(--sl-text-muted);
-  font-size: 13px;
   text-align: center;
 }
 .share-review-empty-icon {
@@ -1683,23 +1723,54 @@ onBeforeUnmount(() => {
   height: 44px;
   align-items: center;
   justify-content: center;
-  margin-bottom: 12px;
   border-radius: 50%;
-  background: #ececf0;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
 }
-.share-review-empty-title {
+.share-review-empty h2 {
+  margin: 0;
   color: var(--sl-text-primary);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
 }
-.share-review-empty-description {
-  max-width: 380px;
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 1.6;
+.share-review-empty p {
+  max-width: 46ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.share-review-empty-actions {
+  display: flex;
+  margin-top: 4px;
 }
 .share-review-empty-action {
-  margin-top: 12px;
+  position: relative;
+  height: 36px;
+  padding: 0 18px;
+  border-color: var(--sl-border-strong);
+  border-radius: 999px;
+  background: var(--sl-bg-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.share-review-empty-action:hover {
+  background: var(--sl-bg-hover);
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .share-review-empty-action::after {
+    position: absolute;
+    inset: -4px 0;
+    content: '';
+  }
+}
+@media (any-pointer: coarse), (hover: none) {
+  .share-review-clear-filters {
+    min-height: 44px;
+  }
 }
 .share-review-mobile-list {
   display: none;
@@ -1860,7 +1931,6 @@ tbody tr:has(.share-review-select:checked) .share-review-checkbox {
   color: var(--sl-text-muted);
 }
 
-:global(:root[data-theme='dark'] .share-review-empty-icon),
 :global(:root[data-theme='dark'] .share-review-icon) {
   background: #2c2e35;
 }
