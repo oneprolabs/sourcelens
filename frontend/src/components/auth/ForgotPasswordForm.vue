@@ -1,16 +1,55 @@
 <template>
-  <div class="space-y-4">
-    <div>
-      <h2 class="text-lg font-semibold text-ink-900">
-        {{ t('passwordManagement.forgot.title') }}
-      </h2>
-      <p class="mt-1 text-sm text-ink-500">
-        {{ t('passwordManagement.forgot.description') }}
+  <div class="space-y-4" :class="{ 'auth-forgot-page': pageLayout }">
+    <div v-if="!sent || !pageLayout">
+      <component
+        :is="pageLayout ? 'h1' : 'h2'"
+        ref="pageHeading"
+        :tabindex="pageLayout ? -1 : undefined"
+        class="auth-forgot-title text-lg font-semibold text-ink-900"
+      >
+        {{
+          t(
+            pageLayout
+              ? 'passwordManagement.forgot.pageTitle'
+              : 'passwordManagement.forgot.title'
+          )
+        }}
+      </component>
+      <p class="auth-forgot-description mt-1 text-sm text-ink-500">
+        {{
+          t(
+            pageLayout
+              ? 'passwordManagement.forgot.pageDescription'
+              : 'passwordManagement.forgot.description'
+          )
+        }}
       </p>
     </div>
 
+    <div v-if="sent && pageLayout" class="auth-forgot-sent" role="status">
+      <span class="auth-forgot-sent-icon">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="m3 7 9 6 9-6" />
+        </svg>
+      </span>
+      <h1 ref="pageHeading" tabindex="-1">
+        {{ t('passwordManagement.forgot.pageSuccessTitle') }}
+      </h1>
+      <p>{{ t('passwordManagement.forgot.pageSuccessDescription') }}</p>
+    </div>
     <div
-      v-if="sent"
+      v-else-if="sent"
       class="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700"
       role="status"
     >
@@ -20,10 +59,20 @@
     <form v-else class="space-y-4" novalidate @submit.prevent="handleSubmit">
       <BaseInput
         v-model="email"
-        :label="t('passwordManagement.forgot.email')"
+        :label="
+          t(
+            pageLayout
+              ? 'passwordManagement.forgot.pageEmail'
+              : 'passwordManagement.forgot.email'
+          )
+        "
         type="email"
         autocomplete="email"
-        :placeholder="t('passwordManagement.forgot.emailPlaceholder')"
+        :placeholder="
+          pageLayout
+            ? 'you@company.com'
+            : t('passwordManagement.forgot.emailPlaceholder')
+        "
         :error="emailError"
         :disabled="loading"
         required
@@ -47,23 +96,35 @@
         {{
           loading
             ? t('passwordManagement.forgot.sending')
-            : t('passwordManagement.forgot.submit')
+            : t(
+                pageLayout
+                  ? 'passwordManagement.forgot.pageSubmit'
+                  : 'passwordManagement.forgot.submit'
+              )
         }}
       </BaseButton>
     </form>
 
     <button
       type="button"
-      class="block w-full text-center text-sm text-ink-500 hover:underline"
+      class="auth-forgot-back block w-full text-center text-sm text-ink-500 hover:underline"
+      :class="{ 'auth-forgot-sent-back': sent && pageLayout }"
       @click="$emit('back')"
     >
-      {{ backLabel || t('passwordManagement.forgot.back') }}
+      {{
+        backLabel ||
+        t(
+          pageLayout
+            ? 'passwordManagement.forgot.pageBack'
+            : 'passwordManagement.forgot.back'
+        )
+      }}
     </button>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { authApi } from '@/api/auth'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -78,6 +139,10 @@ const props = defineProps({
   backLabel: {
     type: String,
     default: ''
+  },
+  pageLayout: {
+    type: Boolean,
+    default: false
   }
 })
 defineEmits(['back'])
@@ -91,6 +156,11 @@ const emailErrorKey = ref('')
 const requestFailed = ref(false)
 const loading = ref(false)
 const sent = ref(false)
+const pageHeading = ref(null)
+const focusHeading = () => {
+  if (props.pageLayout) pageHeading.value?.focus()
+}
+onMounted(focusHeading)
 const emailError = computed(() =>
   emailErrorKey.value ? t(emailErrorKey.value) : ''
 )
@@ -117,6 +187,8 @@ const handleSubmit = async () => {
   try {
     await authApi.resetPassword(email.value.trim())
     sent.value = true
+    await nextTick()
+    focusHeading()
   } catch (_error) {
     requestFailed.value = true
   } finally {

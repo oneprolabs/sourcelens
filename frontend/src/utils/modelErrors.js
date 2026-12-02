@@ -15,6 +15,10 @@ const MODEL_ERROR_KEYS = {
 }
 
 export function modelErrorMessage(code, t) {
-  const key = MODEL_ERROR_KEYS[String(code || '').toUpperCase()]
+  const [prefix] = String(code || '')
+    .trim()
+    .toUpperCase()
+    .split(':', 1)
+  const key = MODEL_ERROR_KEYS[prefix]
   return key ? t(`lens.chat.${key}`) : ''
 }

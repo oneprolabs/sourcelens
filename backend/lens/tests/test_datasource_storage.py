@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 from django.test import TestCase
 
+from accounts.models import Tenant
 from lens.datasource.versions import record_datasource_versions
 from lens.models import DataSource
 
@@ -36,3 +37,21 @@ class DatasourceStorageTests(TestCase):
                     'SourceLens version one',
                 )
                 self.assertFalse((live / 'versions').exists())
+
+    def test_tenant_versions_use_the_database_owner_and_version_uuid(self):
+        tenant = Tenant.objects.create(name="Docs tenant", slug="docs-tenant")
+        source = DataSource.objects.create(name="Docs", source_type="git", tenant=tenant)
+        item = source.items.create(
+            name="Docs", source_type="git", storage_key=f"datasources/{source.uuid}/items/repo",
+        )
+        with TemporaryDirectory() as directory, self.settings(MEDIA_ROOT=directory):
+            live = Path(directory) / item.storage_key
+            live.mkdir(parents=True)
+            (live / "README.md").write_text("tenant contents")
+            version = record_datasource_versions(source)[0]
+
+            self.assertEqual(
+                version.storage_key,
+                f"tenants/{tenant.uuid}/datasources/{source.uuid}/versions/{version.uuid}",
+            )
+            self.assertEqual((Path(directory) / version.storage_key / "README.md").read_text(), "tenant contents")

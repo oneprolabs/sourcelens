@@ -1,4 +1,11 @@
-const RUN_STATUSES = ['running', 'streaming', 'queued', 'failed', 'done']
+const RUN_STATUSES = [
+  'running',
+  'streaming',
+  'queued',
+  'failed',
+  'done',
+  'cancelled'
+]
 const FLEET_HEALTH_STATUSES = ['online', 'unresponsive', 'offline', 'draining']
 const FLEET_WORKLOAD_FIELDS = [
   ['active_run_count', 'active_runs'],

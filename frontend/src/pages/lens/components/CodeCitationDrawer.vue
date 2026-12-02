@@ -3,7 +3,7 @@
     :show="show"
     :title="t('lens.chat.citations.viewerTitle')"
     :subtitle="citation?.path || ''"
-    width="2xl"
+    panel-class="chat-citation-drawer"
     @close="$emit('close')"
   >
     <BaseLoading v-if="loading" :message="t('lens.chat.citations.loading')" />
@@ -28,11 +28,7 @@
         </div>
         <div>
           <dt>{{ t('lens.chat.citations.lines') }}</dt>
-          <dd>
-            {{ citation.highlight_start_line }}–{{
-              citation.highlight_end_line
-            }}
-          </dd>
+          <dd>{{ highlightedLines }}</dd>
         </div>
       </dl>
 
@@ -125,6 +121,12 @@ const isDocumentSource = computed(() =>
   isDocumentCitationPath(props.citation?.path)
 )
 
+const highlightedLines = computed(() => {
+  const { highlight_start_line: start, highlight_end_line: end } =
+    props.citation || {}
+  return start === end ? start : `${start}–${end}`
+})
+
 const previewContent = computed(() =>
   normalizeMarkdownTables(
     (props.citation?.lines || []).map((line) => line.content).join('\n')
@@ -141,6 +143,51 @@ function isHighlighted(lineNumber) {
 </script>
 
 <style scoped>
+:global(.chat-citation-drawer) {
+  max-width: 860px;
+  border-left: 1px solid var(--sl-border-default);
+}
+
+:global(.chat-citation-drawer [data-drawer-header]) {
+  padding: 14px 18px;
+}
+
+:global(.chat-citation-drawer [data-drawer-header] h2) {
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+:global(.chat-citation-drawer [data-drawer-header] p) {
+  @apply font-mono;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+:global(.chat-citation-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+}
+
+@media (max-width: 820px) {
+  :global(.chat-citation-drawer) {
+    border-left: 0;
+  }
+
+  :global(.chat-citation-drawer [data-drawer-header]) {
+    padding: 9.5px 12px;
+  }
+
+  :global(.chat-citation-drawer [data-drawer-header] button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  :global(.chat-citation-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+}
+
 .citation-error {
   @apply flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-line bg-surface-sunken p-6 text-center text-sm text-theme-muted;
 }

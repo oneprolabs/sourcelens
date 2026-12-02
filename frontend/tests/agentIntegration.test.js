@@ -25,12 +25,20 @@ for (const language of ['en', 'zh-CN', 'es']) {
   )
 
   test(`${language}: setup prompts preserve permanent and finite validity through revocation`, async () => {
+    const alternate = language === 'en' ? 'es' : 'en'
+    const alternateMessages = JSON.parse(
+      await readFile(
+        new URL(`../src/locales/${alternate}.json`, import.meta.url),
+        'utf8'
+      )
+    )
     const i18n = createI18n({
       legacy: false,
       locale: language,
-      messages: { [language]: messages }
+      messages: { [language]: messages, [alternate]: alternateMessages }
     })
     const requestedMonths = []
+    const requestedDescriptions = []
     let refreshes = 0
     const run = new Function(
       'computed',
@@ -41,15 +49,16 @@ for (const language of ['en', 'zh-CN', 'es']) {
       'extractResponseData',
       'extractErrorMessage',
       'publicBaseUrl',
-      `${script}\nreturn { lifetimeMonths, tokenList, generatePrompt, prompt, validityText, handleRevoked, validityOptions };`
+      `${script}\nreturn { lifetimeMonths, description, tokenList, generatePrompt, prompt, validityText, handleRevoked, validityOptions };`
     )
     const component = run(
       computed,
       ref,
       () => i18n.global,
       () => ({ showError: assert.fail }),
-      async (months) => {
+      async (months, description) => {
         requestedMonths.push(months)
+        requestedDescriptions.push(description)
         return {
           id: `authorization-${months}`,
           access: 'sample-agent-credential',
@@ -71,6 +80,7 @@ for (const language of ['en', 'zh-CN', 'es']) {
     )
 
     component.lifetimeMonths.value = 0
+    component.description.value = '  Work laptop  '
     await component.generatePrompt()
     assert.ok(component.prompt.value.includes('sample-agent-credential'))
     assert.ok(
@@ -83,12 +93,21 @@ for (const language of ['en', 'zh-CN', 'es']) {
       /Invalid Date|\{date\}|\{validity\}/
     )
     const permanentPrompt = component.prompt.value
+    i18n.global.locale.value = alternate
+    assert.ok(component.prompt.value.includes('sample-agent-credential'))
+    assert.ok(
+      component.prompt.value.includes(
+        alternateMessages.settings.modal.agentIntegrationNeverExpires
+      )
+    )
+    i18n.global.locale.value = language
     component.handleRevoked('another-authorization')
     assert.equal(component.prompt.value, permanentPrompt)
     component.handleRevoked('authorization-0')
     assert.equal(component.prompt.value, '')
 
     component.lifetimeMonths.value = 3
+    component.description.value = ''
     await component.generatePrompt()
     assert.ok(component.prompt.value.includes(component.validityText.value))
     assert.ok(
@@ -97,6 +116,7 @@ for (const language of ['en', 'zh-CN', 'es']) {
       )
     )
     assert.deepEqual(requestedMonths, [0, 3])
+    assert.deepEqual(requestedDescriptions, ['Work laptop', ''])
     assert.equal(refreshes, 2)
   })
 }
@@ -108,7 +128,7 @@ test('authorization list removes a revoked token only after the server confirms'
   )
   const listScript = source
     .match(/<script setup>([\s\S]*?)<\/script>/)[1]
-    .replace(/^import .*$/gm, '')
+    .replace(/^import\s+[^'"]*?\s+from\s+['"][^'"]+['"]\s*$/gm, '')
   const events = []
   const errors = []
   let fails = true
@@ -126,6 +146,7 @@ test('authorization list removes a revoked token only after the server confirms'
     revokeAgentToken: async () => {
       if (fails) throw new Error('Request failed')
     },
+    updateAgentTokenDescription: async () => ({}),
     extractResponseData: (data) => data,
     extractErrorMessage: (error) => error.message
   }
@@ -141,7 +162,10 @@ test('authorization list removes a revoked token only after the server confirms'
     ['one', 'two']
   )
   assert.deepEqual(events, [])
-  assert.deepEqual(errors, ['Request failed'])
+  assert.deepEqual(
+    errors.map((message) => message()),
+    ['settings.modal.agentIntegrationRevokeFailed']
+  )
   fails = false
   await list.revoke('one')
   assert.deepEqual(
@@ -149,4 +173,64 @@ test('authorization list removes a revoked token only after the server confirms'
     ['two']
   )
   assert.deepEqual(events, [['revoked', 'one']])
+})
+
+test('editing descriptions preserves data on failure and applies the saved value', async () => {
+  const source = await readFile(
+    new URL('../src/components/settings/AgentTokenList.vue', import.meta.url),
+    'utf8'
+  )
+  const listScript = source
+    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
+    .replace(/^import\s+[^'"]*?\s+from\s+['"][^'"]+['"]\s*$/gm, '')
+  const errors = []
+  const updates = []
+  let fails = true
+  const dependencies = {
+    ref,
+    onMounted() {},
+    defineExpose() {},
+    defineEmits: () => () => {},
+    useI18n: () => ({ t: (key) => key, locale: ref('en') }),
+    useToast: () => ({ showError: (message) => errors.push(message) }),
+    listAgentTokens: async () => ({
+      tokens: [{ id: 'one', description: 'Original' }]
+    }),
+    revokeAgentToken: async () => {},
+    updateAgentTokenDescription: async (id, description) => {
+      updates.push([id, description])
+      if (fails) throw new Error('Save failed')
+      return { description }
+    },
+    extractResponseData: (data) => data,
+    extractErrorMessage: (error) => error.message
+  }
+  const run = new Function(
+    ...Object.keys(dependencies),
+    `${listScript}\nreturn { refresh, tokens, startEditing, editingId, editingDescription, saveDescription, cancelEditing };`
+  )
+  const list = run(...Object.values(dependencies))
+  await list.refresh()
+  list.startEditing(list.tokens.value[0])
+  list.editingDescription.value = '  Laptop  '
+  await list.saveDescription('one')
+  assert.equal(list.tokens.value[0].description, 'Original')
+  assert.equal(list.editingId.value, 'one')
+  assert.deepEqual(
+    errors.map((message) => message()),
+    ['settings.modal.agentIntegrationDescriptionFailed']
+  )
+  fails = false
+  await list.saveDescription('one')
+  assert.equal(list.tokens.value[0].description, 'Laptop')
+  assert.equal(list.editingId.value, null)
+  list.startEditing(list.tokens.value[0])
+  list.editingDescription.value = ''
+  await list.saveDescription('one')
+  assert.equal(list.tokens.value[0].description, '')
+  assert.deepEqual(updates, [
+    ['one', 'Laptop'],
+    ['one', 'Laptop'],
+    ['one', '']
+  ])
 })

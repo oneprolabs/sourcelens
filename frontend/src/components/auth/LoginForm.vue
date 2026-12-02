@@ -1,10 +1,75 @@
 <template>
-  <div class="space-y-4">
-    <EmailCodeLogin v-if="mode === 'code'" @success="$emit('success')" />
+  <div class="space-y-4" :class="{ 'auth-page-form': props.pageLayout }">
+    <div
+      v-if="props.pageLayout && mode === 'password' && errorMessage"
+      class="auth-login-error"
+      role="alert"
+    >
+      <LockKeyhole
+        v-if="errorCode === 'PASSWORD_LOGIN_LOCKED'"
+        :size="16"
+        aria-hidden="true"
+      />
+      <TriangleAlert v-else :size="16" aria-hidden="true" />
+      <span>{{ errorMessage }}</span>
+      <button
+        v-if="errorCode === 'PASSWORD_LOGIN_LOCKED'"
+        type="button"
+        @click="setMode('code')"
+      >
+        {{ t('auth.pageTabs.code') }}
+      </button>
+      <button
+        v-else-if="errorCode === 'PASSWORD_LOGIN_INVALID'"
+        type="button"
+        @click="setMode('forgot')"
+      >
+        {{ passwordText.forgot.link }}
+      </button>
+    </div>
+    <div
+      v-if="props.pageLayout && mode === 'code' && codeError"
+      class="auth-login-error"
+      role="alert"
+    >
+      <TriangleAlert :size="16" aria-hidden="true" />
+      <span>{{ codeError }}</span>
+    </div>
+    <div
+      v-if="props.pageLayout && mode !== 'forgot'"
+      class="auth-mode-tabs"
+      role="group"
+      :aria-label="t('auth.pageTabs.label')"
+    >
+      <button
+        type="button"
+        :aria-pressed="mode === 'password'"
+        :class="{ active: mode === 'password' }"
+        @click="setMode('password')"
+      >
+        {{ t('auth.pageTabs.password') }}
+      </button>
+      <button
+        type="button"
+        :aria-pressed="mode === 'code'"
+        :class="{ active: mode === 'code' }"
+        @click="setMode('code')"
+      >
+        {{ t('auth.pageTabs.code') }}
+      </button>
+    </div>
+    <EmailCodeLogin
+      v-if="mode === 'code'"
+      v-model:email="formData.email"
+      :page-layout="props.pageLayout"
+      @error="codeError = $event"
+      @success="$emit('success')"
+    />
 
     <form
       v-else-if="mode === 'password'"
       class="space-y-4"
+      :class="{ 'auth-password-form': props.pageLayout }"
       @submit.prevent="handleLogin"
     >
       <BaseInput
@@ -19,19 +84,43 @@
         :disabled="loading"
       />
 
-      <BaseInput
-        v-model="formData.password"
-        :label="t('auth.password')"
-        type="password"
-        name="password"
-        autocomplete="current-password"
-        :placeholder="t('auth.password')"
-        required
-        :error="errors.password"
-        :disabled="loading"
-      />
+      <div
+        class="auth-password-field"
+        :class="{
+          'auth-credential-error': props.pageLayout && credentialError
+        }"
+      >
+        <BaseInput
+          v-model="formData.password"
+          :label="t('auth.password')"
+          :type="passwordVisible ? 'text' : 'password'"
+          name="password"
+          autocomplete="current-password"
+          :invalid="props.pageLayout && credentialError"
+          :placeholder="t('auth.password')"
+          required
+          :error="errors.password"
+          :disabled="loading"
+        >
+          <template v-if="props.pageLayout" #rightIcon>
+            <button
+              type="button"
+              class="auth-password-toggle"
+              :aria-label="
+                passwordVisible
+                  ? t('common.hidePassword')
+                  : t('common.showPassword')
+              "
+              @click="passwordVisible = !passwordVisible"
+            >
+              <EyeOff v-if="passwordVisible" :size="16" aria-hidden="true" />
+              <Eye v-else :size="16" aria-hidden="true" />
+            </button>
+          </template>
+        </BaseInput>
+      </div>
 
-      <div class="text-right">
+      <div v-if="!props.pageLayout" class="auth-forgot text-right">
         <button
           type="button"
           class="text-sm text-primary-600 hover:underline"
@@ -44,12 +133,12 @@
       <TurnstileWidget
         ref="pwTurnstileRef"
         @verified="onPwVerified"
-        @expired="pwTurnstilePassed = false"
-        @error="pwTurnstilePassed = false"
+        @expired="pwTurnstileToken = ''"
+        @error="pwTurnstileToken = ''"
       />
 
       <div
-        v-if="errorMessage"
+        v-if="errorMessage && !props.pageLayout"
         class="rounded-lg border border-danger-100 bg-danger-50 p-4"
       >
         <p class="text-sm text-danger-700">{{ errorMessage }}</p>
@@ -64,12 +153,23 @@
       >
         {{ loading ? t('auth.signingIn') : t('auth.signIn') }}
       </BaseButton>
+      <div v-if="props.pageLayout" class="auth-page-footer">
+        <button type="button" @click="setMode('forgot')">
+          {{ passwordText.forgot.link }}
+        </button>
+        <span>{{ t('auth.contactAdministrator') }}</span>
+      </div>
     </form>
 
-    <ForgotPasswordForm v-else @back="mode = 'password'" />
+    <ForgotPasswordForm
+      v-else
+      :initial-email="formData.email"
+      :page-layout="props.pageLayout"
+      @back="setMode('password')"
+    />
 
     <button
-      v-if="mode !== 'forgot'"
+      v-if="!props.pageLayout && mode !== 'forgot'"
       type="button"
       class="block w-full text-center text-sm text-ink-500 hover:underline"
       @click="toggleMode"
@@ -87,6 +187,7 @@
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/store/user'
+import { Eye, EyeOff, LockKeyhole, TriangleAlert } from '@lucide/vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import EmailCodeLogin from '@/components/auth/EmailCodeLogin.vue'
@@ -95,30 +196,44 @@ import TurnstileWidget from '@/components/TurnstileWidget.vue'
 import { getPasswordManagementText } from '@/locales/passwordManagement'
 import { getVerificationErrorMessage } from '@/utils/verificationError'
 
-const emit = defineEmits(['success'])
+const emit = defineEmits(['success', 'mode-change'])
+const props = defineProps({ pageLayout: { type: Boolean, default: false } })
 
 const { t, locale } = useI18n()
 const userStore = useUserStore()
 const passwordText = computed(() => getPasswordManagementText(locale.value))
 
 const mode = ref('password')
+const passwordVisible = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')
+const errorCode = ref('')
+const codeError = ref('')
+const credentialError = computed(() =>
+  ['PASSWORD_LOGIN_INVALID', 'PASSWORD_LOGIN_LOCKED'].includes(errorCode.value)
+)
 const formData = reactive({ email: '', password: '' })
 const errors = reactive({ email: '', password: '' })
 
-const pwTurnstilePassed = ref(false)
 const pwTurnstileToken = ref('')
 const pwTurnstileRef = ref(null)
 
 const onPwVerified = (token) => {
   pwTurnstileToken.value = token || ''
-  pwTurnstilePassed.value = true
 }
 
 const toggleMode = () => {
-  mode.value = mode.value === 'code' ? 'password' : 'code'
+  setMode(mode.value === 'code' ? 'password' : 'code')
+}
+
+const setMode = (value) => {
+  if (mode.value !== value) pwTurnstileToken.value = ''
+  mode.value = value
+  passwordVisible.value = false
   errorMessage.value = ''
+  errorCode.value = ''
+  codeError.value = ''
+  emit('mode-change', value)
 }
 
 const validateLogin = () => {
@@ -141,6 +256,7 @@ const handleLogin = async () => {
   }
   loading.value = true
   errorMessage.value = ''
+  errorCode.value = ''
   try {
     await userStore.login({
       email: formData.email,
@@ -150,12 +266,14 @@ const handleLogin = async () => {
     emit('success')
   } catch (error) {
     console.error('Login error:', error)
+    const response = error?.response?.data || {}
+    errorCode.value = response?.data?.error_code || response?.error_code || ''
     errorMessage.value = getVerificationErrorMessage(
       error,
       t,
       'auth.loginError'
     )
-    pwTurnstilePassed.value = false
+    pwTurnstileToken.value = ''
     pwTurnstileRef.value?.reset?.()
     loading.value = false
   }

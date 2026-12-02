@@ -1,10 +1,12 @@
 import logging
 import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils.http import urlsafe_base64_decode
 from django.utils.translation import gettext_lazy as _
 
@@ -17,12 +19,14 @@ from dj_rest_auth.serializers import PasswordChangeSerializer
 from accounts.access import (
     get_access_profile,
     get_effective_roles,
+    get_user_tenant,
+    get_user_tenant_role,
     normalize_feature_keys,
     normalize_platform_key,
     serialize_feature_options,
     serialize_platform_options,
 )
-from accounts.models import Profile, normalize_answer_language
+from accounts.models import Profile, Tenant, normalize_answer_language
 
 
 def normalize_language_code(value):
@@ -113,6 +117,13 @@ class AgentTokenRequestSerializer(serializers.Serializer):
         min_value=0,
         help_text=_("Requested token validity in months; 0 means never expires"),
     )
+    description = serializers.CharField(required=False, allow_blank=True, max_length=200)
+
+
+class AgentTokenDescriptionSerializer(serializers.Serializer):
+    """Validate a user-provided label for an agent authorization."""
+
+    description = serializers.CharField(allow_blank=True, max_length=200)
 
 
 class AgentTokenResponseSerializer(serializers.Serializer):
@@ -120,6 +131,7 @@ class AgentTokenResponseSerializer(serializers.Serializer):
     Long-lived token response for external agent clients.
     """
     id = serializers.UUIDField(help_text=_("Authorization ID for revocation"))
+    description = serializers.CharField(allow_blank=True)
     access = serializers.CharField(help_text=_("Agent access token; returned only at issuance"))
     token_type = serializers.CharField(
         default="Bearer",
@@ -143,6 +155,7 @@ class AgentTokenListSerializer(serializers.Serializer):
 
     id = serializers.UUIDField()
     token_hint = serializers.CharField()
+    description = serializers.CharField(allow_blank=True)
     created_at = serializers.DateTimeField()
     expires_at = serializers.DateTimeField(allow_null=True)
 
@@ -196,7 +209,10 @@ class SendRegistrationEmailSerializer(serializers.Serializer):
         value = value.lower().strip()
 
         try:
-            user = User.objects.get(email=value)
+            user = User.objects.get(email__iexact=value)
+
+            if not user.is_active or hasattr(user, 'membership'):
+                raise serializers.ValidationError('ACCOUNT_REGISTRATION_UNAVAILABLE')
 
             try:
                 profile = user.profile
@@ -523,9 +539,8 @@ class UserDetailsSerializer(serializers.ModelSerializer):
     display_name = serializers.SerializerMethodField(
         read_only=True,
         help_text=_(
-            "User-friendly display name, prioritizing "
-            "first_name + last_name from OAuth providers, "
-            "falling back to username"
+            "User-friendly display name, prioritizing the profile nickname, "
+            "then the account name and username"
         )
     )
 
@@ -550,10 +565,17 @@ class UserDetailsSerializer(serializers.ModelSerializer):
     profile_timezone = serializers.CharField(
         write_only=True,
         required=False,
+        max_length=Profile._meta.get_field('timezone').max_length,
         help_text=_(
             "User's timezone for backend logic "
             "and date/time display"
         )
+    )
+    profile_nickname = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        max_length=Profile._meta.get_field('nickname').max_length,
     )
 
     auth_info = serializers.SerializerMethodField(
@@ -563,6 +585,18 @@ class UserDetailsSerializer(serializers.ModelSerializer):
     access_profile = serializers.SerializerMethodField(
         read_only=True,
         help_text=_("Resolved platform visibility and landing route"),
+    )
+    tenant = serializers.SerializerMethodField(
+        read_only=True,
+        help_text=_("Tenant the user belongs to, or null."),
+    )
+    tenant_role = serializers.SerializerMethodField(
+        read_only=True,
+        help_text=_("Built-in tenant role: member or tenant_admin."),
+    )
+    platform_role = serializers.SerializerMethodField(
+        read_only=True,
+        help_text=_("Platform role: none or super_admin."),
     )
     roles = serializers.SerializerMethodField(
         read_only=True,
@@ -586,12 +620,16 @@ class UserDetailsSerializer(serializers.ModelSerializer):
             'profile',
             'profile_language',
             'profile_timezone',
+            'profile_nickname',
             'auth_info',
             'is_staff',
             'is_superuser',
             'roles',
             'permissions',
             'access_profile',
+            'tenant',
+            'tenant_role',
+            'platform_role',
         ]
         read_only_fields = [
             'id',
@@ -606,20 +644,20 @@ class UserDetailsSerializer(serializers.ModelSerializer):
             'roles',
             'permissions',
             'access_profile',
+            'tenant',
+            'tenant_role',
+            'platform_role',
         ]
 
     def get_display_name(self, obj):
-        """
-        Get user-friendly display name.
+        """Prefer the editable nickname while preserving the account name."""
 
-        Priority order:
-        1. first_name + last_name (from OAuth providers like Google)
-        2. first_name only (if last_name is empty)
-        3. username (fallback)
-
-        This provides a more friendly name display for OAuth users
-        who typically have proper first_name and last_name from their provider.
-        """
+        try:
+            nickname = obj.profile.nickname.strip()
+        except Profile.DoesNotExist:
+            nickname = ''
+        if nickname:
+            return nickname
         if obj.first_name and obj.last_name:
             return f"{obj.first_name} {obj.last_name}".strip()
         elif obj.first_name:
@@ -738,51 +776,60 @@ class UserDetailsSerializer(serializers.ModelSerializer):
         """Serialize resolved access information for the current user."""
         return get_access_profile(obj)
 
+    def get_tenant(self, obj):
+        """Serialize the user's single tenant, when one is assigned."""
+        tenant = get_user_tenant(obj)
+        if tenant is None:
+            return None
+        return {
+            'uuid': str(tenant.uuid),
+            'name': tenant.name,
+            'slug': tenant.slug,
+            'status': tenant.status,
+        }
+
+    def get_tenant_role(self, obj):
+        """Serialize the built-in tenant role."""
+        return get_user_tenant_role(obj)
+
+    def get_platform_role(self, obj):
+        """Serialize the platform role from the profile."""
+        platform_role = Profile.objects.filter(
+            user=obj
+        ).values_list('platform_role', flat=True).first()
+        return platform_role or Profile.PlatformRole.NONE
+
+    def validate_profile_timezone(self, value):
+        """Require a timezone recognized by the server's date formatters."""
+
+        try:
+            ZoneInfo(value)
+        except (ValueError, ZoneInfoNotFoundError) as error:
+            raise serializers.ValidationError(_("Choose a valid time zone.")) from error
+        return value
+
+    @transaction.atomic
     def update(self, instance, validated_data):
-        """
-        Update user instance and profile language/timezone if provided.
-        """
-        profile_language = validated_data.pop('profile_language', None)
-        profile_timezone = validated_data.pop('profile_timezone', None)
+        """Update only the account and profile fields supplied by the caller."""
 
-        # Update user fields
-        instance = super().update(instance, validated_data)
-
-        # Update profile language and/or timezone if provided
-        if profile_language is not None or profile_timezone is not None:
+        profile_updates = {}
+        for field in ('language', 'timezone', 'nickname'):
+            api_field = f'profile_{field}'
+            if api_field in validated_data:
+                profile_updates[field] = validated_data.pop(api_field)
+        if 'language' in profile_updates:
+            profile_updates['language'] = normalize_language_code(profile_updates['language'])
+        if validated_data:
+            instance = super().update(instance, validated_data)
+        if profile_updates:
             try:
                 profile = instance.profile
-                update_fields = []
-                if profile_language is not None:
-                    normalized_lang = normalize_language_code(
-                        profile_language
-                    )
-                    profile.language = normalized_lang
-                    update_fields.append('language')
-                if profile_timezone is not None:
-                    tz_value = (
-                        profile_timezone.strip() or 'Asia/Shanghai'
-                    )
-                    profile.timezone = tz_value
-                    update_fields.append('timezone')
-                if update_fields:
-                    profile.save(update_fields=update_fields)
             except Profile.DoesNotExist:
-                default_lang = (
-                    normalize_language_code(profile_language)
-                    if profile_language
-                    else Profile._meta.get_field('language').default
-                )
-                default_tz = (
-                    profile_timezone.strip()
-                    if profile_timezone
-                    else 'Asia/Shanghai'
-                )
-                Profile.objects.create(
-                    user=instance,
-                    language=default_lang,
-                    timezone=default_tz
-                )
+                profile, _created = Profile.objects.get_or_create(user=instance)
+                instance.profile = profile
+            for field, value in profile_updates.items():
+                setattr(profile, field, value)
+            profile.save(update_fields=profile_updates)
         return instance
 
 
@@ -791,24 +838,14 @@ class CustomPasswordResetSerializer(serializers.Serializer):
     email = serializers.EmailField()
 
 
-class PasswordResetConfirmSerializer(serializers.Serializer):
-    """Validate a reset token and replacement password."""
+class PasswordResetLinkSerializer(serializers.Serializer):
+    """Validate a reset link without consuming it."""
+
     uid = serializers.CharField()
     token = serializers.CharField()
-    new_password1 = serializers.CharField(write_only=True)
-    new_password2 = serializers.CharField(write_only=True)
-
-    def to_internal_value(self, data):
-        """Accept the documented camelCase API fields."""
-        return super().to_internal_value(normalize_password_fields(data))
 
     def validate(self, attrs):
-        """Resolve the user and enforce reset requirements."""
-        if attrs['new_password1'] != attrs['new_password2']:
-            raise serializers.ValidationError(
-                {'new_password2': _("Passwords do not match")}
-            )
-
+        """Resolve the account only when the signed token is valid."""
         try:
             user_id = urlsafe_base64_decode(attrs['uid']).decode()
             user = User.objects.get(pk=user_id)
@@ -828,8 +865,28 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
                 {'token': _("Invalid or expired reset link")}
             )
 
-        validate_password_policy(attrs['new_password1'], user=user)
         attrs['user'] = user
+        return attrs
+
+
+class PasswordResetConfirmSerializer(PasswordResetLinkSerializer):
+    """Validate a reset link and its replacement password."""
+
+    new_password1 = serializers.CharField(write_only=True)
+    new_password2 = serializers.CharField(write_only=True)
+
+    def to_internal_value(self, data):
+        """Accept the documented camelCase API fields."""
+        return super().to_internal_value(normalize_password_fields(data))
+
+    def validate(self, attrs):
+        """Enforce confirmation and password policy for the resolved account."""
+        if attrs['new_password1'] != attrs['new_password2']:
+            raise serializers.ValidationError(
+                {'new_password2': _("Passwords do not match")}
+            )
+        attrs = super().validate(attrs)
+        validate_password_policy(attrs['new_password1'], user=attrs['user'])
         return attrs
 
 
@@ -843,3 +900,53 @@ class CustomPasswordChangeSerializer(PasswordChangeSerializer):
     def custom_validation(self, attrs):
         """Validate the new password before the form saves it."""
         validate_password_policy(attrs['new_password1'], user=self.user)
+
+
+class CurrentTenantSerializer(serializers.ModelSerializer):
+    """Tenant-admin editable tenant profile with read-only ownership fields."""
+
+    member_count = serializers.SerializerMethodField()
+    group_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Tenant
+        fields = [
+            'uuid',
+            'name',
+            'slug',
+            'description',
+            'logo_url',
+            'default_language',
+            'timezone',
+            'contact_email',
+            'status',
+            'created_at',
+            'member_count',
+            'group_count',
+        ]
+        read_only_fields = [
+            'uuid',
+            'slug',
+            'logo_url',
+            'status',
+            'created_at',
+            'member_count',
+            'group_count',
+        ]
+
+    def get_member_count(self, tenant):
+        """Return the number of memberships in this tenant."""
+        return tenant.memberships.count()
+
+    def get_group_count(self, tenant):
+        """Return groups currently used by this tenant's members."""
+        return Group.objects.filter(
+            user__membership__tenant=tenant,
+        ).distinct().count()
+
+    def validate_name(self, value):
+        """Reject blank tenant names."""
+        name = ' '.join(str(value or '').split())
+        if not name:
+            raise serializers.ValidationError('TENANT_NAME_REQUIRED')
+        return name

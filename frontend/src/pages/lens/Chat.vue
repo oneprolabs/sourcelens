@@ -1,5 +1,26 @@
 <template>
+  <ErrorPage
+    v-if="archivedAssistantName !== null"
+    :code="410"
+    :title="t('archivedAssistantLink.title')"
+    :description="
+      t('archivedAssistantLink.description', { name: archivedAssistantName })
+    "
+    @workspace="router.push({ name: 'Dashboard' })"
+  >
+    <template #recovery>
+      <BaseButton
+        class="error-retry"
+        variant="ghost"
+        :aria-busy="assistantLoadRetrying"
+        @click="retryAssistantLoad"
+      >
+        {{ t('applicationError.retry') }}
+      </BaseButton>
+    </template>
+  </ErrorPage>
   <div
+    v-else
     class="lens-chat-page qa-screen-view"
     :class="{
       'visual-viewport-constrained': visualViewportConstrained
@@ -17,12 +38,16 @@
       <div
         v-if="sidebarOpen && isMobile"
         class="fixed inset-0 z-20 bg-[#2a2722]/35"
-        @click="sidebarOpen = false"
+        @click="closeMobileSidebar"
       />
     </Transition>
 
     <aside
+      v-if="!isAnonymous"
+      id="chat-sidebar"
+      ref="sidebarElement"
       class="sidebar"
+      :aria-label="t('lens.chat.sessionLists')"
       :inert="isMobile && !sidebarOpen"
       :aria-hidden="isMobile && !sidebarOpen"
       :class="[
@@ -30,270 +55,358 @@
         sidebarCollapsedActive ? 'sidebar-collapsed' : 'sidebar-expanded'
       ]"
     >
-      <div class="side-head">
-        <div
-          class="sidebar-brand"
-          :class="sidebarCollapsedActive ? 'sidebar-brand-collapsed' : ''"
-        >
-          <button
-            type="button"
-            class="sidebar-brand-link"
-            :aria-label="
-              sidebarCollapsedActive
-                ? t('common.expand')
-                : t('management.logoTitle')
-            "
-            @click="handleSidebarLogoClick"
+      <div class="sidebar-navigation">
+        <div class="side-head">
+          <div
+            class="sidebar-brand"
+            :class="sidebarCollapsedActive ? 'sidebar-brand-collapsed' : ''"
           >
-            <span
-              class="sidebar-logo-stage"
-              :class="
-                sidebarCollapsedActive ? 'sidebar-logo-stage-collapsed' : ''
+            <button
+              type="button"
+              class="sidebar-brand-link"
+              :aria-label="
+                sidebarCollapsedActive
+                  ? t('common.expand')
+                  : t('management.logoTitle')
               "
+              @click="handleSidebarLogoClick"
             >
-              <BrandLogo
-                variant="wordmark"
-                wrapperClass="sidebar-logo-layer sidebar-wordmark-layer"
+              <span
+                class="sidebar-logo-stage"
+                :class="
+                  sidebarCollapsedActive ? 'sidebar-logo-stage-collapsed' : ''
+                "
+              >
+                <div
+                  v-if="tenantLogo"
+                  class="sidebar-logo-layer sidebar-wordmark-layer"
+                >
+                  <img :src="tenantLogo" alt="" class="tenant-sidebar-logo" />
+                  <BrandLogo variant="wordmark" />
+                </div>
+                <BrandLogo
+                  v-else
+                  variant="wordmark"
+                  wrapperClass="sidebar-logo-layer sidebar-wordmark-layer"
+                />
+                <div
+                  v-if="tenantLogo"
+                  class="sidebar-logo-layer sidebar-mark-layer"
+                >
+                  <img :src="tenantLogo" alt="" class="tenant-sidebar-logo" />
+                </div>
+                <BrandLogo
+                  v-else
+                  variant="mark"
+                  wrapperClass="sidebar-logo-layer sidebar-mark-layer"
+                />
+              </span>
+            </button>
+            <button
+              v-if="!isMobile && !sidebarToggleInHeader"
+              ref="desktopSidebarToggle"
+              class="sidebar-collapse-btn"
+              type="button"
+              :aria-label="
+                sidebarCollapsedActive
+                  ? t('common.expand')
+                  : t('common.collapse')
+              "
+              :aria-expanded="!sidebarCollapsedActive"
+              aria-controls="chat-sidebar"
+              @click="sidebarCollapsed = !sidebarCollapsed"
+            >
+              <PanelLeftClose
+                v-if="!sidebarCollapsedActive"
+                :size="20"
+                :stroke-width="2.1"
+                aria-hidden="true"
               />
-              <BrandLogo
-                variant="mark"
-                wrapperClass="sidebar-logo-layer sidebar-mark-layer"
+              <PanelLeftOpen
+                v-else
+                :size="20"
+                :stroke-width="2.1"
+                aria-hidden="true"
               />
-            </span>
+            </button>
+            <button
+              v-else-if="isMobile"
+              ref="mobileSidebarClose"
+              class="sidebar-collapse-btn"
+              type="button"
+              :aria-label="t('common.close')"
+              @click="closeMobileSidebar"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.25"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6 18L18 6M6 6l12 12"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <button
+            v-if="!sidebarCollapsedActive || isMobile"
+            type="button"
+            class="sidebar-search"
+            :aria-keyshortcuts="isMobile ? undefined : '/'"
+            @click="openSessionSearch"
+          >
+            <Search :size="15" :stroke-width="2" aria-hidden="true" />
+            <span>{{ t('lens.chat.searchSessions') }}</span>
+            <kbd v-if="!isMobile" aria-hidden="true">/</kbd>
           </button>
           <button
-            v-if="!isMobile"
-            class="sidebar-collapse-btn"
+            ref="newChatButton"
+            class="new-chat-btn"
+            :class="sidebarCollapsedActive ? 'new-chat-btn-collapsed' : ''"
             type="button"
-            :aria-label="
-              sidebarCollapsedActive ? t('common.expand') : t('common.collapse')
+            :disabled="
+              selectedAssistant?.is_enabled === false || noAvailableAssistant
             "
-            @click="sidebarCollapsed = !sidebarCollapsed"
+            @click="startSidebarConversation"
           >
-            <PanelLeftClose
-              v-if="!sidebarCollapsedActive"
-              :size="20"
-              :stroke-width="2.1"
-              aria-hidden="true"
-            />
-            <PanelLeftOpen
-              v-else
-              :size="20"
-              :stroke-width="2.1"
-              aria-hidden="true"
-            />
-          </button>
-          <button
-            v-else
-            class="sidebar-collapse-btn"
-            type="button"
-            :aria-label="t('common.close')"
-            @click="sidebarOpen = false"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.25"
-              aria-hidden="true"
-            >
-              <path
-                d="M6 18L18 6M6 6l12 12"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
+            <Plus :size="18" :stroke-width="2.25" aria-hidden="true" />
+            <span v-if="!sidebarCollapsedActive || isMobile">
+              {{ t('lens.chat.newSession') }}
+            </span>
           </button>
         </div>
 
-        <button
-          class="new-chat-btn"
-          :class="sidebarCollapsedActive ? 'new-chat-btn-collapsed' : ''"
-          type="button"
-          @click="createNewSession"
-        >
-          <Plus :size="18" :stroke-width="2.25" aria-hidden="true" />
-          <span v-if="!sidebarCollapsedActive || isMobile">
-            {{ t('lens.chat.newSession') }}
-          </span>
-        </button>
-      </div>
-
-      <div class="side-scroll">
-        <section
-          v-if="!sidebarCollapsedActive || isMobile"
-          class="sessions-section"
-        >
-          <div
-            v-if="sessionHistoryCollapsed && !isMobile"
-            class="sessions-collapsed"
+        <div class="side-scroll">
+          <section
+            v-if="!sidebarCollapsedActive || isMobile"
+            class="sessions-section"
           >
-            <button
-              type="button"
-              class="sessions-collapsed-trigger"
-              :aria-label="t('lens.chat.sessions')"
-              :title="t('lens.chat.sessions')"
-              @click="sessionHistoryCollapsed = false"
+            <div
+              v-if="selectedAssistant && !isSmartCollaborationConversation"
+              class="sidebar-assistant-scope"
+              :title="assistantName"
             >
-              <span>{{ t('lens.chat.sessions') }}</span>
-              <ChevronRight :size="15" :stroke-width="2" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class="sessions-collapsed-action"
-              :aria-label="t('lens.chat.newSession')"
-              :title="t('lens.chat.newSession')"
-              @click="createNewSession"
-            >
-              <Pencil :size="16" :stroke-width="2" aria-hidden="true" />
-            </button>
-          </div>
-          <template v-else>
-            <div class="sessions-head">
-              <h2 class="sr-only">{{ t('lens.chat.sessionLists') }}</h2>
-              <div
-                class="session-filters"
-                role="group"
-                :aria-label="t('lens.chat.sessionLists')"
-              >
-                <button
-                  type="button"
-                  :class="{ 'session-filter-active': !showArchivedSessions }"
-                  :aria-pressed="!showArchivedSessions"
-                  @click="switchSessionView(false)"
-                >
-                  {{ t('lens.chat.sessions') }}
-                </button>
-                <button
-                  type="button"
-                  :class="{ 'session-filter-active': showArchivedSessions }"
-                  :aria-pressed="showArchivedSessions"
-                  @click="switchSessionView(true)"
-                >
-                  {{ t('lens.chat.archivedSessions') }}
-                </button>
-                <button
-                  type="button"
-                  class="sessions-search-toggle"
-                  :aria-label="t('lens.chat.searchSessions')"
-                  :title="t('lens.chat.searchSessions')"
-                  @click="openSessionSearch"
-                >
-                  <Search :size="15" :stroke-width="2" aria-hidden="true" />
-                </button>
-                <button
-                  v-if="!isMobile"
-                  type="button"
-                  class="sessions-collapse-toggle"
-                  :aria-label="t('common.collapse')"
-                  :title="t('common.collapse')"
-                  @click="sessionHistoryCollapsed = true"
-                >
-                  <ChevronUp :size="15" :stroke-width="2" aria-hidden="true" />
-                </button>
-              </div>
+              <Bot :size="12" aria-hidden="true" />
+              <span>{{ assistantName }}</span>
             </div>
-            <div class="sessions-list">
-              <div v-if="sessionsLoading" class="session-list-loading">
-                <BaseLoading />
-              </div>
-              <div
-                v-else
-                v-for="session in sessions"
-                :key="session.uuid"
-                class="session-item"
-                :class="{
-                  'session-item-active': selectedSessionUuid === session.uuid
-                }"
+            <div
+              v-if="sessionHistoryCollapsed && !isMobile"
+              class="sessions-collapsed"
+            >
+              <button
+                type="button"
+                class="sessions-collapsed-trigger"
+                :aria-label="t('lens.chat.sessions')"
+                :title="t('lens.chat.sessions')"
+                @click="sessionHistoryCollapsed = false"
               >
-                <input
-                  v-if="renamingSessionUuid === session.uuid"
-                  v-model="renameDraft"
-                  class="session-rename-input"
-                  :placeholder="t('lens.chat.untitledSession')"
-                  @click.stop
-                  @keydown.enter.stop.prevent="saveRename(session)"
-                  @keydown.esc.stop="cancelRename"
-                  @blur="saveRename(session)"
-                />
-                <template v-else>
-                  <div
-                    class="min-w-0 flex-1 cursor-pointer"
-                    :title="session.title || t('lens.chat.untitledSession')"
-                    @click="selectSession(session)"
+                <span>{{ t('lens.chat.sessions') }}</span>
+                <ChevronRight :size="15" :stroke-width="2" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="sessions-collapsed-action"
+                :aria-label="t('lens.chat.newSession')"
+                :title="t('lens.chat.newSession')"
+                :disabled="
+                  selectedAssistant?.is_enabled === false ||
+                  noAvailableAssistant
+                "
+                @click="createNewSession"
+              >
+                <Pencil :size="16" :stroke-width="2" aria-hidden="true" />
+              </button>
+            </div>
+            <template v-else>
+              <div class="sessions-head">
+                <h2 class="sr-only">{{ t('lens.chat.sessionLists') }}</h2>
+                <div
+                  class="session-filters"
+                  role="group"
+                  :aria-label="t('lens.chat.sessionLists')"
+                >
+                  <button
+                    type="button"
+                    :class="{ 'session-filter-active': !showArchivedSessions }"
+                    :aria-pressed="!showArchivedSessions"
+                    @click="switchSessionView(false)"
                   >
-                    <div class="session-title-row">
-                      <Pin
-                        v-if="session.pinned_at"
-                        class="session-pinned-icon"
-                        :size="13"
-                        :stroke-width="2.2"
-                        :aria-label="t('lens.chat.pinned')"
-                      />
-                      <div class="session-title">
-                        {{ session.title || t('lens.chat.untitledSession') }}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="flex shrink-0 items-center gap-1">
-                    <span
-                      v-if="sessionActivity.hasActivity(session.uuid)"
-                      class="session-activity-indicator"
-                      :title="t('lens.chat.sessionActive')"
-                    >
-                      <LoaderCircle
-                        :size="15"
-                        :stroke-width="2.2"
-                        aria-hidden="true"
-                      />
-                      <span class="sr-only">
-                        {{ t('lens.chat.sessionActive') }}
-                      </span>
-                    </span>
-                    <span
-                      v-else-if="sessionHasUnreadAnswer(session.uuid)"
-                      class="session-unread-indicator"
-                      :title="t('lens.chat.unreadAnswer')"
-                    >
-                      <span class="sr-only">
-                        {{ t('lens.chat.unreadAnswer') }}
-                      </span>
-                    </span>
-                    <RowActionMenu
-                      class="session-overflow"
-                      placement="right"
-                      :actions="sessionActions(session)"
-                      :label="
-                        t('lens.chat.sessionActions', {
-                          title: session.title || t('lens.chat.untitledSession')
-                        })
-                      "
-                      @click.stop
-                      @select="handleSessionAction(session, $event)"
+                    {{ t('lens.chat.sessions') }}
+                  </button>
+                  <button
+                    type="button"
+                    :class="{ 'session-filter-active': showArchivedSessions }"
+                    :aria-pressed="showArchivedSessions"
+                    @click="switchSessionView(true)"
+                  >
+                    {{ t('lens.chat.archivedSessions') }}
+                  </button>
+                  <button
+                    v-if="!isMobile"
+                    type="button"
+                    class="sessions-collapse-toggle"
+                    :aria-label="t('common.collapse')"
+                    :title="t('common.collapse')"
+                    @click="sessionHistoryCollapsed = true"
+                  >
+                    <ChevronUp
+                      :size="15"
+                      :stroke-width="2"
+                      aria-hidden="true"
                     />
-                  </div>
+                  </button>
+                </div>
+              </div>
+              <div ref="sessionListRef" class="sessions-list">
+                <div v-if="sessionsLoading" class="session-list-loading">
+                  <BaseLoading />
+                </div>
+                <template v-else>
+                  <template
+                    v-for="group in sidebarSessionGroups"
+                    :key="group.key"
+                  >
+                    <h3 class="sidebar-session-group">
+                      {{
+                        t(
+                          group.key === 'pinned'
+                            ? 'lens.chat.pinned'
+                            : 'lens.history.' + group.key
+                        )
+                      }}
+                    </h3>
+                    <div
+                      v-for="session in group.sessions"
+                      :key="session.uuid"
+                      class="session-item"
+                      :class="{
+                        'session-item-active':
+                          selectedSessionUuid === session.uuid
+                      }"
+                    >
+                      <input
+                        v-if="renamingSessionUuid === session.uuid"
+                        v-model="renameDraft"
+                        class="session-rename-input"
+                        :placeholder="t('lens.chat.untitledSession')"
+                        @click.stop
+                        @keydown.enter.stop.prevent="saveRename(session)"
+                        @keydown.esc.stop="cancelRename"
+                        @blur="saveRename(session)"
+                      />
+                      <template v-else>
+                        <button
+                          type="button"
+                          class="session-select"
+                          :aria-current="
+                            selectedSessionUuid === session.uuid
+                              ? 'true'
+                              : undefined
+                          "
+                          :title="
+                            session.title || t('lens.chat.untitledSession')
+                          "
+                          @click="selectSidebarSession(session)"
+                        >
+                          <div class="session-title-row">
+                            <Pin
+                              v-if="session.pinned_at"
+                              class="session-pinned-icon"
+                              :size="13"
+                              :stroke-width="2.2"
+                              :aria-label="t('lens.chat.pinned')"
+                            />
+                            <MessageSquare
+                              v-else
+                              class="session-icon"
+                              :size="14"
+                              :stroke-width="1.8"
+                              aria-hidden="true"
+                            />
+                            <div class="session-title">
+                              {{
+                                session.title || t('lens.chat.untitledSession')
+                              }}
+                            </div>
+                          </div>
+                        </button>
+
+                        <div class="flex shrink-0 items-center gap-1">
+                          <span
+                            v-if="sessionActivity.hasActivity(session.uuid)"
+                            class="session-activity-indicator"
+                            :title="t('lens.chat.sessionActive')"
+                          >
+                            <LoaderCircle
+                              :size="15"
+                              :stroke-width="2.2"
+                              aria-hidden="true"
+                            />
+                            <span class="sr-only">
+                              {{ t('lens.chat.sessionActive') }}
+                            </span>
+                          </span>
+                          <span
+                            v-else-if="sessionHasUnreadAnswer(session.uuid)"
+                            class="session-unread-indicator"
+                            :title="t('lens.chat.unreadAnswer')"
+                          >
+                            <span class="sr-only">
+                              {{ t('lens.chat.unreadAnswer') }}
+                            </span>
+                          </span>
+                          <RowActionMenu
+                            class="session-overflow"
+                            placement="right"
+                            :actions="sessionActions(session)"
+                            :label="
+                              t('lens.chat.sessionActions', {
+                                title:
+                                  session.title ||
+                                  t('lens.chat.untitledSession')
+                              })
+                            "
+                            @click.stop
+                            @select="handleSessionAction(session, $event)"
+                          />
+                        </div>
+                      </template>
+                    </div>
+                  </template>
                 </template>
+                <div
+                  v-if="sessionsError"
+                  class="session-list-error"
+                  role="alert"
+                >
+                  <p>{{ t('lens.chat.sessionHistoryLoadFailed') }}</p>
+                  <button
+                    ref="sessionRetryButton"
+                    type="button"
+                    @click="retrySessions"
+                  >
+                    {{ t('lens.chat.retryAction') }}
+                  </button>
+                </div>
+                <p
+                  v-else-if="!sessionsLoading && !sessions.length"
+                  class="session-list-empty"
+                >
+                  {{
+                    showArchivedSessions
+                      ? t('lens.chat.noArchivedSessions')
+                      : t('lens.chat.noRecentSessions')
+                  }}
+                </p>
               </div>
-              <div v-if="sessionsError" class="session-list-error">
-                <p>{{ t('lens.chat.sessionHistoryLoadFailed') }}</p>
-                <button type="button" @click="retrySessions">
-                  {{ t('lens.chat.retryAction') }}
-                </button>
-              </div>
-              <p
-                v-else-if="!sessionsLoading && !sessions.length"
-                class="session-list-empty"
-              >
-                {{
-                  showArchivedSessions
-                    ? t('lens.chat.noArchivedSessions')
-                    : t('lens.chat.noRecentSessions')
-                }}
-              </p>
-            </div>
-          </template>
-        </section>
+            </template>
+          </section>
+        </div>
       </div>
 
       <div class="sidebar-footer">
@@ -307,7 +420,7 @@
     </aside>
 
     <BaseModal
-      :show="sessionSearchOpen"
+      :show="!isAnonymous && sessionSearchOpen"
       :title="t('lens.chat.searchSessions')"
       @close="closeSessionSearch"
     >
@@ -344,47 +457,133 @@
       </div>
     </BaseModal>
 
-    <main class="main-shell">
-      <div v-if="isMobile" class="mobile-topbar">
+    <main
+      class="main-shell"
+      :class="{
+        'main-shell-empty':
+          isEmptyConversation && !mySharesOpen && !historyOpen,
+        'main-shell-guest': isAnonymous
+      }"
+    >
+      <header v-if="isAnonymous" class="chat-header chat-guest-header">
+        <span class="chat-guest-brand" aria-hidden="true">
+          <BrandLogo variant="mark" />
+        </span>
+        <div class="chat-guest-identity">
+          <div class="chat-header-title" :title="publicAssistant?.name">
+            {{ publicAssistant?.name || 'SourceLens' }}
+          </div>
+          <p
+            v-if="publicAssistant"
+            class="chat-guest-meta"
+            :title="publicAssistant.slug"
+          >
+            {{ t('lens.chat.guestMeta', { slug: publicAssistant.slug }) }}
+          </p>
+        </div>
+        <button type="button" class="chat-guest-login" @click="requireLogin">
+          {{ t('auth.login') }}
+        </button>
+      </header>
+      <div
+        v-else-if="isMobile"
+        ref="mobileTopbar"
+        class="mobile-topbar"
+        :class="{ 'mobile-topbar-panel': mySharesOpen || historyOpen }"
+      >
         <button
-          v-if="mySharesOpen"
+          ref="mobileSidebarToggle"
+          type="button"
+          class="sidebar-collapse-btn"
+          :aria-label="
+            t(
+              mySharesOpen || historyOpen
+                ? 'management.openNavigation'
+                : 'lens.chat.sessions'
+            )
+          "
+          :aria-expanded="sidebarOpen"
+          aria-controls="chat-sidebar"
+          @click="openMobileSidebar"
+        >
+          <Menu v-if="mySharesOpen || historyOpen" aria-hidden="true" />
+          <PanelLeftOpen
+            v-else
+            :size="20"
+            :stroke-width="2.1"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          v-if="mySharesOpen || historyOpen"
+          ref="mobilePanelBack"
           type="button"
           class="sidebar-collapse-btn"
           :aria-label="t('common.back')"
-          @click="mySharesOpen = false"
+          @click="closePanel"
         >
-          <ArrowLeft :size="20" :stroke-width="2.1" aria-hidden="true" />
-        </button>
-        <button
-          v-else
-          type="button"
-          class="sidebar-collapse-btn"
-          :aria-label="t('lens.chat.sessions')"
-          @click="sidebarOpen = true"
-        >
-          <PanelLeftOpen :size="20" :stroke-width="2.1" aria-hidden="true" />
+          <ArrowLeft aria-hidden="true" />
         </button>
         <div class="mobile-topbar-title">
           <span v-if="mySharesOpen" class="mobile-topbar-title-text">
             {{ t('lens.qa.mineTitle') }}
           </span>
-          <AssistantSwitcher v-else-if="switchable" mode="header" />
+          <span
+            v-else-if="historyOpen"
+            class="mobile-topbar-title-text"
+            :title="historyPanelTitle"
+          >
+            {{ historyPanelTitle }}
+          </span>
+          <AssistantSwitcher
+            v-else-if="switchable"
+            ref="headerAssistantSwitcher"
+            mode="header"
+          />
           <span v-else class="mobile-topbar-title-text">
             {{ assistantName }}
           </span>
         </div>
         <button
+          v-if="
+            !isAnonymous && !historyOpen && !mySharesOpen && selectedSession
+          "
+          type="button"
+          class="sidebar-collapse-btn"
+          :disabled="isSessionShareDisabled(selectedSession)"
+          :aria-label="t('common.share')"
+          :title="t('common.share')"
+          @click="openSessionShare(selectedSession)"
+        >
+          <Share2 :size="19" :stroke-width="2" aria-hidden="true" />
+        </button>
+        <router-link
+          v-if="assistantSlug && !isAnonymous && !historyOpen && !mySharesOpen"
+          :to="{
+            name: 'LensAssistantHistory',
+            params: { slug: assistantSlug }
+          }"
+          class="sidebar-collapse-btn"
+          :aria-label="t('lens.history.title')"
+        >
+          <History :size="20" :stroke-width="2.1" aria-hidden="true" />
+        </router-link>
+        <button
+          v-if="hasAssistant && !mySharesOpen && !historyOpen"
           type="button"
           class="sidebar-collapse-btn"
           :aria-label="t('lens.chat.newSession')"
+          :disabled="selectedAssistant?.is_enabled === false"
           @click="createNewSession"
         >
           <Plus :size="20" :stroke-width="2.1" aria-hidden="true" />
         </button>
       </div>
       <header
-        v-if="!isMobile && (mySharesOpen || assistantName)"
+        v-else-if="mySharesOpen || historyOpen || assistantName"
+        ref="desktopHeader"
         class="chat-header"
+        :class="{ 'chat-header-list': mySharesOpen || historyOpen }"
       >
         <template v-if="mySharesOpen">
           <button
@@ -397,71 +596,253 @@
           </button>
           <span class="chat-header-title">{{ t('lens.qa.mineTitle') }}</span>
         </template>
+        <template v-else-if="historyOpen">
+          <button
+            type="button"
+            class="chat-header-back"
+            :aria-label="t('common.back')"
+            @click="closePanel"
+          >
+            <ArrowLeft :size="18" :stroke-width="2.1" aria-hidden="true" />
+          </button>
+          <span class="chat-header-title"
+            >{{ assistantName }} / {{ t('lens.history.title') }}</span
+          >
+        </template>
         <template v-else>
-          <div class="chat-header-assistant">
-            <AssistantSwitcher v-if="switchable" mode="header" />
-            <div v-else class="chat-header-title">{{ assistantName }}</div>
-            <p
-              v-if="assistantDescription"
-              class="chat-header-description"
-              :class="{ 'pl-2': switchable }"
-              :title="assistantDescription"
+          <div class="chat-header-leading">
+            <button
+              ref="desktopSidebarToggle"
+              type="button"
+              class="sidebar-collapse-btn chat-header-sidebar-toggle"
+              :aria-label="
+                sidebarCollapsedActive
+                  ? t('common.expand')
+                  : t('common.collapse')
+              "
+              :aria-expanded="!sidebarCollapsedActive"
+              aria-controls="chat-sidebar"
+              @click="sidebarCollapsed = !sidebarCollapsed"
             >
-              {{ assistantDescription }}
-            </p>
+              <PanelLeftOpen v-if="sidebarCollapsedActive" aria-hidden="true" />
+              <PanelLeftClose v-else aria-hidden="true" />
+            </button>
+            <div class="chat-header-assistant">
+              <AssistantSwitcher
+                v-if="switchable"
+                ref="headerAssistantSwitcher"
+                mode="header"
+              />
+              <div v-else class="chat-header-title">{{ assistantName }}</div>
+              <p
+                v-if="
+                  assistantDescription &&
+                  (!switchable || isSmartCollaborationRoute)
+                "
+                class="chat-header-description"
+                :title="assistantDescription"
+              >
+                {{ assistantDescription }}
+              </p>
+            </div>
           </div>
           <router-link
             v-if="assistantSlug"
             :to="`/lens/assistants/${assistantSlug}/qa`"
-            class="chat-header-link ml-auto"
+            class="chat-header-link chat-header-link-public"
+            :aria-label="t('lens.qa.publicListLink')"
+            :title="t('lens.qa.publicListLink')"
           >
             <MessagesSquare :size="15" :stroke-width="2" aria-hidden="true" />
-            {{ t('lens.qa.publicListLink') }}
+            <span>{{ t('lens.qa.publicListLink') }}</span>
+          </router-link>
+          <button
+            v-if="!isAnonymous && selectedSession"
+            type="button"
+            class="chat-header-link chat-header-link-share"
+            :disabled="isSessionShareDisabled(selectedSession)"
+            :aria-label="t('common.share')"
+            :title="t('common.share')"
+            @click="openSessionShare(selectedSession)"
+          >
+            <Share2 :size="13" :stroke-width="2" aria-hidden="true" />
+            <span>{{ t('common.share') }}</span>
+          </button>
+          <router-link
+            v-if="assistantSlug && !isAnonymous"
+            :to="{
+              name: 'LensAssistantHistory',
+              params: { slug: assistantSlug }
+            }"
+            class="chat-header-link chat-header-link-history"
+            :aria-label="t('lens.history.title')"
+            :title="t('lens.history.title')"
+          >
+            <History :size="15" :stroke-width="2" aria-hidden="true" />
           </router-link>
         </template>
       </header>
-      <MySharesPanel v-if="mySharesOpen" />
+      <MySharesPanel
+        v-if="mySharesOpen"
+        @go-to-chat="mySharesOpen = false"
+        @share-updated="handleShareUpdated"
+        @share-removed="handleShareRemoved"
+      />
+      <SessionHistoryPanel
+        v-else-if="historyOpen && assistantSlug"
+        :assistant-slug="assistantSlug"
+        :assistant-name="assistantName"
+        :disabled="selectedAssistant?.is_enabled === false"
+        :share-revision="shareRevision"
+        @open="openHistorySession"
+        @share="openSessionShare"
+        @new-chat="createNewSession"
+        @deleted="historyDeleted"
+        @back="closePanel"
+      />
       <template v-else>
+        <div
+          v-if="booted && selectedAssistant?.is_enabled === false"
+          class="chat-assistant-disabled"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="m5.7 5.7 12.6 12.6" />
+          </svg>
+          <p class="chat-assistant-disabled-copy" role="status">
+            <strong>{{ t('lens.chat.assistantPausedTitle') }}</strong
+            >{{ t('lens.chat.assistantPausedDescription') }}
+          </p>
+          <div v-if="switchable" class="chat-assistant-disabled-action">
+            <button
+              type="button"
+              class="sl-dropdown-trigger"
+              :aria-expanded="headerAssistantSwitcher?.isOpen || false"
+              @click.stop="
+                headerAssistantSwitcher?.openFrom($event.currentTarget)
+              "
+            >
+              {{ t('settings.modal.switchAssistantTitle') }}
+            </button>
+          </div>
+        </div>
+        <div
+          v-if="
+            booted &&
+            hasAssistant &&
+            !isAnonymous &&
+            (isOffline || streamRetryAttempt)
+          "
+          class="chat-connection-banner"
+          role="status"
+        >
+          <WifiOff :size="16" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <strong>{{
+              t(
+                isOffline
+                  ? 'lens.chat.networkOffline'
+                  : 'lens.chat.streamInterrupted'
+              )
+            }}</strong>
+            {{
+              streamRetryAttempt
+                ? t('lens.chat.reconnectingAttempt', {
+                    attempt: streamRetryAttempt
+                  })
+                : t('lens.chat.reconnecting')
+            }}
+          </div>
+          <LoaderCircle
+            class="motion-safe:animate-spin"
+            :size="14"
+            aria-hidden="true"
+          />
+        </div>
         <div
           ref="scrollRef"
           class="thread-scroll"
+          tabindex="-1"
           @scroll.passive="handleThreadScroll"
         >
-          <div v-if="!booted" class="thread-loading">
+          <div v-if="!booted && !assistantLoadRetrying" class="thread-loading">
             <BaseLoading />
           </div>
+          <section
+            v-else-if="isAnonymous && publicAssistant"
+            class="chat-guest-overview"
+            aria-labelledby="chat-guest-title"
+          >
+            <div class="chat-guest-banner">
+              <Info :size="16" aria-hidden="true" />
+              <p class="min-w-0 flex-1">{{ t('lens.chat.guestBanner') }}</p>
+              <button
+                type="button"
+                class="chat-guest-login"
+                @click="requireLogin"
+              >
+                {{ t('auth.login') }}
+              </button>
+            </div>
+            <div class="chat-guest-about">
+              <h1 id="chat-guest-title" class="chat-welcome-title">
+                {{ assistantName }}
+              </h1>
+              <p v-if="assistantDescription" class="chat-welcome-description">
+                {{ assistantDescription }}
+              </p>
+              <router-link
+                :to="{
+                  name: 'PublicQaList',
+                  params: { slug: publicAssistant.slug }
+                }"
+                class="chat-header-link chat-guest-public-link"
+              >
+                <MessagesSquare :size="15" aria-hidden="true" />
+                {{ t('lens.qa.publicListLink') }}
+              </router-link>
+            </div>
+          </section>
           <div
             v-else-if="
-              isAnonymous &&
-              (hasAssistant || assistantError === 'lens.chat.assistantNotFound')
+              isAnonymous && assistantError === 'lens.chat.assistantNotFound'
             "
             class="thread-loading"
           >
-            <div class="max-w-md px-6 py-12 text-center" role="status">
-              <h1
-                v-if="hasAssistant"
-                class="text-2xl font-semibold text-ink-900"
-              >
-                {{ assistantName }}
-              </h1>
-              <p v-if="assistantDescription" class="mt-3 text-sm text-ink-500">
-                {{ assistantDescription }}
-              </p>
-              <p class="mt-6 text-base text-ink-500">
-                {{ t('lens.chat.loginRequired') }}
-              </p>
-              <BaseButton class="mt-4" @click="requireLogin">
-                {{ t('auth.login') }}
-              </BaseButton>
-            </div>
+            <p class="px-4 text-center text-theme-muted" role="status">
+              {{ t('lens.chat.loginRequired') }}
+            </p>
           </div>
+          <AssistantEmptyState
+            v-else-if="
+              !isAnonymous &&
+              ((!booted && assistantLoadRetrying) ||
+                assistantError === 'lens.chat.loadFailed')
+            "
+            variant="error"
+            :refreshing="assistantLoadRetrying"
+            :error-status="assistantLoadStatus"
+            @refresh="retryAssistantLoad"
+          />
           <div v-else-if="assistantError" class="thread-loading">
             <p class="max-w-md px-6 text-center text-ink-500" role="alert">
               {{ t(assistantError) }}
             </p>
           </div>
-          <div v-else-if="!hasAssistant" class="thread-loading">
-            <AssistantEmptyState :variant="emptyVariant" />
+          <div
+            v-else-if="!hasAssistant"
+            class="thread-loading thread-empty-state"
+          >
+            <ChatEmptyState :can-create="canCreateAssistant" />
           </div>
           <div v-else class="thread">
             <div v-if="messageLoading" class="thread-loading">
@@ -473,19 +854,22 @@
                 {{ t('lens.chat.retryAction') }}
               </button>
             </div>
-            <div
-              v-else-if="
-                isMobile && !decoratedMessages.length && !showLiveAnswer
-              "
-              class="chat-welcome"
-            >
-              <p class="chat-welcome-assistant">{{ assistantName }}</p>
+            <div v-else-if="isEmptyConversation" class="chat-welcome">
               <h1 class="chat-welcome-title">
                 {{ t('lens.chat.startTitle') }}
               </h1>
-              <p v-if="assistantDescription" class="chat-welcome-description">
-                {{ assistantDescription }}
-              </p>
+              <i18n-t
+                keypath="lens.chat.startDescription"
+                scope="global"
+                tag="p"
+                class="chat-welcome-description"
+              >
+                <template #assistant>
+                  <span class="chat-welcome-assistant" :title="assistantName">
+                    {{ assistantName }}
+                  </span>
+                </template>
+              </i18n-t>
             </div>
             <div
               v-for="message in decoratedMessages"
@@ -497,6 +881,13 @@
                   : 'message-row-assistant'
               "
             >
+              <span
+                v-if="message.role === 'assistant'"
+                class="message-avatar-assistant"
+                aria-hidden="true"
+              >
+                <Bot :size="15" />
+              </span>
               <div class="message-body">
                 <details
                   v-if="
@@ -505,6 +896,10 @@
                   "
                   :open="isProgressExpanded(message)"
                   class="runtime-progress-card"
+                  :class="{
+                    'is-flat-plan':
+                      structuredProgress(message._runtimeState).kind === 'plan'
+                  }"
                   @toggle="handleProgressToggle(message, $event)"
                 >
                   <summary class="runtime-progress-summary">
@@ -701,13 +1096,40 @@
                         class="runtime-plan-step"
                         :class="{
                           'is-active': item.status === 'in_progress',
-                          'is-failed': item.status === 'failed'
+                          'is-failed': item.status === 'failed',
+                          'is-pending': item.status === 'pending'
                         }"
                       >
                         <span class="runtime-plan-index" aria-hidden="true">
-                          {{ progressStepIndex(index) }}
+                          <template
+                            v-if="
+                              structuredProgress(message._runtimeState).kind ===
+                              'plan'
+                            "
+                          >
+                            <Check v-if="item.status === 'completed'" />
+                            <span
+                              v-else-if="item.status === 'in_progress'"
+                              class="runtime-progress-badge-spinner"
+                            />
+                            <template v-else>{{ index + 1 }}</template>
+                          </template>
+                          <template v-else>{{
+                            progressStepIndex(index)
+                          }}</template>
                         </span>
                         <span class="runtime-step-content">
+                          <span
+                            v-if="
+                              structuredProgress(message._runtimeState).kind ===
+                              'plan'
+                            "
+                            class="sr-only"
+                          >
+                            {{
+                              t('lens.chat.progress.stepStatus.' + item.status)
+                            }}:
+                          </span>
                           <span>{{ item.title }}</span>
                           <span
                             v-if="item.summary"
@@ -1216,12 +1638,48 @@
               </div>
             </div>
 
+            <div
+              v-if="runFailureNotice"
+              class="message-row message-row-assistant"
+            >
+              <span class="message-avatar-assistant" aria-hidden="true">
+                <Bot :size="15" />
+              </span>
+              <div class="message-body">
+                <div class="chat-run-failure" role="status">
+                  <div class="chat-run-failure-label">
+                    <TriangleAlert :size="14" aria-hidden="true" />
+                    {{ t('lens.chat.runFailureTitle') }}
+                  </div>
+                  <div class="chat-run-failure-body">
+                    <p>{{ runFailureNotice }}</p>
+                    <button
+                      v-if="canCompose && canRetryLastQuestion()"
+                      type="button"
+                      class="chat-run-retry"
+                      :disabled="isOffline"
+                      @click="retryLastQuestion()"
+                    >
+                      <RotateCw :size="14" aria-hidden="true" />
+                      {{ t('lens.chat.retryAction') }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- Empty-answer hint: a finished turn returned no text -->
-            <div v-if="showRetryHint" class="message-row message-row-assistant">
+            <div
+              v-else-if="showRetryHint"
+              class="message-row message-row-assistant"
+            >
+              <span class="message-avatar-assistant" aria-hidden="true">
+                <Bot :size="15" />
+              </span>
               <div class="message-body">
                 <div class="retry-hint">
                   <span class="retry-hint-text">
-                    {{ retryHintMessage }}
+                    {{ t('lens.chat.emptyAnswerHint') }}
                   </span>
                   <button
                     v-if="canRetryLastQuestion()"
@@ -1240,6 +1698,9 @@
               v-if="showLiveAnswer"
               class="message-row message-row-assistant live-progress-row"
             >
+              <span class="message-avatar-assistant" aria-hidden="true">
+                <Bot :size="15" />
+              </span>
               <div class="message-body">
                 <details
                   v-if="
@@ -1249,6 +1710,9 @@
                   "
                   :open="liveProgressExpanded"
                   class="runtime-progress-card runtime-progress-live"
+                  :class="{
+                    'is-flat-plan': liveStructuredProgress.kind === 'plan'
+                  }"
                   role="status"
                   aria-live="polite"
                   @toggle="liveProgressExpanded = $event.target.open"
@@ -1263,7 +1727,11 @@
                       <span class="runtime-progress-badge-spinner" />
                     </span>
                     <span class="runtime-progress-title">
-                      {{ t('lens.chat.runtime.running') }}
+                      {{
+                        liveStructuredProgress.kind === 'plan'
+                          ? t('lens.chat.progress.planRunning')
+                          : t('lens.chat.runtime.running')
+                      }}
                       <span
                         v-if="
                           isSmartCollaborationConversation &&
@@ -1431,14 +1899,52 @@
                       <div
                         class="runtime-plan-step"
                         :class="{
-                          'is-active': item.status === 'in_progress',
-                          'is-failed': item.status === 'failed'
+                          'is-active':
+                            (liveStructuredProgress.kind === 'plan'
+                              ? livePlanStatus(
+                                  item,
+                                  liveStructuredProgress.items
+                                )
+                              : item.status) === 'in_progress',
+                          'is-failed': item.status === 'failed',
+                          'is-pending': item.status === 'pending'
                         }"
                       >
                         <span class="runtime-plan-index" aria-hidden="true">
-                          {{ progressStepIndex(index) }}
+                          <template
+                            v-if="liveStructuredProgress.kind === 'plan'"
+                          >
+                            <Check v-if="item.status === 'completed'" />
+                            <span
+                              v-else-if="
+                                livePlanStatus(
+                                  item,
+                                  liveStructuredProgress.items
+                                ) === 'in_progress'
+                              "
+                              class="runtime-progress-badge-spinner"
+                            />
+                            <template v-else>{{ index + 1 }}</template>
+                          </template>
+                          <template v-else>{{
+                            progressStepIndex(index)
+                          }}</template>
                         </span>
                         <span class="runtime-step-content">
+                          <span
+                            v-if="liveStructuredProgress.kind === 'plan'"
+                            class="sr-only"
+                          >
+                            {{
+                              t(
+                                'lens.chat.progress.stepStatus.' +
+                                  livePlanStatus(
+                                    item,
+                                    liveStructuredProgress.items
+                                  )
+                              )
+                            }}:
+                          </span>
                           <span>{{ item.title }}</span>
                           <span
                             v-if="item.summary"
@@ -1508,6 +2014,31 @@
                   </div>
                 </details>
 
+                <div v-else-if="isRunQueued" class="chat-queue-card">
+                  <div role="status">
+                    <div class="chat-queue-title">
+                      <LoaderCircle
+                        class="motion-safe:animate-spin"
+                        :size="12"
+                        aria-hidden="true"
+                      />
+                      <strong>{{ t('lens.chat.queuedTitle') }}</strong>
+                    </div>
+                    <p v-if="currentRun.datasource_waiting">
+                      {{ t('datasourceWaiting') }}
+                    </p>
+                    <p v-else>{{ liveStatusText }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="chat-queue-cancel"
+                    :disabled="isOffline"
+                    @click="cancel"
+                  >
+                    {{ t('common.cancel') }}
+                  </button>
+                </div>
+
                 <div
                   v-else-if="isRunActive"
                   class="live-status-card"
@@ -1526,6 +2057,7 @@
                 <div
                   v-if="
                     isRunActive &&
+                    !isRunQueued &&
                     !liveStructuredProgress.items.length &&
                     !delegatedTaskGroups(runtimeState).length &&
                     !partialAnswer &&
@@ -1631,16 +2163,6 @@
                 </div>
               </div>
             </div>
-
-            <p
-              v-if="canCompose && isMobile"
-              class="disclaimer mobile-disclaimer"
-            >
-              {{
-                t('lens.chat.disclaimer') ||
-                '回答由 AI 生成，请自行核实关键信息。'
-              }}
-            </p>
           </div>
         </div>
 
@@ -1658,6 +2180,7 @@
 
         <div
           v-else-if="canCompose"
+          ref="composerWrapRef"
           class="composer-wrap"
           :class="{ 'composer-wrap-empty': isEmptyConversation }"
         >
@@ -1695,92 +2218,46 @@
                 @save="saveRoutingScope"
                 @toggle-all="toggleAllRoutingAssistants"
               />
-              <div v-if="attachments.length" class="composer-attachments">
+              <div class="composer" :class="{ 'composer-offline': isOffline }">
                 <div
-                  v-for="item in attachments"
-                  :key="item.key"
-                  class="composer-thumb"
-                  :class="{
-                    'is-uploading': item.status === 'uploading',
-                    'is-document': item.kind === 'document'
-                  }"
+                  v-if="showMentionPicker"
+                  class="sl-dropdown-panel absolute bottom-full left-0 z-20 mb-3 flex max-h-[min(20rem,35dvh)] w-full max-w-md flex-col overflow-hidden"
                 >
-                  <img
-                    v-if="item.kind === 'image'"
-                    :src="item.localUrl"
-                    :alt="item.name"
-                  />
-                  <span v-else class="composer-document">
-                    <span class="composer-document-icon">
-                      <FileText :size="16" aria-hidden="true" />
-                    </span>
-                    <span class="composer-document-name">{{ item.name }}</span>
-                  </span>
-                  <span
-                    v-if="item.status === 'uploading'"
-                    class="composer-thumb-spinner"
-                  />
-                  <button
-                    type="button"
-                    class="composer-thumb-remove"
-                    :aria-label="t('lens.chat.removeAttachment')"
-                    :title="t('lens.chat.removeAttachment')"
-                    @click="removeAttachment(item)"
+                  <div
+                    class="shrink-0 border-b border-line px-3 py-2 text-xs text-ink-500"
                   >
-                    <span aria-hidden="true">×</span>
-                  </button>
-                </div>
-              </div>
-              <div
-                v-if="isEmptyConversation"
-                class="prompt-suggestions"
-                :aria-label="t('lens.chat.suggestions.label')"
-              >
-                <button
-                  v-for="suggestion in promptSuggestions"
-                  :key="suggestion"
-                  type="button"
-                  class="prompt-suggestion"
-                  @click="applyPromptSuggestion(suggestion)"
-                >
-                  {{ suggestion }}
-                </button>
-              </div>
-              <div
-                v-if="showMentionPicker"
-                class="absolute bottom-full left-0 z-20 mb-3 w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
-              >
-                <div
-                  class="border-b border-line px-3 py-2 text-xs text-ink-500"
-                >
-                  {{ t('lens.chat.mentionAssistantHint') }}
-                </div>
-                <button
-                  v-for="(assistant, index) in mentionCandidates"
-                  :key="assistant.uuid"
-                  type="button"
-                  class="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-surface-sunken"
-                  :class="{ 'bg-surface-sunken': index === mentionActiveIndex }"
-                  @mousedown.prevent
-                  @click="selectAssistantMention(assistant)"
-                >
-                  <span
-                    class="min-w-0 flex-1 truncate text-sm font-medium text-ink-800"
+                    {{ t('lens.chat.mentionAssistantHint') }}
+                  </div>
+                  <div
+                    v-if="mentionCandidates.length"
+                    ref="mentionListRef"
+                    class="min-h-0 overflow-y-auto overscroll-contain p-1"
                   >
-                    {{ assistant.name }}
-                  </span>
-                  <span class="shrink-0 text-xs text-ink-500">
-                    {{ assistantCapabilityLabel(assistant.capability) }}
-                  </span>
-                </button>
-                <p
-                  v-if="!mentionCandidates.length"
-                  class="px-3 py-3 text-sm text-ink-500"
-                >
-                  {{ t('lens.chat.mentionAssistantEmpty') }}
-                </p>
-              </div>
-              <div class="composer">
+                    <button
+                      v-for="(assistant, index) in mentionCandidates"
+                      :key="assistant.uuid"
+                      type="button"
+                      class="sl-dropdown-item sl-dropdown-list-item flex w-full items-center gap-3 px-3 text-left hover:bg-surface-sunken"
+                      :class="{
+                        'bg-surface-selected': index === mentionActiveIndex
+                      }"
+                      @mousedown.prevent
+                      @click="selectAssistantMention(assistant)"
+                    >
+                      <span
+                        class="min-w-0 flex-1 truncate font-medium text-ink-800"
+                      >
+                        {{ assistant.name }}
+                      </span>
+                      <span class="shrink-0 text-xs text-ink-500">
+                        {{ assistantCapabilityLabel(assistant.capability) }}
+                      </span>
+                    </button>
+                  </div>
+                  <p v-else class="px-3 py-3 text-sm text-ink-500">
+                    {{ t('lens.chat.mentionAssistantEmpty') }}
+                  </p>
+                </div>
                 <input
                   ref="fileInput"
                   type="file"
@@ -1789,6 +2266,72 @@
                   class="composer-file-input"
                   @change="onFileInputChange"
                 />
+                <div v-if="attachments.length" class="composer-attachments">
+                  <div
+                    v-for="item in attachments"
+                    :key="item.key"
+                    class="composer-thumb"
+                    :class="{ 'is-error': item.status === 'error' }"
+                  >
+                    <span class="composer-attachment-icon" aria-hidden="true">
+                      <TriangleAlert
+                        v-if="item.status === 'error'"
+                        :size="15"
+                      />
+                      <LoaderCircle
+                        v-else-if="item.status === 'uploading'"
+                        class="animate-spin motion-reduce:animate-none"
+                        :size="15"
+                      />
+                      <img
+                        v-else-if="item.kind === 'image' && item.localUrl"
+                        :src="item.localUrl"
+                        alt=""
+                      />
+                      <FileText v-else :size="15" />
+                    </span>
+                    <span
+                      class="composer-attachment-info"
+                      :role="item.error ? 'alert' : undefined"
+                    >
+                      <span class="composer-document-name" :title="item.name">{{
+                        item.name
+                      }}</span>
+                      <small>
+                        <template v-if="item.error">
+                          {{
+                            t(`lens.chat.${item.error}`, {
+                              max: MAX_ATTACHMENTS
+                            })
+                          }}
+                        </template>
+                        <template v-else>
+                          {{ formatBytes(item.byte_size) || '0 B' }} ·
+                          {{
+                            t(
+                              item.status === 'done'
+                                ? 'lens.chat.attachmentUploaded'
+                                : 'lens.chat.attachmentUploading'
+                            )
+                          }}
+                        </template>
+                      </small>
+                    </span>
+                    <button
+                      type="button"
+                      class="composer-thumb-remove"
+                      :aria-label="
+                        t('lens.chat.removeNamedAttachment', {
+                          name: item.name
+                        })
+                      "
+                      :title="t('lens.chat.removeAttachment')"
+                      @click="removeAttachment(item)"
+                    >
+                      <X :size="13" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
                 <div class="composer-content">
                   <button
                     v-for="assistant in mentionedAssistants"
@@ -1812,7 +2355,15 @@
                     v-model="question"
                     class="composer-input"
                     rows="1"
-                    :placeholder="t('lens.chat.questionPlaceholder')"
+                    :disabled="isOffline"
+                    :aria-label="t('lens.chat.questionPlaceholder')"
+                    :placeholder="
+                      t(
+                        isOffline
+                          ? 'lens.chat.offlinePlaceholder'
+                          : 'lens.chat.questionPlaceholder'
+                      )
+                    "
                     @keydown="handleComposerKeydown"
                     @paste="onComposerPaste"
                     @input="handleComposerInput"
@@ -1824,8 +2375,9 @@
                     class="composer-attach-btn"
                     type="button"
                     :disabled="
-                      !selectedSessionUuid ||
-                      attachments.length >= MAX_ATTACHMENTS
+                      isOffline ||
+                      sessionCreationInProgress ||
+                      attachmentCount >= MAX_ATTACHMENTS
                     "
                     :aria-label="t('lens.chat.attachFile')"
                     :title="t('lens.chat.attachFile')"
@@ -1841,29 +2393,38 @@
                       <path d="M12 5v14M5 12h14" stroke-linecap="round" />
                     </svg>
                   </button>
+                  <CitationToggle
+                    v-if="assistantAllowsCitations"
+                    v-model="citationPreference"
+                  />
                   <DeepThinkingToggle v-model="effectiveDeepThinking" />
-                  <CitationToggle v-model="citationsEnabled" />
                 </div>
                 <button
                   class="composer-action-btn"
-                  :class="isRunActive ? 'composer-action-btn-stop' : ''"
+                  :class="canStopFromComposer ? 'composer-action-btn-stop' : ''"
                   type="button"
-                  :disabled="!canSubmit && !isRunActive"
+                  :disabled="
+                    isOffline ||
+                    isRunQueued ||
+                    (!canSubmit && !canStopFromComposer)
+                  "
                   :aria-label="
-                    isRunActive ? t('common.stop') : t('common.submit')
+                    canStopFromComposer
+                      ? t('lens.chat.stopGeneration')
+                      : t('common.submit')
                   "
                   @click="handlePrimaryAction"
                 >
                   <svg
-                    v-if="!isRunActive"
+                    v-if="!canStopFromComposer"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2.5"
+                    stroke-width="1.7"
                     aria-hidden="true"
                   >
                     <path
-                      d="M12 19V5M5 12l7-7 7 7"
+                      d="M5 12 20 4l-4 16-4-7z"
                       stroke-linecap="round"
                       stroke-linejoin="round"
                     />
@@ -1871,21 +2432,44 @@
                   <svg
                     v-else
                     viewBox="0 0 24 24"
-                    fill="currentColor"
+                    fill="none"
                     aria-hidden="true"
                   >
-                    <rect x="5" y="5" width="14" height="14" rx="2.5" />
+                    <rect
+                      x="5"
+                      y="5"
+                      width="14"
+                      height="14"
+                      rx="2"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                    />
                   </svg>
                 </button>
               </div>
             </div>
 
-            <p v-if="!isMobile" class="disclaimer">
+            <p class="disclaimer">
               {{
                 t('lens.chat.disclaimer') ||
                 '回答由 AI 生成，请自行核实关键信息。'
               }}
             </p>
+            <div
+              v-if="isEmptyConversation && promptSuggestions.length"
+              class="prompt-suggestions"
+              :aria-label="t('lens.chat.suggestions.label')"
+            >
+              <button
+                v-for="suggestion in promptSuggestions"
+                :key="suggestion"
+                type="button"
+                class="prompt-suggestion"
+                @click="applyPromptSuggestion(suggestion)"
+              >
+                {{ suggestion }}
+              </button>
+            </div>
           </div>
         </div>
       </template>
@@ -1967,6 +2551,8 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  Bot,
+  Check,
   ChevronRight,
   ChevronUp,
   MessagesSquare,
@@ -1976,15 +2562,23 @@ import {
   Download,
   Eye,
   FileText,
+  History,
+  Info,
   LoaderCircle,
+  Menu,
+  MessageSquare,
   Pencil,
   Pin,
   PinOff,
+  RotateCw,
   Search,
   Share2,
   ThumbsDown,
   ThumbsUp,
-  Trash2
+  Trash2,
+  TriangleAlert,
+  WifiOff,
+  X
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -1993,6 +2587,7 @@ import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import AuthImage from '@/components/ui/AuthImage.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ErrorPage from '@/components/ui/ErrorPage.vue'
 import DeepThinkingToggle from './components/DeepThinkingToggle.vue'
 import CitationToggle from './components/CitationToggle.vue'
 import AnswerReviewStatus from '@/components/lens/AnswerReviewStatus.vue'
@@ -2000,9 +2595,11 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import AssistantSwitcher from '@/components/lens/AssistantSwitcher.vue'
+import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'
 import UserDock from '@/components/lens/UserDock.vue'
 import MySharesPanel from '@/components/lens/MySharesPanel.vue'
-import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'
+import SessionHistoryPanel from '@/components/lens/SessionHistoryPanel.vue'
+import ChatEmptyState from '@/components/lens/ChatEmptyState.vue'
 import LoginModal from '@/components/auth/LoginModal.vue'
 import QaShareModal from '@/components/lens/QaShareModal.vue'
 import FilePreviewModal from '@/components/lens/FilePreviewModal.vue'
@@ -2015,16 +2612,20 @@ import {
   isPreviewable
 } from '@/utils/filePreview'
 import { downloadQaPdf } from '@/utils/qaPdf'
-import { extractErrorMessage } from '@/utils/api'
+import { readApiErrorDetail } from '@/utils/api'
 import { copyToClipboard } from '@/utils/clipboard'
 import { stripSourceMarkers } from '@/utils/inlineReferences'
-import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
-import { modelErrorMessage } from '@/utils/modelErrors'
+import {
+  chatSubmitFailureMessage,
+  runFailureMessage
+} from '@/utils/runFailureMessages'
 import { qaShareUrl } from '@/utils/lens'
+import { calendarDateInTimeZone } from '@/utils/timezone'
 import { shareWithNative, supportsNativeShare } from '@/utils/nativeShare'
 import { useToast } from '@/composables/useToast'
 import { useSessionActivity } from '@/composables/useSessionActivity'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useTenantLogo } from '@/composables/useTenantLogo'
 import apiConfig from '@/config/api'
 import { useLensStore } from '@/store/lens'
 import { usePreferencesStore } from '@/store/preferences'
@@ -2061,11 +2662,15 @@ import {
   prepareRunSubmission,
   updateSessionSubmissionSet
 } from '@/pages/lens/chatSubmission'
-import { promptSuggestionKeys } from '@/pages/lens/chatPromptSuggestions'
+import {
+  assistantCapability,
+  promptSuggestionKeys
+} from '@/pages/lens/chatPromptSuggestions'
 import { buildFollowUpSuggestions } from '@/pages/lens/chatFollowUps'
 import { resolveChatViewport } from '@/pages/lens/chatViewport'
 import { createStreamTextBuffer } from '@/pages/lens/streamBuffer'
 import { recoverRunStream } from '@/pages/lens/chatRunStream'
+import { isRunAccessDenied, runStreamHeaders } from '@/utils/runAccess'
 import { compactFilename } from '@/pages/lens/filenameDisplay'
 import {
   DOCUMENT_EXTENSIONS,
@@ -2093,6 +2698,7 @@ import {
   formatActivityProgressText,
   formatDocumentProgressText,
   formatDuration,
+  formatPlanDuration,
   getMessageTimestamp,
   isActiveProgressAncestor,
   planStepDisplayStatus,
@@ -2114,10 +2720,12 @@ import {
   createSession,
   deleteAttachment,
   deleteSession,
+  getArchivedAssistantLink,
   getPublicAssistant,
   getRun,
   getRunCitationSource,
   getRunPdf,
+  getSession,
   listMyShares,
   listAssistants,
   listMessages,
@@ -2141,15 +2749,50 @@ const router = useRouter()
 const { t } = useI18n()
 const { showError, showSuccess, showWarning } = useToast()
 const userStore = useUserStore()
+const tenantLogo = useTenantLogo()
 const lensStore = useLensStore()
 const preferencesStore = usePreferencesStore()
 const sessionActivity = useSessionActivity()
 
 const assistants = ref([])
 const sessions = ref([])
+const sidebarSessionGroups = computed(() => {
+  if (!sessions.value.length) return []
+  const timeZone = preferencesStore.timezone
+  const today = Date.parse(calendarDateInTimeZone(Date.now(), timeZone))
+  const groups = { pinned: [], today: [], week: [], older: [] }
+  for (const session of sessions.value) {
+    if (session.pinned_at) {
+      groups.pinned.push(session)
+      continue
+    }
+    const timestamp = Date.parse(session.created_at)
+    if (!Number.isFinite(timestamp)) {
+      groups.older.push(session)
+      continue
+    }
+    const date = Date.parse(calendarDateInTimeZone(timestamp, timeZone))
+    const days = (today - date) / 86400000
+    groups[days <= 0 ? 'today' : days < 7 ? 'week' : 'older'].push(session)
+  }
+  return Object.entries(groups)
+    .filter(([, entries]) => entries.length > 0)
+    .map(([key, entries]) => ({ key, sessions: entries }))
+})
 const messages = ref([])
 const sessionsLoading = ref(false)
 const sessionsError = ref(false)
+const sessionRetryButton = ref(null)
+const sessionListRef = ref(null)
+const newChatButton = ref(null)
+const sidebarElement = ref(null)
+const mobileTopbar = ref(null)
+const desktopHeader = ref(null)
+const headerAssistantSwitcher = ref(null)
+const mobileSidebarToggle = ref(null)
+const mobilePanelBack = ref(null)
+const mobileSidebarClose = ref(null)
+const desktopSidebarToggle = ref(null)
 const messageLoading = ref(false)
 const messageError = ref(false)
 const feedbackUpdatingRuns = ref(new Set())
@@ -2174,7 +2817,9 @@ const RUN_POLL_MAX_ATTEMPTS = 160
 const COMPOSER_MAX_HEIGHT = 200
 const TITLE_POLL_INTERVAL_MS = 2000
 const TITLE_POLL_MAX_ATTEMPTS = 15
-const streamError = ref('')
+const streamFailure = ref(null)
+const isOffline = ref(!navigator.onLine)
+const streamRetryAttempt = ref(0)
 const failedRunError = ref(null)
 const queuePosition = ref(null)
 const currentRun = ref(null)
@@ -2213,6 +2858,7 @@ const renamingSessionUuid = ref('')
 const renameDraft = ref('')
 const composerRef = ref(null)
 const scrollRef = ref(null)
+const composerWrapRef = ref(null)
 const mobileViewportStyle = ref({})
 const visualViewportConstrained = ref(false)
 const seenStepEventCounts = new Map()
@@ -2251,7 +2897,11 @@ const streamTextBuffer = createStreamTextBuffer({
 })
 
 const publicAssistant = ref(null)
+const archivedAssistantName = ref(null)
 const assistantError = ref('')
+const assistantLoadRetrying = ref(false)
+const assistantLoadStatus = ref(null)
+let bootstrapGeneration = 0
 const showLoginModal = ref(false)
 const shareOpen = ref(false)
 const shareRunUuid = ref('')
@@ -2259,7 +2909,9 @@ const shareAnswer = ref('')
 const shareQuestion = ref('')
 const shareExisting = ref(null)
 const sharesByRun = ref({})
+const shareRevision = ref(0)
 const mySharesOpen = ref(false)
+const historyOpen = computed(() => route.name === 'LensAssistantHistory')
 // False until the current bootstrap settles, so the view can distinguish
 // "still loading" from "loaded, but no assistant to show".
 const booted = ref(false)
@@ -2269,6 +2921,7 @@ const routingScopeSnapshot = ref([])
 const routingScopeQuery = ref('')
 const mentionedAssistantUuids = ref([])
 const mentionActiveIndex = ref(0)
+const mentionListRef = ref(null)
 const isSmartCollaborationRoute = computed(() => route.name === 'LensSmartChat')
 const isFixedSmartAssistant = computed(
   () =>
@@ -2297,9 +2950,18 @@ watch(selectedAssistantUuid, () => {
   deepThinking.value = null
 })
 
-const citationsEnabled = computed({
+const assistantAllowsCitations = computed(
+  () => selectedAssistant.value?.show_citations !== false
+)
+const citationPreference = computed({
   get: () => preferencesStore.showCitations,
   set: (value) => preferencesStore.setShowCitations(value)
+})
+const citationsEnabled = computed(
+  () => assistantAllowsCitations.value && citationPreference.value
+)
+watch(citationsEnabled, (enabled) => {
+  if (!enabled && citationDrawerOpen.value) closeCodeCitation()
 })
 
 const selectedSession = computed(
@@ -2321,6 +2983,7 @@ const routingCandidates = computed(() => {
   const candidates = assistants.value.filter(
     (assistant) =>
       assistant.status === 'active' &&
+      assistant.is_enabled !== false &&
       (assistant.mode || assistant.routing_mode || 'direct') === 'direct'
   )
 
@@ -2433,12 +3096,16 @@ const attachmentAccept = computed(() => {
   return values.join(',')
 })
 
+const attachmentCount = computed(
+  () => attachments.value.filter((item) => item.status !== 'error').length
+)
+
 const hasUploadingAttachment = computed(() =>
   attachments.value.some((item) => item.status === 'uploading')
 )
 
 const canSubmit = computed(() => {
-  if (!canCompose.value) {
+  if (!canCompose.value || isOffline.value) {
     return false
   }
   if (
@@ -2464,27 +3131,42 @@ function setSessionSubmitting(sessionUuid, submitting) {
   )
 }
 
+const noAvailableAssistant = computed(
+  () =>
+    isSmartCollaborationRoute.value &&
+    !assistants.value.some(
+      (assistant) =>
+        assistant.status === 'active' && assistant.is_enabled !== false
+    ) &&
+    !sessions.value.length &&
+    !sessionsError.value &&
+    !selectedSessionUuid.value
+)
+
 const hasAssistant = computed(() =>
   isAnonymous.value
     ? !!publicAssistant.value
-    : isSmartCollaborationConversation.value || !!selectedAssistant.value
+    : (isSmartCollaborationConversation.value && !noAvailableAssistant.value) ||
+      !!selectedAssistant.value
 )
 
 const canCompose = computed(
   () =>
     booted.value &&
     !messageLoading.value &&
+    !messageError.value &&
     (!selectedSessionUuid.value ||
       runStatusResolvingSessionUuid.value !== selectedSessionUuid.value) &&
     !isAnonymous.value &&
     !assistantError.value &&
     hasAssistant.value &&
+    selectedAssistant.value?.is_enabled !== false &&
     (selectedSession.value?.status === 'active' ||
       (!selectedSessionUuid.value && !showArchivedSessions.value))
 )
 
-const emptyVariant = computed(() =>
-  userStore.userHasFeature('admin_console') ? 'admin' : 'visitor'
+const canCreateAssistant = computed(() =>
+  userStore.userHasFeature('admin_console')
 )
 
 const shareAssistantUuid = computed(() => selectedAssistant.value?.uuid || '')
@@ -2492,29 +3174,39 @@ const shareAssistantSlug = computed(
   () => selectedAssistant.value?.slug || publicAssistant.value?.slug || ''
 )
 const assistantName = computed(() =>
-  isSmartCollaborationRoute.value
-    ? t('lens.chat.smartCollaboration')
-    : selectedAssistant.value?.name || publicAssistant.value?.name || ''
+  noAvailableAssistant.value
+    ? 'SourceLens'
+    : isSmartCollaborationRoute.value
+      ? t('lens.chat.smartCollaboration')
+      : selectedAssistant.value?.name || publicAssistant.value?.name || ''
+)
+
+const historyPanelTitle = computed(() =>
+  [assistantName.value, t('lens.history.title')].filter(Boolean).join(' / ')
 )
 
 const assistantDescription = computed(
   () =>
-    (isSmartCollaborationRoute.value
-      ? t('lens.chat.smartCollaborationDescription')
-      : '') ||
+    (noAvailableAssistant.value
+      ? ''
+      : isSmartCollaborationRoute.value
+        ? t('lens.chat.smartCollaborationDescription')
+        : '') ||
     selectedAssistant.value?.description?.trim() ||
     publicAssistant.value?.description?.trim() ||
     ''
 )
 
 const promptSuggestions = computed(() => {
-  const task = (selectedAssistant.value || publicAssistant.value)?.selected_task
+  const task = assistantCapability(
+    selectedAssistant.value || publicAssistant.value
+  )
   return promptSuggestionKeys(task).map((key) => t(key))
 })
 
 const isGeneralChatAssistant = computed(
   () =>
-    (selectedAssistant.value || publicAssistant.value)?.selected_task ===
+    assistantCapability(selectedAssistant.value || publicAssistant.value) ===
     'general_chat'
 )
 
@@ -2525,7 +3217,9 @@ const isGeneralChatAssistant = computed(
 const switchable = computed(
   () =>
     !isAnonymous.value &&
-    assistants.value.filter((item) => item.status === 'active').length > 0
+    assistants.value.filter(
+      (item) => item.status === 'active' && item.is_enabled !== false
+    ).length > 0
 )
 
 // Slug of the assistant in view — drives the public Q&A list entry in the
@@ -2534,6 +3228,13 @@ const assistantSlug = computed(() => route.params.slug || '')
 
 const sidebarCollapsedActive = computed(
   () => sidebarCollapsed.value && !isMobile.value
+)
+const sidebarToggleInHeader = computed(
+  () =>
+    !isMobile.value &&
+    !mySharesOpen.value &&
+    !historyOpen.value &&
+    Boolean(assistantName.value)
 )
 
 function handleSidebarLogoClick() {
@@ -2602,7 +3303,10 @@ function removeAssistantMention(uuid) {
 }
 
 function handleComposerInput(event) {
-  if (mentionToken.value) mentionActiveIndex.value = 0
+  if (mentionToken.value) {
+    mentionActiveIndex.value = 0
+    if (mentionListRef.value) mentionListRef.value.scrollTop = 0
+  }
   autoResizeTextarea(event)
 }
 
@@ -2611,6 +3315,15 @@ function moveMentionSelection(direction) {
   const count = mentionCandidates.value.length
   mentionActiveIndex.value =
     (mentionActiveIndex.value + direction + count) % count
+  const list = mentionListRef.value
+  const active = list?.children[mentionActiveIndex.value]
+  if (!active) return
+
+  const listBox = list.getBoundingClientRect()
+  const itemBox = active.getBoundingClientRect()
+  list.scrollTop +=
+    Math.min(0, itemBox.top - listBox.top) +
+    Math.max(0, itemBox.bottom - listBox.bottom)
 }
 
 async function handleComposerKeydown(event) {
@@ -2680,6 +3393,18 @@ const isRunActive = computed(() =>
   ['queued', 'running', 'streaming'].includes(currentRun.value?.status)
 )
 
+const isRunQueued = computed(() => currentRun.value?.status === 'queued')
+const canStopFromComposer = computed(
+  () => isRunActive.value && !isRunQueued.value
+)
+
+const streamError = computed(() => {
+  if (streamFailure.value === null) return ''
+  return streamFailure.value
+    ? mapRunError(streamFailure.value)
+    : t('lens.chat.events.error')
+})
+
 const showLiveAnswer = computed(
   () => isRunActive.value || partialAnswer.value || streamError.value
 )
@@ -2699,6 +3424,8 @@ const liveStatusText = computed(() => {
     return t('lens.chat.running')
   }
   if (currentRun.value?.status === 'queued') {
+    if (currentRun.value.node_waiting)
+      return t('lens.chat.queuedNodeUnavailable')
     if (queuePosition.value === null) return t('lens.chat.queued')
     if (queuePosition.value === 0) return t('lens.chat.queuedNext')
     return t('lens.chat.queuedPosition', { position: queuePosition.value })
@@ -2807,9 +3534,7 @@ function structuredProgressText(
 // user toggle always wins.
 const progressExpandedOverrides = ref({})
 
-// Step durations are observed from the live stream only, so keep the last
-// observed timings per run. A finished run re-renders from its persisted
-// steps (which carry no times) and would otherwise lose its durations.
+// Keep live timings for runs delivered by a server without plan timestamps.
 const runPlanTimings = new Map()
 
 function progressMessageKey(message) {
@@ -2857,7 +3582,7 @@ function progressStepDuration(state, item, status) {
     finishedAt = planClockMs.value
   }
   if (!finishedAt || finishedAt < timing.startedAt) return ''
-  return formatDuration((finishedAt - timing.startedAt) / 1000)
+  return formatPlanDuration((finishedAt - timing.startedAt) / 1000)
 }
 
 function progressBadgeClass(message) {
@@ -2882,6 +3607,16 @@ function progressSummaryTitle(message) {
   }
   const total = items.length
   const done = items.filter((item) => item.status === 'completed').length
+  if (progress.kind === 'plan') {
+    if (!terminal) return t('lens.chat.progress.planRunning')
+    const incomplete =
+      done < total ||
+      message?.thinking?.outcome === 'partial' ||
+      isFailedRunStatus(message?.thinking?.status)
+    return t(
+      incomplete ? 'lens.chat.progress.planPartial' : 'lens.chat.progress.plan'
+    )
+  }
   if (!terminal) {
     return t('lens.chat.progress.runningSteps', { done, total })
   }
@@ -2893,10 +3628,31 @@ function progressSummaryTitle(message) {
 
 function progressSummaryMeta(message) {
   const parts = []
+  const progress = structuredProgress(message?._runtimeState)
+  const isPlan = progress.kind === 'plan'
+  if (isPlan) {
+    const terminal = isTerminalRunStatus(message?.thinking?.status)
+    parts.push(
+      t(
+        terminal
+          ? 'lens.chat.progress.planFinished'
+          : 'lens.chat.progress.runningSteps',
+        {
+          done: progress.items.filter((item) => item.status === 'completed')
+            .length,
+          total: progress.items.length
+        }
+      )
+    )
+  }
   const duration = Number(message?.thinking?.duration_seconds || 0)
   if (duration > 0) {
     parts.push(
-      t('lens.chat.progress.duration', { duration: formatDuration(duration) })
+      t('lens.chat.progress.duration', {
+        duration: isPlan
+          ? formatPlanDuration(duration)
+          : formatDuration(duration)
+      })
     )
   }
   const current = progressItems(message).find(
@@ -3215,8 +3971,8 @@ const followUpSuggestions = computed(() => {
   if (!message) return []
   return buildFollowUpSuggestions({
     content: message.content,
-    citations: message.citations,
-    task: (selectedAssistant.value || publicAssistant.value)?.selected_task,
+    citations: citationsEnabled.value ? message.citations : [],
+    task: assistantCapability(selectedAssistant.value || publicAssistant.value),
     askedQuestions: decoratedMessages.value
       .filter((item) => item.role === 'user')
       .map((item) => item.content || ''),
@@ -3226,7 +3982,7 @@ const followUpSuggestions = computed(() => {
 
 const isEmptyConversation = computed(
   () =>
-    isMobile.value && !decoratedMessages.value.length && !showLiveAnswer.value
+    canCompose.value && !decoratedMessages.value.length && !showLiveAnswer.value
 )
 
 function applyPromptSuggestion(suggestion) {
@@ -3249,44 +4005,8 @@ const showRetryHint = computed(() => {
   })
 })
 
-// Explain known failure causes with localized, actionable messages.
 function mapRunError(code) {
-  const c = String(code || '').toUpperCase()
-  const lensNodeMessage = lensNodeErrorMessage(code, t)
-  if (lensNodeMessage) return lensNodeMessage
-  const modelMessage = modelErrorMessage(code, t)
-  if (modelMessage) return modelMessage
-  if (c.includes('IMAGE_PREPROCESSING')) {
-    return t('lens.chat.errorImagePreprocessing')
-  }
-  if (c.includes('VISION_MODEL_CONFIGURATION_INVALID')) {
-    return t('lens.chat.errorVisionModelConfiguration')
-  }
-  if (c.includes('MODEL_NOT_VISION_CAPABLE')) {
-    return t('lens.chat.errorModelNotVisionCapable')
-  }
-  if (c.includes('VISION_MODEL_NOT_CONFIGURED')) {
-    return t('lens.chat.errorVisionModelNotConfigured')
-  }
-  if (c.includes('VISION_PROVIDER_QUOTA_EXCEEDED')) {
-    return t('lens.chat.errorVisionProviderQuotaExceeded')
-  }
-  if (c.includes('VISION_PROVIDER_UNAVAILABLE')) {
-    return t('lens.chat.errorVisionProviderUnavailable')
-  }
-  if (c.includes('TIMEOUT')) {
-    return t('lens.chat.errorModelTimeout')
-  }
-  if (c.includes('MODEL_UNAVAILABLE')) {
-    return t('lens.chat.errorModelUnavailable')
-  }
-  if (c.includes('DISCONNECT') || c.includes('ORPHAN')) {
-    return t('lens.chat.errorNodeLost')
-  }
-  if (c.includes('GENERAL_CHAT_SKILL_REQUIRED')) {
-    return t('lens.chat.errorSkillRequired')
-  }
-  return t('lens.chat.errorRunFailed')
+  return runFailureMessage(code, t)
 }
 
 function isTerminalRunStatus(status) {
@@ -3297,11 +4017,10 @@ function isFailedRunStatus(status) {
   return ['failed', 'cancelled'].includes(status)
 }
 
-const retryHintMessage = computed(() =>
-  failedRunError.value
-    ? mapRunError(failedRunError.value)
-    : t('lens.chat.emptyAnswerHint')
-)
+const runFailureNotice = computed(() => {
+  if (isRunActive.value || currentRun.value?.status !== 'failed') return ''
+  return mapRunError(failedRunError.value)
+})
 
 watch(isRunActive, (active) => {
   if (active) {
@@ -3318,11 +4037,114 @@ watch(isRunActive, (active) => {
   }
 })
 
-const { isMobile } = useIsMobile()
+const { isMobile } = useIsMobile(821)
 
-function authHeaders() {
-  const token = localStorage.getItem('access_token')
-  return token ? { Authorization: `Bearer ${token}` } : {}
+function updateComposerClearance(scroll, composer) {
+  if (!scroll) return
+  if (!composer) {
+    scroll.style.removeProperty('--composer-clearance')
+    return
+  }
+  const clearance = Math.max(
+    0,
+    scroll.getBoundingClientRect().bottom - composer.getBoundingClientRect().top
+  )
+  scroll.style.setProperty(
+    '--composer-clearance',
+    `${Math.ceil(clearance + 24)}px`
+  )
+}
+
+watch(
+  [scrollRef, composerWrapRef],
+  ([scroll, composer], _old, onCleanup) => {
+    updateComposerClearance(scroll, composer)
+    if (!scroll || !composer || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() =>
+      updateComposerClearance(scroll, composer)
+    )
+    observer.observe(scroll)
+    observer.observe(composer)
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post', immediate: true }
+)
+
+async function handleChatViewportChange(mobile) {
+  const previousFocus = document.activeElement
+  const needsFocus =
+    sidebarElement.value?.contains(previousFocus) ||
+    (mobile
+      ? desktopHeader.value?.contains(previousFocus)
+      : mobileTopbar.value?.contains(previousFocus))
+  sidebarOpen.value = false
+  if (!needsFocus) return
+  await nextTick()
+  if (
+    ![document.body, document.documentElement, previousFocus].includes(
+      document.activeElement
+    )
+  )
+    return
+  const target = mobile
+    ? mobileSidebarToggle.value || mobileTopbar.value?.querySelector('button')
+    : desktopSidebarToggle.value
+  target?.focus()
+}
+
+watch(isMobile, handleChatViewportChange)
+
+async function openMobileSidebar() {
+  sidebarOpen.value = true
+  await nextTick()
+  mobileSidebarClose.value?.focus()
+}
+
+function handleSessionNavigationKey(event) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (
+    event.key === 'Escape' &&
+    isMobile.value &&
+    sidebarOpen.value &&
+    !sessionSearchOpen.value &&
+    !event.target?.closest?.('[role="dialog"][aria-modal="true"]')
+  ) {
+    event.preventDefault()
+    void closeMobileSidebar()
+    return
+  }
+  if (
+    event.key !== '/' ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    isMobile.value ||
+    sidebarCollapsedActive.value ||
+    sessionSearchOpen.value ||
+    !userStore.isAuthenticated ||
+    event.target?.isContentEditable ||
+    event.target?.closest?.('input, textarea, select, [role="dialog"]')
+  )
+    return
+
+  event.preventDefault()
+  void openSessionSearch()
+}
+
+async function closeMobileSidebar() {
+  sidebarOpen.value = false
+  await nextTick()
+  mobileSidebarToggle.value?.focus()
+}
+
+async function selectSidebarSession(session) {
+  if (isMobile.value) await closeMobileSidebar()
+  await selectSession(session)
+}
+
+async function startSidebarConversation() {
+  const session = await createNewSession()
+  if (session && isMobile.value) await closeMobileSidebar()
 }
 
 function resetStreamState() {
@@ -3330,12 +4152,21 @@ function resetStreamState() {
   streamController.value = null
   streamTextBuffer.clear()
   partialAnswer.value = ''
-  streamError.value = ''
+  streamFailure.value = null
+  streamRetryAttempt.value = 0
   failedRunError.value = null
   queuePosition.value = null
   runtimeState.value = createRuntimeState()
   elapsedSeconds.value = 0
   seenStepEventCounts.clear()
+}
+
+function markRunUnavailable() {
+  resetStreamState()
+  currentRun.value = null
+  messages.value = []
+  runStatusResolvingSessionUuid.value = ''
+  messageError.value = true
 }
 
 function sleep(ms) {
@@ -3472,12 +4303,7 @@ async function waitForRunTerminal(runUuid) {
   return run
 }
 
-async function finishSubmittedRun(
-  runUuid,
-  sessionUuid,
-  isCurrentView,
-  notifyFailure = true
-) {
+async function finishSubmittedRun(runUuid, sessionUuid, isCurrentView) {
   let run
   let loadedMessages
   while (isCurrentView()) {
@@ -3489,8 +4315,12 @@ async function finishSubmittedRun(
       run = result[0]
       loadedMessages = result[1]
       break
-    } catch {
+    } catch (error) {
       if (!isCurrentView()) return
+      if (isRunAccessDenied(error)) {
+        markRunUnavailable()
+        throw error
+      }
       await sleep(RUN_POLL_INTERVAL_MS)
     }
   }
@@ -3500,9 +4330,7 @@ async function finishSubmittedRun(
   resetStreamState()
 
   if (currentRun.value?.status === 'failed') {
-    const errorCode = currentRun.value.error || 'RUN_FAILED'
-    failedRunError.value = errorCode
-    if (notifyFailure) showError(mapRunError(errorCode))
+    failedRunError.value = run.error || 'RUN_FAILED'
   }
   answerAutoScroller.request()
 }
@@ -3559,7 +4387,13 @@ function syncMobileViewport() {
   }
 }
 
-async function bootstrap() {
+async function bootstrap({ retry = false } = {}) {
+  const generation = ++bootstrapGeneration
+  if (!retry) {
+    archivedAssistantName.value = null
+    assistantLoadRetrying.value = false
+    assistantLoadStatus.value = null
+  }
   sessionListGeneration += 1
   sessionLoadGeneration += 1
   // Reset transient chat state up front so the previous assistant's draft,
@@ -3574,11 +4408,13 @@ async function bootstrap() {
   currentRun.value = null
   runStatusResolvingSessionUuid.value = ''
   messages.value = []
+  clearAttachments()
   clarificationAnswers.value = {}
   clarificationSubmitting.value = new Set()
   clarificationErrors.value = {}
   mySharesOpen.value = false
-  showArchivedSessions.value = false
+  showArchivedSessions.value =
+    route.query.archived === 'true' && !historyOpen.value
   resetStreamState()
   booted.value = false
   assistantError.value = ''
@@ -3593,8 +4429,11 @@ async function bootstrap() {
   // assistant name, but only authenticated users load private sessions.
   if (isAnonymous.value) {
     try {
-      publicAssistant.value = await getPublicAssistant(route.params.slug)
+      const assistant = await getPublicAssistant(route.params.slug)
+      if (generation !== bootstrapGeneration) return
+      publicAssistant.value = assistant
     } catch (error) {
+      if (generation !== bootstrapGeneration) return
       assistantError.value =
         error?.response?.status === 404
           ? 'lens.chat.assistantNotFound'
@@ -3605,7 +4444,10 @@ async function bootstrap() {
   }
 
   try {
-    assistants.value = await listAssistants()
+    const loadedAssistants = await listAssistants({ include_disabled: true })
+    if (generation !== bootstrapGeneration) return
+    assistants.value = loadedAssistants
+    assistantLoadStatus.value = null
     // Share the loaded list with the store so the header AssistantSwitcher
     // renders immediately (no flash) and skips its own redundant fetch.
     lensStore.assistants = assistants.value
@@ -3613,8 +4455,10 @@ async function bootstrap() {
     if (isSmartCollaborationRoute.value) {
       selectedAssistantUuid.value = ''
       routingScopeDraft.value = []
-      await loadMyShareState()
-      await loadSessions()
+      await loadMyShareState(generation)
+      if (generation !== bootstrapGeneration) return
+      await loadSessions('', { focusComposer: !retry })
+      if (generation !== bootstrapGeneration) return
       booted.value = true
       return
     }
@@ -3625,7 +4469,10 @@ async function bootstrap() {
 
     if (!current) {
       // Keep the requested link when the user's access list excludes it.
-      assistantError.value = 'lens.chat.assistantUnavailable'
+      const archived = await getArchivedAssistantLink(route.params.slug)
+      if (generation !== bootstrapGeneration) return
+      archivedAssistantName.value = archived?.name ?? null
+      if (!archived) assistantError.value = 'lens.chat.assistantUnavailable'
       booted.value = true
       return
     }
@@ -3635,46 +4482,117 @@ async function bootstrap() {
       (current.mode || current.routing_mode) === 'smart'
         ? (current.collaboration_members || []).map((member) => member.uuid)
         : []
-    await loadMyShareState()
-    await loadSessions()
+    await loadMyShareState(generation)
+    if (generation !== bootstrapGeneration) return
+    await loadSessions('', { focusComposer: !retry })
+    if (generation !== bootstrapGeneration) return
+    archivedAssistantName.value = null
     booted.value = true
     const getScrollContainer = () => scrollRef.value
     await scrollConversationToBottomAfterRender(getScrollContainer, nextTick)
-  } catch {
+  } catch (error) {
+    if (generation !== bootstrapGeneration) return
+    archivedAssistantName.value = null
+    const status = error?.response?.status
+    assistantLoadStatus.value =
+      Number.isInteger(status) && status >= 400 && status <= 599 ? status : null
     assistantError.value = 'lens.chat.loadFailed'
     booted.value = true
   }
 }
 
+function retryAssistantLoad() {
+  if (assistantLoadRetrying.value) return
+  assistantLoadRetrying.value = true
+  void bootstrap({ retry: true })
+}
+
+watch(booted, async (ready) => {
+  if (!ready || !assistantLoadRetrying.value) return
+  const generation = bootstrapGeneration
+  const focusedRetry = document.activeElement?.matches('.error-retry')
+  assistantLoadRetrying.value = false
+  await nextTick()
+  if (
+    generation === bootstrapGeneration &&
+    focusedRetry &&
+    document.activeElement === document.body
+  ) {
+    scrollRef.value?.focus()
+  }
+})
+
 function requireLogin() {
   showLoginModal.value = true
 }
 
-function openMyShares() {
+async function openMyShares() {
   mySharesOpen.value = true
   if (isMobile.value) {
     sidebarOpen.value = false
+    await nextTick()
+    mobilePanelBack.value?.focus()
   }
+}
+
+async function closePanel() {
+  if (mySharesOpen.value) {
+    mySharesOpen.value = false
+  } else if (historyOpen.value) {
+    await router.push({
+      name: 'LensAssistantChat',
+      params: { slug: assistantSlug.value },
+      query: selectedSessionUuid.value
+        ? { session: selectedSessionUuid.value }
+        : {}
+    })
+  }
+  if (isMobile.value) {
+    await nextTick()
+    mobileSidebarToggle.value?.focus()
+  }
+}
+
+function openHistorySession(session) {
+  router.push({
+    name: 'LensAssistantChat',
+    params: { slug: assistantSlug.value },
+    query: {
+      session: session.uuid,
+      ...(showArchivedSessions.value ? { archived: 'true' } : {})
+    }
+  })
+}
+
+function historyDeleted(uuids) {
+  sessions.value = sessions.value.filter(
+    (session) => !uuids.includes(session.uuid)
+  )
+  if (uuids.includes(selectedSessionUuid.value)) selectedSessionUuid.value = ''
 }
 
 function onLoginSuccess() {
   showLoginModal.value = false
 }
 
-async function loadMyShareState() {
+async function loadMyShareState(generation) {
   try {
     const shares = await listMyShares()
+    if (generation !== bootstrapGeneration) return
     sharesByRun.value = Object.fromEntries(
       shares
         .filter((share) => share.run_uuid)
         .map((share) => [share.run_uuid, share])
     )
   } catch {
-    sharesByRun.value = {}
+    if (generation === bootstrapGeneration) sharesByRun.value = {}
   }
 }
 
-async function loadSessions(selectUuid = '', { useRouteSession = true } = {}) {
+async function loadSessions(
+  selectUuid = '',
+  { useRouteSession = true, focusComposer = true } = {}
+) {
   if (!selectedAssistant.value && !isSmartCollaborationConversation.value) {
     return
   }
@@ -3705,6 +4623,11 @@ async function loadSessions(selectUuid = '', { useRouteSession = true } = {}) {
   if (archived !== showArchivedSessions.value) return
   sessions.value = loadedSessions
   if (selectionGeneration !== sessionLoadGeneration) return
+  if (historyOpen.value) return
+  if (route.query.new === '1') {
+    await createNewSession(false)
+    return
+  }
 
   const requestedUuid =
     selectUuid || (useRouteSession ? route.query.session || '' : '')
@@ -3721,15 +4644,40 @@ async function loadSessions(selectUuid = '', { useRouteSession = true } = {}) {
     requestedUuid &&
     !sessions.value.some((session) => session.uuid === requestedUuid)
   ) {
-    const replacement = await createNewSession(false)
-    targetUuid = replacement?.uuid || ''
+    try {
+      const requested = await getSession(requestedUuid)
+      if (
+        loadGeneration !== sessionListGeneration ||
+        selectionGeneration !== sessionLoadGeneration
+      )
+        return
+      if (
+        requested.status === (archived ? 'archived' : 'active') &&
+        (isSmartCollaborationRoute.value
+          ? requested.routing_mode === 'smart'
+          : requested.assistant_slug === selectedAssistant.value?.slug)
+      ) {
+        sessions.value = [requested, ...sessions.value]
+      } else {
+        sessionsError.value = true
+        return
+      }
+    } catch {
+      if (
+        loadGeneration !== sessionListGeneration ||
+        selectionGeneration !== sessionLoadGeneration
+      )
+        return
+      sessionsError.value = true
+      return
+    }
   }
   if (targetUuid) {
     await selectSession({ uuid: targetUuid })
   } else {
     clearSessionSelection()
   }
-  await nextTick(() => composerRef.value?.focus())
+  if (focusComposer) await nextTick(() => composerRef.value?.focus())
 }
 
 async function openSessionSearch() {
@@ -3768,14 +4716,28 @@ async function selectSearchedSession(session) {
 }
 
 function sessionCreateErrorMessage(error) {
-  const message = extractErrorMessage(error, '')
+  const message = readApiErrorDetail(error)
   if (message.includes('SMART_COLLABORATION_MODEL_NOT_CONFIGURED')) {
     return t('lens.chat.errorSmartCollaborationModelNotConfigured')
   }
   return t('lens.chat.sessionCreateFailed')
 }
 
-async function createNewSession(notify = true, allowedAssistantUuids = []) {
+async function createNewSession(
+  notify = true,
+  allowedAssistantUuids = [],
+  { preserveDraft = false } = {}
+) {
+  if (noAvailableAssistant.value) return null
+  if (historyOpen.value) {
+    router.push({
+      name: 'LensAssistantChat',
+      params: { slug: assistantSlug.value },
+      query: { new: '1' }
+    })
+    return null
+  }
+  if (selectedAssistant.value?.is_enabled === false) return null
   if (!selectedAssistant.value && !isSmartCollaborationConversation.value) {
     return null
   }
@@ -3786,6 +4748,8 @@ async function createNewSession(notify = true, allowedAssistantUuids = []) {
     sessions.value = []
   }
 
+  const loadGeneration = sessionLoadGeneration
+  const path = route.path
   let session
   try {
     session = await createSession(
@@ -3798,7 +4762,14 @@ async function createNewSession(notify = true, allowedAssistantUuids = []) {
         : { assistant_uuid: selectedAssistant.value.uuid, title: '' }
     )
   } catch (error) {
-    showError(sessionCreateErrorMessage(error))
+    showError(() => sessionCreateErrorMessage(error))
+    return null
+  }
+
+  if (
+    preserveDraft &&
+    (loadGeneration !== sessionLoadGeneration || path !== route.path)
+  ) {
     return null
   }
 
@@ -3818,13 +4789,15 @@ async function createNewSession(notify = true, allowedAssistantUuids = []) {
   if (isSmartCollaborationConversation.value) {
     routingScopeDraft.value = [...(session.allowed_assistant_uuids || [])]
   }
-  question.value = ''
-  mentionedAssistantUuids.value = []
+  if (!preserveDraft) {
+    question.value = ''
+    mentionedAssistantUuids.value = []
+    if (composerRef.value) composerRef.value.style.height = 'auto'
+    clearAttachments()
+  }
   retryDraft.value = null
   clarificationAnswers.value = {}
   clarificationErrors.value = {}
-  if (composerRef.value) composerRef.value.style.height = 'auto'
-  clearAttachments()
   messages.value = []
   currentRun.value = null
   resetStreamState()
@@ -3894,9 +4867,17 @@ function hasShareableSessionAnswer(session) {
   )
 }
 
+function isSessionShareDisabled(session) {
+  return (
+    (session.uuid === selectedSessionUuid.value &&
+      (messageLoading.value || messageError.value)) ||
+    !hasShareableSessionAnswer(session)
+  )
+}
+
 function sessionActions(session) {
   const archived = session.status === 'archived'
-  const shareDisabled = !hasShareableSessionAnswer(session)
+  const shareDisabled = isSessionShareDisabled(session)
   const actions = [
     {
       key: 'share',
@@ -4096,7 +5077,9 @@ function triggerFilePick() {
 async function onFileInputChange(event) {
   const files = Array.from(event.target.files || [])
   event.target.value = ''
+  const loadGeneration = sessionLoadGeneration
   for (const file of files) {
+    if (loadGeneration !== sessionLoadGeneration) return
     await addAttachment(file)
   }
 }
@@ -4111,57 +5094,71 @@ async function onComposerPaste(event) {
   // Only swallow the paste when it actually carries an image, so pasting
   // text into the composer keeps working normally.
   event.preventDefault()
+  const loadGeneration = sessionLoadGeneration
   for (const item of images) {
+    if (loadGeneration !== sessionLoadGeneration) return
     const file = item.getAsFile()
     if (file) await addAttachment(file)
   }
 }
 
 async function addAttachment(file) {
+  if (isOffline.value || sessionCreationInProgress.value) return null
   const validation = validateAttachment(file, {
     acceptsImages: acceptsImages.value,
     acceptsDocuments: acceptsDocuments.value,
-    currentCount: attachments.value.length
+    currentCount: attachmentCount.value
   })
-  if (validation.error) {
-    showError(
-      t(`lens.chat.${validation.error}`, {
-        max: MAX_ATTACHMENTS
-      })
-    )
-    return null
-  }
-  if (validation.kind === 'image') {
-    try {
-      const { width, height } = await readImageDimensions(file)
-      const dimensionError = validateImageDimensions(width, height)
-      if (dimensionError) {
-        showError(t(`lens.chat.${dimensionError}`))
-        return null
-      }
-    } catch {
-      showError(t('lens.chat.attachmentUploadFailed'))
-      return null
-    }
-  }
-  const sessionUuid = selectedSessionUuid.value
-  if (!sessionUuid) return null
   const item = {
     key: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     uuid: '',
     kind: validation.kind,
     name: file.name || validation.kind,
-    localUrl: validation.kind === 'image' ? URL.createObjectURL(file) : '',
+    byte_size: file.size,
+    localUrl: '',
     status: 'uploading'
   }
+  if (validation.error) {
+    showAttachmentError(item, validation.error)
+    return null
+  }
+
+  let sessionUuid = selectedSessionUuid.value
+  if (!sessionUuid) {
+    sessionCreationInProgress.value = true
+    try {
+      const session = await createNewSession(
+        false,
+        routingScopeAssistantUuids.value,
+        {
+          preserveDraft: true
+        }
+      )
+      if (!session) return null
+      sessionUuid = session.uuid
+    } finally {
+      sessionCreationInProgress.value = false
+    }
+  }
+
   attachments.value = [...attachments.value, item]
   try {
+    if (item.kind === 'image') {
+      const { width, height } = await readImageDimensions(file)
+      if (!attachments.value.includes(item)) return null
+      const dimensionError = validateImageDimensions(width, height)
+      if (dimensionError) {
+        showAttachmentError(item, dimensionError)
+        return null
+      }
+      item.localUrl = URL.createObjectURL(file)
+    }
     const result = await uploadAttachment(sessionUuid, file)
     item.uuid = result.uuid
     item.kind = result.kind || validation.kind
     item.name = result.original_name || item.name
     item.url = result.url || ''
-    item.byte_size = result.byte_size || 0
+    item.byte_size = result.byte_size ?? file.size
     item.mime_type = result.mime_type || ''
     if (
       selectedSessionUuid.value !== sessionUuid ||
@@ -4174,15 +5171,32 @@ async function addAttachment(file) {
     attachments.value = [...attachments.value]
     return item
   } catch (error) {
-    removeAttachment(item)
-    showError(t(`lens.chat.${attachmentUploadError(error)}`))
+    if (
+      selectedSessionUuid.value === sessionUuid &&
+      attachments.value.includes(item)
+    ) {
+      showAttachmentError(item, attachmentUploadError(error))
+    }
     return null
   }
 }
 
+function showAttachmentError(item, error) {
+  if (item.localUrl) URL.revokeObjectURL(item.localUrl)
+  const entries = attachments.value.filter((entry) => entry.key !== item.key)
+  const failed = entries.filter((entry) => entry.status === 'error')
+  const oldestError = failed.length >= MAX_ATTACHMENTS ? failed[0] : null
+  attachments.value = [
+    ...entries.filter((entry) => entry !== oldestError),
+    { ...item, localUrl: '', status: 'error', error }
+  ]
+}
+
 function removeAttachment(item) {
   if (item.localUrl) URL.revokeObjectURL(item.localUrl)
-  attachments.value = attachments.value.filter((entry) => entry !== item)
+  attachments.value = attachments.value.filter(
+    (entry) => entry.key !== item.key
+  )
   if (item.kind === 'document' && item.uuid) {
     deleteAttachment(item.uuid).catch(() => {
       showWarning(t('lens.chat.attachmentDeleteFailed'))
@@ -4228,7 +5242,8 @@ async function handlePrimaryAction() {
     selectAssistantMention(mentionCandidates.value[mentionActiveIndex.value])
     return
   }
-  if (isRunActive.value) {
+  if (isOffline.value || isRunQueued.value) return
+  if (canStopFromComposer.value) {
     await cancel()
     return
   }
@@ -4236,6 +5251,10 @@ async function handlePrimaryAction() {
 }
 
 async function selectSession(session, updateRoute = true) {
+  if (historyOpen.value) {
+    openHistorySession(session)
+    return
+  }
   const loadGeneration = ++sessionLoadGeneration
   const isCurrentLoad = () =>
     loadGeneration === sessionLoadGeneration &&
@@ -4291,7 +5310,10 @@ async function selectSession(session, updateRoute = true) {
   if (updateRoute) {
     router.replace({
       path: route.path,
-      query: { session: session.uuid }
+      query: {
+        session: session.uuid,
+        ...(showArchivedSessions.value ? { archived: 'true' } : {})
+      }
     })
   }
   await nextTick(scrollToBottom)
@@ -4301,8 +5323,26 @@ async function selectSession(session, updateRoute = true) {
   await maybeResumeActiveRun(session.uuid, isCurrentLoad)
 }
 
-function retrySessions() {
-  return loadSessions('', { useRouteSession: true })
+async function retrySessions(event) {
+  const restoreFocus = document.activeElement === event?.currentTarget
+  const archived = showArchivedSessions.value
+  const generation = sessionListGeneration + 1
+  await loadSessions('', { useRouteSession: true, focusComposer: false })
+  await nextTick()
+  if (
+    !restoreFocus ||
+    generation !== sessionListGeneration ||
+    archived !== showArchivedSessions.value ||
+    (isMobile.value && !sidebarOpen.value) ||
+    ![document.body, document.documentElement].includes(document.activeElement)
+  )
+    return
+  const target = sessionsError.value
+    ? sessionRetryButton.value
+    : sessionListRef.value?.querySelector('.session-item-active > button') ||
+      sessionListRef.value?.querySelector('.session-item > button') ||
+      newChatButton.value
+  target?.focus()
 }
 
 function retrySelectedSession() {
@@ -4323,6 +5363,10 @@ async function maybeResumeActiveRun(sessionUuid, isCurrentLoad) {
   }
   let resolution = await resolveRunStatus(getRun, withRun.run)
   while (!resolution.resolved && isCurrentLoad()) {
+    if (resolution.accessDenied) {
+      markRunUnavailable()
+      return
+    }
     await sleep(RUN_POLL_INTERVAL_MS)
     if (!isCurrentLoad()) return
     resolution = await resolveRunStatus(getRun, withRun.run)
@@ -4331,7 +5375,7 @@ async function maybeResumeActiveRun(sessionUuid, isCurrentLoad) {
   const run = resolution.run
   runStatusResolvingSessionUuid.value = ''
   if (!['queued', 'running', 'streaming'].includes(run?.status)) {
-    await finishSubmittedRun(run.uuid, sessionUuid, isCurrentLoad, false)
+    await finishSubmittedRun(run.uuid, sessionUuid, isCurrentLoad)
     return
   }
   startCompletionTracking(run, sessionUuid)
@@ -4350,33 +5394,47 @@ async function maybeResumeActiveRun(sessionUuid, isCurrentLoad) {
   try {
     await readSse(run.uuid, isCurrentLoad)
     if (!isCurrentLoad()) return
-    await finishSubmittedRun(run.uuid, sessionUuid, isCurrentLoad, false)
-  } catch {
+    await finishSubmittedRun(run.uuid, sessionUuid, isCurrentLoad)
+  } catch (error) {
+    if (isRunAccessDenied(error) && isCurrentLoad()) markRunUnavailable()
     // A superseded subscription must leave the current view untouched.
   }
 }
 
 async function readSse(runUuid, isCurrentView) {
   streamController.value?.abort()
+  streamRetryAttempt.value = 0
   const controller = new AbortController()
   streamController.value = controller
   const isCurrent = () =>
     isCurrentView() && streamController.value === controller
-  const run = await recoverRunStream({
-    runUuid,
-    signal: controller.signal,
-    isCurrent,
-    openStream: (signal) =>
-      fetch(`${apiConfig.apiBaseUrl}/lens/runs/${runUuid}/stream/`, {
-        headers: { Accept: 'text/event-stream', ...authHeaders() },
-        signal
-      }),
-    getRun,
-    onEvent: handleEvent,
-    onRun: (restoredRun) => {
-      currentRun.value = restoredRun
-    }
-  })
+  let run
+  try {
+    run = await recoverRunStream({
+      runUuid,
+      signal: controller.signal,
+      isCurrent,
+      openStream: (signal) =>
+        fetch(`${apiConfig.apiBaseUrl}/lens/runs/${runUuid}/stream/`, {
+          headers: runStreamHeaders(),
+          credentials: 'include',
+          signal
+        }),
+      getRun,
+      onEvent: handleEvent,
+      onConnectionChange: (attempt) => {
+        if (isCurrent()) streamRetryAttempt.value = attempt
+      },
+      onRun: (restoredRun) => {
+        currentRun.value = restoredRun
+      }
+    })
+  } catch (error) {
+    if (isRunAccessDenied(error) && isCurrent()) markRunUnavailable()
+    throw error
+  } finally {
+    if (isCurrent()) streamRetryAttempt.value = 0
+  }
   if (!isCurrent()) {
     throw new DOMException('Stream superseded', 'AbortError')
   }
@@ -4404,7 +5462,7 @@ function handleEvent(event) {
     }
     if (event.status !== 'queued') queuePosition.value = null
     if (event.type === 'sync') {
-      event.steps?.forEach((step) => handleStepEvent(step, event.ts))
+      event.steps?.forEach(handleStepEvent)
     }
     const terminalEvent = terminalSyncEvent(event)
     if (terminalEvent) {
@@ -4413,11 +5471,13 @@ function handleEvent(event) {
   }
   if (event.type === 'queue_position') {
     queuePosition.value = event.position
-    if (currentRun.value)
+    if (currentRun.value) {
       currentRun.value.datasource_waiting = !!event.datasource_waiting
+      currentRun.value.node_waiting = !!event.node_waiting
+    }
   }
   if (event.type === 'step') {
-    handleStepEvent(event, event.ts)
+    handleStepEvent(event)
   }
   if (event.type === 'token_reset') {
     streamTextBuffer.clear()
@@ -4427,9 +5487,9 @@ function handleEvent(event) {
     appendAnswerDelta(event.content)
   }
   if (event.type === 'error') {
-    streamError.value = event.error?.code
-      ? mapRunError(event.error.code)
-      : event.error?.message || event.error || t('lens.chat.events.error')
+    const error = event.error
+    const code = error?.code || error?.message || error
+    streamFailure.value = typeof code === 'string' ? code.trim() : ''
   }
 
   // Runtime activity and progress cards can grow without producing answer
@@ -4444,9 +5504,9 @@ function handleStepEvent(event) {
   const seenCount = seenStepEventCounts.get(stepKey) || 0
   const newEvents = events.slice(seenCount)
   seenStepEventCounts.set(stepKey, events.length)
-  // Only live step deltas carry an arrival time; the sync snapshot replays
-  // persisted steps at once and must not fabricate step durations.
-  const observedAt = event.type === 'step' ? event.ts : null
+  // For older servers, use arrival time only for a single live event.
+  const observedAt =
+    event.type === 'step' && newEvents.length === 1 ? event.ts : null
 
   newEvents.forEach((item) => {
     if (!event.assistant_name && !event.delegated_task) {
@@ -4579,7 +5639,7 @@ async function submit() {
     )
     return
   }
-  if (oversizedFile && attachments.value.length >= MAX_ATTACHMENTS) {
+  if (oversizedFile && attachmentCount.value >= MAX_ATTACHMENTS) {
     showError(t('lens.chat.attachmentTooMany', { max: MAX_ATTACHMENTS }))
     return
   }
@@ -4735,7 +5795,7 @@ async function submit() {
       return
     }
     const runUuid = submittedRunUuid
-    if (runUuid) {
+    if (runUuid && !isRunAccessDenied(err)) {
       try {
         const run = await waitForRunTerminal(runUuid)
         if (!isCurrentView()) return
@@ -4779,8 +5839,7 @@ async function submit() {
     if (oversizedAttachment && requestRejected && !attachmentMissing) {
       deleteAttachment(oversizedAttachment.uuid).catch(() => {})
     }
-    const errorCode = err?.response?.data?.detail
-    showError(lensNodeErrorMessage(errorCode, t) || t('lens.chat.submitFailed'))
+    showError(() => chatSubmitFailureMessage(err, t))
   } finally {
     if (!keepAttachments) {
       pendingAttachments.forEach(
@@ -4806,7 +5865,7 @@ async function cancel() {
   if (!isCurrentView()) return
   streamController.value?.abort()
   currentRun.value = run
-  await finishSubmittedRun(runUuid, sessionUuid, isCurrentView, false)
+  await finishSubmittedRun(runUuid, sessionUuid, isCurrentView)
   if (!isCurrentView()) return
   showWarning(t('lens.chat.runStopped'))
 }
@@ -4870,9 +5929,7 @@ function hasHtmlDeliverable(message) {
     const extension = extensionOf(file.filename)
     const contentType = (file.content_type || '').toLowerCase()
     return (
-      extension === 'html' ||
-      extension === 'htm' ||
-      contentType === 'text/html'
+      extension === 'html' || extension === 'htm' || contentType === 'text/html'
     )
   })
 }
@@ -4904,6 +5961,7 @@ function messageReferences(message) {
 }
 
 function openInlineCitation(message, citationId) {
+  if (isAnonymous.value || !citationsEnabled.value) return
   const citation = (message?.citations || []).find(
     (item) => item.id === citationId
   )
@@ -5034,7 +6092,7 @@ async function openShare(message, sourceMessages = messages.value) {
 }
 
 async function openSessionShare(session) {
-  if (!hasShareableSessionAnswer(session)) return
+  if (isSessionShareDisabled(session)) return
   try {
     const sourceMessages =
       session.uuid === selectedSessionUuid.value
@@ -5113,6 +6171,7 @@ function handleShareUpdated(share) {
     [share.run_uuid]: share
   }
   shareExisting.value = share
+  shareRevision.value += 1
 }
 
 function handleShareRemoved(share) {
@@ -5123,6 +6182,7 @@ function handleShareRemoved(share) {
   delete next[share.run_uuid]
   sharesByRun.value = next
   shareExisting.value = null
+  shareRevision.value += 1
 }
 
 function userMessageForMessage(message) {
@@ -5181,8 +6241,17 @@ async function doDeleteSession() {
         clearSessionSelection()
       }
     }
-  } catch {
-    showError(t('lens.chat.deleteFailed'))
+  } catch (error) {
+    const pendingExecution =
+      error?.response?.data?.code === 'SESSION_PENDING_EXECUTION' ||
+      error?.response?.data?.detail?.code === 'SESSION_PENDING_EXECUTION'
+    showError(
+      t(
+        pendingExecution
+          ? 'lens.chat.deletePendingExecution'
+          : 'lens.chat.deleteFailed'
+      )
+    )
   } finally {
     deletingSession.value = false
   }
@@ -5229,15 +6298,23 @@ watch(
   }
 )
 
+function syncOnlineStatus() {
+  isOffline.value = !navigator.onLine
+}
+
 onMounted(async () => {
   window.addEventListener('storage', handleCompletionStorage)
+  window.addEventListener('keydown', handleSessionNavigationKey)
   window.addEventListener('focus', handleCompletionVisibility)
+  window.addEventListener('online', syncOnlineStatus)
+  window.addEventListener('offline', syncOnlineStatus)
   window.visualViewport?.addEventListener('resize', syncMobileViewport)
   window.visualViewport?.addEventListener('scroll', syncMobileViewport)
   document.addEventListener('visibilitychange', handleCompletionVisibility)
   syncMobileViewport()
+  syncOnlineStatus()
   refreshUnreadSessions()
-  if (window.innerWidth < 1024) {
+  if (isMobile.value) {
     sidebarOpen.value = false
   }
   // Hydration changes isAuthenticated, which triggers the authentication
@@ -5248,10 +6325,14 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  bootstrapGeneration += 1
   sessionLoadGeneration += 1
   sessionListGeneration += 1
   window.removeEventListener('storage', handleCompletionStorage)
+  window.removeEventListener('keydown', handleSessionNavigationKey)
   window.removeEventListener('focus', handleCompletionVisibility)
+  window.removeEventListener('online', syncOnlineStatus)
+  window.removeEventListener('offline', syncOnlineStatus)
   window.visualViewport?.removeEventListener('resize', syncMobileViewport)
   window.visualViewport?.removeEventListener('scroll', syncMobileViewport)
   document.removeEventListener('visibilitychange', handleCompletionVisibility)
@@ -5265,8 +6346,36 @@ onBeforeUnmount(() => {
 <style scoped>
 .lens-chat-page {
   @apply flex h-screen w-full overflow-hidden;
+  --chat-heading-ink: #17181c;
+  --chat-muted-ink: #6b6e77;
+  --chat-header-ink: #43454c;
+  --chat-header-edge: #dcdce1;
+  --chat-header-hover: #f1f1f4;
+  --chat-sidebar-surface: #f3f3f5;
+  --chat-sidebar-search-surface: #fff;
+  --chat-sidebar-search-edge: #e8e8ec;
+  --chat-sidebar-shortcut-surface: #ececf0;
   background: var(--sl-bg-surface);
   color: var(--sl-text-primary);
+}
+
+.mobile-topbar,
+.chat-header,
+.sidebar-search,
+.chat-welcome,
+.thread-empty-state {
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
 }
 
 .lens-chat-page.visual-viewport-constrained {
@@ -5283,17 +6392,24 @@ onBeforeUnmount(() => {
 
 .sidebar {
   @apply flex h-full flex-shrink-0 flex-col border-r transition-[width] duration-300 ease-in-out;
+  container: chat-sidebar / size;
   will-change: width;
   background: var(--sl-bg-surface);
   border-color: var(--sl-border-default);
 }
 
 .sidebar-expanded {
-  @apply w-[264px];
+  @apply w-[282px];
+  background: var(--chat-sidebar-surface);
+  border-right: 0;
 }
 
 .sidebar-collapsed {
   @apply w-[64px];
+}
+
+.sidebar-navigation {
+  @apply flex min-h-0 flex-1 flex-col;
 }
 
 .side-head {
@@ -5306,7 +6422,7 @@ onBeforeUnmount(() => {
   transition: height 300ms ease-in-out;
 }
 
-.sidebar-brand-collapsed {
+.sidebar-brand-collapsed:has(.sidebar-collapse-btn) {
   height: 96px;
 }
 
@@ -5341,6 +6457,21 @@ onBeforeUnmount(() => {
   transition:
     opacity 200ms ease-in-out,
     transform 300ms ease-in-out;
+}
+.tenant-sidebar-logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  margin-right: 8px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.sidebar-mark-layer .tenant-sidebar-logo {
+  margin-right: 0;
+}
+.sidebar-wordmark-layer:has(.tenant-sidebar-logo)
+  :deep(img:not(.tenant-sidebar-logo)) {
+  width: 130px;
 }
 
 .sidebar-wordmark-layer {
@@ -5379,12 +6510,13 @@ onBeforeUnmount(() => {
 }
 
 .new-chat-btn {
-  @apply flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors;
-  color: var(--sl-text-secondary);
+  @apply flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors;
+  background: #e9eefe;
+  color: #4a68d8;
 }
 
 .new-chat-btn:hover {
-  background: var(--sl-bg-hover);
+  filter: brightness(0.97);
 }
 
 .new-chat-btn svg {
@@ -5395,8 +6527,83 @@ onBeforeUnmount(() => {
   @apply justify-center px-0;
 }
 
+.sidebar-search {
+  @apply flex h-[38px] w-full items-center gap-2 rounded-full border px-3 text-left text-[13.5px] transition-colors;
+  margin-top: 5px;
+  margin-bottom: 14px;
+  background: var(--chat-sidebar-search-surface);
+  border-color: var(--chat-sidebar-search-edge);
+  color: var(--chat-muted-ink);
+}
+
+.sidebar-search span {
+  flex: 1;
+}
+
+.sidebar-search kbd {
+  border-radius: 6px;
+  padding: 3px 6px;
+  background: var(--chat-sidebar-shortcut-surface);
+  font:
+    500 11px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.sidebar-search:hover,
+.sidebar-search:focus-visible {
+  border-color: var(--sl-border-strong);
+  color: var(--sl-text-primary);
+}
+
 .side-scroll {
-  @apply flex-1 overflow-y-auto px-3 pb-4 pt-3;
+  @apply flex-1 overflow-y-auto px-2 pb-4 pt-3;
+}
+
+@container chat-sidebar (max-height: 420px) {
+  .sidebar-navigation {
+    @apply block overflow-y-auto overscroll-contain;
+  }
+
+  .side-scroll {
+    overflow: visible;
+  }
+}
+
+.side-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.side-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--sl-border-strong);
+}
+
+.sidebar-assistant-scope {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 8px 6px;
+  color: var(--sl-text-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.sidebar-assistant-scope svg {
+  flex: none;
+}
+
+.sidebar-assistant-scope span {
+  @apply truncate;
+}
+
+.sidebar-session-group {
+  padding: 14px 8px 5px;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .sessions-head {
@@ -5414,17 +6621,6 @@ onBeforeUnmount(() => {
 .session-filters button:hover,
 .session-filter-active {
   @apply bg-surface-hover text-theme;
-}
-
-.sessions-search-toggle {
-  @apply ml-auto flex h-7 w-7 items-center justify-center rounded-md
-    text-theme-muted transition-colors;
-}
-
-.sessions-search-toggle:hover,
-.sessions-search-toggle:focus-visible {
-  @apply bg-surface-hover text-theme;
-  outline: none;
 }
 
 .session-search-result {
@@ -5454,11 +6650,15 @@ onBeforeUnmount(() => {
 }
 
 .sessions-list {
-  @apply space-y-1;
+  @apply flex flex-col gap-px;
 }
 
 .session-item {
-  @apply flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition-all duration-150;
+  @apply flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left transition-colors duration-150;
+}
+
+.session-select {
+  @apply min-h-10 min-w-0 flex-1 text-left;
 }
 
 .session-item:hover {
@@ -5466,16 +6666,21 @@ onBeforeUnmount(() => {
 }
 
 .session-item-active {
-  background: var(--sl-bg-selected);
+  background: #e9eefe;
+  color: #4a68d8;
 }
 
 .session-title-row {
-  @apply flex min-w-0 items-center gap-1.5;
+  @apply flex min-w-0 items-center gap-2;
 }
 
 .session-title {
   @apply min-w-0 flex-1 truncate text-sm font-medium;
-  color: var(--sl-text-primary);
+  color: inherit;
+}
+
+.session-icon {
+  @apply shrink-0;
 }
 
 .session-activity-indicator {
@@ -5492,6 +6697,29 @@ onBeforeUnmount(() => {
 
 .session-list-empty {
   @apply px-3 py-4 text-center text-xs text-theme-subtle;
+}
+
+.session-list-error {
+  @apply flex flex-col items-start gap-1 px-3 py-2 text-sm text-theme-muted;
+}
+
+.session-list-error button {
+  @apply inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 font-medium;
+  color: #4a68d8;
+}
+
+.session-list-error button:hover,
+.session-list-error button:focus-visible {
+  background: var(--sl-bg-hover);
+}
+
+.session-list-error button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+:global(:root[data-theme='dark'] .session-list-error button) {
+  color: #a5b8ff;
 }
 
 .session-unread-indicator {
@@ -5553,24 +6781,130 @@ onBeforeUnmount(() => {
 }
 
 .mobile-topbar-title {
-  @apply flex min-w-0 flex-1 justify-center;
+  @apply flex min-w-0 flex-1;
 }
 
 .mobile-topbar-title-text {
-  @apply min-w-0 truncate text-center text-sm font-semibold text-ink-900;
+  @apply min-w-0 truncate;
+}
+
+.mobile-topbar-title-text,
+.chat-header-title,
+:deep(.assistant-switcher-header-name) {
+  color: var(--chat-heading-ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.mobile-topbar-title-text,
+.chat-header-title {
+  letter-spacing: 0.07px;
 }
 
 .chat-header {
-  @apply flex flex-shrink-0 items-center gap-3 border-b px-5 py-3;
+  @apply flex flex-shrink-0 items-center gap-2.5 border-b px-5 py-3;
+  border-color: transparent;
+}
+
+.chat-header-list {
+  @apply gap-3;
   border-color: var(--sl-border-default);
 }
 
+.main-shell-guest {
+  background: var(--chat-pane-surface, var(--sl-bg-surface));
+}
+
+.chat-guest-header {
+  min-height: 56px;
+  padding: 0 16px;
+}
+
+.chat-guest-brand {
+  @apply grid h-[30px] w-[30px] shrink-0 place-items-center;
+}
+
+.chat-guest-brand :deep(svg),
+.chat-guest-brand :deep(img) {
+  @apply h-[18px] w-[18px];
+}
+
+.chat-guest-identity {
+  @apply flex min-w-0 flex-1 flex-col gap-[3px];
+}
+
+.chat-guest-meta {
+  @apply truncate;
+  color: var(--chat-muted-ink);
+  font:
+    400 11px/1.2 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.chat-guest-login {
+  @apply inline-flex h-[30px] shrink-0 items-center justify-center rounded-full px-[13px] text-xs font-semibold
+    transition-colors;
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+}
+
+.chat-guest-login:hover {
+  background: var(--sl-brand-strong);
+}
+
+.chat-guest-overview {
+  @apply flex min-h-full flex-col;
+}
+
+.chat-guest-about {
+  @apply mx-auto my-auto w-full max-w-[640px] px-5 py-8 text-center;
+  overflow-wrap: anywhere;
+}
+
+.chat-guest-public-link {
+  margin-top: 16px;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .chat-guest-login,
+  .chat-guest-public-link {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 820px) {
+  .chat-guest-header {
+    padding-inline: 8px;
+  }
+}
+
 .chat-header-title {
-  @apply min-w-0 truncate text-base font-semibold text-ink-900;
+  @apply min-w-0 truncate;
+}
+
+.chat-header-leading {
+  @apply flex min-w-0 flex-1 items-center gap-0.5;
+}
+
+.chat-header-sidebar-toggle {
+  @apply static h-[30px] w-[30px] rounded-lg transition-colors;
+  color: var(--chat-muted-ink);
+}
+
+.chat-header-sidebar-toggle svg {
+  @apply h-4 w-4;
 }
 
 .chat-header-assistant {
   @apply min-w-0 flex-1;
+}
+
+.chat-header-assistant > .chat-header-title,
+.chat-header-description {
+  padding-inline-start: 8px;
 }
 
 .chat-header-description {
@@ -5587,15 +6921,26 @@ onBeforeUnmount(() => {
 }
 
 .chat-header-link {
-  @apply inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium no-underline transition-colors;
-  border-color: var(--sl-border-default);
-  color: var(--sl-text-secondary);
+  @apply inline-flex h-[30px] shrink-0 items-center justify-center gap-1.5 rounded-full border px-[13px] text-xs
+    font-medium no-underline transition-colors;
+  border-color: var(--chat-header-edge);
+  color: var(--chat-header-ink);
 }
 
-.chat-header-link:hover {
-  background: var(--sl-bg-canvas);
-  border-color: var(--sl-border-strong);
-  color: var(--sl-text-primary);
+.chat-header-link-history {
+  @apply w-[30px] rounded-lg border-0 p-0;
+  color: var(--chat-muted-ink);
+}
+
+.chat-header-link:hover:not(:disabled) {
+  background: var(--chat-header-hover);
+  color: var(--chat-heading-ink);
+}
+
+.chat-header-link:disabled,
+.sidebar-collapse-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .retry-hint {
@@ -5618,23 +6963,206 @@ onBeforeUnmount(() => {
   background: #b45309;
 }
 
+.chat-run-failure {
+  --model-failure-bg: #fdeceb;
+  --model-failure-text: #a53b2b;
+  --model-failure-border: #d4503f;
+}
+
+:global(:root[data-theme='dark'] .chat-run-failure) {
+  --model-failure-bg: rgb(242 128 111 / 14%);
+  --model-failure-text: #f2806f;
+  --model-failure-border: #f2806f;
+}
+
+.chat-run-failure-label {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--model-failure-bg);
+  color: var(--model-failure-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.chat-run-failure-body {
+  border: 1px solid var(--model-failure-border);
+  border-radius: 10px;
+  padding: 2px 4px;
+  color: var(--sl-text-secondary);
+  font-size: 15px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.chat-run-retry {
+  @apply mt-2.5 flex w-fit items-center gap-1.5 rounded-full px-3 text-xs font-medium;
+  min-height: 30px;
+  background: var(--chat-stream-accent, #6384f4);
+  color: var(--chat-stream-on-accent, #fff);
+}
+
+.chat-run-retry:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 820px) {
+  .chat-run-retry {
+    min-height: 44px;
+  }
+}
+
+.chat-connection-banner,
+.chat-assistant-disabled,
+.chat-guest-banner {
+  @apply mx-5 mt-2.5 flex shrink-0 items-center gap-2.5 border px-3.5 py-2.5;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.chat-guest-banner {
+  background: #e8f0fd;
+  border-color: rgb(59 120 216 / 22%);
+  color: #255aa2;
+}
+
+:global(:root[data-theme='dark'] .chat-guest-banner) {
+  background: rgb(127 176 245 / 14%);
+  border-color: rgb(127 176 245 / 22%);
+  color: #a4caff;
+}
+
+.chat-connection-banner {
+  background: #fdeceb;
+  color: #a53b2b;
+  border-color: rgb(212 80 63 / 22%);
+}
+
+.chat-connection-banner strong,
+.chat-assistant-disabled strong {
+  font-weight: 600;
+}
+
+.chat-connection-banner svg,
+.chat-assistant-disabled svg,
+.chat-guest-banner svg {
+  flex: none;
+}
+
+:global(:root[data-theme='dark'] .chat-connection-banner) {
+  background: rgb(242 128 111 / 14%);
+  color: #f2806f;
+  border-color: rgb(242 128 111 / 22%);
+}
+
+.chat-assistant-disabled {
+  flex-wrap: wrap;
+  background: #fff4de;
+  color: #80510c;
+  border-color: rgb(194 122 10 / 22%);
+}
+
+.chat-assistant-disabled-copy {
+  flex: 1 1 8.5rem;
+  min-width: 0;
+}
+
+.chat-assistant-disabled-action {
+  @apply ml-auto flex flex-none items-center;
+}
+
+.chat-assistant-disabled-action button {
+  @apply min-w-11 whitespace-nowrap rounded-full border px-[13px] font-semibold;
+  background: #fff;
+  border-color: #dcdce1;
+  color: #43454c;
+  font-size: 11.5px;
+  line-height: 1;
+}
+
+.chat-assistant-disabled-action button:hover {
+  background: var(--sl-bg-hover);
+}
+
+.chat-assistant-disabled-action button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+:global(:root[data-theme='dark'] .chat-assistant-disabled) {
+  background: rgb(239 176 76 / 14%);
+  color: #efb04c;
+  border-color: rgb(239 176 76 / 22%);
+}
+
+:global(:root[data-theme='dark'] .chat-assistant-disabled-action button) {
+  color: #c6c8cf;
+  background: #222328;
+  border-color: #3a3c44;
+}
+
 .thread-scroll {
   @apply min-h-0 flex-1 overflow-y-auto;
   overflow-anchor: auto;
-  scrollbar-gutter: stable;
+}
+
+.thread-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.thread-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--sl-border-strong);
 }
 
 .thread-loading {
   @apply flex h-full items-center justify-center px-6;
 }
 
+.thread-empty-state {
+  @apply h-auto min-h-full py-6;
+  background: #f3f3f5;
+}
+
+:global(:root[data-theme='dark'] .thread-empty-state) {
+  background: #1b1c20;
+}
+
 .thread {
   @apply mx-auto w-full max-w-[860px] px-5 py-7;
-  padding-bottom: 220px;
+  padding-top: 22px;
+  padding-bottom: max(220px, var(--composer-clearance, 0px));
 }
 
 .message-row {
-  @apply mb-8 flex items-start gap-3;
+  @apply flex items-start;
+  gap: 11px;
+  margin-bottom: 18px;
+}
+
+.message-avatar-assistant {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: #6384f4;
+  color: #ffffff;
+}
+
+:global(:root[data-theme='dark'] .message-avatar-assistant) {
+  background: #849df7;
+  color: #0f1530;
 }
 
 .message-row-user {
@@ -5646,8 +7174,8 @@ onBeforeUnmount(() => {
 }
 
 .message-row-user .message-body {
-  @apply w-fit flex-none text-right;
-  max-width: min(620px, 86%);
+  @apply relative w-fit flex-none text-right;
+  max-width: 80%;
 }
 
 .message-card {
@@ -5656,8 +7184,20 @@ onBeforeUnmount(() => {
 
 .message-card.user {
   @apply rounded-xl px-3.5 py-2.5 text-left;
-  background: var(--sl-bg-hover);
+  border: 1px solid transparent;
+  border-radius: 20px 20px 6px 20px;
+  background: #eff3ff;
   overflow-wrap: anywhere;
+}
+
+:global(:root[data-theme='dark'] .message-card.user) {
+  background: rgba(132, 157, 247, 0.15);
+}
+
+.message-card.user .message-text {
+  font-size: 13.5px;
+  line-height: 1.8;
+  letter-spacing: 0.005em;
 }
 
 .message-time {
@@ -5666,12 +7206,31 @@ onBeforeUnmount(() => {
 }
 
 .message-time.user {
-  @apply text-right;
+  @apply absolute right-0 top-full m-0 text-right;
+}
+
+.message-markdown {
+  --answer-text: #43454c;
+  --answer-strong: #17181c;
+  --answer-code-bg: #ececf0;
+  --answer-citation-text: #686b74;
+  --answer-citation-hover: #4a68d8;
+  --answer-citation-hover-bg: #eff3ff;
+  padding: 3px 5px;
+}
+
+:global(:root[data-theme='dark'] .message-markdown) {
+  --answer-text: #c6c8cf;
+  --answer-strong: #ececef;
+  --answer-code-bg: #2c2e35;
+  --answer-citation-text: #9c9fa9;
+  --answer-citation-hover: #aebdfb;
+  --answer-citation-hover-bg: rgb(132 157 247 / 15%);
 }
 
 .message-markdown :deep(.markdown-content) {
   @apply max-w-none break-words;
-  color: var(--sl-text-primary);
+  color: var(--answer-text);
 }
 
 .message-markdown :deep(.markdown-content h1),
@@ -5682,23 +7241,74 @@ onBeforeUnmount(() => {
 }
 
 .message-markdown :deep(.markdown-content p) {
-  @apply mb-2.5 text-[15px] leading-6;
-  color: var(--sl-text-primary);
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--answer-text);
+}
+
+.message-markdown :deep(.markdown-content p:last-child) {
+  margin-bottom: 0;
 }
 
 .message-markdown :deep(.markdown-content ul),
 .message-markdown :deep(.markdown-content ol) {
-  @apply mb-3 pl-5;
+  margin: 4px 0 8px;
+  padding-left: 20px;
 }
 
 .message-markdown :deep(.markdown-content li) {
-  @apply mb-1.5 text-[15px] leading-6;
-  color: var(--sl-text-primary);
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--answer-text);
+}
+
+.message-markdown :deep(.markdown-content li + li) {
+  margin-top: 0;
+}
+
+.message-markdown :deep(.markdown-content strong) {
+  color: var(--answer-strong);
 }
 
 .message-markdown :deep(.markdown-content :not(pre) > code) {
-  background: #eef4fe;
-  color: #0e278c;
+  border-radius: 3px;
+  padding: 1px 5px;
+  background: var(--answer-code-bg);
+  color: var(--answer-text);
+  font:
+    12px 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.message-markdown :deep(.markdown-content .inline-citation) {
+  max-width: min(220px, 100%);
+  min-height: 20px;
+  margin: 0 2px;
+  padding: 2px 7px;
+  gap: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--answer-code-bg);
+  color: var(--answer-citation-text);
+  font:
+    500 10.5px / 1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  vertical-align: 1px;
+}
+
+.message-markdown :deep(.markdown-content .inline-citation:hover) {
+  background: var(--answer-citation-hover-bg);
+  color: var(--answer-citation-hover);
+}
+
+.message-markdown :deep(.markdown-content .inline-citation-icon) {
+  width: 14px;
+  height: 14px;
+  color: currentColor;
 }
 
 .message-text {
@@ -5870,6 +7480,11 @@ onBeforeUnmount(() => {
   background: var(--sl-plan-surface-hover);
 }
 
+.runtime-progress-summary:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+
 .runtime-progress-summary::-webkit-details-marker {
   display: none;
 }
@@ -5956,12 +7571,12 @@ onBeforeUnmount(() => {
   height: 0.75rem;
   flex: 0 0 auto;
   color: var(--sl-plan-mono);
-  transition: transform 0.15s ease;
 }
 
 .runtime-progress-chevron svg {
   width: 0.75rem;
   height: 0.75rem;
+  transition: transform 0.15s ease;
 }
 
 .runtime-progress-body,
@@ -5973,7 +7588,7 @@ onBeforeUnmount(() => {
   padding: 0.375rem 0.875rem 0.75rem;
 }
 
-.runtime-progress-card[open] .runtime-progress-chevron {
+.runtime-progress-card[open] .runtime-progress-chevron svg {
   transform: rotate(180deg);
 }
 
@@ -6014,6 +7629,154 @@ onBeforeUnmount(() => {
 
 .runtime-plan-step.is-failed {
   color: var(--sl-plan-danger);
+}
+
+.runtime-progress-card.is-flat-plan {
+  --sl-plan-border: #e8e8ec;
+  --sl-plan-surface: #ffffff;
+  --sl-plan-divider: #f1f1f4;
+  --sl-plan-text: #43454c;
+  --sl-plan-mono: #8d9099;
+  --sl-plan-step-chip: #ececf0;
+  --sl-plan-step-chip-ink: #6b6e77;
+  --sl-plan-step-ok: #1fa56f;
+  --sl-plan-step-ok-bg: #e6f7ef;
+  --sl-plan-step-accent: #4a68d8;
+  --sl-plan-step-accent-bg: #eff3ff;
+  border: 1px solid var(--sl-plan-border);
+  border-radius: 1.125rem;
+  background: var(--sl-plan-surface);
+}
+
+:global(:root[data-theme='dark'] .runtime-progress-card.is-flat-plan) {
+  --sl-plan-border: #2e3036;
+  --sl-plan-surface: #222328;
+  --sl-plan-divider: #292b31;
+  --sl-plan-text: #c6c8cf;
+  --sl-plan-mono: #7c7f89;
+  --sl-plan-step-chip: #2c2e35;
+  --sl-plan-step-chip-ink: #9c9fa9;
+  --sl-plan-step-ok: #49d39a;
+  --sl-plan-step-ok-bg: rgb(73 211 154 / 14%);
+  --sl-plan-step-accent: #aebdfb;
+  --sl-plan-step-accent-bg: rgb(132 157 247 / 15%);
+}
+
+.is-flat-plan > .runtime-progress-summary {
+  gap: 0.5625rem;
+  padding: 0.5625rem 0.75rem;
+}
+
+.is-flat-plan .runtime-progress-title {
+  color: var(--sl-plan-text);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.is-flat-plan .runtime-progress-meta {
+  text-align: end;
+  font:
+    400 0.6875rem/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.is-flat-plan .runtime-progress-hint {
+  @apply sr-only;
+}
+
+.is-flat-plan .runtime-progress-badge,
+.is-flat-plan .runtime-progress-chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.is-flat-plan .runtime-progress-badge.is-done {
+  background: transparent;
+  color: var(--sl-plan-step-ok);
+}
+
+.is-flat-plan .runtime-progress-badge svg {
+  width: 100%;
+  height: 100%;
+}
+
+.is-flat-plan > :is(.runtime-progress-body, .runtime-progress-content) {
+  gap: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--sl-plan-divider);
+  padding: 0.25rem 0.25rem 0.375rem;
+}
+
+.is-flat-plan .runtime-plan-node > .runtime-plan-step {
+  grid-template-columns: 1.375rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  font-size: 0.78125rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.is-flat-plan .runtime-plan-step.is-pending:not(.is-active) {
+  color: var(--sl-plan-mono);
+}
+
+@media (min-width: 821px) {
+  .runtime-progress-live.is-flat-plan
+    .runtime-plan-node
+    > .runtime-plan-step.is-pending:not(.is-active) {
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    padding: 0.625rem;
+  }
+}
+
+.is-flat-plan .runtime-plan-index {
+  display: inline-flex;
+  width: 1.25rem;
+  height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--sl-plan-step-chip);
+  color: var(--sl-plan-step-chip-ink);
+  font:
+    600 0.625rem/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+.is-flat-plan .runtime-plan-index:has(svg) {
+  background: var(--sl-plan-step-ok-bg);
+  color: var(--sl-plan-step-ok);
+}
+
+.is-flat-plan .runtime-plan-index svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+
+.is-flat-plan .is-active .runtime-plan-index {
+  background: var(--sl-plan-step-accent-bg);
+  color: var(--sl-plan-step-accent);
+}
+
+.is-flat-plan .runtime-plan-index .runtime-progress-badge-spinner {
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-width: 1.5px;
+  border-color: transparent;
+  border-top-color: currentColor;
+}
+
+.is-flat-plan .runtime-plan-duration {
+  font:
+    400 0.65625rem/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 
 .runtime-workflow-task + .runtime-workflow-task {
@@ -6178,6 +7941,62 @@ onBeforeUnmount(() => {
   color: var(--sl-text-secondary);
 }
 
+.chat-queue-card {
+  padding: 3px 5px;
+  border-radius: 10px;
+  color: var(--sl-text-secondary);
+}
+
+.chat-queue-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  color: var(--sl-text-primary);
+  font-size: 15px;
+}
+
+.chat-queue-title svg {
+  flex: none;
+  color: var(--chat-stream-accent, #6384f4);
+}
+
+.chat-queue-title strong {
+  font-weight: 600;
+}
+
+.chat-queue-card p {
+  margin: 6px 0 8px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chat-queue-cancel {
+  @apply rounded-full border px-3;
+  min-height: 30px;
+  background: var(--sl-bg-surface);
+  border-color: var(--sl-border-default);
+  color: var(--sl-text-primary);
+  font-size: 12px;
+}
+
+.chat-queue-cancel:hover:not(:disabled) {
+  background: var(--sl-bg-sunken);
+}
+
+.chat-queue-cancel:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 820px) {
+  .chat-queue-cancel {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .live-answer-skeleton {
   display: flex;
   flex-direction: column;
@@ -6323,9 +8142,18 @@ onBeforeUnmount(() => {
 
 .live-markdown.is-streaming :deep(.markdown-content > *:last-child)::after {
   content: '';
-  @apply ml-1 inline-block h-4 w-[2px] rounded-full align-text-bottom;
-  background: #2f62d6;
-  animation: cursor-blink 1s steps(2, start) infinite;
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 1px;
+  vertical-align: -2px;
+  background: var(--chat-stream-accent, #6384f4);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-markdown.is-streaming :deep(.markdown-content > *:last-child)::after {
+    animation: cursor-blink 1s steps(2, start) infinite;
+  }
 }
 
 @keyframes live-answer-in {
@@ -6400,7 +8228,8 @@ onBeforeUnmount(() => {
 }
 
 .composer-wrap {
-  @apply pointer-events-none absolute inset-x-0 bottom-0 z-20 px-6 pb-5;
+  @apply pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5;
+  padding-bottom: 18px;
   background: linear-gradient(
     to top,
     rgb(var(--sl-bg-surface-rgb) / 98%) 36%,
@@ -6418,7 +8247,7 @@ onBeforeUnmount(() => {
 }
 
 .composer-inner {
-  @apply mx-auto w-full max-w-[860px];
+  @apply mx-auto w-full max-w-[820px];
 }
 
 .composer-shell {
@@ -6426,11 +8255,28 @@ onBeforeUnmount(() => {
 }
 
 .composer {
-  @apply grid items-center gap-x-3 gap-y-1 rounded-xl border bg-surface px-4 py-2.5;
+  @apply grid items-center gap-x-3 gap-y-1 rounded-xl border px-4 py-2.5;
+  position: relative;
   grid-template-columns: minmax(0, 1fr) auto;
   --composer-max-height: 200px;
+  background: var(--chat-pane-surface, var(--sl-bg-surface));
   border-color: var(--sl-border-default);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+@media (min-width: 821px) {
+  .composer {
+    min-height: 129px;
+    padding: 20px 22px 16px;
+    border-radius: 28px;
+  }
+
+  .composer-input {
+    min-height: 44px;
+    padding: 2px;
+    font-size: 15px;
+    line-height: 1.7;
+  }
 }
 
 .composer-rounds-label {
@@ -6446,6 +8292,9 @@ onBeforeUnmount(() => {
   min-height: 2rem;
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
+}
+.composer-inline-toolbar :deep(.citation-toggle) {
+  margin-inline-start: auto;
 }
 
 .composer:focus-within {
@@ -6493,26 +8342,76 @@ onBeforeUnmount(() => {
 }
 
 .composer-action-btn {
-  @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors;
-  background: #111111;
+  @apply flex h-[38px] w-[38px] shrink-0 items-center justify-center self-end rounded-full transition-colors;
+  background: linear-gradient(#7c99f8 0%, #6384f4 100%);
   color: #fff;
 }
 
-.composer-action-btn:hover:not(:disabled) {
-  background: #1f2937;
+.composer-action-btn:not(.composer-action-btn-stop, :disabled) {
+  box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
 }
 
-.composer-action-btn-stop {
-  background: #111111;
+.composer-action-btn:hover:not(:disabled) {
+  background: var(--sl-brand-strong);
+}
+
+.composer-action-btn-stop:not(:disabled) {
+  background: var(--chat-stream-accent, #6384f4);
+  color: var(--chat-stream-on-accent, #fff);
+}
+
+.composer-action-btn-stop:hover:not(:disabled) {
+  background: var(--sl-brand-strong);
+}
+
+:global(:root[data-theme='dark'] .lens-chat-page) {
+  --chat-heading-ink: #ececef;
+  --chat-muted-ink: #9c9fa9;
+  --chat-header-ink: #c6c8cf;
+  --chat-header-edge: #3a3c44;
+  --chat-header-hover: #26272c;
+  --chat-sidebar-surface: #1b1c20;
+  --chat-sidebar-search-surface: #222328;
+  --chat-sidebar-search-edge: #2e3036;
+  --chat-sidebar-shortcut-surface: #2c2e35;
+  --chat-pane-surface: #222328;
+  --chat-stream-accent: #849df7;
+  --chat-stream-on-accent: #0f1530;
+}
+
+.composer.composer-offline {
+  background: var(--sl-bg-sunken);
 }
 
 .composer-action-btn:disabled {
-  background: var(--sl-bg-selected);
+  background: #ebebee;
+  color: #8d9099;
   cursor: not-allowed;
 }
 
 .composer-action-btn svg {
-  @apply h-[17px] w-[17px];
+  @apply h-[15px] w-[15px];
+}
+
+:global(
+  :root[data-theme='dark']
+    .composer-action-btn:not(.composer-action-btn-stop, :disabled)
+) {
+  background: #849df7;
+  color: #0f1530;
+  box-shadow: none;
+}
+
+:global(
+  :root[data-theme='dark']
+    .composer-action-btn:not(.composer-action-btn-stop, :disabled):hover
+) {
+  background: var(--sl-brand-strong);
+}
+
+:global(:root[data-theme='dark'] .composer-action-btn:disabled) {
+  background: #151619;
+  color: #7c7f89;
 }
 
 .composer-file-input {
@@ -6537,62 +8436,102 @@ onBeforeUnmount(() => {
 }
 
 .composer-attachments {
-  @apply mb-2 flex flex-wrap gap-2;
+  display: flex;
+  grid-column: 1 / -1;
+  max-height: min(8rem, 28dvh);
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 0.5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .composer-thumb {
-  @apply relative h-16 w-16 overflow-hidden rounded-[10px] border
-    border-[#ebebee];
+  display: flex;
+  min-width: 0;
+  min-height: 40px;
+  max-width: min(240px, 100%);
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--attachment-border, #e8e8ec);
+  border-radius: 10px;
+  background: var(--attachment-surface, #ececf0);
+  color: var(--attachment-text, #43454c);
 }
 
-.composer-thumb.is-document {
-  @apply w-[13.5rem] bg-[#fcfcfc];
+:global(:root[data-theme='dark'] .composer-thumb) {
+  --attachment-border: #2e3036;
+  --attachment-surface: #2c2e35;
+  --attachment-text: #c6c8cf;
+  --attachment-error: #f2806f;
+  --attachment-error-bg: rgb(242 128 111 / 14%);
 }
 
-.composer-document {
-  @apply flex h-full min-w-0 items-center gap-2 px-2.5 pr-7
-    text-theme-secondary;
+.composer-thumb.is-error {
+  border-color: transparent;
+  background: var(--attachment-error-bg, #fdeceb);
+  color: var(--attachment-error, #b33e2e);
 }
 
-.composer-document-icon {
-  @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
-    bg-[#eef3fd] text-[#2f62d6];
+.composer-attachment-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.composer-attachment-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.composer-attachment-info {
+  min-width: 0;
+  padding: 4px 0;
 }
 
 .composer-document-name {
-  @apply min-w-0 truncate text-[12.5px] font-medium;
+  @apply block truncate text-xs font-medium;
+  line-height: 1.2;
 }
 
-.composer-thumb img {
-  @apply h-full w-full object-cover;
-}
-
-.composer-thumb.is-uploading img {
-  opacity: 0.5;
-}
-
-.composer-thumb-spinner {
-  @apply absolute inset-0 m-auto h-5 w-5 rounded-full border-2
-    border-line-strong border-t-primary-500;
-  animation: spin 0.7s linear infinite;
+.composer-attachment-info small {
+  display: block;
+  color: var(--sl-text-muted);
+  overflow-wrap: anywhere;
+  font:
+    400 10px/1.2 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 
 .composer-thumb-remove {
-  @apply absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center;
+  @apply flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-lg;
 }
 
-.composer-thumb-remove span {
-  @apply flex h-5 w-5 items-center justify-center rounded-full bg-black/55
-    text-sm leading-none text-white;
+.composer-thumb-remove:hover,
+.composer-thumb-remove:focus-visible {
+  background: var(--sl-bg-hover);
 }
 
-@media (max-width: 1023px), (hover: none), (pointer: coarse) {
+@media (max-width: 820px), (hover: none), (pointer: coarse) {
   .sidebar-collapse-btn,
   .composer-action-btn,
   .icon-btn,
   .composer-attach-btn,
   .composer-thumb-remove {
     @apply h-11 w-11;
+  }
+
+  .composer-thumb {
+    min-height: 44px;
+    padding-right: 0;
   }
 
   .composer-inline-toolbar :deep(.deep-thinking-toggle),
@@ -6628,7 +8567,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 820px) {
   .lens-chat-page {
     position: fixed;
     top: var(--chat-viewport-offset-top, 0px);
@@ -6642,7 +8581,9 @@ onBeforeUnmount(() => {
   }
 
   .mobile-topbar {
-    min-height: 52px;
+    --chat-mobile-topbar-height: 56px;
+
+    min-height: var(--chat-mobile-topbar-height);
     padding: 0.25rem 0.5rem;
     background: rgb(var(--sl-bg-surface-rgb) / 96%);
     border-color: var(--sl-border-soft);
@@ -6654,19 +8595,57 @@ onBeforeUnmount(() => {
     transform: none;
   }
 
+  .mobile-topbar-panel {
+    gap: 0;
+    padding-inline-start: 0;
+  }
+
+  .mobile-topbar-panel .sidebar-collapse-btn svg {
+    @apply h-4 w-4;
+  }
+
+  .mobile-topbar-panel .mobile-topbar-title {
+    padding-inline-start: 4px;
+  }
+
+  .mobile-topbar-panel .mobile-topbar-title-text {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: normal;
+  }
+
   .mobile-topbar-title {
     align-items: center;
   }
 
-  .mobile-topbar-title-text {
-    font-size: 0.9375rem;
-    line-height: 1.25rem;
+  .mobile-topbar-title :deep(.assistant-switcher-header) {
+    position: static;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mobile-topbar-title :deep(.assistant-switcher-panel-down) {
+    inset: auto 0 0;
+    width: auto;
+    max-height: min(
+      344px,
+      calc(
+        var(--chat-viewport-height, 100dvh) - env(safe-area-inset-top) -
+          var(--chat-mobile-topbar-height)
+      )
+    );
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .mobile-topbar-title :deep(.assistant-switcher-header-trigger) {
-    max-width: min(62vw, 15rem);
-    padding: 0.5rem 0.625rem;
     border-radius: 9999px;
+  }
+
+  .mobile-topbar-title :deep(.assistant-switcher-header-face),
+  .mobile-topbar-title :deep(.assistant-switcher-header-detail) {
+    padding-inline-start: 0;
   }
 
   .thread-scroll {
@@ -6679,51 +8658,13 @@ onBeforeUnmount(() => {
   }
 
   .thread-scroll .thread {
-    max-width: 47.5rem;
-    padding: 1.125rem 1rem 9.5rem;
+    max-width: 844px;
+    padding: 14px 12px max(9.5rem, var(--composer-clearance, 0px));
   }
 
-  .chat-welcome {
-    display: flex;
-    min-height: calc(100dvh - 13rem);
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    padding: 0 1.5rem 13.5rem;
-    text-align: center;
-  }
-
-  .chat-welcome-assistant {
-    margin-bottom: 0.5rem;
-    color: var(--sl-text-muted);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    line-height: 1.25rem;
-  }
-
-  .chat-welcome-title {
-    color: var(--sl-text-primary);
-    font-size: 1.375rem;
-    font-weight: 600;
-    line-height: 1.75rem;
-    letter-spacing: -0.015em;
-  }
-
-  .chat-welcome-description {
-    width: 100%;
-    max-width: 19rem;
-    margin-top: 0.5rem;
-    overflow: hidden;
-    color: var(--sl-text-muted);
-    font-size: 0.875rem;
-    line-height: 1.375rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .message-row {
-    margin-bottom: 1.5rem;
-    gap: 0;
+  .message-avatar-assistant {
+    width: 24px;
+    height: 24px;
   }
 
   .message-body,
@@ -6733,30 +8674,22 @@ onBeforeUnmount(() => {
 
   .message-row-user .message-body {
     width: fit-content;
-    max-width: 86%;
+    max-width: 92%;
   }
 
   .message-card.user {
-    padding: 0.625rem 0.875rem;
-    border-radius: 1.25rem;
-    background: var(--sl-bg-hover);
+    padding: 9px 12px;
+  }
+
+  .message-card.user .message-text {
+    font-size: 14px;
+    line-height: 1.8;
   }
 
   .message-text,
-  .live-text,
-  .message-markdown :deep(.markdown-content p),
-  .message-markdown :deep(.markdown-content li) {
+  .live-text {
     font-size: 1rem;
     line-height: 1.625rem;
-  }
-
-  .message-markdown :deep(.markdown-content p) {
-    margin-bottom: 0.75rem;
-  }
-
-  .message-markdown :deep(.markdown-content ul),
-  .message-markdown :deep(.markdown-content ol) {
-    margin-bottom: 0.875rem;
   }
 
   .message-time {
@@ -6813,7 +8746,6 @@ onBeforeUnmount(() => {
     height: 2.75rem;
     align-items: center;
     justify-content: center;
-    margin-right: -0.75rem;
   }
 
   .runtime-progress-card[open] .runtime-progress-summary {
@@ -6828,6 +8760,23 @@ onBeforeUnmount(() => {
     border-top: 0;
     border-left: 1px solid var(--sl-border-default);
     padding: 0.125rem 0 0.25rem 0.75rem;
+  }
+
+  .runtime-progress-card.is-flat-plan > .runtime-progress-summary {
+    margin-bottom: 0;
+    gap: 0.5625rem;
+    padding: 0.5625rem 0.75rem;
+  }
+
+  .is-flat-plan .runtime-progress-summary .runtime-progress-title {
+    color: var(--sl-plan-text);
+    font-size: 0.78125rem;
+    line-height: 1.3;
+  }
+
+  .is-flat-plan .runtime-progress-summary .runtime-progress-meta {
+    font-size: 0.6875rem;
+    line-height: 1;
   }
 
   .live-status-card {
@@ -6851,25 +8800,25 @@ onBeforeUnmount(() => {
     max-width: 100%;
   }
 
-  .main-shell .composer-wrap,
-  .main-shell .composer-wrap-empty {
+  .main-shell .composer-wrap {
     position: absolute;
     top: auto;
-    bottom: calc(0.75rem + env(safe-area-inset-bottom));
-    padding-right: 0.5rem;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    padding-right: 0.625rem;
     padding-bottom: 0;
-    padding-left: 0.5rem;
+    padding-left: 0.625rem;
     background: transparent;
     transform: none;
   }
 
   .composer-inner {
-    max-width: 47.5rem;
+    max-width: 51.25rem;
   }
 
   .composer {
     gap: 0.375rem;
-    padding: 0.4375rem;
+    min-height: 129px;
+    padding: 16px 22px 12px;
     border-color: var(--sl-border-strong);
     border-radius: 1.75rem;
     box-shadow:
@@ -6905,49 +8854,6 @@ onBeforeUnmount(() => {
     width: 2.75rem;
   }
 
-  .prompt-suggestions {
-    display: flex;
-    max-width: 36rem;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.5rem;
-    margin: 0 auto 0.75rem;
-  }
-
-  .prompt-suggestion {
-    min-height: 2.75rem;
-    border: 1px solid var(--sl-border-default);
-    border-radius: 9999px;
-    padding: 0.5rem 0.875rem;
-    background: var(--sl-bg-surface);
-    color: var(--sl-text-secondary);
-    font-size: 0.8125rem;
-    line-height: 1.125rem;
-    transition:
-      border-color 150ms ease,
-      background-color 150ms ease,
-      color 150ms ease;
-  }
-
-  .prompt-suggestion:hover,
-  .prompt-suggestion:focus-visible {
-    @apply border-primary-300;
-    background: var(--sl-bg-hover);
-    color: var(--sl-text-primary);
-    outline: none;
-  }
-
-  .disclaimer {
-    margin-top: 0.375rem;
-    font-size: 0.625rem;
-    line-height: 0.875rem;
-  }
-
-  .mobile-disclaimer {
-    margin: 1.5rem 0 0;
-    padding: 0 0.75rem;
-  }
-
   .archived-session-notice {
     bottom: calc(0.5rem + env(safe-area-inset-bottom));
     align-items: flex-start;
@@ -6957,7 +8863,7 @@ onBeforeUnmount(() => {
   }
 
   .lens-chat-page .sidebar {
-    width: min(calc(100vw - 2.5rem), 20rem);
+    width: min(86vw, 18rem);
     border-radius: 0;
   }
 
@@ -6971,7 +8877,187 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 1023px) and (max-height: 600px) {
+.main-shell-empty,
+.main-shell-empty .mobile-topbar {
+  background: var(--chat-pane-surface, var(--sl-bg-surface));
+}
+
+.main-shell-empty::after {
+  flex: 0 0 min(6dvh, 54px);
+  content: '';
+}
+
+.main-shell-empty .thread-scroll {
+  flex: 0 1 auto;
+  margin-block-start: auto;
+  scrollbar-gutter: auto;
+}
+
+.main-shell-empty .thread-scroll .thread {
+  max-width: none;
+  padding-bottom: 0;
+}
+
+@media (max-width: 480px) {
+  .runtime-progress-card.is-flat-plan > .runtime-progress-summary {
+    display: grid;
+    grid-template-columns: 0.875rem minmax(0, 1fr) 0.875rem;
+    row-gap: 0.1875rem;
+    padding-block: 0.375rem;
+  }
+
+  .is-flat-plan .runtime-progress-meta {
+    grid-column: 2;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .is-flat-plan .runtime-progress-chevron {
+    grid-area: 1 / 3 / 3;
+  }
+}
+
+.chat-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 14px;
+  padding: 26px 20px 38px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.chat-welcome-title {
+  color: var(--chat-heading-ink);
+  font-size: var(--empty-chat-title-size, 34px);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.chat-welcome-description {
+  display: var(--empty-chat-description-display, block);
+  max-width: min(100%, 52ch);
+  color: var(--chat-muted-ink);
+  font-size: 14px;
+  line-height: 1.7;
+  letter-spacing: 0.07px;
+}
+
+.chat-welcome-assistant {
+  display: inline-block;
+  max-width: min(100%, 22ch);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.main-shell-empty .composer-wrap.composer-wrap-empty {
+  position: relative;
+  inset: auto;
+  flex: none;
+  margin-block-end: auto;
+  padding: 0 20px max(18px, env(safe-area-inset-bottom));
+  background: transparent;
+}
+
+.composer-wrap-empty .composer-inner {
+  max-width: 780px;
+}
+
+.composer-wrap-empty .composer {
+  min-height: 149px;
+  padding: 20px 22px 16px;
+}
+
+.composer-wrap-empty .composer-input {
+  min-height: 64px;
+  max-height: clamp(
+    64px,
+    calc(var(--chat-viewport-height, 100dvh) - 246px),
+    var(--composer-max-height)
+  );
+  padding: 2px;
+  font-size: 15px;
+}
+
+.composer-wrap-empty .disclaimer {
+  margin-top: 14px;
+}
+
+.prompt-suggestions {
+  position: absolute;
+  inset: 100% 10px auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.prompt-suggestion {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 14px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 9999px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.prompt-suggestion:hover,
+.prompt-suggestion:focus-visible {
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-primary);
+}
+
+@media (max-width: 820px) {
+  .main-shell-empty .composer-wrap.composer-wrap-empty {
+    padding: 0 10px max(10px, env(safe-area-inset-bottom));
+  }
+
+  .composer-wrap-empty .composer-inner {
+    max-width: 800px;
+  }
+
+  .composer-wrap-empty .composer {
+    row-gap: 3px;
+  }
+
+  .prompt-suggestion {
+    min-height: 44px;
+  }
+}
+
+.visual-viewport-constrained .main-shell-empty::after,
+.visual-viewport-constrained .prompt-suggestions {
+  display: none;
+}
+
+.visual-viewport-constrained .chat-welcome {
+  --empty-chat-title-size: 24px;
+  --empty-chat-description-display: none;
+  padding-block: 8px 16px;
+}
+
+@media (max-height: 420px) {
+  .main-shell-empty::after {
+    display: none;
+  }
+
+  .chat-welcome {
+    --empty-chat-title-size: 24px;
+    --empty-chat-description-display: none;
+    padding-block: 8px 16px;
+  }
+}
+
+@media (max-height: 600px), (max-width: 420px) and (max-height: 720px) {
   .prompt-suggestions {
     display: none;
   }
@@ -6985,6 +9071,7 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .session-activity-indicator svg,
+  .runtime-progress-badge-spinner,
   .runtime-plan-status.is-in_progress,
   .runtime-activity-indicator.is-current {
     animation: none;
@@ -7100,12 +9187,15 @@ onBeforeUnmount(() => {
 }
 
 .disclaimer {
-  @apply mt-3 text-center text-xs;
+  margin-top: 8px;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.5;
   color: var(--sl-text-subtle);
 }
 
 .sidebar-footer {
-  @apply border-t border-line p-3;
+  @apply shrink-0 border-t border-transparent p-2;
 }
 
 @keyframes cursor-blink {
@@ -7132,16 +9222,18 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 820px) {
   .sidebar {
     @apply fixed inset-y-0 left-0 z-30 -translate-x-full transition-transform duration-300;
-    width: min(calc(100vw - 2.5rem), 20rem);
+    top: var(--chat-viewport-offset-top, 0px);
+    width: min(86vw, 18rem);
+    height: var(--chat-viewport-height, 100dvh);
     border-right: none;
     border-radius: 0 1rem 1rem 0;
-    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.18);
   }
 
   .sidebar.sidebar-open {
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.18);
     transform: translateX(0);
   }
 
@@ -7159,27 +9251,26 @@ onBeforeUnmount(() => {
   }
 
   .new-chat-btn {
-    @apply py-3;
+    @apply h-11 py-3;
+  }
+
+  .sidebar-search {
+    @apply h-11;
+    margin-top: 13px;
+    margin-bottom: 8px;
   }
 
   .new-chat-btn span {
     @apply text-[15px];
   }
 
-  .sessions-list {
-    @apply space-y-1;
+  .session-item,
+  .session-select {
+    min-height: 44px;
   }
 
-  .session-item {
-    @apply min-h-11 rounded-lg py-2;
-  }
-
-  .session-title {
-    @apply text-[15px];
-  }
-
-  .sidebar-footer {
-    @apply p-2;
+  .sidebar-assistant-scope {
+    padding-top: 4px;
   }
 
   .session-filters {
@@ -7190,11 +9281,6 @@ onBeforeUnmount(() => {
     @apply min-h-11 flex-1 px-3 py-2 text-xs;
   }
 
-  .thread {
-    @apply px-4 py-5;
-    padding-bottom: 220px;
-  }
-
   .main-shell {
     padding-top: env(safe-area-inset-top);
   }
@@ -7202,32 +9288,71 @@ onBeforeUnmount(() => {
   .composer-wrap {
     @apply px-4 pb-4;
   }
+}
 
-  .dock-menu {
-    width: 100%;
+@media (min-width: 821px) {
+  .chat-header {
+    min-height: 56px;
+    padding: 0 16px;
+  }
+
+  .chat-header-list {
+    min-height: 48px;
+  }
+
+  .chat-header-description {
+    margin-top: 1px;
+    font-size: 11px;
+    line-height: 1.2;
   }
 }
 
-@media (min-width: 1024px) {
-  .main-shell {
-    box-shadow: inset 1px 0 0 #e5e7eb;
+@media (min-width: 821px) and (max-width: 1199px) {
+  .chat-header-link-public {
+    width: 30px;
+    padding: 0;
+  }
+
+  .chat-header-link-public span {
+    display: none;
   }
 }
 
-:global(:root[data-theme='dark'] .sidebar) {
-  background: var(--sl-bg-canvas);
+@media (pointer: coarse), (hover: none) {
+  .chat-header-link {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 420px) {
+  .composer-inline-toolbar :deep(.deep-thinking-toggle),
+  .composer-inline-toolbar :deep(.citation-toggle) {
+    width: 44px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .composer-inline-toolbar :deep(.deep-thinking-toggle span),
+  .composer-inline-toolbar :deep(.citation-toggle span) {
+    display: none;
+  }
+}
+
+:global(:root[data-theme='dark'] .lens-chat-page .sidebar) {
+  background: var(--chat-sidebar-surface);
   border-right: 0;
+}
+
+:global(:root[data-theme='dark'] .new-chat-btn),
+:global(:root[data-theme='dark'] .session-item-active) {
+  background: rgba(120, 147, 255, 0.17);
+  color: #a5b8ff;
 }
 
 :global(:root[data-theme='dark'] .mobile-topbar),
 :global(:root[data-theme='dark'] .chat-header),
 :global(:root[data-theme='dark'] .sidebar-footer) {
   border-color: transparent;
-}
-
-@media (min-width: 1024px) {
-  :global(:root[data-theme='dark'] .main-shell) {
-    box-shadow: none;
-  }
 }
 </style>

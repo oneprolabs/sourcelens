@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock
+from uuid import uuid4
 
 from django.test import SimpleTestCase
 
@@ -29,7 +30,7 @@ class DatasourceCatalogTests(SimpleTestCase):
         self.items = []
         manager = Mock()
         manager.filter.return_value.order_by.return_value = self.items
-        self.datasource = SimpleNamespace(lensnode_id=None, items=manager)
+        self.datasource = SimpleNamespace(lensnode_id=None, items=manager, uuid="example", tenant_id=None)
 
     def test_new_datasource_returns_empty_catalog(self):
         """An unsynced datasource needs neither a node nor a directory."""
@@ -117,4 +118,13 @@ class DatasourceCatalogTests(SimpleTestCase):
 
         self.items.append(SimpleNamespace(uuid="one", storage_key="../other"))
         with self.assertRaises(DataSourcePathError):
+            list_datasource_files(self.datasource)
+
+    def test_catalog_rejects_a_stored_key_for_another_tenant(self):
+        self.datasource.tenant_id = uuid4()
+        self.datasource.uuid = uuid4()
+        key = f"tenants/{uuid4()}/datasources/{self.datasource.uuid}/items/one"
+        (self.storage / key).mkdir(parents=True)
+        self.items.append(SimpleNamespace(uuid="one", storage_key=key))
+        with self.assertRaisesMessage(DataSourcePathError, "DATASOURCE_STORAGE_PATH_INVALID"):
             list_datasource_files(self.datasource)

@@ -2,9 +2,11 @@
 
 from datetime import timedelta
 from hashlib import sha256
+from uuid import uuid4
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
@@ -48,6 +50,7 @@ class AgentTokenTests(TestCase):
             ("post", TOKEN_URL),
             ("get", TOKENS_URL),
             ("delete", f"{TOKENS_URL}/00000000-0000-0000-0000-000000000001"),
+            ("patch", f"{TOKENS_URL}/00000000-0000-0000-0000-000000000001"),
         ):
             with self.subTest(method=method):
                 self.assertEqual(getattr(APIClient(), method)(url).status_code, status.HTTP_401_UNAUTHORIZED)
@@ -67,6 +70,58 @@ class AgentTokenTests(TestCase):
         self.assertNotIn(payload["access"], str(listing.data))
         self.assertNotIn(token.token_hash, str(listing.data))
         self.assertEqual(str(listing.data["tokens"][0]["id"]), str(token.pk))
+
+    def test_descriptions_can_be_added_at_issuance_and_updated_later(self):
+        response = self.client.post(TOKEN_URL, {"description": "  Codex on laptop  "}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        token_id = response.data["id"]
+        self.assertEqual(response.data["description"], "Codex on laptop")
+        self.assertEqual(self.client.get(TOKENS_URL).data["tokens"][0]["description"], "Codex on laptop")
+
+        url = f"{TOKENS_URL}/{token_id}"
+        self.assertEqual(self.client.patch(url, {"description": "  CI agent  "}, format="json").status_code, 200)
+        self.assertEqual(self.client.get(TOKENS_URL).data["tokens"][0]["description"], "CI agent")
+        self.assertEqual(self.client.patch(url, {"description": ""}, format="json").status_code, 200)
+        self.assertEqual(self.client.get(TOKENS_URL).data["tokens"][0]["description"], "")
+
+    def test_description_defaults_to_empty_and_rejects_invalid_values(self):
+        token = self.issue()
+        self.assertEqual(self.client.get(TOKENS_URL).data["tokens"][0]["description"], "")
+        url = f"{TOKENS_URL}/{token['id']}"
+        for description in (None, "x" * 201):
+            with self.subTest(description=description):
+                self.assertEqual(
+                    self.client.post(TOKEN_URL, {"description": description}, format="json").status_code, 400
+                )
+                self.assertEqual(self.client.patch(url, {"description": description}, format="json").status_code, 400)
+        self.assertEqual(self.client.patch(url, {}, format="json").status_code, 400)
+
+    def test_description_changes_respect_ownership_and_agent_scope(self):
+        token = self.issue()
+        url = f"{TOKENS_URL}/{token['id']}"
+        self.assertEqual(
+            self.bearer_client(token["access"]).patch(url, {"description": "x"}, format="json").status_code, 403
+        )
+        self.client.force_authenticate(User.objects.create_user(username="other-description-owner"))
+        self.assertEqual(self.client.patch(url, {"description": "x"}, format="json").status_code, 404)
+
+    def test_description_does_not_change_authentication_and_cannot_update_revoked_token(self):
+        token = self.issue()
+        url = f"{TOKENS_URL}/{token['id']}"
+        self.assertEqual(self.client.patch(url, {"description": "Work laptop"}, format="json").status_code, 200)
+        self.assertEqual(self.bearer_client(token["access"]).get("/api/v1/auth/probe").status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertEqual(self.client.patch(url, {"description": "Changed"}, format="json").status_code, 404)
+
+    def test_database_default_supports_older_writers(self):
+        token_id = uuid4()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO accounts_agenttoken (id, user_id, token_hash, token_hint, created_at) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                [token_id.hex, self.user.pk, "a" * 64, "old-writer", timezone.now()],
+            )
+        self.assertEqual(AgentToken.objects.get(pk=token_id).description, "")
 
     def test_default_and_month_lifetimes_are_honored(self):
         """Finite validity retains the existing day and month settings."""

@@ -2,7 +2,9 @@
 
 from rest_framework import serializers
 
-from ..models import AssistantDataSourceBinding, DataSource, DataSourceItem
+from accounts.access import get_user_tenant
+
+from ..models import AssistantDataSourceBinding, DataSource, DataSourceItem, ScheduledTask
 from ..plugins.registry import installed_plugin
 
 
@@ -22,6 +24,20 @@ class BindingInput(serializers.Serializer):
     )
     required = serializers.BooleanField(default=True)
 
+    def __init__(self, *args, **kwargs):
+        """Limit datasource choices to the caller's tenant."""
+
+        super().__init__(*args, **kwargs)
+        request = self.context.get("request")
+        tenant = get_user_tenant(getattr(request, "user", None))
+        if tenant is not None:
+            self.fields["datasource_uuid"].queryset = (
+                DataSource.objects.filter(
+                    status="active",
+                    tenant=tenant,
+                )
+            )
+
     def validate(self, attrs):
         """Reject resources belonging to another datasource."""
         item = attrs.get("item")
@@ -39,7 +55,11 @@ class DatasourceBindingsField(serializers.Field):
 
     def to_internal_value(self, data):
         """Validate the full selection before any database mutation."""
-        serializer = BindingInput(data=data, many=True)
+        serializer = BindingInput(
+            data=data,
+            many=True,
+            context=getattr(self.parent, "context", {}),
+        )
         serializer.is_valid(raise_exception=True)
         rows = serializer.validated_data
         mounts = [row["mount_name"] for row in rows]
@@ -51,6 +71,12 @@ class DatasourceBindingsField(serializers.Field):
 
     def to_representation(self, manager):
         """Expose names for display and UUIDs for stable selection."""
+        rows = list(manager.select_related("datasource", "item"))
+        include_status = self.context.get("include_datasource_display", False)
+        statuses = (
+            _binding_display_statuses(rows, manager.instance.tenant_id)
+            if include_status else {}
+        )
         return [{
             "uuid": str(row.uuid),
             "datasource_uuid": str(row.datasource.uuid),
@@ -67,7 +93,47 @@ class DatasourceBindingsField(serializers.Field):
             ),
             "mount_name": row.mount_name,
             "required": row.required,
-        } for row in manager.select_related("datasource", "item")]
+            **({"display_status": statuses.get(row.datasource_id)} if include_status else {}),
+        } for row in rows]
+
+
+def _binding_display_statuses(rows, tenant_id):
+    """Return source-level display states without including errors or remote configuration."""
+
+    sources = {
+        row.datasource_id: row.datasource for row in rows
+        if row.datasource.tenant_id == tenant_id
+    }
+    sync_ids = [
+        source.uuid for source in sources.values()
+        if source.status == DataSource.Status.ACTIVE
+        and source.source_type not in (DataSource.SourceType.UPLOAD, DataSource.SourceType.MANAGED_WORKSPACE)
+    ]
+    latest = {}
+    if sync_ids:
+        schedules = ScheduledTask.objects.filter(
+            task_type=ScheduledTask.TaskType.SOURCE_SYNC, target_type="datasource", target_id__in=sync_ids,
+        ).order_by("-updated_at", "-uuid").values_list("target_id", "last_status")
+        for uuid, status in schedules:
+            latest.setdefault(uuid, status)
+
+    statuses = {}
+    for pk, source in sources.items():
+        if source.status == DataSource.Status.DISABLED:
+            statuses[pk] = "disabled"
+        elif source.source_type == DataSource.SourceType.MANAGED_WORKSPACE:
+            statuses[pk] = source.availability_status or "unknown"
+        elif source.source_type != DataSource.SourceType.UPLOAD:
+            state = latest.get(source.uuid)
+            if state == ScheduledTask.Status.RUNNING:
+                statuses[pk] = "syncing"
+            elif source.last_error or state == ScheduledTask.Status.FAILED:
+                statuses[pk] = "sync_failed"
+            elif source.last_synced_at or state == ScheduledTask.Status.SUCCESS:
+                statuses[pk] = "synced"
+            else:
+                statuses[pk] = "not_synced"
+    return statuses
 
 
 def replace_datasource_bindings(assistant, rows):

@@ -3,7 +3,7 @@
 import json
 from pathlib import Path, PurePosixPath
 
-from django.conf import settings
+from .storage_paths import DatasourceMediaPaths
 
 
 def _read_json(path, root):
@@ -36,16 +36,14 @@ def list_stored_datasource_files(datasource, page=1, page_size=20, **filters):
 
     from .services import DataSourcePathError
 
-    storage = Path(settings.MEDIA_ROOT).resolve()
+    paths = DatasourceMediaPaths.for_datasource(datasource)
     entries = []
     items = list(datasource.items.filter(status="active").order_by("uuid"))
     for item in items:
-        key = PurePosixPath(item.storage_key)
-        if not item.storage_key or key.is_absolute() or ".." in key.parts:
-            raise DataSourcePathError("DATASOURCE_STORAGE_PATH_INVALID")
-        root = (storage / key).resolve()
-        if root == storage or not root.is_relative_to(storage):
-            raise DataSourcePathError("DATASOURCE_STORAGE_PATH_INVALID")
+        try:
+            root = paths.resolve_key(item.storage_key)
+        except ValueError as exc:
+            raise DataSourcePathError(str(exc)) from exc
         manifest = _read_json(root / "manifest.json", root)
         for record in manifest.get("items") or manifest.get("documents") or []:
             relative = record.get("local_path") or record.get("file")

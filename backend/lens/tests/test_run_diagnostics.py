@@ -184,6 +184,30 @@ class RunDiagnosticsTests(TestCase):
         self.assertNotIn("Earlier private question", serialized)
         self.assertNotIn("Earlier private answer", serialized)
 
+    def test_saved_diagnostic_exposes_structured_checks_from_its_snapshot(self):
+        self.run.feedback = Run.Feedback.NEGATIVE
+        self.run.save(update_fields=["feedback"])
+        diagnostic, _created = create_run_diagnostic(self.run, self.admin)
+        diagnostic.status = RunDiagnostic.Status.COMPLETED
+        diagnostic.deterministic_findings = [{"statement": "Internal legacy text"}]
+        diagnostic.save(update_fields=["status", "deterministic_findings"])
+        self.run.feedback = Run.Feedback.POSITIVE
+        self.run.save(update_fields=["feedback"])
+
+        response = self.client.get(self.diagnostics_url())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data[0]["deterministic_checks"],
+            {
+                "run_status": "failed",
+                "run_outcome": "blocked",
+                "negative_feedback": True,
+                "missing_evidence": ["model_usage"],
+            },
+        )
+        self.assertNotIn("deterministic_findings", response.data[0])
+
     def test_non_terminal_run_is_rejected(self):
         self.run.status = Run.Status.RUNNING
         self.run.finished_at = None

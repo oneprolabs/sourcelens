@@ -11,7 +11,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from lens.models import Run, RunTraceEvent
+from lens.models import Run, RunDispatchAttempt, RunExecution, RunTraceEvent
 
 MAX_BATCH_EVENTS = 100
 MAX_BATCH_BYTES = 8 * 1024 * 1024
@@ -30,6 +30,7 @@ class RunTraceAppendResult:
     inserted_count: int
     duplicate_count: int
     last_sequence: int
+    discarded: bool = False
 
 
 def _positive_int(value, field, *, maximum=None):
@@ -160,7 +161,7 @@ def _event_matches(existing, normalized):
 
 
 @transaction.atomic
-def append_run_trace_events(run_uuid, lensnode_uuid, events):
+def append_run_trace_events(run_uuid, lensnode_uuid, events, expected_dispatch_id=None):
     """Validate and append one at-least-once trace event batch."""
 
     if not isinstance(events, list) or not events:
@@ -185,8 +186,26 @@ def append_run_trace_events(run_uuid, lensnode_uuid, events):
     try:
         run = Run.objects.select_for_update().get(uuid=run_uuid)
     except Run.DoesNotExist as exc:
+        if expected_dispatch_id is not None:
+            return RunTraceAppendResult(0, 0, max(sequences), discarded=True)
         raise RunTraceValidationError("run does not exist") from exc
-    if run.lensnode_id is None or str(run.lensnode.uuid) != str(lensnode_uuid):
+    if expected_dispatch_id is not None:
+        try:
+            parsed_dispatch_id = uuid.UUID(str(expected_dispatch_id))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise RunTraceValidationError("dispatch_id is invalid") from exc
+        if run.lensnode_id is None or str(run.lensnode.uuid) != str(lensnode_uuid):
+            if RunDispatchAttempt.objects.filter(
+                run=run,
+                lensnode__uuid=lensnode_uuid,
+                dispatch_id=parsed_dispatch_id,
+            ).exists():
+                return RunTraceAppendResult(0, 0, max(sequences), discarded=True)
+            raise RunTraceValidationError("run is not assigned to this LensNode")
+        current = RunExecution.objects.filter(run_id=run.pk).values_list("dispatch_id", flat=True).first()
+        if run.status == Run.Status.QUEUED or current != parsed_dispatch_id:
+            return RunTraceAppendResult(0, 0, max(sequences), discarded=True)
+    elif run.lensnode_id is None or str(run.lensnode.uuid) != str(lensnode_uuid):
         raise RunTraceValidationError("run is not assigned to this LensNode")
 
     existing = list(
@@ -222,6 +241,7 @@ def append_run_trace_events(run_uuid, lensnode_uuid, events):
             continue
         pending.append(
             RunTraceEvent(
+                tenant_id=run.tenant_id,
                 run=run,
                 **{
                     key: value

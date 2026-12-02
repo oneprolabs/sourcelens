@@ -68,6 +68,8 @@ PULL_PARALLELISM=4
 RELEASE_FILES=(
   docker-compose.standalone.yml
   env.sample
+  docker/nginx/conf.d/ui-errors/service-unavailable.html
+  docker/nginx/conf.d/ui-errors/service-unavailable.location
   docker/nginx/default.standalone.conf
   docker/nginx/certs/README.md
   docker/postgresql/etc/postgresql.conf
@@ -757,6 +759,11 @@ fetch_release_files() {
     fi
   done
   [[ -t 1 ]] && printf '\n'
+  # Keep the stock nginx response if an older release or partial download lacks the page.
+  local error_page_dir="${INSTALL_DIR}/docker/nginx/conf.d/ui-errors"
+  if [[ ! -f "${error_page_dir}/service-unavailable.html" ]]; then
+    rm -f "${error_page_dir}/service-unavailable.location"
+  fi
   # Postgres initdb shell scripts must stay executable for the official image.
   chmod +x "${INSTALL_DIR}/docker/postgresql/initdb.d"/*.sh 2>/dev/null || true
   log_ok "Release files installed"

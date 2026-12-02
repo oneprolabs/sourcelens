@@ -217,6 +217,121 @@ class EvaluationApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["data"]["detail"], "EVALUATION_DATASET_EMPTY")
 
+    def test_failure_cluster_filters_distinct_results_before_pagination(self):
+        """Keep report cluster counts and filtered results in agreement."""
+        dataset = self._create_dataset()
+        batch = EvaluationRun.objects.create(dataset_id=dataset["uuid"], status=EvaluationRun.Status.COMPLETED)
+
+        def add_result(name, codes, passed=False):
+            """Create a result with the given issues and verdict."""
+            case = EvaluationCase.objects.create(dataset_id=dataset["uuid"], input=name)
+            return EvaluationResult.objects.create(
+                evaluation_run=batch,
+                case=case,
+                passed=passed,
+                issues=codes,
+            )
+
+        add_result("Different code", [{"code": "timeout_retryable"}])
+        matching = add_result(
+            "Matching twice", [{"code": "timeout"}, {"code": "timeout"}, {"code": "missing_citation"}]
+        )
+        inconclusive = add_result("Matching inconclusive", [{"code": "timeout"}], passed=None)
+        uncoded = add_result("Older issue", [{"metric": "execution_success"}])
+        url = f"/api/lens/admin/evaluation/runs/{batch.pk}/"
+
+        result = self.client.get(url + "results/", {"issue": "timeout", "page_size": 1})
+        self.assertEqual(result.status_code, 200, result.content)
+        page = result.json()["data"]
+        self.assertEqual(page["count"], 2)
+        self.assertEqual([row["uuid"] for row in page["results"]], [str(matching.pk)])
+        next_page = self.client.get(url + "results/", {"issue": "timeout", "page_size": 1, "page": 2}).json()["data"]
+        self.assertEqual([row["uuid"] for row in next_page["results"]], [str(inconclusive.pk)])
+
+        failed = self.client.get(url + "results/", {"issue": "timeout", "passed": "false"}).json()["data"]
+        self.assertEqual([row["uuid"] for row in failed["results"]], [str(matching.pk)])
+        unknown = self.client.get(url + "results/", {"issue": "unknown"}).json()["data"]
+        self.assertEqual([row["uuid"] for row in unknown["results"]], [str(uncoded.pk)])
+
+        report = self.client.get(url + "report/")
+        self.assertEqual(report.status_code, 200, report.content)
+        cluster = next(item for item in report.json()["data"]["failure_clusters"] if item["code"] == "timeout")
+        self.assertEqual(cluster["count"], page["count"])
+
+    def test_report_distinguishes_unjudged_cases_from_inconclusive_verdicts(self):
+        """A placeholder and a durable inconclusive verdict must not count alike."""
+        dataset = self._create_dataset()
+        batch = EvaluationRun.objects.create(dataset_id=dataset["uuid"], status=EvaluationRun.Status.CANCELLED)
+        cases = {}
+        for verdict, fields in (
+            ("not_run", {}),
+            ("unjudged", {"source_run_uuid": uuid.uuid4()}),
+            ("inconclusive", {"scores": {"answer_correctness": {"status": "inconclusive", "score": None}}}),
+            ("legacy_inconclusive", {"issues": [{"code": "missing_citation"}]}),
+            ("failed", {"passed": False, "dispatch_attempts": 3}),
+            ("passed", {"passed": True}),
+        ):
+            case = EvaluationCase.objects.create(dataset_id=dataset["uuid"], input=verdict)
+            result = EvaluationResult.objects.create(evaluation_run=batch, case=case, **fields)
+            cases[verdict] = str(result.pk)
+        url = f"/api/lens/admin/evaluation/runs/{batch.pk}/"
+
+        summary = self.client.get(url + "report/").json()["data"]["summary"]
+        self.assertEqual(summary["total_cases"], 6)
+        self.assertEqual(summary["inconclusive_cases"], 2)
+        self.assertEqual(summary["unjudged_cases"], 2)
+
+        page = self.client.get(url + "results/", {"verdict": "inconclusive", "page_size": 1}).json()["data"]
+        self.assertEqual(page["count"], 2)
+        self.assertEqual([(row["uuid"], row["verdict"]) for row in page["results"]], [
+            (cases["inconclusive"], "inconclusive"),
+        ])
+        raw_null = self.client.get(url + "results/", {"passed": "null"}).json()["data"]
+        self.assertEqual(raw_null["count"], 4)
+        self.assertEqual([row["verdict"] for row in raw_null["results"]], [
+            "not_run", "unjudged", "inconclusive", "inconclusive",
+        ])
+        unjudged = self.client.get(url + f"results/{cases['not_run']}/").json()["data"]
+        self.assertEqual(unjudged["verdict"], "not_run")
+        self.assertIsNone(unjudged["passed"])
+
+        comparison = self.client.get(url + "compare/", {"other": str(batch.pk)}).json()["data"]
+        self.assertCountEqual([row["left"]["verdict"] for row in comparison["cases"]], [
+            "not_run", "unjudged", "inconclusive", "inconclusive", "failed", "passed",
+        ])
+
+    def test_report_retry_count_matches_requeued_cases(self):
+        """Count what the retry action will requeue, including eligible ungraded cases."""
+        dataset = self._create_dataset()
+        cases = [
+            EvaluationCase.objects.create(dataset_id=dataset["uuid"], input=f"Case {index}")
+            for index in range(4)
+        ]
+        for status, verdicts, expected in [
+            (EvaluationRun.Status.CANCELLED, [True, False, None, None], 3),
+            (EvaluationRun.Status.COMPLETED, [True, False, None, None], 2),
+            (EvaluationRun.Status.COMPLETED, [True], 0),
+        ]:
+            with self.subTest(status=status, expected=expected):
+                batch = EvaluationRun.objects.create(dataset_id=dataset["uuid"], status=status)
+                for index, passed in enumerate(verdicts):
+                    EvaluationResult.objects.create(
+                        evaluation_run=batch,
+                        case=cases[index],
+                        passed=passed,
+                        dispatch_attempts=int(index in {1, 2}),
+                    )
+                url = f"/api/lens/admin/evaluation/runs/{batch.pk}/"
+                report = self.client.get(url + "report/")
+                self.assertEqual(report.status_code, 200, report.content)
+                self.assertEqual(report.json()["data"]["summary"]["retryable_cases"], expected)
+
+                with patch("lens.views.evaluation.start_evaluation_run") as dispatch:
+                    retry = self.client.post(url + "retry/")
+                self.assertEqual(retry.status_code, 200, retry.content)
+                self.assertEqual(retry.json()["data"]["retried_cases"], expected)
+                self.assertEqual(dispatch.call_count, int(expected > 0))
+
     def test_launch_rejects_when_no_online_node_is_available(self):
         dataset = self._create_dataset()
         cases_url = f"/api/lens/admin/evaluation/datasets/{dataset['uuid']}/cases/"

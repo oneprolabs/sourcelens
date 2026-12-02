@@ -6,7 +6,7 @@ them as long as the volume survives. Each run is one LangGraph thread keyed
 by its run_uuid; on a terminal state the thread is deleted so checkpoints
 never accumulate.
 
-The saver is a process-wide singleton: SqliteSaver 3.x serializes its own
+A saver is reused per storage namespace: SqliteSaver 3.x serializes its own
 access across threads, and checkpointing happens at agent node boundaries
 so the local writes are cheap.
 """
@@ -24,12 +24,14 @@ from langchain_core.messages import ToolMessage
 from langgraph.checkpoint.base import empty_checkpoint
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from .tenant_storage import TenantPaths
+
 LOGGER = logging.getLogger("lensnode")
 
-_CHECKPOINT_FILE = "lensnode.sqlite"
 _METADATA_SCHEMA_VERSION = 2
 _TRACE_SCHEMA_VERSION = 1
 _saver = None
+_tenant_savers = {}
 _saver_lock = threading.Lock()
 _database_lock = threading.RLock()
 
@@ -84,117 +86,132 @@ def checkpoint_ttl_hours() -> float:
     return max(value, 1.0) if math.isfinite(value) else 24.0
 
 
+def _checkpoint_database(paths):
+    """Resolve the database using the selected namespace and legacy override."""
+
+    override = os.getenv("LENSNODE_CHECKPOINT_DIR", "").strip()
+    return paths.checkpoint_database(override)
+
+
 def checkpoint_dir(workspace_path) -> str:
     """Return the directory holding the checkpoint SQLite file."""
 
-    configured = os.getenv("LENSNODE_CHECKPOINT_DIR", "").strip()
-    if configured:
-        return configured
-    return os.path.join(workspace_path, ".checkpoints")
+    return str(_checkpoint_database(TenantPaths.for_workspace(workspace_path)).parent)
 
 
 def get_checkpoint_saver(workspace_path) -> SqliteSaver:
-    """Return the process-wide SqliteSaver, creating it on first use."""
+    """Reuse the checkpoint saver for the selected storage namespace."""
 
     global _saver
-    if _saver is None:
-        with _saver_lock:
-            if _saver is None:
-                directory = checkpoint_dir(workspace_path)
-                os.makedirs(directory, mode=0o700, exist_ok=True)
-                os.chmod(directory, 0o700)
-                path = os.path.join(directory, _CHECKPOINT_FILE)
-                connection = sqlite3.connect(
-                    path, check_same_thread=False
-                )
-                os.chmod(path, 0o600)
-                # Rollback journal, not WAL: WAL coordination across the
-                # Docker Desktop bind mount can leave commits invisible to
-                # other connections, which makes terminal cleanup appear to
-                # not run. The checkpoint writes are small and local, so
-                # rollback journal is plenty.
-                saver = SqliteSaver(connection)
-                # Metadata and LangGraph checkpoints share one connection,
-                # so every transaction must also share one re-entrant lock.
-                saver.lock = _database_lock
-                saver.setup()
-                connection.execute("PRAGMA journal_mode=DELETE")
-                connection.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS lensnode_run_metadata (
-                        run_uuid TEXT PRIMARY KEY,
-                        route_decision TEXT NOT NULL,
-                        history_assistant_turns INTEGER NOT NULL,
-                        runtime_state TEXT NOT NULL DEFAULT '{}',
-                        decision_gates TEXT NOT NULL DEFAULT '{}',
-                        checkpoint_id TEXT,
-                        schema_version INTEGER NOT NULL DEFAULT 1,
-                        updated_at REAL NOT NULL,
-                        orphaned_at REAL
-                    )
-                    """
-                )
-                columns = {
-                    row[1]
-                    for row in connection.execute(
-                        "PRAGMA table_info(lensnode_run_metadata)"
-                    ).fetchall()
-                }
-                if "runtime_state" not in columns:
-                    connection.execute(
-                        "ALTER TABLE lensnode_run_metadata "
-                        "ADD COLUMN runtime_state TEXT NOT NULL DEFAULT '{}'"
-                    )
-                if "orphaned_at" not in columns:
-                    connection.execute(
-                        "ALTER TABLE lensnode_run_metadata "
-                        "ADD COLUMN orphaned_at REAL"
-                    )
-                if "checkpoint_id" not in columns:
-                    connection.execute(
-                        "ALTER TABLE lensnode_run_metadata "
-                        "ADD COLUMN checkpoint_id TEXT"
-                    )
-                if "decision_gates" not in columns:
-                    connection.execute(
-                        "ALTER TABLE lensnode_run_metadata "
-                        "ADD COLUMN decision_gates TEXT NOT NULL DEFAULT '{}'"
-                    )
-                if "schema_version" not in columns:
-                    connection.execute(
-                        "ALTER TABLE lensnode_run_metadata "
-                        "ADD COLUMN schema_version INTEGER "
-                        "NOT NULL DEFAULT 1"
-                    )
-                # A fresh process means every retained thread may have just
-                # become orphaned. Start a full local retention window now so
-                # it cannot expire before the control plane's advertised
-                # resume deadline.
-                connection.execute(
-                    """
-                    UPDATE lensnode_run_metadata
-                    SET orphaned_at = ?
-                    WHERE orphaned_at IS NULL
-                    """,
-                    (time.time(),),
-                )
-                connection.commit()
-                _saver = saver
-                LOGGER.info("Agent run checkpoints enabled: %s", path)
-    return _saver
+    paths = TenantPaths.for_workspace(workspace_path)
+    database = _checkpoint_database(paths)
+    with _saver_lock:
+        if paths.tenant_uuid is not None:
+            if database not in _tenant_savers:
+                _tenant_savers[database] = _open_checkpoint_saver(database)
+            return _tenant_savers[database]
+        if _saver is None:
+            _saver = _open_checkpoint_saver(database)
+        return _saver
+
+
+def _open_checkpoint_saver(path):
+    """Initialize checkpoint tables for one durable store."""
+
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    path.parent.chmod(0o700)
+    connection = sqlite3.connect(
+        path, check_same_thread=False
+    )
+    os.chmod(path, 0o600)
+    # Rollback journal, not WAL: WAL coordination across the
+    # Docker Desktop bind mount can leave commits invisible to
+    # other connections, which makes terminal cleanup appear to
+    # not run. The checkpoint writes are small and local, so
+    # rollback journal is plenty.
+    saver = SqliteSaver(connection)
+    # Metadata and LangGraph checkpoints share one connection,
+    # so every transaction must also share one re-entrant lock.
+    saver.lock = _database_lock
+    saver.setup()
+    connection.execute("PRAGMA journal_mode=DELETE")
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS lensnode_run_metadata (
+            run_uuid TEXT PRIMARY KEY,
+            route_decision TEXT NOT NULL,
+            history_assistant_turns INTEGER NOT NULL,
+            runtime_state TEXT NOT NULL DEFAULT '{}',
+            decision_gates TEXT NOT NULL DEFAULT '{}',
+            checkpoint_id TEXT,
+            schema_version INTEGER NOT NULL DEFAULT 1,
+            updated_at REAL NOT NULL,
+            orphaned_at REAL
+        )
+        """
+    )
+    columns = {
+        row[1]
+        for row in connection.execute(
+            "PRAGMA table_info(lensnode_run_metadata)"
+        ).fetchall()
+    }
+    if "runtime_state" not in columns:
+        connection.execute(
+            "ALTER TABLE lensnode_run_metadata "
+            "ADD COLUMN runtime_state TEXT NOT NULL DEFAULT '{}'"
+        )
+    if "orphaned_at" not in columns:
+        connection.execute(
+            "ALTER TABLE lensnode_run_metadata "
+            "ADD COLUMN orphaned_at REAL"
+        )
+    if "checkpoint_id" not in columns:
+        connection.execute(
+            "ALTER TABLE lensnode_run_metadata "
+            "ADD COLUMN checkpoint_id TEXT"
+        )
+    if "decision_gates" not in columns:
+        connection.execute(
+            "ALTER TABLE lensnode_run_metadata "
+            "ADD COLUMN decision_gates TEXT NOT NULL DEFAULT '{}'"
+        )
+    if "schema_version" not in columns:
+        connection.execute(
+            "ALTER TABLE lensnode_run_metadata "
+            "ADD COLUMN schema_version INTEGER "
+            "NOT NULL DEFAULT 1"
+        )
+    # A fresh process means every retained thread may have just
+    # become orphaned. Start a full local retention window now so
+    # it cannot expire before the control plane's advertised
+    # resume deadline.
+    connection.execute(
+        """
+        UPDATE lensnode_run_metadata
+        SET orphaned_at = ?
+        WHERE orphaned_at IS NULL
+        """,
+        (time.time(),),
+    )
+    connection.commit()
+    LOGGER.info("Agent run checkpoints enabled: %s", path)
+    return saver
 
 
 def close_checkpoint_saver() -> bool:
-    """Close and clear the process-wide checkpoint saver."""
+    """Close the node's legacy and tenant checkpoint stores."""
 
     global _saver
-    with _saver_lock:
-        if _saver is None:
-            return False
-        with _database_lock:
-            _saver.conn.close()
-            _saver = None
-    return True
+    with _saver_lock, _database_lock:
+        savers = [*_tenant_savers.values()]
+        if _saver is not None:
+            savers.append(_saver)
+        for saver in savers:
+            saver.conn.close()
+        _tenant_savers.clear()
+        _saver = None
+        return bool(savers)
 
 
 def thread_config(run_uuid):
@@ -643,8 +660,11 @@ def cleanup_expired_checkpoints(workspace_path, active_run_uuids=()):
     if not checkpoint_enabled() or not workspace_path:
         return 0
     try:
-        saver = get_checkpoint_saver(workspace_path)
-        return _cleanup_expired_checkpoints(saver, active_run_uuids, workspace_path)
+        paths = TenantPaths.for_workspace(workspace_path)
+        if paths.tenant_uuid is not None and not _checkpoint_database(paths).is_file():
+            return 0
+        saver = get_checkpoint_saver(paths)
+        return _cleanup_expired_checkpoints(saver, active_run_uuids, paths.workspace)
     except Exception:
         LOGGER.exception("Failed to clean up expired run checkpoints")
         return 0
@@ -657,8 +677,8 @@ def cleanup_run_checkpoint(run_uuid, workspace_path=None):
         from .plugin_agent import cleanup_plugin_state
 
         try:
-            cleanup_plugin_state(workspace_path, run_uuid)
-        except (OSError, RuntimeError):
+            cleanup_plugin_state(TenantPaths.for_workspace(workspace_path).workspace, run_uuid)
+        except (OSError, RuntimeError, ValueError):
             LOGGER.exception("Failed to clean up Plugin state for run %s", run_uuid)
     if not checkpoint_enabled():
         return

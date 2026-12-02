@@ -152,6 +152,58 @@ RECOVERY_MESSAGES = {
 }
 
 
+LEGACY_RUN_ERROR_CODES = {
+    "ENVIRONMENT_NOT_BOUND": "SKILL_ENVIRONMENT_REQUIRED",
+    "ENVIRONMENT_REFERENCE_MISSING": "SKILL_ENVIRONMENT_REQUIRED",
+    "MISSING MCP ENVIRONMENT VARIABLE": "MCP_ENVIRONMENT_REQUIRED",
+}
+
+
+def public_run_error(value):
+    """Expose stable recovery codes without provider messages, host paths or credentials."""
+    if not value:
+        return ""
+    code = str(value).split(":", 1)[0].strip()
+    code = LEGACY_RUN_ERROR_CODES.get(code.upper(), code)
+    allowed = PUBLIC_RUNTIME_CODES | {
+        "LENS_RUN_FAILED",
+        "LENS_RUN_TIMEOUT",
+        "LENS_RUN_CANCELLED",
+        "LENSNODE_REQUIRED",
+        "LENSNODE_UNAVAILABLE",
+        "LENSNODE_OFFLINE",
+        "LENSNODE_QUEUE_TIMEOUT",
+        "LENSNODE_DISCONNECTED",
+        "LENSNODE_BUSY",
+        "LENSNODE_NOT_APPROVED",
+        "LENSNODE_TOKEN_REVOKED",
+        "LENSNODE_DRAINING",
+        "LENSNODE_TASK_UNAVAILABLE",
+        "LENSNODE_DIR_UNAVAILABLE",
+        "LENSNODE_RESULT_TIMEOUT",
+        "LENSNODE_RESUME_EXPIRED",
+        "LENSNODE_RESUME_UNSUPPORTED",
+        "LENS_CHANNEL_LAYER_UNAVAILABLE",
+        "GENERAL_CHAT_SKILL_REQUIRED",
+        "SKILL_ENVIRONMENT_REQUIRED",
+        "MCP_ENVIRONMENT_REQUIRED",
+        "ATTACHMENT_UNREADABLE",
+        "DOCUMENT_ATTACHMENTS_UNSUPPORTED_BY_LENSNODE",
+        "DOCUMENT_ATTACHMENT_STATE_UNAVAILABLE",
+        "DOCUMENT_ATTACHMENT_UNAVAILABLE",
+        "IMAGE_PREPROCESSING_FAILED",
+        "VISION_MODEL_CONFIGURATION_INVALID",
+        "MODEL_NOT_VISION_CAPABLE",
+        "VISION_MODEL_NOT_CONFIGURED",
+        "VISION_PROVIDER_QUOTA_EXCEEDED",
+        "VISION_PROVIDER_UNAVAILABLE",
+        "ASSISTANT_ARCHIVED",
+        "ASSISTANT_DISABLED",
+        "DATASOURCE_DISABLED",
+    }
+    return code if code in allowed else "LENS_RUN_FAILED"
+
+
 def sanitize_loaded_skills(items):
     """Return Skill identities without definitions or environment data."""
 
@@ -617,6 +669,15 @@ def sanitize_runtime_event(item):
             "visibility": "user",
             "payload": _sanitize_payload(event_type, item.get("payload")),
         }
+        observed_at = item.get("_plan_observed_at")
+        if event_type == "plan.updated" and isinstance(observed_at, str) and len(observed_at) <= 40:
+            try:
+                timestamp = datetime.fromisoformat(observed_at)
+            except ValueError:
+                pass
+            else:
+                if timestamp.tzinfo is not None:
+                    output["ts"] = timestamp.isoformat(timespec="milliseconds")
         assistant_name = _text(item.get("assistant_name"), 160).strip()
         if assistant_name:
             output["assistant_name"] = assistant_name

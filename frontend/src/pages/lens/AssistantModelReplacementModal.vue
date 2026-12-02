@@ -31,7 +31,7 @@
             id="replacement-assistant-picker"
             ref="assistantPickerTrigger"
             type="button"
-            class="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm text-theme shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50"
+            class="sl-dropdown-trigger flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 text-left text-sm text-theme shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50"
             :aria-expanded="assistantPickerOpen"
             :aria-label="t(`${prefix}.assistants`)"
             aria-controls="replacement-assistant-options"
@@ -53,7 +53,7 @@
               v-if="assistantPickerOpen"
               id="replacement-assistant-options"
               ref="assistantPickerMenu"
-              class="fixed z-[120] flex flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-lg"
+              class="sl-dropdown-panel fixed z-[120] flex flex-col overflow-hidden"
               :style="assistantPickerStyle"
               @keydown.esc.stop="closeAssistantPicker"
               @keydown.tab.stop="handleAssistantPickerTab"
@@ -75,7 +75,7 @@
                 </label>
               </div>
               <label
-                class="flex shrink-0 cursor-pointer items-center gap-3 border-b border-line px-3 py-2.5 text-sm text-ink-600 hover:bg-surface-sunken"
+                class="sl-dropdown-item sl-dropdown-list-item flex shrink-0 cursor-pointer items-center gap-3 border-b border-line px-3 text-ink-600 hover:bg-surface-sunken"
               >
                 <input
                   type="checkbox"
@@ -117,7 +117,7 @@
                 <label
                   v-for="row in visibleAssistants"
                   :key="row.uuid"
-                  class="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors hover:bg-surface-sunken"
+                  class="sl-dropdown-item sl-dropdown-list-item flex cursor-pointer items-center gap-3 px-2 transition-colors hover:bg-surface-sunken"
                   :class="{
                     'bg-surface-selected': assistantSelection.includes(row.uuid)
                   }"
@@ -306,7 +306,6 @@ import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage } from '@/utils/api'
 
 import { formatLLMConfigLabel, normalizeList } from './adminHelpers'
 import {
@@ -318,7 +317,8 @@ import {
 
 const props = defineProps({
   assistants: { type: Array, required: true },
-  selectedUuids: { type: Array, required: true }
+  selectedUuids: { type: Array, required: true },
+  initialField: { type: String, default: 'agent_model_ref' }
 })
 const emit = defineEmits(['close', 'updated', 'refresh'])
 const { t } = useI18n()
@@ -389,7 +389,7 @@ function handleAssistantPickerTab(event) {
     closeAssistantPicker()
   }
 }
-const field = ref('agent_model_ref')
+const field = ref(props.initialField)
 const target = ref('')
 const models = ref([])
 const loading = ref(true)
@@ -486,7 +486,7 @@ async function submit() {
       error.value = t(`${prefix}.conflict`)
       emit('refresh')
     } else {
-      error.value = extractErrorMessage(err, t('lensAdmin.messages.saveFailed'))
+      error.value = t('lensAdmin.messages.saveFailed')
     }
   } finally {
     busy.value = false
@@ -499,7 +499,7 @@ onMounted(async () => {
       await llmAdminApi.getLLMConfigAll({ scope: 'global', model_type: 'all' })
     )
   } catch (err) {
-    error.value = extractErrorMessage(err, t('lensAdmin.messages.loadFailed'))
+    error.value = t('lensAdmin.messages.loadFailed')
   } finally {
     loading.value = false
   }

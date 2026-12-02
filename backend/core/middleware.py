@@ -1,7 +1,34 @@
 """
 Custom middleware for the core application.
 """
+import logging
+from uuid import uuid4
+
 from django.conf import settings
+from django.utils.cache import patch_cache_control
+
+logger = logging.getLogger(__name__)
+
+
+class ApiServerErrorRequestIdMiddleware:
+    """Attach an opaque reference to API server errors and log the same reference."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.path_info.startswith("/api/") and 500 <= response.status_code < 600:
+            request_id = uuid4().hex
+            response["X-Request-ID"] = request_id
+            patch_cache_control(response, no_store=True)
+            logger.error(
+                "API server error: request_id=%s status=%s route=%s",
+                request_id,
+                response.status_code,
+                getattr(request.resolver_match, "route", None) or "unresolved",
+            )
+        return response
 
 
 class LanguageCodeMappingMiddleware:

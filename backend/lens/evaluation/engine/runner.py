@@ -1,6 +1,7 @@
 """Evaluation node selection and capacity helpers."""
 
 from lens.models import GlobalSetting, LensNode, Run
+from lens.node_access import nodes_available_to_tenant
 
 _ACTIVE_RUN_STATUSES = (
     Run.Status.QUEUED,
@@ -33,16 +34,17 @@ def evaluation_node_capacity(node):
     return max(int(node.evaluation_concurrency_limit or 0) - active, 0)
 
 
-def evaluation_candidate_nodes(assistant=None):
+def evaluation_candidate_nodes(assistant=None, *, tenant_id=None):
     """Return online candidates from the configured pool without cross-pool fallback."""
 
     pool = evaluation_execution_pool()
     online = LensNode.objects.filter(
         pool=pool,
         status=LensNode.Status.ONLINE,
-        enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+        enrollment_status__in=LensNode.approved_statuses(),
         token_revoked=False,
     )
+    online = nodes_available_to_tenant(tenant_id, online)
     if pool == LensNode.Pool.DEFAULT and assistant is not None and assistant.lensnode_id:
         bound = online.filter(pk=assistant.lensnode_id).first()
         return [bound] if bound is not None else []
@@ -50,7 +52,8 @@ def evaluation_candidate_nodes(assistant=None):
         from lens.services import _compatible_execution_lensnodes
 
         return [
-            node for node in _compatible_execution_lensnodes(assistant, run_source=Run.Source.USER)
+            node
+            for node in _compatible_execution_lensnodes(assistant, run_source=Run.Source.USER, tenant_id=tenant_id)
             if node.pool == pool
         ]
     if assistant is not None:
@@ -68,11 +71,7 @@ def evaluation_candidate_nodes(assistant=None):
 def evaluation_nodes_with_capacity():
     """Return online nodes that still have a free evaluation slot."""
 
-    return [
-        node
-        for node in evaluation_candidate_nodes()
-        if evaluation_node_capacity(node) > 0
-    ]
+    return [node for node in evaluation_candidate_nodes() if evaluation_node_capacity(node) > 0]
 
 
 def select_evaluation_lensnode():
@@ -87,12 +86,12 @@ def select_evaluation_lensnode():
     )[0]
 
 
-def destination_nodes_with_capacity(assistant):
+def destination_nodes_with_capacity(assistant, *, tenant_id=None):
     """Return candidate nodes with capacity, drained and sorted for dispatch."""
 
     available = [
         node
-        for node in evaluation_candidate_nodes(assistant)
+        for node in evaluation_candidate_nodes(assistant, tenant_id=tenant_id)
         if evaluation_node_capacity(node) > 0
     ]
     return sorted(

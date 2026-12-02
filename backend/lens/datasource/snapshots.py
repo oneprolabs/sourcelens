@@ -8,6 +8,8 @@ from ..models import (
     SessionDataSource,
 )
 
+from .storage_paths import DatasourceMediaPaths
+
 MOUNT_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 MOUNT_NAME_MAX_LENGTH = 120
 
@@ -63,7 +65,7 @@ def capture_session_datasources(session, assistant, bindings=None):
             storage_key = (
                 version.storage_key if version is not None else item.storage_key
                 if item is not None
-                else f"datasources/{binding.datasource.uuid}"
+                else str(DatasourceMediaPaths.for_datasource(binding.datasource).prefix)
             )
             mount_name = binding.mount_name
             if len(items) > 1 and item is not None:

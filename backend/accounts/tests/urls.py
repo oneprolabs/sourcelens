@@ -23,6 +23,7 @@ from accounts.views.management import (
 from accounts.views.password import (
     ConfirmPasswordResetView,
     SendPasswordResetEmailView,
+    ValidatePasswordResetLinkView,
 )
 
 
@@ -44,6 +45,10 @@ urlpatterns = [
     path(
         "api/v1/auth/password/reset",
         SendPasswordResetEmailView.as_view(),
+    ),
+    path(
+        "api/v1/auth/password/reset/validate",
+        ValidatePasswordResetLinkView.as_view(),
     ),
     path(
         "api/v1/auth/password/reset/confirm",

@@ -95,6 +95,10 @@ start_celery_worker() {
     DEFAULT_CONCURRENCY=${CELERY_CONCURRENCY:-$CPU_COUNT}
     REQUIRED_QUEUES=${CELERY_REQUIRED_QUEUES:-backend,lens}
     WORKER_QUEUES=${CELERY_WORKER_QUEUES:-backend,lens}
+    case ",$WORKER_QUEUES," in
+        *",lens-v2,"*) ;;
+        *) WORKER_QUEUES="$WORKER_QUEUES,lens-v2" ;;
+    esac
     for required_queue in ${REQUIRED_QUEUES//,/ }; do
         case ",$WORKER_QUEUES," in
             *",$required_queue,"*) ;;

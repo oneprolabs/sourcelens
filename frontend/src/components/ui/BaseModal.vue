@@ -12,14 +12,19 @@
         v-if="show"
         ref="dialogRef"
         class="fixed inset-0 z-[70] overflow-y-auto"
-        role="dialog"
+        :class="{ 'modal-confirmation': confirmation }"
+        :role="confirmation ? 'alertdialog' : 'dialog'"
         aria-modal="true"
         :aria-label="title"
+        :aria-describedby="descriptionId"
+        :tabindex="confirmation ? -1 : undefined"
         @click="handleBackdropClick"
       >
-        <div class="flex min-h-full items-center justify-center p-4">
+        <div
+          class="modal-position flex min-h-full items-center justify-center p-4"
+        >
           <div
-            class="fixed inset-0 bg-ink-950/50 transition-opacity"
+            class="modal-scrim fixed inset-0 bg-ink-950/50 transition-opacity"
             aria-hidden="true"
           />
 
@@ -34,12 +39,14 @@
             <div
               v-if="show"
               tabindex="-1"
+              data-modal-panel
               class="relative transform overflow-hidden rounded-lg bg-surface text-left shadow-xl transition-all w-full max-h-[90vh] sm:max-h-[90vh] flex flex-col my-4 sm:my-8"
               :class="maxWidthClass"
               @click.stop
             >
               <!-- Header -->
               <div
+                v-if="!confirmation"
                 class="flex-shrink-0 flex items-start justify-between gap-3 bg-surface px-4 pt-5 pb-3 sm:px-6 sm:pt-6 sm:pb-4 border-b border-line"
               >
                 <h3
@@ -76,8 +83,20 @@
               <div
                 class="flex-1 overflow-y-auto -webkit-overflow-scrolling-touch min-h-0"
               >
-                <div class="bg-surface px-4 py-4 sm:px-6 sm:py-4">
-                  <div v-if="icon" class="sm:flex sm:items-start">
+                <div class="modal-body bg-surface px-4 py-4 sm:px-6 sm:py-4">
+                  <template v-if="confirmation">
+                    <span
+                      v-if="icon"
+                      class="modal-confirmation-icon"
+                      :data-icon-type="iconType || 'error'"
+                      aria-hidden="true"
+                    >
+                      <component :is="icon" :size="18" />
+                    </span>
+                    <h3 class="modal-confirmation-title">{{ title }}</h3>
+                    <slot />
+                  </template>
+                  <div v-else-if="icon" class="sm:flex sm:items-start">
                     <div
                       class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full sm:mx-0 sm:h-10 sm:w-10"
                       :class="iconClasses"
@@ -98,7 +117,7 @@
               <!-- Footer (fixed at bottom) -->
               <div
                 v-if="$slots.footer"
-                class="bg-surface-sunken px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6 flex-shrink-0 border-t border-line"
+                class="modal-footer bg-surface-sunken px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6 flex-shrink-0 border-t border-line"
               >
                 <slot name="footer" />
               </div>
@@ -133,13 +152,17 @@ const props = defineProps({
     type: String,
     default: ''
   },
+  confirmation: Boolean,
+  descriptionId: {
+    type: String,
+    default: undefined
+  },
   icon: {
     type: [String, Object],
     default: null
   },
   iconType: {
     type: String,
-    default: 'info',
     validator: (value) =>
       ['info', 'success', 'warning', 'error'].includes(value)
   },
@@ -179,7 +202,7 @@ const iconClasses = computed(() => {
     error: 'bg-red-100 text-red-600'
   }
 
-  return typeClasses[props.iconType]
+  return typeClasses[props.iconType || 'info']
 })
 
 const MAX_WIDTH_CLASSES = {
@@ -277,6 +300,158 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.modal-confirmation {
+  --confirmation-warning: #c27a0a;
+  --confirmation-warning-bg: #fff4de;
+  --confirmation-danger-button: #ca4838;
+  --confirmation-danger-label: #fff;
+  --confirmation-surface: #fff;
+  --confirmation-title: #17181c;
+  --confirmation-text: #43454c;
+  --confirmation-edge: #dcdce1;
+  --confirmation-divider: #e8e8ec;
+  --confirmation-scrim: rgb(23 24 28 / 38%);
+  --confirmation-shadow:
+    0 6px 20px rgb(23 24 28 / 10%), 0 18px 48px rgb(23 24 28 / 8%);
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.07px;
+}
+:global(:root[data-theme='dark'] .modal-confirmation) {
+  --confirmation-warning: #efb04c;
+  --confirmation-warning-bg: rgb(239 176 76 / 14%);
+  --confirmation-danger-button: #f2806f;
+  --confirmation-danger-label: #222328;
+  --confirmation-surface: #222328;
+  --confirmation-title: #ececef;
+  --confirmation-text: #c6c8cf;
+  --confirmation-edge: #3a3c44;
+  --confirmation-divider: #2e3036;
+  --confirmation-scrim: rgb(0 0 0 / 55%);
+  --confirmation-shadow:
+    0 8px 24px rgb(0 0 0 / 50%), 0 20px 48px rgb(0 0 0 / 40%);
+}
+.modal-confirmation .modal-scrim {
+  background: var(--confirmation-scrim);
+}
+.modal-confirmation [data-modal-panel] {
+  max-width: 480px;
+  margin: 0;
+  border: 1px solid var(--confirmation-edge);
+  border-radius: 14px;
+  background: var(--confirmation-surface);
+  box-shadow: var(--confirmation-shadow);
+}
+.modal-confirmation .modal-body {
+  padding: 22px 24px 18px;
+  background: transparent;
+}
+.modal-confirmation-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 9px;
+  background: #fdeceb;
+  color: #d4503f;
+}
+:global(:root[data-theme='dark'] .modal-confirmation-icon) {
+  background: rgb(242 128 111 / 0.14);
+  color: #f2806f;
+}
+.modal-confirmation-icon[data-icon-type='success'],
+.modal-confirmation-icon[data-icon-type='info'] {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.modal-confirmation-icon[data-icon-type='warning'] {
+  background: var(--confirmation-warning-bg);
+  color: var(--confirmation-warning);
+}
+.modal-confirmation-title {
+  margin: 0 0 7px;
+  color: var(--confirmation-title);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.018em;
+}
+.modal-confirmation .modal-body :deep(.confirmation-description) {
+  color: var(--confirmation-text);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.modal-confirmation .modal-footer {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 24px;
+  border-color: var(--confirmation-divider);
+  background: transparent;
+}
+.modal-confirmation .modal-footer :deep([data-ui-button]) {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.modal-confirmation .modal-footer :deep([data-variant='outline']) {
+  border-color: var(--confirmation-edge);
+  background: var(--confirmation-surface);
+  color: var(--confirmation-text);
+}
+.modal-confirmation .modal-footer :deep([data-variant='outline']:hover) {
+  background: var(--sl-bg-hover);
+}
+.modal-confirmation .modal-footer :deep([data-variant='danger']) {
+  border-color: transparent;
+  background: var(--confirmation-danger-button);
+  color: var(--confirmation-danger-label);
+}
+.modal-confirmation .modal-footer :deep([data-variant='danger']:enabled:hover) {
+  background: color-mix(in srgb, var(--confirmation-danger-button) 92%, black);
+}
+@media (max-width: 820px) {
+  .modal-confirmation .modal-position {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal-confirmation [data-modal-panel] {
+    max-width: none;
+  }
+  .modal-confirmation .modal-body {
+    padding: 18px 16px 14px;
+  }
+  .modal-confirmation .modal-footer {
+    flex-direction: column-reverse;
+    gap: 4px;
+    padding: 4px 16px max(6px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .modal-confirmation .modal-footer :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+}
+@media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  .modal-confirmation .modal-footer {
+    padding-block: 7px;
+  }
+}
 @media (max-width: 767px), (hover: none), (pointer: coarse) {
   .modal-close-btn {
     width: 44px;

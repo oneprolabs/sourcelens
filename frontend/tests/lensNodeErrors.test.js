@@ -14,10 +14,10 @@ test('maps an unavailable LensNode to the offline retry message', () => {
   assert.deepEqual(seen, ['lensNodeErrors.offline'])
 })
 
-test('names the empty datasource behind a target failure', () => {
+test('explains a bound datasource failure without showing the diagnostic suffix', () => {
   const seen = []
   const message = lensNodeErrorMessage(
-    'DATASOURCE_UNAVAILABLE:ray.sun',
+    'DATASOURCE_UNAVAILABLE:PRIVATE_MCP_TOKEN=fixture-only at /private/workspace',
     (key, params) => {
       seen.push([key, params])
       return key
@@ -25,9 +25,7 @@ test('names the empty datasource behind a target failure', () => {
   )
 
   assert.equal(message, 'lensNodeErrors.datasourceUnavailable')
-  assert.deepEqual(seen, [
-    ['lensNodeErrors.datasourceUnavailable', { name: 'ray.sun' }]
-  ])
+  assert.deepEqual(seen, [['lensNodeErrors.datasourceUnavailable', undefined]])
 })
 
 test('falls back for a raw LensNode datasource target failure', () => {
@@ -74,5 +72,30 @@ test('returns no message for an unmapped error code', () => {
   assert.equal(
     lensNodeErrorMessage('SOME_UNKNOWN_CODE', (key) => key),
     ''
+  )
+})
+
+test('explains why a queued question cannot run after disabling its assistant', () => {
+  assert.equal(
+    lensNodeErrorMessage('ASSISTANT_DISABLED', (key) => key),
+    'lensNodeErrors.assistantDisabled'
+  )
+})
+
+test('recognizes runtime environment failures without interpolating names or values', () => {
+  const t = (key, params) => {
+    assert.equal(params, undefined)
+    return key
+  }
+  assert.equal(
+    lensNodeErrorMessage(
+      'Missing MCP environment variable: PRIVATE_MCP_TOKEN',
+      t
+    ),
+    'lensNodeErrors.mcpEnvironmentRequired'
+  )
+  assert.equal(
+    lensNodeErrorMessage('SKILL_ENVIRONMENT_REQUIRED:PRIVATE_SKILL_TOKEN', t),
+    'lensNodeErrors.skillEnvironmentRequired'
   )
 })

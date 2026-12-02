@@ -89,7 +89,10 @@ test('email code verification maps actionable errors in every locale', async () 
     source('locales/es.json')
   ])
 
-  assert.match(component, /getVerificationErrorMessage\(error, t\)/)
+  assert.match(
+    component,
+    /getVerificationErrorMessage\(error, t, fallbackKey\)/
+  )
   assert.match(utility, /data \|\| response/)
 
   const module = await import(

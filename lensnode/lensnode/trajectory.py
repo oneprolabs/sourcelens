@@ -339,7 +339,7 @@ class RunTrajectory:
         with self._lock:
             return self._snapshot_unlocked()
 
-    def merge_resume_state(self, trace_state):
+    def merge_resume_state(self, trace_state, *, include_sequence=True):
         """Merge checkpoint-only open-call state without moving backwards."""
 
         if not isinstance(trace_state, dict):
@@ -347,10 +347,11 @@ class RunTrajectory:
         if trace_state.get("trace_schema_version") != TRACE_SCHEMA_VERSION:
             raise ValueError("Unsupported trajectory checkpoint schema")
         with self._lock:
-            self._sequence = max(
-                self._sequence,
-                int(trace_state.get("last_trace_seq") or 0),
-            )
+            if include_sequence:
+                self._sequence = max(
+                    self._sequence,
+                    int(trace_state.get("last_trace_seq") or 0),
+                )
             self._attempt = max(
                 self._attempt,
                 int(trace_state.get("current_attempt") or 1),

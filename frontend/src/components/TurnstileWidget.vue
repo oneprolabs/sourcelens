@@ -1,21 +1,28 @@
 <template>
-  <div ref="container" class="turnstile-widget"></div>
+  <div class="turnstile-widget">
+    <div ref="container" class="turnstile-target"></div>
+  </div>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { getTurnstileConfig } from '@/config/runtime'
+import { usePreferencesStore } from '@/store/preferences'
 
 const SCRIPT_SRC =
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
 const emit = defineEmits(['verified', 'expired', 'error'])
+const { locale } = useI18n()
+const preferences = usePreferencesStore()
 
 const { siteKey } = getTurnstileConfig(import.meta.env.VITE_TURNSTILE_SITE_KEY)
 const container = ref(null)
 let widgetId = null
 let bypassed = false
 let disposed = false
+let renderVersion = 0
 
 /**
  * Load the Cloudflare Turnstile script once and resolve when ready.
@@ -63,16 +70,46 @@ onMounted(async () => {
   }
   try {
     await loadScript()
-    if (disposed) return
+    if (!disposed) renderWidget()
+  } catch (err) {
+    if (!disposed) emit('error', err)
+  }
+})
+
+/**
+ * Apply the app's appearance and locale without reusing a previous token.
+ */
+function renderWidget() {
+  const version = ++renderVersion
+  if (widgetId !== null) {
+    window.turnstile.remove(widgetId)
+    widgetId = null
+    emit('expired')
+  }
+
+  const report =
+    (event) =>
+    (...args) => {
+      if (!disposed && version === renderVersion) emit(event, ...args)
+    }
+
+  try {
     widgetId = window.turnstile.render(container.value, {
       sitekey: siteKey,
-      callback: (token) => emit('verified', token),
-      'expired-callback': () => emit('expired'),
-      'error-callback': () => emit('error')
+      size: 'flexible',
+      theme: preferences.resolvedTheme,
+      language: locale.value.toLowerCase(),
+      callback: report('verified'),
+      'expired-callback': report('expired'),
+      'error-callback': report('error')
     })
   } catch (err) {
     emit('error', err)
   }
+}
+
+watch([locale, () => preferences.resolvedTheme], () => {
+  if (widgetId !== null) renderWidget()
 })
 
 /**
@@ -100,8 +137,18 @@ defineExpose({ reset, hasSiteKey: !!siteKey })
 
 <style scoped>
 .turnstile-widget {
-  display: flex;
-  justify-content: center;
-  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.turnstile-widget:has(.turnstile-target:empty) {
+  display: none;
+}
+
+.turnstile-target {
+  /* Keep the provider's 300px minimum out of the form's intrinsic size. */
+  inline-size: max(100%, 300px);
+  line-height: 0;
 }
 </style>

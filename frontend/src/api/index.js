@@ -1,5 +1,6 @@
 import axios from 'axios'
 import apiConfig from '@/config/api'
+import { expiredLoginUrl } from '@/utils/authRedirect'
 
 function getCookie(name) {
   const value = `; ${document.cookie}`
@@ -20,6 +21,17 @@ const api = axios.create({
 // Track if token refresh is in progress to avoid concurrent refreshes
 let isRefreshing = false
 let failedQueue = []
+let isRedirectingToLogin = false
+
+const redirectExpiredSession = () => {
+  localStorage.removeItem('access_token')
+  localStorage.removeItem('refresh_token')
+  sessionStorage.removeItem('tenant_delegation')
+  if (isRedirectingToLogin) return
+  isRedirectingToLogin = true
+  const { pathname, search, hash } = window.location
+  window.location.href = expiredLoginUrl(`${pathname}${search}${hash}`)
+}
 
 const processQueue = (error, token = null) => {
   failedQueue.forEach((prom) => {
@@ -34,6 +46,17 @@ const processQueue = (error, token = null) => {
 
 api.interceptors.request.use(
   (config) => {
+    if (window.location.pathname.startsWith('/management/platform/catalog/')) {
+      config.headers['X-Catalog-Scope'] = 'official'
+    }
+    if (
+      window.location.pathname.startsWith('/management/platform/notifications/')
+    ) {
+      config.headers['X-Notification-Scope'] = 'platform'
+    }
+    if (window.location.pathname.startsWith('/management/platform/')) {
+      config.headers['X-Model-Scope'] = 'platform'
+    }
     // Don't add Authorization header for token refresh endpoint
     if (!config.url?.includes('/token/refresh')) {
       const token = localStorage.getItem('access_token')
@@ -49,6 +72,17 @@ api.interceptors.request.use(
 
     const uiLanguage = localStorage.getItem('userLanguage') || 'en'
     config.headers['Accept-Language'] = uiLanguage
+
+    try {
+      const delegation = JSON.parse(
+        sessionStorage.getItem('tenant_delegation') || 'null'
+      )
+      if (delegation?.delegation_id) {
+        config.headers['X-Delegation-ID'] = delegation.delegation_id
+      }
+    } catch {
+      sessionStorage.removeItem('tenant_delegation')
+    }
 
     return config
   },
@@ -66,14 +100,19 @@ api.interceptors.response.use(
     const originalRequest = error.config
 
     // Handle 401 Unauthorized errors
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      window.location.pathname !== '/login'
+    ) {
       // If refresh endpoint returns 401, token is invalid, redirect to login
       if (originalRequest.url?.includes('/token/refresh')) {
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
-        window.location.href = '/login'
+        redirectExpiredSession()
         return Promise.reject(error)
       }
+
+      originalRequest._retry = true
 
       // If already refreshing, queue this request
       // This prevents multiple concurrent refresh attempts
@@ -91,7 +130,6 @@ api.interceptors.response.use(
           })
       }
 
-      originalRequest._retry = true
       isRefreshing = true
 
       // Try to refresh token
@@ -142,9 +180,7 @@ api.interceptors.response.use(
         } catch (refreshError) {
           // Refresh failed, clear tokens and redirect to login
           processQueue(refreshError, null)
-          localStorage.removeItem('access_token')
-          localStorage.removeItem('refresh_token')
-          window.location.href = '/login'
+          redirectExpiredSession()
           return Promise.reject(refreshError)
         } finally {
           isRefreshing = false
@@ -152,9 +188,7 @@ api.interceptors.response.use(
       } else {
         // No refresh token, redirect to login
         isRefreshing = false
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
-        window.location.href = '/login'
+        redirectExpiredSession()
       }
     }
 

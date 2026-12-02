@@ -1,14 +1,15 @@
 import json
 import sqlite3
 from contextlib import contextmanager
-from pathlib import Path
+
+from .tenant_storage import TenantPaths
 
 
 class ConversionStopStore:
     """Persist task fences and original terminal results across daemon restarts."""
 
     def __init__(self, workspace_path):
-        self.path = Path(workspace_path) / ".lensnode" / "conversion-stops.sqlite3"
+        self.path = TenantPaths.for_workspace(workspace_path).conversion_stop_database
 
     @contextmanager
     def _connect(self):

@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from lens.consumers import LensNodeConsumer
-from lens.models import Assistant, LensNode, Run, RunTraceEvent, Session
+from lens.models import Assistant, LensNode, Run, RunDispatchAttempt, RunTraceEvent, Session
 from lens.run_trace import RunTraceValidationError, append_run_trace_events
 from lens.services import create_execution_run, dispatch_run_to_lensnode
 from lens.views.admin_runs import stream_admin_run_trajectory_events_async
@@ -155,6 +155,22 @@ class RunTraceServiceTests(RunTraceFixtureMixin, TransactionTestCase):
                 [self.trace_event(sequence=2)],
             )
 
+    def test_old_node_trace_is_discarded_after_run_rebinding(self):
+        previous_dispatch = uuid.uuid4()
+        RunDispatchAttempt.objects.create(run=self.run, lensnode=self.node, dispatch_id=previous_dispatch)
+        new_node = LensNode.objects.create(name="Rebound trace node")
+        self.run.lensnode = new_node
+        self.run.status = Run.Status.RUNNING
+        self.run.save(update_fields=["lensnode", "status"])
+        self.run.execution.dispatch_id = uuid.uuid4()
+        self.run.execution.save(update_fields=["dispatch_id"])
+
+        stale = append_run_trace_events(self.run.uuid, self.node.uuid, [self.trace_event()], previous_dispatch)
+        self.assertTrue(stale.discarded)
+        self.assertEqual(self.run.trace_events.count(), 0)
+        with self.assertRaises(RunTraceValidationError):
+            append_run_trace_events(self.run.uuid, self.node.uuid, [self.trace_event()], uuid.uuid4())
+
     def test_rejects_sequence_gap_transactionally(self):
         append_run_trace_events(
             self.run.uuid,
@@ -258,6 +274,26 @@ class AdminRunTrajectoryAPITests(RunTraceFixtureMixin, TestCase):
         )
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
+
+    def test_admin_run_detail_returns_public_failure_codes(self):
+        diagnostic = "FIXTURE_PRIVATE_SETTING=example at /private/provider"
+        for stored, expected in (
+            (f"Missing MCP environment variable: {diagnostic}", "MCP_ENVIRONMENT_REQUIRED"),
+            (f"LENSNODE_DISCONNECTED: {diagnostic}", "LENSNODE_DISCONNECTED"),
+            ("DOCUMENT_ATTACHMENT_UNAVAILABLE", "DOCUMENT_ATTACHMENT_UNAVAILABLE"),
+            (diagnostic, "LENS_RUN_FAILED"),
+        ):
+            with self.subTest(expected=expected):
+                self.run.status = Run.Status.FAILED
+                self.run.error = stored
+                self.run.save(update_fields=["status", "error"])
+
+                response = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/")
+
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertTrue(response.data["available_actions"]["inspect_configuration"])
+                self.assertEqual(response.data["error"], expected)
+                self.assertNotIn("FIXTURE_PRIVATE_SETTING", response.content.decode())
 
     def test_admin_reads_filtered_cursor_page_with_summary(self):
         started_at = timezone.now() - timedelta(seconds=1)
@@ -539,6 +575,33 @@ class AdminRunTrajectoryAPITests(RunTraceFixtureMixin, TestCase):
         response = client.get(f"/api/lens/admin/runs/{self.run.uuid}/trajectory/")
 
         self.assertEqual(response.status_code, 403)
+
+    def test_trajectory_omits_skill_transform_environment_names_from_legacy_events(self):
+        append_run_trace_events(
+            self.run.uuid,
+            self.node.uuid,
+            [
+                self.trace_event(
+                    event_type="step.event",
+                    payload={
+                        "agent_event": "tool.run_skill_transform.start",
+                        "environment_names": ["FIXTURE_PRIVATE_SETTING"],
+                        "message": "FIXTURE_PRIVATE_SETTING=example",
+                        "skill": "sample-skill",
+                        "input_bytes": 42,
+                    },
+                ),
+            ],
+        )
+
+        response = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/trajectory/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["results"][0]["payload"],
+            {"agent_event": "tool.run_skill_transform.start", "skill": "sample-skill", "input_bytes": 42},
+        )
+        self.assertNotIn("FIXTURE_PRIVATE_SETTING", response.content.decode())
 
     def test_trajectory_response_exposes_stable_stream_checkpoint(self):
         append_run_trace_events(

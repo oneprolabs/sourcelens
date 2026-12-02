@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { renderToString } from '@vue/server-renderer'
+import { createServer } from 'vite'
+import { createSSRApp } from 'vue'
+import { createI18n } from 'vue-i18n'
 
 import { buildDataSourceFileTree } from '../src/pages/lens/dataSourceFileTree.js'
 
@@ -117,4 +122,47 @@ test('datasource detail renders the paginated file rows as a tree', async () => 
   assert.match(node, /role="group"/)
   assert.match(node, /sm:hidden/)
   assert.match(node, /class="hidden text-xs[^"]*sm:block"/)
+})
+
+test('a failed file displays a localized recovery hint without raw diagnostics', async (t) => {
+  const server = await createServer({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false }
+  })
+  t.after(() => server.close())
+  const { default: FileNode } = await server.ssrLoadModule(
+    '/src/pages/lens/components/DataSourceFileTreeNode.vue'
+  )
+  const [base, admin] = await Promise.all(
+    ['locales/en.json', 'admin/locales/en.json'].map(async (path) =>
+      JSON.parse(await source(path))
+    )
+  )
+  const internal = 'NODE_TOKEN=fixture-value at /private/tool/config'
+  const [node] = buildDataSourceFileTree([
+    {
+      path: 'locked.pdf',
+      sync_status: internal,
+      conversion_status: 'failed',
+      conversion_error: `PASSWORD_PROTECTED: ${internal}`
+    }
+  ])
+  const app = createSSRApp(FileNode, { node })
+  app.use(
+    createI18n({
+      legacy: false,
+      locale: 'en',
+      messages: { en: { ...base, lensAdmin: admin.lensAdmin } }
+    })
+  )
+  const html = await renderToString(app)
+
+  assert.match(html, />Unknown</)
+  assert.match(html, /Conversion failed/)
+  assert.match(html, /title="Remove the file password and try again\."/)
+  assert.doesNotMatch(
+    html,
+    /NODE_TOKEN|fixture-value|PASSWORD_PROTECTED|\/private\//
+  )
 })

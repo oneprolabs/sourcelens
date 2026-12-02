@@ -1,5 +1,7 @@
 import asyncio
 import contextlib
+import contextvars
+import functools
 import json
 import logging
 from pathlib import Path
@@ -429,6 +431,12 @@ class LensDeepAgentRuntime:
         self.http_client = http_client
         self.plugin_http_pool = plugin_http_pool
 
+    @property
+    def checkpoint_storage(self):
+        """Return the chosen checkpoint scope for this Run."""
+
+        return getattr(self.config, "storage_paths", None) or self.config.workspace_path
+
     async def answer(
         self,
         command,
@@ -441,7 +449,9 @@ class LensDeepAgentRuntime:
     ):
         """Execute a run_start command with create_deep_agent."""
 
-        return await asyncio.to_thread(
+        loop = asyncio.get_running_loop()
+        context = contextvars.copy_context()
+        call = functools.partial(
             self._answer_sync,
             command,
             emit_progress,
@@ -451,6 +461,25 @@ class LensDeepAgentRuntime:
             wrapup_event,
             on_checkpoint_ready,
         )
+        worker = loop.run_in_executor(None, context.run, call)
+        interrupted = False
+        while True:
+            try:
+                result = await asyncio.shield(worker)
+                break
+            except asyncio.CancelledError:
+                if worker.done():
+                    raise
+                interrupted = True
+                if cancel_event is not None:
+                    cancel_event.set()
+            except Exception:
+                if interrupted:
+                    raise asyncio.CancelledError from None
+                raise
+        if interrupted:
+            raise asyncio.CancelledError
+        return result
 
     def _answer_sync(
         self,
@@ -653,16 +682,16 @@ class LensDeepAgentRuntime:
         """
 
         if call_saver:
-            get_checkpoint_saver(self.config.workspace_path)
+            get_checkpoint_saver(self.checkpoint_storage)
         save_resume_metadata(
             state.run_uuid,
-            self.config.workspace_path,
+            self.checkpoint_storage,
             route_decision=route_decision,
             history_assistant_turns=state.history_assistant_turns,
         )
         saved_checkpoint = save_initial_checkpoint(
             state.run_uuid,
-            self.config.workspace_path,
+            self.checkpoint_storage,
             state.initial_messages,
         )
         state.checkpoint_ready = True
@@ -715,7 +744,7 @@ class LensDeepAgentRuntime:
         if command.get("resume"):
             resume_state = load_resume_state(
                 run_uuid,
-                self.config.workspace_path,
+                self.checkpoint_storage,
             )
         trajectory = command.get("_trajectory")
         if resume_state is not None and trajectory is not None:
@@ -729,7 +758,8 @@ class LensDeepAgentRuntime:
                     "parent_call_map": resume_state.parent_call_map,
                     "call_categories": resume_state.call_categories,
                     "call_names": resume_state.call_names,
-                }
+                },
+                include_sequence=not bool(command.get("trace_dispatch_fence_v1")),
             )
             trajectory.record(
                 "checkpoint.restored",
@@ -1005,7 +1035,7 @@ class LensDeepAgentRuntime:
                 capability_state = state.capability_middleware.export_state()
             save_runtime_state(
                 state.run_uuid,
-                self.config.workspace_path,
+                self.checkpoint_storage,
                 capability_state=capability_state or {},
                 runtime_evidence=state.runtime_evidence,
                 guardrail_state=(
@@ -1026,7 +1056,7 @@ class LensDeepAgentRuntime:
             state.trajectory.persist_state = lambda trace_state: (
                 save_runtime_state(
                     state.run_uuid,
-                    self.config.workspace_path,
+                    self.checkpoint_storage,
                     trace_state=trace_state,
                 )
                 if state.checkpoint_ready
@@ -1353,7 +1383,7 @@ class LensDeepAgentRuntime:
         if not route_was_resumed and state.checkpoint_ready:
             save_resume_metadata(
                 state.run_uuid,
-                self.config.workspace_path,
+                self.checkpoint_storage,
                 route_decision=state.route_decision,
                 history_assistant_turns=state.history_assistant_turns,
             )
@@ -1655,17 +1685,17 @@ class LensDeepAgentRuntime:
         if checkpoint_enabled():
             if state.resume_state is not None:
                 state.kwargs["checkpointer"] = get_checkpoint_saver(
-                    self.config.workspace_path
+                    self.checkpoint_storage
                 )
                 state.checkpoint_ready = True
             elif state.checkpoint_ready:
                 state.kwargs["checkpointer"] = get_checkpoint_saver(
-                    self.config.workspace_path
+                    self.checkpoint_storage
                 )
             else:
                 try:
                     state.kwargs["checkpointer"] = get_checkpoint_saver(
-                        self.config.workspace_path
+                        self.checkpoint_storage
                     )
                     self._seed_run_checkpoint(
                         state,
@@ -2394,7 +2424,11 @@ def _run_planned_code_analysis(
     emit_agent_event(
         "planned_evidence.metrics",
         {
-            **bundle.metrics,
+            **{
+                key: value
+                for key, value in bundle.metrics.items()
+                if key != "planner_rejection_reason"
+            },
             "sufficient": sufficiency.sufficient,
             "gap_categories": list(sufficiency.gaps),
         },

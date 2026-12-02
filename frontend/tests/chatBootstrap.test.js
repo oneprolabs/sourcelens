@@ -11,12 +11,6 @@ const assistantSwitcherSource = () =>
     'utf8'
   )
 
-const userDockSource = () =>
-  readFile(
-    new URL('../src/components/lens/UserDock.vue', import.meta.url),
-    'utf8'
-  )
-
 test('reveals loaded chat before waiting for active run recovery', async () => {
   const source = await chatSource()
   const messagesLoaded = source.indexOf('messages.value = loadedMessages')
@@ -89,11 +83,12 @@ test('does not reopen the delete dialog during replacement loading', async () =>
   )
 })
 
-test('shows a retryable node-offline error when run creation is unavailable', async () => {
+test('uses the shared failure messages when run creation is rejected', async () => {
   const source = await chatSource()
-
-  assert.match(source, /const errorCode = err\?\.response\?\.data\?\.detail/)
-  assert.match(source, /lensNodeErrorMessage\(errorCode, t\)/)
+  assert.match(
+    source,
+    /showError\(\(\) => chatSubmitFailureMessage\(err, t\)\)/
+  )
 })
 
 test('keeps the conversation viewport aligned with runtime events', async () => {
@@ -163,7 +158,7 @@ test('loads sessions after selecting the route assistant', async () => {
   const selectAssistant = source.indexOf(
     'selectedAssistantUuid.value = current.uuid'
   )
-  const loadSessions = source.indexOf('await loadSessions()', selectAssistant)
+  const loadSessions = source.indexOf('await loadSessions(', selectAssistant)
 
   assert.notEqual(selectAssistant, -1)
   assert.notEqual(loadSessions, -1)
@@ -191,15 +186,13 @@ test('ignores a stale session list after switching to archived sessions', async 
   )
 })
 
-test('shows an assistant welcome state on mobile before the first message', async () => {
+test('shows the assistant welcome state before the first message on all screens', async () => {
   const source = await chatSource()
 
-  assert.match(
-    source,
-    /v-else-if="\s*isMobile && !decoratedMessages\.length && !showLiveAnswer\s*"\s+class="chat-welcome"/
-  )
+  assert.match(source, /v-else-if="isEmptyConversation" class="chat-welcome"/)
   assert.match(source, /<h1 class="chat-welcome-title">/)
-  assert.match(source, /\{\{ assistantName \}\}/)
+  assert.match(source, /keypath="lens\.chat\.startDescription"/)
+  assert.match(source, /<template #assistant>/)
   assert.match(source, /v-for="suggestion in promptSuggestions"/)
   assert.match(source, /@click="applyPromptSuggestion\(suggestion\)"/)
   assert.match(source, /'composer-wrap-empty': isEmptyConversation/)
@@ -234,34 +227,6 @@ test('shows only a direct share action for mobile answer tools', async () => {
   assert.doesNotMatch(source, /handleMessageAction\(message, \$event\)/)
 })
 
-test('reduces secondary account information in the mobile drawer', async () => {
-  const source = await userDockSource()
-
-  assert.match(source, /v-if="!isMobile" class="truncate text-xs/)
-  assert.match(source, /'dock-trigger-mobile': isMobile/)
-})
-
-test('keeps collapsed account actions inside the sidebar as icon controls', async () => {
-  const source = await userDockSource()
-
-  assert.match(source, /'dock-menu-collapsed': isCollapsed/)
-  assert.match(source, /'dock-link-collapsed': isCollapsed/)
-  assert.match(source, /const isCollapsed = computed\(\(\) => props\.collapsed/)
-  assert.match(source, /<Share2[\s\S]*<Settings[\s\S]*<LogOut/)
-  assert.match(source, /v-if="isAdmin"\s+class="dock-section"/)
-  assert.match(source, /<Shield[\s\S]*platforms\.adminConsole/)
-  assert.match(
-    source,
-    /v-if="!collapsed \|\| isMobile" class="dock-build-info"/
-  )
-  assert.match(source, /.dock-menu-collapsed\s*\{[^}]*left-0 w-full px-0/)
-  assert.equal(
-    (source.match(/v-if="!collapsed \|\| isMobile" class="truncate"/g) || [])
-      .length,
-    4
-  )
-})
-
 test('creates the first session only when the user submits a prompt', async () => {
   const source = await chatSource()
   const submit = source.indexOf('async function submit()')
@@ -294,7 +259,7 @@ test('lets Smart Collaboration select assistants before its first session', asyn
     '<ParticipatingAssistantsPicker',
     composerShell
   )
-  const composer = source.indexOf('<div class="composer">', scopeButton)
+  const composer = source.indexOf('<div class="composer"', scopeButton)
   const scopeCandidates = source.indexOf('const routingScopeAssistantUuids')
   const sessionPayload = source.indexOf(
     'allowed_assistant_uuids: allowedAssistantUuids'
@@ -353,27 +318,32 @@ test('keeps browser scroll anchoring enabled while activities grow', async () =>
   assert.doesNotMatch(source, /\.thread-scroll[\s\S]*overflow-anchor: none/)
 })
 
-test('keeps every conversation layout free of repeated message avatars', async () => {
+test('shows decorative assistant markers without adding avatars to user messages', async () => {
   const source = await chatSource()
 
-  assert.doesNotMatch(source, /class="message-avatar/)
-  assert.doesNotMatch(source, /\.message-avatar/)
-  assert.doesNotMatch(source, /const avatarBgColor = computed/)
+  assert.match(
+    source,
+    /v-if="message\.role === 'assistant'"\s+class="message-avatar-assistant"\s+aria-hidden="true"/
+  )
+  assert.doesNotMatch(source, /class="message-avatar-user"/)
 })
 
-test('keeps the mobile composer docked below its prompt suggestions', async () => {
+test('keeps the centered composer ahead of suggestions and docks the active conversation composer', async () => {
   const source = await chatSource()
   const promptSuggestions = source.indexOf('class="prompt-suggestions"')
-  const composer = source.indexOf('class="composer"', promptSuggestions)
+  const composer = source.indexOf('class="composer"')
 
   assert.notEqual(promptSuggestions, -1)
   assert.notEqual(composer, -1)
-  assert.ok(promptSuggestions < composer)
+  assert.ok(composer < promptSuggestions)
   assert.match(
     source,
-    /\.main-shell \.composer-wrap,\s*\.main-shell \.composer-wrap-empty \{[\s\S]*?position: absolute;[\s\S]*?top: auto;[\s\S]*?bottom: calc\(0\.75rem \+ env\(safe-area-inset-bottom\)\);[\s\S]*?transform: none;/
+    /\.main-shell \.composer-wrap \{[^}]*position: absolute;[^}]*bottom: calc\([^;]+\+ env\(safe-area-inset-bottom\)\);/
   )
-  assert.match(source, /\.prompt-suggestions \{[^}]*margin: 0 auto 0\.75rem;/)
+  assert.match(
+    source,
+    /\.main-shell-empty \.composer-wrap\.composer-wrap-empty \{[^}]*position: relative;/
+  )
   assert.doesNotMatch(source, /top: 49dvh;/)
 })
 
@@ -401,7 +371,7 @@ test('tracks the visual viewport so keyboard panning keeps the thread top reacha
   )
   assert.match(
     source,
-    /@media \(max-width: 1023px\) \{[\s\S]*?\.lens-chat-page \{[\s\S]*?position: fixed;[\s\S]*?top: var\(--chat-viewport-offset-top, 0px\);[\s\S]*?right: 0;[\s\S]*?bottom: auto;[\s\S]*?left: 0;[\s\S]*?height: var\(--chat-viewport-height, 100dvh\);[\s\S]*?overflow: hidden;[\s\S]*?overscroll-behavior: none;/
+    /@media \(max-width: 820px\) \{[\s\S]*?\.lens-chat-page \{[\s\S]*?position: fixed;[\s\S]*?top: var\(--chat-viewport-offset-top, 0px\);[\s\S]*?right: 0;[\s\S]*?bottom: auto;[\s\S]*?left: 0;[\s\S]*?height: var\(--chat-viewport-height, 100dvh\);[\s\S]*?overflow: hidden;[\s\S]*?overscroll-behavior: none;/
   )
   assert.match(
     source,
@@ -409,32 +379,23 @@ test('tracks the visual viewport so keyboard panning keeps the thread top reacha
   )
 })
 
-test('keeps the mobile AI disclaimer in the scrolling thread', async () => {
+test('keeps one AI disclaimer below the composer in every conversation layout', async () => {
   const source = await chatSource()
-  const mobileDisclaimer = source.indexOf(
-    'class="disclaimer mobile-disclaimer"'
-  )
-  const composerWrap = source.indexOf('class="composer-wrap"')
+  const composer = source.indexOf('class="composer"')
+  const disclaimers = [...source.matchAll(/<p class="disclaimer">/g)]
 
-  assert.notEqual(mobileDisclaimer, -1)
-  assert.notEqual(composerWrap, -1)
-  assert.ok(mobileDisclaimer < composerWrap)
-  assert.match(source, /v-if="!isMobile" class="disclaimer"/)
+  assert.notEqual(composer, -1)
+  assert.equal(disclaimers.length, 1)
+  assert.ok(composer < disclaimers[0].index)
+  assert.doesNotMatch(source, /mobile-disclaimer/)
   assert.match(
     source,
-    /\.main-shell \.composer-wrap,\s*\.main-shell \.composer-wrap-empty \{[^}]*background: transparent;/
+    /\.main-shell \.composer-wrap \{[^}]*background: transparent;/
   )
   assert.match(
     source,
-    /\.main-shell \.composer-wrap,\s*\.main-shell \.composer-wrap-empty \{[^}]*background: transparent;[\s\S]*?\.composer \{[\s\S]*?box-shadow:[\s\S]*?0 10px 30px/
+    /\.main-shell \.composer-wrap \{[^}]*background: transparent;[\s\S]*?\.composer \{[\s\S]*?box-shadow:[\s\S]*?0 10px 30px/
   )
-  assert.doesNotMatch(source, /\.mobile-disclaimer \{[^}]*position: absolute;/)
-})
-
-test('keeps the mobile welcome copy clear of the docked composer', async () => {
-  const source = await chatSource()
-
-  assert.match(source, /\.chat-welcome \{[\s\S]*?padding: 0 1\.5rem 13\.5rem;/)
 })
 
 test('shows a collapsible live run summary above agent activity', async () => {
@@ -457,36 +418,6 @@ test('shows a collapsible live run summary above agent activity', async () => {
   assert.match(
     source,
     /\.runtime-progress-card \{[\s\S]*?border: 0;[\s\S]*?background: transparent;[\s\S]*?padding: 0;/
-  )
-})
-
-test('aligns live progress and attachment cards with Chat v2 metrics', async () => {
-  const source = await chatSource()
-
-  assert.match(
-    source,
-    /\.runtime-progress-badge \{[\s\S]*?width: 1\.125rem;[\s\S]*?height: 1\.125rem;/
-  )
-  assert.match(
-    source,
-    /\.runtime-progress-title \{[\s\S]*?font-size: 0\.8125rem;[\s\S]*?font-weight: 500;/
-  )
-  assert.match(
-    source,
-    /\.runtime-progress-meta \{[\s\S]*?font-size: 0\.78125rem;/
-  )
-  assert.match(
-    source,
-    /class="message-document-icon"[\s\S]*?class="message-document-meta"/
-  )
-  assert.match(source, /\.message-document-icon \{[\s\S]*?h-\[38px\]/)
-  assert.match(
-    source,
-    /class="composer-document-icon"[\s\S]*?class="composer-document-name"/
-  )
-  assert.match(
-    source,
-    /\.deliverable-card \{[\s\S]*?max-w-\[32\.5rem\][\s\S]*?rounded-\[12px\]/
   )
 })
 

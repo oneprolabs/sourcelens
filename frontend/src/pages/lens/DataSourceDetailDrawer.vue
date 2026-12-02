@@ -1,110 +1,57 @@
 <template>
   <BaseDrawer
     :show="show"
-    :title="t('lensAdmin.datasourceDetail.title')"
-    :subtitle="datasource?.name || ''"
+    :title="datasource?.name || t('lensAdmin.datasourceDetail.title')"
+    :subtitle="detailSubtitle"
     width="5xl"
-    @close="$emit('close')"
+    panel-class="knowledge-drawer knowledge-detail-drawer"
+    :close-on-backdrop="!settingsBusy"
+    @close="!settingsBusy && $emit('close')"
   >
     <template v-if="datasource" #tabs>
-      <div class="border-b border-line bg-surface">
-        <div class="flex gap-5 px-6">
-          <button
-            type="button"
-            class="detail-tab"
-            :class="activeTab === 'basic' ? 'detail-tab-active' : ''"
-            @click="activeTab = 'basic'"
-          >
-            {{ t('lensAdmin.datasourceDetail.tabs.basic') }}
-          </button>
-          <button
-            type="button"
-            class="detail-tab"
-            :class="activeTab === 'details' ? 'detail-tab-active' : ''"
-            @click="activeTab = 'details'"
-          >
-            {{ t('lensAdmin.datasourceDetail.tabs.details') }}
-          </button>
-          <button
-            type="button"
-            class="detail-tab"
-            :class="activeTab === 'files' ? 'detail-tab-active' : ''"
-            @click="activeTab = 'files'"
-          >
-            {{ t('lensAdmin.datasourceDetail.tabs.files') }}
-          </button>
-        </div>
+      <div
+        class="knowledge-detail-tabs"
+        role="tablist"
+        :aria-label="t('lensAdmin.datasourceDetail.title')"
+        @focusout="resetTabFocus"
+      >
+        <button
+          v-for="(tab, index) in detailTabs"
+          :id="`${detailId}-tab-${tab}`"
+          :key="tab"
+          class="detail-tab"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === tab"
+          :aria-controls="`${detailId}-panel-${tab}`"
+          :tabindex="focusedTab === tab ? 0 : -1"
+          @focus="focusedTab = tab"
+          @click="selectTab(tab, $event)"
+          @keydown.left.prevent="focusTab(index - 1, $event)"
+          @keydown.right.prevent="focusTab(index + 1, $event)"
+          @keydown.home.prevent="focusTab(0, $event)"
+          @keydown.end.prevent="focusTab(-1, $event)"
+        >
+          <span>{{ t(`lensAdmin.datasourceDetail.tabs.${tab}`) }}</span>
+          <small v-if="tab === 'details' && historyTotal !== null">
+            {{ n(historyTotal) }}
+          </small>
+        </button>
       </div>
     </template>
 
     <div v-if="datasource">
-      <div v-show="activeTab === 'basic'" class="space-y-4">
-        <DrawerSection
-          :title="t('lensAdmin.datasourceDetail.basicInfo')"
-          spacing="none"
-          class="datasource-overview-block rounded-xl border border-line bg-surface p-4"
-        >
-          <template #actions
-            ><StatusBadge :status="datasource.status"
-          /></template>
-          <dl
-            class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line"
-          >
-            <div
-              v-for="item in datasourceOverviewDetails"
-              :key="item.label"
-              class="min-w-0 bg-surface-sunken px-3 py-2.5"
-              :class="item.wide ? 'col-span-2' : ''"
-            >
-              <dt class="text-[11px] font-medium text-ink-500">
-                {{ item.label }}
-              </dt>
-              <dd
-                class="mt-1 truncate text-sm font-medium text-ink-900"
-                :class="item.mono ? 'font-mono text-xs' : ''"
-                :title="item.value"
-              >
-                {{ item.value }}
-              </dd>
-            </div>
-          </dl>
-          <div
-            v-if="datasource.deployments?.length"
-            class="mt-4 rounded-lg border border-line bg-surface-sunken p-3"
-          >
-            <div class="mb-2 text-xs font-semibold text-ink-700">
-              {{ t('lensAdmin.fields.lensnode') }}
-            </div>
-            <div class="space-y-2">
-              <div
-                v-for="deployment in datasource.deployments"
-                :key="deployment.uuid"
-                class="grid grid-cols-2 gap-3 rounded-md border border-line bg-surface px-3 py-2"
-              >
-                <div class="min-w-0">
-                  <div class="text-[11px] text-ink-500">
-                    {{ t('lensAdmin.fields.lensnode') }}
-                  </div>
-                  <div class="truncate text-sm font-medium text-ink-900">
-                    {{ deployment.lensnode_name || deployment.lensnode_uuid }}
-                  </div>
-                </div>
-                <div class="min-w-0">
-                  <div class="text-[11px] text-ink-500">
-                    {{ t('lensAdmin.fields.targetPath') }}
-                  </div>
-                  <div class="truncate font-mono text-xs text-ink-700">
-                    {{ deployment.target_path || '-' }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </DrawerSection>
-
+      <div
+        v-show="activeTab === 'basic'"
+        :id="`${detailId}-panel-basic`"
+        role="tabpanel"
+        :aria-labelledby="`${detailId}-tab-basic`"
+        tabindex="0"
+        class="knowledge-detail-basic"
+      >
         <DrawerSection
           :title="t('lensAdmin.datasourceDetail.storage.title')"
-          class="datasource-storage-block rounded-xl border border-line bg-surface p-4"
+          class="datasource-storage-block knowledge-detail-section knowledge-detail-storage"
         >
           <dl v-if="datasourceStorageUsage" class="mt-3 grid grid-cols-3 gap-2">
             <div
@@ -124,389 +71,466 @@
             {{ t('lensAdmin.datasourceDetail.storage.notMeasured') }}
           </p>
         </DrawerSection>
-
-        <section
-          v-if="isUploadDatasource && originalUploadFiles.length"
-          class="datasource-resource-block rounded-xl border border-line bg-surface p-4"
-        >
-          <h3 class="text-sm font-semibold text-ink-900">
-            {{ t('lensAdmin.datasourceDetail.originalFiles') }}
-          </h3>
-          <div class="mt-3 overflow-hidden rounded-lg border border-line">
+        <section class="knowledge-detail-section">
+          <h3>{{ t('lensAdmin.datasourceDetail.settings.configuration') }}</h3>
+          <dl class="knowledge-detail-kv mt-3">
             <div
-              class="grid grid-cols-[minmax(0,1fr)_8rem_5rem_6rem] gap-3 bg-surface-sunken px-3 py-2 text-xs font-semibold text-ink-600"
-            >
-              <span>{{ t('lensAdmin.datasourceDetail.fileName') }}</span>
-              <span>{{ t('lensAdmin.datasourceDetail.uploadedAt') }}</span>
-              <span class="text-right">{{
-                t('lensAdmin.datasourceDetail.fileSize')
-              }}</span>
-              <span class="text-right">{{
-                t('lensAdmin.datasourceDetail.uploadStatus.label')
-              }}</span>
-            </div>
-            <div
-              v-for="file in originalUploadFiles"
-              :key="file.name"
-              class="grid grid-cols-[minmax(0,1fr)_8rem_5rem_6rem] items-center gap-3 border-t border-line px-3 py-2 text-sm"
-            >
-              <span class="min-w-0 truncate text-ink-800" :title="file.name">{{
-                file.name
-              }}</span>
-              <span class="text-xs text-ink-500">{{
-                formatDate(file.uploadedAt)
-              }}</span>
-              <span class="text-right text-xs text-ink-500">{{
-                formatFileSize(file.size)
-              }}</span>
-              <span class="text-right">
-                <span
-                  class="inline-flex rounded border px-1.5 py-0.5 text-[11px] font-medium"
-                  :class="UPLOAD_STATUS_CLASS[file.status]"
-                >
-                  {{
-                    t(`lensAdmin.datasourceDetail.uploadStatus.${file.status}`)
-                  }}
-                </span>
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <section
-          v-if="
-            !isUploadDatasource &&
-            (datasourceResourceDetails.length ||
-              organizationRepositories.length)
-          "
-          class="datasource-resource-block rounded-xl border border-line bg-surface p-4"
-        >
-          <h3 class="text-sm font-semibold text-ink-900">
-            {{ t('lensAdmin.datasourceDetail.resourceAndTarget') }}
-          </h3>
-          <dl
-            class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line"
-          >
-            <div
-              v-for="item in datasourceResourceDetails"
+              v-for="item in datasourceConfigurationDetails"
               :key="item.label"
-              class="min-w-0 bg-surface-sunken px-3 py-2.5"
-              :class="item.wide ? 'col-span-2' : ''"
             >
-              <dt class="text-[11px] font-medium text-ink-500">
-                {{ item.label }}
-              </dt>
-              <dd
-                class="mt-1 break-words text-sm font-medium text-ink-900"
-                :class="item.mono ? 'font-mono text-xs' : ''"
-              >
-                <a
-                  v-if="item.href"
-                  class="line-clamp-2 break-all text-brand-600 hover:text-brand-700"
-                  :href="item.href"
-                  :title="item.value"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {{ item.value }}
-                </a>
-                <template v-else>{{ item.value }}</template>
-              </dd>
+              <dt>{{ item.label }}</dt>
+              <dd :class="item.mono ? 'font-mono' : ''">{{ item.value }}</dd>
             </div>
           </dl>
-          <div v-if="organizationRepositories.length" class="mt-3 space-y-2">
-            <div
-              v-for="repo in organizationRepositories"
-              :key="repo.repo_url || repo.name || repo.path"
-              class="rounded-lg border border-line bg-surface-sunken px-3 py-2"
-            >
-              <div class="flex min-w-0 items-center gap-2">
-                <PluginIcon
-                  :plugin-key="datasource.plugin_key"
-                  :src="pluginIconUrls[datasource.plugin_key]"
-                  :label="datasource.plugin_key || datasource.source_type"
-                />
-                <span
-                  class="min-w-0 flex-1 truncate text-xs font-medium text-ink-800"
-                  :title="repo.name || repo.path || repo.repo_url"
-                >
-                  {{ repo.name || repo.path || repo.repo_url }}
-                </span>
-                <span
-                  v-if="repo.branch"
-                  class="max-w-40 shrink-0 truncate rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-500"
-                  :title="repo.branch"
-                >
-                  {{ repo.branch }}
-                </span>
-              </div>
-              <a
-                v-if="repo.repo_url"
-                class="mt-1 block truncate font-mono text-xs text-brand-600 hover:text-brand-700"
-                :href="repo.repo_url"
-                :title="repo.repo_url"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {{ repo.repo_url }}
-              </a>
-            </div>
-          </div>
         </section>
-
-        <DrawerSection
-          v-if="isSyncableDatasource"
-          :title="t('lensAdmin.datasourceDetail.sync')"
-          class="datasource-sync-block rounded-xl border border-line bg-surface p-4"
-        >
-          <dl class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <div
-              v-for="item in datasourceSyncDetails"
-              :key="item.label"
-              class="min-w-0 rounded-lg bg-surface-sunken px-3 py-2.5"
-              :class="item.wide ? 'col-span-2 sm:col-span-3' : ''"
+        <DataSourceDetailSettings
+          ref="settingsForm"
+          :show="show"
+          :datasource="datasource"
+          :blocked="readonly"
+          @busy="settingsBusy = $event"
+          @dirty="settingsDirty = $event"
+          @saved="$emit('settings-saved', $event)"
+        />
+        <details class="knowledge-detail-advanced">
+          <summary>
+            {{ t('lensAdmin.datasourceDetail.settings.advanced') }}
+          </summary>
+          <div class="knowledge-detail-basic">
+            <DrawerSection
+              :title="t('lensAdmin.datasourceDetail.basicInfo')"
+              spacing="none"
+              class="datasource-overview-block knowledge-detail-section"
             >
-              <dt class="text-[11px] font-medium text-ink-500">
-                {{ item.label }}
-              </dt>
-              <dd
-                class="mt-1 truncate text-sm font-medium text-ink-900"
-                :class="item.mono ? 'font-mono text-xs' : ''"
-                :title="item.value"
-              >
-                {{ item.value }}
-              </dd>
-            </div>
-          </dl>
-          <div
-            v-if="datasourceSyncError"
-            class="mt-3 rounded-lg border border-danger-200 bg-danger-50 px-3 py-2.5"
-          >
-            <p class="text-[11px] font-medium text-danger-600">
-              {{ t('lensAdmin.datasourceDetail.lastError') }}
-            </p>
-            <p class="mt-1 break-words font-mono text-xs text-danger-700">
-              {{ datasourceSyncError }}
-            </p>
-          </div>
-        </DrawerSection>
-
-        <DrawerSection
-          v-if="isSyncableDatasource"
-          :title="t('lensAdmin.datasourceDetail.retrieval')"
-          class="datasource-retrieval-block rounded-xl border border-line bg-surface p-4"
-        >
-          <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <article
-              v-for="group in datasourceRetrievalGroups"
-              :key="group.key"
-              class="rounded-lg bg-surface-sunken p-3"
-              :class="group.wide ? 'sm:col-span-2' : ''"
-            >
-              <h4 class="text-xs font-semibold text-ink-800">
-                {{ group.title }}
-              </h4>
-              <dl
-                class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"
-                :class="group.wide ? 'sm:grid-cols-4' : ''"
-              >
+              <template #actions
+                ><StatusBadge :status="datasource.status"
+              /></template>
+              <dl class="knowledge-detail-kv mt-3">
                 <div
-                  v-for="item in group.items"
+                  v-for="item in datasourceOverviewDetails"
                   :key="item.label"
-                  class="min-w-0"
+                  class="min-w-0 bg-surface-sunken px-3 py-2.5"
                   :class="item.wide ? 'col-span-2' : ''"
                 >
-                  <dt class="text-[11px] leading-4 text-ink-500">
+                  <dt class="text-[11px] font-medium text-ink-500">
                     {{ item.label }}
                   </dt>
                   <dd
-                    class="mt-1 break-words text-xs font-medium text-ink-800"
-                    :class="[
-                      item.mono ? 'font-mono' : '',
-                      item.enabled === true ? 'text-success-700' : '',
-                      item.enabled === false ? 'text-ink-500' : ''
-                    ]"
+                    class="mt-1 truncate text-sm font-medium text-ink-900"
+                    :class="item.mono ? 'font-mono text-xs' : ''"
+                    :title="item.value"
                   >
                     {{ item.value }}
                   </dd>
                 </div>
               </dl>
-            </article>
-          </div>
-        </DrawerSection>
-      </div>
-      <div v-show="activeTab === 'details'" class="space-y-6">
-        <div
-          class="relative overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
-        >
-          <ul class="divide-y divide-line bg-surface">
-            <li
-              class="hidden grid-cols-[110px_minmax(0,1.4fr)_150px_110px_110px_90px_24px] items-center gap-3 bg-surface-sunken px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ink-600 sm:grid"
-            >
-              <span class="text-left">{{
-                t('lensAdmin.datasourceDetail.details.colTaskType')
-              }}</span>
-              <span class="text-left">{{
-                t('lensAdmin.datasourceDetail.details.colFileName')
-              }}</span>
-              <span>{{
-                t('lensAdmin.datasourceDetail.details.colStartedAt')
-              }}</span>
-              <span>{{
-                t('lensAdmin.datasourceDetail.details.colStatus')
-              }}</span>
-              <span>{{
-                t('lensAdmin.datasourceDetail.details.colTrigger')
-              }}</span>
-              <span>{{
-                t('lensAdmin.datasourceDetail.details.colDuration')
-              }}</span>
-              <span></span>
-            </li>
-            <li
-              v-if="tasksLoading"
-              class="px-4 py-6 text-center text-sm text-ink-500"
-            >
-              {{ t('common.loading') }}
-            </li>
-            <li
-              v-else-if="!tasks.length"
-              class="px-4 py-6 text-center text-sm text-ink-500"
-            >
-              {{ t('common.noData') }}
-            </li>
-            <template v-else>
-              <li
-                v-for="task in tasks"
-                :key="task.id"
-                class="transition-colors duration-150"
-                :class="
-                  expandedTaskId === task.id
-                    ? 'border-primary-500 bg-primary-50'
-                    : 'border-transparent hover:bg-surface-sunken'
-                "
+              <div
+                v-if="datasource.deployments?.length"
+                class="mt-4 rounded-lg border border-line bg-surface-sunken p-3"
               >
-                <div
-                  class="px-3 py-3 sm:hidden"
-                  :class="
-                    tasksLoading
-                      ? 'cursor-not-allowed opacity-60'
-                      : 'cursor-pointer'
-                  "
-                  @click="toggleTaskExpand(task)"
-                >
-                  <div class="flex items-start justify-between gap-3">
-                    <span class="min-w-0 flex-1">
-                      <span
-                        class="block truncate text-sm font-medium text-ink-900"
-                      >
-                        {{ taskTypeLabel(task) }}
-                      </span>
-                      <span
-                        v-if="task.metadata?.filename"
-                        class="block truncate text-xs text-ink-500"
-                        :title="task.metadata.filename"
-                        >{{ task.metadata.filename }}</span
-                      >
-                    </span>
-                    <div class="flex shrink-0 items-center gap-2">
-                      <StatusBadge :status="mapTaskStatus(task.status)" />
-                      <span
-                        class="text-ink-400 transition-transform duration-150"
-                        :class="expandedTaskId === task.id ? 'rotate-90' : ''"
-                        >▸</span
-                      >
+                <div class="mb-2 text-xs font-semibold text-ink-700">
+                  {{ t('lensAdmin.fields.lensnode') }}
+                </div>
+                <div class="space-y-2">
+                  <div
+                    v-for="deployment in datasource.deployments"
+                    :key="deployment.uuid"
+                    class="grid grid-cols-2 gap-3 rounded-md border border-line bg-surface px-3 py-2"
+                  >
+                    <div class="min-w-0">
+                      <div class="text-[11px] text-ink-500">
+                        {{ t('lensAdmin.fields.lensnode') }}
+                      </div>
+                      <div class="truncate text-sm font-medium text-ink-900">
+                        {{
+                          deployment.lensnode_name || deployment.lensnode_uuid
+                        }}
+                      </div>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-[11px] text-ink-500">
+                        {{ t('lensAdmin.fields.targetPath') }}
+                      </div>
+                      <div class="truncate font-mono text-xs text-ink-700">
+                        {{ deployment.target_path || '-' }}
+                      </div>
                     </div>
                   </div>
-                  <dl class="mt-3 grid grid-cols-3 gap-2">
-                    <div class="min-w-0">
-                      <dt class="text-[11px] text-ink-500">
-                        {{
-                          t('lensAdmin.datasourceDetail.details.colStartedAt')
-                        }}
+                </div>
+              </div>
+            </DrawerSection>
+
+            <section
+              v-if="isUploadDatasource && originalUploadFiles.length"
+              class="datasource-resource-block knowledge-detail-section"
+            >
+              <h3 class="text-sm font-semibold text-ink-900">
+                {{ t('lensAdmin.datasourceDetail.originalFiles') }}
+              </h3>
+              <div
+                class="knowledge-original-files mt-3 rounded-lg border border-line"
+              >
+                <div
+                  class="grid grid-cols-[minmax(0,1fr)_8rem_5rem_6rem] gap-3 bg-surface-sunken px-3 py-2 text-xs font-semibold text-ink-600"
+                >
+                  <span>{{ t('lensAdmin.datasourceDetail.fileName') }}</span>
+                  <span>{{ t('lensAdmin.datasourceDetail.uploadedAt') }}</span>
+                  <span class="text-right">{{
+                    t('lensAdmin.datasourceDetail.fileSize')
+                  }}</span>
+                  <span class="text-right">{{
+                    t('lensAdmin.datasourceDetail.uploadStatus.label')
+                  }}</span>
+                </div>
+                <div
+                  v-for="file in originalUploadFiles"
+                  :key="file.name"
+                  class="grid grid-cols-[minmax(0,1fr)_8rem_5rem_6rem] items-center gap-3 border-t border-line px-3 py-2 text-sm"
+                >
+                  <span
+                    class="min-w-0 truncate text-ink-800"
+                    :title="file.name"
+                    >{{ file.name }}</span
+                  >
+                  <span class="text-xs text-ink-500">{{
+                    formatDateTime(file.uploadedAt)
+                  }}</span>
+                  <span class="text-right text-xs text-ink-500">{{
+                    formatFileSize(file.size)
+                  }}</span>
+                  <span class="text-right">
+                    <span
+                      class="inline-flex rounded border px-1.5 py-0.5 text-[11px] font-medium"
+                      :class="UPLOAD_STATUS_CLASS[file.status]"
+                    >
+                      {{
+                        t(
+                          `lensAdmin.datasourceDetail.uploadStatus.${file.status}`
+                        )
+                      }}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            <section
+              v-if="
+                !isUploadDatasource &&
+                (datasourceResourceDetails.length ||
+                  organizationRepositories.length)
+              "
+              class="datasource-resource-block knowledge-detail-section"
+            >
+              <h3 class="text-sm font-semibold text-ink-900">
+                {{ t('lensAdmin.datasourceDetail.resourceAndTarget') }}
+              </h3>
+              <dl class="knowledge-detail-kv mt-3">
+                <div
+                  v-for="item in datasourceResourceDetails"
+                  :key="item.label"
+                  class="min-w-0 bg-surface-sunken px-3 py-2.5"
+                  :class="item.wide ? 'col-span-2' : ''"
+                >
+                  <dt class="text-[11px] font-medium text-ink-500">
+                    {{ item.label }}
+                  </dt>
+                  <dd
+                    class="mt-1 break-words text-sm font-medium text-ink-900"
+                    :class="item.mono ? 'font-mono text-xs' : ''"
+                  >
+                    <a
+                      v-if="item.href"
+                      class="line-clamp-2 break-all text-brand-600 hover:text-brand-700"
+                      :href="item.href"
+                      :title="item.value"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {{ item.value }}
+                    </a>
+                    <template v-else>{{ item.value }}</template>
+                  </dd>
+                </div>
+              </dl>
+              <div
+                v-if="organizationRepositories.length"
+                class="mt-3 space-y-2"
+              >
+                <div
+                  v-for="repo in organizationRepositories"
+                  :key="repo.repo_url || repo.name || repo.path"
+                  class="rounded-lg border border-line bg-surface-sunken px-3 py-2"
+                >
+                  <div class="flex min-w-0 items-center gap-2">
+                    <PluginIcon
+                      :plugin-key="datasource.plugin_key"
+                      :src="pluginIconUrls[datasource.plugin_key]"
+                      :label="datasource.plugin_key || datasource.source_type"
+                    />
+                    <span
+                      class="min-w-0 flex-1 truncate text-xs font-medium text-ink-800"
+                      :title="repo.name || repo.path || repo.repo_url"
+                    >
+                      {{ repo.name || repo.path || repo.repo_url }}
+                    </span>
+                    <span
+                      v-if="repo.branch"
+                      class="max-w-40 shrink-0 truncate rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-500"
+                      :title="repo.branch"
+                    >
+                      {{ repo.branch }}
+                    </span>
+                  </div>
+                  <a
+                    v-if="repo.repo_url"
+                    class="mt-1 block truncate font-mono text-xs text-brand-600 hover:text-brand-700"
+                    :href="repo.repo_url"
+                    :title="repo.repo_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {{ repo.repo_url }}
+                  </a>
+                </div>
+              </div>
+            </section>
+
+            <DrawerSection
+              v-if="isSyncableDatasource"
+              :title="t('lensAdmin.datasourceDetail.sync')"
+              class="datasource-sync-block knowledge-detail-section"
+            >
+              <dl class="knowledge-detail-kv mt-3">
+                <div
+                  v-for="item in datasourceSyncDetails"
+                  :key="item.label"
+                  class="min-w-0 rounded-lg bg-surface-sunken px-3 py-2.5"
+                  :class="item.wide ? 'col-span-2 sm:col-span-3' : ''"
+                >
+                  <dt class="text-[11px] font-medium text-ink-500">
+                    {{ item.label }}
+                  </dt>
+                  <dd
+                    class="mt-1 truncate text-sm font-medium text-ink-900"
+                    :class="item.mono ? 'font-mono text-xs' : ''"
+                    :title="item.value"
+                  >
+                    {{ item.value }}
+                  </dd>
+                </div>
+              </dl>
+              <div
+                v-if="datasourceSyncError"
+                class="mt-3 rounded-lg border border-danger-200 bg-danger-50 px-3 py-2.5"
+              >
+                <p class="text-[11px] font-medium text-danger-600">
+                  {{ t('lensAdmin.datasourceDetail.lastError') }}
+                </p>
+                <p class="mt-1 break-words font-mono text-xs text-danger-700">
+                  {{ datasourceSyncError }}
+                </p>
+              </div>
+            </DrawerSection>
+
+            <DrawerSection
+              v-if="isSyncableDatasource"
+              :title="t('lensAdmin.datasourceDetail.retrieval')"
+              class="datasource-retrieval-block knowledge-detail-section"
+            >
+              <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <article
+                  v-for="group in datasourceRetrievalGroups"
+                  :key="group.key"
+                  class="rounded-lg bg-surface-sunken p-3"
+                  :class="group.wide ? 'sm:col-span-2' : ''"
+                >
+                  <h4 class="text-xs font-semibold text-ink-800">
+                    {{ group.title }}
+                  </h4>
+                  <dl
+                    class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"
+                    :class="group.wide ? 'sm:grid-cols-4' : ''"
+                  >
+                    <div
+                      v-for="item in group.items"
+                      :key="item.label"
+                      class="min-w-0"
+                      :class="item.wide ? 'col-span-2' : ''"
+                    >
+                      <dt class="text-[11px] leading-4 text-ink-500">
+                        {{ item.label }}
                       </dt>
-                      <dd class="mt-0.5 truncate text-xs text-ink-800">
-                        {{ formatDateTime(task.started_at) }}
-                      </dd>
-                    </div>
-                    <div class="min-w-0">
-                      <dt class="text-[11px] text-ink-500">
-                        {{ t('lensAdmin.datasourceDetail.details.colTrigger') }}
-                      </dt>
-                      <dd class="mt-0.5 truncate text-xs text-ink-800">
-                        {{ formatTrigger(task) }}
-                      </dd>
-                    </div>
-                    <div class="min-w-0">
-                      <dt class="text-[11px] text-ink-500">
-                        {{
-                          t('lensAdmin.datasourceDetail.details.colDuration')
-                        }}
-                      </dt>
-                      <dd class="mt-0.5 truncate text-xs text-ink-800">
-                        {{ formatDuration(task.duration) }}
+                      <dd
+                        class="mt-1 break-words text-xs font-medium text-ink-800"
+                        :class="[
+                          item.mono ? 'font-mono' : '',
+                          item.enabled === true ? 'text-success-700' : '',
+                          item.enabled === false ? 'text-ink-500' : ''
+                        ]"
+                      >
+                        {{ item.value }}
                       </dd>
                     </div>
                   </dl>
-                </div>
-                <div
-                  class="hidden grid-cols-[110px_minmax(0,1.4fr)_150px_110px_110px_90px_24px] items-center gap-3 px-4 py-2 text-sm sm:grid"
-                  :class="
-                    tasksLoading
-                      ? 'cursor-not-allowed opacity-60'
-                      : 'cursor-pointer'
-                  "
-                  @click="toggleTaskExpand(task)"
+                </article>
+              </div>
+            </DrawerSection>
+          </div>
+        </details>
+      </div>
+      <div
+        v-show="activeTab === 'details'"
+        :id="`${detailId}-panel-details`"
+        role="tabpanel"
+        :aria-labelledby="`${detailId}-tab-details`"
+        tabindex="0"
+        class="knowledge-task-history"
+        :aria-busy="tasksLoading"
+      >
+        <p v-if="tasksError" role="alert" class="knowledge-settings-error">
+          {{ t('common.error') }}
+        </p>
+        <p
+          v-if="tasksLoading && !tasks.length"
+          role="status"
+          class="knowledge-history-empty"
+        >
+          {{ t('common.loading') }}
+        </p>
+        <p
+          v-else-if="!tasks.length && !tasksError"
+          class="knowledge-history-empty"
+        >
+          {{ t('common.noData') }}
+        </p>
+        <ol v-else class="knowledge-timeline">
+          <li
+            v-for="task in tasks"
+            :key="task.id"
+            class="knowledge-timeline-item"
+          >
+            <span
+              class="knowledge-timeline-dot"
+              :data-outcome="dataSourceTaskOutcome(task)"
+              aria-hidden="true"
+            >
+              <CheckIcon
+                v-if="dataSourceTaskOutcome(task) === 'completed'"
+                :size="12"
+              />
+              <XIcon
+                v-else-if="
+                  ['failed', 'cancelled'].includes(dataSourceTaskOutcome(task))
+                "
+                :size="12"
+              />
+              <TriangleAlertIcon
+                v-else-if="dataSourceTaskOutcome(task) === 'partial'"
+                :size="12"
+              />
+              <ClockIcon v-else :size="12" />
+            </span>
+            <div class="knowledge-timeline-content">
+              <button
+                type="button"
+                class="knowledge-timeline-open"
+                :disabled="tasksLoading"
+                :aria-expanded="expandedTaskId === task.id"
+                :aria-controls="`datasource-task-${task.id}`"
+                @click="toggleTaskExpand(task)"
+              >
+                <span class="knowledge-timeline-heading">
+                  <b>
+                    {{ taskTypeLabel(task) }} ·
+                    {{
+                      t(
+                        `lensAdmin.datasourceDetail.timeline.${dataSourceTaskOutcome(task)}`
+                      )
+                    }}
+                  </b>
+                  <ChevronRightIcon
+                    :size="13"
+                    :class="{
+                      'knowledge-timeline-expanded': expandedTaskId === task.id
+                    }"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span
+                  v-if="task.metadata?.filename"
+                  class="knowledge-timeline-summary"
                 >
-                  <span class="truncate text-left text-ink-700">
-                    {{ taskTypeLabel(task) }}
-                  </span>
-                  <span
-                    class="truncate text-left text-ink-700"
-                    :title="task.metadata?.filename || ''"
-                  >
-                    {{ task.metadata?.filename || emptyValue }}
-                  </span>
-                  <span
-                    class="whitespace-nowrap text-center text-sm font-medium text-ink-900"
-                  >
-                    {{ formatDate(task.started_at) }}
-                  </span>
-                  <div class="flex justify-center">
-                    <StatusBadge :status="mapTaskStatus(task.status)" />
-                  </div>
-                  <span
-                    class="whitespace-nowrap text-center text-sm text-ink-500"
-                  >
-                    {{ formatTrigger(task) }}
-                  </span>
-                  <span
-                    class="whitespace-nowrap text-center text-sm text-ink-500"
-                  >
+                  {{ task.metadata.filename }}
+                </span>
+                <span
+                  v-if="dataSourceTaskSummary(task, t)"
+                  class="knowledge-timeline-summary"
+                >
+                  {{ dataSourceTaskSummary(task, t) }}
+                </span>
+                <span class="knowledge-timeline-meta">
+                  <time :datetime="task.started_at || task.created_at">{{
+                    formatHistoryDate(task.started_at || task.created_at)
+                  }}</time>
+                  <span>{{ formatTrigger(task) }}</span>
+                  <span v-if="task.duration != null">
+                    {{ t('lensAdmin.datasourceDetail.details.colDuration') }}
                     {{ formatDuration(task.duration) }}
                   </span>
-                  <span
-                    class="text-center text-ink-400 transition-transform duration-150"
-                    :class="expandedTaskId === task.id ? 'rotate-90' : ''"
-                    >▸</span
-                  >
-                </div>
-                <div
-                  v-if="expandedTaskId === task.id"
-                  class="border-t border-line bg-surface-sunken px-4 py-3"
-                >
-                  <div
-                    v-if="expandedTaskDetailLoading"
-                    class="py-2 text-center text-xs text-ink-500"
-                  >
+                </span>
+              </button>
+              <div
+                :id="`datasource-task-${task.id}`"
+                v-show="expandedTaskId === task.id"
+                class="knowledge-timeline-detail"
+              >
+                <template v-if="expandedTaskId === task.id">
+                  <p v-if="expandedTaskDetailLoading" role="status">
                     {{ t('common.loading') }}
-                  </div>
-                  <TaskSummaryCard v-else :task="expandedTask" />
-                </div>
-              </li>
-            </template>
-          </ul>
-        </div>
+                  </p>
+                  <p
+                    v-else-if="expandedTaskError"
+                    role="alert"
+                    class="knowledge-settings-error"
+                  >
+                    {{ t('common.error') }}
+                  </p>
+                  <template v-else>
+                    <dl class="knowledge-detail-kv">
+                      <div>
+                        <dt>{{ t('taskManagement.list.taskId') }}</dt>
+                        <dd class="font-mono">
+                          {{ expandedTask?.task_id || emptyValue }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ t('taskManagement.list.finishedAt') }}</dt>
+                        <dd>
+                          {{ formatHistoryDate(expandedTask?.finished_at) }}
+                        </dd>
+                      </div>
+                    </dl>
+                    <TaskSummaryCard
+                      v-if="
+                        expandedTask?.status === 'FAILURE' ||
+                        expandedTask?.error ||
+                        expandedTask?.metadata?.error ||
+                        expandedTask?.metadata?.progress_message_code ||
+                        expandedTask?.metadata?.progress_step ||
+                        expandedTask?.metadata?.progress_message ||
+                        expandedTask?.metadata?.progress_percent != null
+                      "
+                      :task="expandedTask"
+                      :show-status="false"
+                      :show-stats="false"
+                    />
+                  </template>
+                </template>
+              </div>
+            </div>
+          </li>
+        </ol>
 
         <div
           v-if="totalCount > 0"
@@ -519,7 +543,7 @@
             <BaseButton
               variant="outline"
               size="sm"
-              :disabled="tasksLoading || currentPage <= 1"
+              :disabled="tasksLoadInFlight || currentPage <= 1"
               :title="t('common.pagination.previous')"
               @click="goPrevPage"
             >
@@ -541,7 +565,7 @@
             <BaseButton
               variant="outline"
               size="sm"
-              :disabled="tasksLoading || currentPage >= totalPages"
+              :disabled="tasksLoadInFlight || currentPage >= totalPages"
               :title="t('common.pagination.next')"
               @click="goNextPage"
             >
@@ -563,20 +587,34 @@
           </div>
         </div>
       </div>
-      <div v-show="activeTab === 'files'" class="space-y-4">
-        <div class="ml-auto flex flex-wrap gap-2">
-          <input
-            v-model="fileQuery"
-            class="min-w-48 flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink-900 outline-none placeholder:text-ink-400 focus:border-primary-500"
-            :placeholder="
-              t('lensAdmin.datasourceDetail.files.searchPlaceholder')
-            "
-            type="search"
-            @keyup.enter="searchFiles"
-          />
+      <div
+        v-show="activeTab === 'files'"
+        :id="`${detailId}-panel-files`"
+        role="tabpanel"
+        :aria-labelledby="`${detailId}-tab-files`"
+        tabindex="0"
+        class="space-y-3"
+      >
+        <div class="knowledge-file-toolbar">
+          <form class="knowledge-file-search" @submit.prevent="searchFiles">
+            <SearchIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <input
+              v-model="fileQuery"
+              :aria-label="
+                t('lensAdmin.datasourceDetail.files.searchPlaceholder')
+              "
+              :placeholder="
+                t('lensAdmin.datasourceDetail.files.searchPlaceholder')
+              "
+              type="search"
+              @input="!$event.target.value && searchFiles()"
+            />
+          </form>
           <BaseSelect
             v-model="fileSyncStatus"
-            class="text-ink-700"
+            class="min-w-0"
+            :aria-label="t('lensAdmin.datasourceDetail.files.syncStatus')"
+            size="sm"
             @change="searchFiles"
           >
             <option value="">
@@ -594,7 +632,9 @@
           </BaseSelect>
           <BaseSelect
             v-model="fileConversionStatus"
-            class="text-ink-700"
+            class="min-w-0"
+            :aria-label="t('lensAdmin.datasourceDetail.files.conversionStatus')"
+            size="sm"
             @change="searchFiles"
           >
             <option value="">
@@ -614,9 +654,12 @@
             </option>
           </BaseSelect>
         </div>
-        <div class="overflow-hidden rounded-lg border border-line bg-surface">
+        <div
+          data-file-catalog
+          class="overflow-hidden rounded-lg border border-line bg-surface"
+        >
           <div
-            class="hidden grid-cols-[minmax(0,1fr)_90px_110px_110px] gap-3 bg-surface-sunken px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ink-600 sm:grid"
+            class="hidden grid-cols-[minmax(0,1fr)_56px_105px_110px] gap-3 bg-surface-sunken px-2 py-2 text-xs font-semibold text-ink-600 sm:grid"
           >
             <span>{{ t('lensAdmin.datasourceDetail.files.path') }}</span>
             <span>{{ t('lensAdmin.datasourceDetail.files.type') }}</span>
@@ -625,48 +668,35 @@
               t('lensAdmin.datasourceDetail.files.conversionStatus')
             }}</span>
           </div>
+          <DataSourceFileTree
+            v-if="fileNodes.length"
+            :nodes="fileNodes"
+            :aria-label="t('lensAdmin.datasourceDetail.tabs.files')"
+            :on-toggle="loadFileNodePage"
+            :on-load-more="loadFileNodePage"
+          />
           <div
-            v-if="filesLoading && !fileNodes.length"
+            v-else-if="filesLoading && !filesError"
             class="px-4 py-8 text-center text-sm text-ink-500"
+            role="status"
           >
             {{ t('common.loading') }}
           </div>
           <div
-            v-else-if="filesError"
-            class="px-4 py-8 text-center text-sm text-danger-600"
-          >
-            {{ filesError }}
-          </div>
-          <div
-            v-else-if="!fileNodes.length"
+            v-else-if="!filesError"
             class="px-4 py-8 text-center text-sm text-ink-500"
           >
             {{ t('lensAdmin.datasourceDetail.files.empty') }}
           </div>
-          <template v-else>
-            <DataSourceFileTree
-              :nodes="fileNodes"
-              :aria-label="t('lensAdmin.datasourceDetail.tabs.files')"
-              :on-toggle="toggleFileNode"
-              :on-load-more="loadMoreFileNode"
-            />
-            <div v-if="filesHasMore" class="px-4 py-3 text-center">
-              <BaseButton
-                variant="outline"
-                size="sm"
-                :loading="filesLoading"
-                @click="loadMoreRootFiles"
-              >
-                {{ t('common.loadMore') }}
-              </BaseButton>
-            </div>
-          </template>
-        </div>
-        <div
-          v-if="fileNodes.length && !filesLoading && !filesHasMore"
-          class="text-center text-xs text-ink-500"
-        >
-          {{ filesCount ? `${fileNodes.length} / ${filesCount}` : '' }}
+          <DataSourceFilePagination
+            v-if="filesCount || filesError"
+            :loaded="filesLoadedCount"
+            :total="filesCount"
+            :has-more="filesHasMore"
+            :loading="filesLoading"
+            :error="filesError"
+            @load="loadFilePage"
+          />
         </div>
       </div>
     </div>
@@ -674,57 +704,108 @@
       {{ t('lensAdmin.datasourceDetail.selectHint') }}
     </div>
     <template v-if="datasource" #footer>
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="knowledge-detail-footer">
+        <BaseButton
+          v-if="isSyncableDatasource && isDataSourceSyncing(datasource)"
+          variant="danger"
+          :disabled="settingsBusy || readonly"
+          @click="$emit('cancel-sync', datasource)"
+        >
+          <span>{{ t('lensAdmin.actions.cancelSync') }}</span>
+        </BaseButton>
+        <BaseButton
+          v-else-if="isSyncableDatasource"
+          variant="primary"
+          :disabled="settingsBusy || readonly || datasource.status !== 'active'"
+          @click="$emit('sync', datasource)"
+        >
+          <RefreshCwIcon
+            class="knowledge-detail-sync-icon"
+            aria-hidden="true"
+          />
+          <span>{{ t('lensAdmin.knowledgeBulk.actions.sync') }}</span>
+        </BaseButton>
+        <BaseButton
+          v-if="activeTab === 'basic'"
+          @click="settingsForm?.saveSettings()"
+          variant="outline"
+          :loading="settingsBusy"
+          :disabled="readonly || !settingsDirty"
+        >
+          <span>{{ t('lensAdmin.datasourceDetail.settings.save') }}</span>
+        </BaseButton>
         <BaseButton
           variant="outline"
-          @click="$emit('toggle-enabled', datasource)"
+          :disabled="settingsBusy"
+          @click="$emit('close')"
         >
-          {{
-            datasource.status === 'active'
-              ? t('lensAdmin.actions.disableDatasource')
-              : t('lensAdmin.actions.enableDatasource')
-          }}
+          <span>{{ t('common.close') }}</span>
         </BaseButton>
-        <div class="ml-auto flex flex-wrap gap-2">
-          <BaseButton
-            v-if="isSyncableDatasource && isDataSourceSyncing(datasource)"
-            variant="danger"
-            @click="$emit('cancel-sync', datasource)"
-            >{{ t('lensAdmin.actions.cancelSync') }}</BaseButton
+        <details
+          ref="moreActions"
+          class="knowledge-detail-more"
+          @keydown.esc="closeMoreOnEscape"
+        >
+          <summary
+            :aria-label="t('lensAdmin.datasourceDetail.settings.more')"
+            :title="t('lensAdmin.datasourceDetail.settings.more')"
           >
-          <BaseButton
-            v-else-if="isSyncableDatasource"
-            variant="outline"
-            :disabled="datasource.status !== 'active'"
-            @click="$emit('sync', datasource)"
-            >{{ t('lensAdmin.actions.sync') }}</BaseButton
-          >
-          <BaseButton
-            variant="outline"
-            :disabled="datasource.status !== 'active'"
-            @click="$emit('reprocess', datasource)"
-            >{{ t('lensAdmin.actions.reprocess') }}</BaseButton
-          >
-          <BaseButton variant="primary" @click="$emit('edit', datasource)">
-            {{ t('common.edit') }}
-          </BaseButton>
-        </div>
+            <EllipsisIcon aria-hidden="true" />
+            <span>{{ t('lensAdmin.datasourceDetail.settings.more') }}</span>
+          </summary>
+          <div>
+            <BaseButton
+              variant="outline"
+              :disabled="settingsBusy || readonly"
+              @click="selectMoreAction('edit')"
+              >{{ t('common.edit') }}</BaseButton
+            >
+            <BaseButton
+              variant="outline"
+              :disabled="settingsBusy || readonly"
+              @click="selectMoreAction('toggle-enabled')"
+              >{{
+                datasource.status === 'active'
+                  ? t('lensAdmin.actions.disableDatasource')
+                  : t('lensAdmin.actions.enableDatasource')
+              }}</BaseButton
+            >
+            <BaseButton
+              variant="outline"
+              :disabled="
+                settingsBusy || readonly || datasource.status !== 'active'
+              "
+              @click="selectMoreAction('reprocess')"
+              >{{ t('lensAdmin.actions.reprocess') }}</BaseButton
+            >
+          </div>
+        </details>
       </div>
     </template>
   </BaseDrawer>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { format } from 'date-fns'
+import {
+  CheckIcon,
+  XIcon,
+  TriangleAlertIcon,
+  ClockIcon,
+  ChevronRightIcon,
+  SearchIcon,
+  Ellipsis as EllipsisIcon,
+  RefreshCw as RefreshCwIcon
+} from '@lucide/vue'
+import { useUserStore } from '@/store/user'
 
 import api from '@/api'
 import { listDataSourceSyncTasks } from '@/api/lens'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
-import { taskManagementApi } from '@/admin/api/taskManagement'
-import { extractErrorMessage, extractResponseData } from '@/utils/api'
+import { extractResponseData } from '@/utils/api'
 import { lensNodeErrorMessage } from '@/utils/lensNodeErrors'
+import { runFailureMessage } from '@/utils/runFailureMessages'
 import { formatDuration } from '@/utils/formatting'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -742,13 +823,21 @@ import {
 } from './adminHelpers'
 import {
   dataSourceBranch,
+  dataSourcePolicyLabel,
   dataSourceRepositories,
   dataSourceRepositoryUrl,
+  datasourceTaskTriggerLabel,
   isOrganizationDataSource,
   isDataSourceSyncing,
   latestUploadTasksByFilename
 } from './datasourceHelpers'
+import DataSourceDetailSettings from './DataSourceDetailSettings.vue'
+import {
+  dataSourceTaskOutcome,
+  dataSourceTaskSummary
+} from './datasourceTimeline.js'
 import DataSourceFileTree from './components/DataSourceFileTree.vue'
+import DataSourceFilePagination from './components/DataSourceFilePagination.vue'
 import { buildDataSourceFileTree } from './dataSourceFileTree'
 import { useShortDateTime } from './useShortDateTime'
 
@@ -759,19 +848,70 @@ const props = defineProps({
   lensnodes: { type: Array, default: () => [] }
 })
 
-defineEmits([
+const emit = defineEmits([
   'cancel-sync',
   'close',
   'edit',
   'reprocess',
   'sync',
+  'settings-saved',
   'toggle-enabled',
   'upload'
 ])
 
-const { t } = useI18n()
+const { t, n, locale } = useI18n()
 const formatDateTime = useShortDateTime()
+const detailId = useId()
+const detailTabs = ['basic', 'details', 'files']
 const activeTab = ref('basic')
+const focusedTab = ref('basic')
+const historyTotal = ref(null)
+
+function selectTab(tab, event) {
+  focusedTab.value = tab
+  if (activeTab.value === tab) return
+  activeTab.value = tab
+  const body = event.currentTarget
+    .closest('[data-drawer-panel]')
+    ?.querySelector('[data-drawer-body]')
+  if (body) body.scrollTop = 0
+}
+
+function focusTab(index, event) {
+  const tabs = event.currentTarget.parentElement.children
+  tabs[(index + tabs.length) % tabs.length]?.focus()
+}
+
+function resetTabFocus(event) {
+  if (!event.currentTarget.contains(event.relatedTarget))
+    focusedTab.value = activeTab.value
+}
+
+const settingsForm = ref(null)
+const settingsBusy = ref(false)
+const settingsDirty = ref(false)
+const moreActions = ref(null)
+
+function closeMore() {
+  if (!moreActions.value?.open) return
+  moreActions.value.open = false
+  moreActions.value.querySelector('summary')?.focus()
+}
+
+function closeMoreOnEscape(event) {
+  if (!moreActions.value?.open) return
+  event.preventDefault()
+  event.stopPropagation()
+  closeMore()
+}
+
+function selectMoreAction(action) {
+  closeMore()
+  emit(action, props.datasource)
+}
+
+const userStore = useUserStore()
+const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const isSyncableDatasource = computed(
   () => !['managed_workspace', 'upload'].includes(props.datasource?.source_type)
 )
@@ -825,6 +965,9 @@ function formatBytes(value) {
 
 const tasks = ref([])
 const tasksLoading = ref(false)
+const tasksError = ref(false)
+const expandedTaskError = ref(false)
+let expandedTaskSequence = 0
 const currentPage = ref(1)
 const totalCount = ref(0)
 const totalPages = ref(1)
@@ -841,7 +984,7 @@ const uploadTasksRequestSeq = ref(0)
 const fileNodes = ref([])
 const searchFileEntries = ref([])
 const filesLoading = ref(false)
-const filesError = ref('')
+const filesError = ref(false)
 const filesCount = ref(0)
 const filePage = ref(1)
 const filesHasMore = ref(false)
@@ -849,6 +992,11 @@ const filesRootDirectory = ref('')
 const fileQuery = ref('')
 const fileSyncStatus = ref('')
 const fileConversionStatus = ref('')
+const activeFileFilters = ref({
+  query: '',
+  sync_status: '',
+  conversion_status: ''
+})
 const fileListContextKey = ref('')
 const fileRequestSeq = ref(0)
 
@@ -860,7 +1008,12 @@ const expandedTaskDetailLoading = ref(false)
 const llmConfigOptions = ref([])
 const llmConfigLoaded = ref(false)
 
-const PROCESSING_STATUSES = new Set(['PENDING', 'STARTED', 'RETRY'])
+const PROCESSING_STATUSES = new Set([
+  'PENDING',
+  'STARTED',
+  'RETRY',
+  'CANCELLING'
+])
 const TASK_METADATA_FIELDS = [
   'datasource_uuid',
   'trigger',
@@ -871,8 +1024,10 @@ const TASK_METADATA_FIELDS = [
   'progress_counts',
   'last_substantive_progress_at',
   'progress_step',
+  'progress_message_code',
   'progress_message',
   'sync_summary',
+  'conversion_summary',
   'source_type',
   'target_path',
   'filename',
@@ -889,32 +1044,28 @@ const paginationShowing = computed(() => ({
   total: totalCount.value
 }))
 
-function mapTaskStatus(status) {
-  const m = {
-    PENDING: 'pending',
-    STARTED: 'processing',
-    SUCCESS: 'success',
-    FAILURE: 'failed',
-    RETRY: 'processing',
-    REVOKED: 'cancelled'
-  }
-  return m[status] || (status && status.toLowerCase()) || 'pending'
-}
-
 function isProcessingStatus(status) {
   return PROCESSING_STATUSES.has(String(status || '').toUpperCase())
 }
 
-function formatDate(val) {
-  if (!val) return '-'
-  try {
-    return format(new Date(val), 'yyyy-MM-dd HH:mm')
-  } catch {
-    return val
-  }
+function formatHistoryDate(value) {
+  if (!value) return emptyValue
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return emptyValue
+  return new Intl.DateTimeFormat(locale.value, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(date)
 }
 
 function resetTaskList() {
+  expandedTaskSequence++
+  expandedTaskDetailLoading.value = false
+  expandedTaskError.value = false
+  tasksError.value = false
   tasks.value = []
   totalCount.value = 0
   totalPages.value = 1
@@ -929,13 +1080,17 @@ function resetFileList() {
   filePage.value = 1
   filesHasMore.value = false
   filesRootDirectory.value = ''
-  filesError.value = ''
+  filesError.value = false
+  filesLoading.value = false
 }
 
 const fileSearchActive = computed(() =>
-  Boolean(
-    fileQuery.value.trim() || fileSyncStatus.value || fileConversionStatus.value
-  )
+  Object.values(activeFileFilters.value).some(Boolean)
+)
+const filesLoadedCount = computed(() =>
+  fileSearchActive.value
+    ? searchFileEntries.value.length
+    : fileNodes.value.length
 )
 
 function mapFileNode(entry) {
@@ -949,7 +1104,8 @@ function mapFileNode(entry) {
       loading: false,
       hasMore: false,
       page: 0,
-      error: ''
+      count: 0,
+      error: false
     }
   }
   return {
@@ -967,9 +1123,7 @@ async function fetchFileEntries({ directory = '', page = 1 } = {}) {
       page,
       page_size: FILE_PAGE_SIZE,
       directory,
-      query: fileQuery.value,
-      sync_status: fileSyncStatus.value,
-      conversion_status: fileConversionStatus.value
+      ...activeFileFilters.value
     }
   })
   const data = extractResponseData(res) || {}
@@ -979,7 +1133,8 @@ async function fetchFileEntries({ directory = '', page = 1 } = {}) {
   }
 }
 
-async function loadFiles() {
+async function loadFiles(trigger) {
+  if (filesLoading.value) return
   const requestSeq = fileRequestSeq.value + 1
   fileRequestSeq.value = requestSeq
   const uuid = props.datasource?.uuid
@@ -988,7 +1143,6 @@ async function loadFiles() {
     return
   }
   filesLoading.value = true
-  filesError.value = ''
   try {
     const rootPage = await fetchFileEntries({ directory: '', page: 1 })
     if (
@@ -1030,15 +1184,16 @@ async function loadFiles() {
     filesCount.value = count
     filePage.value = 1
     filesHasMore.value = count > results.length
-  } catch (error) {
+    filesError.value = false
+    void focusFilePageStart(trigger, results[0])
+  } catch {
     if (
       requestSeq !== fileRequestSeq.value ||
       uuid !== props.datasource?.uuid
     ) {
       return
     }
-    resetFileList()
-    filesError.value = extractErrorMessage(error, t('common.error'))
+    filesError.value = true
   } finally {
     if (requestSeq === fileRequestSeq.value) {
       filesLoading.value = false
@@ -1047,16 +1202,20 @@ async function loadFiles() {
 }
 
 function searchFiles() {
-  fileRequestSeq.value += 1
+  activeFileFilters.value = {
+    query: fileQuery.value.trim(),
+    sync_status: fileSyncStatus.value,
+    conversion_status: fileConversionStatus.value
+  }
   resetFileList()
   loadFiles()
 }
 
-async function loadMoreRootFiles() {
-  if (filesLoading.value || !filesHasMore.value) return
+async function loadFilePage(trigger) {
+  if (filesLoading.value) return
+  if (!filesHasMore.value) return loadFiles(trigger)
   const requestSeq = fileRequestSeq.value
   filesLoading.value = true
-  filesError.value = ''
   const nextPage = filePage.value + 1
   try {
     const { results, count } = await fetchFileEntries({
@@ -1066,16 +1225,19 @@ async function loadMoreRootFiles() {
     if (requestSeq !== fileRequestSeq.value) return
     filePage.value = nextPage
     filesCount.value = count
+    filesError.value = false
     if (fileSearchActive.value) {
       searchFileEntries.value = [...searchFileEntries.value, ...results]
       fileNodes.value = buildDataSourceFileTree(searchFileEntries.value)
-      filesHasMore.value = searchFileEntries.value.length < count
-      return
+    } else {
+      fileNodes.value = [...fileNodes.value, ...results.map(mapFileNode)]
     }
-    fileNodes.value = [...fileNodes.value, ...results.map(mapFileNode)]
-    filesHasMore.value = fileNodes.value.length < count
-  } catch (error) {
-    filesError.value = extractErrorMessage(error, t('common.error'))
+    filesHasMore.value = filesLoadedCount.value < count
+    void focusFilePageStart(trigger, results[0])
+  } catch {
+    if (requestSeq === fileRequestSeq.value) {
+      filesError.value = true
+    }
   } finally {
     if (requestSeq === fileRequestSeq.value) {
       filesLoading.value = false
@@ -1083,31 +1245,10 @@ async function loadMoreRootFiles() {
   }
 }
 
-async function toggleFileNode(node) {
-  if (!node || node.loaded || node.loading) return
+async function loadFileNodePage(node, trigger) {
+  if (node.loading) return
   node.loading = true
-  node.error = ''
-  try {
-    const { results, count } = await fetchFileEntries({
-      directory: node.path,
-      page: 1
-    })
-    node.children = results.map(mapFileNode)
-    node.page = 1
-    node.loaded = true
-    node.hasMore = node.children.length < count
-  } catch (error) {
-    node.error = extractErrorMessage(error, t('common.error'))
-  } finally {
-    node.loading = false
-  }
-}
-
-async function loadMoreFileNode(node) {
-  if (!node || node.loading || !node.hasMore) return
-  node.loading = true
-  node.error = ''
-  const nextPage = (node.page || 1) + 1
+  const nextPage = node.page + 1
   try {
     const { results, count } = await fetchFileEntries({
       directory: node.path,
@@ -1116,10 +1257,43 @@ async function loadMoreFileNode(node) {
     node.page = nextPage
     node.children = [...(node.children || []), ...results.map(mapFileNode)]
     node.hasMore = node.children.length < count
-  } catch (error) {
-    node.error = extractErrorMessage(error, t('common.error'))
+    node.loaded = true
+    node.count = count
+    node.error = false
+    void focusFilePageStart(trigger, results[0])
+  } catch {
+    node.error = true
   } finally {
     node.loading = false
+  }
+}
+
+async function focusFilePageStart(trigger, entry) {
+  if (!trigger || document.activeElement !== trigger) return
+  const scope = trigger.closest('[role="group"], [data-file-catalog]')
+  if (!scope) return
+  await nextTick()
+  if (
+    !scope.isConnected ||
+    (document.activeElement !== trigger &&
+      (trigger.isConnected || document.activeElement !== document.body))
+  )
+    return
+
+  const parts = (entry?.path || '').split('/').filter(Boolean)
+  while (parts.length) {
+    const path = CSS.escape(parts.join('/'))
+    const row = scope.querySelector(`[data-file-entry-path="${path}"]`)
+    if (row) {
+      const label = row.firstElementChild
+      row.focus({ preventScroll: true })
+      label.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    parts.pop()
+  }
+  if (!trigger.isConnected) {
+    scope.parentElement.querySelector('button, input[type=search]')?.focus()
   }
 }
 
@@ -1160,6 +1334,7 @@ async function loadTasks(options = {}) {
     return false
   }
   tasksLoadInFlight.value = true
+  tasksError.value = false
   if (!options.silent) {
     tasksLoading.value = true
   }
@@ -1180,12 +1355,20 @@ async function loadTasks(options = {}) {
     const total = Number.isFinite(Number(serverTotal))
       ? Number(serverTotal)
       : list.length
-    if (requestSeq !== taskRequestSeq.value) {
+    if (
+      requestSeq !== taskRequestSeq.value ||
+      !props.show ||
+      activeTab.value !== 'details'
+    ) {
       return
     }
     tasks.value = list
     totalCount.value = total
+    historyTotal.value =
+      Number.isSafeInteger(serverTotal) && serverTotal >= 0 ? serverTotal : null
     totalPages.value = total > 0 ? Math.ceil(total / pageSize) : 1
+    if (hasProcessingTasks()) startProcessingRefresh()
+    else stopProcessingRefresh()
     return true
   } catch (e) {
     if (requestSeq !== taskRequestSeq.value) {
@@ -1193,9 +1376,10 @@ async function loadTasks(options = {}) {
     }
     if (!options.silent) {
       resetTaskList()
+      stopProcessingRefresh()
+      historyTotal.value = null
     }
-    // eslint-disable-next-line no-console
-    console.error(extractErrorMessage(e, t('common.error')))
+    tasksError.value = true
     return false
   } finally {
     if (requestSeq === taskRequestSeq.value) {
@@ -1215,14 +1399,19 @@ async function refreshProcessingTasks() {
     return
   }
   processingRefreshInFlight.value = true
+  const requestSeq = taskRequestSeq.value
   try {
     const results = await Promise.allSettled(
       processingTasks.map((task) =>
-        taskManagementApi.getExecution(task.id, {
-          metadata_fields: TASK_METADATA_FIELDS
-        })
+        api.get(
+          `/lens/admin/datasources/${props.datasource.uuid}/sync-tasks/${task.id}/`,
+          {
+            params: { metadata_fields: TASK_METADATA_FIELDS }
+          }
+        )
       )
     )
+    if (requestSeq !== taskRequestSeq.value) return
     const refreshedById = new Map()
     results.forEach((result) => {
       if (result.status !== 'fulfilled') return
@@ -1264,19 +1453,21 @@ function stopProcessingRefresh() {
 }
 
 function goPrevPage() {
-  if (tasksLoading.value || currentPage.value <= 1) return
+  if (tasksLoadInFlight.value || currentPage.value <= 1) return
   currentPage.value -= 1
   loadTasks()
 }
 
 function goNextPage() {
-  if (tasksLoading.value || currentPage.value >= totalPages.value) return
+  if (tasksLoadInFlight.value || currentPage.value >= totalPages.value) return
   currentPage.value += 1
   loadTasks()
 }
 
 async function toggleTaskExpand(task) {
   if (tasksLoading.value) return
+  expandedTaskSequence++
+  expandedTaskError.value = false
   if (expandedTaskId.value === task.id) {
     expandedTaskId.value = null
     expandedTask.value = null
@@ -1288,20 +1479,30 @@ async function toggleTaskExpand(task) {
 }
 
 async function loadExpandedTask(id) {
+  const requestSeq = ++expandedTaskSequence
+  const uuid = props.datasource?.uuid
+  expandedTaskError.value = false
   expandedTaskDetailLoading.value = true
   try {
-    const res = await taskManagementApi.getExecution(id, {
-      metadata_fields: TASK_METADATA_FIELDS
-    })
+    const res = await api.get(
+      `/lens/admin/datasources/${uuid}/sync-tasks/${id}/`,
+      {
+        params: { metadata_fields: TASK_METADATA_FIELDS }
+      }
+    )
     const data = extractResponseData(res)
-    if (expandedTaskId.value === id) {
+    if (
+      requestSeq === expandedTaskSequence &&
+      uuid === props.datasource?.uuid &&
+      expandedTaskId.value === id
+    ) {
       expandedTask.value = data
     }
   } catch (e) {
-    // eslint-disable-next-line no-console
-    console.error(extractErrorMessage(e, t('common.error')))
+    if (requestSeq === expandedTaskSequence) expandedTaskError.value = true
   } finally {
-    expandedTaskDetailLoading.value = false
+    if (requestSeq === expandedTaskSequence)
+      expandedTaskDetailLoading.value = false
   }
 }
 
@@ -1316,15 +1517,14 @@ function taskTypeLabel(task) {
 }
 
 function formatTrigger(task) {
-  const trigger = task?.trigger || task?.metadata?.trigger
-  if (trigger === 'manual') {
-    return t('lensAdmin.datasourceDetail.details.triggerManual')
-  }
-  if (trigger === 'periodic' || trigger === 'scheduled') {
-    return t('lensAdmin.datasourceDetail.details.triggerScheduled')
-  }
-  return trigger || t('lensAdmin.datasourceDetail.details.triggerSystem')
+  return datasourceTaskTriggerLabel(task?.trigger || task?.metadata?.trigger, t)
 }
+
+watch([() => props.datasource?.uuid, () => props.show], () => {
+  activeTab.value = 'basic'
+  focusedTab.value = 'basic'
+  historyTotal.value = null
+})
 
 watch(
   () => [props.datasource?.uuid, props.show, activeTab.value],
@@ -1365,27 +1565,17 @@ watch(
         !hasProcessingTasks() &&
         !tasksLoadInFlight.value
       ) {
-        loadTasks({ silent: true }).then((loaded) => {
-          if (loaded && hasProcessingTasks()) {
-            startProcessingRefresh()
-          }
-        })
+        loadTasks({ silent: true })
       }
       return
     }
     taskListContextKey.value = contextKey
+    tasksLoadInFlight.value = false
     stopProcessingRefresh()
     taskRequestSeq.value += 1
     currentPage.value = 1
     resetTaskList()
-    loadTasks().then((loaded) => {
-      if (!loaded) return
-      if (hasProcessingTasks()) {
-        startProcessingRefresh()
-      } else {
-        stopProcessingRefresh()
-      }
-    })
+    loadTasks()
   },
   { immediate: true }
 )
@@ -1402,6 +1592,7 @@ watch(
     const contextKey = `${uuid}:${tab}`
     if (fileListContextKey.value === contextKey) return
     fileListContextKey.value = contextKey
+    resetFileList()
     loadFiles()
   },
   { immediate: true }
@@ -1418,6 +1609,9 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  expandedTaskSequence++
+  taskRequestSeq.value++
+  fileRequestSeq.value++
   stopProcessingRefresh()
 })
 
@@ -1430,6 +1624,8 @@ function formatSourceType(rowOrType) {
   ) {
     return t('lensAdmin.datasourceWizard.fileUploadTitle')
   }
+  if (rowOrType?.plugin_key === 'github') return 'GitHub'
+  if (rowOrType?.plugin_key === 'gitlab') return 'GitLab'
   if (sourceType === 'git') {
     return 'Git'
   }
@@ -1469,18 +1665,6 @@ function feishuScopeLabel() {
   return t('lensAdmin.datasourceWizard.feishuScopeDriveFolder')
 }
 
-function formatSyncPolicy(syncPolicy) {
-  if (syncPolicy?.mode === 'crontab') {
-    const cron = syncPolicy.cron || emptyValue
-    const timezone = syncPolicy.timezone || 'UTC'
-    return `${cron} · ${timezone}`
-  }
-  const interval = syncPolicy?.interval_seconds
-  return interval
-    ? t('lensAdmin.table.intervalSeconds', { seconds: interval })
-    : emptyValue
-}
-
 function detailItem(label, value, mono = false, options = {}) {
   const normalized = Array.isArray(value) ? value.join(', ') : value
   return {
@@ -1513,6 +1697,41 @@ function modelLabel(modelRef) {
 const isManagedWorkspaceDatasource = computed(
   () => props.datasource?.source_type === 'managed_workspace'
 )
+
+const detailSubtitle = computed(() => {
+  const row = props.datasource
+  if (!row) return ''
+  const resource = dataSourceRepositoryUrl(row)
+  return [
+    formatSourceType(row),
+    resource && resource !== emptyValue ? resource : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+})
+
+const datasourceConfigurationDetails = computed(() => {
+  const row = props.datasource
+  if (!row) return []
+  const items = [detailItem(t('lensAdmin.fields.type'), formatSourceType(row))]
+  const resource = dataSourceRepositoryUrl(row)
+  if (resource && resource !== emptyValue)
+    items.push(detailItem(t('lensAdmin.fields.repoUrl'), resource, true))
+  if (
+    row.source_type === 'git' ||
+    ['github', 'gitlab'].includes(row.plugin_key)
+  )
+    items.push(
+      detailItem(t('lensAdmin.fields.branch'), dataSourceBranch(row), true)
+    )
+  items.push(
+    detailItem(t('lensAdmin.fields.syncPolicy'), dataSourcePolicyLabel(row, t))
+  )
+  items.push(
+    detailItem(t('lensAdmin.fields.targetPath'), row.target_path, true)
+  )
+  return items
+})
 
 const datasourceOverviewDetails = computed(() => {
   const row = props.datasource
@@ -1637,10 +1856,7 @@ const datasourceSyncDetails = computed(() => {
   const row = props.datasource
   if (!row) return []
   return [
-    detailItem(
-      t('lensAdmin.fields.syncInterval'),
-      formatSyncPolicy(row.sync_policy)
-    ),
+    detailItem(t('lensAdmin.fields.syncPolicy'), dataSourcePolicyLabel(row, t)),
     detailItem(
       t('lensAdmin.datasourceDetail.lastSyncedAt'),
       formatDateTime(row.last_synced_at)
@@ -1665,24 +1881,28 @@ const datasourceSyncDetails = computed(() => {
 })
 
 const datasourceSyncError = computed(() => {
-  const row = props.datasource
-  return lensNodeErrorMessage(row?.last_error, t) || row?.last_error || ''
+  const error = props.datasource?.last_error
+  return error
+    ? lensNodeErrorMessage(error, t) ||
+        runFailureMessage(error, t, t('lensNodeErrors.datasourceSyncFailed'))
+    : ''
 })
 
 function syncStatusLabel(status) {
-  const normalized = String(status || '').toLowerCase()
-  const statusKey = {
+  if (!status) return emptyValue
+  const normalized = String(status).toLowerCase()
+  const statusKeys = {
     running: 'processing',
     success: 'success',
     failed: 'failed',
     processing: 'processing',
     pending: 'pending',
     cancelled: 'cancelled'
-  }[normalized]
-  if (statusKey) {
-    return t(`common.status.${statusKey}`)
   }
-  return status || emptyValue
+  const key = Object.hasOwn(statusKeys, normalized)
+    ? statusKeys[normalized]
+    : 'unknown'
+  return t(`common.status.${key}`)
 }
 
 const datasourceRetrievalGroups = computed(() => {
@@ -1791,15 +2011,62 @@ function isHttpUrl(value) {
 </script>
 
 <style scoped>
-.detail-tab {
-  @apply border-b-2 border-transparent py-3 text-sm font-medium text-ink-500 transition-colors;
+.knowledge-file-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10rem 12rem;
+  gap: 8px;
 }
 
-.detail-tab:hover {
-  @apply text-ink-700;
+.knowledge-file-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 9px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-canvas);
+  color: var(--sl-text-muted);
 }
 
-.detail-tab-active {
-  @apply border-primary-500 text-primary-600;
+.knowledge-file-search:focus-within {
+  border-color: var(--sl-accent);
+}
+
+.knowledge-file-search input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.knowledge-file-toolbar :deep([role='combobox']),
+.knowledge-file-search {
+  min-height: 34px;
+}
+
+@media (max-width: 639px) {
+  .knowledge-file-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .knowledge-file-search {
+    grid-column: 1 / -1;
+  }
+
+  .knowledge-file-toolbar :deep([role='combobox'] > span) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 820px) {
+  .knowledge-file-toolbar :deep([role='combobox']),
+  .knowledge-file-search {
+    min-height: 44px;
+  }
 }
 </style>

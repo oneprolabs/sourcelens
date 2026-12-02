@@ -146,7 +146,6 @@ import {
   listGlobalSettings,
   updateGlobalSetting
 } from '@/api/lens'
-import { extractErrorMessage } from '@/utils/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -249,7 +248,7 @@ async function load() {
     llmConfigOptions.value = normalizeList(llmRows)
     hydrateSettingsForm()
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensAdmin.messages.loadFailed')))
+    showError(t('lensAdmin.messages.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -309,10 +308,7 @@ async function saveSettings() {
     showSuccess(t('lensAdmin.messages.saveSuccess'))
     await load()
   } catch (error) {
-    formError.value = extractErrorMessage(
-      error,
-      t('lensAdmin.messages.saveFailed')
-    )
+    formError.value = t('lensAdmin.messages.saveFailed')
     showError(formError.value)
   } finally {
     saving.value = false

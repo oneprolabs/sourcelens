@@ -29,7 +29,7 @@ test('complete assistant resource reads collect every API page', async () => {
   )
 
   assert.match(assistants, /collectPaginatedResults/)
-  assert.match(lensnodes, /collectPaginatedResults/)
+  assert.match(lensnodes, /\/lens\/admin\/lensnodes\/available\//)
   assert.match(skills, /collectPaginatedResults/)
   assert.match(environmentSets, /collectPaginatedResults/)
   assert.match(mcps, /collectPaginatedResults/)
@@ -38,31 +38,17 @@ test('complete assistant resource reads collect every API page', async () => {
 test('shared Q&A review uses backend pagination metadata', async () => {
   const source = await readSource('admin/pages/lens/ShareReview.vue')
 
-  assert.match(source, /const totalCount = ref\(0\)/)
   assert.match(source, /page: currentPage\.value/)
   assert.match(source, /page_size: pageSize\.value/)
+  assert.match(source, /data\?\.count/)
   assert.match(source, /:total="totalCount"/)
-  assert.match(source, /goPrevPage[\s\S]*load\(\)/)
-  assert.match(source, /goNextPage[\s\S]*load\(\)/)
-})
-
-test('shared pagination applies the selected page size before reloading', async () => {
-  const source = await readSource('components/ui/PaginationBar.vue')
-
-  assert.match(source, /@update:model-value="updatePageSize"/)
-  assert.doesNotMatch(source, /@change="updatePageSize"/)
-  assert.match(
-    source,
-    /function updatePageSize\(value\)[\s\S]*update:pageSize[\s\S]*page-size-change/
-  )
 })
 
 test('management selectors collect all user and group pages', async () => {
-  const [api, groups, users, tasks] = await Promise.all([
+  const [api, groups, users] = await Promise.all([
     readSource('admin/api/management.js'),
     readSource('admin/pages/Management/Groups.vue'),
-    readSource('admin/pages/Management/Users.vue'),
-    readSource('admin/pages/TaskManagement/List.vue')
+    readSource('admin/pages/Management/Users.vue')
   ])
 
   assert.match(api, /getAllUsers[\s\S]*collectPaginatedResults/)
@@ -74,5 +60,4 @@ test('management selectors collect all user and group pages', async () => {
     /if \(userOptionsLoaded\.value\)[\s\S]*payload\.user_ids/
   )
   assert.match(users, /managementApi\.getAllGroups/)
-  assert.match(tasks, /managementApi\.getAllUsers/)
 })

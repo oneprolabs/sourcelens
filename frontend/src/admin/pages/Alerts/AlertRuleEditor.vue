@@ -1,7 +1,6 @@
 <template>
-  <BaseModal
+  <BaseDrawer
     :show="show"
-    max-width="3xl"
     :title="
       t(
         value?.uuid
@@ -9,29 +8,41 @@
           : 'alertManagement.rules.addRule'
       )
     "
-    @close="emit('close')"
+    width="5xl"
+    panel-class="alert-rule-editor-drawer"
+    @close="close"
   >
-    <form id="alert-rule-form" class="space-y-4" @submit.prevent="submit">
-      <div class="grid gap-4 sm:grid-cols-2">
-        <BaseInput
-          v-model="form.name"
-          :label="t('alertManagement.rules.name')"
-          required
-        />
-        <BaseSelect
-          :label="t('alertManagement.unified.subject')"
-          v-model="form.subject"
-          @change="resetEvents"
-        >
-          <option
+    <form
+      id="alert-rule-form"
+      class="space-y-4"
+      @submit.prevent="submit"
+      @invalid.capture="revealInvalidField"
+    >
+      <BaseInput
+        v-model="form.name"
+        :label="t('alertManagement.rules.name')"
+        class="rule-editor-name"
+        required
+      />
+      <fieldset class="rule-editor-subject">
+        <legend>{{ t('alertManagement.unified.subject') }}</legend>
+        <div class="rule-editor-subject-options">
+          <label
             v-for="subject in subjectOptions"
             :key="subject"
-            :value="subject"
+            :class="{ 'is-selected': form.subject === subject }"
           >
+            <input
+              v-model="form.subject"
+              type="radio"
+              name="alert-subject"
+              :value="subject"
+              @change="resetEvents"
+            />
             {{ t(`alertManagement.unified.subjects.${subject}`) }}
-          </option>
-        </BaseSelect>
-      </div>
+          </label>
+        </div>
+      </fieldset>
       <BaseInput
         v-if="form.subject === 'message'"
         v-model="form.topic"
@@ -40,102 +51,125 @@
         required
       />
 
-      <fieldset class="rounded-lg border border-line bg-surface-sunken p-4">
-        <legend class="mb-2 text-sm font-medium text-theme-secondary">
-          {{ t('alertManagement.rules.events') }}
-        </legend>
-        <div
-          class="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3"
-        >
-          <label
-            class="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-theme-secondary"
-          >
-            <BaseCheckbox
-              :model-value="allEventsSelected"
-              :indeterminate="someEventsSelected"
-              :disabled="!eventOptions.length"
-              @update:model-value="setAllEvents"
-            />
-            {{ t('common.selectAll') }}
-          </label>
-          <div class="flex items-center gap-3">
-            <span class="text-xs text-theme-muted">{{
+      <fieldset class="rule-editor-events">
+        <legend class="sr-only">{{ t('alertManagement.rules.events') }}</legend>
+        <div class="rule-editor-event-header">
+          <span aria-hidden="true">{{
+            t('alertManagement.rules.events')
+          }}</span>
+          <div class="rule-editor-event-actions">
+            <label>
+              <BaseCheckbox
+                :model-value="allEventsSelected"
+                :indeterminate="someEventsSelected"
+                :disabled="!eventOptions.length"
+                @update:model-value="setAllEvents"
+              />
+              {{ t('common.selectAll') }}
+            </label>
+            <span>{{
               t('alertManagement.unified.selectedCount', {
                 count: form.events.length
               })
             }}</span>
-            <BaseButton
+            <button
               type="button"
-              variant="ghost"
-              size="sm"
               :disabled="!form.events.length"
               @click="form.events = []"
-              >{{ t('alertManagement.unified.clearSelection') }}</BaseButton
             >
+              {{ t('alertManagement.unified.clearSelection') }}
+            </button>
           </div>
         </div>
-        <div class="grid gap-2 sm:grid-cols-2">
-          <label
+        <div class="rule-editor-event-list">
+          <div
             v-for="event in eventOptions"
             :key="event"
-            class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-theme-secondary hover:bg-surface-hover"
+            class="rule-editor-event"
           >
-            <BaseCheckbox
-              :model-value="form.events.includes(event)"
-              @update:model-value="setEvent(event, $event)"
-            />{{ t(`alertManagement.unified.events.${event}`) }}
-          </label>
+            <label>
+              <BaseCheckbox
+                :model-value="form.events.includes(event)"
+                @update:model-value="setEvent(event, $event)"
+              />{{ alertEventTypeLabel(event, t) }}
+            </label>
+            <input
+              v-if="thresholds[event] && form.events.includes(event)"
+              v-model="form[thresholds[event].field]"
+              type="number"
+              min="1"
+              required
+              :aria-label="t(thresholds[event].label)"
+              :placeholder="t(thresholds[event].label)"
+              class="rule-editor-threshold"
+            />
+          </div>
         </div>
       </fieldset>
-      <BaseInput
-        v-if="form.events.includes('token_exceeded')"
-        v-model="form.token_threshold"
-        type="number"
-        min="1"
-        :label="t('alertManagement.rules.tokenThreshold')"
-        required
-      />
-      <BaseInput
-        v-if="form.events.includes('rounds_exceeded')"
-        v-model="form.rounds_threshold"
-        type="number"
-        min="1"
-        :label="t('alertManagement.rules.roundsThreshold')"
-        required
-      />
-      <BaseInput
-        v-if="form.events.includes('run_slow')"
-        v-model="form.duration_threshold"
-        type="number"
-        min="1"
-        :label="t('alertManagement.unified.durationThreshold')"
-        required
-      />
 
-      <p v-if="form.subject !== 'message'" class="text-xs text-theme-muted">
-        {{ t('alertManagement.unified.scopeHint') }}
-      </p>
-      <AlertScopeSelect
+      <AlertResourceScope
         v-if="form.subject === 'run'"
+        :key="form.subject"
         v-model="form.assistants"
-        empty-means-all
         :options="options.assistants"
         :label="t('alertManagement.rules.scope')"
       />
-      <AlertScopeSelect
+      <AlertResourceScope
         v-else-if="form.subject !== 'message'"
+        :key="form.subject"
         v-model="form.datasources"
-        empty-means-all
         :options="options.datasources"
         :label="t('alertManagement.unified.datasources')"
       />
 
       <AlertDestinations
         v-model="form.subscriptions"
+        :show="show"
         :channels="options.channels"
         :users="options.users"
         :groups="options.groups"
       />
+      <fieldset
+        v-if="form.subject !== 'message' && form.evaluation_mode !== 'running'"
+        class="rule-editor-diagnosis"
+      >
+        <legend>{{ t('alertManagement.diagnosis.section') }}</legend>
+        <BaseSelect
+          v-model="form.diagnosis_mode"
+          :label="t('alertManagement.diagnosis.mode')"
+          :help="t('alertManagement.diagnosis.fallbackHint')"
+          size="sm"
+        >
+          <option
+            v-for="mode in ['direct', 'diagnose_first', 'notify_then_diagnose']"
+            :key="mode"
+            :value="mode"
+          >
+            {{ t(`alertManagement.diagnosis.modes.${mode}`) }}
+          </option>
+        </BaseSelect>
+        <div class="rule-editor-diagnosis-grid">
+          <label>
+            <span>{{ t('alertManagement.diagnosis.timeout') }}</span>
+            <input
+              v-model="form.diagnosis_timeout_seconds"
+              type="number"
+              min="5"
+              max="300"
+              required
+            />
+          </label>
+          <label v-if="['sync', 'processing'].includes(form.subject)">
+            <span>{{ t('alertManagement.unified.cooldown') }}</span>
+            <input
+              v-model="form.cooldown_seconds"
+              type="number"
+              min="0"
+              required
+            />
+          </label>
+        </div>
+      </fieldset>
       <details class="rounded-lg border border-line p-4">
         <summary
           class="cursor-pointer text-sm font-medium text-theme-secondary"
@@ -169,56 +203,21 @@
             :options="options.lensnodes"
             :label="t('alertManagement.unified.lensnodes')"
           />
-          <BaseInput
-            v-if="['sync', 'processing'].includes(form.subject)"
-            v-model="form.cooldown_seconds"
-            type="number"
-            min="0"
-            :label="t('alertManagement.unified.cooldown')"
-          />
-          <template
+          <label
             v-if="
               form.subject !== 'message' && form.evaluation_mode !== 'running'
             "
+            class="rule-editor-diagnosis-budget"
           >
-            <BaseSelect
-              :label="t('alertManagement.diagnosis.mode')"
-              v-model="form.diagnosis_mode"
-            >
-              <option
-                v-for="mode in [
-                  'direct',
-                  'diagnose_first',
-                  'notify_then_diagnose'
-                ]"
-                :key="mode"
-                :value="mode"
-              >
-                {{ t(`alertManagement.diagnosis.modes.${mode}`) }}
-              </option>
-            </BaseSelect>
-            <template v-if="form.diagnosis_mode !== 'direct'">
-              <BaseInput
-                v-model="form.diagnosis_timeout_seconds"
-                type="number"
-                min="5"
-                max="300"
-                required
-                :label="t('alertManagement.diagnosis.timeout')"
-              />
-              <BaseInput
-                v-model="form.diagnosis_max_tokens"
-                type="number"
-                min="256"
-                max="8192"
-                required
-                :label="t('alertManagement.diagnosis.maxTokens')"
-              />
-              <p class="text-xs text-theme-muted">
-                {{ t('alertManagement.diagnosis.fallbackHint') }}
-              </p>
-            </template>
-          </template>
+            <span>{{ t('alertManagement.diagnosis.maxTokens') }}</span>
+            <input
+              v-model="form.diagnosis_max_tokens"
+              type="number"
+              min="256"
+              max="8192"
+              required
+            />
+          </label>
           <template
             v-if="
               ['run', 'message'].includes(form.subject) &&
@@ -255,41 +254,52 @@
           t('alertManagement.rules.enabled')
         }}</label
       >
-      <p v-if="error" role="alert" class="break-words text-sm text-danger-700">
-        {{ error }}
-      </p>
     </form>
     <template #footer>
-      <div class="flex w-full justify-end gap-3">
-        <BaseButton
-          type="button"
-          variant="outline"
-          :disabled="saving"
-          @click="emit('close')"
-          >{{ t('common.cancel') }}</BaseButton
+      <div class="w-full">
+        <p
+          v-if="error"
+          ref="errorMessage"
+          role="alert"
+          tabindex="-1"
+          class="mb-2 break-words text-sm text-danger-700"
         >
-        <BaseButton type="submit" form="alert-rule-form" :loading="saving">{{
-          t('common.save')
-        }}</BaseButton>
+          {{ error }}
+        </p>
+        <div class="rule-editor-footer flex gap-3">
+          <BaseButton type="submit" form="alert-rule-form" :loading="saving">{{
+            t('common.save')
+          }}</BaseButton>
+          <BaseButton
+            type="button"
+            variant="outline"
+            :disabled="saving"
+            @click="close"
+            >{{ t('common.cancel') }}</BaseButton
+          >
+        </div>
       </div>
     </template>
-  </BaseModal>
+  </BaseDrawer>
 </template>
 <script setup>
 import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { alertsAdminApi } from '@/admin/api'
-import BaseModal from '@/components/ui/BaseModal.vue'
+import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import AlertScopeSelect from './AlertScopeSelect.vue'
+import AlertResourceScope from './AlertResourceScope.vue'
 import AlertDestinations from './AlertDestinations.vue'
 import {
   alertApiError,
+  alertEventTypeLabel,
   alertRulePayload,
   createAlertRuleForm,
+  defaultEventsForSubject,
   eventsForSubject,
   setAlertSelection
 } from './alertOptions'
@@ -302,15 +312,26 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved'])
 const { t, locale } = useI18n()
 const form = ref({})
-const subjectOptions = computed(() =>
-  props.value?.subject === 'message'
-    ? ['run', 'sync', 'processing', 'message']
-    : ['run', 'sync', 'processing']
-)
+const subjectOptions = ['run', 'sync', 'processing', 'message']
+const thresholds = {
+  token_exceeded: {
+    field: 'token_threshold',
+    label: 'alertManagement.rules.tokenThreshold'
+  },
+  rounds_exceeded: {
+    field: 'rounds_threshold',
+    label: 'alertManagement.rules.roundsThreshold'
+  },
+  run_slow: {
+    field: 'duration_threshold',
+    label: 'alertManagement.unified.durationThreshold'
+  }
+}
 const emailChannels = computed(() =>
   props.options.channels.filter((channel) => channel.channel_type === 'email')
 )
 const error = ref('')
+const errorMessage = ref(null)
 const saving = ref(false)
 const eventOptions = computed(() =>
   eventsForSubject(
@@ -359,14 +380,31 @@ function resetEvents() {
     eventOptions.value.includes(event)
   )
   if (!form.value.events.length && form.value.evaluation_mode === 'terminal') {
-    form.value.events = eventOptions.value.filter((event) =>
-      /_(failed|partial|timeout)$/.test(event)
+    form.value.events = defaultEventsForSubject(
+      form.value.subject,
+      eventOptions.value
     )
   }
 }
+function revealInvalidField(event) {
+  let details = event.target.closest('details')
+  while (details) {
+    details.open = true
+    details = details.parentElement?.closest('details')
+  }
+}
+function close() {
+  if (!saving.value) emit('close')
+}
+async function showError(message) {
+  error.value = message
+  await nextTick()
+  errorMessage.value?.focus()
+}
 async function submit() {
+  if (saving.value) return
   if (!form.value.events.length) {
-    error.value = t('alertManagement.rules.eventsRequired')
+    await showError(t('alertManagement.rules.eventsRequired'))
     return
   }
   if (
@@ -374,7 +412,7 @@ async function submit() {
     !form.value.personal_subscription_enabled &&
     !form.value.subscriptions.some((item) => item.enabled && item.channel_uuid)
   ) {
-    error.value = t('alertManagement.unified.destinationRequired')
+    await showError(t('alertManagement.unified.destinationRequired'))
     return
   }
   saving.value = true
@@ -386,9 +424,291 @@ async function submit() {
     else await alertsAdminApi.createRule(body)
     emit('saved')
   } catch (err) {
-    error.value = alertApiError(err)
+    await showError(alertApiError(err, t, 'alertManagement.rules.saveFailed'))
   } finally {
     saving.value = false
   }
 }
 </script>
+
+<style scoped>
+:global(:root:has(.layout-admin) [data-drawer-panel].alert-rule-editor-drawer) {
+  width: 100%;
+  max-width: 860px;
+  border-radius: 0;
+}
+@media (min-width: 821px) {
+  :global(
+    :root:has(.layout-admin) [data-drawer-panel].alert-rule-editor-drawer
+  ) {
+    border-inline-start: 1px solid var(--sl-border-default);
+  }
+}
+:global(.alert-rule-editor-drawer [data-drawer-header]) {
+  min-height: 59px;
+  padding: 8px 18px;
+}
+:global(.alert-rule-editor-drawer [data-drawer-header] > button) {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+}
+:global(.alert-rule-editor-drawer [data-drawer-body]) {
+  padding: 16px 18px;
+  scrollbar-gutter: stable;
+}
+:global(.alert-rule-editor-drawer [data-drawer-body]::-webkit-scrollbar) {
+  width: 8px;
+}
+:global(.alert-rule-editor-drawer [data-drawer-body]::-webkit-scrollbar-thumb) {
+  border-radius: 8px;
+  background: var(--sl-border-default);
+}
+:global(.alert-rule-editor-drawer [data-drawer-footer]) {
+  padding: 12px 18px;
+  background: var(--sl-bg-surface);
+}
+:global(.alert-rule-editor-drawer [data-drawer-footer] [data-ui-button]) {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+}
+.rule-editor-name :deep(label) {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.rule-editor-name :deep(label + div:not([hidden])) {
+  margin-block-start: 6px;
+}
+.rule-editor-name :deep(input) {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  :global(.alert-rule-editor-drawer [data-drawer-header]),
+  :global(.alert-rule-editor-drawer [data-drawer-footer]) {
+    padding-block: 5px;
+  }
+  :global(.alert-rule-editor-drawer [data-drawer-header] > button) {
+    width: 44px;
+    height: 44px;
+  }
+  .rule-editor-footer :deep([data-ui-button]) {
+    min-height: 44px;
+  }
+}
+@media (min-width: 821px) and (pointer: coarse) {
+  :global(.alert-rule-editor-drawer [data-drawer-footer]) {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 820px) {
+  :global(.alert-rule-editor-drawer [data-drawer-header]) {
+    min-height: 55px;
+    padding-inline: 16px 8px;
+  }
+  :global(.alert-rule-editor-drawer [data-drawer-body]) {
+    padding: 14px 12px;
+  }
+  :global(.alert-rule-editor-drawer [data-drawer-footer]) {
+    padding-inline: 16px;
+  }
+  .rule-editor-footer :deep([data-ui-button]) {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+  .rule-editor-name :deep(input) {
+    height: 42px;
+    font-size: 15px;
+  }
+}
+.rule-editor-diagnosis {
+  display: grid;
+  gap: 10px;
+}
+.rule-editor-diagnosis legend {
+  margin-bottom: 10px;
+  color: var(--sl-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+:deep(.rule-editor-diagnosis > div > label),
+.rule-editor-diagnosis-grid label,
+.rule-editor-diagnosis-budget {
+  color: var(--sl-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+:deep(.rule-editor-diagnosis > div > p) {
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+}
+:deep(.rule-editor-diagnosis > div > div > button) {
+  min-height: 34px;
+  padding: 0 34px 0 10px;
+  font-size: 13px;
+}
+.rule-editor-diagnosis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.rule-editor-diagnosis-grid label,
+.rule-editor-diagnosis-budget {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.rule-editor-diagnosis-grid input,
+.rule-editor-diagnosis-budget input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  font-size: 12px;
+}
+.rule-editor-diagnosis-grid input:focus-visible,
+.rule-editor-diagnosis-budget input:focus-visible {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 1px;
+}
+@media (max-width: 480px) {
+  .rule-editor-diagnosis-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.rule-editor-subject legend {
+  margin-bottom: 6px;
+  color: var(--sl-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rule-editor-subject-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--sl-bg-hover);
+}
+.rule-editor-subject-options label {
+  position: relative;
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rule-editor-subject-options label.is-selected {
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-primary);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+}
+.rule-editor-subject-options input {
+  position: absolute;
+  opacity: 0;
+}
+.rule-editor-subject-options label:has(input:focus-visible) {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 1px;
+}
+.rule-editor-event-header {
+  display: flex;
+  min-height: 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--sl-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+.rule-editor-event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 400;
+}
+.rule-editor-event-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.rule-editor-event-actions button:disabled {
+  opacity: 0.5;
+}
+.rule-editor-event-actions button:focus-visible {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
+}
+.rule-editor-event-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.rule-editor-event {
+  display: flex;
+  min-height: 35px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sl-border-default);
+  color: var(--sl-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.rule-editor-event label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+}
+:deep(.rule-editor-event label > span:first-child) {
+  width: 18px;
+  height: 18px;
+}
+:deep(.rule-editor-event label > span:first-child > input) {
+  width: 18px;
+  height: 18px;
+}
+.rule-editor-threshold {
+  width: 130px;
+  max-width: 45%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  color: var(--sl-text-primary);
+  background: var(--sl-bg-surface);
+  font-size: 12px;
+  font-weight: 400;
+}
+.rule-editor-threshold:focus-visible {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 1px;
+}
+.rule-editor-event:last-child {
+  border-bottom: 0;
+}
+:global(.rule-editor-event .pointer-events-none) {
+  border-radius: 4px;
+}
+</style>

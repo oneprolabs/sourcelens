@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from lens.plugins.registry import (
     PluginRegistryError,
     discover_plugins,
@@ -13,9 +13,34 @@ from lens.plugins.registry import (
     latest_plugin,
     plugin_requires_secret,
 )
+from lens.views.plugins import PluginRegistryViewSet
 from rest_framework.test import APIClient
 
 User = get_user_model()
+
+
+class PluginCatalogTests(SimpleTestCase):
+    """Verify catalog selection without database access."""
+
+    def test_catalog_lists_latest_versions_with_one_discovery(self):
+        """Large catalogs should not rescan every plugin for every key."""
+
+        plugins = [
+            SimpleNamespace(key="beta", version="1.0.0"),
+            SimpleNamespace(key="alpha", version="1.2.0"),
+            SimpleNamespace(key="alpha", version="1.10.0"),
+            SimpleNamespace(key="typesafe", version="1.0.0"),
+        ]
+        with patch(
+            "lens.views.plugins.discover_plugins", return_value=plugins
+        ) as discover:
+            result = PluginRegistryViewSet._installed_plugins()
+
+        self.assertEqual(
+            [(item.key, item.version) for item in result],
+            [("alpha", "1.10.0"), ("beta", "1.0.0")],
+        )
+        discover.assert_called_once_with()
 
 
 class PluginRegistryTests(TestCase):

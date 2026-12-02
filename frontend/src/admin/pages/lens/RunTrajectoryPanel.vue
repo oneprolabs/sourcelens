@@ -2,49 +2,41 @@
   <section data-testid="run-trajectory-workbench" class="run-trajectory">
     <BaseLoading v-if="loading && events.length === 0" />
 
+    <div
+      v-else-if="loadError && events.length === 0"
+      class="p-6 text-center"
+      role="alert"
+    >
+      <p class="text-sm text-danger-700">{{ loadError }}</p>
+      <BaseButton class="mt-4" size="sm" @click="refreshAndFollow()">
+        {{ t('lensRuns.retry') }}
+      </BaseButton>
+    </div>
+
     <template v-else>
       <div
-        v-if="
-          active &&
-          (ACTIVE_RUN_STATUSES.has(runStatus) || pendingNewEventCount > 0)
-        "
+        v-if="active && ACTIVE_RUN_STATUSES.has(runStatus)"
         class="trajectory-stream-bar"
       >
         <div
-          v-if="ACTIVE_RUN_STATUSES.has(runStatus)"
           class="trajectory-live-state"
           :data-state="streamState"
           role="status"
         >
-          <span class="trajectory-live-dot" aria-hidden="true" />
+          <Activity :size="16" aria-hidden="true" />
           {{ t(`lensRuns.trajectoryStream${streamStateLabel}`) }}
+          <span class="trajectory-live-dot ml-auto" aria-hidden="true" />
         </div>
-        <button
-          v-if="pendingNewEventCount > 0"
-          type="button"
-          class="trajectory-new-events"
-          @click="scrollToLatestTrajectory"
-        >
-          {{ t('lensRuns.trajectoryNewEvents', { n: pendingNewEventCount }) }}
-        </button>
       </div>
+      <button
+        v-if="active && pendingNewEventCount > 0"
+        type="button"
+        class="trajectory-new-events"
+        @click="scrollToLatestTrajectory"
+      >
+        {{ t('lensRuns.trajectoryNewEvents', { n: pendingNewEventCount }) }}
+      </button>
       <dl class="trajectory-stats" data-testid="trajectory-summary">
-        <div class="stat">
-          <dt>{{ t('lensRuns.trajectoryEvents') }}</dt>
-          <dd>{{ summary.event_count || 0 }}</dd>
-        </div>
-        <div class="stat">
-          <dt>{{ t('lensRuns.trajectoryDuration') }}</dt>
-          <dd>{{ durationText(summary.duration_ms) }}</dd>
-        </div>
-        <div class="stat">
-          <dt>{{ t('lensRuns.trajectoryModels') }}</dt>
-          <dd>{{ summary.model_calls || 0 }}</dd>
-        </div>
-        <div class="stat">
-          <dt>{{ t('lensRuns.trajectoryTools') }}</dt>
-          <dd>{{ summary.tool_calls || 0 }}</dd>
-        </div>
         <div class="stat">
           <dt>
             {{
@@ -55,16 +47,37 @@
               )
             }}
           </dt>
-          <dd>{{ (summary.total_tokens || 0).toLocaleString() }}</dd>
+          <dd>{{ (summary.total_tokens || 0).toLocaleString(locale) }}</dd>
         </div>
-        <div class="stat stat-error">
-          <dt>{{ t('lensRuns.trajectoryErrors') }}</dt>
-          <dd>{{ summary.error_count || 0 }}</dd>
+        <div class="stat">
+          <dt>{{ t('lensRuns.trajectoryDuration') }}</dt>
+          <dd>{{ durationText(summary.duration_ms) }}</dd>
+        </div>
+        <div class="stat">
+          <dt>{{ t('lensRuns.trajectoryHealth') }}</dt>
+          <dd data-testid="trajectory-health" :data-health="runHealth">
+            {{ runHealth ? t(`lensRuns.trajectoryHealth_${runHealth}`) : '—' }}
+          </dd>
         </div>
       </dl>
 
+      <section v-if="events.length" class="trajectory-timeline-section">
+        <h3 class="trajectory-timeline-heading">
+          {{ t('lensRuns.trajectoryNodeTimeline') }}
+        </h3>
+        <TrajectoryTimeline
+          :lanes="timelineLanes"
+          :boundaries="groupBoundaries"
+          :selected-sequence="selectedEvent ? selectedEvent.sequence : null"
+          :range="timelineRange"
+          data-testid="trajectory-time-overview"
+          @range-change="timelineRange = $event"
+          @select-event="onTimelineSelect"
+        />
+      </section>
       <details v-if="diagnosticSpans.length" class="trajectory-diagnostics">
         <summary>
+          <TriangleAlert :size="14" aria-hidden="true" />
           {{
             t('lensRuns.trajectoryDiagnostics', { n: diagnosticSpans.length })
           }}
@@ -104,7 +117,7 @@
           >
             <span
               class="assistant-progress-indicator"
-              :data-status="run.status"
+              :data-status="publicProgressStatus(run.status)"
               aria-hidden="true"
             />
             <strong :title="run.assistant_name || 'Subagent'">
@@ -167,6 +180,12 @@
         </div>
       </section>
 
+      <dl class="trajectory-counts">
+        <div v-for="metric in countMetrics" :key="metric.key">
+          <dt>{{ t(`lensRuns.${metric.key}`) }}</dt>
+          <dd>{{ (summary[metric.field] || 0).toLocaleString(locale) }}</dd>
+        </div>
+      </dl>
       <div class="trajectory-toolbar" role="toolbar">
         <div class="toolbar-actions">
           <button
@@ -236,21 +255,12 @@
             data-testid="trajectory-search"
             class="search-input"
             type="search"
+            :aria-label="t('lensRuns.trajectorySearch')"
             :placeholder="t('lensRuns.trajectorySearch')"
           />
         </div>
       </div>
 
-      <TrajectoryTimeline
-        v-if="events.length"
-        :lanes="timelineLanes"
-        :boundaries="groupBoundaries"
-        :selected-sequence="selectedEvent ? selectedEvent.sequence : null"
-        :range="timelineRange"
-        data-testid="trajectory-time-overview"
-        @range-change="timelineRange = $event"
-        @select-event="onTimelineSelect"
-      />
       <div
         v-if="rows.length"
         data-testid="trajectory-ledger"
@@ -720,7 +730,7 @@
                   <TrajectoryValue
                     :value="
                       inspectorOutput(selectedEvent.span.end) ??
-                      selectedEvent.span.end.payload
+                      eventPayload(selectedEvent.span.end)
                     "
                   />
                 </div>
@@ -753,7 +763,7 @@
                 v-if="!hasStructuredData(selectedEvent)"
                 class="inspector-json-card"
               >
-                <JsonTree :data="selectedEvent.payload" :indent="8" />
+                <JsonTree :data="eventPayload(selectedEvent)" :indent="8" />
               </div>
             </template>
             <template v-else-if="inspectorTab === 'timing'">
@@ -850,7 +860,13 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ChevronDown, ChevronRight, Search } from '@lucide/vue'
+import {
+  Activity,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  TriangleAlert
+} from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import {
   getAdminRunTrajectory,
@@ -858,7 +874,12 @@ import {
   streamAdminRunTrajectory
 } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage } from '@/utils/api'
+import {
+  runFailureMessage,
+  runRequestFailureMessage,
+  trajectoryFailureMessage
+} from '@/utils/runFailureMessages'
+import { isRunAccessDenied } from '@/utils/runAccess'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import JsonTree from '@/components/ui/JsonTree.vue'
@@ -875,9 +896,16 @@ import {
   clampInspectorWidth,
   eventCategory,
   groupTrajectoryRows,
+  isFailedTrajectoryResult,
   mergeTrajectoryEvents,
   shouldKeepTrajectoryStream,
+  trajectoryDisplayPayload,
   trajectoryEventKey,
+  trajectoryEventOutput,
+  trajectoryHealth,
+  trajectoryLifecycleSuffix,
+  trajectoryNoticePayload,
+  trajectoryNoticeReason,
   trajectoryStepNumber,
   workspaceRelativePath
 } from './runTrajectory'
@@ -887,17 +915,20 @@ const props = defineProps({
   assistantName: { type: String, default: '' },
   active: { type: Boolean, default: false },
   runStatus: { type: String, default: '' },
+  runOutcome: { type: String, default: '' },
   workspaceRoot: { type: String, default: '' }
 })
 const emit = defineEmits(['run-update'])
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const { showError, showSuccess } = useToast()
 
 const events = ref([])
 const summary = ref({})
 const loading = ref(false)
+const loadError = ref('')
 const hasMore = ref(false)
+const loadedUnfiltered = ref(false)
 const nextAfterSequence = ref(0)
 const query = ref('')
 const category = ref('all')
@@ -1085,6 +1116,12 @@ function spanLabel(span) {
 }
 
 const ACTIVE_RUN_STATUSES = ACTIVE_TRAJECTORY_RUN_STATUSES
+const countMetrics = [
+  { key: 'trajectoryEvents', field: 'event_count' },
+  { key: 'trajectoryModels', field: 'model_calls' },
+  { key: 'trajectoryTools', field: 'tool_calls' },
+  { key: 'trajectoryErrors', field: 'error_count' }
+]
 
 const streamStateLabel = computed(() => {
   if (streamState.value === 'live') return 'Live'
@@ -1121,13 +1158,18 @@ const filteredEvents = computed(() => {
   return baseEvents.value.filter((event) => !isOutsideTimelineRange(event))
 })
 
-const trajectoryOptions = computed(() => ({
-  aggregateCalls: true,
-  complete:
+const hasCompleteEvents = computed(
+  () =>
+    !loading.value &&
+    !loadError.value &&
+    loadedUnfiltered.value &&
     !hasMore.value &&
     !query.value.trim() &&
-    category.value === 'all' &&
-    !timelineRange.value,
+    category.value === 'all'
+)
+const trajectoryOptions = computed(() => ({
+  aggregateCalls: true,
+  complete: hasCompleteEvents.value && !timelineRange.value,
   runStatuses: {
     [props.runUuid]: props.runStatus,
     ...Object.fromEntries(
@@ -1141,7 +1183,20 @@ const trajectoryOptions = computed(() => ({
   }
 }))
 const fullSpans = computed(() =>
-  buildTrajectorySpans(events.value, trajectoryOptions.value)
+  buildTrajectorySpans(events.value, {
+    ...trajectoryOptions.value,
+    complete: hasCompleteEvents.value && !awaitingStreamDone.value
+  })
+)
+const runHealth = computed(() =>
+  trajectoryHealth({
+    status: props.runStatus,
+    outcome: props.runOutcome,
+    eventCount: events.value.length,
+    errorCount: summary.value.error_count,
+    diagnosticCount: diagnosticSpans.value.length,
+    complete: hasCompleteEvents.value
+  })
 )
 const diagnosticSpans = computed(() =>
   fullSpans.value.filter(
@@ -1171,10 +1226,15 @@ function stateLabel(state) {
   return state ? t(`lensRuns.trajectoryState_${state}`) : '—'
 }
 
+function diagnosticLabel(code) {
+  if (typeof code !== 'string')
+    return t('lensRuns.trajectoryDiagnostic_unknown')
+  const key = `lensRuns.trajectoryDiagnostic_${code}`
+  return t(te(key) ? key : 'lensRuns.trajectoryDiagnostic_unknown')
+}
+
 function diagnosticText(span) {
-  const messages = span.diagnostics.map((code) =>
-    t(`lensRuns.trajectoryDiagnostic_${code}`)
-  )
+  const messages = span.diagnostics.map(diagnosticLabel)
   if (span.status !== 'completed' && span.status !== 'point')
     messages.unshift(stateLabel(span.status))
   return [...new Set(messages)].join(' · ')
@@ -1220,9 +1280,13 @@ const PROGRESS_STATUS_KEYS = {
   streaming: 'statusRunning'
 }
 
+function publicProgressStatus(status) {
+  return Object.hasOwn(PROGRESS_STATUS_KEYS, status) ? status : 'unknown'
+}
+
 function progressStatusLabel(status) {
-  const key = PROGRESS_STATUS_KEYS[status]
-  return key ? t(`lensRuns.${key}`) : status || '—'
+  const key = PROGRESS_STATUS_KEYS[publicProgressStatus(status)]
+  return key ? t(`lensRuns.${key}`) : t('common.status.unknown')
 }
 
 const timelineDomain = computed(() => {
@@ -1389,6 +1453,10 @@ function spanSummary(span, showTiming = true) {
   const payload = { ...start, ...end }
   const base = String(span.name).split(' · ')[0]
 
+  if (isToolEvent({ span }) && failedEventStatus({ span }) === 'failed') {
+    return failureOutput({ span }, 'failed')
+  }
+
   if (base === 'deepagents.decision.gate') {
     const parts = []
     if (payload.value != null && payload.threshold != null) {
@@ -1399,7 +1467,7 @@ function spanSummary(span, showTiming = true) {
     if (payload.fallback_reason) {
       parts.push(
         t('lensRuns.trajectorySummaryFallback', {
-          reason: payload.fallback_reason
+          reason: trajectoryNoticeReason(payload.fallback_reason, t)
         })
       )
     } else if (payload.verdict) {
@@ -1412,7 +1480,7 @@ function spanSummary(span, showTiming = true) {
     return joinSummaryParts([
       payload.tool,
       failed ? '✗' : '✓',
-      failed ? payload.error : ''
+      failed ? runFailureMessage(payload.error, t) : ''
     ])
   }
   if (
@@ -1636,6 +1704,7 @@ function modelRequestData(event) {
 }
 
 function inspectorInput(event) {
+  if (isToolEvent(event) && failedEventStatus(event)) return undefined
   return (
     modelRequestData(event) ??
     payloadValue(event, ['arguments', 'input', 'params', 'request'])
@@ -1643,7 +1712,55 @@ function inspectorInput(event) {
 }
 
 function inspectorOutput(event) {
-  return payloadValue(event, ['result', 'output', 'response'])
+  const failure = failedEventStatus(event)
+  return failure
+    ? failureOutput(event, failure)
+    : trajectoryDisplayPayload(
+        payloadValue(event, ['result', 'output', 'response']),
+        t,
+        diagnosticLabel
+      )
+}
+
+function isToolEvent(event) {
+  const category = event?.span?.category ?? eventCategory(event)
+  return category === 'tool' || category === 'subtool'
+}
+
+function failedEventStatus(event) {
+  const end = event?.span?.endEvent ?? event
+  const status = event?.span?.status ?? trajectoryLifecycleSuffix(end)
+  if (status === 'interrupted') return 'interrupted'
+  if (status === 'cancelled' || status === 'canceled') return 'cancelled'
+  if (
+    ['failed', 'stopped', 'denied'].includes(status) ||
+    isFailedTrajectoryResult(end, event?.span?.name?.split(' · ')[0])
+  ) {
+    return 'failed'
+  }
+  return ''
+}
+
+function failureOutput(event, status) {
+  const payload = event?.span?.endEvent?.payload ?? event?.payload
+  const fallback =
+    status !== 'failed'
+      ? stateLabel(status)
+      : isToolEvent(event)
+        ? t('lensRuns.trajectoryToolFailed')
+        : undefined
+  return trajectoryFailureMessage(
+    payload,
+    trajectoryEventOutput(payload),
+    t,
+    fallback
+  )
+}
+
+function eventPayload(event) {
+  const failure = failedEventStatus(event)
+  if (failure) return { error: failureOutput(event, failure) }
+  return trajectoryNoticePayload(event, t, diagnosticLabel)
 }
 
 function relativizeValue(value, depth = 0) {
@@ -1681,12 +1798,12 @@ function inspectorValue(value) {
 function eventTypeLabel(event) {
   const type = String(event?.event_type || '')
   const status = type.split('.').pop()
-  if (['started', 'start'].includes(status)) return 'Started'
-  if (['completed', 'done'].includes(status)) return 'Completed'
-  if (['failed', 'cancelled', 'interrupted'].includes(status)) {
-    return status[0].toUpperCase() + status.slice(1)
-  }
-  return type.split('.').slice(-1)[0] || 'Event'
+  const failure = failedEventStatus(event)
+  if (failure) return stateLabel(failure)
+  if (['started', 'start'].includes(status))
+    return t('lensRuns.trajectoryDetailPhaseStart')
+  if (['completed', 'done'].includes(status)) return stateLabel('completed')
+  return t('lensRuns.trajectoryDetailInstantEvent')
 }
 
 function eventLifecycleLabel(event) {
@@ -2033,21 +2150,27 @@ async function fetchTrajectory(
   const selectedKey = selectedEvent.value
     ? trajectoryEventKey(selectedEvent.value)
     : ''
+  const keyword = query.value.trim() || undefined
+  const selectedCategory = category.value === 'all' ? undefined : category.value
   loading.value = true
+  if (!silent) loadError.value = ''
   try {
     const afterSequence = append ? nextAfterSequence.value : 0
     const data = await getAdminRunTrajectory(props.runUuid, {
       page_size: 100,
       after_sequence: afterSequence,
-      q: query.value.trim() || undefined,
-      category: category.value === 'all' ? undefined : category.value
+      q: keyword,
+      category: selectedCategory
     })
     if (currentRequestId !== requestId) return
+    loadError.value = ''
     const nextEvents = normalizeEvents(data.results)
     events.value = append
       ? mergeTrajectoryEvents(events.value, nextEvents)
       : nextEvents
     hasMore.value = Boolean(data.has_more)
+    loadedUnfiltered.value =
+      !keyword && !selectedCategory && (!append || loadedUnfiltered.value)
     nextAfterSequence.value = Number(data.next_after_sequence) || 0
     if (!append) {
       summary.value = data.summary || {}
@@ -2071,8 +2194,15 @@ async function fetchTrajectory(
     return true
   } catch (error) {
     if (currentRequestId !== requestId) return
-    if (!silent) showError(extractErrorMessage(error, t('common.error')))
-    hasMore.value = false
+    if (isRunAccessDenied(error)) {
+      clearTrajectoryAccess()
+      loadError.value = runRequestFailureMessage(error, t, t('common.error'))
+      return
+    }
+    if (!silent) {
+      loadError.value = runRequestFailureMessage(error, t, t('common.error'))
+      if (events.value.length) showError(loadError.value)
+    }
     return false
   } finally {
     if (currentRequestId === requestId) {
@@ -2097,6 +2227,18 @@ function stopTrajectoryStream() {
   clearTimeout(fallbackTimer)
   fallbackTimer = null
   streamState.value = 'idle'
+}
+
+function clearTrajectoryAccess() {
+  stopTrajectoryStream()
+  cancelTerminalSync()
+  events.value = []
+  summary.value = {}
+  loadError.value = ''
+  selectedEvent.value = null
+  hasMore.value = false
+  loadedUnfiltered.value = false
+  awaitingStreamDone.value = false
 }
 
 function scheduleFallbackRefresh() {
@@ -2210,6 +2352,11 @@ async function connectTrajectoryStream() {
     })
   } catch (error) {
     if (error?.name === 'AbortError') return
+    if (controller !== streamController || runUuid !== props.runUuid) return
+    if (isRunAccessDenied(error) && error?.response?.status !== 401) {
+      clearTrajectoryAccess()
+      return
+    }
   } finally {
     if (streamController === controller) streamController = null
   }
@@ -2232,11 +2379,13 @@ function reset() {
   requestId += 1
   events.value = []
   summary.value = {}
+  loadError.value = ''
   selectedEvent.value = null
   collapsed.value = new Set()
   query.value = ''
   category.value = 'all'
   hasMore.value = false
+  loadedUnfiltered.value = false
   nextAfterSequence.value = 0
   timelineRange.value = null
   pendingNewEventCount.value = 0
@@ -2373,29 +2522,40 @@ onMounted(() => {
   flex-direction: column;
   min-width: 0;
   color: var(--t-text-1);
-  background: var(--t-bg-1);
+  background: var(--sl-bg-surface);
 }
 
 .trajectory-live-state {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  min-height: 24px;
-  gap: 6px;
-  color: var(--t-text-3);
-  font-size: 11px;
-  font-weight: 600;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid rgb(59 120 216 / 22%);
+  border-radius: 8px;
+  color: #2b5fa8;
+  background: #e8f0fd;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.trajectory-live-state svg,
+.trajectory-live-dot {
+  flex: none;
+}
+
+:root[data-theme='dark'] .trajectory-live-state {
+  border-color: rgb(127 176 245 / 22%);
+  color: #7fb0f5;
+  background: rgb(127 176 245 / 14%);
 }
 
 .trajectory-stream-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 24px;
-  margin-bottom: 8px;
-  gap: 12px;
+  margin-bottom: 16px;
 }
 
 .trajectory-new-events {
+  align-self: flex-start;
+  margin-bottom: 12px;
   padding: 2px 8px;
   border: 1px solid color-mix(in srgb, var(--t-accent) 35%, transparent);
   border-radius: 4px;
@@ -2427,7 +2587,13 @@ onMounted(() => {
 .trajectory-live-state[data-state='connecting'] .trajectory-live-dot,
 .trajectory-live-state[data-state='reconnecting'] .trajectory-live-dot {
   background: #d97706;
-  animation: trajectory-live-pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trajectory-live-state[data-state='connecting'] .trajectory-live-dot,
+  .trajectory-live-state[data-state='reconnecting'] .trajectory-live-dot {
+    animation: trajectory-live-pulse 1.2s ease-in-out infinite;
+  }
 }
 
 @keyframes trajectory-live-pulse {
@@ -2508,67 +2674,106 @@ onMounted(() => {
   --t-agent-bg: #242a4a;
 }
 
-/* Stats bar */
 .trajectory-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0 0 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
 }
 
 .trajectory-stats .stat {
+  display: flex;
   min-width: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--t-border-l2);
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px;
+  border: 1px solid var(--sl-border-default);
   border-radius: 8px;
-  background: var(--t-bg-2);
+  background: var(--sl-bg-surface);
+  overflow-wrap: anywhere;
 }
 
 .trajectory-stats dt {
-  overflow: hidden;
-  color: var(--t-text-3);
-  font-size: 11px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
 }
 
 .trajectory-stats dd {
-  margin: 1px 0 0;
-  color: var(--t-text-1);
-  font-size: 17px;
+  margin: 0;
+  color: var(--sl-text-primary);
+  font-size: 26px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 
-.trajectory-stats .stat-error dd {
+.trajectory-stats dd[data-health='issues'] {
   color: var(--t-error);
 }
 
-@media (min-width: 640px) {
-  .trajectory-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+.trajectory-stats dd[data-health=''] {
+  color: var(--sl-text-muted);
 }
 
-@media (min-width: 1024px) {
+.trajectory-timeline-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--sl-text-muted);
+  font:
+    600 10px/1 ui-monospace,
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.trajectory-timeline-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+}
+
+.trajectory-counts,
+.trajectory-counts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.trajectory-counts {
+  gap: 4px 16px;
+  margin: 12px 0 8px;
+  color: var(--sl-text-muted);
+  font-size: 11.5px;
+}
+
+.trajectory-counts > div {
+  gap: 4px;
+}
+
+.trajectory-counts dd {
+  margin: 0;
+  color: var(--sl-text-primary);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
   .trajectory-stats {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0;
-    overflow: hidden;
-    border: 1px solid var(--t-border-l2);
-    border-radius: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .trajectory-stats .stat {
-    border: 0;
-    border-right: 1px solid var(--t-border-l1);
-    border-radius: 0;
+    padding: 12px;
   }
 
-  .trajectory-stats .stat:last-child {
-    border-right: 0;
+  .trajectory-stats dd {
+    font-size: 21px;
   }
 }
 
@@ -2766,8 +2971,8 @@ onMounted(() => {
   align-items: center;
   box-sizing: border-box;
   width: 100%;
-  height: 34px;
-  padding: 0 6px;
+  min-height: 34px;
+  padding: 6px;
   gap: 8px;
   border: 1px solid var(--t-border-l2);
   border-radius: 8px 8px 0 0;
@@ -2776,16 +2981,11 @@ onMounted(() => {
 
 .toolbar-actions {
   display: flex;
-  flex: none;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   min-width: 0;
   gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.toolbar-actions::-webkit-scrollbar {
-  display: none;
 }
 
 .toolbar-toggle {
@@ -2888,6 +3088,25 @@ onMounted(() => {
 
 .search-input::placeholder {
   color: var(--t-text-4);
+}
+
+@media (max-width: 520px) {
+  .trajectory-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .toolbar-search {
+    flex: none;
+    margin-left: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .toolbar-toggle,
+  .toolbar-search {
+    min-height: 44px;
+  }
 }
 
 .search-input::-webkit-search-cancel-button {
@@ -3020,8 +3239,15 @@ onMounted(() => {
   border-radius: 8px;
 }
 .trajectory-diagnostics summary {
+  color: var(--sl-text-secondary);
   cursor: pointer;
+  font-size: 12px;
   font-weight: 600;
+}
+.trajectory-diagnostics summary svg {
+  display: inline-block;
+  margin-inline: 3px;
+  vertical-align: text-bottom;
 }
 .trajectory-diagnostics button {
   display: flex;
@@ -3039,8 +3265,8 @@ onMounted(() => {
   color: #b45309;
   background: rgba(245, 158, 11, 0.12);
 }
-:global(.dark) .span-status-warning,
-:global(.dark) .diagnostic-message {
+:root[data-theme='dark'] .span-status-warning,
+:root[data-theme='dark'] .diagnostic-message {
   color: #fbbf24;
 }
 .span-status-success {

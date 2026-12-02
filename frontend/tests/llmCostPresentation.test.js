@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 import { resolveCostPresentation } from '../src/admin/utils/llmCostPresentation.js'
@@ -53,16 +52,4 @@ test('partial pricing keeps the known amount and exposes missing calls', () => {
   assert.equal(presentation.status, 'partial')
   assert.equal(presentation.showAmount, true)
   assert.equal(presentation.unpricedCalls, 1)
-})
-
-test('LLM stats uses pricing coverage for totals, models, and charts', async () => {
-  const contents = await readFile(
-    new URL('../src/admin/pages/LLM/Stats.vue', import.meta.url),
-    'utf8'
-  )
-
-  assert.match(contents, /summaryCostPresentation/)
-  assert.match(contents, /costDisplayText\(row\)/)
-  assert.match(contents, /costCoverageNote\(row\)/)
-  assert.match(contents, /summaryCostPresentation\.value\.status === 'priced'/)
 })

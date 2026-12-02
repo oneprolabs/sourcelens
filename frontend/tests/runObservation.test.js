@@ -1,12 +1,59 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import vm from 'node:vm'
+
+import { runRequestFailureMessage } from '../src/utils/runFailureMessages.js'
 
 const source = () =>
   readFile(
     new URL('../src/admin/pages/lens/RunObservation.vue', import.meta.url),
     'utf8'
   )
+
+test('history menu opens the matching run detail tab', async () => {
+  const contents = await source()
+  const start = contents.indexOf('function openHistoryAction(')
+  const end = contents.indexOf('\n}', start) + 2
+  assert.ok(start >= 0 && end > start)
+  const context = vm.createContext({
+    activeDetailTab: { value: '' },
+    openDetail: (uuid) => {
+      context.selectedUuid = uuid
+    }
+  })
+  vm.runInContext(contents.slice(start, end), context)
+  context.openHistoryAction('trace', { uuid: 'run-a' })
+  assert.equal(context.selectedUuid, 'run-a')
+  assert.equal(context.activeDetailTab.value, 'execution')
+  context.openHistoryAction('answer', { uuid: 'run-b' })
+  assert.equal(context.selectedUuid, 'run-b')
+  assert.equal(context.activeDetailTab.value, 'results')
+})
+
+test('closing a history detail restores focus to its originating control', async () => {
+  const contents = await source()
+  const context = vm.createContext({
+    detailVisible: { value: true },
+    selectedUuid: { value: 'run-a' },
+    detail: { value: {} },
+    previewFile: { value: null },
+    questionCanExpand: { value: false },
+    questionExpanded: { value: false },
+    detailReturnFocus: {
+      isConnected: true,
+      focus: () => (context.focused = true)
+    },
+    nextTick: (callback) => callback()
+  })
+  const start = contents.indexOf('function closeDetail()')
+  const end = contents.indexOf('\n}', start) + 2
+  assert.ok(start >= 0 && end > start)
+  vm.runInContext(contents.slice(start, end), context)
+  context.closeDetail()
+  assert.equal(context.detailVisible.value, false)
+  assert.equal(context.focused, true)
+})
 
 test('run detail title shows the selected task ID', async () => {
   const contents = await source()
@@ -92,7 +139,6 @@ test('run overview owns resource consumption and uses a dashboard layout', async
   assert.match(contents, /function scheduleDetailRefresh\(\)/)
   assert.match(contents, /data-testid="run-token-summary"/)
   assert.doesNotMatch(contents, /data-testid="run-execution-usage-view"/)
-  assert.doesNotMatch(contents, /activeExecutionView === 'usage'/)
 })
 
 test('run resources use one ledger with configured and call counts', async () => {
@@ -140,22 +186,80 @@ test('run overview separates executor status from business outcome', async () =>
   assert.match(contents, /lensRuns\.businessOutcome/)
 })
 
-test('run detail exposes three task-oriented tabs in order', async () => {
+test('run history presents Q&A first while monitoring presents overview first', async () => {
+  const vue = await import('vue')
+  const { compile, parse } = await import('@vue/compiler-dom')
+  const { parse: parseSfc } = await import('@vue/compiler-sfc')
+  const { renderToString } = await import('@vue/server-renderer')
   const contents = await source()
-  const overviewIndex = contents.indexOf("activeDetailTab = 'overview'")
-  const executionIndex = contents.indexOf("activeDetailTab = 'execution'")
-  const resultsIndex = contents.indexOf("activeDetailTab = 'results'")
+  const { descriptor } = parseSfc(contents)
+  let tabs
+  function visit(node) {
+    if (
+      node.props?.some(
+        (prop) =>
+          prop.name === 'class' &&
+          prop.value?.content.startsWith('run-detail-tabs ')
+      )
+    ) {
+      tabs = node.loc.source
+    }
+    node.children?.forEach(visit)
+  }
+  visit(parse(descriptor.template.content))
+  assert.ok(tabs)
+  const render = new Function('Vue', compile(tabs).code)(vue)
+
+  for (const [
+    isHistoryDetail,
+    canInspectConfiguration,
+    canDiagnoseRun,
+    expected
+  ] of [
+    [
+      true,
+      true,
+      true,
+      ['historyDetailTab', 'tabTrace', 'diagnosisSection', 'tabOverview']
+    ],
+    [true, true, false, ['historyDetailTab', 'tabTrace', 'tabOverview']],
+    [true, false, false, ['historyDetailTab', 'tabOverview']],
+    [
+      false,
+      true,
+      true,
+      ['tabOverview', 'tabTrace', 'diagnosisSection', 'tabResultsAndArtifacts']
+    ]
+  ]) {
+    const html = await renderToString(
+      vue.createSSRApp({
+        data: () => ({
+          isHistoryDetail,
+          canInspectConfiguration,
+          canDiagnoseRun,
+          activeDetailTab: isHistoryDetail ? 'results' : 'overview',
+          detail: { event_count: 0 },
+          t: (key) => key
+        }),
+        render
+      })
+    )
+    const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)]
+    assert.deepEqual(
+      buttons.map((button) => button[1].match(/lensRuns\.(\w+)/)?.[1]),
+      expected
+    )
+    assert.equal(
+      buttons.filter(([tag]) => tag.includes('aria-pressed="true"')).length,
+      1
+    )
+    assert.match(buttons[0][0], /aria-pressed="true"/)
+  }
 
   assert.match(contents, /data-testid="close-run-detail"/)
-  assert.match(contents, /data-testid="run-execution-tab"/)
-  assert.match(contents, /data-testid="run-results-tab"/)
-  assert.ok(overviewIndex >= 0)
-  assert.ok(executionIndex > overviewIndex)
-  assert.ok(resultsIndex > executionIndex)
   assert.doesNotMatch(contents, /activeDetailTab = 'progress'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'evidence'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'files'/)
-  assert.doesNotMatch(contents, /activeDetailTab = 'diagnosis'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'trace'/)
   assert.doesNotMatch(contents, /activeDetailTab = 'usage'/)
   assert.match(contents, /RunDiagnosisPanel/)
@@ -170,28 +274,47 @@ test('run detail tabs stay single-line and scroll on narrow screens', async () =
   )
 })
 
-test('run detail header keeps actions reachable on narrow screens', async () => {
+test('the Run action footer appears only for actions the viewer can use', async () => {
   const contents = await source()
-
-  assert.match(
-    contents,
-    /flex flex-wrap items-center gap-3 border-b border-gray-200/
+  const start = contents.indexOf('const showDetailActions = computed(')
+  const end = contents.indexOf('\nconst advancedFiltersOpen', start)
+  const state = {
+    computed: (get) => get,
+    detail: { value: null },
+    canOperateRuns: { value: false },
+    canSetBaseline: { value: false },
+    ref: (value) => ({ value })
+  }
+  assert.ok(start >= 0 && end > start)
+  const visible = vm.runInNewContext(
+    contents.slice(start, end) + '\nshowDetailActions',
+    state
   )
-  assert.match(
-    contents,
-    /flex w-full shrink-0 items-center justify-end gap-2 md:w-auto/
-  )
+  assert.equal(visible(), false)
+  state.detail.value = {
+    status: 'done',
+    outcome: 'completed',
+    available_actions: { retry: true }
+  }
+  assert.equal(visible(), false)
+  state.canOperateRuns.value = true
+  assert.equal(visible(), true)
+  state.canOperateRuns.value = false
+  state.canSetBaseline.value = true
+  assert.equal(visible(), true)
+  state.detail.value = { status: 'failed', available_actions: { retry: true } }
+  assert.equal(visible(), false)
 })
 
-test('execution analysis groups diagnosis and trajectory', async () => {
+test('diagnosis and trajectory have separate drawer views', async () => {
   const contents = await source()
 
   assert.match(contents, /data-testid="run-execution-content"/)
-  assert.match(contents, /data-testid="run-execution-trace-view"/)
-  assert.match(contents, /data-testid="run-execution-diagnosis-view"/)
+  assert.match(contents, /data-testid="run-execution-tab"/)
+  assert.match(contents, /data-testid="run-diagnosis-tab"/)
   assert.match(contents, /data-testid="run-execution-diagnosis"/)
-  assert.match(contents, /activeExecutionView === 'trace'/)
-  assert.match(contents, /activeExecutionView === 'diagnosis'/)
+  assert.match(contents, /:active="activeDetailTab === 'execution'"/)
+  assert.match(contents, /:active="activeDetailTab === 'diagnosis'"/)
   assert.match(contents, /v-if="canDiagnoseRun"/)
   assert.match(contents, /:can-generate="canGenerateDiagnosis"/)
   assert.match(contents, /@navigate="navigateFromEvidence"/)
@@ -216,9 +339,9 @@ test('operations center shows summary, node and model filters, and metrics', asy
   assert.match(contents, /data-testid="run-status-summary"/)
   assert.match(contents, /filters\.lensnode/)
   assert.match(contents, /filters\.model/)
-  assert.match(contents, /r\.tool_call_count/)
-  assert.match(contents, /r\.retry_count/)
-  assert.match(contents, /r\.budget_consumption/)
+  assert.match(contents, /formatOperationMetric\(r\.total_tokens\)/)
+  assert.match(contents, /detail\.tool_call_count/)
+  assert.match(contents, /detail\.retry_count/)
 })
 
 test('operations center distinguishes loading, empty, and error states', async () => {
@@ -252,10 +375,33 @@ test('summary cards do not turn unknown metrics into zero while loading', async 
 test('run actions use server-provided availability and confirmations', async () => {
   const contents = await source()
 
-  assert.match(contents, /r\.available_actions\?\.cancel/)
-  assert.match(contents, /r\.available_actions\?\.retry/)
+  const start = contents.indexOf('function monitorActions(')
+  const end = contents.indexOf('\n}', start) + 2
+  assert.ok(start >= 0 && end > start)
+  const context = vm.createContext({
+    Activity: 'activity',
+    Eye: 'eye',
+    canOperateRuns: { value: true },
+    t: (key) => key,
+    runActionIcons: { retry: 'retry', resume: 'resume', cancel: 'cancel' }
+  })
+  vm.runInContext(contents.slice(start, end), context)
+  const run = {
+    available_actions: {
+      inspect_configuration: true,
+      retry: true,
+      resume: false,
+      cancel: false
+    }
+  }
+  const menuKeys = (row) =>
+    Array.from(context.monitorActions(row), (entry) => entry.key)
+  assert.deepEqual(menuKeys(run), ['overview', 'trace', 'operations', 'retry'])
+  context.canOperateRuns.value = false
+  assert.deepEqual(menuKeys(run), ['overview', 'trace'])
+  assert.deepEqual(menuKeys({}), ['overview'])
   assert.match(contents, /detail\.available_actions\?\.resume/)
-  assert.match(contents, /data-testid="run-action-confirm"/)
+  assert.match(contents, /description-id="run-action-description"/)
   assert.match(contents, /cancelAdminRun/)
   assert.match(contents, /retryAdminRun/)
   assert.match(contents, /resumeAdminRun/)
@@ -300,7 +446,7 @@ test('secondary run filters are disclosed on demand', async () => {
 test('run statuses are localized consistently across list and detail', async () => {
   const contents = await source()
 
-  assert.match(contents, /statusText\(r\.status\)/)
+  assert.match(contents, /resultText\(r\)/)
   assert.match(
     contents,
     /statusText\(\s*detail\.executor_status\s*\|\|\s*detail\.status\s*\)/s
@@ -319,7 +465,6 @@ test('opening a run from a notification loads that run even when the drawer is a
     detailVisible: ref(true),
     detail: ref({ uuid: 'previous-run' }),
     activeDetailTab: ref('execution'),
-    activeExecutionView: ref('diagnosis'),
     previewFile: ref({}),
     questionCanExpand: ref(true),
     questionExpanded: ref(true),
@@ -346,6 +491,7 @@ test('a previous run request cannot replace the selected run or end its loading 
       selectedUuid: { value: 'previous-run' },
       detail: { value: null },
       detailLoading: { value: false },
+      detailError: { value: '' },
       questionExpanded: { value: false },
       getAdminRun: () =>
         new Promise((resolve, reject) => {
@@ -370,4 +516,231 @@ test('a previous run request cannot replace the selected run or end its loading 
     assert.equal(context.detailLoading.value, true)
     assert.deepEqual(errors, [])
   }
+})
+
+test('run detail exposes a failed request and clears the error on retry', async () => {
+  const { default: vm } = await import('node:vm')
+  const contents = await source()
+  const start = contents.indexOf('async function fetchDetail(')
+  const end = contents.indexOf('\n}', start) + 2
+  let attempts = 0
+  const context = vm.createContext({
+    selectedUuid: { value: 'run' },
+    detail: { value: null },
+    detailLoading: { value: false },
+    detailError: { value: '' },
+    questionExpanded: { value: false },
+    getAdminRun: async () => {
+      if (++attempts === 1)
+        throw new Error('PRIVATE_MCP_TOKEN at /private/config')
+      return { uuid: 'run' }
+    },
+    runRequestFailureMessage,
+    t: (key) => key,
+    measureQuestionOverflow: async () => {}
+  })
+  vm.runInContext(contents.slice(start, end), context)
+  await context.fetchDetail()
+  assert.equal(context.detailError.value, 'common.error')
+  assert.equal(context.detailLoading.value, false)
+  await context.fetchDetail()
+  assert.equal(context.detailError.value, '')
+  assert.equal(context.detail.value.uuid, 'run')
+})
+
+test('readonly delegation blocks both new and already confirmed run actions', async () => {
+  const { default: vm } = await import('node:vm')
+  const contents = await source()
+  const extract = (name) => {
+    const start = contents.indexOf(name)
+    return contents.slice(start, contents.indexOf('\n}', start) + 2)
+  }
+  const context = vm.createContext({
+    canOperateRuns: { value: false },
+    pendingAction: { value: null },
+    actionLoading: { value: false },
+    cancelAdminRun: () => assert.fail('readonly cancellation reached the API')
+  })
+  vm.runInContext(extract('function requestRunAction('), context)
+  vm.runInContext(extract('async function confirmRunAction('), context)
+  context.requestRunAction('cancel', { uuid: 'running-run' })
+  assert.equal(context.pendingAction.value, null)
+  context.pendingAction.value = { type: 'cancel', run: { uuid: 'running-run' } }
+  await context.confirmRunAction()
+  assert.equal(context.actionLoading.value, false)
+})
+
+test('consumer export preserves readable content without requesting provider trajectory', async () => {
+  const { default: vm } = await import('node:vm')
+  const contents = await source()
+  const start = contents.indexOf('async function exportRun(')
+  const script = contents.slice(start, contents.indexOf('\n}', start) + 2)
+  for (const allowed of [false, true]) {
+    let trajectoryRequests = 0
+    let exported
+    const context = vm.createContext({
+      selectedUuid: { value: 'consumer-run' },
+      detail: { value: { answer: 'Consumer answer' } },
+      canInspectConfiguration: { value: allowed },
+      getAdminRunTrajectoryExport: async () => {
+        trajectoryRequests++
+        return { events: ['provider trace'] }
+      },
+      Blob: class {
+        constructor(parts) {
+          exported = JSON.parse(parts[0])
+        }
+      },
+      URL: { createObjectURL: () => 'blob:export', revokeObjectURL: () => {} },
+      document: {
+        createElement: () => ({ click() {} }),
+        body: { appendChild() {}, removeChild() {} }
+      },
+      t: (key) => key,
+      showSuccess() {},
+      showError: (error) => assert.fail(error),
+      extractErrorMessage: (error) => error.message
+    })
+    vm.runInContext(script, context)
+    await context.exportRun()
+    assert.equal(trajectoryRequests, allowed ? 1 : 0)
+    assert.equal(exported.run.answer, 'Consumer answer')
+    assert.equal(Boolean(exported.trajectory), allowed)
+  }
+})
+
+test('provider execution panels are not mounted without configuration authority', async () => {
+  const { parse, compileScript } = await import('@vue/compiler-sfc')
+  const { parse: parseTemplate } = await import('@vue/compiler-dom')
+  const { renderToString } = await import('@vue/server-renderer')
+  const vue = await import('vue')
+  const { default: vm } = await import('node:vm')
+  const { descriptor } = parse(await source())
+  const ast = parseTemplate(descriptor.template.content)
+  const ids = new Set([
+    'run-execution-tab',
+    'run-execution-content',
+    'run-overview-resources'
+  ])
+  const snippets = []
+  const visit = (node) => {
+    if (
+      node.props?.some(
+        (prop) => prop.name === 'data-testid' && ids.has(prop.value?.content)
+      )
+    ) {
+      snippets.push(node.loc.source)
+      return
+    }
+    for (const child of node.children || []) visit(child)
+  }
+  visit(ast)
+  assert.equal(snippets.length, ids.size)
+  const { descriptor: component } =
+    parse(`<template>${snippets.join('')}</template><script setup>
+    defineProps(['canInspectConfiguration', 'detail', 'canDiagnoseRun'])
+    const t = (key) => key
+    const activeDetailTab = 'execution'
+    const selectedUuid = 'consumer-run'
+    const canOperateRuns = false
+    const canGenerateDiagnosis = false
+    const applyTrajectoryRunUpdate = () => {}
+    const navigateFromEvidence = () => {}
+  </script>`)
+  const helpers = {}
+  const script = compileScript(component, {
+    id: 'run-evidence-test',
+    inlineTemplate: true
+  })
+    .content.replace(/import \{([^}]+)\} from "vue"/g, (_, names) => {
+      for (const item of names.split(',')) {
+        const [name, alias] = item.trim().split(/\s+as\s+/)
+        helpers[alias || name] = vue[name]
+      }
+      return ''
+    })
+    .replace('export default', 'globalThis.component =')
+  const context = vm.createContext(helpers)
+  vm.runInContext(script, context)
+  for (const allowed of [false, true]) {
+    let mounted = 0
+    const app = vue.createSSRApp(context.component, {
+      canInspectConfiguration: allowed,
+      canDiagnoseRun: allowed,
+      detail: { execution: { resource_usage: {} } }
+    })
+    for (const name of ['RunTrajectoryPanel', 'RunDiagnosisPanel']) {
+      app.component(name, {
+        setup() {
+          mounted++
+          return () => vue.h('div', name)
+        }
+      })
+    }
+    const html = await renderToString(app)
+    assert.equal(mounted, allowed ? 2 : 0)
+    assert.equal(html.includes('run-execution-tab'), allowed)
+    assert.equal(html.includes('run-overview-resources'), allowed)
+  }
+})
+
+test('delegated run requests exclude directory filters from bookmarked URLs', async () => {
+  const { default: vm } = await import('node:vm')
+  const contents = await source()
+  const start = contents.indexOf('async function fetchRuns(')
+  const script = contents.slice(start, contents.indexOf('\n}', start) + 2)
+  const requests = []
+  const ref = (value) => ({ value })
+  const context = vm.createContext({
+    listRequestVersion: 0,
+    loading: ref(false),
+    loadError: ref(''),
+    hasLoaded: ref(false),
+    page: ref(1),
+    pageSize: ref(20),
+    runs: ref([]),
+    total: ref(0),
+    statusSummary: ref(null),
+    resultSummary: ref(null),
+    monitorSummary: ref(null),
+    stalledRunCount: ref(0),
+    historyView: ref('history'),
+    isDelegated: ref(true),
+    filters: ref({
+      username: 'private-member',
+      user_id: '17',
+      group_id: '21',
+      assistant: 'visible'
+    }),
+    getAdminRuns: async (params) => {
+      requests.push(JSON.parse(JSON.stringify(params)))
+      return { results: [{ uuid: 'run' }], total: 1 }
+    },
+    resolveRunSummary: () => ({}),
+    showError: (error) => assert.fail(error),
+    extractErrorMessage: (error) => error.message,
+    t: (key) => key
+  })
+  vm.runInContext(script, context)
+  await context.fetchRuns()
+  assert.deepEqual(requests[0], {
+    page: 1,
+    page_size: 20,
+    assistant: 'visible'
+  })
+  context.isDelegated.value = false
+  await context.fetchRuns()
+  assert.equal(requests[1].username, 'private-member')
+  assert.equal(requests[1].user_id, '17')
+  assert.equal(context.runs.value[0].uuid, 'run')
+  context.historyView.value = 'monitor'
+  context.filters.value.status = 'blocked'
+  await context.fetchRuns()
+  assert.equal(requests[2].monitor_status, 'blocked')
+  assert.equal(requests[2].status, undefined)
+  context.historyView.value = 'history'
+  context.filters.value.status = 'done'
+  await context.fetchRuns()
+  assert.equal(requests[3].status, 'done')
+  assert.equal(requests[3].monitor_status, undefined)
 })

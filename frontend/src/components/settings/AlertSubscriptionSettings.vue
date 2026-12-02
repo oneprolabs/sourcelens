@@ -4,29 +4,47 @@
       <h2 class="text-sm font-semibold text-theme">
         {{ t('settings.alertSubscriptions.title') }}
       </h2>
-      <BaseButton type="button" variant="ghost" size="sm" @click="load">
-        {{ t('common.refresh') }}
+      <BaseButton
+        type="button"
+        variant="ghost"
+        size="sm"
+        :aria-disabled="pending"
+        class="subscription-action"
+        @click="load"
+      >
+        {{ t(loadFailed ? 'common.tryAgain' : 'common.refresh') }}
       </BaseButton>
     </div>
     <p class="text-xs text-theme-secondary">
       {{ t('settings.alertSubscriptions.description') }}
     </p>
-    <p v-if="error" role="alert" class="break-words text-sm text-danger-700">
-      {{ error }}
+    <p
+      v-if="loadFailed || saveFailed"
+      role="alert"
+      class="break-words text-sm text-danger-700"
+    >
+      {{
+        t(
+          loadFailed
+            ? 'settings.alertSubscriptions.loadFailed'
+            : 'settings.alertSubscriptions.failed'
+        )
+      }}
     </p>
     <p v-if="loading" role="status" class="text-sm text-theme-secondary">
       {{ t('common.loading') }}
     </p>
-    <div
-      v-else
+    <ul
+      v-if="rows.length"
       class="divide-y divide-line overflow-hidden rounded-xl border border-line"
     >
-      <div
+      <li
         v-for="rule in rows"
         :key="rule.uuid"
-        class="flex items-center justify-between gap-3 px-4 py-4"
+        class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
       >
-        <span class="min-w-0 break-words text-sm font-medium text-theme"
+        <span
+          class="min-w-0 flex-1 basis-28 break-words text-sm font-medium text-theme"
           >{{ rule.name
           }}<span
             v-if="rule.topic"
@@ -38,8 +56,8 @@
           type="button"
           :variant="subscribed(rule) ? 'outline' : 'primary'"
           size="sm"
-          class="shrink-0"
-          :disabled="busy === rule.uuid"
+          class="subscription-action shrink-0"
+          :aria-disabled="pending"
           @click="toggle(rule)"
         >
           {{
@@ -50,27 +68,32 @@
             )
           }}
         </BaseButton>
-      </div>
-      <p
-        v-if="!rows.length"
-        class="px-4 py-8 text-center text-sm text-theme-secondary"
-      >
-        {{ t('settings.alertSubscriptions.empty') }}
-      </p>
-    </div>
+      </li>
+    </ul>
+    <p
+      v-else-if="!loading && !loadFailed"
+      class="rounded-xl border border-line px-4 py-8 text-center text-sm text-theme-secondary"
+    >
+      {{ t('settings.alertSubscriptions.empty') }}
+    </p>
   </section>
 </template>
+
 <script setup>
-import BaseButton from '@/components/ui/BaseButton.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+
 import { personalAlertsApi } from '@/api/alerts'
+import BaseButton from '@/components/ui/BaseButton.vue'
+
 const { t } = useI18n()
-const rules = ref([]),
-  subscriptions = ref([]),
-  loading = ref(false),
-  error = ref(''),
-  busy = ref('')
+const rules = ref([])
+const subscriptions = ref([])
+const loading = ref(false)
+const loadFailed = ref(false)
+const saveFailed = ref(false)
+const saving = ref(false)
+const pending = computed(() => loading.value || saving.value)
 const rows = computed(() => {
   const result = new Map(rules.value.map((rule) => [rule.uuid, rule]))
   for (const item of subscriptions.value) {
@@ -79,25 +102,32 @@ const rows = computed(() => {
   }
   return [...result.values()]
 })
+
 const subscribed = (rule) =>
   subscriptions.value.find((item) => item.rule_uuid === rule.uuid)
+
 async function load() {
+  if (pending.value) return
   loading.value = true
-  error.value = ''
+  loadFailed.value = false
+  saveFailed.value = false
   try {
     ;[rules.value, subscriptions.value] = await Promise.all([
       personalAlertsApi.rules(),
       personalAlertsApi.subscriptions()
     ])
-  } catch (err) {
-    error.value = err?.message || t('settings.alertSubscriptions.failed')
+  } catch {
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
 }
+
 async function toggle(rule) {
-  busy.value = rule.uuid
-  error.value = ''
+  if (pending.value) return
+  saving.value = true
+  loadFailed.value = false
+  saveFailed.value = false
   try {
     const existing = subscribed(rule)
     if (existing) {
@@ -105,13 +135,32 @@ async function toggle(rule) {
       subscriptions.value = subscriptions.value.filter(
         (item) => item.uuid !== existing.uuid
       )
-    } else
+    } else {
       subscriptions.value.push(await personalAlertsApi.subscribe(rule.uuid))
+    }
   } catch {
-    error.value = t('settings.alertSubscriptions.failed')
+    saveFailed.value = true
   } finally {
-    busy.value = ''
+    saving.value = false
   }
 }
+
 onMounted(load)
 </script>
+
+<style scoped>
+.subscription-action {
+  min-height: 34px;
+}
+
+.subscription-action[aria-disabled='true'] {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+@media (max-width: 820px), (any-pointer: coarse) {
+  .subscription-action {
+    min-height: 44px;
+  }
+}
+</style>

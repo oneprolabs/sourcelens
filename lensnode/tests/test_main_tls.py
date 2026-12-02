@@ -88,7 +88,7 @@ def test_runtime_cleanup_loop_repeats_until_stopped(monkeypatch):
             return None
 
         def cleanup(workspace_path, max_age_s):
-            calls.append((workspace_path, max_age_s))
+            calls.append((str(workspace_path.runtime), max_age_s))
             if len(calls) == 2:
                 client.stopping.set()
 

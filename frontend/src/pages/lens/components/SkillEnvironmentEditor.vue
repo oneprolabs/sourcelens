@@ -17,7 +17,7 @@
         </BaseButton>
       </div>
       <div v-if="!modelValue.length" class="px-3 py-4 text-sm text-ink-400">
-        {{ t('lensAdmin.skills.noEnvironmentVariables') }}
+        {{ emptyText || t('lensAdmin.skills.noEnvironmentVariables') }}
       </div>
       <div
         v-for="(item, index) in modelValue"
@@ -66,6 +66,10 @@ import FormRow from './FormRow.vue'
 const { t } = useI18n()
 
 const props = defineProps({
+  emptyText: {
+    type: String,
+    default: ''
+  },
   helpText: {
     type: String,
     default: ''

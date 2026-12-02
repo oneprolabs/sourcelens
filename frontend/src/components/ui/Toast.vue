@@ -11,14 +11,17 @@
       <div
         v-if="state.show"
         :class="[
-          'fixed top-4 right-4 left-4 sm:left-auto max-w-sm overflow-hidden',
+          'fixed overflow-hidden',
           'rounded-md border p-3 shadow-lg',
+          state.placement === 'bottom'
+            ? 'toast-bottom'
+            : 'top-4 right-4 left-4 sm:left-auto max-w-sm',
           typeClasses[state.type]
         ]"
         style="z-index: 9999"
         role="alert"
       >
-        <div class="flex gap-2">
+        <div class="toast-content flex gap-2">
           <div class="flex-shrink-0 pt-0.5">
             <component :is="iconComponent" :class="iconClasses[state.type]" />
           </div>
@@ -29,10 +32,11 @@
                 textClasses[state.type]
               ]"
             >
-              {{ state.message }}
+              {{ toValue(state.message) }}
             </p>
           </div>
           <button
+            type="button"
             @click="handleClose"
             :class="['flex-shrink-0', closeButtonClasses[state.type]]"
             :title="t('common.close')"
@@ -58,7 +62,7 @@
 </template>
 
 <script setup>
-import { computed, h } from 'vue'
+import { computed, h, toValue } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
 
@@ -143,3 +147,47 @@ const handleClose = () => {
   hide()
 }
 </script>
+
+<style scoped>
+.toast-bottom {
+  right: 20px;
+  bottom: 20px;
+  max-width: min(420px, calc(100% - 40px));
+  padding: 9px 11px 9px 12px;
+  border-color: transparent;
+  border-radius: 18px;
+  background: var(--sl-text-primary);
+  color: var(--sl-bg-surface);
+}
+.toast-bottom .toast-content {
+  align-items: center;
+  gap: 11px;
+}
+.toast-bottom p {
+  color: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.toast-bottom button {
+  display: grid;
+  place-items: center;
+  color: inherit;
+}
+@media (max-width: 820px) {
+  .toast-bottom {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    max-width: none;
+  }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .toast-bottom {
+    padding-block: 0;
+  }
+  .toast-bottom button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+</style>

@@ -50,3 +50,15 @@ msgstr "El código de verificación ha caducado."
 #: accounts/views/login_otp.py
 msgid "The verification code is incorrect."
 msgstr "El código de verificación es incorrecto."
+
+#: accounts/views/registration.py
+msgid "Failed to send registration email"
+msgstr "No se pudo enviar el correo de registro"
+
+#: accounts/views/registration.py
+msgid "Failed to process registration request"
+msgstr "No se pudo procesar la solicitud de registro"
+
+#: accounts/views/registration.py
+msgid "Failed to complete registration"
+msgstr "No se pudo completar el registro"

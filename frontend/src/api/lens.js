@@ -1,5 +1,6 @@
 import api from '@/api'
 import { citationSourceUrl } from '@/pages/lens/codeCitations'
+import { runStreamHeaders } from '@/utils/runAccess'
 
 import { createInFlightRequestCache } from './inFlight'
 import { collectPaginatedResults } from './pagination'
@@ -46,9 +47,28 @@ export async function getPublicAssistant(slug) {
   return unwrapResponse(response)
 }
 
-export async function getAssistant(uuid) {
-  const response = await api.get(`/lens/assistants/${uuid}/`)
+export async function getArchivedAssistantLink(slug) {
+  const response = await api.get(
+    `/lens/assistants/archived-link/${encodeURIComponent(slug)}/`,
+    { validateStatus: (status) => status === 404 || status === 410 }
+  )
+  const payload = unwrapResponse(response)
+  return response.status === 410 &&
+    payload?.code === 'ASSISTANT_ARCHIVED' &&
+    typeof payload.name === 'string'
+    ? payload
+    : null
+}
+
+export async function getAssistant(uuid, params) {
+  const response = await api.get(`/lens/assistants/${uuid}/`, { params })
   return unwrapResponse(response)
+}
+
+export async function getAssistantUsage(uuid, signal) {
+  return unwrapResponse(
+    await api.get(`/lens/assistants/${uuid}/usage/`, { signal })
+  )
 }
 
 export async function createAssistant(payload) {
@@ -61,8 +81,27 @@ export async function updateAssistant(uuid, payload) {
   return unwrapResponse(response)
 }
 
+export async function updateAssistantRuntime(uuid, payload) {
+  return unwrapResponse(
+    await api.patch(`/lens/assistants/${uuid}/runtime/`, payload)
+  )
+}
+
 export async function replaceAssistantModels(payload) {
   const response = await api.post('/lens/assistants/replace-model/', payload)
+  return unwrapResponse(response)
+}
+
+export async function bulkUpdateAssistantVisibility(payload) {
+  const response = await api.post('/lens/assistants/bulk-visibility/', payload)
+  return unwrapResponse(response)
+}
+
+export async function listAssistantAccessSubjects(params = {}, config = {}) {
+  const response = await api.get('/lens/assistants/access-subjects/', {
+    ...config,
+    params
+  })
   return unwrapResponse(response)
 }
 
@@ -104,15 +143,67 @@ export async function restoreAssistant(uuid) {
   return unwrapResponse(response)
 }
 
-export async function listLensNodes() {
-  return collectPaginatedResults(async (page) =>
-    listLensNodePage({ page, page_size: 1000 })
+export async function listLensNodes(params = {}) {
+  const response = await api.get('/lens/admin/lensnodes/available/', { params })
+  return unwrapResponse(response)
+}
+
+export async function getTenantNodeSelection() {
+  return unwrapResponse(await api.get('/lens/admin/lensnodes/selection/'))
+}
+
+export async function saveTenantNodeSelection(data) {
+  return unwrapResponse(await api.put('/lens/admin/lensnodes/selection/', data))
+}
+
+export async function listPrivateLensNodes() {
+  return unwrapResponse(await api.get('/lens/admin/lensnodes/private/'))
+}
+
+export async function createPrivateLensNode(name) {
+  return unwrapResponse(
+    await api.post('/lens/admin/lensnodes/private/', { name })
   )
+}
+
+export async function listPublicConfig() {
+  const response = await api.get('/lens/admin/global-settings/public-config/')
+  return unwrapResponse(response)
 }
 
 export async function listLensNodePage(params = {}) {
   const response = await api.get('/lens/admin/lensnodes/', { params })
   return unwrapResponse(response)
+}
+
+export async function getLensNodeVisibility(uuid, page = 1, pageSize = 20) {
+  const response = await api.get(`/lens/admin/lensnodes/${uuid}/visibility/`, {
+    params: { page, page_size: pageSize }
+  })
+  return unwrapResponse(response)
+}
+
+export async function getLensNodePolicy(uuid) {
+  return unwrapResponse(await api.get(`/lens/admin/lensnodes/${uuid}/policy/`))
+}
+
+export async function saveLensNodePolicy(uuid, payload) {
+  return unwrapResponse(
+    await api.put(`/lens/admin/lensnodes/${uuid}/policy/`, payload)
+  )
+}
+
+export async function getLensNodeUsage(uuid, page = 1) {
+  const response = await api.get(`/lens/admin/lensnodes/${uuid}/usage/`, {
+    params: { page, page_size: 20 }
+  })
+  return unwrapResponse(response)
+}
+
+export async function getLensNodeLoadHistory(uuid) {
+  return unwrapResponse(
+    await api.get(`/lens/admin/lensnodes/${uuid}/load-history/`)
+  )
 }
 
 export async function getAdminRuns(params = {}) {
@@ -152,14 +243,11 @@ export async function streamAdminRunTrajectory(
   if (category) params.set('category', category)
   const query = params.toString()
   const baseUrl = String(api.defaults.baseURL || '/api').replace(/\/$/, '')
-  const token = localStorage.getItem('access_token')
-  const headers = { Accept: 'text/event-stream' }
-  if (token) headers.Authorization = `Bearer ${token}`
   const response = await fetch(
     `${baseUrl}/lens/admin/runs/${runUuid}/trajectory/stream/${query ? `?${query}` : ''}`,
     {
       credentials: 'include',
-      headers,
+      headers: runStreamHeaders(),
       signal
     }
   )
@@ -270,6 +358,11 @@ export async function createLensNode(payload) {
   return unwrapResponse(response)
 }
 
+export async function getLensNode(uuid) {
+  const response = await api.get(`/lens/admin/lensnodes/${uuid}/`)
+  return unwrapResponse(response)
+}
+
 export async function updateLensNode(uuid, payload) {
   const response = await api.patch(`/lens/admin/lensnodes/${uuid}/`, payload)
   return unwrapResponse(response)
@@ -332,6 +425,20 @@ export async function listSessions(assistantSlug = '', options = {}) {
   }
   const response = await api.get('/lens/sessions/', { params })
   return unwrapList(unwrapResponse(response))
+}
+
+export async function listSessionHistory(assistantSlug = '', options = {}) {
+  const params = {
+    ...(assistantSlug ? { assistant_slug: assistantSlug } : {}),
+    ...(options.search ? { search: options.search } : {}),
+    ...(options.failed !== undefined ? { failed: options.failed } : {}),
+    ...(options.updatedAfter ? { updated_after: options.updatedAfter } : {}),
+    ...(options.updatedBefore ? { updated_before: options.updatedBefore } : {}),
+    page: options.page || 1,
+    page_size: options.pageSize || 20
+  }
+  const response = await api.get('/lens/sessions/history/', { params })
+  return unwrapResponse(response)
 }
 
 export async function getSession(uuid) {
@@ -441,6 +548,11 @@ export async function listDataSources(params = {}) {
   return Object.keys(params || {}).length ? payload : unwrapList(payload)
 }
 
+export async function getDataSourceSummary() {
+  const response = await api.get('/lens/admin/datasources/summary/')
+  return unwrapResponse(response)
+}
+
 export async function listDataSourceItems(uuid) {
   const response = await api.get(`/lens/admin/datasources/${uuid}/items/`)
   return unwrapList(unwrapResponse(response))
@@ -461,14 +573,39 @@ export async function createDataSource(payload) {
 }
 
 export async function updateDataSource(uuid, payload) {
-  const response = await api.patch(`/lens/admin/datasources/${uuid}/`, payload, {
-    timeout: DATASOURCE_ACCESS_TIMEOUT
-  })
+  const response = await api.patch(
+    `/lens/admin/datasources/${uuid}/`,
+    payload,
+    {
+      timeout: DATASOURCE_ACCESS_TIMEOUT
+    }
+  )
   return unwrapResponse(response)
 }
 
 export async function deleteDataSource(uuid) {
   const response = await api.delete(`/lens/admin/datasources/${uuid}/`)
+  return unwrapResponse(response)
+}
+
+export async function getDataSource(uuid) {
+  const response = await api.get(`/lens/admin/datasources/${uuid}/`)
+  return unwrapResponse(response)
+}
+
+export async function setDataSourceSyncPolicy(uuid, policy) {
+  const response = await api.post(
+    `/lens/admin/datasources/${uuid}/sync-policy/`,
+    policy
+  )
+  return unwrapResponse(response)
+}
+
+export async function saveDataSourceSettings(uuid, settings) {
+  const response = await api.post(
+    `/lens/admin/datasources/${uuid}/settings/`,
+    settings
+  )
   return unwrapResponse(response)
 }
 
@@ -521,6 +658,11 @@ export function listPlugins() {
   // the slowest sibling request before issuing it.
   void loadPluginManifests().catch(() => {})
   return pluginListPromise
+}
+
+export async function getConnectorUsage() {
+  const response = await api.get('/lens/admin/plugins/usage/')
+  return unwrapResponse(response)
 }
 
 function loadPluginManifests() {
@@ -631,6 +773,13 @@ export async function getConnectionResourceCandidates(uuid, params = {}) {
       headers: { 'Cache-Control': 'no-store' }
     }
   )
+  return unwrapResponse(response)
+}
+
+export async function getConnectionUsage(uuid, signal) {
+  const response = await api.get(`/lens/admin/connections/${uuid}/usage/`, {
+    signal
+  })
   return unwrapResponse(response)
 }
 
@@ -929,6 +1078,24 @@ export async function getSkill(uuid) {
   return unwrapResponse(response)
 }
 
+export async function setCatalogEnablement(kind, uuid, enabled) {
+  const resource = kind === 'skill' ? 'skills' : 'mcp-servers'
+  const response = await api.post(
+    `/lens/admin/${resource}/${uuid}/enablement/`,
+    { enabled }
+  )
+  return unwrapResponse(response)
+}
+
+export async function bulkCatalogPublication(kind, items, enabled) {
+  const resource = kind === 'skill' ? 'skills' : 'mcp-servers'
+  const response = await api.post(`/lens/admin/${resource}/bulk-publication/`, {
+    items,
+    enabled
+  })
+  return unwrapResponse(response)
+}
+
 export async function createSkill(payload) {
   const response = await api.post('/lens/admin/skills/', payload)
   return unwrapResponse(response)
@@ -1024,10 +1191,10 @@ export async function beautifySkill(payload) {
   return unwrapResponse(response)
 }
 
-export async function listMcpServers() {
+export async function listMcpServers(params = {}) {
   return collectPaginatedResults(async (page) => {
     const response = await api.get('/lens/admin/mcp-servers/', {
-      params: { page_size: 1000, page }
+      params: { ...params, page_size: 1000, page }
     })
     return unwrapResponse(response)
   })
@@ -1090,8 +1257,12 @@ export async function shareRun(runUuid, payload = {}) {
 }
 
 export async function listMyShares() {
-  const response = await api.get('/lens/shares/')
-  return unwrapList(unwrapResponse(response))
+  return collectPaginatedResults(async (page) => {
+    const response = await api.get('/lens/shares/', {
+      params: { page, page_size: 100 }
+    })
+    return unwrapResponse(response)
+  })
 }
 
 export async function updateMyShare(uuid, payload) {
@@ -1138,5 +1309,15 @@ export async function getAdminShare(uuid) {
 
 export async function updateAdminShare(uuid, payload) {
   const response = await api.patch(`/lens/admin/shares/${uuid}/`, payload)
+  return unwrapResponse(response)
+}
+
+export async function bulkUpdateAssistantEnablement(payload) {
+  const response = await api.post('/lens/assistants/bulk-enablement/', payload)
+  return unwrapResponse(response)
+}
+
+export async function bulkDeleteAssistants(payload) {
+  const response = await api.post('/lens/assistants/bulk-delete/', payload)
   return unwrapResponse(response)
 }

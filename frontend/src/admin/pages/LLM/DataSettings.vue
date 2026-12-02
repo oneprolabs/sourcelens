@@ -1,269 +1,370 @@
 <template>
   <AdminLayout>
-    <div class="w-full max-w-full p-6">
-      <div class="mb-4">
-        <h1 class="text-lg font-semibold text-gray-900">
-          {{ t('llm.dataSettings.title') }}
-        </h1>
-        <p class="mt-1 text-sm text-gray-500">
-          {{ t('llm.dataSettings.subtitle') }}
-        </p>
-      </div>
-
-      <div class="bg-white rounded-lg border border-gray-200 shadow-sm">
-        <div class="p-6">
-          <BaseLoading v-if="loading" />
-          <template v-else>
-            <h2 class="text-base font-semibold text-gray-900 mb-6">
-              {{ t('llm.dataSettings.sectionTitle') }}
-            </h2>
-
-            <section
-              class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start pb-6"
-            >
-              <div class="md:col-span-2">
-                <h3 class="text-sm font-semibold text-gray-900 mb-1">
-                  {{ t('llm.dataSettings.retentionTitle') }}
-                </h3>
-                <p class="text-sm text-gray-600">
-                  {{ t('llm.dataSettings.retentionDesc') }}
-                </p>
-              </div>
-              <div class="md:col-span-1 flex justify-end">
-                <div class="w-full md:w-64 flex items-center justify-end gap-2">
-                  <input
-                    v-model.number="form.retention_days"
-                    type="number"
-                    min="1"
-                    max="3650"
-                    :placeholder="
-                      t('llm.dataSettings.retentionDaysPlaceholder')
-                    "
-                    class="rounded-md border border-gray-300 px-3 py-2 text-sm w-24 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                  <span class="text-sm text-gray-500 w-14">{{
-                    t('llm.dataSettings.daysUnit')
-                  }}</span>
-                </div>
-              </div>
-            </section>
-
-            <section class="pt-6 pb-6 border-t border-gray-200">
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-                <div class="md:col-span-2">
-                  <h3 class="text-sm font-semibold text-gray-900 mb-1">
-                    {{ t('llm.dataSettings.cleanupTitle') }}
-                  </h3>
-                  <p class="text-sm text-gray-600">
-                    {{ t('llm.dataSettings.cleanupDesc') }}
-                  </p>
-                </div>
-                <div class="md:col-span-1 flex justify-end">
-                  <div class="w-full md:w-64 flex justify-end">
-                    <label
-                      class="relative inline-flex items-center cursor-pointer"
-                    >
-                      <input
-                        v-model="cleanupEnabled"
-                        type="checkbox"
-                        class="sr-only peer"
-                      />
-                      <div
-                        class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-              <div
-                class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center mt-4"
-              >
-                <div class="md:col-span-2">
-                  <label class="text-sm font-medium text-gray-700">{{
-                    t('llm.dataSettings.cleanupCrontab')
-                  }}</label>
-                  <p class="text-xs text-gray-500 mt-0.5">
-                    {{ t('llm.dataSettings.crontabHelp') }}
-                  </p>
-                </div>
-                <div class="md:col-span-1 flex justify-end">
-                  <div class="w-full md:w-64">
-                    <input
-                      v-model="form.cleanup_crontab"
-                      type="text"
-                      :placeholder="
-                        t('llm.dataSettings.cleanupCrontabPlaceholder')
-                      "
-                      :disabled="!cleanupEnabled"
-                      class="rounded-md border border-gray-300 px-3 py-2 text-sm w-full font-mono focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section class="pt-6 pb-6 border-t border-gray-200">
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-                <div class="md:col-span-2">
-                  <h3 class="text-sm font-semibold text-gray-900 mb-1">
-                    {{ t('llm.dataSettings.aggregationCrontab') }}
-                  </h3>
-                  <p class="text-sm text-gray-600">
-                    {{ t('llm.dataSettings.aggregationCrontabDesc') }}
-                  </p>
-                  <p class="text-xs text-gray-500 mt-0.5">
-                    {{ t('llm.dataSettings.crontabHelp') }}
-                  </p>
-                </div>
-                <div class="md:col-span-1 flex justify-end">
-                  <div class="w-full md:w-64">
-                    <input
-                      v-model="form.aggregation_crontab"
-                      type="text"
-                      :placeholder="
-                        t('llm.dataSettings.aggregationCrontabPlaceholder')
-                      "
-                      class="rounded-md border border-gray-300 px-3 py-2 text-sm w-full font-mono focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <div
-              class="flex items-center justify-end gap-3 border-t border-gray-200 pt-6"
-            >
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :disabled="saving"
-                @click="resetForm"
-              >
-                {{ t('llm.dataSettings.reset') }}
-              </BaseButton>
-              <BaseButton
-                variant="primary"
-                size="sm"
-                :loading="saving"
-                @click="saveConfig"
-              >
-                {{ t('llm.dataSettings.saveChanges') }}
-              </BaseButton>
-            </div>
-          </template>
+    <div class="llm-data-settings-page">
+      <header class="admin-page-heading mb-4">
+        <div class="admin-heading-copy">
+          <h1>{{ t('llm.dataSettings.title') }}</h1>
+          <p>{{ t('llm.dataSettings.subtitle') }}</p>
         </div>
+      </header>
+      <BaseLoading v-if="loading" />
+      <div
+        v-else-if="loadError"
+        role="alert"
+        class="llm-data-settings-error text-danger-700"
+      >
+        <p>{{ t('common.loadFailed') }}</p>
+        <BaseButton class="mt-3" size="sm" @click="loadConfig">{{
+          t('common.tryAgain')
+        }}</BaseButton>
       </div>
+      <form v-else class="llm-data-settings-panel" @submit.prevent="saveConfig">
+        <div class="llm-data-settings-header">
+          <div>
+            <h2>{{ t('llm.dataSettings.sectionTitle') }}</h2>
+            <p>{{ t('llm.dataSettings.configNote') }}</p>
+          </div>
+          <div class="llm-data-settings-actions">
+            <span v-if="dirty">{{ t('management.unsavedChanges') }}</span
+            ><BaseButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              :disabled="saving || !dirty"
+              @click="resetForm"
+              >{{ t('llm.dataSettings.reset') }}</BaseButton
+            ><BaseButton
+              type="submit"
+              size="sm"
+              :loading="saving"
+              :disabled="!dirty"
+              @click="submitOnKeyboard"
+              >{{ t('llm.dataSettings.saveChanges') }}</BaseButton
+            >
+          </div>
+        </div>
+        <fieldset :disabled="saving" class="llm-data-settings-fields">
+          <div class="llm-data-settings-row">
+            <div>
+              <label for="llm-retention"
+                >{{ t('llm.dataSettings.retentionTitle') }}
+                <span>(retention_days)</span></label
+              >
+              <p>{{ t('llm.dataSettings.retentionDesc') }}</p>
+            </div>
+            <input
+              id="llm-retention"
+              v-model.number="form.retention_days"
+              class="llm-data-settings-input"
+              type="number"
+              min="1"
+              max="3650"
+              required
+            />
+          </div>
+          <div class="llm-data-settings-row">
+            <div>
+              <label for="llm-cleanup"
+                >{{ t('llm.dataSettings.cleanupTitle') }}
+                <span>(cleanup_enabled)</span></label
+              >
+              <p v-if="!cleanupAvailable" id="llm-cleanup-help">
+                {{ t(cleanupDisabledKey) }}
+              </p>
+              <p v-else>{{ t('llm.dataSettings.cleanupDesc') }}</p>
+            </div>
+            <label class="llm-data-settings-switch"
+              ><input
+                id="llm-cleanup"
+                v-model="form.cleanup_enabled"
+                type="checkbox"
+                role="switch"
+                :aria-label="t('llm.dataSettings.cleanupTitle')"
+                :aria-describedby="
+                  !cleanupAvailable
+                    ? 'llm-cleanup-help'
+                    : saveError === cleanupDisabledKey
+                      ? 'llm-cleanup-save-error'
+                      : undefined
+                "
+                :disabled="!cleanupAvailable" /><span aria-hidden="true"
+            /></label>
+          </div>
+          <div class="llm-data-settings-row">
+            <div>
+              <label for="llm-cleanup-cron"
+                >{{ t('llm.dataSettings.cleanupCrontab') }}
+                <span>(cleanup_crontab)</span></label
+              >
+              <p id="llm-cleanup-cron-help">
+                {{ t('llm.dataSettings.crontabHelp') }}
+              </p>
+            </div>
+            <input
+              id="llm-cleanup-cron"
+              v-model="form.cleanup_crontab"
+              class="llm-data-settings-input"
+              type="text"
+              v-bind="cronFeedback('cleanup_crontab', 'llm-cleanup-cron-help')"
+              :disabled="!form.cleanup_enabled"
+              @input="clearInvalidCron('cleanup_crontab')"
+              required
+            />
+          </div>
+          <div class="llm-data-settings-row">
+            <div>
+              <label for="llm-aggregate-cron"
+                >{{ t('llm.dataSettings.aggregationCrontab') }}
+                <span>(aggregation_crontab)</span></label
+              >
+              <p id="llm-aggregation-cron-help">
+                {{ t('llm.dataSettings.aggregationCrontabDesc') }}
+              </p>
+            </div>
+            <input
+              id="llm-aggregate-cron"
+              v-model="form.aggregation_crontab"
+              class="llm-data-settings-input"
+              type="text"
+              v-bind="
+                cronFeedback('aggregation_crontab', 'llm-aggregation-cron-help')
+              "
+              @input="clearInvalidCron('aggregation_crontab')"
+              required
+            />
+          </div>
+        </fieldset>
+        <p
+          v-if="saveError"
+          id="llm-cleanup-save-error"
+          role="alert"
+          class="llm-data-settings-error text-danger-700"
+        >
+          {{ t(saveError) }}
+        </p>
+        <p v-if="saveSuccess" role="status" class="llm-data-settings-success">
+          {{ t('llm.dataSettings.saveSuccess') }}
+        </p>
+      </form>
+      <template v-if="schedules && !loading && !loadError">
+        <section
+          v-for="kind in scheduleKinds"
+          :key="kind"
+          class="llm-schedule-card"
+          :aria-labelledby="`llm-schedule-${kind}`"
+        >
+          <div>
+            <h2 :id="`llm-schedule-${kind}`">
+              {{ t(`llm.dataSettings.schedules.${kind}Title`) }}
+            </h2>
+            <p>{{ t(`llm.dataSettings.schedules.${kind}Help`) }}</p>
+            <dl>
+              <div>
+                <dt>Cron</dt>
+                <dd>
+                  <code>{{ schedules[kind]?.cron ?? '—' }}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t('llm.dataSettings.schedules.lastScheduled') }}</dt>
+                <dd>
+                  <time
+                    v-if="schedules[kind]?.last_scheduled_at"
+                    :datetime="schedules[kind].last_scheduled_at"
+                  >
+                    {{
+                      formatZonedTimestamp(
+                        schedules[kind].last_scheduled_at,
+                        preferences.currentTimezone
+                      )
+                    }}
+                  </time>
+                  <span v-else>{{
+                    t('llm.dataSettings.schedules.noRecord')
+                  }}</span>
+                </dd>
+              </div>
+              <div v-if="schedules[kind]?.timezone">
+                <dt>{{ t('llm.dataSettings.schedules.timezone') }}</dt>
+                <dd>{{ schedules[kind].timezone }}</dd>
+              </div>
+            </dl>
+          </div>
+          <span class="llm-schedule-card-status">
+            {{ t(`llm.dataSettings.schedules.${scheduleState(kind)}`) }}
+          </span>
+        </section>
+      </template>
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import {
+  ref,
+  reactive,
+  computed,
+  nextTick,
+  onMounted,
+  onBeforeUnmount
+} from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
-import { extractErrorMessage } from '@/utils/api'
 import { llmAdminApi } from '@/admin/api'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
+import { usePreferencesStore } from '@/store/preferences'
+import { formatZonedTimestamp } from '@/utils/timezone'
 
 const { t } = useI18n()
-const { showSuccess, showError } = useToast()
+const { showSuccess } = useToast()
+const preferences = usePreferencesStore()
+const scheduleKinds = ['cleanup', 'aggregation']
+const cronKeys = ['cleanup_crontab', 'aggregation_crontab']
+const cleanupDisabledKey = 'llm.dataSettings.cleanupRuntimeDisabled'
 
 const loading = ref(false)
 const saving = ref(false)
-const cleanupEnabled = ref(true)
+const cleanupAvailable = ref(true)
+const schedules = ref(null)
+const loadError = ref(false)
+const saveError = ref('')
+const invalidCrons = ref([])
+const saveSuccess = ref(false)
 
 const form = reactive({
   retention_days: 365,
+  cleanup_enabled: true,
   cleanup_crontab: '0 2 * * *',
   aggregation_crontab: '5 * * * *'
 })
 
 const initialValues = reactive({
   retention_days: 365,
+  cleanup_enabled: true,
   cleanup_crontab: '0 2 * * *',
   aggregation_crontab: '5 * * * *'
 })
 
+const dirty = computed(() =>
+  Object.keys(form).some((key) => form[key] !== initialValues[key])
+)
+
+function scheduleState(kind) {
+  const schedule = schedules.value[kind]
+  if (!schedule) return 'notRegistered'
+  if (kind === 'cleanup' && !cleanupAvailable.value) return 'unavailable'
+  return schedule.enabled ? 'enabled' : 'disabled'
+}
+
 function resetForm() {
-  form.retention_days = initialValues.retention_days
-  form.cleanup_crontab = initialValues.cleanup_crontab
-  form.aggregation_crontab = initialValues.aggregation_crontab
+  Object.assign(form, initialValues)
+  saveError.value = ''
+  invalidCrons.value = []
+  saveSuccess.value = false
+}
+
+function assignFromValue(raw) {
+  for (const key of Object.keys(form)) {
+    if (raw?.[key] !== undefined) form[key] = raw[key]
+  }
+  cleanupAvailable.value = raw?.cleanup_available !== false
+  schedules.value = raw?.schedules ?? null
+  Object.assign(initialValues, form)
 }
 
 async function loadConfig() {
   loading.value = true
+  loadError.value = false
   try {
-    const raw = await llmAdminApi.getMeteringConfig()
-    if (raw && typeof raw === 'object') {
-      if (typeof raw.retention_days === 'number') {
-        form.retention_days = raw.retention_days
-        initialValues.retention_days = raw.retention_days
-      }
-      if (typeof raw.cleanup_crontab === 'string') {
-        form.cleanup_crontab = raw.cleanup_crontab
-        initialValues.cleanup_crontab = raw.cleanup_crontab
-      }
-      if (typeof raw.cleanup_enabled === 'boolean') {
-        cleanupEnabled.value = raw.cleanup_enabled
-      }
-      if (typeof raw.aggregation_crontab === 'string') {
-        form.aggregation_crontab = raw.aggregation_crontab
-        initialValues.aggregation_crontab = raw.aggregation_crontab
-      }
-    }
-  } catch (e) {
-    showError(extractErrorMessage(e, t('common.error')))
+    assignFromValue(await llmAdminApi.getMeteringConfig())
+  } catch {
+    loadError.value = true
   } finally {
     loading.value = false
   }
 }
 
-async function saveConfig() {
-  const payload = {}
-  const rd = Number(form.retention_days)
-  if (rd >= 1 && rd <= 3650) payload.retention_days = rd
-  payload.cleanup_enabled = cleanupEnabled.value
-  if (typeof form.cleanup_crontab === 'string' && form.cleanup_crontab.trim()) {
-    payload.cleanup_crontab = form.cleanup_crontab.trim()
+function cronFeedback(key, help) {
+  const invalid = invalidCrons.value.includes(key)
+  return {
+    'aria-invalid': invalid || undefined,
+    'aria-describedby': invalid ? `llm-cleanup-save-error ${help}` : help
   }
-  if (
-    typeof form.aggregation_crontab === 'string' &&
-    form.aggregation_crontab.trim()
-  ) {
-    payload.aggregation_crontab = form.aggregation_crontab.trim()
+}
+
+function clearInvalidCron(key) {
+  if (!invalidCrons.value.includes(key)) return
+  invalidCrons.value = invalidCrons.value.filter((field) => field !== key)
+  if (!invalidCrons.value.length) saveError.value = ''
+}
+
+function submitOnKeyboard(event) {
+  if (event.type === 'keydown') {
+    event.currentTarget.form?.requestSubmit(event.currentTarget)
   }
-  if (Object.keys(payload).length === 0) {
-    showError(t('llm.dataSettings.saveFailed'))
-    return
-  }
+}
+
+async function saveConfig(event) {
+  const saveButton = event?.submitter
+  const ownerDocument = saveButton?.ownerDocument
+  const hadSaveFocus =
+    !!saveButton && ownerDocument?.activeElement === saveButton
+  saveError.value = ''
+  invalidCrons.value = []
+  saveSuccess.value = false
+  const payload = Object.fromEntries(
+    Object.keys(form)
+      .filter((key) => form[key] !== initialValues[key])
+      .map((key) => [key, form[key]])
+  )
+  if (!Object.keys(payload).length) return
   saving.value = true
   try {
-    const raw = await llmAdminApi.updateMeteringConfig(payload)
-    if (raw && typeof raw === 'object') {
-      if (typeof raw.retention_days === 'number') {
-        form.retention_days = raw.retention_days
-        initialValues.retention_days = raw.retention_days
-      }
-      if (typeof raw.cleanup_crontab === 'string') {
-        form.cleanup_crontab = raw.cleanup_crontab
-        initialValues.cleanup_crontab = raw.cleanup_crontab
-      }
-      if (typeof raw.cleanup_enabled === 'boolean')
-        cleanupEnabled.value = raw.cleanup_enabled
-      if (typeof raw.aggregation_crontab === 'string') {
-        form.aggregation_crontab = raw.aggregation_crontab
-        initialValues.aggregation_crontab = raw.aggregation_crontab
-      }
-    }
+    assignFromValue(await llmAdminApi.updateMeteringConfig(payload))
+    saveSuccess.value = true
     showSuccess(t('llm.dataSettings.saveSuccess'))
-  } catch (e) {
-    showError(extractErrorMessage(e, t('llm.dataSettings.saveFailed')))
+  } catch (error) {
+    const payload = error?.response?.data
+    const fields = payload?.data ?? payload
+    invalidCrons.value = cronKeys.filter((key) => fields?.[key])
+    if (invalidCrons.value.length) {
+      saveError.value = 'llm.dataSettings.invalidSchedule'
+    } else if (form.cleanup_enabled && fields?.cleanup_enabled) {
+      saveError.value = cleanupDisabledKey
+    } else {
+      saveError.value = 'llm.dataSettings.saveFailed'
+    }
   } finally {
     saving.value = false
   }
+  if (!saveError.value || !hadSaveFocus) return
+  await nextTick()
+  if (
+    saveButton.isConnected &&
+    !saveButton.disabled &&
+    ownerDocument.activeElement === ownerDocument.body
+  ) {
+    saveButton.focus()
+  }
 }
+
+onBeforeRouteLeave(
+  () => !dirty.value || window.confirm(t('llm.dataSettings.confirmLeave'))
+)
+function beforeUnload(event) {
+  if (!dirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+if (typeof window !== 'undefined')
+  window.addEventListener('beforeunload', beforeUnload)
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined')
+    window.removeEventListener('beforeunload', beforeUnload)
+})
 
 onMounted(() => {
   loadConfig()

@@ -3,22 +3,31 @@
 import secrets
 from uuid import UUID
 
-from django.db.models import F, Q
+from django.db import transaction
+from django.db.models import Count, F, Q
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from rest_framework import permissions, status
+from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.access import get_user_membership
+from accounts.audit import record_audit
+from accounts.delegation import get_active_delegation, is_delegated_request
 from accounts.models import normalize_answer_language
+from accounts.permissions import HasPlatformSuperAdmin
 from lens.models import Assistant, SharedQA, SharedQAFile
 from lens.public_share import (
     INHERIT,
+    PUBLIC,
     allows_anonymous_access,
     configured_policy,
     policy_source,
     requires_publisher_choice,
+    resolve_policy,
+    scope_shares_for_moderation,
 )
 from lens.qa_pdf import build_qa_pdf_filename, render_qa_pdf
 from lens.serializers import (
@@ -53,7 +62,7 @@ def _shared_qa_default_title(question, limit=60):
 class SharedQAViewSet(BaseAuthenticatedViewSet):
     """List, rename, and revoke the current user's own shared Q&As."""
 
-    queryset = SharedQA.objects.all().select_related("published_by")
+    queryset = SharedQA.objects.all().select_related("published_by", "assistant")
     serializer_class = SharedQAMineSerializer
     http_method_names = ["get", "patch", "delete", "head", "options"]
 
@@ -113,36 +122,79 @@ class SharedQAPolicyView(APIView):
                     )
             else:
                 lookup = {"slug": assistant_slug}
-            assistant = (
-                Assistant.objects.filter(**lookup)
-                .filter(
-                    Q(visibility=Assistant.Visibility.PUBLIC)
-                    | Q(access_grants__user=request.user)
-                    | Q(access_grants__group__in=request.user.groups.all())
-                )
-                .distinct()
-                .first()
-            )
+            assistant = Assistant.objects.visible_to(request.user).filter(**lookup).first()
             if assistant is None:
                 return Response(
                     {"detail": "Assistant not found."},
                     status=status.HTTP_404_NOT_FOUND,
                 )
+        source = policy_source(assistant)
+        policy = resolve_policy(assistant) if source == "visibility" else configured_policy(assistant) or INHERIT
         return Response(
             {
-                "policy": configured_policy(assistant) or INHERIT,
-                "source": policy_source(assistant) or "",
+                "policy": policy,
+                "source": source or "",
                 "requires_choice": requires_publisher_choice(assistant),
+                "effective_policy": resolve_policy(assistant),
             }
         )
+
+
+class ShareReviewConflict(APIException):
+    """Reject an outdated moderation action."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "The share changed. Refresh and try again."
+    default_code = "share_review_conflict"
 
 
 class AdminSharedQAViewSet(BaseAdminViewSet):
     """Admin moderation/curation of shared Q&As."""
 
-    queryset = SharedQA.objects.all().select_related("published_by")
+    queryset = SharedQA.objects.all().select_related("published_by", "assistant")
     serializer_class = SharedQAAdminSerializer
     http_method_names = ["get", "patch", "head", "options"]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def initial(self, request, *args, **kwargs):
+        """Require tenant authority before any moderation action."""
+        super().initial(request, *args, **kwargs)
+        if HasPlatformSuperAdmin().has_permission(request, self) and not is_delegated_request():
+            raise PermissionDenied("Tenant delegation is required.")
+        membership = get_user_membership(request.user)
+        if not (
+            membership and membership.role == "tenant_admin" and membership.status == "active"
+            and membership.tenant.status == "active"
+        ):
+            raise PermissionDenied("An active tenant administrator is required.")
+        self.tenant = membership.tenant
+        delegation = get_active_delegation(request.user)
+        if delegation and delegation.mode == "readonly" and request.method not in permissions.SAFE_METHODS:
+            raise PermissionDenied("This delegation is read only.")
+
+    def perform_update(self, serializer):
+        """Audit moderation without recording the shared question or answer."""
+        expected = serializer.validated_data.pop("expected_updated_at", None)
+        share = serializer.instance
+        if expected is not None and expected != share.updated_at:
+            raise ShareReviewConflict()
+        if "is_listed" in serializer.validated_data and (
+            share.status != SharedQA.Status.PUBLISHED
+            or serializer.validated_data.get("status", share.status) != SharedQA.Status.PUBLISHED
+        ):
+            raise ShareReviewConflict()
+        share = serializer.save()
+        record_audit(
+            action="share.review", request=self.request, actor=self.request.user,
+            tenant=self.tenant, delegation=get_active_delegation(self.request.user),
+            resource_type="shared_qa", resource_id=str(share.uuid),
+            metadata={"is_listed": share.is_listed, "status": share.status},
+        )
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        """Serialize review decisions against the current share state."""
+        return super().update(request, *args, **kwargs)
 
     def get_serializer_class(self):
         """Return complete Q&A content only for the detail endpoint."""
@@ -151,10 +203,29 @@ class AdminSharedQAViewSet(BaseAdminViewSet):
             return SharedQAAdminDetailSerializer
         return SharedQAAdminSerializer
 
+    def _moderation_queryset(self):
+        """Scope search and assistant filters to shares this tenant can review."""
+        queryset = scope_shares_for_moderation(super().get_queryset(), self.tenant)
+        params = self.request.query_params
+        search = (params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(question__icontains=search)
+                | Q(answer__icontains=search)
+                | Q(published_by__username__icontains=search)
+            )
+        assistant = (params.get("assistant") or "").strip()
+        if assistant:
+            queryset = queryset.filter(assistant_slug=assistant)
+        return queryset
+
     def get_queryset(self):
         """Filter by listed/status for the moderation queue."""
 
-        queryset = super().get_queryset()
+        queryset = self._moderation_queryset()
+        if self.action in {"update", "partial_update"}:
+            queryset = queryset.select_for_update(of=("self",))
         params = self.request.query_params
         listed = params.get("listed")
         if listed in ("true", "false"):
@@ -163,6 +234,40 @@ class AdminSharedQAViewSet(BaseAdminViewSet):
         if status_param:
             queryset = queryset.filter(status=status_param)
         return queryset
+
+    def list(self, request, *args, **kwargs):
+        """Expose status totals alongside the paginated, tenant-scoped results."""
+
+        response = super().list(request, *args, **kwargs)
+        choices = scope_shares_for_moderation(super().get_queryset(), self.tenant)
+        response.data["status_counts"] = choices.aggregate(
+            all=Count("pk"),
+            pending=Count("pk", filter=Q(status="published", is_listed=False)),
+            listed=Count("pk", filter=Q(status="published", is_listed=True)),
+            hidden=Count("pk", filter=Q(status="hidden")),
+        )
+        assistants = {}
+        for slug, name in (
+            choices.exclude(assistant_slug="")
+            .values_list("assistant_slug", "assistant_name")
+            .distinct()
+            .order_by("assistant_name", "assistant_slug")
+        ):
+            assistants.setdefault(slug, name)
+        response.data["assistants"] = [
+            {"slug": slug, "name": name} for slug, name in assistants.items()
+        ]
+        return response
+
+
+def _shared_qa_not_found(**state):
+    """Return an uncacheable 404, optionally with an eligible viewer's state."""
+
+    return Response(
+        {"detail": "Shared Q&A not found.", **state},
+        status=status.HTTP_404_NOT_FOUND,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 class PublicSharedQAView(APIView):
@@ -175,15 +280,26 @@ class PublicSharedQAView(APIView):
 
         share = (
             SharedQA.objects.select_related("assistant", "published_by")
-            .filter(token=token, status=SharedQA.Status.PUBLISHED)
+            .filter(token=token)
             .first()
         )
-        if share is None or share.assistant is None:
-            return Response(
-                {"detail": "Shared Q&A not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        if share is None:
+            return _shared_qa_not_found()
+        if share.assistant is None:
+            if share.published_by_id and share.published_by == request.user:
+                return _shared_qa_not_found(code="SHARED_QA_ASSISTANT_UNAVAILABLE")
+            return _shared_qa_not_found()
+
         access_error = _shared_qa_access_error(share.assistant, request.user, share=share)
+        if share.status != SharedQA.Status.PUBLISHED:
+            if share.status != SharedQA.Status.HIDDEN or access_error is not None:
+                return _shared_qa_not_found()
+            target = (
+                {"assistant_slug": share.assistant.slug}
+                if share.assistant.status == Assistant.Status.ACTIVE
+                else {}
+            )
+            return _shared_qa_not_found(code="SHARED_QA_UNPUBLISHED", **target)
         if access_error is not None:
             return access_error
         snapshot_shared_qa_files(share, strict=False)
@@ -296,6 +412,18 @@ def _shared_qa_access_error(assistant, user, share=None):
     """
 
     authenticated = bool(user and user.is_authenticated)
+    if assistant.tenant_id and assistant.tenant.status != "active":
+        return Response({"detail": "Shared Q&A not found."}, status=status.HTTP_404_NOT_FOUND)
+    if authenticated and not allows_anonymous_access(assistant, share=share) and assistant.tenant_id:
+        membership = get_user_membership(user)
+        if not (
+            membership and membership.status == "active" and membership.tenant.status == "active"
+            and membership.tenant.pk == assistant.tenant_id
+        ):
+            return Response(
+                {"code": "ASSISTANT_ACCESS_DENIED", "detail": "You do not have access to this assistant."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
     if not authenticated:
         if not allows_anonymous_access(assistant, share=share):
             return Response(
@@ -341,7 +469,15 @@ class PublicSharedQAListView(APIView):
                 {"detail": "Assistant not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        policy = configured_policy(assistant)
+        list_is_public = assistant.visibility == Assistant.Visibility.PUBLIC and policy in (None, PUBLIC)
         access_error = _shared_qa_access_error(assistant, request.user)
+        if (
+            list_is_public
+            and policy is None
+            and assistant.is_accessible_by(request.user)
+        ):
+            access_error = None
         if access_error is not None:
             return access_error
         params = request.query_params
@@ -356,10 +492,23 @@ class PublicSharedQAListView(APIView):
             is_listed=True,
             status=SharedQA.Status.PUBLISHED,
         ).order_by("-published_at", "-created_at")
-        if not (request.user and request.user.is_authenticated):
-            # A share the publisher marked as sign-in only must not surface
-            # its title or excerpt to an anonymous visitor.
-            queryset = queryset.exclude(require_login=True)
+        search = (params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(question__icontains=search)
+                | Q(answer__icontains=search)
+            )
+        membership = get_user_membership(request.user) if request.user.is_authenticated else None
+        same_tenant = bool(
+            membership and membership.status == "active" and membership.tenant.status == "active"
+            and membership.tenant.pk == assistant.tenant_id
+        )
+        if policy != PUBLIC and not same_tenant:
+            if assistant.tenant_id:
+                queryset = queryset.filter(require_login=False)
+            elif not request.user.is_authenticated:
+                queryset = queryset.exclude(require_login=True)
         total = queryset.count()
         rows = SharedQAListSerializer(
             queryset[offset:offset + limit],
@@ -367,7 +516,7 @@ class PublicSharedQAListView(APIView):
         ).data
         has_more = offset + limit < total
         return Response({
-            "assistant": {"name": assistant.name, "slug": assistant.slug},
+            "assistant": {"name": assistant.name, "slug": assistant.slug, "list_is_public": list_is_public},
             "content_language": content_language,
             "results": rows,
             "total": total,

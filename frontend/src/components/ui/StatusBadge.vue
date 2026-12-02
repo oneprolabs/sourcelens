@@ -43,7 +43,9 @@ const dotClass = computed(() => {
     approved: 'bg-success-600',
     rejected: 'bg-danger-600'
   }
-  return classes[props.status] || 'bg-ink-400'
+  return Object.hasOwn(classes, props.status)
+    ? classes[props.status]
+    : 'bg-ink-400'
 })
 
 const getStatusClass = (status) => {
@@ -68,7 +70,7 @@ const getStatusClass = (status) => {
     approved: 'text-success-700',
     rejected: 'text-danger-700'
   }
-  return classes[status] || 'text-ink-500'
+  return Object.hasOwn(classes, status) ? classes[status] : 'text-ink-500'
 }
 
 const getStatusText = (status) => {
@@ -93,6 +95,8 @@ const getStatusText = (status) => {
     approved: t('common.status.approved'),
     rejected: t('common.status.rejected')
   }
-  return statusTexts[status] || status || t('common.status.unknown')
+  return Object.hasOwn(statusTexts, status)
+    ? statusTexts[status]
+    : t('common.status.unknown')
 }
 </script>

@@ -3,9 +3,7 @@ import { useUserStore } from '@/store/user'
 import { adminRoutes } from '@/admin/routes'
 import {
   getLandingPath,
-  hasAnyPermission,
-  hasFeature,
-  hasPermission
+  getProtectedRouteRedirect
 } from '@/utils/platformAccess'
 
 const routes = [
@@ -22,10 +20,21 @@ const routes = [
     meta: { requiresGuest: true }
   },
   {
+    path: '/auth/oauth/error',
+    redirect: { name: 'Login', query: { oauthFailed: '1' } }
+  },
+  {
     path: '/reset-password/:uid/:token',
     name: 'ResetPassword',
     component: () => import('@/pages/ResetPassword.vue'),
     meta: { requiresGuest: true }
+  },
+  {
+    path: '/accept-invitation',
+    name: 'AcceptInvitation',
+    component: () => import('@/pages/ResetPassword.vue'),
+    props: { invitation: true },
+    meta: { allowAnonymous: true }
   },
   {
     path: '/dashboard',
@@ -117,7 +126,19 @@ const routes = [
   {
     path: '/lens/assistants/:slug/history',
     name: 'LensAssistantHistory',
-    component: () => import('@/pages/lens/History.vue'),
+    component: () => import('@/pages/lens/Chat.vue'),
+    beforeEnter: (to) =>
+      to.query.session
+        ? {
+            name: 'LensAssistantChat',
+            params: { slug: to.params.slug },
+            query: {
+              session: to.query.session,
+              ...(to.query.archived === 'true' ? { archived: 'true' } : {})
+            },
+            replace: true
+          }
+        : true,
     meta: { requiresAuth: true }
   },
   {
@@ -160,14 +181,20 @@ const routes = [
   },
   ...adminRoutes,
   {
+    path: '/403',
+    name: 'Forbidden',
+    component: () => import('@/pages/NavigationError.vue'),
+    props: { code: 403 }
+  },
+  {
     path: '/404',
     name: 'NotFound',
-    component: () => import('@/pages/NotFound.vue')
+    component: () => import('@/pages/NavigationError.vue')
   },
   {
     path: '/:pathMatch(.*)*',
     name: 'CatchAll',
-    component: () => import('@/pages/NotFound.vue')
+    component: () => import('@/pages/NavigationError.vue')
   }
 ]
 
@@ -192,7 +219,8 @@ router.beforeEach(async (to, from, next) => {
       return
     }
 
-    if (!userStore.user) {
+    // Home checks the session inside its loading and recovery screen.
+    if (!userStore.user && to.name !== 'Home') {
       try {
         const authSuccess = await userStore.checkAuth()
         if (!authSuccess) {
@@ -205,31 +233,12 @@ router.beforeEach(async (to, from, next) => {
       }
     }
 
-    if (
-      to.meta.requiredFeature &&
-      !hasFeature(userStore.userInfo, to.meta.requiredFeature)
-    ) {
-      next(getLandingPath(userStore.userInfo))
-      return
-    }
-
-    if (
-      to.meta.requiredPermission &&
-      !hasPermission(userStore.userInfo, to.meta.requiredPermission)
-    ) {
-      next(getLandingPath(userStore.userInfo))
-      return
-    }
-
-    if (
-      to.meta.requiredAnyPermission &&
-      !hasAnyPermission(userStore.userInfo, to.meta.requiredAnyPermission)
-    ) {
-      next(getLandingPath(userStore.userInfo))
-      return
-    }
-
-    next()
+    const destination = getProtectedRouteRedirect(
+      userStore.userInfo,
+      to.meta,
+      userStore.delegation
+    )
+    destination ? next(destination) : next()
   } else if (to.meta.requiresGuest && userStore.isAuthenticated) {
     next(getLandingPath(userStore.userInfo))
   } else {

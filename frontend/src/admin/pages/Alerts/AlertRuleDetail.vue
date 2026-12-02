@@ -12,7 +12,7 @@
             {{ rule.name }}
           </h2>
           <p class="mt-1 text-xs leading-4 text-theme-muted">
-            {{ t(`alertManagement.unified.subjects.${rule.subject}`) }}
+            {{ alertSubjectLabel(rule.subject, t) }}
           </p>
         </div>
         <StatusBadge :status="rule.enabled ? 'enabled' : 'disabled'" />
@@ -61,7 +61,7 @@
           </p>
           <p class="text-xs leading-4 text-theme-muted">
             {{ t('alertManagement.diagnosis.language') }} ·
-            {{ languageLabel(destination.language) }}
+            {{ alertNotificationLanguageLabel(destination.language, t) }}
           </p>
           <p v-if="destination.email_recipients?.length" class="break-words">
             {{ t('alertManagement.rules.emailRecipients') }} ·
@@ -98,7 +98,7 @@
             :key="event"
             class="rounded-md bg-surface-sunken px-2.5 py-1.5"
           >
-            {{ t(`alertManagement.unified.events.${event}`) }}
+            {{ alertEventTypeLabel(event, t) }}
           </li>
         </ul>
         <dl class="grid gap-2 sm:grid-cols-2">
@@ -169,11 +169,7 @@
               {{ t('alertManagement.unified.evaluationMode') }}
             </dt>
             <dd class="mt-1">
-              {{
-                t(
-                  `alertManagement.unified.${rule.evaluation_mode || 'terminal'}`
-                )
-              }}
+              {{ alertEvaluationModeLabel(rule.evaluation_mode, t) }}
             </dd>
           </div>
           <div>
@@ -181,11 +177,7 @@
               {{ t('alertManagement.diagnosis.mode') }}
             </dt>
             <dd class="mt-1">
-              {{
-                t(
-                  `alertManagement.diagnosis.modes.${rule.diagnosis_mode || 'direct'}`
-                )
-              }}
+              {{ alertDiagnosisModeLabel(rule.diagnosis_mode, t) }}
             </dd>
           </div>
           <template
@@ -236,6 +228,13 @@ import { notificationTargetLabel } from '@/admin/utils/notificationTargets'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import {
+  alertDiagnosisModeLabel,
+  alertEvaluationModeLabel,
+  alertEventTypeLabel,
+  alertNotificationLanguageLabel,
+  alertSubjectLabel
+} from './alertOptions'
 
 const props = defineProps({
   rule: { type: Object, default: null },
@@ -274,11 +273,5 @@ function scopeLabel(selected = [], available = []) {
         )
         .join(', ')
     : t('alertManagement.unified.allResources')
-}
-function languageLabel(language) {
-  return (
-    { 'zh-CN': '简体中文', 'en-US': 'English', es: 'Español' }[language] ||
-    language
-  )
 }
 </script>

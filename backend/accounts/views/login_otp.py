@@ -94,8 +94,16 @@ class SendLoginCodeView(APIView):
             )
 
         code = otp.generate_code()
+        if not OtpLoginEmailService.send_login_code_email(email, code, language):
+            return Response(
+                {
+                    'success': False,
+                    'error_code': 'DELIVERY_FAILED',
+                    'message': _('Failed to send the verification code. Please try again later.'),
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         otp.store_code(email, code)
-        OtpLoginEmailService.send_login_code_email(email, code, language)
 
         return Response(
             {

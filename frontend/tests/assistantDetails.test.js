@@ -4,11 +4,57 @@ import test from 'node:test'
 
 import {
   assistantDataMode,
+  assistantManagementIssue,
   buildAssistantDetail
 } from '../src/pages/lens/assistantDetails.js'
 
 const source = (path) =>
   readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
+
+test('assistant checks explain supported issues and only offer supported repairs', () => {
+  const labels = {
+    agent_model_ref: 'main model',
+    multimodal_model_ref: 'vision model',
+    model_missing: 'No {slot} configured',
+    model_unavailable: 'The {slot} is unavailable',
+    node_unavailable: 'The assigned node is unavailable',
+    unknownIssue: 'The configuration could not be verified'
+  }
+  const t = (key, { slot } = {}) =>
+    labels[key.split('.').at(-1)]?.replace('{slot}', slot) ?? key
+  const internal = 'PRIVATE_MCP_TOKEN=fixture-only /private/config'
+  assert.deepEqual(
+    assistantManagementIssue(
+      { code: 'model_missing', field: 'agent_model_ref' },
+      t
+    ),
+    { label: 'No main model configured', action: 'runtime' }
+  )
+  assert.deepEqual(
+    assistantManagementIssue(
+      { code: 'model_unavailable', field: 'multimodal_model_ref' },
+      t
+    ),
+    { label: 'The vision model is unavailable', action: 'replace-model' }
+  )
+  assert.deepEqual(
+    assistantManagementIssue(
+      { code: 'node_unavailable', field: 'lensnode' },
+      t
+    ),
+    { label: 'The assigned node is unavailable', action: 'runtime' }
+  )
+  for (const issue of [
+    { code: internal, field: 'agent_model_ref' },
+    { code: 'model_unavailable', field: internal },
+    { code: 'node_unavailable', field: 'multimodal_model_ref' }
+  ]) {
+    assert.deepEqual(assistantManagementIssue(issue, t), {
+      label: 'The configuration could not be verified',
+      action: ''
+    })
+  }
+})
 
 test('assistant detail preserves directories, bindings, and grants', () => {
   const detail = buildAssistantDetail({
@@ -108,7 +154,8 @@ test('assistant list delegates lower-frequency data to a drawer', async () => {
   assert.match(detailView, /activeTab === 'data'/)
   assert.match(detailView, /activeTab === 'capabilities'/)
   assert.match(detailView, /assistant.visibility === 'private'/)
-  assert.match(detailView, /:disabled="assistant.status !== 'active'"/)
+  assert.match(drawer, /@copy-share="\$emit\('copy-share', \$event\)"/)
+  assert.match(detailView, /activeTab === 'access'/)
   assert.match(detailView, /\$emit\('edit', assistant\)/)
 })
 

@@ -58,6 +58,12 @@ export function formatDuration(seconds) {
   return `${Math.floor(roundedSeconds / 60)}m ${roundedSeconds % 60}s`
 }
 
+export function formatPlanDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return ''
+  const tenths = Math.round(seconds * 10)
+  return tenths < 600 ? `${tenths / 10}s` : formatDuration(seconds)
+}
+
 export function formatActivityProgressText(
   activities,
   { durationSeconds = null, terminal = false, translate }
@@ -657,9 +663,6 @@ function recordPlanStepTimings(existing, plan, at) {
       entry.startedAt = at
     }
     if (PLAN_TERMINAL_STATUSES.has(item.status)) {
-      // A step can jump from pending to terminal between two snapshots; treat
-      // the terminal observation as both ends so the row still shows a time.
-      if (!entry.startedAt) entry.startedAt = at
       if (!entry.endedAt) entry.endedAt = at
     }
     timings[item.id] = entry
@@ -1135,7 +1138,7 @@ export function applyRuntimeEvent(state, event, observedAt = null) {
       planTimings: recordPlanStepTimings(
         current.planTimings,
         plan,
-        planTimingTimestamp(observedAt ?? event?.ts)
+        planTimingTimestamp(event?.ts ?? observedAt)
       ),
       activities:
         current.plan.length === 0

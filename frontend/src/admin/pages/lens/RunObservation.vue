@@ -1,189 +1,313 @@
 <template>
   <AdminLayout>
-    <div class="flex max-w-full flex-col gap-4 py-4">
-      <section class="admin-data-panel overflow-hidden">
-        <div
-          class="flex flex-col gap-4 border-b border-line px-5 py-4 lg:flex-row lg:items-start lg:justify-between"
-        >
-          <div class="min-w-0">
-            <h1 class="admin-page-title">
-              {{ t('lensRuns.title') }}
-            </h1>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :loading="loading"
-              :title="t('common.refresh')"
-              @click="fetchRuns"
-            >
-              {{ t('common.refresh') }}
-            </BaseButton>
-          </div>
+    <div
+      class="admin-list-page run-history-page"
+      :class="{ 'is-history-view': historyView === 'history' }"
+    >
+      <div class="admin-page-heading run-page-heading">
+        <div class="admin-heading-copy">
+          <h1>
+            {{
+              t(
+                historyView === 'history'
+                  ? 'lensRuns.title'
+                  : 'lensRuns.monitorTitle'
+              )
+            }}
+            <template v-if="hasLoaded">
+              {{ ' '
+              }}<span class="admin-heading-count">{{
+                formatOperationMetric(statusSummary?.total)
+              }}</span>
+            </template>
+          </h1>
+          <p>
+            {{
+              t(
+                historyView === 'history'
+                  ? 'lensRuns.historySubtitle'
+                  : 'lensRuns.monitorSubtitle'
+              )
+            }}
+          </p>
         </div>
-
-        <div
-          data-testid="run-status-summary"
-          class="grid grid-cols-2 gap-3 border-b border-line bg-surface-sunken/50 px-5 py-4 md:grid-cols-5"
-        >
-          <button
-            v-for="item in statusSummaryCards"
-            :key="item.status"
-            type="button"
-            class="rounded-lg border bg-surface px-4 py-3 text-left transition-colors hover:border-primary-300"
-            :class="
-              filters.status === item.status
-                ? 'border-primary-400 ring-1 ring-primary-200'
-                : 'border-line'
-            "
-            @click="setStatusFilter(item.status)"
+        <div class="run-heading-actions flex flex-wrap items-center gap-2">
+          <BaseButton
+            ref="runRefreshButton"
+            variant="outline"
+            size="sm"
+            :loading="loading"
+            @click="fetchRuns"
           >
-            <p class="text-xs font-medium text-ink-500">{{ item.label }}</p>
-            <p class="admin-metric-value mt-1">
-              <span
-                v-if="loading && !hasLoaded"
-                class="metric-loading"
-                aria-hidden="true"
-              >
-                …
-              </span>
-              <span v-else>{{ formatOperationMetric(item.count) }}</span>
-            </p>
-          </button>
+            <RefreshCw :size="14" aria-hidden="true" />{{ t('common.refresh') }}
+          </BaseButton>
         </div>
-
-        <div class="flex min-h-0 flex-col px-5 py-4">
-          <div class="mb-4 flex flex-col border-b border-line pb-4">
-            <div
-              class="flex w-full min-w-0 flex-col items-stretch gap-3 xl:flex-row xl:items-center"
-            >
-              <div
-                class="grid min-w-0 flex-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"
-              >
-                <input
-                  v-model="filters.q"
-                  type="text"
-                  :placeholder="t('lensRuns.filterKeyword')"
-                  class="min-h-11 w-full min-w-0 rounded-md border border-line bg-surface text-ink-900 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 md:min-h-9"
-                  @input="onFiltersChanged"
-                />
-                <input
-                  v-model="filters.username"
-                  type="text"
-                  :placeholder="t('lensRuns.filterUsername')"
-                  class="min-h-11 w-full min-w-0 rounded-md border border-line bg-surface text-ink-900 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 md:min-h-9"
-                  @input="onUsernameChanged"
-                />
-                <BaseSelect
-                  v-model="filters.assistant"
-                  mobile-touch
-                  @change="onFiltersChanged"
-                >
-                  <option value="">{{ t('lensRuns.assistantAll') }}</option>
-                  <option v-for="a in assistants" :key="a.slug" :value="a.slug">
-                    {{ a.name }}
-                  </option>
-                </BaseSelect>
-                <BaseSelect
-                  v-model="filters.status"
-                  mobile-touch
-                  @change="onFiltersChanged"
-                >
-                  <option value="">{{ t('lensRuns.statusAll') }}</option>
-                  <option value="done">{{ t('lensRuns.statusDone') }}</option>
-                  <option value="failed">
-                    {{ t('lensRuns.statusFailed') }}
-                  </option>
-                  <option value="active">
-                    {{ t('lensRuns.statusRunning') }}
-                  </option>
-                  <option value="queued">
-                    {{ t('lensRuns.statusQueued') }}
-                  </option>
-                  <option value="cancelled">
-                    {{ t('lensRuns.statusCancelled') }}
-                  </option>
-                </BaseSelect>
-                <BaseSelect
-                v-model="filters.source"
-                mobile-touch
-                :aria-label="t('lensRuns.sourceFilter')"
-                @change="onFiltersChanged"
-              >
-                <option value="">{{ t('lensRuns.sourceAll') }}</option>
-                <option value="user">{{ t('lensRuns.sourceUser') }}</option>
-                <option value="evaluation">{{ t('lensRuns.sourceEvaluation') }}</option>
-              </BaseSelect>
-              </div>
-              <div class="flex w-full shrink-0 items-center gap-2 md:w-auto">
-                <BaseButton
-                  data-testid="toggle-run-advanced-filters"
-                  variant="outline"
-                  size="sm"
-                  class="flex-1 md:flex-none"
-                  :aria-expanded="advancedFiltersOpen"
-                  aria-controls="run-advanced-filters"
-                  @click="advancedFiltersOpen = !advancedFiltersOpen"
-                >
-                  {{ t('lensRuns.moreFilters') }}
-                  <span
-                    v-if="advancedFilterCount"
-                    class="rounded-full bg-primary-100 px-1.5 text-xs text-primary-700"
-                  >
-                    {{ advancedFilterCount }}
-                  </span>
-                </BaseButton>
-
-                <BaseButton
-                  variant="outline"
-                  size="sm"
-                  class="flex-1 md:flex-none"
-                  @click="resetFilters"
-                >
-                  {{ t('lensRuns.resetFilters') }}
-                </BaseButton>
-              </div>
-            </div>
-
-            <div
-              v-if="advancedFiltersOpen"
-              id="run-advanced-filters"
-              data-testid="run-advanced-filters"
-              class="mt-3 grid gap-3 border-t border-line pt-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center"
-            >
-              <input
-                v-model="filters.lensnode"
-                type="text"
-                :placeholder="t('lensRuns.filterLensNode')"
-                class="min-h-11 w-full min-w-0 rounded-md border border-line bg-surface text-ink-900 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 md:min-h-9"
-                @input="onFiltersChanged"
-              />
-              <input
-                v-model="filters.model"
-                type="text"
-                :placeholder="t('lensRuns.filterModel')"
-                class="min-h-11 w-full min-w-0 rounded-md border border-line bg-surface text-ink-900 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 md:min-h-9"
-                @input="onFiltersChanged"
-              />
-              <div class="flex w-full shrink-0 items-center gap-2 md:w-auto">
-                <BaseDateInput
-                  v-model="filters.start_date"
-                  compact
-                  :max="filters.end_date || undefined"
-                  @change="onFiltersChanged"
-                />
-                <span class="text-ink-400">–</span>
-                <BaseDateInput
-                  v-model="filters.end_date"
-                  compact
-                  :min="filters.start_date || undefined"
-                  @change="onFiltersChanged"
-                />
-              </div>
-            </div>
+      </div>
+      <div
+        class="admin-status-tabs run-view-tabs"
+        role="group"
+        :aria-label="t('lensRuns.title')"
+      >
+        <button
+          type="button"
+          :aria-pressed="historyView === 'history'"
+          @click="setHistoryView('history')"
+        >
+          {{ t('lensRuns.allQuestions') }}
+        </button>
+        <button
+          type="button"
+          :aria-pressed="historyView === 'monitor'"
+          @click="setHistoryView('monitor')"
+        >
+          <span>{{ t('lensRuns.monitorTitle') }}</span>
+          <small v-if="stalledRunCount > 0 && !loadError">
+            {{ formatOperationMetric(stalledRunCount) }}
+            <span class="sr-only">{{
+              t('lensRuns.stallWarning.suspected')
+            }}</span>
+          </small>
+        </button>
+      </div>
+      <div
+        v-if="historyView === 'monitor' && stalledRunCount > 0 && !loadError"
+        class="run-monitor-warning"
+        data-testid="run-monitor-warning"
+      >
+        <Clock :size="16" aria-hidden="true" />
+        <i18n-t
+          keypath="lensRuns.stallWarning.message"
+          :plural="stalledRunCount"
+          tag="p"
+          role="status"
+        >
+          <template #lead>
+            <strong>{{
+              t(
+                'lensRuns.stallWarning.lead',
+                {
+                  count: formatOperationMetric(stalledRunCount)
+                },
+                stalledRunCount
+              )
+            }}</strong>
+          </template>
+        </i18n-t>
+        <button type="button" @click="showRunningFromWarning">
+          {{ t('lensRuns.stallWarning.showRunning') }}
+        </button>
+      </div>
+      <section class="admin-list-panel">
+        <div class="run-list-body">
+          <div v-if="filters.api_key" class="run-key-filter">
+            <span class="break-all">{{
+              t('management.apiKeyInsights.historyFilter', {
+                uuid: filters.api_key
+              })
+            }}</span>
+            <BaseButton size="sm" variant="ghost" @click="clearApiKeyFilter">{{
+              t('management.apiKeyInsights.clearFilter')
+            }}</BaseButton>
           </div>
-
+          <div
+            class="admin-list-toolbar run-list-toolbar"
+            :class="{
+              'admin-list-toolbar-compact-touch': historyView === 'history'
+            }"
+          >
+            <div
+              v-if="historyView === 'history'"
+              class="admin-status-tabs run-result-tabs"
+              role="group"
+              :aria-label="t('lensRuns.businessOutcome')"
+            >
+              <button
+                v-for="item in historyResultTabs"
+                :key="item.key"
+                type="button"
+                :aria-pressed="filters.result === item.key"
+                @focus="
+                  $event.currentTarget.scrollIntoView({
+                    block: 'nearest',
+                    inline: 'nearest'
+                  })
+                "
+                @click="setResultFilter(item.key)"
+              >
+                {{ item.label
+                }}<small v-if="item.count !== undefined">{{
+                  formatOperationMetric(item.count)
+                }}</small>
+              </button>
+            </div>
+            <div
+              v-else
+              ref="monitorStatusGroup"
+              data-testid="run-status-summary"
+              class="admin-status-tabs run-result-tabs run-monitor-status-tabs"
+              role="group"
+              :aria-label="t('lensRuns.colStatus')"
+            >
+              <button
+                v-for="item in statusSummaryCards"
+                :key="item.status"
+                type="button"
+                :aria-pressed="filters.status === item.status"
+                @click="setStatusFilter(item.status)"
+              >
+                {{ item.label
+                }}<small>{{ formatOperationMetric(item.count) }}</small>
+              </button>
+            </div>
+            <label class="admin-toolbar-search">
+              <Search :size="14" aria-hidden="true" />
+              <input
+                ref="keywordSearch"
+                v-model="filters.q"
+                type="search"
+                :aria-label="t('common.search')"
+                :placeholder="
+                  t(
+                    historyView === 'history'
+                      ? 'lensRuns.historySearch'
+                      : 'lensRuns.filterKeyword'
+                  )
+                "
+                @input="onFiltersChanged"
+              />
+            </label>
+            <BaseSelect
+              v-model="filters.assistant"
+              class="admin-filter-chip"
+              :class="{
+                'is-set': historyView === 'history' && filters.assistant
+              }"
+              :aria-label="t('lensRuns.colAssistant')"
+              :full-width="historyView !== 'history'"
+              :menu-min-width="historyView === 'history' ? 240 : undefined"
+              :filter-menu="historyView === 'history'"
+              @change="onFiltersChanged"
+            >
+              <template #selected="{ option }">
+                <span
+                  v-if="historyView === 'history' && !filters.assistant"
+                  class="admin-filter-label"
+                >
+                  <Plus :size="12" aria-hidden="true" />
+                  {{ t('lensRuns.colAssistant') }}
+                </span>
+                <template v-else>{{ option?.label }}</template>
+              </template>
+              <option value="">{{ t('lensRuns.assistantAll') }}</option>
+              <option v-for="a in assistants" :key="a.slug" :value="a.slug">
+                {{ a.name }}
+              </option>
+            </BaseSelect>
+            <input
+              v-if="!isDelegated"
+              v-model="filters.username"
+              type="search"
+              class="run-user-filter"
+              :class="{ 'is-set': filters.username }"
+              :aria-label="t('lensRuns.filterUsername')"
+              :placeholder="
+                t(
+                  historyView === 'history'
+                    ? 'lensRuns.colUser'
+                    : 'lensRuns.filterUsername'
+                )
+              "
+              @input="onUsernameChanged"
+            />
+            <BaseButton
+              class="run-more-filters"
+              data-testid="toggle-run-advanced-filters"
+              variant="ghost"
+              size="sm"
+              :aria-label="t('lensRuns.moreFilters')"
+              :title="t('lensRuns.moreFilters')"
+              :aria-expanded="advancedFiltersOpen"
+              aria-controls="run-advanced-filters"
+              @click="advancedFiltersOpen = !advancedFiltersOpen"
+            >
+              <SlidersHorizontal
+                v-if="historyView === 'history'"
+                :size="15"
+                aria-hidden="true"
+              />
+              <template v-else>{{ t('lensRuns.moreFilters') }}</template>
+              <small v-if="advancedFilterCount">{{
+                advancedFilterCount
+              }}</small>
+            </BaseButton>
+            <BaseButton
+              v-if="hasActiveFilters"
+              variant="ghost"
+              size="sm"
+              @click="resetFilters"
+              >{{ t('lensRuns.resetFilters') }}</BaseButton
+            >
+          </div>
+          <div
+            v-if="advancedFiltersOpen"
+            id="run-advanced-filters"
+            data-testid="run-advanced-filters"
+            class="run-advanced-filters"
+          >
+            <BaseSelect
+              v-model="filters.status"
+              :aria-label="t('lensRuns.colStatus')"
+              @change="onFiltersChanged"
+            >
+              <option value="">{{ t('lensRuns.statusAll') }}</option>
+              <option
+                v-for="status in statusFilterOptions"
+                :key="status"
+                :value="status"
+              >
+                {{ statusText(status === 'active' ? 'running' : status) }}
+              </option>
+            </BaseSelect>
+            <BaseSelect
+              v-model="filters.source"
+              :aria-label="t('lensRuns.sourceFilter')"
+              @change="onFiltersChanged"
+            >
+              <option value="">{{ t('lensRuns.sourceAll') }}</option>
+              <option value="user">{{ t('lensRuns.sourceUser') }}</option>
+              <option value="evaluation">
+                {{ t('lensRuns.sourceEvaluation') }}
+              </option>
+            </BaseSelect>
+            <input
+              v-model="filters.lensnode"
+              type="text"
+              :aria-label="t('lensRuns.filterLensNode')"
+              :placeholder="t('lensRuns.filterLensNode')"
+              @input="onFiltersChanged"
+            />
+            <input
+              v-model="filters.model"
+              type="text"
+              :aria-label="t('lensRuns.filterModel')"
+              :placeholder="t('lensRuns.filterModel')"
+              @input="onFiltersChanged"
+            />
+            <BaseDateInput
+              v-model="filters.start_date"
+              compact
+              :aria-label="t('lensRuns.startDate')"
+              :max="filters.end_date || undefined"
+              @change="onFiltersChanged"
+            />
+            <BaseDateInput
+              v-model="filters.end_date"
+              compact
+              :aria-label="t('lensRuns.endDate')"
+              :min="filters.start_date || undefined"
+              @change="onFiltersChanged"
+            />
+          </div>
           <template v-if="loading && !hasLoaded">
             <div
               data-testid="run-loading-state"
@@ -238,254 +362,343 @@
             <div
               v-else-if="hasLoaded && !loadError && runs.length === 0"
               data-testid="run-empty-state"
-              class="rounded-lg border border-line bg-surface-sunken py-16 text-center"
+              :class="
+                historyView === 'monitor'
+                  ? 'run-monitor-empty'
+                  : 'rounded-lg border border-line bg-surface-sunken py-16 text-center'
+              "
             >
-              <p class="text-sm font-medium text-ink-600">
+              <template v-if="historyView === 'monitor'">
+                <span class="run-monitor-empty-icon" aria-hidden="true">
+                  <component
+                    :is="hasActiveFilters ? Search : Activity"
+                    :size="22"
+                  />
+                </span>
+                <p class="run-monitor-empty-title" role="status">
+                  {{
+                    t(
+                      hasActiveFilters
+                        ? 'lensRuns.monitorEmpty.filtered'
+                        : 'lensRuns.monitorEmpty.title'
+                    )
+                  }}
+                </p>
+                <p class="run-monitor-empty-description">
+                  {{
+                    t(
+                      hasActiveFilters
+                        ? 'lensRuns.monitorEmpty.filteredDescription'
+                        : 'lensRuns.monitorEmpty.description'
+                    )
+                  }}
+                </p>
+                <BaseButton
+                  v-if="hasActiveFilters"
+                  variant="ghost"
+                  size="sm"
+                  @click="resetFilters"
+                >
+                  {{ t('lensRuns.monitorEmpty.clear') }}
+                </BaseButton>
+              </template>
+              <p v-else class="text-sm font-medium text-ink-600">
                 {{ t('lensRuns.noRuns') }}
               </p>
             </div>
 
-            <div v-else class="flex flex-col md:min-h-9">
-              <div
-                data-testid="mobile-run-observation-list"
-                class="space-y-3 md:hidden"
-              >
-                <button
-                  v-for="r in runs"
-                  :key="`mobile-${r.uuid}`"
-                  type="button"
-                  class="block w-full rounded-lg border border-line bg-surface p-4 text-left shadow-sm transition-colors hover:border-primary-200 hover:bg-primary-50/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
-                  :aria-label="`${t('common.viewDetails')}: ${r.question || '-'}`"
-                  @click="openDetail(r.uuid)"
-                >
-                  <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0 flex-1">
-                      <h2
-                        class="line-clamp-3 text-sm font-semibold leading-5 text-ink-900"
+            <div
+              v-else-if="historyView === 'history'"
+              class="admin-list-table run-history-table"
+            >
+              <table>
+                <colgroup>
+                  <col />
+                  <col v-if="!isDelegated" class="run-column-caller" />
+                  <col class="run-column-assistant" />
+                  <col class="run-column-result" />
+                  <col class="run-column-time" />
+                  <col class="run-column-actions" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>{{ t('lensRuns.questionAndAnswer') }}</th>
+                    <th v-if="!isDelegated" class="run-history-caller">
+                      {{ t('lensRuns.colCaller') }}
+                    </th>
+                    <th class="run-history-assistant">
+                      {{ t('lensRuns.colAssistant') }}
+                    </th>
+                    <th>{{ t('lensRuns.colStatus') }}</th>
+                    <th>{{ t('lensRuns.colTime') }}</th>
+                    <th>
+                      <span class="sr-only">{{ t('common.actions') }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in runs" :key="r.uuid">
+                    <td class="run-history-content">
+                      <button
+                        type="button"
+                        class="run-history-question"
+                        @click="
+                          openHistoryAction('answer', r, $event.currentTarget)
+                        "
                       >
-                        {{ r.question || '-' }}
-                      </h2>
-                      <span v-if="r.source === 'evaluation'" class="run-source-badge">{{ t('lensRuns.sourceEvaluation') }}</span>
-                      <p class="mt-2 text-xs text-ink-500">
-                        {{ formatDate(r.created_at) }}
+                        {{ r.question || '—' }}
+                      </button>
+                      <p class="run-history-answer">
+                        {{ r.answer_preview || t('lensRuns.noAnswer') }}
                       </p>
-                    </div>
-                    <span :class="statusClass(r.status)">
-                      {{ statusText(r.status) }}
-                    </span>
-                  </div>
-
-                  <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                    <div>
-                      <dt class="text-xs text-ink-500">
-                        {{ t('lensRuns.colUser') }}
-                      </dt>
-                      <dd class="mt-0.5 truncate font-medium text-ink-800">
-                        {{ r.username || '-' }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="text-xs text-ink-500">
-                        {{ t('lensRuns.colAssistant') }}
-                      </dt>
-                      <dd class="mt-0.5 truncate font-medium text-ink-800">
-                        {{ r.assistant_name || '-' }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="text-xs text-ink-500">
-                        {{ t('lensRuns.colDuration') }}
-                      </dt>
-                      <dd class="mt-0.5 font-medium tabular-nums text-ink-800">
-                        {{ durationText(r.duration_seconds) }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="text-xs text-ink-500">
-                        {{ t('lensRuns.colSteps') }}
-                      </dt>
-                      <dd class="mt-0.5 font-medium tabular-nums text-ink-800">
-                        {{ r.event_count }}
-                        <span
-                          v-if="r.subagent_count > 0"
-                          class="text-xs text-indigo-600"
-                        >
-                          ·
-                          {{ t('lensRuns.subagents', { n: r.subagent_count }) }}
+                      <div class="run-history-compact-meta">
+                        <span v-if="!isDelegated" :title="historyCaller(r)">
+                          <span class="sr-only"
+                            >{{ t('lensRuns.colCaller') }}:
+                          </span>
+                          {{ historyCaller(r) }}
                         </span>
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <div
-                    class="mt-4 flex min-h-11 items-center justify-between border-t border-gray-100 pt-2"
-                  >
-                    <span
-                      v-if="r.feedback === 'positive'"
-                      class="feedback-pill feedback-pill-positive"
-                    >
-                      <ThumbsUp :size="13" />
-                      {{ t('lensRuns.feedbackHelpful') }}
-                    </span>
-                    <span
-                      v-else-if="r.feedback === 'negative'"
-                      class="feedback-pill feedback-pill-negative"
-                    >
-                      <ThumbsDown :size="13" />
-                      {{ t('lensRuns.feedbackUnhelpful') }}
-                    </span>
-                    <span v-else class="text-xs text-ink-400">
-                      {{ t('lensRuns.colFeedback') }}: —
-                    </span>
-                    <span
-                      class="inline-flex items-center gap-1 text-sm font-medium text-primary-700"
-                    >
-                      {{ t('common.viewDetails') }}
-                      <svg
-                        class="h-4 w-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
+                        <span :title="r.assistant_name">
+                          <span class="sr-only"
+                            >{{ t('lensRuns.colAssistant') }}:
+                          </span>
+                          {{ r.assistant_name || '—' }}
+                        </span>
+                      </div>
+                      <span
+                        v-if="r.source === 'evaluation'"
+                        class="run-source-badge"
+                        >{{ t('lensRuns.sourceEvaluation') }}</span
                       >
-                        <path
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          stroke-width="2"
-                          d="M9 5l7 7-7 7"
-                        />
-                      </svg>
-                    </span>
-                  </div>
-                </button>
-              </div>
-
-              <div
-                data-testid="desktop-run-observation-table"
-                class="relative hidden max-h-full overflow-auto rounded-lg border border-line bg-surface shadow-sm md:block"
-              >
-                <table class="min-w-full divide-y divide-line">
-                  <thead class="sticky top-0 z-10 bg-surface-sunken">
-                    <tr>
-                      <th class="th">{{ t('lensRuns.colTime') }}</th>
-                      <th class="th">{{ t('lensRuns.colUser') }}</th>
-                      <th class="th">{{ t('lensRuns.colExecutor') }}</th>
-                      <th class="th">{{ t('lensRuns.colQuestion') }}</th>
-                      <th class="th">{{ t('lensRuns.colStatus') }}</th>
-                      <th class="th">{{ t('lensRuns.colFeedback') }}</th>
-                      <th class="th">{{ t('lensRuns.colDuration') }}</th>
-                      <th class="th">{{ t('lensRuns.colOperations') }}</th>
-                      <th class="th">{{ t('common.actions') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody class="bg-surface divide-y divide-gray-100">
-                    <tr
-                      v-for="r in runs"
-                      :key="r.uuid"
-                      class="hover:bg-surface-sunken cursor-pointer transition-colors"
-                      @click="openDetail(r.uuid)"
+                    </td>
+                    <td v-if="!isDelegated" class="run-history-caller">
+                      {{ historyCaller(r) }}
+                    </td>
+                    <td class="run-history-assistant">
+                      <span>{{ r.assistant_name || '—' }}</span>
+                    </td>
+                    <td
+                      class="run-history-result"
+                      :data-label="t('lensRuns.colStatus')"
                     >
-                      <td class="td text-ink-600 whitespace-nowrap">
-                        {{ formatDate(r.created_at) }}
-                      </td>
-                      <td class="td text-ink-900 whitespace-nowrap">
-                        {{ r.username || '-' }}
-                      </td>
-                      <td class="td whitespace-nowrap text-ink-600">
-                        <div>{{ r.assistant_name || '-' }}</div>
-                        <div class="mt-1 text-xs text-ink-400">
-                          {{ r.lensnode_name || '-' }}
-                        </div>
-                      </td>
-                      <td class="td text-ink-700 max-w-md">
-                        <div class="flex items-center gap-2">
-                          <span v-if="r.source === 'evaluation'" class="run-source-badge">{{ t('lensRuns.sourceEvaluation') }}</span>
-                          <span class="min-w-0 truncate">{{ r.question || '-' }}</span>
-                        </div>
-                      </td>
-                      <td class="td whitespace-nowrap">
-                        <span :class="statusClass(r.status)">
-                          {{ statusText(r.status) }}
-                        </span>
-                      </td>
-                      <td class="td whitespace-nowrap">
-                        <span
-                          v-if="r.feedback === 'positive'"
-                          class="feedback-pill feedback-pill-positive"
-                        >
-                          <ThumbsUp :size="13" />
-                          {{ t('lensRuns.feedbackHelpful') }}
-                        </span>
-                        <span
-                          v-else-if="r.feedback === 'negative'"
-                          class="feedback-pill feedback-pill-negative"
-                        >
-                          <ThumbsDown :size="13" />
-                          {{ t('lensRuns.feedbackUnhelpful') }}
-                        </span>
-                        <span v-else class="text-ink-400">—</span>
-                      </td>
-                      <td
-                        class="td text-ink-600 whitespace-nowrap tabular-nums"
+                      <span
+                        class="prototype-run-state"
+                        :data-tone="resultTone(r)"
+                        >{{ resultText(r) }}</span
                       >
-                        {{ durationText(r.duration_seconds) }}
-                      </td>
-                      <td class="td whitespace-nowrap text-ink-600">
-                        <div class="text-xs">
-                          {{
-                            t('lensRuns.toolCallsShort', {
-                              n: r.tool_call_count
-                            })
-                          }}
-                          ·
-                          {{ t('lensRuns.retriesShort', { n: r.retry_count }) }}
-                        </div>
-                        <div class="mt-1 text-xs text-ink-400">
-                          {{ r.model_ref || '-' }} ·
-                          {{ budgetPercent(r.budget_consumption) }}
-                        </div>
-                      </td>
-                      <td class="td whitespace-nowrap" @click.stop>
-                        <div class="flex items-center gap-1">
-                          <BaseButton
-                            v-if="r.available_actions?.cancel"
-                            size="sm"
-                            variant="outline"
-                            @click="requestRunAction('cancel', r)"
-                          >
-                            {{ t('lensRuns.cancelAction') }}
-                          </BaseButton>
-                          <BaseButton
-                            v-if="r.available_actions?.retry"
-                            size="sm"
-                            variant="outline"
-                            @click="requestRunAction('retry', r)"
-                          >
-                            {{ t('lensRuns.retryAction') }}
-                          </BaseButton>
-                          <BaseButton
-                            size="sm"
-                            variant="ghost"
-                            @click="openDetail(r.uuid)"
-                          >
-                            {{ t('common.viewDetails') }}
-                          </BaseButton>
-                        </div>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <PaginationBar
-                v-model:page-size="pageSize"
-                :current-page="page"
-                :total="total"
-                @page-size-change="handlePageSizeChange"
-                @prev="goPrevPage"
-                @next="goNextPage"
-              />
+                    </td>
+                    <td
+                      class="run-history-time"
+                      :data-label="t('lensRuns.colTime')"
+                    >
+                      <time
+                        v-if="r.created_at"
+                        :datetime="r.created_at"
+                        :title="formatDate(r.created_at)"
+                        >{{
+                          formatRelativeTime(r.created_at, locale) || '—'
+                        }}</time
+                      >
+                      <span v-else>—</span>
+                    </td>
+                    <td class="run-history-menu">
+                      <RowActionMenu
+                        :actions="historyActions(r)"
+                        :label="`${t('common.moreActions')}: ${r.question || r.uuid}`"
+                        @select="
+                          (action, trigger) =>
+                            openHistoryAction(action, r, trigger)
+                        "
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
+            <div
+              v-else
+              class="admin-list-table run-monitor-table"
+              data-testid="run-monitor-table"
+            >
+              <table>
+                <colgroup>
+                  <col />
+                  <col class="run-monitor-executor" />
+                  <col class="run-monitor-state" />
+                  <col class="run-monitor-tokens" />
+                  <col class="run-monitor-duration" />
+                  <col class="run-monitor-time" />
+                  <col class="run-monitor-actions" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ t('lensRuns.colQuestion') }}</th>
+                    <th scope="col" class="run-monitor-executor">
+                      {{
+                        t(
+                          isDelegated
+                            ? 'lensRuns.colAssistant'
+                            : 'lensRuns.colUserAssistant'
+                        )
+                      }}
+                    </th>
+                    <th scope="col">{{ t('lensRuns.colStatus') }}</th>
+                    <th scope="col" class="run-monitor-tokens text-right">
+                      {{ t('lensRuns.colTokens') }}
+                    </th>
+                    <th scope="col" class="run-monitor-duration text-right">
+                      {{ t('lensRuns.colDuration') }}
+                    </th>
+                    <th scope="col">{{ t('lensRuns.colTime') }}</th>
+                    <th scope="col">
+                      <span class="sr-only">{{ t('common.actions') }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="r in runs"
+                    :key="r.uuid"
+                    @click="
+                      openMonitorAction(
+                        'overview',
+                        r,
+                        $event.currentTarget.querySelector(
+                          '.run-monitor-question'
+                        )
+                      )
+                    "
+                  >
+                    <td class="run-monitor-question-cell">
+                      <button
+                        type="button"
+                        class="run-monitor-question run-history-question"
+                        :title="r.question || undefined"
+                        @click.stop="
+                          openMonitorAction('overview', r, $event.currentTarget)
+                        "
+                      >
+                        {{ r.question || '—' }}
+                      </button>
+                      <p class="run-monitor-meta" :title="r.uuid">
+                        {{ r.uuid.slice(0, 8)
+                        }}<template
+                          v-if="
+                            r.available_actions?.inspect_configuration &&
+                            r.model_ref
+                          "
+                        >
+                          · {{ r.model_ref }}</template
+                        >
+                        <template v-if="r.source === 'evaluation'">
+                          · {{ t('lensRuns.sourceEvaluation') }}</template
+                        >
+                      </p>
+                    </td>
+                    <td class="run-monitor-executor">
+                      <p
+                        class="run-monitor-caller"
+                        :title="
+                          isDelegated ? r.assistant_name : historyCaller(r)
+                        "
+                      >
+                        {{
+                          isDelegated
+                            ? r.assistant_name || '—'
+                            : historyCaller(r)
+                        }}
+                      </p>
+                      <p
+                        v-if="
+                          !isDelegated ||
+                          (r.available_actions?.inspect_configuration &&
+                            r.lensnode_name)
+                        "
+                        class="run-monitor-meta"
+                      >
+                        <template v-if="!isDelegated">{{
+                          r.assistant_name || '—'
+                        }}</template
+                        ><template
+                          v-if="
+                            r.available_actions?.inspect_configuration &&
+                            r.lensnode_name
+                          "
+                          >{{ !isDelegated ? ' · ' : ''
+                          }}{{ r.lensnode_name }}</template
+                        >
+                      </p>
+                    </td>
+                    <td class="run-monitor-state">
+                      <span
+                        class="run-monitor-mobile-label"
+                        aria-hidden="true"
+                        >{{ t('lensRuns.colStatus') }}</span
+                      >
+                      <span
+                        class="prototype-run-state"
+                        :class="{
+                          'run-monitor-stalled': r.monitor_suspected_stalled
+                        }"
+                        :data-tone="resultTone(r)"
+                      >
+                        <span>{{
+                          r.monitor_suspected_stalled
+                            ? t('lensRuns.stallWarning.suspected')
+                            : resultText(r)
+                        }}</span>
+                      </span>
+                    </td>
+                    <td class="run-monitor-tokens">
+                      {{ formatOperationMetric(r.total_tokens) }}
+                    </td>
+                    <td class="run-monitor-duration">
+                      {{
+                        r.duration_seconds == null
+                          ? '—'
+                          : `${Math.round(r.duration_seconds)}s`
+                      }}
+                    </td>
+                    <td class="run-monitor-time">
+                      <span
+                        class="run-monitor-mobile-label"
+                        aria-hidden="true"
+                        >{{ t('lensRuns.colTime') }}</span
+                      >
+                      <time
+                        v-if="r.created_at"
+                        :datetime="r.created_at"
+                        :title="formatDate(r.created_at)"
+                        >{{
+                          formatRelativeTime(r.created_at, locale) || '—'
+                        }}</time
+                      >
+                      <span v-else>—</span>
+                    </td>
+                    <td class="run-monitor-actions" @click.stop>
+                      <RowActionMenu
+                        mobile-sheet
+                        prototype-desktop
+                        :actions="monitorActions(r)"
+                        :label="`${t('common.moreActions')}: ${r.question || r.uuid}`"
+                        @select="
+                          (action, trigger) =>
+                            openMonitorAction(action, r, trigger)
+                        "
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              v-model:page-size="pageSize"
+              :current-page="page"
+              :total="total"
+              @page-size-change="handlePageSizeChange"
+              @prev="goPrevPage"
+              @next="goNextPage"
+            />
           </template>
         </div>
       </section>
@@ -517,11 +730,16 @@
         <div
           v-if="detailVisible"
           ref="detailPanelRef"
-          class="fixed inset-y-0 right-0 z-50 flex w-full max-w-6xl flex-col bg-white shadow-xl"
-          :class="{ 'run-detail-resizing': detailResizing }"
+          class="run-detail-panel fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-white shadow-xl"
+          :class="{
+            'run-detail-resizing': detailResizing,
+            'is-history-detail': isHistoryDetail
+          }"
           :style="detailPanelStyle"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="run-detail-heading"
+          @keydown.esc.stop.prevent="closeDetail"
         >
           <div
             class="run-detail-resize-handle"
@@ -535,60 +753,36 @@
             @keydown="resizeDetailWithKeyboard"
           />
           <div
-            class="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-gradient-to-r from-gray-50 to-gray-100 px-6 py-4 flex-shrink-0"
+            class="run-detail-header flex shrink-0 items-center gap-2 border-b border-gray-200 bg-surface"
           >
-            <h2 class="min-w-0 flex-1 text-lg font-semibold text-gray-900">
-              <span>{{ t('lensRuns.detailTitle') }}</span>
-              <span
+            <div class="min-w-0 flex-1">
+              <h2
+                id="run-detail-heading"
+                class="text-theme"
+                :title="isHistoryDetail ? detail?.question : undefined"
+              >
+                {{
+                  (isHistoryDetail && detail?.question) ||
+                  t('lensRuns.detailTitle')
+                }}
+              </h2>
+              <p
                 v-if="selectedUuid"
                 data-testid="run-detail-id"
                 class="run-detail-id"
+                :title="selectedUuid"
               >
-                {{ selectedUuid }}
-              </span>
-            </h2>
-            <div
-              class="flex w-full shrink-0 items-center justify-end gap-2 md:w-auto"
-            >
-              <BaseButton
-                v-if="detail && detail.available_actions?.resume"
-                size="sm"
-                variant="outline"
-                @click="requestRunAction('resume', detail)"
-              >
-                {{ t('lensRuns.resumeAction') }}
-              </BaseButton>
-              <BaseButton
-                v-if="detail?.available_actions?.cancel"
-                size="sm"
-                variant="outline"
-                @click="requestRunAction('cancel', detail)"
-              >
-                {{ t('lensRuns.cancelAction') }}
-              </BaseButton>
-              <BaseButton
-                v-if="detail?.available_actions?.retry"
-                size="sm"
-                variant="outline"
-                @click="requestRunAction('retry', detail)"
-              >
-                {{ t('lensRuns.retryAction') }}
-              </BaseButton>
-              <BaseButton
-                v-if="canSetBaseline && detail?.status === 'done' && detail?.outcome === 'completed'"
-                size="sm"
-                variant="outline"
-                @click="openBaseline"
-              >
-                {{ t('evaluation.baseline.action') }}
-              </BaseButton>
-              <router-link
-                v-if="detail?.source === 'evaluation' && detail?.evaluation_run_uuid && canSetBaseline"
-                :to="`/management/lens/evaluation/runs/${detail.evaluation_run_uuid}`"
-                class="text-sm font-medium text-primary-600 hover:text-primary-700"
-              >
-                {{ t('lensRuns.openEvaluation') }}
-              </router-link>
+                {{ selectedUuid
+                }}<template v-if="isHistoryDetail && detail">
+                  ·
+                  <template v-if="!isDelegated">
+                    {{ historyCaller(detail) }} ·
+                  </template>
+                  {{ detail.assistant_name || '—' }}
+                </template>
+              </p>
+            </div>
+            <div class="run-detail-controls flex shrink-0 items-center gap-1">
               <RowActionMenu
                 v-if="detail"
                 data-testid="run-detail-more-actions"
@@ -597,9 +791,10 @@
                 @select="handleDetailMoreAction"
               />
               <button
+                ref="detailCloseButton"
                 data-testid="close-run-detail"
                 type="button"
-                class="rounded-md p-2 text-gray-400 hover:bg-gray-200 hover:text-gray-600"
+                class="run-detail-close rounded-md text-theme-muted hover:bg-surface-sunken hover:text-theme"
                 :aria-label="t('lensRuns.closeDetail')"
                 @click="closeDetail"
               >
@@ -620,40 +815,93 @@
             </div>
           </div>
 
-          <div class="flex-1 overflow-y-auto">
+          <div class="run-detail-scroll flex-1 overflow-y-auto">
             <BaseLoading v-if="detailLoading" class="m-6" />
+            <div v-else-if="detailError" class="m-6 text-center" role="alert">
+              <p class="text-sm text-danger-700">{{ detailError }}</p>
+              <BaseButton class="mt-4" size="sm" @click="fetchDetail()">
+                {{ t('lensRuns.retry') }}
+              </BaseButton>
+            </div>
             <div v-else-if="detail">
               <div
-                class="sticky top-0 z-10 flex gap-5 overflow-x-auto border-b border-gray-200 bg-white px-6"
+                class="run-detail-tabs sticky top-0 z-10 flex overflow-x-auto border-b border-gray-200 bg-white"
               >
                 <button
+                  v-if="isHistoryDetail"
                   class="detail-tab"
+                  data-detail-tab="results"
+                  data-testid="run-results-tab"
+                  :class="{
+                    'detail-tab-active': activeDetailTab === 'results'
+                  }"
+                  :aria-pressed="activeDetailTab === 'results'"
+                  @click="activeDetailTab = 'results'"
+                >
+                  {{ t('lensRuns.historyDetailTab') }}
+                </button>
+                <button
+                  v-if="!isHistoryDetail"
+                  class="detail-tab"
+                  data-detail-tab="overview"
                   :class="
                     activeDetailTab === 'overview' ? 'detail-tab-active' : ''
                   "
+                  :aria-pressed="activeDetailTab === 'overview'"
                   @click="activeDetailTab = 'overview'"
                 >
                   {{ t('lensRuns.tabOverview') }}
                 </button>
                 <button
+                  v-if="canInspectConfiguration"
                   class="detail-tab"
+                  data-detail-tab="execution"
                   data-testid="run-execution-tab"
                   :class="
                     activeDetailTab === 'execution' ? 'detail-tab-active' : ''
                   "
+                  :aria-pressed="activeDetailTab === 'execution'"
                   @click="activeDetailTab = 'execution'"
                 >
-                  {{ t('lensRuns.tabExecutionAnalysis') }}
-                  <span class="ml-1 text-xs text-gray-400">{{
+                  {{ t('lensRuns.tabTrace') }}
+                  <span class="detail-tab-count">{{
                     detail.trace_event_count ?? detail.event_count
                   }}</span>
                 </button>
                 <button
+                  v-if="canDiagnoseRun"
                   class="detail-tab"
+                  data-detail-tab="diagnosis"
+                  data-testid="run-diagnosis-tab"
+                  :class="{
+                    'detail-tab-active': activeDetailTab === 'diagnosis'
+                  }"
+                  :aria-pressed="activeDetailTab === 'diagnosis'"
+                  @click="activeDetailTab = 'diagnosis'"
+                >
+                  {{ t('lensRuns.diagnosisSection') }}
+                </button>
+                <button
+                  v-if="isHistoryDetail"
+                  class="detail-tab"
+                  data-detail-tab="overview"
+                  :class="{
+                    'detail-tab-active': activeDetailTab === 'overview'
+                  }"
+                  :aria-pressed="activeDetailTab === 'overview'"
+                  @click="activeDetailTab = 'overview'"
+                >
+                  {{ t('lensRuns.tabOverview') }}
+                </button>
+                <button
+                  v-if="!isHistoryDetail"
+                  class="detail-tab"
+                  data-detail-tab="results"
                   data-testid="run-results-tab"
                   :class="
                     activeDetailTab === 'results' ? 'detail-tab-active' : ''
                   "
+                  :aria-pressed="activeDetailTab === 'results'"
                   @click="activeDetailTab = 'results'"
                 >
                   {{ t('lensRuns.tabResultsAndArtifacts') }}
@@ -678,12 +926,19 @@
                       <div class="min-w-0">
                         <p class="overview-eyebrow">
                           {{ t('lensRuns.overviewSummary') }}
-                          <span v-if="detail.source === 'evaluation'" class="run-source-badge">{{ t('lensRuns.sourceEvaluation') }}</span>
+                          <span
+                            v-if="detail.source === 'evaluation'"
+                            class="run-source-badge"
+                            >{{ t('lensRuns.sourceEvaluation') }}</span
+                          >
                         </p>
                         <h3 class="overview-hero-title truncate">
                           {{ detail.assistant_name || '-' }}
                         </h3>
-                        <p class="overview-hero-context truncate">
+                        <p
+                          v-if="canInspectConfiguration"
+                          class="overview-hero-context truncate"
+                        >
                           {{ detail.execution?.task || '-' }}
                           <span aria-hidden="true">·</span>
                           {{ detail.lensnode_name || '-' }}
@@ -766,7 +1021,10 @@
                       data-testid="run-overview-execution"
                       class="overview-meta-row"
                     >
-                      <div class="overview-meta-item">
+                      <div
+                        v-if="canInspectConfiguration"
+                        class="overview-meta-item"
+                      >
                         <span class="overview-label">
                           {{ t('lensRuns.modelsUsed') }}
                         </span>
@@ -777,7 +1035,10 @@
                           {{ detail.models_used?.join(', ') || '-' }}
                         </span>
                       </div>
-                      <div class="overview-meta-item">
+                      <div
+                        v-if="canInspectConfiguration"
+                        class="overview-meta-item"
+                      >
                         <span class="overview-label">
                           {{
                             t(
@@ -809,12 +1070,16 @@
                         </span>
                       </div>
                       <AnswerReviewStatus :detail="detail.termination_detail" />
-                      <div class="overview-meta-item">
+                      <div v-if="!isDelegated" class="overview-meta-item">
                         <span class="overview-label">
-                          {{ t('lensRuns.colUser') }}
+                          {{ t('lensRuns.colCaller') }}
                         </span>
                         <span class="overview-meta-value">
-                          {{ detail.username || '-' }}
+                          {{
+                            detail.api_key
+                              ? `API Key · ${detail.api_key.name}`
+                              : detail.username || '-'
+                          }}
                         </span>
                       </div>
                       <div class="overview-meta-item">
@@ -888,14 +1153,11 @@
                         <span class="overview-label">
                           {{ t('lensRuns.terminationDetail') }}
                         </span>
-                        <span class="overview-alert-value">
-                          {{ detail.termination_detail.reason || '-' }}
-                          <span v-if="detail.termination_detail.capability">
-                            · {{ detail.termination_detail.capability }}
-                          </span>
-                          <span v-if="detail.termination_detail.error_type">
-                            · {{ detail.termination_detail.error_type }}
-                          </span>
+                        <span
+                          class="overview-alert-value"
+                          data-testid="run-termination-message"
+                        >
+                          {{ terminationMessage }}
                         </span>
                       </div>
                       <div
@@ -1138,7 +1400,7 @@
                           </span>
                         </dd>
                       </div>
-                      <div>
+                      <div v-if="canInspectConfiguration">
                         <dt class="overview-label">
                           {{ t('lensRuns.lensnode') }}
                         </dt>
@@ -1176,7 +1438,7 @@
                   </section>
 
                   <section
-                    v-if="detail.execution"
+                    v-if="canInspectConfiguration && detail.execution"
                     data-testid="run-overview-resources"
                     class="overview-section"
                   >
@@ -1247,7 +1509,7 @@
                           <div class="resource-ledger-name">
                             <span
                               class="resource-ledger-type"
-                              :class="`resource-ledger-type-${resource.resource_type}`"
+                              :class="`resource-ledger-type-${resourceTypeKey(resource)}`"
                             >
                               {{ resourceTypeLabel(resource) }}
                             </span>
@@ -1406,83 +1668,41 @@
                     </h3>
                     <pre
                       class="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700 whitespace-pre-wrap"
-                    >
-                    {{ detail.error }}</pre
+                      >{{ runFailureMessage(detail.error, t) }}</pre
                     >
                   </section>
                 </div>
               </div>
 
-              <!-- Execution analysis tab -->
+              <!-- Trajectory and diagnosis -->
               <div
-                v-show="activeDetailTab === 'execution'"
+                v-if="canInspectConfiguration"
+                v-show="
+                  activeDetailTab === 'execution' ||
+                  activeDetailTab === 'diagnosis'
+                "
                 data-testid="run-execution-content"
-                class="space-y-4 px-6 py-5"
+                class="run-execution-body"
               >
-                <div
-                  class="execution-view-tabs"
-                  role="tablist"
-                  :aria-label="t('lensRuns.executionViews')"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    data-testid="run-execution-trace-view"
-                    class="execution-view-tab"
-                    :class="
-                      activeExecutionView === 'trace'
-                        ? 'execution-view-tab-active'
-                        : ''
-                    "
-                    :aria-selected="activeExecutionView === 'trace'"
-                    @click="activeExecutionView = 'trace'"
-                  >
-                    {{ t('lensRuns.tabTrace') }}
-                    <span class="text-xs text-gray-400">
-                      {{ detail.trace_event_count ?? detail.event_count }}
-                    </span>
-                  </button>
-                  <button
-                    v-if="canDiagnoseRun"
-                    type="button"
-                    role="tab"
-                    data-testid="run-execution-diagnosis-view"
-                    class="execution-view-tab"
-                    :class="
-                      activeExecutionView === 'diagnosis'
-                        ? 'execution-view-tab-active'
-                        : ''
-                    "
-                    :aria-selected="activeExecutionView === 'diagnosis'"
-                    @click="activeExecutionView = 'diagnosis'"
-                  >
-                    {{ t('lensRuns.diagnosisSection') }}
-                  </button>
-                </div>
-
                 <RunTrajectoryPanel
-                  v-show="activeExecutionView === 'trace'"
+                  v-show="activeDetailTab === 'execution'"
                   :run-uuid="selectedUuid"
                   :assistant-name="detail.assistant_name"
                   :run-status="detail.status"
+                  :run-outcome="detail.outcome || ''"
                   :workspace-root="detail.lensnode_workspace_path || ''"
-                  :active="
-                    activeDetailTab === 'execution' &&
-                    activeExecutionView === 'trace'
-                  "
+                  :active="activeDetailTab === 'execution'"
                   @run-update="applyTrajectoryRunUpdate"
                 />
 
                 <RunDiagnosisPanel
                   v-if="canDiagnoseRun"
-                  v-show="activeExecutionView === 'diagnosis'"
+                  v-show="activeDetailTab === 'diagnosis'"
                   data-testid="run-execution-diagnosis"
                   :run-uuid="selectedUuid"
-                  :active="
-                    activeDetailTab === 'execution' &&
-                    activeExecutionView === 'diagnosis'
-                  "
+                  :active="activeDetailTab === 'diagnosis'"
                   :can-generate="canGenerateDiagnosis"
+                  :readonly="!canOperateRuns"
                   @navigate="navigateFromEvidence"
                 />
               </div>
@@ -1491,15 +1711,104 @@
               <div
                 v-show="activeDetailTab === 'results'"
                 data-testid="run-results-content"
-                class="space-y-4 px-6 py-5"
+                :class="
+                  isHistoryDetail
+                    ? 'run-results-history'
+                    : 'space-y-4 px-6 py-5'
+                "
               >
-                <section v-if="detail.answer" class="overview-section">
-                  <h3 class="overview-title">{{ t('lensRuns.answer') }}</h3>
+                <section
+                  :class="
+                    isHistoryDetail
+                      ? 'run-results-question-row'
+                      : 'overview-section'
+                  "
+                >
+                  <h3 :class="isHistoryDetail ? 'sr-only' : 'overview-title'">
+                    {{ t('lensRuns.question') }}
+                  </h3>
+                  <p
+                    :class="
+                      isHistoryDetail
+                        ? 'run-results-question'
+                        : 'mt-3 whitespace-pre-wrap break-words text-sm text-ink-700'
+                    "
+                  >
+                    {{ detail.question || '—' }}
+                  </p>
+                </section>
+                <section
+                  v-if="detail.answer"
+                  :class="
+                    isHistoryDetail
+                      ? 'run-results-answer-row'
+                      : 'overview-section'
+                  "
+                >
+                  <h3 :class="isHistoryDetail ? 'sr-only' : 'overview-title'">
+                    {{ t('lensRuns.answer') }}
+                  </h3>
+                  <span v-if="isHistoryDetail" class="run-results-avatar">
+                    <Bot :size="15" aria-hidden="true" />
+                  </span>
                   <div
-                    class="mt-3 rounded-md border border-gray-200 bg-white p-3"
+                    :class="
+                      isHistoryDetail
+                        ? 'run-results-answer'
+                        : 'mt-3 rounded-md border border-gray-200 bg-white p-3'
+                    "
                   >
                     <MarkdownRenderer :content="detail.answer" />
                   </div>
+                </section>
+                <p
+                  v-else-if="isHistoryDetail"
+                  class="run-results-no-answer"
+                  :class="{
+                    'run-results-failed': resultTone(detail) === 'bad'
+                  }"
+                >
+                  <TriangleAlert
+                    v-if="resultTone(detail) === 'bad'"
+                    :size="16"
+                    aria-hidden="true"
+                  />
+                  {{
+                    t(
+                      resultTone(detail) === 'bad'
+                        ? 'lensRuns.historyFailure'
+                        : 'lensRuns.noAnswer'
+                    )
+                  }}
+                </p>
+
+                <section v-if="isHistoryDetail" class="run-results-metadata">
+                  <h3>{{ t('lensRuns.historyDetailInfo') }}</h3>
+                  <dl>
+                    <dt>{{ t('lensRuns.colStatus') }}</dt>
+                    <dd>
+                      <span
+                        class="prototype-run-state"
+                        :data-tone="resultTone(detail)"
+                      >
+                        <i aria-hidden="true" />{{ resultText(detail) }}
+                      </span>
+                    </dd>
+                    <template v-if="!isDelegated">
+                      <dt>{{ t('lensRuns.colCaller') }}</dt>
+                      <dd>{{ historyCaller(detail) }}</dd>
+                    </template>
+                    <dt>{{ t('lensRuns.colAssistant') }}</dt>
+                    <dd>{{ detail.assistant_name || '—' }}</dd>
+                    <template v-if="canInspectConfiguration">
+                      <dt>{{ t('lensRuns.lensnode') }}</dt>
+                      <dd>{{ detail.lensnode_name || '—' }}</dd>
+                      <dt>{{ t('lensRuns.modelsUsed') }}</dt>
+                      <dd>{{ detail.models_used?.join(', ') || '—' }}</dd>
+                    </template>
+                    <dt>{{ t('lensRuns.historyStartedAt') }}</dt>
+                    <dd>{{ formatDateTime(detail.started_at) }}</dd>
+                  </dl>
                 </section>
 
                 <section class="overview-section">
@@ -1538,18 +1847,11 @@
                     {{ t('lensRuns.plannedEvidence') }}
                   </h3>
                   <p
-                    v-if="plannedEvidence.planner_status === 'fallback'"
+                    v-if="plannerStatus === 'fallback'"
                     data-testid="planned-evidence-fallback"
                     class="mb-2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-800"
                   >
                     {{ t('lensRuns.plannedEvidenceFallback') }}
-                    <span
-                      v-if="plannedEvidence.planner_rejection_reason"
-                      class="mt-0.5 block font-mono"
-                      :title="plannedEvidence.planner_rejection_reason"
-                    >
-                      {{ plannedEvidence.planner_rejection_reason }}
-                    </span>
                   </p>
                   <dl class="overview-grid">
                     <div>
@@ -1558,7 +1860,7 @@
                       </dt>
                       <dd
                         class="overview-value"
-                        :data-testid="`planner-status-${plannedEvidence.planner_status || 'none'}`"
+                        :data-testid="`planner-status-${plannerStatus || 'none'}`"
                       >
                         {{ plannerStatusLabel }}
                       </dd>
@@ -1657,11 +1959,7 @@
                             class="text-xs text-gray-500"
                             data-testid="output-file-status"
                           >
-                            {{
-                              t(
-                                `lensRuns.fileStatus.${file.status || 'published'}`
-                              )
-                            }}
+                            {{ outputFileStatusLabel(file.status) }}
                           </span>
                           <dl
                             class="mt-2 grid gap-x-4 gap-y-1 text-xs text-gray-500 sm:grid-cols-3"
@@ -1729,6 +2027,79 @@
               </div>
             </div>
           </div>
+          <div
+            v-if="isHistoryDetail || showDetailActions"
+            class="run-detail-footer"
+            data-testid="run-detail-primary-actions"
+          >
+            <BaseButton
+              v-if="
+                canOperateRuns && detail && detail.available_actions?.resume
+              "
+              size="sm"
+              variant="outline"
+              @click="requestRunAction('resume', detail)"
+            >
+              {{ t('lensRuns.resumeAction') }}
+            </BaseButton>
+            <BaseButton
+              v-if="canOperateRuns && detail?.available_actions?.cancel"
+              size="sm"
+              variant="outline"
+              @click="requestRunAction('cancel', detail)"
+            >
+              {{ t('lensRuns.cancelAction') }}
+            </BaseButton>
+            <BaseButton
+              v-if="canOperateRuns && detail?.available_actions?.retry"
+              size="sm"
+              variant="outline"
+              @click="requestRunAction('retry', detail)"
+            >
+              {{ t('lensRuns.retryAction') }}
+            </BaseButton>
+            <BaseButton
+              v-if="
+                canSetBaseline &&
+                detail?.status === 'done' &&
+                detail?.outcome === 'completed'
+              "
+              size="sm"
+              variant="outline"
+              @click="openBaseline"
+            >
+              {{ t('evaluation.baseline.action') }}
+            </BaseButton>
+            <router-link
+              v-if="
+                detail?.source === 'evaluation' &&
+                detail?.evaluation_run_uuid &&
+                canSetBaseline
+              "
+              :to="`/management/lens/evaluation/runs/${detail.evaluation_run_uuid}`"
+              class="text-sm font-medium text-primary-600 hover:text-primary-700"
+            >
+              {{ t('lensRuns.openEvaluation') }}
+            </router-link>
+            <BaseButton
+              v-if="isHistoryDetail"
+              size="sm"
+              variant="outline"
+              @click="closeDetail"
+            >
+              {{ t('common.close') }}
+            </BaseButton>
+            <BaseButton
+              v-if="isHistoryDetail && selectedUuid"
+              class="run-copy-id"
+              size="sm"
+              variant="outline"
+              @click="copyRunId"
+            >
+              <Copy :size="14" aria-hidden="true" />
+              {{ t('lensRuns.copyRunId') }}
+            </BaseButton>
+          </div>
         </div>
       </Transition>
       <FilePreviewModal
@@ -1736,29 +2107,63 @@
         @close="closePreview"
         @download="downloadOutputFile"
       />
-      <BaseModal :show="baselineOpen" :title="t('evaluation.baseline.action')" @close="baselineOpen = false">
+      <BaseModal
+        :show="baselineOpen"
+        :title="t('evaluation.baseline.action')"
+        @close="baselineOpen = false"
+      >
         <div class="space-y-4">
-          <p class="text-sm text-ink-600">{{ t('evaluation.baseline.review') }}</p>
-          <BaseSelect v-model="baselineDataset" :label="t('evaluation.baseline.dataset')">
-            <option value="">{{ t('evaluation.baseline.selectDataset') }}</option>
-            <option v-for="dataset in baselineDatasets" :key="dataset.uuid" :value="dataset.uuid">
+          <p class="text-sm text-ink-600">
+            {{ t('evaluation.baseline.review') }}
+          </p>
+          <BaseSelect
+            v-model="baselineDataset"
+            :label="t('evaluation.baseline.dataset')"
+          >
+            <option value="">
+              {{ t('evaluation.baseline.selectDataset') }}
+            </option>
+            <option
+              v-for="dataset in baselineDatasets"
+              :key="dataset.uuid"
+              :value="dataset.uuid"
+            >
               {{ dataset.name }} · v{{ dataset.version }}
             </option>
           </BaseSelect>
-          <p v-if="!baselineDatasets.length && !baselineLoading" class="text-sm text-ink-500">
+          <p
+            v-if="!baselineDatasets.length && !baselineLoading"
+            class="text-sm text-ink-500"
+          >
             {{ t('evaluation.baseline.noDatasets') }}
           </p>
-          <div><h3 class="text-sm font-semibold">{{ t('lensRuns.question') }}</h3>
-            <pre class="mt-1 max-h-32 overflow-auto whitespace-pre-wrap text-xs">{{ detail?.question }}</pre>
+          <div>
+            <h3 class="text-sm font-semibold">{{ t('lensRuns.question') }}</h3>
+            <pre
+              class="mt-1 max-h-32 overflow-auto whitespace-pre-wrap text-xs"
+              >{{ detail?.question }}</pre
+            >
           </div>
-          <div><h3 class="text-sm font-semibold">{{ t('evaluation.baseline.answer') }}</h3>
-            <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs">{{ detail?.answer }}</pre>
+          <div>
+            <h3 class="text-sm font-semibold">
+              {{ t('evaluation.baseline.answer') }}
+            </h3>
+            <pre
+              class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs"
+              >{{ detail?.answer }}</pre
+            >
           </div>
         </div>
         <template #footer>
           <div class="flex justify-end gap-2">
-            <BaseButton variant="outline" @click="baselineOpen = false">{{ t('common.cancel') }}</BaseButton>
-            <BaseButton :disabled="!baselineDataset" :loading="baselineLoading" @click="saveBaseline">
+            <BaseButton variant="outline" @click="baselineOpen = false">{{
+              t('common.cancel')
+            }}</BaseButton>
+            <BaseButton
+              :disabled="!baselineDataset"
+              :loading="baselineLoading"
+              @click="saveBaseline"
+            >
               {{ t('common.confirm') }}
             </BaseButton>
           </div>
@@ -1766,26 +2171,41 @@
       </BaseModal>
       <BaseModal
         :show="!!pendingAction"
-        data-testid="run-action-confirm"
-        :title="t(`lensRuns.confirm.${pendingAction?.type}.title`)"
-        @close="pendingAction = null"
+        :title="
+          pendingAction ? t(`lensRuns.confirm.${pendingAction.type}.title`) : ''
+        "
+        :icon="runActionIcons[pendingAction?.type]"
+        :icon-type="runActionTones[pendingAction?.type]"
+        :close-on-backdrop="!actionLoading"
+        description-id="run-action-description"
+        confirmation
+        @close="dismissRunAction"
       >
-        <p class="text-sm text-gray-600">
-          {{ t(`lensRuns.confirm.${pendingAction?.type}.message`) }}
+        <p
+          v-if="pendingAction"
+          id="run-action-description"
+          ref="actionDescription"
+          class="confirmation-description"
+        >
+          {{ t(`lensRuns.confirm.${pendingAction.type}.message`) }}
         </p>
         <template #footer>
-          <div class="flex flex-row-reverse gap-2">
-            <BaseButton
-              :variant="pendingAction?.type === 'cancel' ? 'danger' : 'primary'"
-              :loading="actionLoading"
-              @click="confirmRunAction"
-            >
-              {{ t('common.confirm') }}
-            </BaseButton>
-            <BaseButton variant="outline" @click="pendingAction = null">
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
+          <BaseButton
+            variant="outline"
+            :disabled="actionLoading"
+            @click="dismissRunAction"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
+          <BaseButton
+            v-if="pendingAction"
+            class="run-action-submit"
+            :variant="pendingAction.type === 'cancel' ? 'danger' : 'primary'"
+            :loading="actionLoading"
+            @click="confirmRunAction"
+          >
+            {{ t(`lensRuns.confirm.${pendingAction.type}.action`) }}
+          </BaseButton>
         </template>
       </BaseModal>
     </div>
@@ -1798,11 +2218,37 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { format } from 'date-fns'
 import { useDebounceFn } from '@vueuse/core'
-import { Download, Eye, FileText, ThumbsDown, ThumbsUp } from '@lucide/vue'
+import {
+  Activity,
+  Bot,
+  Clock,
+  Copy,
+  Download,
+  Eye,
+  FileText,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  TriangleAlert
+} from '@lucide/vue'
 import { useToast } from '@/composables/useToast'
-import { createEvaluationBaseline, listEvaluationDatasets } from '@/api/evaluation'
-import { extractErrorMessage } from '@/utils/api'
+import {
+  createEvaluationBaseline,
+  listEvaluationDatasets
+} from '@/api/evaluation'
+import {
+  runFailureMessage,
+  runRequestFailureMessage
+} from '@/utils/runFailureMessages'
+import { copyToClipboard } from '@/utils/clipboard'
 import { fetchDeliverableBlob, isPreviewable } from '@/utils/filePreview'
+import { formatRelativeTime } from '@/utils/timezone'
 import {
   cancelAdminRun,
   getAdminRun,
@@ -1832,44 +2278,58 @@ import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import AuthImage from '@/components/ui/AuthImage.vue'
 import { useUserStore } from '@/store/user'
 
-const { t } = useI18n()
+const runActionIcons = { cancel: Square, retry: RotateCcw, resume: Play }
+const runActionTones = { cancel: 'error', retry: 'warning', resume: 'info' }
+
+const { t, te, locale } = useI18n()
 const { showError, showSuccess } = useToast()
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const isDelegated = computed(() => Boolean(userStore.delegation))
+const canOperateRuns = computed(() => userStore.delegation?.mode !== 'readonly')
 
 const baselineOpen = ref(false)
 const baselineLoading = ref(false)
 const baselineDataset = ref('')
 const baselineDatasets = ref([])
-const canSetBaseline = computed(() =>
-  userStore.userInfo?.is_staff ||
-  (userStore.userHasFeature('run_evaluations') && userStore.userHasPermission('lens.run_evaluations'))
+const canSetBaseline = computed(
+  () =>
+    canInspectConfiguration.value &&
+    !isDelegated.value &&
+    (userStore.userInfo?.is_staff ||
+      (userStore.userHasFeature('run_evaluations') &&
+        userStore.userHasPermission('lens.run_evaluations')))
 )
 
 async function openBaseline() {
+  if (!canSetBaseline.value) return
   baselineOpen.value = true
   baselineDataset.value = ''
   baselineDatasets.value = []
   baselineLoading.value = true
   try {
-    const data = await listEvaluationDatasets({ assistant_slug: detail.value.assistant_slug, page_size: 100 })
+    const data = await listEvaluationDatasets({
+      assistant_slug: detail.value.assistant_slug,
+      page_size: 100
+    })
     baselineDatasets.value = Array.isArray(data) ? data : data?.results || []
   } catch (error) {
-    showError(extractErrorMessage(error, t('common.error')))
+    showError(runRequestFailureMessage(error, t, t('common.error')))
   } finally {
     baselineLoading.value = false
   }
 }
 
 async function saveBaseline() {
+  if (!canSetBaseline.value) return
   baselineLoading.value = true
   try {
     await createEvaluationBaseline(baselineDataset.value, selectedUuid.value)
     baselineOpen.value = false
     showSuccess(t('evaluation.baseline.created'))
   } catch (error) {
-    showError(extractErrorMessage(error, t('common.error')))
+    showError(runRequestFailureMessage(error, t, t('common.error')))
   } finally {
     baselineLoading.value = false
   }
@@ -1884,21 +2344,49 @@ const page = ref(1)
 const pageSize = ref(20)
 const assistants = ref([])
 const statusSummary = ref(null)
+const resultSummary = ref(null)
+const monitorSummary = ref(null)
+const monitorStatusGroup = ref(null)
+const keywordSearch = ref(null)
+const stalledRunCount = ref(0)
+const historyView = ref('history')
+let listRequestVersion = 0
 
 const detailVisible = ref(false)
 const detailLoading = ref(false)
+const detailError = ref('')
 const detail = ref(null)
 const selectedUuid = ref(null)
+let detailReturnFocus = null
 const activeDetailTab = ref('overview')
-const activeExecutionView = ref('trace')
+const isHistoryDetail = computed(() => historyView.value === 'history')
+const canInspectConfiguration = computed(
+  () => detail.value?.available_actions?.inspect_configuration === true
+)
+const showDetailActions = computed(() => {
+  const run = detail.value
+  return Boolean(
+    run &&
+      ((canOperateRuns.value &&
+        ['resume', 'cancel', 'retry'].some(
+          (action) => run.available_actions?.[action]
+        )) ||
+        (canSetBaseline.value &&
+          ((run.status === 'done' && run.outcome === 'completed') ||
+            (run.source === 'evaluation' && run.evaluation_run_uuid))))
+  )
+})
 const advancedFiltersOpen = ref(false)
 const previewFile = ref(null)
 const pendingAction = ref(null)
 const actionLoading = ref(false)
+const actionDescription = ref(null)
+const runRefreshButton = ref(null)
 const questionTextRef = ref(null)
 const questionCanExpand = ref(false)
 const questionExpanded = ref(false)
 const detailPanelRef = ref(null)
+const detailCloseButton = ref(null)
 const detailWidth = ref(null)
 const detailResizing = ref(false)
 let detailRefreshTimer = null
@@ -1910,7 +2398,10 @@ const DETAIL_WIDTH_STORAGE_KEY = 'lensRunDetailWidth'
 
 const detailPanelStyle = computed(() => {
   if (detailWidth.value === null) return undefined
-  return { width: `${detailWidth.value}px`, maxWidth: '96vw' }
+  return {
+    '--run-detail-width': `${detailWidth.value}px`,
+    '--run-detail-max-width': '96vw'
+  }
 })
 
 function detailMaxWidth() {
@@ -1958,10 +2449,7 @@ function finishDetailResize() {
 function resizeDetailWithKeyboard(event) {
   if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
   event.preventDefault()
-  const current =
-    detailWidth.value ||
-    detailPanelRef.value?.getBoundingClientRect().width ||
-    0
+  const current = detailPanelRef.value?.getBoundingClientRect().width || 0
   const delta = event.key === 'ArrowLeft' ? 32 : -32
   detailWidth.value = clampDetailWidth(current + delta)
   persistDetailWidth()
@@ -1971,7 +2459,7 @@ function restoreDetailWidth() {
   try {
     const stored = Number(window.localStorage.getItem(DETAIL_WIDTH_STORAGE_KEY))
     if (Number.isFinite(stored) && stored > 0) {
-      detailWidth.value = clampDetailWidth(stored)
+      detailWidth.value = Math.max(stored, DETAIL_MIN_WIDTH)
     }
   } catch {
     // Ignore storage failures and fall back to the default width.
@@ -1983,15 +2471,17 @@ const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'streaming'])
 const canDiagnoseRun = computed(() => {
   const user = userStore.userInfo
   return Boolean(
-    user?.is_staff ||
-      user?.is_superuser ||
-      userStore.userHasPermission('lens.run_diagnostics')
+    canInspectConfiguration.value &&
+      (user?.is_staff ||
+        user?.is_superuser ||
+        userStore.userHasPermission('lens.run_diagnostics'))
   )
 })
 
 const canGenerateDiagnosis = computed(
   () =>
     canDiagnoseRun.value &&
+    canOperateRuns.value &&
     Boolean(detail.value) &&
     ['done', 'failed', 'cancelled'].includes(detail.value.status)
 )
@@ -2005,6 +2495,7 @@ const detailMoreActions = computed(() => [
 ])
 
 const filters = ref({
+  api_key: '',
   q: '',
   username: '',
   user_id: '',
@@ -2013,50 +2504,162 @@ const filters = ref({
   lensnode: '',
   model: '',
   status: '',
+  result: '',
   source: '',
   start_date: '',
   end_date: ''
 })
 
+const hasActiveFilters = computed(() =>
+  Object.values(filters.value).some(Boolean)
+)
+const historyResultTabs = computed(() => [
+  {
+    key: '',
+    label: t('common.all'),
+    count: statusSummary.value?.total
+  },
+  ...['completed', 'failed', 'partial', 'awaiting_user_input'].map((key) => ({
+    key,
+    label: t(`lensRuns.historyResults.${key}`),
+    count: resultSummary.value?.[key]
+  }))
+])
+function historyCaller(run) {
+  return run.api_key ? `API Key · ${run.api_key.name}` : run.username || '—'
+}
+
+async function copyRunId() {
+  if (await copyToClipboard(selectedUuid.value)) {
+    showSuccess(t('common.copied'))
+  } else {
+    showError(t('lensRuns.copyRunIdFailed'))
+  }
+}
+
+function historyActions(run) {
+  return [
+    { key: 'answer', label: t('lensRuns.viewQuestionAnswer'), icon: Eye },
+    ...(run.available_actions?.inspect_configuration
+      ? [{ key: 'trace', label: t('lensRuns.viewTrace'), icon: Activity }]
+      : [])
+  ]
+}
+function openHistoryAction(action, run, trigger) {
+  openDetail(run.uuid)
+  detailReturnFocus = trigger
+  activeDetailTab.value = action === 'trace' ? 'execution' : 'results'
+}
+
+function monitorActions(run) {
+  const actions = [
+    { key: 'overview', label: t('common.viewDetails'), icon: Eye }
+  ]
+  const availability = run.available_actions
+  if (availability?.inspect_configuration) {
+    actions.push({
+      key: 'trace',
+      label: t('lensRuns.viewTrace'),
+      icon: Activity
+    })
+  }
+  if (canOperateRuns.value) {
+    const types = ['retry', 'resume', 'cancel'].filter(
+      (type) => availability?.[type]
+    )
+    if (types.length) actions.push({ key: 'operations', divider: true })
+    for (const type of types) {
+      actions.push({
+        key: type,
+        label: t(`lensRuns.${type}Action`),
+        icon: runActionIcons[type],
+        variant: type === 'cancel' ? 'danger' : undefined
+      })
+    }
+  }
+  return actions
+}
+
+function openMonitorAction(action, run, trigger) {
+  if (action === 'overview' || action === 'trace') {
+    if (action === 'trace' && !run.available_actions?.inspect_configuration)
+      return
+    openDetail(run.uuid)
+    detailReturnFocus = trigger
+    if (action === 'trace') activeDetailTab.value = 'execution'
+    return
+  }
+  if (!run.available_actions?.[action]) return
+  trigger?.focus({ preventScroll: true })
+  requestRunAction(action, run)
+}
+
+function setHistoryView(view) {
+  historyView.value = view
+  filters.value.result = ''
+  filters.value.status = ''
+  page.value = 1
+  fetchRuns()
+}
+function setResultFilter(result) {
+  filters.value.result = result
+  filters.value.status = ''
+  onFiltersChanged()
+}
+function resultTone(run) {
+  if (
+    run.status === 'failed' ||
+    (run.status === 'done' && run.outcome === 'blocked')
+  )
+    return 'bad'
+  if (run.status === 'done') return run.outcome === 'partial' ? 'warn' : 'ok'
+  if (run.status === 'queued') return 'warn'
+  if (['running', 'streaming', 'awaiting_user_input'].includes(run.status))
+    return 'info'
+  return 'neutral'
+}
+function resultText(run) {
+  if (run.status === 'done' && ['partial', 'blocked'].includes(run.outcome))
+    return statusText(run.outcome)
+  return statusText(run.status)
+}
+
+const monitorQuickStatuses = [
+  'done',
+  'failed',
+  'running',
+  'queued',
+  'cancelled',
+  'blocked'
+]
+const statusFilterOptions = computed(() =>
+  historyView.value === 'monitor'
+    ? [...monitorQuickStatuses, 'partial', 'awaiting_user_input']
+    : ['done', 'failed', 'active', 'queued', 'cancelled', 'awaiting_user_input']
+)
 const advancedFilterCount = computed(
   () =>
-    ['lensnode', 'model', 'start_date', 'end_date'].filter(
+    ['lensnode', 'model', 'start_date', 'end_date', 'source'].filter(
       (key) => filters.value[key]
-    ).length
+    ).length +
+    Number(
+      Boolean(filters.value.status) &&
+        (historyView.value === 'history' ||
+          !monitorQuickStatuses.includes(filters.value.status))
+    )
 )
 
 const statusSummaryCards = computed(() => [
   {
     status: '',
-    label: t('lensRuns.summaryTotal'),
+    label: t('common.all'),
     count: statusSummary.value?.total
   },
-  {
-    status: 'active',
-    label: t('lensRuns.statusRunning'),
-    count:
-      statusSummary.value?.running === null ||
-      statusSummary.value?.streaming === null ||
-      statusSummary.value?.running === undefined ||
-      statusSummary.value?.streaming === undefined
-        ? null
-        : statusSummary.value.running + statusSummary.value.streaming
-  },
-  {
-    status: 'queued',
-    label: t('lensRuns.statusQueued'),
-    count: statusSummary.value?.queued
-  },
-  {
-    status: 'failed',
-    label: t('lensRuns.statusFailed'),
-    count: statusSummary.value?.failed
-  },
-  {
-    status: 'done',
-    label: t('lensRuns.statusDone'),
-    count: statusSummary.value?.done
-  }
+  ...monitorQuickStatuses.map((status) => ({
+    status,
+    label: statusText(status),
+    count: monitorSummary.value?.[status]
+  }))
 ])
 
 const totalPages = computed(() =>
@@ -2074,20 +2677,53 @@ const visionFailureReason = computed(() => {
   const step = (detail.value?.steps || []).find(
     (item) => item.step_type === 'multimodal'
   )
-  return step?.failure_reason || ''
+  return step?.failure_reason
+    ? runFailureMessage(
+        step.failure_reason,
+        t,
+        t('lens.chat.errorImagePreprocessing')
+      )
+    : ''
 })
+
+function outputFileStatusLabel(status) {
+  const value = status === '' || status == null ? 'published' : status
+  return ['candidate', 'published', 'superseded'].includes(value)
+    ? t(`lensRuns.fileStatus.${value}`)
+    : t('common.status.unknown')
+}
 
 const plannedEvidence = computed(() => detail.value?.planned_evidence || {})
 const hasPlannedEvidence = computed(
   () => Object.keys(plannedEvidence.value).length > 0
 )
-const plannerStatusLabel = computed(() => {
+const plannerStatus = computed(() => {
   const status = plannedEvidence.value.planner_status
-  if (!status) return '-'
-  const key = { valid: 'valid', repaired: 'repaired', fallback: 'fallback' }[
-    status
-  ]
-  return key ? t(`lensRuns.plannedEvidencePlannerStatus.${key}`) : status
+  return ['valid', 'repaired', 'fallback'].includes(status) ? status : ''
+})
+const plannerStatusLabel = computed(() =>
+  plannerStatus.value
+    ? t(`lensRuns.plannedEvidencePlannerStatus.${plannerStatus.value}`)
+    : '-'
+)
+
+const terminationMessage = computed(() => {
+  const {
+    reason,
+    capability,
+    error_type: errorType
+  } = detail.value?.termination_detail || {}
+  const label = (group, value) => {
+    if (typeof value !== 'string' || !/^[a-z_]+$/.test(value)) return ''
+    const key = `lensRuns.termination.${group}.${value}`
+    return te(key) ? t(key) : ''
+  }
+  const messages = [
+    label('reason', reason) || t('lensRuns.termination.unknown'),
+    label('capability', capability),
+    label('errorType', errorType)
+  ].filter(Boolean)
+  return messages.join(' · ')
 })
 
 const AGENT_ROUNDS_KEYS = {
@@ -2149,15 +2785,8 @@ function durationText(sec) {
   return `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`
 }
 
-function budgetPercent(value) {
-  if (value === null || value === undefined) return '-'
-  return t('lensRuns.budgetUsed', {
-    value: Math.round(Number(value) * 100)
-  })
-}
-
 function statusClass(status) {
-  const s = (status || '').toLowerCase()
+  const s = typeof status === 'string' ? status.toLowerCase() : ''
   const base = 'text-xs font-medium px-2 py-0.5 rounded'
   if (['completed', 'done'].includes(s)) {
     return `${base} bg-green-100 text-green-800`
@@ -2173,7 +2802,7 @@ function statusClass(status) {
 }
 
 function statusText(status) {
-  const value = (status || '').toLowerCase()
+  const value = typeof status === 'string' ? status.toLowerCase() : ''
   if (['completed', 'done'].includes(value)) return t('lensRuns.statusDone')
   if (value === 'failed') return t('lensRuns.statusFailed')
   if (['running', 'streaming'].includes(value)) {
@@ -2186,14 +2815,25 @@ function statusText(status) {
   if (value === 'awaiting_user_input') {
     return t('lensRuns.statusAwaitingInput')
   }
-  return status || '-'
+  return value ? t('common.status.unknown') : '–'
+}
+
+function resourceTypeKey(resource) {
+  return ['skill', 'mcp', 'tool', 'plugin', 'runtime'].includes(
+    resource.resource_type
+  )
+    ? resource.resource_type
+    : 'unknown'
 }
 
 function resourceTypeLabel(resource) {
   if (resource.resource_type === 'plugin' && resource.plugin_name) {
     return t('lensRuns.pluginResource', { name: resource.plugin_name })
   }
-  return t(`lensRuns.${resource.resource_type}Resource`)
+  const type = resourceTypeKey(resource)
+  if (type === 'unknown') return t('common.status.unknown')
+  if (type === 'plugin') return t('lensRuns.genericPluginResource')
+  return t(`lensRuns.${type}Resource`)
 }
 
 function formatDateTime(val) {
@@ -2256,8 +2896,18 @@ function onFiltersChanged() {
 }
 
 function setStatusFilter(status) {
-  filters.value.status = filters.value.status === status ? '' : status
+  if (filters.value.status === status) return
+  filters.value.status = status
   onFiltersChanged()
+}
+
+function showRunningFromWarning() {
+  setStatusFilter('running')
+  nextTick(() =>
+    monitorStatusGroup.value
+      ?.querySelector('button[aria-pressed="true"]')
+      ?.focus()
+  )
 }
 
 function onUsernameChanged() {
@@ -2270,6 +2920,7 @@ const debouncedFetch = useDebounceFn(() => fetchRuns(), 300)
 
 function resetFilters() {
   filters.value = {
+    api_key: '',
     q: '',
     username: '',
     user_id: '',
@@ -2278,6 +2929,7 @@ function resetFilters() {
     lensnode: '',
     model: '',
     status: '',
+    result: '',
     source: '',
     start_date: '',
     end_date: ''
@@ -2286,22 +2938,43 @@ function resetFilters() {
   page.value = 1
   router.replace({ path: route.path })
   fetchRuns()
+  if (historyView.value === 'monitor') {
+    nextTick(() => monitorStatusGroup.value?.querySelector('button')?.focus())
+  } else {
+    keywordSearch.value?.focus()
+  }
+}
+
+function clearApiKeyFilter() {
+  const query = { ...route.query }
+  delete query.api_key
+  router.replace({ path: route.path, query })
 }
 
 function requestRunAction(type, run) {
-  pendingAction.value = { type, run }
+  if (!canOperateRuns.value || actionLoading.value) return
+  const retryKey =
+    type === 'retry'
+      ? globalThis.crypto?.randomUUID?.() || String(Date.now())
+      : null
+  pendingAction.value = { type, run, retryKey }
+}
+
+function dismissRunAction() {
+  if (!actionLoading.value) pendingAction.value = null
 }
 
 async function confirmRunAction() {
   const action = pendingAction.value
-  if (!action || actionLoading.value) return
+  if (!action || actionLoading.value || !canOperateRuns.value) return
   actionLoading.value = true
+  const dialog = actionDescription.value?.closest('[role="alertdialog"]')
+  dialog?.focus()
   try {
     if (action.type === 'cancel') {
       await cancelAdminRun(action.run.uuid)
     } else if (action.type === 'retry') {
-      const key = globalThis.crypto?.randomUUID?.() || String(Date.now())
-      await retryAdminRun(action.run.uuid, key)
+      await retryAdminRun(action.run.uuid, action.retryKey)
     } else if (action.type === 'resume') {
       await resumeAdminRun(action.run.uuid)
     }
@@ -2309,19 +2982,30 @@ async function confirmRunAction() {
     showSuccess(t(`lensRuns.actionSuccess.${action.type}`))
     await fetchRuns()
     if (detailVisible.value && selectedUuid.value === action.run.uuid) {
-      await fetchDetail()
+      await fetchDetail(true)
+    }
+    await nextTick()
+    if (document.activeElement === document.body) {
+      if (detailVisible.value) detailCloseButton.value?.focus()
+      else runRefreshButton.value?.$el?.focus()
     }
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensRuns.actionFailed')))
+    showError(runRequestFailureMessage(error, t, t('lensRuns.actionFailed')))
   } finally {
     actionLoading.value = false
+    if (pendingAction.value === action && dialog?.isConnected) {
+      await nextTick()
+      dialog.querySelector('button[data-variant="outline"]')?.focus()
+    }
   }
 }
 
 async function exportRun() {
   if (!selectedUuid.value || !detail.value) return
   try {
-    const trajectory = await getAdminRunTrajectoryExport(selectedUuid.value)
+    const trajectory = canInspectConfiguration.value
+      ? await getAdminRunTrajectoryExport(selectedUuid.value)
+      : undefined
     const blob = new Blob(
       [JSON.stringify({ run: detail.value, trajectory }, null, 2)],
       { type: 'application/json' }
@@ -2336,7 +3020,7 @@ async function exportRun() {
     URL.revokeObjectURL(objectUrl)
     showSuccess(t('lensRuns.exportSuccess'))
   } catch (error) {
-    showError(extractErrorMessage(error, t('lensRuns.exportFailed')))
+    showError(runRequestFailureMessage(error, t, t('lensRuns.exportFailed')))
   }
 }
 
@@ -2362,11 +3046,11 @@ function goNextPage() {
 }
 
 function openDetail(uuid) {
+  detailReturnFocus = null
   selectedUuid.value = uuid
   detailVisible.value = true
   detail.value = null
   activeDetailTab.value = 'overview'
-  activeExecutionView.value = 'trace'
   previewFile.value = null
   questionCanExpand.value = false
   questionExpanded.value = false
@@ -2377,10 +3061,16 @@ function closeDetail() {
   detailVisible.value = false
   selectedUuid.value = null
   detail.value = null
-  activeExecutionView.value = 'trace'
   previewFile.value = null
   questionCanExpand.value = false
   questionExpanded.value = false
+  const trigger = detailReturnFocus
+  detailReturnFocus = null
+  if (trigger?.isConnected) {
+    nextTick(() => {
+      if (!detailVisible.value && trigger.isConnected) trigger.focus()
+    })
+  }
 }
 
 async function measureQuestionOverflow() {
@@ -2396,35 +3086,51 @@ async function measureQuestionOverflow() {
   }
 }
 
-function navigateFromEvidence(evidenceRef) {
+async function navigateFromEvidence(evidenceRef) {
   if (String(evidenceRef).startsWith('E-FILE-')) {
     activeDetailTab.value = 'results'
   } else if (evidenceRef === 'E-RUN') {
     activeDetailTab.value = 'overview'
   } else {
     activeDetailTab.value = 'execution'
-    activeExecutionView.value = 'trace'
   }
+  await nextTick()
+  const panel = detailPanelRef.value
+  panel?.querySelector(`[data-detail-tab="${activeDetailTab.value}"]`)?.focus()
+  panel?.querySelector('.run-detail-scroll')?.scrollTo({ top: 0 })
 }
 
 async function fetchRuns() {
+  const requestVersion = ++listRequestVersion
   loading.value = true
   loadError.value = ''
   try {
     const params = { page: page.value, page_size: pageSize.value }
     for (const [k, v] of Object.entries(filters.value)) {
-      if (v) params[k] = v
+      if (isDelegated.value && ['username', 'user_id', 'group_id'].includes(k))
+        continue
+      if (v)
+        params[
+          k === 'status' && historyView.value === 'monitor'
+            ? 'monitor_status'
+            : k
+        ] = v
     }
     const data = await getAdminRuns(params)
+    if (requestVersion !== listRequestVersion) return
     runs.value = data?.results ?? []
     total.value = data?.total ?? 0
     statusSummary.value = resolveRunSummary(data)
+    resultSummary.value = data?.result_summary ?? null
+    monitorSummary.value = data?.monitor_summary ?? null
+    stalledRunCount.value = data?.monitor_stalled_count ?? 0
     hasLoaded.value = true
   } catch (e) {
-    loadError.value = extractErrorMessage(e, t('common.error'))
+    if (requestVersion !== listRequestVersion) return
+    loadError.value = runRequestFailureMessage(e, t, t('common.error'))
     showError(loadError.value)
   } finally {
-    loading.value = false
+    if (requestVersion === listRequestVersion) loading.value = false
   }
 }
 
@@ -2433,6 +3139,7 @@ async function fetchDetail(background = false) {
   if (!uuid) return
   if (!background) {
     detailLoading.value = true
+    detailError.value = ''
     detail.value = null
   }
   try {
@@ -2442,7 +3149,7 @@ async function fetchDetail(background = false) {
     questionExpanded.value = false
   } catch (e) {
     if (!background && selectedUuid.value === uuid) {
-      showError(extractErrorMessage(e, t('common.error')))
+      detailError.value = runRequestFailureMessage(e, t, t('common.error'))
       detail.value = null
     }
   } finally {
@@ -2471,10 +3178,13 @@ function scheduleDetailRefresh() {
 
 onMounted(() => {
   restoreDetailWidth()
+  filters.value.api_key = String(route.query.api_key || '')
   filters.value.user_id = String(route.query.user_id || '')
   filters.value.group_id = String(route.query.group_id || '')
   filters.value.username = String(route.query.username || '')
-  filters.value.source = ['user', 'evaluation'].includes(String(route.query.source || ''))
+  filters.value.source = ['user', 'evaluation'].includes(
+    String(route.query.source || '')
+  )
     ? String(route.query.source)
     : ''
   filters.value.assistant = String(route.query.assistant || '')
@@ -2494,6 +3204,17 @@ onMounted(() => {
 })
 
 watch(
+  () => route.query.api_key,
+  (value) => {
+    const uuid = String(value || '')
+    if (filters.value.api_key === uuid) return
+    filters.value.api_key = uuid
+    page.value = 1
+    fetchRuns()
+  }
+)
+
+watch(
   () => route.query.run,
   (uuid) => {
     if (typeof uuid === 'string' && uuid && uuid !== selectedUuid.value)
@@ -2508,10 +3229,583 @@ watch(
   { immediate: true }
 )
 
+watch(
+  detailVisible,
+  async (open) => {
+    if (!open) return
+    // The row menu restores its trigger after this render.
+    await nextTick()
+    if (detailVisible.value) {
+      detailCloseButton.value?.focus({ preventScroll: true })
+    }
+  },
+  { flush: 'post' }
+)
+
 onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 </script>
 
 <style scoped>
+.run-action-submit[data-variant='primary'] {
+  border-color: transparent;
+  background: linear-gradient(#7c99f8, #6384f4);
+}
+:global(
+  :root:has(.layout-admin)
+    .run-action-submit[data-ui-button][data-variant='primary']
+) {
+  color: #0f1530;
+}
+.run-action-submit[data-variant='danger'] {
+  border-color: transparent;
+  background: #d4503f;
+  color: #1a0b09;
+}
+:global(:root[data-theme='dark'] .run-action-submit[data-variant='primary']) {
+  background: var(--sl-accent);
+}
+:global(:root[data-theme='dark'] .run-action-submit[data-variant='danger']) {
+  background: #f2806f;
+}
+.run-action-submit:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+.run-page-heading {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.run-page-heading h1 {
+  display: block;
+}
+.run-page-heading .admin-heading-count {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  white-space: nowrap;
+}
+.run-heading-actions {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+.run-heading-actions button {
+  height: 36px;
+  padding: 0 18px;
+  gap: 6px;
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.run-heading-actions button:hover {
+  background: var(--sl-bg-hover);
+}
+.run-view-tabs {
+  align-self: stretch;
+  width: auto;
+  margin-bottom: 12px;
+  gap: 2px;
+  border-radius: 999px;
+  order: 0;
+  overflow: visible;
+}
+:global(:root[data-theme='dark'] .admin-status-tabs.run-view-tabs) {
+  background: rgb(var(--sl-bg-selected-rgb));
+}
+.run-view-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 30px;
+  height: auto;
+  padding-inline: 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.run-view-tabs button[aria-pressed='true'] {
+  background: linear-gradient(180deg, #7c99f8, var(--sl-accent));
+  color: #0f1530;
+  box-shadow: none;
+}
+:global(:root[data-theme='dark'] .run-view-tabs button[aria-pressed='true']) {
+  background: var(--sl-accent);
+}
+.run-view-tabs small {
+  margin: 0;
+  color: inherit;
+  font: 500 10px/1 var(--sl-font-mono, monospace);
+}
+.run-view-tabs button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.is-history-view .run-result-tabs {
+  width: auto;
+  gap: 2px;
+  scrollbar-width: none;
+}
+.is-history-view .run-result-tabs button {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding-inline: 12px;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.is-history-view .run-result-tabs small {
+  margin: 0;
+  font: 500 10px/1 var(--sl-font-mono, monospace);
+}
+.run-list-toolbar .admin-status-tabs.run-monitor-status-tabs {
+  gap: 2px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  scrollbar-width: none;
+}
+.run-monitor-status-tabs button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 12px;
+  font-size: 12px;
+  line-height: 1;
+}
+.run-monitor-status-tabs small {
+  margin: 0;
+  color: var(--sl-text-subtle);
+  font: 500 10px/1 var(--sl-font-mono, monospace);
+}
+.run-monitor-status-tabs button[aria-pressed='true'] small {
+  color: var(--sl-brand-strong);
+}
+:global(
+  :root[data-theme='dark'] .run-monitor-status-tabs button[aria-pressed='true']
+) {
+  background: var(--sl-bg-raised);
+  box-shadow: none;
+}
+.run-monitor-status-tabs button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+.run-monitor-warning {
+  --run-warning-accent: #c27a0a;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--run-warning-accent) 22%, transparent);
+  border-radius: 14px;
+  background: #fff4de;
+  color: #8b5000;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+:global(:root[data-theme='dark'] .run-monitor-warning) {
+  --run-warning-accent: #efb04c;
+  background: rgb(239 176 76 / 14%);
+  color: var(--run-warning-accent);
+}
+.run-monitor-warning svg {
+  flex: none;
+  color: var(--run-warning-accent);
+}
+.run-monitor-warning p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.run-monitor-warning strong {
+  font-weight: 600;
+}
+.run-monitor-warning button {
+  min-height: 30px;
+  max-width: 45%;
+  padding: 3px 13px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 999px;
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.run-monitor-warning button:hover {
+  background: var(--sl-bg-hover);
+}
+.run-monitor-warning button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+.run-monitor-table .run-monitor-stalled {
+  color: var(--sl-text-secondary);
+}
+.run-monitor-stalled::before {
+  background: #c27a0a;
+}
+:global(:root[data-theme='dark'] .run-monitor-stalled::before) {
+  background: #efb04c;
+}
+.run-monitor-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 56px 20px;
+  text-align: center;
+}
+.run-monitor-empty-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-subtle);
+}
+.run-monitor-empty-title {
+  color: var(--sl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+.run-monitor-empty-description {
+  max-width: 46ch;
+  color: var(--sl-text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.run-monitor-empty button {
+  min-height: 32px;
+  margin-top: 4px;
+}
+@media (pointer: coarse) {
+  .run-monitor-status-tabs button,
+  .run-monitor-warning button,
+  .run-monitor-empty button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+.is-history-view .run-list-toolbar .admin-toolbar-search {
+  min-width: 0;
+  padding-inline: 14px;
+}
+.is-history-view .run-list-toolbar .admin-filter-chip {
+  max-width: min(100%, 200px);
+}
+.is-history-view .admin-filter-chip :deep(button[role='combobox']) {
+  height: 34px;
+  min-height: 34px;
+  font-size: 12px;
+}
+.is-history-view .run-user-filter {
+  flex: 0 0 90px;
+  width: 90px;
+  border-style: dashed;
+  background: transparent;
+}
+.is-history-view .run-user-filter.is-set {
+  flex-basis: 140px;
+  width: 140px;
+  border-style: solid;
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft);
+}
+.is-history-view .run-more-filters {
+  min-width: 34px;
+  height: 34px;
+  padding-inline: 8px;
+  gap: 4px;
+}
+.is-history-view .run-more-filters[aria-expanded='true'] {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+.is-history-view .run-list-toolbar :is(button, .run-user-filter):focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+@media (max-width: 820px) {
+  .run-page-heading {
+    gap: 10px;
+  }
+  .run-page-heading p {
+    margin-top: 2px;
+  }
+  .run-heading-actions,
+  .run-heading-actions button {
+    width: 100%;
+  }
+  .run-heading-actions button {
+    height: 40px;
+    min-height: 40px;
+  }
+  .is-history-view .run-list-toolbar {
+    padding: 10px 12px;
+  }
+  .is-history-view .run-list-toolbar .admin-toolbar-search {
+    flex-basis: 100%;
+    height: 36px;
+  }
+  .is-history-view .admin-filter-chip :deep(button[role='combobox']),
+  .is-history-view .run-user-filter,
+  .is-history-view .run-more-filters {
+    height: 36px;
+    min-height: 36px;
+  }
+}
+@media (pointer: coarse) {
+  .run-heading-actions button,
+  .run-view-tabs button,
+  .is-history-view .run-result-tabs button,
+  .is-history-view .admin-toolbar-search,
+  .is-history-view .admin-filter-chip :deep(button[role='combobox']),
+  .is-history-view .run-user-filter,
+  .is-history-view .run-more-filters {
+    min-height: 44px;
+  }
+  .is-history-view .run-more-filters {
+    min-width: 44px;
+  }
+}
+@media (max-width: 390px) and (pointer: coarse) {
+  .is-history-view .run-result-tabs button {
+    padding-inline: 8px;
+  }
+}
+.run-history-table table {
+  min-width: 0;
+}
+.run-history-compact-meta {
+  display: none;
+}
+.run-history-result .prototype-run-state {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.admin-list-panel .run-monitor-table table {
+  min-width: 0;
+}
+.run-monitor-table tr {
+  border-bottom: 1px solid var(--sl-border-soft);
+}
+.run-monitor-table tbody tr {
+  cursor: pointer;
+}
+.run-monitor-table tbody tr:hover {
+  background: var(--sl-bg-hover);
+}
+.run-monitor-table .run-monitor-executor {
+  width: 17%;
+}
+.run-monitor-table .run-monitor-state {
+  width: 146px;
+}
+.run-monitor-table .run-monitor-tokens {
+  width: 96px;
+}
+.run-monitor-table .run-monitor-duration {
+  width: 86px;
+}
+.run-monitor-table .run-monitor-time {
+  width: 116px;
+  color: var(--sl-text-muted);
+}
+.run-monitor-table .run-monitor-actions {
+  width: 60px;
+  padding-inline: 0 16px;
+  text-align: right;
+}
+.run-monitor-table td:is(.run-monitor-tokens, .run-monitor-duration) {
+  color: var(--sl-text-muted);
+  text-align: right;
+  font-family: var(--sl-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.run-monitor-table :is(.run-monitor-question, .run-monitor-caller) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.run-monitor-meta {
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--sl-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 11.5px/1.3 var(--sl-font-mono, monospace);
+}
+.run-monitor-table .prototype-run-state {
+  white-space: normal;
+}
+.run-monitor-table .prototype-run-state > span {
+  color: var(--sl-text-secondary);
+}
+.run-monitor-mobile-label {
+  display: none;
+}
+.run-monitor-actions :deep(.row-action-trigger svg) {
+  width: 16px;
+  height: 16px;
+  transform: rotate(90deg);
+}
+@media (821px <= width <= 1100px) {
+  .run-monitor-table .run-monitor-executor {
+    display: none;
+  }
+  .run-monitor-table .run-monitor-state {
+    width: 104px;
+  }
+  .run-monitor-table .run-monitor-tokens,
+  .run-monitor-table .run-monitor-duration {
+    width: 66px;
+  }
+  .run-monitor-table .run-monitor-time {
+    width: 86px;
+  }
+}
+@media (821px <= width <= 920px) {
+  .run-monitor-table .run-monitor-duration {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .run-monitor-table :is(colgroup, thead) {
+    display: none;
+  }
+  .run-monitor-table :is(table, tbody, tr) {
+    display: block;
+  }
+  .run-monitor-table tr {
+    padding: 12px 14px;
+  }
+  .admin-list-panel .run-monitor-table td {
+    display: flex;
+    width: auto;
+    height: auto;
+    align-items: center;
+    padding: 3px 0;
+    border: 0;
+    font-size: 12.5px;
+    line-height: 17.5px;
+  }
+  .admin-list-panel
+    .run-monitor-table
+    td:is(.run-monitor-executor, .run-monitor-tokens, .run-monitor-duration) {
+    display: none;
+  }
+  .admin-list-panel .run-monitor-table .run-monitor-question-cell {
+    display: block;
+    padding-bottom: 6px;
+  }
+  .run-monitor-table .run-monitor-question {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .run-monitor-mobile-label {
+    display: inline;
+    flex: 0 0 86px;
+    color: var(--sl-text-muted);
+  }
+  .admin-list-panel .run-monitor-table .run-monitor-actions {
+    justify-content: flex-end;
+    padding: 1px 0 0;
+  }
+  .run-monitor-actions :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
+}
+.run-column-caller {
+  width: 110px;
+}
+.run-column-assistant {
+  width: 170px;
+}
+.run-column-result {
+  width: 110px;
+}
+.run-column-time {
+  width: 145px;
+}
+.run-column-actions {
+  width: 44px;
+}
+@media (821px <= width <= 1160px) {
+  .run-column-caller {
+    width: 100px;
+  }
+  .run-column-assistant {
+    width: 116px;
+  }
+  .run-column-result {
+    width: 106px;
+  }
+  .run-column-time {
+    width: 112px;
+  }
+  .run-column-actions {
+    width: 52px;
+  }
+  .run-history-table .run-history-menu {
+    padding-inline: 0 8px;
+    text-align: right;
+  }
+}
+
+@media (821px <= width <= 1023px) {
+  .run-column-caller,
+  .run-column-assistant,
+  .run-history-caller,
+  .run-history-assistant {
+    display: none;
+  }
+  .run-history-table .run-history-question {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .run-history-compact-meta {
+    display: flex;
+    gap: 8px;
+    margin-top: 3px;
+    color: var(--sl-text-muted);
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .run-history-compact-meta > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (821px <= width <= 1160px) and (pointer: coarse) {
+  .run-history-menu :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 .run-source-badge {
   @apply inline-flex shrink-0 items-center rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700;
 }
@@ -2529,10 +3823,181 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 .run-document-attachment span {
   @apply truncate;
 }
+.run-detail-header {
+  padding: 14px 18px;
+}
+.run-detail-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
 .run-detail-id {
-  @apply ml-2 break-all font-mono text-xs font-normal text-gray-500;
+  @apply truncate font-mono font-normal text-theme-muted;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.run-detail-close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+}
+.run-detail-tabs {
+  gap: 18px;
+  padding-inline: 18px;
+}
+.run-detail-footer {
+  @apply flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-surface;
+  min-height: 59px;
+  padding: 9px 18px;
+}
+.is-history-detail .run-detail-header {
+  align-items: flex-start;
+  gap: 10px;
+}
+.is-history-detail .run-detail-header h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.is-history-detail .run-detail-tabs {
+  scrollbar-width: none;
+}
+.is-history-detail .detail-tab {
+  min-height: 37px;
+  line-height: 1;
+}
+.is-history-detail .detail-tab-active {
+  color: var(--sl-brand-strong);
+  font-weight: 600;
+}
+.is-history-detail .run-detail-footer {
+  justify-content: flex-start;
+}
+.is-history-detail .run-detail-footer :deep(button) {
+  min-height: 34px;
+  border-radius: 8px;
+}
+.is-history-detail .run-copy-id {
+  margin-inline-start: auto;
+}
+.run-results-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 18px;
+}
+.run-results-question-row,
+.run-results-answer-row {
+  display: flex;
+  min-width: 0;
+  gap: 11px;
+}
+.run-results-question-row {
+  justify-content: flex-end;
+}
+.run-results-question {
+  max-width: 80%;
+  border: 1px solid transparent;
+  border-radius: 20px 20px 6px 20px;
+  padding: 10px 14px;
+  background: var(--sl-brand-soft);
+  color: var(--sl-text-primary);
+  font-size: 13.5px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.run-results-avatar {
+  display: grid;
+  flex: 0 0 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--sl-accent);
+  color: var(--sl-on-accent, #fff);
+}
+.run-results-answer {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 3px 5px;
+}
+.run-results-answer :deep(.markdown-content) {
+  font-size: 15px;
+  line-height: 1.9;
+}
+.run-results-answer :deep(.markdown-content > p) {
+  line-height: inherit;
+}
+.run-results-answer :deep(.markdown-content > :last-child) {
+  margin-bottom: 0;
+}
+.run-results-no-answer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 8px;
+  color: var(--sl-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.run-results-no-answer svg {
+  flex: 0 0 16px;
+  margin-top: 2px;
+}
+.run-results-failed {
+  border-color: rgba(212, 80, 63, 0.22);
+  background: #fdeceb;
+  color: #a8382a;
+}
+:global(:root[data-theme='dark']) .run-results-failed {
+  border-color: rgba(242, 128, 111, 0.22);
+  background: rgba(242, 128, 111, 0.14);
+  color: #ffac9e;
+}
+.run-results-metadata h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--sl-text-muted);
+  font: 600 10px/1 var(--sl-font-mono, monospace);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.run-results-metadata h3::after {
+  flex: 1;
+  height: 1px;
+  background: var(--sl-border-default);
+  content: '';
+}
+.run-results-metadata dl {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px 12px;
+  overflow-wrap: anywhere;
+}
+.run-results-metadata dt {
+  color: var(--sl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.run-results-metadata dd {
+  color: var(--sl-text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .run-detail-resize-handle {
+  display: none;
   position: absolute;
   top: 0;
   bottom: 0;
@@ -2559,6 +4024,75 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 .run-detail-resizing {
   cursor: col-resize;
   user-select: none;
+}
+@media (min-width: 821px) {
+  .run-detail-panel {
+    width: var(--run-detail-width, 860px);
+    max-width: var(--run-detail-max-width, 100%);
+    border-left: 1px solid var(--sl-border-default);
+  }
+  .run-detail-resize-handle {
+    display: block;
+  }
+}
+@media (max-width: 820px) {
+  .run-detail-header {
+    padding: 9.5px 12px;
+  }
+  .run-detail-close,
+  .run-detail-controls :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
+  .run-detail-tabs {
+    gap: 12px;
+    padding-inline: 12px;
+  }
+  .run-detail-footer {
+    min-height: 55px;
+    padding: 5px 12px;
+  }
+  .run-detail-footer :deep(button),
+  .run-detail-footer > a {
+    min-height: 44px;
+  }
+  .is-history-detail .run-detail-header {
+    padding: 12px;
+  }
+  .is-history-detail .run-detail-close,
+  .is-history-detail .run-detail-controls :deep(.row-action-trigger) {
+    width: 32px;
+    height: 32px;
+  }
+  .is-history-detail .run-detail-footer :deep(button) {
+    flex: 1;
+  }
+  .run-results-history {
+    padding: 14px 12px;
+  }
+  .run-results-question {
+    max-width: 92%;
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+  .run-results-avatar {
+    flex-basis: 24px;
+    height: 24px;
+  }
+  .run-results-metadata dl {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+}
+@media (pointer: coarse) {
+  .is-history-detail .run-detail-close,
+  .is-history-detail .run-detail-controls :deep(.row-action-trigger) {
+    width: 44px;
+    height: 44px;
+  }
+  .is-history-detail .detail-tab,
+  .is-history-detail .run-detail-footer :deep(button) {
+    min-height: 44px;
+  }
 }
 .overview-section {
   @apply rounded-lg border border-gray-200 bg-gray-50/70 p-3;
@@ -2799,7 +4333,15 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 }
 
 .detail-tab {
-  @apply shrink-0 whitespace-nowrap py-3 text-sm font-medium border-b-2 border-transparent text-gray-500 transition-colors;
+  @apply shrink-0 whitespace-nowrap border-b-2 border-transparent text-gray-500 transition-colors;
+  min-height: 38px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+@media (max-width: 820px) {
+  .detail-tab {
+    min-height: 44px;
+  }
 }
 .detail-tab:hover {
   @apply text-gray-700;
@@ -2807,19 +4349,25 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
 .detail-tab-active {
   @apply border-primary-500 text-primary-600;
 }
+.detail-tab-count {
+  margin-inline-start: 3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgb(var(--sl-bg-selected-rgb));
+  color: var(--sl-text-muted);
+  font:
+    500 10px/1 ui-monospace,
+    monospace;
+}
 
-.execution-view-tabs {
-  @apply inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border
-    border-gray-200 bg-gray-100 p-1;
+.run-execution-body {
+  padding: 16px 18px;
+  background: var(--sl-bg-surface);
 }
-.execution-view-tab {
-  @apply min-h-11 shrink-0 whitespace-nowrap rounded-md px-3 text-xs
-    font-medium text-gray-600 transition-colors hover:bg-white
-    hover:text-gray-900 focus:outline-none focus:ring-2
-    focus:ring-primary-500/20 md:min-h-0 md:py-1.5;
-}
-.execution-view-tab-active {
-  @apply bg-white text-primary-700 shadow-sm ring-1 ring-gray-200;
+@media (max-width: 820px) {
+  .run-execution-body {
+    padding: 14px 12px;
+  }
 }
 
 .timeline {

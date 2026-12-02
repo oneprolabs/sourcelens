@@ -1,7 +1,15 @@
 """Serializers for the Agent Evaluation management API."""
 
+from django.db.models import Case, When
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from accounts.delegation import is_delegated_request
+from lens.assistant_management import assistant_configuration_scope
+from lens.evaluation.evidence import (
+    prepare_evaluation_evidence,
+    project_result_evidence,
+)
 from lens.evaluation.models import (
     EvaluationCase,
     EvaluationDataset,
@@ -9,7 +17,9 @@ from lens.evaluation.models import (
     EvaluationResult,
     EvaluationRun,
 )
+from lens.evaluation.scope import evaluation_run_queryset
 from lens.evaluation.scoring import EVALUATION_SCORING_VERSION
+from lens.evaluation.verdicts import ResultVerdict
 from lens.models import Assistant
 
 CASE_LIST_FIELDS = (
@@ -23,6 +33,25 @@ CASE_LIST_FIELDS = (
     "created_at",
     "updated_at",
 )
+
+
+class EvaluationCaseBulkDeleteSerializer(serializers.Serializer):
+    """Validate a bounded set of distinct evaluation case identifiers."""
+
+    case_uuids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=100)
+
+    def validate_case_uuids(self, value):
+        """Reject duplicate selections."""
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError("Select each case only once.")
+        return value
+
+
+class EvaluationCaseBulkDeleteResultSerializer(serializers.Serializer):
+    """Report deleted and protected cases without returning case contents."""
+
+    deleted = serializers.IntegerField()
+    protected_case_uuids = serializers.ListField(child=serializers.UUIDField())
 
 
 class EvaluationCaseSerializer(serializers.ModelSerializer):
@@ -69,6 +98,7 @@ class EvaluationDatasetSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     case_count = serializers.SerializerMethodField()
+    latest_run = serializers.SerializerMethodField()
 
     class Meta:
         model = EvaluationDataset
@@ -80,6 +110,7 @@ class EvaluationDatasetSerializer(serializers.ModelSerializer):
             "version",
             "status",
             "case_count",
+            "latest_run",
             "config_snapshot",
             "created_by",
             "created_by_email",
@@ -100,10 +131,20 @@ class EvaluationDatasetSerializer(serializers.ModelSerializer):
     def get_fields(self):
         fields = super().get_fields()
         request = self.context.get("request")
+        allowed, tenant_id = assistant_configuration_scope(request) if request else (False, None)
         fields["assistant"].queryset = (
-            Assistant.objects.visible_to(request.user) if request else Assistant.objects.none()
+            Assistant.objects.filter(tenant_id=tenant_id) if allowed else Assistant.objects.none()
         )
+        if is_delegated_request():
+            fields.pop("created_by", None)
+            fields.pop("created_by_email", None)
         return fields
+
+    def validate_assistant(self, assistant):
+        """Prevent frozen cases and batches from being rebound to a different assistant."""
+        if self.instance is not None and assistant.pk != self.instance.assistant_id:
+            raise serializers.ValidationError("A dataset's assistant cannot be changed.")
+        return assistant
 
     def get_case_count(self, obj):
         """Return the annotated count or count the relation on create."""
@@ -112,6 +153,18 @@ class EvaluationDatasetSerializer(serializers.ModelSerializer):
         if annotated is not None:
             return annotated
         return obj.cases.count()
+
+    def get_latest_run(self, obj):
+        """Return the latest owned batch without substituting an older scored batch."""
+        uuid = getattr(obj, "latest_run_uuid", None)
+        if uuid is None:
+            return None
+        score = obj.latest_run_score
+        return {
+            "uuid": str(uuid),
+            "status": obj.latest_run_status,
+            "aggregate_score": float(score) if score is not None else None,
+        }
 
     def create(self, validated_data):
         """Create the next version of a named dataset."""
@@ -126,6 +179,45 @@ class EvaluationDatasetSerializer(serializers.ModelSerializer):
         )
         validated_data["version"] = (latest or 0) + 1
         return super().create(validated_data)
+
+
+class EvaluationActiveRunSerializer(serializers.ModelSerializer):
+    """Progress summary for a dataset's active batch."""
+
+    class Meta:
+        model = EvaluationRun
+        fields = ("uuid", "status", "total_cases", "completed_cases")
+        read_only_fields = fields
+
+
+class EvaluationDatasetDetailSerializer(EvaluationDatasetSerializer):
+    """Include the authorized batch count and current progress on dataset detail."""
+
+    run_count = serializers.SerializerMethodField()
+    active_run = serializers.SerializerMethodField()
+
+    class Meta(EvaluationDatasetSerializer.Meta):
+        fields = EvaluationDatasetSerializer.Meta.fields + ("run_count", "active_run")
+
+    def _visible_runs(self, obj):
+        """Use the same tenant scope as the batch list."""
+        return evaluation_run_queryset(obj.evaluation_runs.all(), self.context["request"])
+
+    def get_run_count(self, obj) -> int:
+        """Count all visible batches without pagination."""
+        return self._visible_runs(obj).count()
+
+    @extend_schema_field(EvaluationActiveRunSerializer(allow_null=True))
+    def get_active_run(self, obj):
+        """Prefer the newest running batch to work that has not started."""
+        status = EvaluationRun.Status
+        active = (
+            self._visible_runs(obj)
+            .filter(status__in=(status.RUNNING, status.QUEUED))
+            .order_by(Case(When(status=status.RUNNING, then=0), default=1), "-created_at", "-uuid")
+            .first()
+        )
+        return EvaluationActiveRunSerializer(active).data if active else None
 
 
 class EvaluationMetricSerializer(serializers.ModelSerializer):
@@ -167,6 +259,16 @@ class EvaluationMetricSerializer(serializers.ModelSerializer):
         read_only_fields = ("uuid", "created_at", "updated_at")
 
 
+class EvaluationEvidenceListSerializer(serializers.ListSerializer):
+    """Batch the family lookup for an entire result page."""
+
+    def to_representation(self, data):
+        """Resolve scopes once before serializing individual results."""
+        rows = list(data.all() if hasattr(data, "all") else data)
+        prepare_evaluation_evidence(rows)
+        return super().to_representation(rows)
+
+
 class EvaluationResultListSerializer(serializers.ModelSerializer):
     """One case result without the full frozen trace payload."""
 
@@ -174,15 +276,22 @@ class EvaluationResultListSerializer(serializers.ModelSerializer):
     case_input = serializers.SerializerMethodField()
     source_run = serializers.UUIDField(source="source_run_uuid", read_only=True)
     output_excerpt = serializers.SerializerMethodField()
+    verdict = serializers.ChoiceField(choices=ResultVerdict.choices, read_only=True)
+
+    def to_representation(self, instance):
+        """Consumer answers and scores do not grant access to provider evidence."""
+        return project_result_evidence(instance, super().to_representation(instance))
 
     class Meta:
         model = EvaluationResult
+        list_serializer_class = EvaluationEvidenceListSerializer
         fields = (
             "uuid",
             "case_uuid",
             "case_input",
             "source_run",
             "passed",
+            "verdict",
             "scores",
             "issues",
             "execution_metrics",
@@ -282,6 +391,15 @@ class EvaluationRunListSerializer(_EvaluationRunBaseSerializer):
 
 class EvaluationRunDetailSerializer(_EvaluationRunBaseSerializer):
     """Batch detail including the frozen configuration snapshot."""
+
+    def to_representation(self, instance):
+        """Keep requester identities off delegated inspection responses."""
+        data = super().to_representation(instance)
+        if is_delegated_request():
+            data["config_snapshot"] = {
+                key: value for key, value in (data.get("config_snapshot") or {}).items() if key != "requested_by"
+            }
+        return data
 
     class Meta(_EvaluationRunBaseSerializer.Meta):
         fields = _EvaluationRunBaseSerializer.Meta.fields + ("config_snapshot",)

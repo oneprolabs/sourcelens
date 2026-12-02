@@ -3,6 +3,7 @@
 import os
 import sqlite3
 import threading
+from uuid import uuid4
 
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
@@ -56,6 +57,31 @@ def test_checkpoint_saver_close_is_explicit_and_idempotent(
     assert checkpoint.close_checkpoint_saver() is False
     with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
         saver.conn.execute("SELECT 1")
+
+
+def test_tenant_checkpoint_stores_are_independent(tmp_path, monkeypatch):
+    legacy_dir = tmp_path / "legacy"
+    monkeypatch.setenv("LENSNODE_CHECKPOINT_DIR", str(legacy_dir))
+    first = tmp_path / "tenants" / str(uuid4())
+    second = tmp_path / "tenants" / str(uuid4())
+    try:
+        for root, value in ((first, "first"), (second, "second")):
+            checkpoint.save_resume_metadata("same-run", root)
+            checkpoint.save_initial_checkpoint("same-run", root, [AIMessage(content=value)])
+            assert (root / "checkpoints" / "lensnode.sqlite").is_file()
+        assert checkpoint.load_resume_state("same-run", first).messages[0].content == "first"
+        assert checkpoint.load_resume_state("same-run", second).messages[0].content == "second"
+        assert checkpoint.checkpoint_dir(tmp_path) == str(legacy_dir)
+    finally:
+        checkpoint.close_checkpoint_saver()
+
+
+def test_tenant_checkpoint_rejects_database_symlink(tmp_path):
+    directory = tmp_path / "tenants" / str(uuid4()) / "checkpoints"
+    directory.mkdir(parents=True)
+    (directory / "lensnode.sqlite").symlink_to(tmp_path / "other.sqlite")
+    with pytest.raises(ValueError, match="Invalid Tenant checkpoint directory"):
+        checkpoint.get_checkpoint_saver(directory.parent)
 
 
 def test_checkpoint_metadata_schema_is_upgraded_additively(

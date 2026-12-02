@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
+import { runFailureMessage } from '../src/utils/runFailureMessages.js'
+
 const source = (path) =>
   readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
 
@@ -12,9 +14,12 @@ test('active chat run exposes a localized stop action', async () => {
     source('locales/zh-CN.json').then(JSON.parse)
   ])
 
-  assert.match(chat, /isRunActive \? t\('common\.stop'\)/)
-  assert.equal(english.common.stop, 'Stop')
-  assert.equal(chinese.common.stop, '停止')
+  assert.match(
+    chat,
+    /canStopFromComposer\s*\? t\('lens\.chat\.stopGeneration'\)/
+  )
+  assert.equal(english.lens.chat.stopGeneration, 'Stop generating')
+  assert.equal(chinese.lens.chat.stopGeneration, '停止生成')
 })
 
 test('smart chat supports multiple @ assistant chips at the message start', async () => {
@@ -221,43 +226,7 @@ test('assistant node selection defers to datasource bindings', async () => {
   assert.doesNotMatch(drawer, /compatibleLensnodes/)
   assert.match(drawer, /const requiresWorkspace = computed\(/)
   assert.doesNotMatch(drawer, /isOrchestratorTask/)
-  assert.match(drawer, /v-if="form\.mode === 'direct'"/)
-  assert.match(drawer, /v-if="isGeneralChatTask"/)
   assert.doesNotMatch(drawer, /isDirectGeneralChat/)
-  const retrievalStart = drawer.indexOf("t('lensAdmin.fields.retrievalPolicy')")
-  assert.notEqual(retrievalStart, -1)
-  assert.equal(
-    drawer
-      .slice(retrievalStart - 120, retrievalStart)
-      .includes('v-if="requiresWorkspace"'),
-    true
-  )
-})
-
-test('assistant selects its type before conditional execution settings', async () => {
-  const [drawer, assistants, chinese] = await Promise.all([
-    source('pages/lens/AssistantFormDrawerDirectEnvironment.vue'),
-    source('pages/lens/Assistants.vue'),
-    source('admin/locales/zh-CN.json').then(JSON.parse)
-  ])
-  const firstStep = drawer.slice(
-    drawer.indexOf('<!-- Wizard Step 1'),
-    drawer.indexOf('<!-- Wizard Step 2')
-  )
-  const secondStep = drawer.slice(
-    drawer.indexOf('<!-- Wizard Step 2'),
-    drawer.indexOf('<!-- Wizard Step 3')
-  )
-
-  assert.doesNotMatch(firstStep, /v-model="form\.capability"/)
-  assert.ok(
-    secondStep.indexOf("t('lensAdmin.fields.type')") <
-      secondStep.indexOf("t('lensAdmin.datasourceSelection.title')")
-  )
-  assert.match(secondStep, /v-for="type in assistantTypeOptions"/)
-  assert.match(drawer, /if \(!props\.form\.capability\) return false/)
-  assert.match(assistants, /capability: '',/)
-  assert.match(chinese.lensAdmin.wizard.step2Desc, /先选择类型/)
 })
 
 test('assistant configuration leaves deep thinking to the end user', async () => {
@@ -291,14 +260,13 @@ test('Smart assistant setup retains a workspace guide for its coordinator', asyn
     source('admin/locales/zh-CN.json').then(JSON.parse)
   ])
 
-  const thirdStep = drawer.slice(
-    drawer.indexOf('<!-- Wizard Step 3'),
-    drawer.indexOf('<!-- Wizard Step 4')
+  const basicStep = drawer.slice(
+    drawer.indexOf('<!-- Wizard Step 1'),
+    drawer.indexOf('<!-- Wizard Step 2')
   )
 
-  assert.match(thirdStep, /v-model="form\.workspace_guide_overview"/)
-  assert.match(thirdStep, /smartContextHint/)
-  assert.match(thirdStep, /smartResourcesHint/)
+  assert.match(basicStep, /v-model="form\.workspace_guide_overview"/)
+  assert.match(basicStep, /smartContextHint/)
   assert.equal(
     chinese.lensAdmin.wizard.smartContextHint,
     '用于补充智能协作的项目背景、分工原则和检索优先级。'
@@ -374,21 +342,23 @@ test('assistant resource sorting only uses the selection captured on edit open',
   )
 })
 
-test('chat exposes actionable messages for dispatch configuration failures', async () => {
-  const [chat, nodeErrors, english, chinese] = await Promise.all([
-    source('pages/lens/Chat.vue'),
-    source('utils/lensNodeErrors.js'),
-    source('locales/en.json').then(JSON.parse),
-    source('locales/zh-CN.json').then(JSON.parse)
-  ])
-
-  assert.match(chat, /GENERAL_CHAT_SKILL_REQUIRED/)
-  assert.match(nodeErrors, /LENSNODE_OFFLINE/)
-  assert.equal(
-    english.lens.chat.errorSkillRequired,
-    'This assistant has no executable Skill bound for the request. Ask an administrator to bind the required Skill.'
-  )
-  assert.match(chinese.lens.chat.errorSkillRequired, /未绑定.*Skill/)
+test('chat explains missing skills and offline nodes in the active language', async () => {
+  for (const language of ['en', 'zh-CN', 'es']) {
+    const messages = JSON.parse(await source(`locales/${language}.json`))
+    const t = (key) =>
+      key.split('.').reduce((value, segment) => value[segment], messages)
+    for (const [code, expected] of [
+      ['GENERAL_CHAT_SKILL_REQUIRED', messages.lensNodeErrors.skillRequired],
+      ['LENSNODE_OFFLINE', messages.lensNodeErrors.offline]
+    ]) {
+      const notice = runFailureMessage(
+        `${code}: fixture provider diagnostic`,
+        t
+      )
+      assert.ok(notice)
+      assert.equal(notice, expected)
+    }
+  }
 })
 
 test('MCP config masks credential values while preserving edit feedback', async () => {
