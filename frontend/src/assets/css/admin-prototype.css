@@ -4360,7 +4360,6 @@
   justify-content: flex-end;
   color: var(--sl-brand-strong);
   font-size: 14px;
-  letter-spacing: normal;
   overflow-wrap: anywhere;
   text-align: end;
   text-decoration: underline;
@@ -4375,6 +4374,11 @@
   .knowledge-manage-connections {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+@media (min-width: 360px) {
+  .knowledge-manage-connections {
+    padding-inline-end: 8px;
   }
 }
 .knowledge-summary-counts {
@@ -4393,7 +4397,7 @@
   margin-inline-end: 4px;
   color: var(--sl-text-primary);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .knowledge-summary-counts .knowledge-summary-error {
   color: #d4503f;

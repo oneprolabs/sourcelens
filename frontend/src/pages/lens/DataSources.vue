@@ -6,7 +6,7 @@
           <h1 tabindex="-1">
             {{ t('lensAdmin.pages.datasources.title')
             }}<span
-              v-if="!loading && !loadError && knowledgeTotal !== null"
+              v-if="!loading && !loadError && knowledgeTotal > 0"
               class="admin-heading-count"
               >{{ knowledgeTotal }}</span
             >
