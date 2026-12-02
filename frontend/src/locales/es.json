@@ -229,8 +229,8 @@
       "loadFailed": "No se pudo cargar el historial. Inténtalo de nuevo y contacta con un administrador si el problema persiste.",
       "deleteFailed": "No se pudieron eliminar algunas conversaciones. Inténtalo de nuevo.",
       "deletePendingExecution": "La ejecución está pendiente de confirmación y la sesión aún no se puede eliminar.",
-      "confirmTitle": "Eliminar conversaciones",
-      "confirmDelete": "¿Eliminar {count} conversaciones seleccionadas? Esta acción no se puede deshacer."
+      "confirmTitle": "Eliminar conversación | Eliminar conversaciones",
+      "confirmDelete": "¿Eliminar esta conversación? Esta acción no se puede deshacer. | ¿Eliminar {count} conversaciones seleccionadas? Esta acción no se puede deshacer."
     },
     "share": {
       "copyLink": "Copiar enlace",

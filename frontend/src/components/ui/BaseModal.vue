@@ -303,6 +303,8 @@ onBeforeUnmount(() => {
 .modal-confirmation {
   --confirmation-warning: #c27a0a;
   --confirmation-warning-bg: #fff4de;
+  --confirmation-danger-button: #ca4838;
+  --confirmation-danger-label: #fff;
   --confirmation-surface: #fff;
   --confirmation-title: #17181c;
   --confirmation-text: #43454c;
@@ -311,10 +313,25 @@ onBeforeUnmount(() => {
   --confirmation-scrim: rgb(23 24 28 / 38%);
   --confirmation-shadow:
     0 6px 20px rgb(23 24 28 / 10%), 0 18px 48px rgb(23 24 28 / 8%);
+  font-family:
+    Inter,
+    'SF Pro Text',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.07px;
 }
 :global(:root[data-theme='dark'] .modal-confirmation) {
   --confirmation-warning: #efb04c;
   --confirmation-warning-bg: rgb(239 176 76 / 14%);
+  --confirmation-danger-button: #f2806f;
+  --confirmation-danger-label: #222328;
   --confirmation-surface: #222328;
   --confirmation-title: #ececef;
   --confirmation-text: #c6c8cf;
@@ -390,6 +407,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
 }
 .modal-confirmation .modal-footer :deep([data-variant='outline']) {
   border-color: var(--confirmation-edge);
@@ -398,6 +416,14 @@ onBeforeUnmount(() => {
 }
 .modal-confirmation .modal-footer :deep([data-variant='outline']:hover) {
   background: var(--sl-bg-hover);
+}
+.modal-confirmation .modal-footer :deep([data-variant='danger']) {
+  border-color: transparent;
+  background: var(--confirmation-danger-button);
+  color: var(--confirmation-danger-label);
+}
+.modal-confirmation .modal-footer :deep([data-variant='danger']:enabled:hover) {
+  background: color-mix(in srgb, var(--confirmation-danger-button) 92%, black);
 }
 @media (max-width: 820px) {
   .modal-confirmation .modal-position {
@@ -412,12 +438,18 @@ onBeforeUnmount(() => {
   }
   .modal-confirmation .modal-footer {
     flex-direction: column-reverse;
-    padding: 10px 16px max(16px, env(safe-area-inset-bottom));
+    gap: 4px;
+    padding: 4px 16px max(6px, env(safe-area-inset-bottom));
   }
 }
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   .modal-confirmation .modal-footer :deep([data-ui-button]) {
     min-height: 44px;
+  }
+}
+@media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  .modal-confirmation .modal-footer {
+    padding-block: 7px;
   }
 }
 @media (max-width: 767px), (hover: none), (pointer: coarse) {

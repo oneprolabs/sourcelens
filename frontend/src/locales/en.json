@@ -229,8 +229,8 @@
       "loadFailed": "Could not load history. Try again, and contact an administrator if the problem persists.",
       "deleteFailed": "Some conversations could not be deleted. Try again.",
       "deletePendingExecution": "The conversation's execution is awaiting confirmation and cannot be deleted yet.",
-      "confirmTitle": "Delete conversations",
-      "confirmDelete": "Delete {count} selected conversations? This cannot be undone."
+      "confirmTitle": "Delete conversation | Delete conversations",
+      "confirmDelete": "Delete this conversation? This cannot be undone. | Delete {count} selected conversations? This cannot be undone."
     },
     "share": {
       "copyLink": "Copy link",

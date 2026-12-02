@@ -429,7 +429,7 @@
     </div>
     <BaseModal
       :show="deleteTargets.length > 0"
-      :title="t('lens.history.confirmTitle')"
+      :title="t('lens.history.confirmTitle', deleteTargets.length)"
       :icon="Trash2"
       :description-id="deleteDescriptionId"
       :close-on-backdrop="!deleting"
@@ -437,7 +437,7 @@
       @close="cancelDelete"
     >
       <p :id="deleteDescriptionId" class="confirmation-description">
-        {{ t('lens.history.confirmDelete', { count: deleteTargets.length }) }}
+        {{ t('lens.history.confirmDelete', deleteTargets.length) }}
       </p>
       <template #footer>
         <BaseButton
