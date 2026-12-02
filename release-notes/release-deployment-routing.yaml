@@ -1,0 +1,13 @@
+type: feature
+audience: admin
+en: >-
+  Publishing a GitHub Pre-release now deploys to the preview environment.
+  Publishing a regular Release uses the existing production deployment switch.
+  Pushing a tag on its own does not deploy.
+zh-CN: >-
+  发布 GitHub 预发布版本后会部署到预生产环境。发布正式版本时，继续由现有生产开关控制部署。
+  单独推送标签不会触发部署。
+es: >-
+  Publicar una versión preliminar de GitHub despliega en el entorno de pruebas.
+  Publicar una versión estable mantiene el control de despliegue de producción.
+  Enviar solo una etiqueta no inicia el despliegue.
