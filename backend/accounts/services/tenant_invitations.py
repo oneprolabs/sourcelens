@@ -10,8 +10,8 @@ from django.contrib.auth import get_user_model
 from django.core import signing
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db import IntegrityError, transaction
+from django.template.loader import render_to_string
 from django.utils import timezone
-from django.utils.html import format_html
 from rest_framework.exceptions import ValidationError
 
 from accounts.models import Profile, Tenant, TenantGroup, TenantMembership
@@ -39,39 +39,62 @@ def send_invitation_email(membership, token):
         "zh-CN": (
             "邀请你加入",
             f"你受邀加入租户 {tenant_name}。",
-            "设置密码并加入",
+            "请设置密码以加入。",
             f"邀请链接将在 {hours} 小时后失效。",
+            "你收到了一份邀请",
+            "接受邀请",
+            "如果按钮无法打开，请复制以下链接到浏览器：",
+            "如果你没有预期收到这份邀请，可以忽略此邮件。",
         ),
         "es": (
             "Invitación a",
             f"Se te ha invitado a unirte a la organización {tenant_name}.",
-            "Establecer contraseña y unirse",
+            "Establece una contraseña para unirte.",
             f"El enlace caduca en {hours} horas.",
+            "Has recibido una invitación",
+            "Aceptar invitación",
+            "Si el botón no funciona, copia y pega este enlace en tu navegador:",
+            "Si no esperabas esta invitación, puedes ignorar este correo.",
         ),
     }.get(
         language,
         (
             "Invitation to",
             f"You have been invited to join {tenant_name}.",
-            "Set password and join",
+            "Set a password to join.",
             f"The link expires in {hours} hours.",
+            "You’re invited",
+            "Accept invitation",
+            "If the button does not work, copy and paste this link into your browser:",
+            "If you weren’t expecting this invitation, you can ignore this email.",
         ),
     )
-    subject_prefix, introduction, action, expiry = copy
+    subject_prefix, introduction, instructions, expiry, heading, action, fallback, notice = copy
     subject = f"{subject_prefix} {tenant_name}".replace("\r", " ").replace("\n", " ")
     sender, connection = get_email_delivery_options()
     if connection is None:
         connection = get_connection(timeout=10)
     message = EmailMultiAlternatives(
         subject=subject,
-        body=f"{introduction}\n\n{action}\n{url}\n\n{expiry}",
+        body=f"{introduction}\n\n{instructions}\n{url}\n\n{expiry}",
         from_email=sender,
         to=[membership.user.email],
         connection=connection,
     )
     message.attach_alternative(
-        format_html(
-            '<h1>{}</h1><p>{}</p><p><a href="{}">{}</a></p><p>{}</p>', subject, introduction, url, action, expiry
+        render_to_string(
+            "emails/tenant_invitation.html",
+            {
+                "email_language": language if language in ("zh-CN", "es") else "en",
+                "action_url": url,
+                "heading": heading,
+                "introduction": introduction,
+                "instructions": instructions,
+                "expiry": expiry,
+                "action": action,
+                "fallback": fallback,
+                "notice": notice,
+            },
         ),
         "text/html",
     )

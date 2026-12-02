@@ -1,0 +1,5 @@
+type: improvement
+audience: user
+en: Tenant invitation emails now use the same SourceLens layout as password reset emails.
+zh-CN: 租户邀请邮件现在与密码重置邮件使用统一的 SourceLens 样式。
+es: Los correos de invitación usan el mismo diseño de SourceLens que los correos de restablecimiento de contraseña.

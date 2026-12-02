@@ -119,6 +119,25 @@ class PlatformTenantCreationTests(TestCase):
         self.assertEqual(public.post(accept_url, payload, format="json").status_code, 400)
         self.assertEqual(AuditLog.objects.filter(action="member.join").count(), 1)
 
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_platform_resend_uses_the_same_branded_mail_with_a_new_link(self):
+        created = self.client.post("/api/v1/platform/tenants", self.payload, format="json")
+        self.assertEqual(created.status_code, 201)
+        tenant = Tenant.objects.get(slug="example")
+        resending = self.client.post(f"/api/v1/platform/tenants/{tenant.pk}/invitation", {}, format="json")
+        self.assertEqual(resending.status_code, 200)
+        self.assertTrue(resending.data["invitation_delivered"])
+        self.assertEqual(len(mail.outbox), 2)
+        links = []
+        for message in mail.outbox:
+            html = message.alternatives[0][0]
+            self.assertTrue(">SourceLens</span>" in html and ">接受邀请</a>" in html)
+            self.assertTrue("你受邀加入租户 Example。" in html)
+            link = next(line for line in message.body.splitlines() if "/accept-invitation#" in line)
+            self.assertTrue(f'href="{link}"' in html)
+            links.append(link)
+        self.assertTrue(links[0] != links[1])
+
     @patch("accounts.services.tenant_invitations.send_invitation_email")
     def test_pending_tenant_delegation_can_configure_only_its_own_resources(self, send):
         Tenant.objects.get_or_create(slug="default", defaults={"name": "Default Tenant"})
