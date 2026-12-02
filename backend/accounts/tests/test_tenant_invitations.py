@@ -185,9 +185,20 @@ class TenantInvitationTests(TestCase):
     def test_expired_tampered_and_weak_password_requests_do_not_activate(self):
         self.invite()
         token = self.token()
+        validate_url = "/api/v1/auth/invitations/validate"
+        for credential in ("", token + "tampered"):
+            result = self.public.post(validate_url, {"token": credential}, format="json")
+            self.assertEqual(result.status_code, 400)
+            self.assertEqual(set(result.data), {"token"})
+            self.assertNotIn(credential or token, str(result.data))
+            self.assertNotIn(self.tenant.name, str(result.data))
+            self.assertNotIn("new@example.com", str(result.data))
         self.assertEqual(self.accept(token + "tampered").status_code, 400)
         with patch("django.core.signing.time.time", return_value=(timezone.now() + timedelta(days=4)).timestamp()):
             self.assertEqual(self.accept(token).status_code, 400)
+            result = self.public.post(validate_url, {"token": token}, format="json")
+            self.assertEqual(result.status_code, 400)
+            self.assertEqual(result.data, {"token": "INVITATION_INVALID_OR_EXPIRED"})
         self.assertEqual(self.accept(token, new_password1="weak", new_password2="weak").status_code, 400)
         self.assertEqual(self.accept(token, new_password2="different").status_code, 400)
         self.assertEqual(self.accept(token).status_code, 200)
@@ -342,11 +353,23 @@ class TenantInvitationTests(TestCase):
         self.assertFalse(user.is_active)
 
     def test_invitation_email_escapes_tenant_markup(self):
-        self.tenant.name = '<script>alert("tenant")</script>'
-        self.tenant.save()
-        self.invite()
-        self.assertNotIn("<script>", mail.outbox[0].alternatives[0][0])
-        self.assertIn("&lt;script&gt;", mail.outbox[0].alternatives[0][0])
+        name = 'Orca & <b>QA</b> "Team"'
+        for language, prefix in (
+            ("en-US", "You have been invited to join"),
+            ("zh-CN", "你受邀加入租户"),
+            ("es", "Se te ha invitado a unirte a la organización"),
+        ):
+            with self.subTest(language=language):
+                self.tenant.name = name
+                self.tenant.default_language = language
+                self.tenant.save()
+                self.assertEqual(self.invite().status_code, 201)
+                message = mail.outbox[-1]
+                self.assertIn(f"{prefix} {name}", message.body)
+                html, mime_type = message.alternatives[0]
+                self.assertEqual(mime_type, "text/html")
+                self.assertIn(f"{prefix} Orca &amp; &lt;b&gt;QA&lt;/b&gt; &quot;Team&quot;", html)
+                self.assertNotIn("<b>QA</b>", html)
 
     def test_accepted_member_can_be_disabled_and_reenabled_without_another_invitation(self):
         self.invite()

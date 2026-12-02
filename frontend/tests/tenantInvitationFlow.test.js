@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { setImmediate as flushPromises } from 'node:timers/promises'
 import test from 'node:test'
 import vm from 'node:vm'
+import { baseCompile } from '@intlify/message-compiler'
 import * as vue from 'vue'
 import { createI18n } from 'vue-i18n'
+import { passwordManagementMessages } from '../src/locales/passwordManagement.js'
+import tableActionMessages from '../src/locales/tableActions.js'
 import {
   classifyInvitationRows,
   invitationCsvTemplate,
@@ -62,6 +66,60 @@ async function component(file, values = {}) {
 }
 
 const drawerFile = 'admin/pages/Management/TenantInvitationDrawer.vue'
+
+test('all registered dictionaries compile email and other @ messages', async () => {
+  const invalid = []
+  const visit = (value, key) => {
+    if (typeof value === 'string') {
+      if (value.includes('@')) {
+        baseCompile(value, {
+          onError: (error) => invalid.push(`${key}: ${error.message}`)
+        })
+      }
+    } else if (value && typeof value === 'object') {
+      for (const [name, entry] of Object.entries(value))
+        visit(entry, `${key}.${name}`)
+    }
+  }
+  for (const locale of ['en', 'zh-CN', 'es']) {
+    for (const directory of ['locales', 'admin/locales']) {
+      const path = `${directory}/${locale}.json`
+      visit(
+        JSON.parse(
+          await readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
+        ),
+        path
+      )
+    }
+    visit(tableActionMessages[locale], `tableActions.${locale}`)
+    visit(passwordManagementMessages[locale], `passwordManagement.${locale}`)
+  }
+  assert.deepEqual(invalid, [])
+})
+
+test('invitation and alert email examples render literally in every locale', async () => {
+  for (const locale of ['en', 'zh-CN', 'es']) {
+    const messages = JSON.parse(
+      await readFile(
+        new URL(`../src/admin/locales/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    )
+    const { global } = createI18n({
+      legacy: false,
+      locale,
+      messages: { [locale]: messages }
+    })
+    assert.equal(
+      global.t('invitations.bulk.placeholder'),
+      'li.na@example.com\nnew.hire@example.com'
+    )
+    assert.equal(
+      global.t('alertManagement.rules.emailRecipientsPlaceholder'),
+      'ops@example.com'
+    )
+  }
+})
 
 test('CSV guidance renders its delimiter and defaults in each locale', async () => {
   for (const [locale, ending] of [
@@ -200,6 +258,10 @@ test('accept invitation uses the hash credential and clears password inputs afte
     getFirstApiError,
     getPasswordPolicyError,
     authApi: {
+      validateTenantInvitation: async (data) => {
+        assert.equal(data.token, 'email-proof')
+        return { data: { data: { tenant_name: 'Orca & <b>QA</b>' } } }
+      },
       acceptTenantInvitation: (data) => {
         calls++
         assert.equal(data.token, 'email-proof')
@@ -213,6 +275,10 @@ test('accept invitation uses the hash credential and clears password inputs afte
     }
   })
   props.invitation = true
+  assert.equal(run('formVisible.value'), false)
+  await flushPromises()
+  assert.equal(run('formVisible.value'), true)
+  assert.equal(run('invitationTenantName.value'), 'Orca & <b>QA</b>')
   run(
     "form.newPassword1 = 'Strong-Password-79!'; form.newPassword2 = form.newPassword1"
   )
@@ -277,27 +343,39 @@ test('password guidance tracks policy boundaries and corrected confirmation', as
   assert.equal(run('validateForm()'), false)
 })
 
-test('expired invitation stays on the password form and asks for a new invitation', async () => {
+test('an unavailable invitation never opens a password form or exposes a tenant', async () => {
+  const route = vue.reactive({ hash: '', params: {} })
+  const checked = []
   const { props, run } = await component('pages/ResetPassword.vue', {
-    useRoute: () => ({ hash: '#token=expired', params: {} }),
+    useRoute: () => route,
     useRouter: () => ({}),
     getFirstApiError,
     getPasswordPolicyError,
     authApi: {
-      acceptTenantInvitation: async () => {
+      validateTenantInvitation: async ({ token }) => {
+        checked.push(token)
         throw {
-          response: { data: { token: ['INVITATION_INVALID_OR_EXPIRED'] } }
+          response: {
+            status: 400,
+            data: { token: ['INVITATION_INVALID_OR_EXPIRED'] }
+          }
         }
-      }
+      },
+      acceptTenantInvitation: () =>
+        assert.fail('Unavailable invitation must not submit')
     }
   })
   props.invitation = true
-  run(
-    "form.newPassword1 = 'Strong-Password-79!'; form.newPassword2 = form.newPassword1"
-  )
-  await run('handleSubmit()')
-  assert.equal(run('resetComplete.value'), false)
-  assert.equal(run('errorMessage.value'), 'invitation.invalid')
+  for (const hash of ['', '#token=expired', '#token=invalid']) {
+    route.hash = hash
+    await flushPromises()
+    assert.equal(run('resetLinkInvalid.value'), true)
+    assert.equal(run('formVisible.value'), false)
+    assert.equal(run('invitationTenantName.value'), null)
+    assert.equal(run('invitationFailure.value'), 'invitation.invalid')
+    await run('handleSubmit()')
+  }
+  assert.deepEqual(checked, ['expired', 'invalid'])
 })
 
 test('a rejected reset link discards password inputs and opens recovery', async () => {

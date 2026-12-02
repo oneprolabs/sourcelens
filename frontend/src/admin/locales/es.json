@@ -22,7 +22,7 @@
     },
     "bulk": {
       "emails": "Correos (uno por línea o separados por comas)",
-      "placeholder": "li.na@example.com\nnew.hire@example.com",
+      "placeholder": "li.na{'@'}example.com\nnew.hire{'@'}example.com",
       "imported": "Importado: {name}",
       "clearImport": "Borrar importación",
       "importCsv": "Importar CSV",
@@ -1974,7 +1974,7 @@
       "typeWebhook": "Webhook",
       "typeEmail": "Correo",
       "emailRecipients": "Destinatarios de correo",
-      "emailRecipientsPlaceholder": "ops@example.com",
+      "emailRecipientsPlaceholder": "ops{'@'}example.com",
       "emailRecipientsDesc": "Un destinatario por línea o separados por comas.",
       "selectAssistantsDesc": "Déjalo vacío para aplicarlo a todos los asistentes.",
       "nameRequired": "El nombre es obligatorio.",
