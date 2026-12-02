@@ -573,6 +573,7 @@
                 type="button"
                 class="knowledge-source-open"
                 :data-knowledge-detail-trigger="row.uuid"
+                :title="row.name"
                 :aria-label="`${t('common.viewDetails')}: ${row.name}`"
                 :aria-describedby="
                   knowledgeSyncNotes[row.uuid]
@@ -585,24 +586,15 @@
                 <div class="knowledge-card-icon">
                   <component
                     :is="knowledgeSourceIcon(row.plugin_key || row.source_type)"
-                    :size="20"
+                    :size="14"
                     aria-hidden="true"
                   />
                 </div>
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <h2 class="truncate text-sm font-semibold text-ink-900">
-                        {{ row.name }}
-                      </h2>
-                      <p
-                        class="mt-0.5 truncate text-xs text-ink-500"
-                        :title="dataSourceCardSource(row)"
-                      >
-                        {{ dataSourceCardSource(row) }}
-                      </p>
-                    </div>
-                  </div>
+                <div class="knowledge-card-copy">
+                  <h2 class="line-clamp-2">{{ row.name }}</h2>
+                  <p class="truncate" :title="dataSourceCardSource(row)">
+                    {{ dataSourceCardSource(row) }}
+                  </p>
                 </div>
               </div>
 
