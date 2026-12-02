@@ -970,6 +970,7 @@
     "platformStatsSearch": "Search tenant name / slug",
     "platformStatsEmpty": "No tenants match the filters",
     "platformStatsEmptyHint": "No tenants match these filters. Adjust or clear them to try again.",
+    "platformStatsNoSearchResults": "No tenants match “{keyword}”. Try a shorter search term or clear the filters.",
     "platformStatsNoData": "No tenant data yet",
     "platformStatsNoDataHint": "Tenant statistics will appear here once tenants are created and used.",
     "platformStatsClearFilters": "Clear all filters",

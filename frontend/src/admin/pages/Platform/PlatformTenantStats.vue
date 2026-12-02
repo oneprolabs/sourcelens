@@ -4,7 +4,7 @@
       <section class="tenant-stats-surface">
         <div class="admin-page-heading tenant-stats-heading">
           <div class="admin-heading-copy">
-            <h1>
+            <h1 ref="pageHeading" tabindex="-1">
               {{ t('management.platformStatsTitle') }}
               <span
                 v-if="!loading && !error && rows.length"
@@ -395,7 +395,14 @@
                     )
                   }}
                 </h2>
-                <p>
+                <p v-if="rows.length && searchTerm">
+                  {{
+                    t('management.platformStatsNoSearchResults', {
+                      keyword: searchTerm
+                    })
+                  }}
+                </p>
+                <p v-else>
                   {{
                     t(
                       rows.length
@@ -406,12 +413,21 @@
                 </p>
                 <BaseButton
                   v-if="rows.length"
-                  class="tenant-stats-clear-filters"
+                  class="tenant-stats-empty-action tenant-stats-clear-filters"
                   variant="ghost"
                   size="sm"
                   @click="clearFilters"
                   >{{ t('management.platformStatsClearFilters') }}</BaseButton
                 >
+                <BaseButton
+                  v-else
+                  class="tenant-stats-empty-action tenant-stats-create"
+                  size="sm"
+                  @click="showCreateTenant = true"
+                >
+                  <Plus :size="14" aria-hidden="true" />
+                  {{ t('management.createTenant.title') }}
+                </BaseButton>
               </div>
             </div>
             <PaginationBar
@@ -486,6 +502,11 @@
           </section>
         </div>
       </section>
+      <TenantCreateDrawer
+        :show="showCreateTenant"
+        @close="showCreateTenant = false"
+        @created="handleTenantCreated"
+      />
       <TenantSummaryDrawer
         :tenant="selectedTenant"
         :starting-tenant-id="startingTenantId"
@@ -507,6 +528,7 @@ import {
   Download,
   Layers,
   MessageSquare,
+  Plus,
   Search,
   X,
   Zap
@@ -525,8 +547,10 @@ import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import ListResultState from '@/pages/lens/components/ListResultState.vue'
 import { getPlatformTenantStats, getPlatformTenants } from '@/api/platform'
+import { useToast } from '@/composables/useToast'
 import { sumTenantCosts } from './tenantStatsCosts'
 import { useEnterTenant } from './useEnterTenant'
+import TenantCreateDrawer from './TenantCreateDrawer.vue'
 import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 
 const { t, locale } = useI18n()
@@ -538,7 +562,10 @@ const rows = ref([])
 const loading = ref(false)
 const error = ref('')
 const search = ref('')
+const searchTerm = computed(() => search.value.trim())
 const searchInput = ref(null)
+const pageHeading = ref(null)
+const showCreateTenant = ref(false)
 const statusFilter = ref('')
 const sortKey = ref('run_count')
 const sortDir = ref('desc')
@@ -718,7 +745,7 @@ const segments = computed(() => [
 ])
 
 const filteredRows = computed(() => {
-  const keyword = search.value.trim().toLowerCase()
+  const keyword = searchTerm.value.toLowerCase()
   const filtered = rows.value.filter((row) => {
     if (statusFilter.value && row.status !== statusFilter.value) return false
     if (!keyword) return true
@@ -919,6 +946,22 @@ async function fetchStats() {
   } finally {
     loading.value = false
   }
+}
+
+async function handleTenantCreated(result, setupMode) {
+  showCreateTenant.value = false
+  const { showSuccess, showError } = useToast()
+  const options = { placement: 'bottom' }
+  if (result.invitation_delivered)
+    showSuccess(t('management.createTenant.created'), undefined, options)
+  else
+    showError(t('management.createTenant.deliveryFailed'), undefined, options)
+
+  await fetchStats()
+  if (setupMode === 'proxy') await enterTenant(result.tenant?.uuid)
+  await nextTick()
+  if (document.activeElement === document.body)
+    pageHeading.value?.focus({ preventScroll: true })
 }
 
 onMounted(fetchStats)
@@ -1167,9 +1210,6 @@ onMounted(fetchStats)
   align-items: center;
   gap: 11px;
   padding: 56px 20px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 8px;
-  background: var(--sl-bg-surface);
   text-align: center;
 }
 .tenant-stats-empty-icon {
@@ -1177,8 +1217,8 @@ onMounted(fetchStats)
   width: 44px;
   height: 44px;
   place-items: center;
-  border-radius: 12px;
-  background: var(--sl-bg-hover);
+  border-radius: 22px;
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-subtle);
 }
 .tenant-stats-load-error {
@@ -1194,25 +1234,42 @@ onMounted(fetchStats)
   color: var(--sl-text-primary);
   font-size: 15px;
   font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
 }
 .tenant-stats-empty p {
   max-width: 46ch;
   color: var(--sl-text-muted);
   font-size: 12.5px;
   line-height: 1.65;
+  overflow-wrap: anywhere;
 }
-.tenant-stats-empty {
-  border: 0;
-  border-radius: 0;
+.tenant-stats-empty-action {
+  height: 36px;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 0 18px;
+  line-height: 1;
+  letter-spacing: normal;
 }
 .tenant-stats-clear-filters {
-  margin-top: 4px;
-  padding-right: 18px;
-  padding-left: 18px;
+  color: var(--sl-text-secondary);
 }
-@media (min-width: 768px) {
-  .tenant-stats-clear-filters {
-    height: 36px;
+.tenant-stats-empty .tenant-stats-create[data-variant='primary'] {
+  color: #0f1530;
+}
+.tenant-stats-empty .tenant-stats-create[data-variant='primary']:hover {
+  background: #6384f4;
+}
+:global(:root[data-theme='dark'])
+  .tenant-stats-empty
+  .tenant-stats-create:hover {
+  background: #849df7;
+  filter: brightness(1.08);
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .tenant-stats-empty-action {
+    height: 44px;
   }
 }
 :global(:root[data-theme='dark'] .tenant-stats-warning),

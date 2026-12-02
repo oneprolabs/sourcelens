@@ -970,6 +970,7 @@
     "platformStatsSearch": "搜索租户名称 / 标识",
     "platformStatsEmpty": "没有符合条件的租户",
     "platformStatsEmptyHint": "当前筛选条件下没有租户，请调整或清除筛选。",
+    "platformStatsNoSearchResults": "没有找到包含「{keyword}」的租户。试试更短的关键词，或清除筛选。",
     "platformStatsNoData": "还没有租户数据",
     "platformStatsNoDataHint": "创建租户并产生使用后，这里会显示各租户的统计。",
     "platformStatsClearFilters": "清除全部筛选",

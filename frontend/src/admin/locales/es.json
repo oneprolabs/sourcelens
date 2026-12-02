@@ -970,6 +970,7 @@
     "platformStatsSearch": "Buscar nombre / identificador",
     "platformStatsEmpty": "Ningún arrendatario coincide",
     "platformStatsEmptyHint": "Ningún arrendatario coincide con estos filtros. Ajústalos o bórralos para volver a intentar.",
+    "platformStatsNoSearchResults": "No se encontraron arrendatarios que coincidan con «{keyword}». Prueba un término más corto o borra los filtros.",
     "platformStatsNoData": "Aún no hay datos de arrendatarios",
     "platformStatsNoDataHint": "Las estadísticas aparecerán aquí cuando se creen y utilicen arrendatarios.",
     "platformStatsClearFilters": "Borrar todos los filtros",
