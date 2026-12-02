@@ -568,6 +568,16 @@
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              class="knowledge-pagination admin-pagination-touch-layout"
+              prototype
+              numbered
+              v-model:page-size="pageSize"
+              :current-page="currentPage"
+              :total="totalDataSources"
+              @update:current-page="changeKnowledgePage"
+              @page-size-change="handlePageSizeChange"
+            />
           </div>
           <div v-else class="knowledge-grid">
             <article
@@ -733,13 +743,15 @@
             </article>
           </div>
           <PaginationBar
-            v-if="totalDataSources > 0"
+            v-if="knowledgeLayout !== 'table'"
+            class="knowledge-pagination knowledge-card-pagination admin-pagination-touch-layout"
+            prototype
+            numbered
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalDataSources"
+            @update:current-page="changeKnowledgePage"
             @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
           />
         </div>
       </section>
@@ -1264,19 +1276,33 @@ const searchInputPlaceholder = computed(() => {
 
 function handlePageSizeChange() {
   currentPage.value = 1
-  load()
+  void loadKnowledgePage('[role="combobox"]')
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-  load()
+function changeKnowledgePage(page) {
+  if (page < 1 || page > totalPages.value || page === currentPage.value) return
+  currentPage.value = page
+  void loadKnowledgePage('[aria-current="page"]')
 }
 
-function goNextPage() {
-  if (currentPage.value >= totalPages.value) return
-  currentPage.value += 1
-  load()
+async function loadKnowledgePage(selector) {
+  const hadFocus = knowledgePage.value
+    ?.querySelector('.knowledge-pagination')
+    ?.contains(document.activeElement)
+  const result = load()
+  const requestId = loadRequestId
+  await result
+  if (!hadFocus || requestId !== loadRequestId || !pageActive) return
+  await nextTick()
+  if (requestId !== loadRequestId || document.activeElement !== document.body)
+    return
+  const page = knowledgePage.value
+  const target =
+    page?.querySelector(`.knowledge-pagination ${selector}`) ??
+    page?.querySelector(
+      '.knowledge-pagination [role="combobox"], .knowledge-load-error button, [data-knowledge-state="error"] button'
+    )
+  target?.focus()
 }
 
 function datasourceListParams() {
@@ -3775,5 +3801,42 @@ watch(bulkIdentity, () => {
   border: 1px solid var(--sl-border-default);
   border-radius: 10px;
   background: var(--sl-bg-surface);
+}
+.knowledge-pagination {
+  padding-block: 9px;
+  font-size: 13px;
+}
+.knowledge-card-pagination {
+  margin-top: 12px;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .knowledge-pagination :deep(.admin-page-button),
+  .knowledge-pagination :deep(button[role='combobox']) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 560px) {
+  .knowledge-pagination :deep(.admin-page-nav-wide .admin-page-distant),
+  .knowledge-pagination :deep(.admin-page-nav-wide .admin-page-ellipsis) {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .knowledge-pagination {
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .knowledge-list-body :deep(.knowledge-pagination:has(.admin-page-nav)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .knowledge-list-body
+    :deep(.knowledge-pagination:has(.admin-page-nav) > span:first-child) {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
 }
 </style>
