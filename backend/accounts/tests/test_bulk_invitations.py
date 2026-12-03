@@ -5,9 +5,10 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.core.cache import cache
 from django.db import close_old_connections, connection
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import AuditLog, Tenant, TenantGroup, TenantMembership
@@ -69,6 +70,7 @@ class BulkInvitationTests(TestCase):
         self.assertNotIn(str(self.other.pk), str(result))
         self.assertEqual(get_user_model().objects.count(), count)
 
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_send_processes_only_valid_new_rows_and_preserves_per_row_configuration(self):
         """Invalid or duplicate recipients do not block valid invitations."""
         entries = [
@@ -77,11 +79,14 @@ class BulkInvitationTests(TestCase):
             self.row("one@example.test"),
             self.row("two@example.test"),
         ]
-        with patch("accounts.services.tenant_invitations.send_invitation_email") as send:
-            response = self.send(entries)
+        response = self.send(entries)
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual((response.data["sent"], response.data["skipped"], response.data["failed"]), (2, 2, 0))
-        self.assertEqual(send.call_count, 2)
+        self.assertEqual(len(mail.outbox), 2)
+        for message in mail.outbox:
+            html = message.alternatives[0][0]
+            self.assertTrue(">SourceLens</span>" in html and ">接受邀请</a>" in html)
+            self.assertTrue("你受邀加入租户 Bulk invitations。" in html)
         user = get_user_model().objects.get(email="one@example.test")
         self.assertFalse(user.is_active)
         self.assertEqual(

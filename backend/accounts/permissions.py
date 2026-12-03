@@ -2,7 +2,7 @@
 
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
-from accounts.access import get_effective_feature_keys, get_user_membership
+from accounts.access import get_effective_feature_keys, get_user_membership, is_platform_super_admin
 
 
 class HasRequiredFeature(BasePermission):
@@ -45,6 +45,8 @@ class HasPlatformSuperAdmin(BasePermission):
         user = request.user
         if not user or not user.is_authenticated:
             return False
+        if request.headers.get("X-Console-Scope") == "tenant":
+            return False
         if user.is_superuser:
             return True
         from accounts.models import Profile
@@ -73,7 +75,11 @@ class HasTenantAdminAccess(BasePermission):
         delegated = is_delegated_request()
         membership = get_user_membership(user)
         if membership is None:
-            return self.allow_legacy and not delegated and user.is_staff
+            if not (self.allow_legacy and not delegated and user.is_staff):
+                return False
+            return request.headers.get("X-Console-Scope") != "tenant" or not (
+                user.is_superuser or is_platform_super_admin(user)
+            )
         if not delegated and HasPlatformSuperAdmin().has_permission(request, view):
             return False
         if not (membership.role == "tenant_admin" and can_manage_membership_tenant(membership)):

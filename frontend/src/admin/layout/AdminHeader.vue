@@ -29,7 +29,10 @@
       <AdminNotificationInbox
         :key="inboxScopeKey"
         :platform="route.meta.console === 'platform'"
-        :read-only="userStore.delegation?.mode === 'readonly'"
+        :read-only="
+          route.meta.console !== 'platform' &&
+          userStore.delegation?.mode === 'readonly'
+        "
       />
       <router-link
         :to="assistantReturnPath"

@@ -25,6 +25,7 @@ from accounts.views.tenant_invitations import (
     AcceptTenantInvitationView,
     TenantInvitationResendView,
     TenantInvitationView,
+    ValidateTenantInvitationView,
 )
 from accounts.views import (
     CheckVirtualEmailUsernameView,
@@ -137,6 +138,7 @@ urlpatterns = [
     path('api/v1/tenant/invitations/<int:user_id>/resend', TenantInvitationResendView.as_view(),
          name='tenant_invitation_resend'),
     path('api/v1/auth/invitations/accept', AcceptTenantInvitationView.as_view(), name='tenant_invitation_accept'),
+    path('api/v1/auth/invitations/validate', ValidateTenantInvitationView.as_view(), name='tenant_invitation_validate'),
     path('api/v1/tenant/overview', TenantOverviewView.as_view(), name='current_tenant_overview'),
     path(
         'api/v1/tenant',

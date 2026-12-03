@@ -78,14 +78,6 @@
           <title>{{ sampleDescription(point.sample) }}</title>
         </rect>
       </svg>
-      <details class="load-history-details">
-        <summary>{{ t('lensAdmin.detail.loadHistorySamples') }}</summary>
-        <ul>
-          <li v-for="point in chart.segments.flat()" :key="point.index">
-            {{ sampleDescription(point.sample) }}
-          </li>
-        </ul>
-      </details>
     </template>
   </section>
 </template>
@@ -197,21 +189,5 @@ onUnmounted(() => {
   gap: 12px;
   color: var(--sl-text-muted);
   font-size: 13px;
-}
-.load-history-details {
-  color: var(--sl-text-muted);
-  font-size: 12px;
-}
-.load-history-details summary {
-  cursor: pointer;
-}
-.load-history-details ul {
-  margin-top: 8px;
-}
-@media (max-width: 820px), (pointer: coarse) {
-  .load-history-details summary {
-    min-height: 44px;
-    align-content: center;
-  }
 }
 </style>

@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: Creating a tenant defaults to letting its administrator configure it. Platform administrators stay in the platform console unless they explicitly choose to help configure the tenant.
+zh-CN: 新建租户默认交由租户管理员自行配置。平台管理员只有明确选择帮忙配置时才会进入代管。
+es: Al crear una organización, su administrador se encarga de configurarla de forma predeterminada. Los administradores de la plataforma permanecen en su consola salvo que elijan ayudar con la configuración.

@@ -3,6 +3,28 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import * as vue from 'vue'
+import { createI18n } from 'vue-i18n'
+
+for (const locale of ['en', 'es', 'zh-CN']) {
+  test(`creation renders the email example in ${locale}`, async () => {
+    const messages = JSON.parse(
+      await readFile(
+        new URL(`../src/admin/locales/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    )
+    const { global } = createI18n({
+      legacy: false,
+      locale,
+      messages: { [locale]: messages }
+    })
+
+    assert.equal(
+      global.t('management.createTenant.emailPlaceholder'),
+      'admin@xinghai.com'
+    )
+  })
+}
 
 async function createDrawer(
   createPlatformTenant,
@@ -57,6 +79,21 @@ test('creation keeps the reviewed form stable and prevents duplicate submissions
   await request
   assert.equal(drawer.events[0][0], 'created')
   assert.equal(drawer.events[0][1].invitation_delivered, false)
+})
+
+test('creating without opting into platform setup leaves configuration to the tenant', async () => {
+  const drawer = await createDrawer(async () => ({
+    tenant: { uuid: 'tenant' }
+  }))
+  await drawer.run('submit()')
+  assert.equal(drawer.events[0][2], 'self')
+
+  const helpDrawer = await createDrawer(async () => ({
+    tenant: { uuid: 'tenant' }
+  }))
+  helpDrawer.run("setupMode.value = 'proxy'")
+  await helpDrawer.run('submit()')
+  assert.equal(helpDrawer.events[0][2], 'proxy')
 })
 
 test('node choices are sent with the tenant and can be empty', async () => {

@@ -1,7 +1,9 @@
 {
   "invitation": {
     "title": "Aceptar invitación",
-    "subtitle": "Establece una contraseña para activar tu cuenta.",
+    "subtitle": "Establece una contraseña para unirte a {tenant}.",
+    "unavailableTitle": "Invitación no disponible",
+    "checkFailed": "No se pudo comprobar la invitación. Actualiza la página para volver a intentarlo.",
     "submit": "Establecer contraseña y unirse",
     "successTitle": "Te has unido a la organización",
     "successMessage": "Tu cuenta está activa. Inicia sesión con el correo invitado y la nueva contraseña.",
@@ -1393,6 +1395,7 @@
     "memberOwnershipHint": "La plataforma solo ve el resumen de pertenencia. Grupos, permisos, conversaciones y uso permanecen dentro del arrendatario; entra en delegación para actuar.",
     "memberApiKeyCount": "{count}",
     "platformApiKeysTitle": "Resumen de claves API",
+    "myTenant": "Mi organización",
     "platformConsole": "Consola de plataforma",
     "platformApiKeysSubtitle": "Claves API de todos los arrendatarios (solo lectura; solo desactivar o revocar, nunca crear ni ver la clave)",
     "platformApiKeysSearch": "Buscar nombre / arrendatario / creador / prefijo",

@@ -1,8 +1,10 @@
 """Platform tenant onboarding and initial administrator activation."""
 
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -87,6 +89,54 @@ class PlatformTenantCreationTests(TestCase):
             self.client.post(f"/api/v1/platform/tenants/{tenant.pk}/invitation", {}, format="json").status_code,
             404,
         )
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_opening_first_admin_invitation_does_not_consume_it(self):
+        """A scanner and a refresh see context; only successful acceptance consumes the link."""
+
+        name = 'Orca & <b>QA</b> "Team"'
+        created = self.client.post("/api/v1/platform/tenants", {**self.payload, "name": name}, format="json")
+        self.assertEqual(created.status_code, 201)
+        link = next(line for line in mail.outbox[0].body.splitlines() if "/accept-invitation#" in line)
+        token = parse_qs(urlsplit(link).fragment)["token"][0]
+        public = APIClient()
+        context_url = "/api/v1/auth/invitations/validate"
+        accept_url = "/api/v1/auth/invitations/accept"
+        payload = {"token": token, "new_password1": "Strong-password-987!", "new_password2": "Strong-password-987!"}
+
+        for _ in range(2):
+            result = public.post(context_url, {"token": token, "tenant_name": "Not the tenant"}, format="json")
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.data, {"tenant_name": name})
+            self.assertIn("no-store", result["Cache-Control"])
+            self.assertEqual(Tenant.objects.get(slug="example").status, Tenant.Status.PENDING)
+            self.assertFalse(AuditLog.objects.filter(action="member.join").exists())
+
+        self.assertEqual(public.post(accept_url, payload, format="json").status_code, 200)
+        checked = public.post(context_url, {"token": token}, format="json")
+        self.assertEqual(checked.status_code, 400)
+        self.assertEqual(checked.data, {"token": "INVITATION_INVALID_OR_EXPIRED"})
+        self.assertEqual(public.post(accept_url, payload, format="json").status_code, 400)
+        self.assertEqual(AuditLog.objects.filter(action="member.join").count(), 1)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_platform_resend_uses_the_same_branded_mail_with_a_new_link(self):
+        created = self.client.post("/api/v1/platform/tenants", self.payload, format="json")
+        self.assertEqual(created.status_code, 201)
+        tenant = Tenant.objects.get(slug="example")
+        resending = self.client.post(f"/api/v1/platform/tenants/{tenant.pk}/invitation", {}, format="json")
+        self.assertEqual(resending.status_code, 200)
+        self.assertTrue(resending.data["invitation_delivered"])
+        self.assertEqual(len(mail.outbox), 2)
+        links = []
+        for message in mail.outbox:
+            html = message.alternatives[0][0]
+            self.assertTrue(">SourceLens</span>" in html and ">接受邀请</a>" in html)
+            self.assertTrue("你受邀加入租户 Example。" in html)
+            link = next(line for line in message.body.splitlines() if "/accept-invitation#" in line)
+            self.assertTrue(f'href="{link}"' in html)
+            links.append(link)
+        self.assertTrue(links[0] != links[1])
 
     @patch("accounts.services.tenant_invitations.send_invitation_email")
     def test_pending_tenant_delegation_can_configure_only_its_own_resources(self, send):

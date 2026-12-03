@@ -180,6 +180,35 @@ test('a pending list completes without overriding an explicit session selection'
   assert.equal(context.selectedSessionUuid.value, 'searched-session')
 })
 
+for (const hasSessions of [false, true]) {
+  test(`loading ${hasSessions ? 'existing sessions' : 'an empty session list'} preserves the My Shares link`, async () => {
+    const listing = deferred()
+    const { context, session } = sessionListContext({
+      archived: false,
+      mutation: deferred(),
+      listing
+    })
+    context.route = { name: 'LensSmartChat', query: { panel: 'shares' } }
+    context.isSmartCollaborationRoute.value = true
+    context.router.replace = () =>
+      assert.fail('The My Shares link was replaced')
+    const selectSession = context.selectSession
+    context.selectSession = async (entry, updateRoute) => {
+      if (updateRoute) context.router.replace()
+      await selectSession(entry)
+    }
+
+    const loading = context.loadSessions()
+    listing.resolve(hasSessions ? [session] : [])
+    await loading
+
+    assert.equal(
+      context.selectedSessionUuid.value,
+      hasSessions ? session.uuid : ''
+    )
+  })
+}
+
 for (const { archived, action, destination } of [
   { archived: false, action: 'archiveManagedSession', destination: 'archived' },
   { archived: true, action: 'restoreManagedSession', destination: 'recent' }

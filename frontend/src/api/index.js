@@ -1,3 +1,4 @@
+import { consoleScopeHeaders } from '@/utils/consoleScope'
 import axios from 'axios'
 import apiConfig from '@/config/api'
 import { expiredLoginUrl } from '@/utils/authRedirect'
@@ -73,16 +74,7 @@ api.interceptors.request.use(
     const uiLanguage = localStorage.getItem('userLanguage') || 'en'
     config.headers['Accept-Language'] = uiLanguage
 
-    try {
-      const delegation = JSON.parse(
-        sessionStorage.getItem('tenant_delegation') || 'null'
-      )
-      if (delegation?.delegation_id) {
-        config.headers['X-Delegation-ID'] = delegation.delegation_id
-      }
-    } catch {
-      sessionStorage.removeItem('tenant_delegation')
-    }
+    Object.assign(config.headers, consoleScopeHeaders())
 
     return config
   },

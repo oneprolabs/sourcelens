@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="{{ email_language }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{% endblock %}</title>
+  <style>
+    @media only screen and (max-width:480px) {
+      .email-shell { padding:24px 12px !important; }
+      .email-card { padding:24px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,{% if email_language == 'zh-CN' %}'PingFang SC','Hiragino Sans GB','Microsoft YaHei'{% else %}'Segoe UI',Roboto,Helvetica,Arial{% endif %},sans-serif;">
+  <table class="email-shell" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f1f5f9;padding:40px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+          <tr>
+            <td align="center" style="padding-bottom:24px;">
+              <span style="display:inline-block;background-color:#1c319f;border-radius:12px;padding:10px 20px;color:#ffffff;font-size:18px;font-weight:700;">SourceLens</span>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-card" style="background-color:#ffffff;border-radius:16px;padding:40px;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+              <h1 style="margin:0 0 12px;font-size:22px;color:#111827;">{% block heading %}{% endblock %}</h1>
+              <p style="margin:0 0 28px;font-size:15px;color:#6b7280;line-height:1.6;overflow-wrap:anywhere;">
+                {% block intro %}{% endblock %}
+              </p>
+              <p style="margin:0 0 28px;text-align:center;">
+                <a href="{{ action_url }}" style="display:inline-block;border-radius:8px;background-color:#2440c5;padding:12px 24px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">{% block action %}{% endblock %}</a>
+              </p>
+              <p style="margin:0 0 8px;font-size:13px;color:#6b7280;line-height:1.6;">
+                {% block fallback %}{% endblock %}
+              </p>
+              <p style="margin:0 0 24px;font-size:12px;line-height:1.6;word-break:break-all;">
+                <a href="{{ action_url }}" style="color:#2440c5;">{{ action_url }}</a>
+              </p>
+              <p style="margin:0;font-size:13px;color:#854d0e;line-height:1.6;">
+                {% block notice %}{% endblock %}
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 8px 0;text-align:center;font-size:12px;color:#475569;">
+              &copy; SourceLens
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

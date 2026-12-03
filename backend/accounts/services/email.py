@@ -312,9 +312,8 @@ class PasswordResetEmailService:
             )
 
             html_content = render_to_string(template, {
-                'reset_url': reset_url,
-                'uid': uid,
-                'token': token,
+                'action_url': reset_url,
+                'email_language': language if language in ('zh-CN', 'es') else 'en',
                 'expiry_hours': max(
                     1,
                     settings.PASSWORD_RESET_TIMEOUT // 3600,

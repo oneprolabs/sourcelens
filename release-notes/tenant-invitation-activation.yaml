@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Tenant invitations identify the target tenant. Used or invalid links no longer show a password form, and the member invitation form opens correctly.
+zh-CN: 租户邀请会明确显示目标租户。已使用或无效的邀请链接不再显示密码表单，成员邀请表单可正常打开。
+es: Las invitaciones indican la organización de destino. Los enlaces usados o no válidos ya no muestran el formulario de contraseña y el formulario de invitación de miembros se abre correctamente.

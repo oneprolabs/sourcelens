@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: Fixed an error that prevented platform administrators from opening the Create tenant form.
+zh-CN: 修复平台管理员打开「创建租户」表单时报错的问题。
+es: Se corrigió un error que impedía a los administradores de la plataforma abrir el formulario de creación de arrendatarios.

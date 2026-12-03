@@ -53,6 +53,8 @@ class DelegationContextMiddleware:
     def __call__(self, request):
         delegation_id = request.META.get("HTTP_X_DELEGATION_ID")
         if delegation_id:
+            if request.headers.get("X-Console-Scope") == "tenant":
+                return JsonResponse({"detail": "Console scopes cannot be combined."}, status=403)
             try:
                 delegation_id = UUID(delegation_id)
             except ValueError:

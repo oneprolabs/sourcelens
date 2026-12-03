@@ -75,13 +75,13 @@ export function getProtectedRouteRedirect(user, meta, delegation = null) {
   if (meta.console === 'platform' && !platformAdmin) return '/403'
   if (meta.console === 'tenant') {
     if (platformAdmin) {
-      if (
-        !delegation?.delegation_id ||
-        !(Date.parse(delegation.expires_at) > Date.now())
-      ) {
+      if (delegation?.delegation_id) {
+        if (!(Date.parse(delegation.expires_at) > Date.now()))
+          return '/management/platform/tenants'
+        if (meta.tenantIdentityOnly) return '/management/lens/assistants'
+      } else if (!user?.tenant_admin_access) {
         return '/management/platform/tenants'
       }
-      if (meta.tenantIdentityOnly) return '/management/lens/assistants'
     } else if (!hasFeature(user, 'admin_console')) {
       return '/403'
     }
