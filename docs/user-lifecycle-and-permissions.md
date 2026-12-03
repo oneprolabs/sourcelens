@@ -1,6 +1,8 @@
 # SourceLens account lifecycle and permission boundaries
 
-This guide covers the product consoles and APIs. Django Admin and database access are separate operator privileges. The deployment must contain the public signup and self-service account closure changes for those flows to be available.
+This guide covers the product consoles and APIs. Django Admin and database access are separate operator privileges.
+Public signup and self-service account closure are available only on deployments that include
+[the changes in PR #828](https://github.com/oneprolabs/sourcelens/pull/828).
 
 ## Identity and scope
 
@@ -68,5 +70,5 @@ To join an existing tenant, accept that tenant's invitation before signing up in
 
 - Identity and roles: [account models](../backend/accounts/models.py), [access](../backend/accounts/access.py), [permissions](../backend/accounts/permissions.py), [delegation](../backend/accounts/delegation.py).
 - Entry and governance: [registration](../backend/accounts/services/registration.py), [invitations](../backend/accounts/services/tenant_invitations.py), [platform tenants](../backend/accounts/views/platform.py), [platform members](../backend/accounts/views/platform_members.py).
-- Member and account lifecycle: [member management](../backend/accounts/services/member_management.py), [member deletion](../backend/accounts/services/member_deletion.py), [account closure](../backend/accounts/services/account_closure.py), [refresh tokens](../backend/accounts/serializers_login.py).
+- Member and account lifecycle: [member management](../backend/accounts/services/member_management.py), [member deletion](../backend/accounts/services/member_deletion.py), [refresh tokens](../backend/accounts/serializers_login.py).
 - Resource and credential limits: [assistant models](../backend/lens/models.py), [assistant configuration](../backend/lens/assistant_management.py), [run access](../backend/lens/run_access.py), [sharing policy](../backend/lens/public_share.py), [credential allowlists](../backend/core/settings/rest.py).
