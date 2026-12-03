@@ -6,9 +6,9 @@
           <h1>
             {{ t('management.platformApiKeysTitle') }}
             <span
-              v-if="!loading && !error && statusCounts.all > 0"
+              v-if="!error && statusCounts.all > 0"
               class="admin-heading-count"
-              >{{ statusCounts.all }}</span
+              >{{ countLabel(statusCounts.all) }}</span
             >
           </h1>
           <p>{{ t('management.platformApiKeysSubtitle') }}</p>
@@ -46,13 +46,15 @@
               @click="selectStatus(segment.value)"
             >
               {{ segment.label }}
-              <small v-if="segment.count != null">{{ segment.count }}</small>
+              <small v-if="segment.count != null">{{
+                countLabel(segment.count)
+              }}</small>
             </button>
           </div>
           <div
             class="admin-toolbar-search platform-list-search platform-list-search-compact"
           >
-            <Search :size="14" aria-hidden="true" />
+            <AdminNavIcon name="search" width="14" height="14" />
             <input
               ref="searchField"
               v-model="searchInput"
@@ -72,35 +74,49 @@
               <X :size="14" aria-hidden="true" />
             </button>
           </div>
-          <BaseSelect
-            v-model="tenantFilter"
-            class="admin-filter-chip platform-api-keys-select"
-            :class="{ 'is-set': tenantFilter }"
-            :full-width="false"
-            filter-menu
-            :aria-label="t('management.memberTenant')"
-          >
-            <template #selected="{ option }">
-              <span class="admin-filter-label">
-                <Plus v-if="!tenantFilter" :size="12" aria-hidden="true" />
-                {{ t('management.platformTenant')
-                }}<template v-if="tenantFilter">：{{ option?.label }}</template>
-              </span>
-            </template>
-            <template #option="{ option }">
-              <span class="platform-api-keys-tenant-option">{{
-                option.label
-              }}</span>
-            </template>
-            <option value="">{{ t('management.auditAllTenants') }}</option>
-            <option
-              v-for="tenant in tenants"
-              :key="tenant.uuid"
-              :value="tenant.uuid"
+          <div class="platform-api-keys-scope">
+            <BaseSelect
+              v-model="tenantFilter"
+              class="admin-filter-chip platform-api-keys-select"
+              :class="{ 'is-set': tenantFilter }"
+              :full-width="false"
+              filter-menu
+              :aria-label="t('management.memberTenant')"
             >
-              {{ tenant.name }}
-            </option>
-          </BaseSelect>
+              <template #selected="{ option }">
+                <span class="admin-filter-label">
+                  <Plus v-if="!tenantFilter" :size="12" aria-hidden="true" />
+                  {{ t('management.platformTenant')
+                  }}<template v-if="tenantFilter"
+                    >：{{ option?.label }}</template
+                  >
+                </span>
+              </template>
+              <template #option="{ option }">
+                <span class="platform-api-keys-tenant-option">{{
+                  option.label
+                }}</span>
+              </template>
+              <option value="">{{ t('management.auditAllTenants') }}</option>
+              <option
+                v-for="tenant in tenants"
+                :key="tenant.uuid"
+                :value="tenant.uuid"
+              >
+                {{ tenant.name }}
+              </option>
+            </BaseSelect>
+            <label v-if="rows.length" class="platform-api-keys-select-page">
+              <input
+                type="checkbox"
+                :checked="allSelected"
+                :indeterminate="selectedKeys.length > 0 && !allSelected"
+                :disabled="loading || mutating || !!bulkAction"
+                @change="selectPage($event.target.checked)"
+              />
+              <span>{{ t('management.apiKeyBulk.selectPage') }}</span>
+            </label>
+          </div>
           <button
             v-if="creatorFilter"
             type="button"
@@ -119,6 +135,7 @@
           </button>
           <BaseButton
             v-if="hasFilters || searchInput"
+            class="platform-api-keys-clear-filters"
             type="button"
             size="sm"
             variant="ghost"
@@ -127,17 +144,6 @@
             {{ t('management.memberClearFilters') }}
           </BaseButton>
         </form>
-
-        <label v-if="rows.length" class="platform-api-keys-select-page">
-          <input
-            type="checkbox"
-            :checked="allSelected"
-            :indeterminate="selectedKeys.length > 0 && !allSelected"
-            :disabled="loading || mutating || !!bulkAction"
-            @change="selectPage($event.target.checked)"
-          />
-          {{ t('management.apiKeyBulk.selectPage') }}
-        </label>
 
         <ApiKeyBulkToolbar
           v-if="selectedKeys.length"
@@ -537,6 +543,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminNavIcon from '@/admin/layout/AdminNavIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -720,8 +727,6 @@ function countLabel(value) {
 
 async function fetchKeys() {
   const version = ++requestVersion
-  summary.value = null
-  statusCounts.value = {}
   selectedKeys.value = []
   loading.value = true
   try {
@@ -893,7 +898,11 @@ async function confirmForceAction() {
   }
 }
 
-watch([tenantFilter, creatorFilter], applyFilters)
+watch([tenantFilter, creatorFilter], () => {
+  summary.value = null
+  statusCounts.value = {}
+  applyFilters()
+})
 
 onMounted(() => {
   fetchTenants()
@@ -916,7 +925,7 @@ onBeforeUnmount(() => {
   display: block;
 }
 .platform-api-keys-page .admin-heading-count {
-  font-family: var(--sl-font-mono, monospace);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   white-space: nowrap;
 }
 :global(
@@ -1013,24 +1022,37 @@ onBeforeUnmount(() => {
 }
 .platform-api-keys-toolbar .admin-toolbar-search > svg {
   flex: none;
+  color: var(--sl-text-primary);
+  opacity: 0.6;
 }
 .platform-api-keys-toolbar .admin-toolbar-search input[type='search'] {
   padding-inline: 0;
 }
 .platform-api-keys-toolbar .admin-status-tabs {
+  max-width: 100%;
   gap: 2px;
+  overflow-x: auto;
+  scroll-padding-inline: 3px;
+  scrollbar-width: none;
 }
 .platform-api-keys-toolbar .admin-status-tabs button {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
   font-size: 12px;
   line-height: 1;
 }
+.platform-api-keys-toolbar .admin-status-tabs button:focus-visible {
+  outline-offset: -2px;
+}
 .platform-api-keys-toolbar .admin-status-tabs small {
   margin-left: 0;
   color: var(--sl-text-subtle);
-  font: 500 10px / 1 var(--sl-font-mono, monospace);
+  font:
+    500 10px / 1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 .platform-api-keys-toolbar
   .admin-status-tabs
@@ -1040,6 +1062,12 @@ onBeforeUnmount(() => {
 }
 .platform-api-keys-select {
   max-width: 100%;
+}
+.platform-api-keys-scope {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
 }
 .platform-api-keys-select:not(.is-set) :deep(button[role='combobox']) {
   font-size: 12px;
@@ -1412,29 +1440,34 @@ onBeforeUnmount(() => {
     margin-top: 2px;
   }
   .platform-api-keys-toolbar {
-    padding-block: 8px;
-    row-gap: 4px;
+    padding-block: 6px;
+  }
+  .platform-api-keys-scope:has(.platform-api-keys-select-page)
+    .platform-api-keys-select.is-set {
+    max-width: min(220px, 55%);
   }
   .platform-api-keys-select-page {
     display: flex;
+    min-width: 44px;
     min-height: 44px;
     align-items: center;
     gap: 8px;
-    padding: 10px 16px;
+    padding-inline: 4px;
     color: var(--sl-text-secondary);
     font-size: 12px;
   }
   .platform-api-keys-select-page input {
     width: 16px;
     height: 16px;
+    flex: none;
     accent-color: var(--sl-brand-strong);
   }
-  .platform-api-keys-toolbar .admin-status-tabs {
-    flex-wrap: wrap;
-    column-gap: 1px;
-    overflow: visible;
+  .platform-api-keys-select-page span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .platform-api-keys-toolbar .admin-status-tabs button {
+    height: 28px;
     padding-inline: 6px;
   }
   .platform-api-keys-table colgroup,
@@ -1528,6 +1561,50 @@ onBeforeUnmount(() => {
   .platform-api-keys-actions :deep(.row-action-menu) {
     margin-block: -8px;
     margin-inline-end: -8px;
+  }
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .platform-api-keys-clear-filters[data-ui-button] {
+    min-height: 44px;
+  }
+}
+@media (any-pointer: coarse), (hover: none) {
+  .platform-api-keys-toolbar .admin-status-tabs {
+    padding-block: 0;
+  }
+  .platform-api-keys-toolbar .admin-status-tabs button {
+    min-width: 44px;
+    height: 44px;
+  }
+  .platform-api-keys-toolbar .admin-toolbar-search {
+    min-height: 44px;
+  }
+}
+@media (max-width: 820px) and ((any-pointer: coarse) or (hover: none)) {
+  .platform-api-keys-toolbar {
+    padding-block: 6px 4px;
+    row-gap: 0;
+  }
+}
+@media (min-width: 560px) and (max-width: 820px) {
+  .platform-api-keys-toolbar :is(.admin-status-tabs, .platform-api-keys-scope) {
+    max-width: calc(50% - 4px);
+  }
+}
+@media (min-width: 560px) and (max-width: 820px) and ((any-pointer: coarse) or (hover: none)) {
+  .platform-api-keys-toolbar {
+    padding-block-end: 6px;
+  }
+}
+@media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  .platform-api-keys-toolbar {
+    padding-block: 7px;
+  }
+}
+@media (min-width: 821px) and (max-width: 960px) and ((any-pointer: coarse) or (hover: none)) {
+  .platform-api-keys-toolbar {
+    padding-block: 4px;
+    row-gap: 4px;
   }
 }
 @media (max-width: 359px) {
