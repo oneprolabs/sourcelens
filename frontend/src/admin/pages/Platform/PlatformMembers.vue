@@ -1479,6 +1479,11 @@ onBeforeUnmount(() => {
     r: 1.2px;
   }
 }
+@media (max-width: 820px) and (pointer: coarse) {
+  .platform-members-toolbar {
+    padding-block: 6px 2px;
+  }
+}
 @media (max-width: 359px) {
   .platform-members-toolbar .admin-status-tabs button {
     padding-inline: 4px;
