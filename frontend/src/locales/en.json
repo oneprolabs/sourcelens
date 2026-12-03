@@ -828,6 +828,12 @@
     }
   },
   "auth": {
+    "registration": {
+      "title": "Create an account",
+      "description": "Verify your email to create your own organization and become its administrator. If you already have an account, you’ll sign in to it.",
+      "back": "Back to sign in",
+      "verify": "Verify and continue"
+    },
     "welcomeBack": "Welcome back",
     "sessionExpiredTitle": "Your session has expired",
     "sessionExpiredDetail": ". Sign in again to return to the page you were viewing.",

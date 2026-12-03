@@ -2,23 +2,90 @@
 Registration service for handling user registration operations.
 """
 
+import hashlib
 import logging
 import re
 import secrets
 from datetime import timedelta
+from uuid import uuid4
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 
 from accounts.models import (
     DEFAULT_ANSWER_LANGUAGE,
     Profile,
+    Tenant,
+    TenantMembership,
     normalize_answer_language,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def signup_username(email):
+    """Use one unique initial username for signups and invitations."""
+    return email if len(email) <= 150 else "invited_" + hashlib.sha256(email.encode()).hexdigest()
+
+
+def _lock_or_create_signup_user(email):
+    """Lock the existing email identity, or reserve its initial username."""
+    users = User.objects.select_for_update(no_key=True)
+    matching_users = users.filter(email__iexact=email)
+    if (user := matching_users.first()) is not None:
+        return user, False
+
+    try:
+        user, created = users.get_or_create(
+            username=signup_username(email), defaults={"email": email, "password": make_password(None)}
+        )
+    except IntegrityError:
+        # The conflicting row can be renamed before get_or_create retries its username lookup.
+        if (user := matching_users.first()) is not None:
+            return user, False
+        raise
+
+    if created:
+        # The email lookup can miss an uncommitted signup whose username changes before our insert.
+        if (existing_user := matching_users.exclude(pk=user.pk).first()) is not None:
+            # Discard only the unused row inserted by this transaction.
+            user.delete()
+            return existing_user, False
+    return user, created
+
+
+def _is_unclaimed_signup(user, profile):
+    """Allow a signup placeholder to be claimed without inheriting account privileges."""
+    return not (
+        user.is_staff
+        or user.is_superuser
+        or user.has_usable_password()
+        or profile.platform_role != Profile.PlatformRole.NONE
+        or user.socialaccount_set.exists()
+        or user.groups.exists()
+        or user.user_permissions.exists()
+        or hasattr(user, "membership")
+    )
+
+
+def provision_signup_tenant(user, language, timezone_str):
+    """Create a private workspace and its first administrator in the signup transaction."""
+    tenant_uuid = uuid4()
+    tenant = Tenant.objects.create(
+        uuid=tenant_uuid,
+        slug=f"workspace-{tenant_uuid.hex}",
+        name=user.email.split("@", 1)[0][:200],
+        contact_email=user.email,
+        default_language=language if language in {"zh-CN", "en-US"} else "en-US",
+        timezone=timezone_str if timezone_str in {"Asia/Shanghai", "UTC"} else "Asia/Shanghai",
+    )
+    TenantMembership.objects.create(
+        tenant=tenant, user=user, role=TenantMembership.Role.TENANT_ADMIN, joined_at=timezone.now()
+    )
 
 
 def check_username_uniqueness(username):
@@ -132,108 +199,58 @@ class RegistrationService:
         return True, ''
 
     @staticmethod
-    @transaction.atomic
-    def create_user_with_config(
-        email: str,
-        password: str,
-        username: str,
-        scene: str,
-        language: str,
-        timezone_str: str
-    ) -> User:
-        """
-        Create user with complete configuration in atomic transaction.
-
-        This method performs the following operations atomically:
-        1. Create User and Profile
-        2. Create EmailAlias for virtual email (if available)
-        3. Initialize prompt_config based on scene and language (if available)
-        4. Initialize email_config for auto_assign mode (if available)
-
-        Args:
-            email: User's real email address (for login)
-            password: User's password
-            username: Custom username for virtual email
-            scene: User's selected scene (chat, product_issue, etc.)
-            language: User language for the interface and generated content
-            timezone_str: User's timezone
-
-        Returns:
-            User: Created user instance
-
-        Raises:
-            ValueError: If validation fails or configuration error
-            Exception: If any step in the creation process fails
-        """
-        language = normalize_answer_language(language)
-        is_valid, error_msg = (
-            RegistrationService.validate_virtual_email_alias(
-                username
-            )
+    def lock_pending_registration(token: str) -> Profile:
+        """Lock the user first, then check the current link and membership under that lock."""
+        user = User.objects.select_for_update(no_key=True, of=("self",)).get(
+            profile__registration_token=token, is_active=True
         )
-        if not is_valid:
-            raise ValueError(f'Invalid virtual email username: {error_msg}')
-
-        if User.objects.filter(email=email).exists():
-            raise ValueError('Email already exists')
-
-        try:
-            user = User.objects.create_user(
-                username=username,
-                email=email,
-                password=password
-            )
-            logger.info(f"Created user: {username}")
-
-            profile, profile_created = Profile.objects.get_or_create(
-                user=user,
-                defaults={
-                    'registration_completed': True,
-                    'language': language,
-                    'timezone': timezone_str
-                }
-            )
-
-            if not profile_created:
-                profile.registration_completed = True
-                profile.language = language
-                profile.timezone = timezone_str
-                profile.save()
-                logger.info(
-                    f"Updated profile for user: {username} "
-                    f"(profile was created by signal)"
-                )
-            else:
-                logger.info(f"Created profile for user: {username}")
-
-            return user
-
-        except Exception as e:
-            error_type = type(e).__name__
-            error_message = str(e)
-            logger.error(
-                f"Failed to create user with config - "
-                f"Email: {email}, "
-                f"Username: {username}, "
-                f"Scene: {scene}, "
-                f"Language: {language}, "
-                f"Error: {error_type}: {error_message}",
-                exc_info=True,
-                extra={
-                    'email': email,
-                    'username': username,
-                    'scene': scene,
-                    'language': language,
-                    'timezone': timezone_str,
-                    'exception_type': error_type,
-                    'exception_message': error_message,
-                    'service': 'RegistrationService',
-                    'method': 'create_user_with_config',
-                }
-            )
-            raise
+        profile = Profile.objects.get(
+            user=user, registration_token=token, registration_completed=False, user__membership__isnull=True
+        )
+        profile.user = user
+        return profile
 
     @staticmethod
+    @transaction.atomic
+    def complete_pending_registration(
+        profile: Profile, password: str, username: str, language: str, timezone_str: str
+    ) -> User:
+        """Finish signup in place while the caller holds the pending user's lock."""
+        user = profile.user
+        if not _is_unclaimed_signup(user, profile):
+            raise ValueError("ACCOUNT_REGISTRATION_UNAVAILABLE")
+
+        is_valid, error_msg = RegistrationService.validate_virtual_email_alias(username)
+        if not is_valid:
+            raise ValueError(f"Invalid virtual email username: {error_msg}")
+        if User.objects.filter(email__iexact=user.email).exclude(pk=user.pk).exists():
+            raise ValueError("Email already exists")
+
+        user.username = username
+        user.set_password(password)
+        user.save(update_fields=["username", "password"])
+
+        language = normalize_answer_language(language)
+        profile.registration_completed = True
+        profile.registration_token = None
+        profile.registration_token_expires = None
+        profile.language = language
+        profile.timezone = timezone_str
+        profile.save(
+            update_fields=[
+                "registration_completed",
+                "registration_token",
+                "registration_token_expires",
+                "language",
+                "timezone",
+            ]
+        )
+
+        provision_signup_tenant(user, language, timezone_str)
+        return user
+
+    @staticmethod
+    @transaction.atomic
     def create_registration_token(
         email: str,
         language: str
@@ -255,6 +272,7 @@ class RegistrationService:
         Raises:
             ValueError: If user exists and registration is completed
         """
+        email = email.lower().strip()
         language = normalize_answer_language(language)
         token = RegistrationService.generate_registration_token()
         expires_at = (
@@ -264,26 +282,12 @@ class RegistrationService:
             )
         )
 
-        user = User.objects.filter(email__iexact=email).first()
-        if user is not None and (not user.is_active or hasattr(user, 'membership')):
-            raise ValueError('ACCOUNT_REGISTRATION_UNAVAILABLE')
+        user, _ = _lock_or_create_signup_user(email)
+        if user.email.lower() != email or not user.is_active or hasattr(user, "membership"):
+            raise ValueError("ACCOUNT_REGISTRATION_UNAVAILABLE")
 
-        if not user:
-            username = email.split('@')[0]
-            base_username = username
-            counter = 1
-            while User.objects.filter(username=username).exists():
-                username = f"{base_username}{counter}"
-                counter += 1
-
-            user = User.objects.create_user(
-                username=username,
-                email=email,
-                password=None
-            )
-            user.set_unusable_password()
-            user.save()
-            logger.info(f"Created new user: {username} for email: {email}")
+        if user.is_staff or user.has_usable_password() or user.socialaccount_set.exists():
+            raise ValueError("ACCOUNT_REGISTRATION_UNAVAILABLE")
 
         profile, profile_created = Profile.objects.get_or_create(
             user=user,
@@ -330,7 +334,7 @@ class RegistrationService:
         Return an existing user by email or auto-provision a new one.
 
         Used by the email verification-code login flow. Newly created
-        users have no usable password, no staff flag and no roles. The
+        users are administrators of a new tenant and have no usable password. The
         profile is marked as registration_completed so the frontend does
         not push them into the password onboarding wizard.
 
@@ -344,29 +348,11 @@ class RegistrationService:
         """
         email = email.lower().strip()
         language = normalize_answer_language(language)
-        user = User.objects.filter(email__iexact=email).first()
-        user_created = user is None
-        if user is not None and not user.is_active:
-            from rest_framework.exceptions import PermissionDenied
-
+        user, user_created = _lock_or_create_signup_user(email)
+        if user.email.lower() != email or not user.is_active:
             raise PermissionDenied("ACCOUNT_INACTIVE")
-
-        if user_created:
-            base_username = re.sub(
-                r'[^a-zA-Z0-9._-]', '', email.split('@')[0]
-            )[:140]
-            if not base_username:
-                base_username = f"user_{secrets.token_hex(4)}"
-            username = base_username
-            counter = 1
-            while User.objects.filter(username=username).exists():
-                username = f"{base_username}{counter}"
-                counter += 1
-
-            user = User.objects.create_user(username=username, email=email)
-            user.set_unusable_password()
-            user.save()
-            logger.info(f"Auto-provisioned OTP user: {username} ({email})")
+        if not isinstance(timezone_str, str) or len(timezone_str) > 50:
+            timezone_str = "Asia/Shanghai"
 
         profile, created = Profile.objects.get_or_create(
             user=user,
@@ -376,9 +362,16 @@ class RegistrationService:
                 'timezone': timezone_str,
             },
         )
+        pending_registration = (
+            not profile.registration_completed
+            and bool(profile.registration_token)
+            and _is_unclaimed_signup(user, profile)
+        )
+        if user_created or pending_registration:
+            provision_signup_tenant(user, language, timezone_str)
         if not created:
             update_fields = []
-            if user_created:
+            if user_created or pending_registration:
                 profile.language = language
                 profile.timezone = timezone_str
                 update_fields.extend(['language', 'timezone'])
