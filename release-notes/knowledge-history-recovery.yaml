@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: "Sync history keeps the current page visible if another page fails to load and lets you retry."
+zh-CN: "知识库同步历史翻页失败时保留当前记录，并提供重试。"
+es: "El historial de sincronización conserva la página actual si falla la carga de otra página y permite reintentar."

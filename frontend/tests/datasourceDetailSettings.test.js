@@ -185,3 +185,88 @@ test('late task details cannot replace a later datasource even when the task id 
   await request
   assert.equal(context.expandedTask.value, null)
 })
+
+test('failed sync history pagination keeps the current records and retries the intended page', async () => {
+  const drawer = await readFile(
+    new URL('../src/pages/lens/DataSourceDetailDrawer.vue', import.meta.url),
+    'utf8'
+  )
+  const calls = []
+  const requests = []
+  const context = vm.createContext({
+    props: { show: true, datasource: { uuid: 'one' } },
+    activeTab: vue.ref('details'),
+    pageSize: 10,
+    taskRequestSeq: vue.ref(0),
+    currentPage: vue.ref(1),
+    totalPages: vue.ref(2),
+    totalCount: vue.ref(11),
+    historyTotal: vue.ref(11),
+    tasks: vue.ref([{ id: 1 }]),
+    tasksError: vue.ref(false),
+    failedTaskPage: vue.ref(null),
+    tasksLoadInFlight: vue.ref(false),
+    tasksLoading: vue.ref(false),
+    taskHistoryPanel: vue.ref(null),
+    TASK_METADATA_FIELDS: '',
+    nextTick: vue.nextTick,
+    expandedTaskSequence: 0,
+    expandedTaskDetailLoading: vue.ref(false),
+    expandedTaskError: vue.ref(false),
+    expandedTaskId: vue.ref(null),
+    expandedTask: vue.ref(null),
+    hasProcessingTasks: () => false,
+    stopProcessingRefresh() {},
+    extractResponseData: (result) => result.data,
+    api: {
+      get(_url, { params }) {
+        calls.push(params.page)
+        return new Promise((resolve, reject) =>
+          requests.push({ resolve, reject })
+        )
+      }
+    }
+  })
+  const section = (from, to) =>
+    drawer.slice(drawer.indexOf(from), drawer.indexOf(to))
+  vm.runInContext(
+    section(
+      'async function loadTasks(',
+      'async function refreshProcessingTasks('
+    ),
+    context
+  )
+  const resetStart = drawer.includes('function clearExpandedTask(')
+    ? 'function clearExpandedTask('
+    : 'function resetTaskList('
+  vm.runInContext(section(resetStart, 'function resetFileList('), context)
+  const navigationStart = drawer.includes('async function changeTaskPage(')
+    ? 'async function changeTaskPage('
+    : 'function goPrevPage('
+  vm.runInContext(
+    section(navigationStart, 'async function toggleTaskExpand('),
+    context
+  )
+
+  vm.runInContext('goNextPage(); goNextPage()', context)
+  assert.deepEqual(calls, [2])
+  requests[0].reject(new Error('page temporarily unavailable'))
+  await new Promise(setImmediate)
+  assert.equal(context.currentPage.value, 1)
+  assert.equal(context.totalPages.value, 2)
+  assert.deepEqual(
+    context.tasks.value.map((row) => row.id),
+    [1]
+  )
+
+  vm.runInContext('retryTaskPage(); retryTaskPage()', context)
+  assert.deepEqual(calls, [2, 2])
+  requests[1].resolve({ data: { count: 11, results: [{ id: 11 }] } })
+  await new Promise(setImmediate)
+  assert.equal(context.currentPage.value, 2)
+  assert.deepEqual(
+    context.tasks.value.map((row) => row.id),
+    [11]
+  )
+  assert.equal(context.failedTaskPage.value, null)
+})
