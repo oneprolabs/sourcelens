@@ -115,3 +115,55 @@ test('clearing creator preserves tenant and status; clearing all removes scope f
   assert.deepEqual(router.currentRoute.value.query, { other: 'keep' })
   assert.deepEqual(requests[1], { page: 1, page_size: 20 })
 })
+
+test('list filters retain tenant-wide metrics while a scope change clears them', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/keys', component: {} }]
+  })
+  await router.push('/keys?tenant=t1')
+  const requests = []
+  const run = await loadKeysPage(
+    {
+      getPlatformApiKeys: (params) =>
+        new Promise((resolve) => requests.push({ params, resolve }))
+    },
+    router
+  )
+
+  const first = run('fetchKeys()')
+  requests[0].resolve({
+    count: 31,
+    status_counts: { all: 31, revoked: 6 },
+    summary: { expiring_soon: 2 }
+  })
+  await first
+
+  run("searchInput.value = 'key'; selectStatus('revoked')")
+  assert.equal(requests[1].params.search, 'key')
+  assert.equal(requests[1].params.status, 'revoked')
+  assert.equal(run('statusCounts.value.all'), 31)
+  assert.equal(run('summary.value.expiring_soon'), 2)
+
+  await router.replace('/keys?tenant=t2')
+  await nextTick()
+  assert.equal(requests[2].params.tenant, 't2')
+  assert.equal(run('statusCounts.value.all'), undefined)
+  assert.equal(run('summary.value'), null)
+
+  requests[1].resolve({
+    status_counts: { all: 31 },
+    summary: { expiring_soon: 2 }
+  })
+  await new Promise(setImmediate)
+  assert.equal(run('statusCounts.value.all'), undefined)
+  assert.equal(run('summary.value'), null)
+
+  requests[2].resolve({
+    status_counts: { all: 12 },
+    summary: { unused: 1 }
+  })
+  await new Promise(setImmediate)
+  assert.equal(run('statusCounts.value.all'), 12)
+  assert.equal(run('summary.value.unused'), 1)
+})

@@ -251,7 +251,7 @@
                     :data-label="t('management.platformRuns7d')"
                     class="tenant-number"
                   >
-                    {{ tenant.run_count_7d }}
+                    {{ n(tenant.run_count_7d) }}
                   </td>
                   <td
                     :data-label="t('management.tenantVisibleNodes')"
@@ -271,6 +271,7 @@
                   </td>
                   <td class="tenant-actions" @click.stop>
                     <RowActionMenu
+                      icon-anchor
                       :label="t('common.moreActions') + ' — ' + tenant.name"
                       :actions="[
                         {
@@ -356,6 +357,7 @@
           </div>
           <PaginationBar
             v-if="filteredTenants.length"
+            class="tenant-pagination"
             prototype
             numbered
             :current-page="page"
@@ -461,7 +463,7 @@ import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 import TenantCreateDrawer from './TenantCreateDrawer.vue'
 import TenantSuspendDialog from './TenantSuspendDialog.vue'
 
-const { t, locale } = useI18n()
+const { t, n, locale } = useI18n()
 const { showSuccess, showError } = useToast()
 const { enterTenant, startingTenantId } = useEnterTenant()
 const tenantPage = ref(null)
@@ -748,6 +750,74 @@ onMounted(fetchTenants)
 .tenant-toolbar {
   gap: 8px;
 }
+.tenant-page > .admin-list-panel {
+  container: tenant-list / inline-size;
+}
+.tenant-page .tenant-pagination {
+  padding-block: 9px;
+}
+@media (max-width: 820px) {
+  .tenant-page .tenant-pagination {
+    padding-block: 2px;
+  }
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .tenant-pagination :deep(.admin-page-button),
+  .tenant-pagination :deep(button[role='combobox']) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+.tenant-pagination :deep(.admin-page-button:focus) {
+  display: inline-flex;
+}
+@media (any-pointer: coarse), (hover: none) {
+  @container tenant-list (max-width: 645px) {
+    .tenant-pagination :deep(.admin-page-distant:not(:focus)),
+    .tenant-pagination :deep(.admin-page-ellipsis) {
+      display: none;
+    }
+  }
+}
+@container tenant-list (max-width: 560px) {
+  .tenant-pagination {
+    column-gap: 4px;
+  }
+  .tenant-pagination:has(.admin-page-ellipsis, .admin-page-nav > :nth-child(9))
+    :deep(.admin-page-distant:not(:focus)),
+  .tenant-pagination:has(.admin-page-ellipsis) :deep(.admin-page-ellipsis) {
+    display: none;
+  }
+}
+@media (min-width: 821px) {
+  @container tenant-list (440px <= width <= 560px) {
+    .tenant-pagination {
+      flex-wrap: nowrap;
+    }
+    .tenant-pagination :deep(.admin-page-nav) {
+      flex: none;
+    }
+  }
+}
+@container tenant-list (max-width: 400px) {
+  .tenant-pagination:has(.admin-page-nav) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+  }
+  .tenant-pagination:has(.admin-page-nav) > :deep(span:first-child) {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+}
+@container tenant-list (max-width: 320px) {
+  .tenant-pagination
+    :deep(
+      .admin-page-button:not(:first-child, :last-child, [aria-current], :focus)
+    ) {
+    display: none;
+  }
+}
 .tenant-toolbar .admin-toolbar-search {
   gap: 7px;
   padding-inline: 14px;
@@ -1032,7 +1102,7 @@ onMounted(fetchTenants)
 .tenant-actions {
   text-align: right !important;
 }
-@media (hover: hover) and (min-width: 821px) {
+@media (width > 820px) and (hover: hover) and (not (any-pointer: coarse)) {
   .tenant-actions :deep(.row-action-menu) {
     opacity: 0;
     transition: opacity 0.12s;
@@ -1041,6 +1111,10 @@ onMounted(fetchTenants)
   .tenant-table tr:focus-within :deep(.row-action-menu),
   .tenant-actions :deep(.row-action-menu-open) {
     opacity: 1;
+  }
+  .tenant-actions :deep(.row-action-trigger) {
+    position: relative;
+    inset-inline-end: 5px;
   }
 }
 
