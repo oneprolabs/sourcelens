@@ -132,6 +132,7 @@
               v-for="card in cards"
               :key="card.key"
               class="tenant-stats-kpi"
+              :style="{ '--tenant-stats-kpi-fit': card.fit }"
             >
               <p class="tenant-stats-kpi-label">
                 <component :is="card.icon" :size="13" aria-hidden="true" />
@@ -147,7 +148,7 @@
                   class="tenant-stats-kpi-cost"
                 >
                   <span class="tenant-stats-kpi-currency">{{ currency }}</span>
-                  <span>{{ formatAmount(amount) }}</span>
+                  <span>{{ amount }}</span>
                 </span>
               </p>
               <p
@@ -807,6 +808,11 @@ const cards = computed(() => {
   ).length
   const runs = rows.value.reduce((total, row) => total + row.run_count, 0)
   const tokens = rows.value.reduce((total, row) => total + row.tokens, 0)
+  const runCount = formatNumber(runs)
+  const tokenCount = formatNumber(tokens)
+  const amounts = Object.entries(sumTenantCosts(rows.value)).map(
+    ([currency, amount]) => [currency, formatAmount(amount)]
+  )
   return [
     {
       key: 'tenants',
@@ -818,19 +824,28 @@ const cards = computed(() => {
       key: 'runs',
       icon: MessageSquare,
       label: t('management.platformRuns7d'),
-      value: formatNumber(runs)
+      value: runCount,
+      fit: metricWidthInEm(runCount)
     },
     {
       key: 'tokens',
       icon: Zap,
       label: t('management.platformTokens7d'),
-      value: formatNumber(tokens)
+      value: tokenCount,
+      fit: metricWidthInEm(tokenCount)
     },
     {
       key: 'costs',
       icon: Coins,
       label: t('platformOverview.modelCosts'),
-      amounts: Object.entries(sumTenantCosts(rows.value)),
+      amounts,
+      fit:
+        amounts.length <= 2
+          ? amounts.reduce(
+              (sum, [, amount]) => sum + metricWidthInEm(amount),
+              0
+            )
+          : undefined,
       value: '—'
     }
   ]
@@ -984,6 +999,14 @@ function formatRatio(part, total) {
 
 function formatAmount(value) {
   return numberFormats.value.amount.format(value)
+}
+
+function metricWidthInEm(value) {
+  // Estimate tabular digits and separators; actual text can still wrap.
+  return [...value].reduce(
+    (width, char) => width + (/[.,\s]/.test(char) ? 0.25 : 0.62),
+    0
+  )
 }
 
 function formatPercent(value) {
@@ -1187,17 +1210,55 @@ onMounted(fetchStats)
   letter-spacing: -0.03em;
   line-height: 1;
 }
-.tenant-stats-kpi-count,
-.tenant-stats-kpi-costs {
-  font-size: clamp(16px, 18cqi, var(--tenant-stats-kpi-value-size));
+.tenant-stats-kpi-count {
+  font-size: clamp(
+    16px,
+    min(18cqi, calc(100cqi / var(--tenant-stats-kpi-fit))),
+    var(--tenant-stats-kpi-value-size)
+  );
 }
 .tenant-stats-kpi-costs {
+  --tenant-stats-cost-gaps: 4px;
+  --tenant-stats-code-min-width: 22px;
+  --tenant-stats-code-width-em: 1.09;
+  --tenant-stats-cost-fit: min(
+    calc(
+      (
+          100cqi - var(--tenant-stats-cost-gaps) -
+            var(--tenant-stats-code-min-width)
+        ) /
+        var(--tenant-stats-kpi-fit)
+    ),
+    calc(
+      (100cqi - var(--tenant-stats-cost-gaps)) /
+        (var(--tenant-stats-kpi-fit) + var(--tenant-stats-code-width-em))
+    )
+  );
   display: flex;
   flex-wrap: wrap;
   gap: 3px 8px;
 }
+.tenant-stats-kpi-costs:has(> span:only-child) {
+  font-size: clamp(
+    16px,
+    min(18cqi, var(--tenant-stats-cost-fit)),
+    var(--tenant-stats-kpi-value-size)
+  );
+}
 .tenant-stats-kpi-costs:has(> span + span) {
   font-size: clamp(16px, 13cqi, var(--tenant-stats-kpi-multi-size));
+}
+@container (width >= 175px) {
+  .tenant-stats-kpi-costs:has(> span:nth-child(2):last-child) {
+    --tenant-stats-cost-gaps: 16px;
+    --tenant-stats-code-min-width: 44px;
+    --tenant-stats-code-width-em: 2.18;
+    font-size: clamp(
+      16px,
+      min(13cqi, var(--tenant-stats-cost-fit)),
+      var(--tenant-stats-kpi-multi-size)
+    );
+  }
 }
 .tenant-stats-kpi-cost {
   display: inline-flex;
@@ -1215,6 +1276,9 @@ onMounted(fetchStats)
 }
 @media (min-width: 821px) {
   @container (width < 96px) {
+    .tenant-stats-kpi-cost {
+      column-gap: 1px;
+    }
     .tenant-stats-kpi-costs:has(> span:nth-child(2):last-child) {
       line-height: 1.2;
     }
