@@ -335,9 +335,9 @@
             class="platform-members-empty"
             role="status"
           >
-            <span class="platform-members-empty-icon" aria-hidden="true"
-              ><Search :size="22"
-            /></span>
+            <span class="platform-members-empty-icon">
+              <AdminNavIcon name="search" width="22" height="22" />
+            </span>
             <strong>{{ t('management.memberNoResults') }}</strong>
             <p>
               {{
@@ -346,14 +346,19 @@
                   : t('management.memberNoResultsDescription')
               }}
             </p>
-            <BaseButton size="sm" variant="outline" @click="resetFilters">
+            <BaseButton
+              class="platform-members-empty-clear"
+              size="sm"
+              variant="secondary"
+              @click="resetFilters"
+            >
               {{ t('management.memberClearFilters') }}
             </BaseButton>
           </div>
           <div v-else class="platform-members-empty" role="status">
-            <span class="platform-members-empty-icon" aria-hidden="true"
-              ><UsersRound :size="22"
-            /></span>
+            <span class="platform-members-empty-icon">
+              <AdminNavIcon name="users" width="22" height="22" />
+            </span>
             <strong>{{ t('management.platformMembersEmpty') }}</strong>
             <p>{{ t('management.platformMembersEmptyDescription') }}</p>
           </div>
@@ -462,7 +467,6 @@ import {
   RefreshCw,
   Search,
   Shield,
-  UsersRound,
   X
 } from '@lucide/vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -471,6 +475,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminNavIcon from '@/admin/layout/AdminNavIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
@@ -1225,13 +1230,21 @@ onBeforeUnmount(() => {
 @media (max-width: 820px) {
   .admin-list-panel:has(> .platform-members-skeleton:first-child) {
     overflow: hidden;
+  }
+  .admin-list-panel:has(
+    > .platform-members-skeleton:first-child,
+    > .platform-members-empty
+  ) {
     box-shadow:
       0 1px 2px rgb(23 24 28 / 3%),
       0 4px 16px rgb(23 24 28 / 4%);
   }
   :global(
     :root[data-theme='dark']
-      .admin-list-panel:has(> .platform-members-skeleton:first-child)
+      .admin-list-panel:has(
+        > .platform-members-skeleton:first-child,
+        > .platform-members-empty
+      )
   ) {
     box-shadow:
       0 1px 2px rgb(0 0 0 / 30%),
@@ -1252,6 +1265,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 11px;
   padding: 56px 20px;
   color: var(--sl-text-primary);
   text-align: center;
@@ -1261,24 +1275,53 @@ onBeforeUnmount(() => {
   width: 44px;
   height: 44px;
   place-items: center;
-  border-radius: 50%;
-  background: var(--sl-bg-hover);
+  border-radius: 22px;
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-subtle);
 }
 .platform-members-empty strong {
-  margin-top: 12px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
 }
 .platform-members-empty p {
-  max-width: 360px;
-  margin: 10px 0 0;
+  max-width: 46ch;
   color: var(--sl-text-muted);
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
 }
-.platform-members-empty button {
-  margin-top: 16px;
+.platform-members-empty-clear {
+  height: 36px;
+  min-width: 44px;
+  margin-top: 4px;
+  padding: 0 18px;
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+  line-height: 1;
+  letter-spacing: normal;
+}
+.platform-members-empty-clear:focus-visible {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .platform-members-empty-clear:hover {
+    border-color: var(--sl-border-strong);
+    background: var(--sl-bg-hover);
+  }
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .platform-members-empty-clear {
+    position: relative;
+  }
+  .platform-members-empty-clear::after {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
+  }
 }
 @media (max-width: 820px) {
   .platform-members-page .admin-page-heading p {
