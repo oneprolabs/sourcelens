@@ -13,6 +13,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
+from stat import S_ISREG
 from urllib import error, parse, request
 
 import httpx
@@ -399,7 +400,7 @@ def list_datasource_files(command, workspace_path=WORKSPACE_ROOT):
         "count": len(candidates),
         "page": page,
         "page_size": page_size,
-        "results": candidates[start : start + page_size],
+        "results": _with_catalog_file_sizes(target, candidates[start : start + page_size]),
     }
 
 
@@ -448,10 +449,27 @@ def _search_datasource_files(
         "count": len(candidates),
         "page": page,
         "page_size": page_size,
-        "results": [
-            entry for _path, entry in page_items
-        ],
+        "results": _with_catalog_file_sizes(target, [entry for _path, entry in page_items]),
     }
+
+
+def _with_catalog_file_sizes(target, entries):
+    """Measure original file bytes only for the requested page."""
+
+    root = Path(target).resolve()
+    for entry in entries:
+        if entry["type"] != "file":
+            continue
+        try:
+            path = (root / entry["path"]).resolve(strict=True)
+            if not path.is_relative_to(root):
+                continue
+            info = path.stat(follow_symlinks=False)
+        except (OSError, RuntimeError):
+            continue
+        if S_ISREG(info.st_mode):
+            entry["byte_size"] = info.st_size
+    return entries
 
 
 def _normalize_catalog_directory(value, target):

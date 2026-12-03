@@ -47,33 +47,57 @@
         role="tabpanel"
         :aria-labelledby="`${detailId}-tab-basic`"
         tabindex="0"
-        class="knowledge-detail-basic"
+        class="knowledge-detail-basic knowledge-detail-summary"
       >
-        <DrawerSection
-          :title="t('lensAdmin.datasourceDetail.storage.title')"
+        <section
           class="datasource-storage-block knowledge-detail-section knowledge-detail-storage"
         >
-          <dl v-if="datasourceStorageUsage" class="mt-3 grid grid-cols-3 gap-2">
+          <h3>{{ t('lensAdmin.datasourceDetail.storage.title') }}</h3>
+          <template v-if="datasourceStorageUsage">
+            <dl class="knowledge-storage-metrics">
+              <div class="knowledge-storage-total">
+                <dt class="sr-only">
+                  {{ t('lensAdmin.datasourceDetail.storage.total') }}
+                </dt>
+                <dd>{{ datasourceStorageUsage.total }}</dd>
+              </div>
+              <div
+                v-for="item in datasourceStorageUsage.breakdown"
+                :key="item.kind"
+                :data-storage-part="item.kind"
+                :class="{
+                  'knowledge-storage-keyed':
+                    datasourceStorageUsage.rawShare !== null
+                }"
+              >
+                <dt>{{ item.label }}</dt>
+                <dd>{{ item.value }}</dd>
+              </div>
+            </dl>
             <div
-              v-for="item in datasourceStorageUsage"
-              :key="item.label"
-              class="min-w-0 rounded-lg bg-surface-sunken px-3 py-2.5"
+              v-if="
+                datasourceStorageUsage.rawShare !== null ||
+                datasourceStorageUsage.empty
+              "
+              class="knowledge-storage-bar"
+              aria-hidden="true"
             >
-              <dt class="text-[11px] font-medium text-ink-500">
-                {{ item.label }}
-              </dt>
-              <dd class="mt-1 truncate text-sm font-medium text-ink-900">
-                {{ item.value }}
-              </dd>
+              <span
+                v-if="datasourceStorageUsage.rawShare !== null"
+                class="knowledge-storage-split"
+                :style="{
+                  '--knowledge-storage-raw-share': `${datasourceStorageUsage.rawShare}%`
+                }"
+              />
             </div>
-          </dl>
-          <p v-else class="mt-3 text-sm text-ink-500">
+          </template>
+          <p v-else class="knowledge-storage-unknown">
             {{ t('lensAdmin.datasourceDetail.storage.notMeasured') }}
           </p>
-        </DrawerSection>
-        <section class="knowledge-detail-section">
+        </section>
+        <section class="knowledge-detail-section knowledge-detail-config">
           <h3>{{ t('lensAdmin.datasourceDetail.settings.configuration') }}</h3>
-          <dl class="knowledge-detail-kv mt-3">
+          <dl class="knowledge-detail-kv">
             <div
               v-for="item in datasourceConfigurationDetails"
               :key="item.label"
@@ -381,6 +405,7 @@
       </div>
       <div
         v-show="activeTab === 'details'"
+        ref="taskHistoryPanel"
         :id="`${detailId}-panel-details`"
         role="tabpanel"
         :aria-labelledby="`${detailId}-tab-details`"
@@ -388,9 +413,6 @@
         class="knowledge-task-history"
         :aria-busy="tasksLoading"
       >
-        <p v-if="tasksError" role="alert" class="knowledge-settings-error">
-          {{ t('common.error') }}
-        </p>
         <p
           v-if="tasksLoading && !tasks.length"
           role="status"
@@ -399,12 +421,12 @@
           {{ t('common.loading') }}
         </p>
         <p
-          v-else-if="!tasks.length && !tasksError"
+          v-else-if="!tasks.length && failedTaskPage === null"
           class="knowledge-history-empty"
         >
           {{ t('common.noData') }}
         </p>
-        <ol v-else class="knowledge-timeline">
+        <ol v-else-if="tasks.length" class="knowledge-timeline">
           <li
             v-for="task in tasks"
             :key="task.id"
@@ -470,9 +492,11 @@
                   {{ dataSourceTaskSummary(task, t) }}
                 </span>
                 <span class="knowledge-timeline-meta">
-                  <time :datetime="task.started_at || task.created_at">{{
-                    formatHistoryDate(task.started_at || task.created_at)
-                  }}</time>
+                  <span class="knowledge-timeline-date">
+                    <time :datetime="task.started_at || task.created_at">{{
+                      formatHistoryDate(task.started_at || task.created_at)
+                    }}</time>
+                  </span>
                   <span>{{ formatTrigger(task) }}</span>
                   <span v-if="task.duration != null">
                     {{ t('lensAdmin.datasourceDetail.details.colDuration') }}
@@ -533,6 +557,24 @@
         </ol>
 
         <div
+          v-if="failedTaskPage !== null"
+          class="mt-3 flex flex-wrap items-center gap-x-3"
+        >
+          <p role="alert" class="knowledge-settings-error">
+            {{ t('common.loadFailed') }}
+          </p>
+          <BaseButton
+            class="knowledge-history-retry"
+            variant="outline"
+            size="sm"
+            :aria-disabled="tasksLoadInFlight"
+            @click="retryTaskPage"
+          >
+            {{ t('common.tryAgain') }}
+          </BaseButton>
+        </div>
+
+        <div
           v-if="totalCount > 0"
           class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4"
         >
@@ -543,7 +585,8 @@
             <BaseButton
               variant="outline"
               size="sm"
-              :disabled="tasksLoadInFlight || currentPage <= 1"
+              :disabled="currentPage <= 1"
+              :aria-disabled="tasksLoadInFlight || currentPage <= 1"
               :title="t('common.pagination.previous')"
               @click="goPrevPage"
             >
@@ -565,7 +608,8 @@
             <BaseButton
               variant="outline"
               size="sm"
-              :disabled="tasksLoadInFlight || currentPage >= totalPages"
+              :disabled="currentPage >= totalPages"
+              :aria-disabled="tasksLoadInFlight || currentPage >= totalPages"
               :title="t('common.pagination.next')"
               @click="goNextPage"
             >
@@ -596,25 +640,31 @@
         class="space-y-3"
       >
         <div class="knowledge-file-toolbar">
-          <form class="knowledge-file-search" @submit.prevent="searchFiles">
-            <SearchIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <input
-              v-model="fileQuery"
-              :aria-label="
-                t('lensAdmin.datasourceDetail.files.searchPlaceholder')
-              "
-              :placeholder="
-                t('lensAdmin.datasourceDetail.files.searchPlaceholder')
-              "
-              type="search"
-              @input="!$event.target.value && searchFiles()"
-            />
+          <form
+            class="knowledge-file-search-form"
+            @submit.prevent="searchFiles"
+          >
+            <label class="knowledge-file-search">
+              <SearchIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <input
+                v-model="fileQuery"
+                :aria-label="
+                  t('lensAdmin.datasourceDetail.files.searchPlaceholder')
+                "
+                :placeholder="
+                  t('lensAdmin.datasourceDetail.files.searchPlaceholder')
+                "
+                type="search"
+                @input="!$event.target.value && searchFiles()"
+              />
+            </label>
           </form>
           <BaseSelect
             v-model="fileSyncStatus"
             class="min-w-0"
             :aria-label="t('lensAdmin.datasourceDetail.files.syncStatus')"
             size="sm"
+            filter-menu
             @change="searchFiles"
           >
             <option value="">
@@ -635,6 +685,7 @@
             class="min-w-0"
             :aria-label="t('lensAdmin.datasourceDetail.files.conversionStatus')"
             size="sm"
+            filter-menu
             @change="searchFiles"
           >
             <option value="">
@@ -659,13 +710,16 @@
           class="overflow-hidden rounded-lg border border-line bg-surface"
         >
           <div
-            class="hidden grid-cols-[minmax(0,1fr)_56px_105px_110px] gap-3 bg-surface-sunken px-2 py-2 text-xs font-semibold text-ink-600 sm:grid"
+            class="hidden grid-cols-[minmax(0,1fr)_56px_105px_110px_74px] gap-3 bg-surface-sunken px-2 py-2 text-xs font-semibold text-ink-600 sm:grid"
           >
             <span>{{ t('lensAdmin.datasourceDetail.files.path') }}</span>
             <span>{{ t('lensAdmin.datasourceDetail.files.type') }}</span>
             <span>{{ t('lensAdmin.datasourceDetail.files.syncStatus') }}</span>
             <span>{{
               t('lensAdmin.datasourceDetail.files.conversionStatus')
+            }}</span>
+            <span class="text-right">{{
+              t('lensAdmin.datasourceDetail.fileSize')
             }}</span>
           </div>
           <DataSourceFileTree
@@ -948,10 +1002,9 @@ function formatFileSize(bytes) {
   return `${new Intl.NumberFormat().format(Math.ceil(bytes / 1024))} KB`
 }
 
-function formatBytes(value) {
-  const bytes = Number(value)
+function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return emptyValue
-  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024) return `${n(bytes)} B`
   const units = ['KB', 'MB', 'GB', 'TB']
   let size = bytes
   let unit = 'B'
@@ -960,12 +1013,18 @@ function formatBytes(value) {
     unit = candidate
     if (size < 1024 || candidate === 'TB') break
   }
-  return `${size.toFixed(size >= 10 ? 0 : 1)} ${unit}`
+  const fractionDigits = size >= 10 ? 0 : 1
+  const formatted = new Intl.NumberFormat(locale.value, {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits
+  }).format(size)
+  return `${formatted} ${unit}`
 }
 
 const tasks = ref([])
 const tasksLoading = ref(false)
-const tasksError = ref(false)
+const failedTaskPage = ref(null)
+const taskHistoryPanel = ref(null)
 const expandedTaskError = ref(false)
 let expandedTaskSequence = 0
 const currentPage = ref(1)
@@ -1061,16 +1120,20 @@ function formatHistoryDate(value) {
   }).format(date)
 }
 
-function resetTaskList() {
+function clearExpandedTask() {
   expandedTaskSequence++
   expandedTaskDetailLoading.value = false
   expandedTaskError.value = false
-  tasksError.value = false
+  expandedTaskId.value = null
+  expandedTask.value = null
+}
+
+function resetTaskList() {
+  clearExpandedTask()
+  failedTaskPage.value = null
   tasks.value = []
   totalCount.value = 0
   totalPages.value = 1
-  expandedTaskId.value = null
-  expandedTask.value = null
 }
 
 function resetFileList() {
@@ -1324,8 +1387,8 @@ async function loadUploadTasks() {
   }
 }
 
-async function loadTasks(options = {}) {
-  if (tasksLoadInFlight.value) return false
+async function loadTasks({ page = currentPage.value, silent = false } = {}) {
+  if (tasksLoadInFlight.value) return
   const requestSeq = taskRequestSeq.value + 1
   taskRequestSeq.value = requestSeq
   const uuid = props.datasource?.uuid
@@ -1334,13 +1397,10 @@ async function loadTasks(options = {}) {
     return false
   }
   tasksLoadInFlight.value = true
-  tasksError.value = false
-  if (!options.silent) {
-    tasksLoading.value = true
-  }
+  tasksLoading.value = !silent
   try {
     const params = {
-      page: currentPage.value,
+      page,
       page_size: pageSize,
       task_type: 'lens_datasource_all',
       metadata_fields: TASK_METADATA_FIELDS
@@ -1357,11 +1417,15 @@ async function loadTasks(options = {}) {
       : list.length
     if (
       requestSeq !== taskRequestSeq.value ||
+      uuid !== props.datasource?.uuid ||
       !props.show ||
       activeTab.value !== 'details'
     ) {
       return
     }
+    if (page !== currentPage.value) clearExpandedTask()
+    currentPage.value = page
+    if (!silent) failedTaskPage.value = null
     tasks.value = list
     totalCount.value = total
     historyTotal.value =
@@ -1370,16 +1434,16 @@ async function loadTasks(options = {}) {
     if (hasProcessingTasks()) startProcessingRefresh()
     else stopProcessingRefresh()
     return true
-  } catch (e) {
-    if (requestSeq !== taskRequestSeq.value) {
+  } catch {
+    if (
+      requestSeq !== taskRequestSeq.value ||
+      uuid !== props.datasource?.uuid ||
+      !props.show ||
+      activeTab.value !== 'details'
+    ) {
       return
     }
-    if (!options.silent) {
-      resetTaskList()
-      stopProcessingRefresh()
-      historyTotal.value = null
-    }
-    tasksError.value = true
+    if (!silent) failedTaskPage.value = page
     return false
   } finally {
     if (requestSeq === taskRequestSeq.value) {
@@ -1390,7 +1454,7 @@ async function loadTasks(options = {}) {
 }
 
 async function refreshProcessingTasks() {
-  if (processingRefreshInFlight.value) return
+  if (processingRefreshInFlight.value || tasksLoadInFlight.value) return
   const processingTasks = tasks.value.filter((task) =>
     isProcessingStatus(task.status)
   )
@@ -1452,25 +1516,51 @@ function stopProcessingRefresh() {
   processingRefreshTimer.value = null
 }
 
-function goPrevPage() {
-  if (tasksLoadInFlight.value || currentPage.value <= 1) return
-  currentPage.value -= 1
-  loadTasks()
+async function changeTaskPage(page, event) {
+  if (tasksLoadInFlight.value) return
+  const trigger = event?.currentTarget
+  const restoreFocus = trigger && document.activeElement === trigger
+  const request = loadTasks({ page })
+  const requestSeq = taskRequestSeq.value
+  const loaded = await request
+  await nextTick()
+  const panel = taskHistoryPanel.value
+  if (
+    !restoreFocus ||
+    loaded === undefined ||
+    requestSeq !== taskRequestSeq.value ||
+    !panel?.isConnected ||
+    !props.show ||
+    activeTab.value !== 'details' ||
+    (document.activeElement !== trigger &&
+      (document.activeElement !== document.body ||
+        (trigger.isConnected && !trigger.disabled)))
+  )
+    return
+  const target =
+    panel.querySelector(
+      loaded ? '.knowledge-timeline-open' : '.knowledge-history-retry'
+    ) || panel
+  target.focus()
 }
 
-function goNextPage() {
-  if (tasksLoadInFlight.value || currentPage.value >= totalPages.value) return
-  currentPage.value += 1
-  loadTasks()
+function goPrevPage(event) {
+  if (currentPage.value > 1) changeTaskPage(currentPage.value - 1, event)
+}
+
+function goNextPage(event) {
+  if (currentPage.value < totalPages.value)
+    changeTaskPage(currentPage.value + 1, event)
+}
+
+function retryTaskPage(event) {
+  if (failedTaskPage.value !== null) changeTaskPage(failedTaskPage.value, event)
 }
 
 async function toggleTaskExpand(task) {
   if (tasksLoading.value) return
-  expandedTaskSequence++
-  expandedTaskError.value = false
   if (expandedTaskId.value === task.id) {
-    expandedTaskId.value = null
-    expandedTask.value = null
+    clearExpandedTask()
     return
   }
   expandedTaskId.value = task.id
@@ -1541,6 +1631,10 @@ watch(
     }
     if (tab !== 'details') {
       stopProcessingRefresh()
+      taskRequestSeq.value += 1
+      tasksLoadInFlight.value = false
+      tasksLoading.value = false
+      resetTaskList()
       // The basic tab lists the datasource's current upload targets, derived
       // from the same upload task history the editor uses.
       if (tab === 'basic' && isUploadDatasource.value) {
@@ -1551,11 +1645,7 @@ watch(
         }
         return
       }
-      taskRequestSeq.value += 1
       taskListContextKey.value = ''
-      tasksLoadInFlight.value = false
-      tasksLoading.value = false
-      resetTaskList()
       return
     }
     const contextKey = `${uuid}:${tab}`
@@ -1721,9 +1811,7 @@ const datasourceConfigurationDetails = computed(() => {
     row.source_type === 'git' ||
     ['github', 'gitlab'].includes(row.plugin_key)
   )
-    items.push(
-      detailItem(t('lensAdmin.fields.branch'), dataSourceBranch(row), true)
-    )
+    items.push(detailItem(t('lensAdmin.fields.branch'), dataSourceBranch(row)))
   items.push(
     detailItem(t('lensAdmin.fields.syncPolicy'), dataSourcePolicyLabel(row, t))
   )
@@ -1769,20 +1857,31 @@ const datasourceOverviewDetails = computed(() => {
 const datasourceStorageUsage = computed(() => {
   const usage = props.datasource?.storage_usage
   if (!usage || usage.status !== 'complete') return null
-  return [
-    {
-      label: t('lensAdmin.datasourceDetail.storage.raw'),
-      value: formatBytes(usage.raw_bytes)
-    },
-    {
-      label: t('lensAdmin.datasourceDetail.storage.derived'),
-      value: formatBytes(usage.derived_bytes)
-    },
-    {
-      label: t('lensAdmin.datasourceDetail.storage.total'),
-      value: formatBytes(usage.total_bytes)
-    }
-  ]
+  const { raw_bytes: raw, derived_bytes: derived, total_bytes: total } = usage
+  const isBreakdown =
+    Number.isFinite(raw) &&
+    Number.isFinite(derived) &&
+    Number.isFinite(total) &&
+    raw >= 0 &&
+    derived >= 0 &&
+    raw + derived === total
+  return {
+    total: formatBytes(total),
+    rawShare: isBreakdown && total > 0 ? (raw / total) * 100 : null,
+    empty: isBreakdown && total === 0,
+    breakdown: [
+      {
+        kind: 'raw',
+        label: t('lensAdmin.datasourceDetail.storage.raw'),
+        value: formatBytes(raw)
+      },
+      {
+        kind: 'derived',
+        label: t('lensAdmin.datasourceDetail.storage.derived'),
+        value: formatBytes(derived)
+      }
+    ]
+  }
 })
 
 function datasourceLensNodeName(row) {
@@ -2011,6 +2110,106 @@ function isHttpUrl(value) {
 </script>
 
 <style scoped>
+.knowledge-detail-summary {
+  gap: 16px;
+}
+
+.knowledge-detail-summary > .knowledge-detail-section > h3 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  text-transform: uppercase;
+}
+
+.knowledge-storage-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 10px;
+  color: var(--sl-text-muted);
+}
+
+.knowledge-storage-metrics > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+
+.knowledge-storage-metrics dt,
+.knowledge-storage-metrics dd {
+  margin: 0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18.2px;
+}
+
+.knowledge-storage-metrics .knowledge-storage-total {
+  margin-inline-end: auto;
+  color: var(--sl-text-primary);
+}
+
+.knowledge-detail-storage {
+  --knowledge-storage-raw: var(--sl-accent);
+  --knowledge-storage-derived: var(--sl-text-subtle);
+}
+
+.knowledge-storage-keyed dt::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  background: var(--knowledge-storage-raw);
+  vertical-align: 1px;
+}
+
+[data-storage-part='derived'].knowledge-storage-keyed dt::before {
+  background: var(--knowledge-storage-derived);
+}
+
+.knowledge-storage-bar {
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--sl-bg-hover);
+}
+
+.knowledge-storage-split {
+  display: block;
+  height: 100%;
+  background: linear-gradient(
+    to right,
+    var(--knowledge-storage-raw) var(--knowledge-storage-raw-share),
+    var(--knowledge-storage-derived) var(--knowledge-storage-raw-share)
+  );
+}
+
+.knowledge-storage-unknown {
+  margin-top: 10px;
+  color: var(--sl-text-muted);
+  font-size: 12px;
+}
+
+.knowledge-detail-config {
+  display: grid;
+  gap: 24px;
+  padding-block-end: 14px;
+}
+
+.knowledge-detail-config .font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@media (max-width: 820px) {
+  .knowledge-storage-metrics dt,
+  .knowledge-storage-metrics dd {
+    line-height: 16.8px;
+  }
+}
+
 .knowledge-file-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 10rem 12rem;
@@ -2018,34 +2217,60 @@ function isHttpUrl(value) {
 }
 
 .knowledge-file-search {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
-  padding: 0 9px;
-  border: 1px solid var(--sl-border-strong);
-  border-radius: 8px;
-  background: var(--sl-canvas);
-  color: var(--sl-text-muted);
+  min-block-size: var(--sl-dropdown-height);
+  padding-inline: 15px;
+  color: var(--sl-text-primary);
+  cursor: text;
 }
 
-.knowledge-file-search:focus-within {
+.knowledge-file-search::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  block-size: 30px;
+  margin-block: auto;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  background: var(--sl-bg-canvas);
+  content: '';
+}
+
+.knowledge-file-search:focus-within::before {
   border-color: var(--sl-accent);
+  background: var(--sl-bg-surface);
+}
+
+.knowledge-file-search svg {
+  opacity: 0.6;
 }
 
 .knowledge-file-search input {
+  align-self: stretch;
   width: 100%;
   min-width: 0;
-  height: 100%;
-  background: transparent;
-  color: var(--sl-text-primary);
-  font-size: 12.5px;
+  padding: 0;
+  border: 0;
+  background-color: transparent !important;
+  font: 400 12.5px/1 var(--admin-font-family, system-ui, sans-serif);
   outline: none;
+  box-shadow: none;
 }
 
-.knowledge-file-toolbar :deep([role='combobox']),
-.knowledge-file-search {
-  min-height: 34px;
+.knowledge-file-search input::placeholder {
+  color: var(--sl-text-subtle);
+  opacity: 1;
+}
+
+.knowledge-file-toolbar :deep([role='combobox'] > span) {
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 639px) {
@@ -2053,20 +2278,8 @@ function isHttpUrl(value) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .knowledge-file-search {
+  .knowledge-file-search-form {
     grid-column: 1 / -1;
-  }
-
-  .knowledge-file-toolbar :deep([role='combobox'] > span) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
-@media (max-width: 820px) {
-  .knowledge-file-toolbar :deep([role='combobox']),
-  .knowledge-file-search {
-    min-height: 44px;
   }
 }
 </style>

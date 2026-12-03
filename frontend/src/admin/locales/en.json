@@ -3534,6 +3534,7 @@
       "issueToken": "Issue",
       "revokeToken": "Revoke",
       "sync": "Sync",
+      "retrySync": "Retry",
       "refreshAvailability": "Check path",
       "uploadFile": "Upload file",
       "reprocess": "Reprocess",
@@ -4479,6 +4480,22 @@
       }
     },
     "knowledgeList": {
+      "states": {
+        "error": {
+          "title": "Couldn't load knowledge bases",
+          "description": "The service is temporarily unavailable. Try again, or contact your administrator if the problem persists."
+        },
+        "empty": {
+          "title": "No knowledge bases yet",
+          "description": "Connect GitHub, GitLab, or Feishu, or upload files so assistants can answer from your sources."
+        },
+        "filtered": {
+          "title": "No matching knowledge bases",
+          "description": "Try another keyword or clear the filters."
+        },
+        "browseSources": "Browse knowledge sources",
+        "clearFilters": "Clear filters"
+      },
       "summaryTitle": "Knowledge bases: give assistants your context",
       "summaryHint": "Each knowledge base connects a source so assistants can answer with citations",
       "count": "{count} knowledge bases",
@@ -4494,8 +4511,10 @@
       },
       "connect": "Connect",
       "sourceLabel": "Source",
+      "sourceCount": "Connected: {count}",
       "noConnection": "No connection needed",
       "publicConnection": "Public repositories need no connection · Private ones do",
+      "publicConnectionAvailable": "Public repositories need no connection · Available connections: {count}",
       "codeAndDocuments": "Searchable: code and documents",
       "documentsAndSheets": "Searchable: documents and spreadsheets",
       "uploadedDocuments": "Searchable: PDF / Office / Markdown / images",

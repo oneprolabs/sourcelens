@@ -3438,8 +3438,8 @@
       },
       "files": {
         "searchPlaceholder": "Buscar rutas",
-        "allSync": "Todos los estados de sincronización",
-        "allConversion": "Todos los estados de conversión",
+        "allSync": "Cualquier sincronización",
+        "allConversion": "Cualquier conversión",
         "path": "Ruta",
         "type": "Tipo",
         "syncStatus": "Estado de sincronización",
@@ -3534,6 +3534,7 @@
       "issueToken": "Problema",
       "revokeToken": "Revocar",
       "sync": "Sincronizar",
+      "retrySync": "Reintentar",
       "refreshAvailability": "Comprobar ruta",
       "uploadFile": "Subir archivo",
       "reprocess": "Reprocesar",
@@ -4479,6 +4480,22 @@
       }
     },
     "knowledgeList": {
+      "states": {
+        "error": {
+          "title": "No se pudieron cargar las bases de conocimiento",
+          "description": "El servicio no está disponible temporalmente. Vuelve a intentarlo o contacta con tu administrador si el problema persiste."
+        },
+        "empty": {
+          "title": "Aún no hay bases de conocimiento",
+          "description": "Conecta GitHub, GitLab o Feishu, o sube archivos para que los asistentes respondan con tus fuentes."
+        },
+        "filtered": {
+          "title": "No hay bases de conocimiento que coincidan",
+          "description": "Prueba otra palabra clave o borra los filtros."
+        },
+        "browseSources": "Explorar fuentes de conocimiento",
+        "clearFilters": "Borrar filtros"
+      },
       "summaryTitle": "Bases de conocimiento: da contexto a tus asistentes",
       "summaryHint": "Cada base conecta una fuente para responder con citas",
       "count": "{count} bases de conocimiento",
@@ -4494,8 +4511,10 @@
       },
       "connect": "Conectar",
       "sourceLabel": "Fuente",
+      "sourceCount": "Conectadas: {count}",
       "noConnection": "No requiere conexión",
       "publicConnection": "Repositorios públicos sin conexión · Privados con conexión",
+      "publicConnectionAvailable": "Repositorios públicos sin conexión · Conexiones disponibles: {count}",
       "codeAndDocuments": "Se puede buscar: código y documentos",
       "documentsAndSheets": "Se puede buscar: documentos y hojas de cálculo",
       "uploadedDocuments": "Se puede buscar: PDF / Office / Markdown / imágenes",

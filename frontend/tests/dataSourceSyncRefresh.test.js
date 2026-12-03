@@ -4,6 +4,7 @@ import test from 'node:test'
 
 import {
   collectCompletedTaskResults,
+  dataSourceSyncFailureNotice,
   hasDataSourceSyncFailure,
   mergeDataSourceSyncStatuses,
   nextSyncStatusRefreshDelay
@@ -44,6 +45,55 @@ test('sync failure filter excludes disabled and running sources', () => {
 
 const source = (path) =>
   readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
+
+test('persisted sync diagnostics remain localized after refresh and are hidden during retry', () => {
+  const row = {
+    uuid: 'repo',
+    source_type: 'git',
+    status: 'active',
+    sync_state: { last_status: 'failed' },
+    last_error: 'LENS_SOURCE_CREDENTIAL_INVALID: PRIVATE_ENV=fixture'
+  }
+  const t = (key) => key
+  assert.equal(
+    dataSourceSyncFailureNotice(row, t),
+    'lensNodeErrors.datasourceCredentialInvalid'
+  )
+  assert.equal(
+    dataSourceSyncFailureNotice({ ...row, status: 'disabled' }, t),
+    ''
+  )
+  assert.equal(
+    dataSourceSyncFailureNotice({ ...row, source_type: 'upload' }, t),
+    ''
+  )
+  const [retrying] = mergeDataSourceSyncStatuses(
+    [row],
+    [
+      {
+        uuid: row.uuid,
+        current_sync: { task_id: 'retry' },
+        sync_state: row.sync_state,
+        last_error: row.last_error
+      }
+    ]
+  )
+  assert.equal(dataSourceSyncFailureNotice(retrying, t), '')
+  assert.equal(
+    dataSourceSyncFailureNotice(
+      {
+        ...row,
+        last_error: '',
+        sync_state: {
+          last_status: 'failed',
+          last_error: 'UNKNOWN_PRIVATE_ERROR'
+        }
+      },
+      t
+    ),
+    'lensNodeErrors.datasourceSyncFailed'
+  )
+})
 
 test('lightweight sync statuses update rows without replacing static fields', () => {
   const rows = [
