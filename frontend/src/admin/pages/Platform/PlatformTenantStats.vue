@@ -1581,7 +1581,8 @@ onMounted(fetchStats)
     background: var(--tenant-stats-retry-bg);
     filter: brightness(1.08);
   }
-  .tenant-stats-empty .tenant-stats-error-back[data-variant='outline']:hover {
+  .tenant-stats-empty
+    .tenant-stats-outline-action[data-variant='outline']:hover {
     color: var(--sl-text-secondary);
   }
 }
