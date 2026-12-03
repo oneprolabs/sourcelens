@@ -1015,7 +1015,7 @@
     "metricKeyUsageDefinition": "每个 Key 的最近使用时间及近 7 天调用次数",
     "platformMembersTitle": "成员总览",
     "platformMembersSubtitle": "所有租户的成员归属（只读；管理请进入对应租户代管）",
-    "platformMembersDataNote": "同一用户在不同租户分别列出。仅显示租户管理员在该租户创建的 API Key 数量。",
+    "platformMembersDataNote": "{label}成员按租户列出，同一用户可有多条记录。仅统计租户管理员在对应租户创建的 API Key 数量。",
     "platformMembersSearch": "搜索姓名 / 邮箱 / 租户",
     "platformMembersEmpty": "还没有成员",
     "platformMembersEmptyDescription": "租户有成员后，这里可以全局搜索他们的归属。",

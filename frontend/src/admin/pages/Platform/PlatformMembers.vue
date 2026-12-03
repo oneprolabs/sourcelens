@@ -14,11 +14,28 @@
       </div>
 
       <div class="platform-members-data-note">
-        <Info :size="16" :stroke-width="1.8" aria-hidden="true" />
-        <p>
-          <strong>{{ t('management.platformTenantsDataLabel') }}</strong>
-          {{ t('management.platformMembersDataNote') }}
-        </p>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8h.01" />
+        </svg>
+        <i18n-t
+          keypath="management.platformMembersDataNote"
+          tag="p"
+          scope="global"
+        >
+          <template #label>
+            <strong>{{ t('management.platformTenantsDataLabel') }}</strong>
+          </template>
+        </i18n-t>
       </div>
 
       <div v-if="loading" class="sr-only" role="status">
@@ -370,6 +387,7 @@
           </div>
           <PaginationBar
             v-if="totalCount"
+            class="admin-pagination-touch-layout platform-members-pagination"
             prototype
             numbered
             v-model:page-size="pageSize"
@@ -466,7 +484,6 @@
 import {
   Eye,
   FilterX,
-  Info,
   KeyRound,
   LockKeyhole,
   Plus,
@@ -868,6 +885,7 @@ onBeforeUnmount(() => {
 .platform-members-data-note > svg {
   flex: none;
   margin-top: 2px;
+  color: #c27a0a;
 }
 .platform-members-data-note p {
   min-width: 0;
@@ -880,6 +898,31 @@ onBeforeUnmount(() => {
   border-color: rgb(239 176 76 / 22%);
   background: rgb(239 176 76 / 14%);
   color: #edbd69;
+}
+:global([data-theme='dark'] .platform-members-data-note > svg) {
+  color: #efb04c;
+}
+.platform-members-pagination {
+  row-gap: 4px;
+}
+@media (max-width: 820px) {
+  .platform-members-pagination {
+    padding-block: 2px;
+  }
+}
+@media (max-width: 360px) {
+  .platform-members-pagination {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 360px) and (any-pointer: coarse) {
+  .platform-members-pagination.admin-pagination-numbered {
+    column-gap: 2px;
+    padding-inline: 0;
+  }
+  .platform-members-pagination :deep(.admin-page-nav) {
+    gap: 0;
+  }
 }
 .platform-members-toolbar .admin-toolbar-search {
   gap: 7px;
@@ -1492,6 +1535,13 @@ onBeforeUnmount(() => {
   }
 }
 @media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  .platform-members-pagination.admin-pagination-numbered {
+    padding-block: 4px;
+  }
+  .platform-members-pagination :deep(.admin-page-button) {
+    min-width: 44px;
+    height: 44px;
+  }
   .platform-members-toolbar {
     padding-block: 7px;
   }

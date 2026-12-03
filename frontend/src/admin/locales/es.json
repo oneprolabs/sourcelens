@@ -1015,7 +1015,7 @@
     "metricKeyUsageDefinition": "Último uso y número de llamadas de cada clave en los últimos 7 días",
     "platformMembersTitle": "Directorio de miembros",
     "platformMembersSubtitle": "Pertenencia a arrendatarios (solo lectura; gestiona dentro del arrendatario con delegación)",
-    "platformMembersDataNote": "Cada fila representa una membresía. Si un usuario pertenece a varios arrendatarios, aparece una vez por cada uno. El recuento de claves API solo incluye las que el administrador creó en ese arrendatario.",
+    "platformMembersDataNote": "{label} Cada fila representa una membresía. Si un usuario pertenece a varios arrendatarios, aparece una vez por cada uno. El recuento de claves API solo incluye las que el administrador creó en ese arrendatario.",
     "platformMembersSearch": "Buscar nombre / correo / arrendatario",
     "platformMembersEmpty": "Aún no hay miembros",
     "platformMembersEmptyDescription": "Los miembros aparecerán aquí cuando haya miembros de arrendatarios que buscar.",
