@@ -229,9 +229,20 @@
                   </td>
                   <td class="platform-api-keys-identity-cell">
                     <div class="platform-api-keys-identity">
-                      <span class="platform-api-keys-icon"
-                        ><KeyRound :size="15" aria-hidden="true"
-                      /></span>
+                      <span class="platform-api-keys-icon">
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="8" cy="15" r="4" />
+                          <path d="m11 12 9-9M16 7l3 3" />
+                        </svg>
+                      </span>
                       <div class="platform-api-keys-name">
                         <button
                           type="button"
@@ -519,17 +530,7 @@
 </template>
 
 <script setup>
-import {
-  Eye,
-  Info,
-  KeyRound,
-  Pause,
-  Plus,
-  Search,
-  Shield,
-  Trash2,
-  X
-} from '@lucide/vue'
+import { Eye, Info, Pause, Plus, Search, Shield, Trash2, X } from '@lucide/vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -1127,8 +1128,12 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   place-items: center;
   border-radius: 8px;
-  background: var(--sl-bg-canvas);
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
+}
+.platform-api-keys-icon svg {
+  width: 15px;
+  height: 15px;
 }
 .platform-api-keys-name {
   display: grid;
@@ -1158,8 +1163,11 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .platform-api-keys-name small {
-  color: var(--sl-text-subtle);
-  font: 10.5px / 1.2 var(--sl-font-mono, monospace);
+  color: var(--sl-text-muted);
+  font:
+    10.5px / 1.2 'JetBrains Mono',
+    ui-monospace,
+    monospace;
 }
 .platform-api-keys-warning {
   display: inline-flex;
@@ -1192,7 +1200,7 @@ onBeforeUnmount(() => {
   content: '';
 }
 .platform-api-keys-status.is-active::before {
-  background: var(--sl-success);
+  background: #1fa56f;
 }
 .platform-api-keys-status.is-expired::before {
   background: #c27a0a;
@@ -1217,6 +1225,15 @@ onBeforeUnmount(() => {
 }
 .platform-api-keys-actions {
   text-align: right;
+}
+.platform-api-keys-actions :deep(.row-action-trigger svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+  transform: rotate(90deg);
+}
+.platform-api-keys-actions :deep(.row-action-trigger svg circle) {
+  r: 1.2px;
 }
 @media (hover: hover) and (min-width: 821px) {
   .platform-api-keys-actions :deep(.row-action-menu) {
@@ -1305,6 +1322,10 @@ onBeforeUnmount(() => {
   }
   .platform-api-keys-identity {
     gap: 12px;
+  }
+  .platform-api-keys-icon svg {
+    width: 17px;
+    height: 17px;
   }
   .platform-api-keys-name {
     gap: 3px;
@@ -1426,8 +1447,8 @@ onBeforeUnmount(() => {
   }
   .platform-api-keys-table tr {
     position: relative;
-    padding: 10px 14px;
-    border-top: 1px solid var(--sl-border-default);
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--sl-border-default);
   }
   .platform-api-keys-table tr.is-selected {
     background: var(--sl-brand-soft);
@@ -1464,7 +1485,17 @@ onBeforeUnmount(() => {
     content: attr(data-label);
     font-size: 11px;
     font-weight: 500;
+    line-height: 1.5;
     text-align: left;
+  }
+  .platform-api-keys-cell-name {
+    color: var(--sl-text-muted);
+    font-size: 12px;
+  }
+  .platform-api-keys-status {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
   }
   .platform-api-keys-table td.platform-api-keys-mobile-hidden {
     display: none;
@@ -1487,12 +1518,16 @@ onBeforeUnmount(() => {
   }
   .platform-api-keys-table td.platform-api-keys-identity-cell {
     justify-content: flex-start;
-    padding: 0 30px 6px 0;
+    padding: 3px 30px 6px 0;
     text-align: left;
   }
   .platform-api-keys-table td.platform-api-keys-actions {
     justify-content: flex-end;
-    padding-block: 0;
+    padding-block: 6px 3px;
+  }
+  .platform-api-keys-actions :deep(.row-action-menu) {
+    margin-block: -8px;
+    margin-inline-end: -8px;
   }
 }
 @media (max-width: 359px) {
