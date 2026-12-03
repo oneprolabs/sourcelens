@@ -199,7 +199,7 @@
               :to="`/lens/assistants/${qa.assistant_slug}/chat`"
               :aria-description="qa.assistant_name"
               :title="qa.assistant_name"
-              class="qa-continue inline-flex min-h-9 min-w-11 max-w-full items-center justify-center rounded-full border border-transparent px-[18px] py-1.5 text-center text-[12.5px]/none font-semibold text-white no-underline"
+              class="qa-continue inline-flex min-h-9 min-w-11 max-w-full items-center justify-center rounded-full border border-transparent px-[18px] py-1.5 text-center text-[12.5px]/none font-semibold no-underline"
             >
               {{ t('lens.qa.ctaAction') }}
             </router-link>
@@ -799,7 +799,25 @@ html[data-theme='dark'] .qa-detail-page {
   position: relative;
   background: linear-gradient(180deg, #7c99f8 0%, #6384f4 100%);
   box-shadow: 0 1px 2px rgb(99 132 244 / 25%);
+  color: #0f1530;
   overflow-wrap: anywhere;
+}
+
+.qa-continue:focus-visible {
+  outline: 2px solid var(--qa-detail-accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .qa-continue:hover {
+    filter: brightness(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .qa-continue {
+    transition: filter 0.14s;
+  }
 }
 
 @media (width < 821px), (hover: none), (any-pointer: coarse) {
@@ -813,6 +831,5 @@ html[data-theme='dark'] .qa-detail-page {
 html[data-theme='dark'] .qa-continue {
   background: var(--qa-detail-accent);
   box-shadow: none;
-  color: var(--qa-detail-on-accent);
 }
 </style>
