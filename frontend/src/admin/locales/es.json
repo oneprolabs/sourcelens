@@ -4481,6 +4481,7 @@
     "knowledgeList": {
       "summaryTitle": "Bases de conocimiento: da contexto a tus asistentes",
       "summaryHint": "Cada base conecta una fuente para responder con citas",
+      "summaryUnavailable": "No se pudieron cargar los recuentos de las bases de conocimiento.",
       "count": "{count} bases de conocimiento",
       "views": "Vistas de conocimiento",
       "mine": "Mis bases",
