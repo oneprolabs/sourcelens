@@ -127,7 +127,11 @@
         {{
           pendingAction === 'verify'
             ? t('auth.codeLogin.verifying')
-            : t('auth.codeLogin.verifyLogin')
+            : t(
+                registration
+                  ? 'auth.registration.verify'
+                  : 'auth.codeLogin.verifyLogin'
+              )
         }}
       </template>
       <template v-else>
@@ -161,6 +165,7 @@ import {
 } from '@/utils/verificationError'
 
 const props = defineProps({
+  registration: { type: Boolean, default: false },
   email: { type: String, default: '' },
   pageLayout: { type: Boolean, default: false }
 })

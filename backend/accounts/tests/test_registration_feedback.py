@@ -61,7 +61,7 @@ class RegistrationFeedbackTests(TestCase):
         )
         with (
             patch(
-                "accounts.views.registration.RegistrationService.create_user_with_config",
+                "accounts.views.registration.RegistrationService.complete_pending_registration",
                 side_effect=RuntimeError(self.diagnostic),
             ),
             self.assertLogs("accounts.views.registration", level="ERROR"),

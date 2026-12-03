@@ -25,7 +25,15 @@
       </aside>
       <main class="auth-main" :class="{ 'auth-main-forgot': forgotMode }">
         <div class="auth-card">
-          <h1 v-if="!forgotMode">{{ t('auth.welcomeBack') }}</h1>
+          <h1 v-if="!forgotMode">
+            {{
+              t(
+                mode === 'register'
+                  ? 'auth.registration.title'
+                  : 'auth.welcomeBack'
+              )
+            }}
+          </h1>
           <div
             v-if="oauthFailed && !forgotMode"
             class="auth-login-error"
@@ -59,7 +67,7 @@
             v-else
             page-layout
             @success="redirectAfterLogin"
-            @mode-change="inlineForgotMode = $event === 'forgot'"
+            @mode-change="mode = $event"
           />
         </div>
       </main>
@@ -92,9 +100,11 @@ const route = useRoute()
 const userStore = useUserStore()
 const oauthFailed = computed(() => route.query.oauthFailed === '1')
 const sessionExpired = computed(() => route.query.expired === '1')
-const inlineForgotMode = ref(false)
+const mode = ref('password')
 const recoveryEntry = computed(() => route.query.recover === '1')
-const forgotMode = computed(() => recoveryEntry.value || inlineForgotMode.value)
+const forgotMode = computed(
+  () => recoveryEntry.value || mode.value === 'forgot'
+)
 
 const redirectAfterLogin = async () => {
   const next = route.query.next
