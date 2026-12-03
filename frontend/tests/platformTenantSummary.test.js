@@ -385,6 +385,37 @@ test('statistics do not warn when the failure percentage rounds up to 5%', async
   )
 })
 
+test('statistics format counts and decimal metrics in the selected language', async () => {
+  const context = await createContext(async () => [], 'PlatformTenantStats.vue')
+  const value = (expression) => vm.runInContext(expression, context)
+  value("locale.value = 'es'")
+  assert.equal(value('formatNumber(1234567)'), '1.234.567')
+  assert.equal(
+    value('formatCosts({ EUR: 1234.5, USD: 0.6 })'),
+    'EUR 1234,50 / USD 0,60'
+  )
+  assert.equal(value('formatDuration(1250)'), '1,3 s')
+  assert.equal(
+    value(
+      'formatFailureRate({ run_count: 401, failed_count: 20, fail_rate: 5 })'
+    ),
+    '4,99\u00a0%'
+  )
+  assert.equal(
+    value(
+      'formatFailureRate({ run_count: 1001, failed_count: 50, fail_rate: 5 })'
+    ),
+    '<5\u00a0%'
+  )
+  value("locale.value = 'en'")
+  assert.equal(value('formatNumber(1234567)'), '1,234,567')
+  assert.equal(
+    value('formatCosts({ EUR: 1234.5, USD: 0.6 })'),
+    'EUR 1,234.50 / USD 0.60'
+  )
+  assert.equal(value('formatDuration(1250)'), '1.3 s')
+})
+
 test('statistics paginate sorted results while CSV exports all filtered rows safely', async () => {
   const source = await readFile(
     new URL(
@@ -402,7 +433,7 @@ test('statistics paginate sorted results while CSV exports all filtered rows saf
     computed,
     nextTick,
     ref,
-    useI18n: () => ({ t: (key) => key }),
+    useI18n: () => ({ t: (key) => key, locale: ref('es') }),
     useEnterTenant: () => ({ enterTenant() {}, startingTenantId: ref(null) }),
     onMounted() {},
     Coins: {},
@@ -421,7 +452,7 @@ test('statistics paginate sorted results while CSV exports all filtered rows saf
   vm.runInContext(
     `rows.value = Array.from({ length: 25 }, (_, i) => ({
     name: i === 0 ? '=formula' : 'Tenant ' + i, slug: 'tenant-' + i,
-    status: 'active', run_count: i, costs: {}
+    status: 'active', run_count: i, costs: { EUR: 1234.5, USD: 0.6 }
   })); page.value = 2`,
     context
   )
@@ -429,6 +460,7 @@ test('statistics paginate sorted results while CSV exports all filtered rows saf
   vm.runInContext('exportCsv()', context)
   assert.equal(csv.split('\n').length, 26)
   assert.match(csv, /"'=formula"/)
+  assert.match(csv, /"EUR 1234\.50 \/ USD 0\.60"/)
   vm.runInContext("setStatusFilter('suspended')", context)
   assert.equal(vm.runInContext('page.value', context), 1)
   assert.equal(vm.runInContext('visibleRows.value.length', context), 0)

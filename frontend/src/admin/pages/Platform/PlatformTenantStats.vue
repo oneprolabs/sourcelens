@@ -9,7 +9,7 @@
               <span
                 v-if="!loading && !error && rows.length"
                 class="admin-heading-count"
-                >{{ rows.length }}</span
+                >{{ formatNumber(rows.length) }}</span
               >
             </h1>
             <p>
@@ -147,7 +147,7 @@
                   class="tenant-stats-kpi-cost"
                 >
                   <span class="tenant-stats-kpi-currency">{{ currency }}</span>
-                  <span>{{ amount.toFixed(2) }}</span>
+                  <span>{{ formatAmount(amount) }}</span>
                 </span>
               </p>
               <p
@@ -207,7 +207,7 @@
                   @click="setStatusFilter(segment.value)"
                 >
                   <span>{{ segment.label }}</span>
-                  <small>{{ segment.count }}</small>
+                  <small>{{ formatNumber(segment.count) }}</small>
                 </button>
               </div>
               <div class="admin-toolbar-search platform-list-search">
@@ -340,13 +340,17 @@
                       :data-label="t('management.statsActiveMembers')"
                       class="tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
                     >
-                      {{ row.active_member_count }} / {{ row.member_count }}
+                      {{
+                        formatRatio(row.active_member_count, row.member_count)
+                      }}
                     </td>
                     <td
                       :data-label="t('management.statsAssistantsData')"
                       class="tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
                     >
-                      {{ row.assistant_count }} / {{ row.datasource_count }}
+                      {{
+                        formatRatio(row.assistant_count, row.datasource_count)
+                      }}
                     </td>
                     <td
                       :data-label="t('management.statsRuns')"
@@ -386,13 +390,13 @@
                       :data-label="t('management.statsLikeRate')"
                       class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
                     >
-                      {{ row.like_rate == null ? '—' : `${row.like_rate}%` }}
+                      {{ formatPercent(row.like_rate) }}
                     </td>
                     <td
                       :data-label="t('management.statsRunning')"
                       class="tenant-stats-secondary px-4 py-3 text-right font-mono text-sm text-ink-700"
                     >
-                      {{ row.running_count }}
+                      {{ formatNumber(row.running_count) }}
                     </td>
                     <td class="tenant-stats-mobile-details" @click.stop>
                       <details>
@@ -403,15 +407,23 @@
                           <div>
                             <dt>{{ t('management.statsActiveMembers') }}</dt>
                             <dd>
-                              {{ row.active_member_count }} /
-                              {{ row.member_count }}
+                              {{
+                                formatRatio(
+                                  row.active_member_count,
+                                  row.member_count
+                                )
+                              }}
                             </dd>
                           </div>
                           <div>
                             <dt>{{ t('management.statsAssistantsData') }}</dt>
                             <dd>
-                              {{ row.assistant_count }} /
-                              {{ row.datasource_count }}
+                              {{
+                                formatRatio(
+                                  row.assistant_count,
+                                  row.datasource_count
+                                )
+                              }}
                             </dd>
                           </div>
                           <div>
@@ -429,16 +441,12 @@
                           <div>
                             <dt>{{ t('management.statsLikeRate') }}</dt>
                             <dd>
-                              {{
-                                row.like_rate == null
-                                  ? '—'
-                                  : `${row.like_rate}%`
-                              }}
+                              {{ formatPercent(row.like_rate) }}
                             </dd>
                           </div>
                           <div>
                             <dt>{{ t('management.statsRunning') }}</dt>
-                            <dd>{{ row.running_count }}</dd>
+                            <dd>{{ formatNumber(row.running_count) }}</dd>
                           </div>
                         </dl>
                       </details>
@@ -653,6 +661,25 @@ import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 const { t, locale } = useI18n()
 const { enterTenant, startingTenantId } = useEnterTenant()
 
+const numberFormats = computed(() => {
+  const language = locale.value
+  return {
+    count: new Intl.NumberFormat(language),
+    amount: new Intl.NumberFormat(language, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }),
+    seconds: new Intl.NumberFormat(language, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    }),
+    percent: new Intl.NumberFormat(language, {
+      style: 'percent',
+      maximumFractionDigits: 2
+    })
+  }
+})
+
 const HIGH_FAILURE_THRESHOLD = 5
 const HIGH_FAILURE_NAME_LIMIT = 3
 const rows = ref([])
@@ -785,7 +812,7 @@ const cards = computed(() => {
       key: 'tenants',
       icon: Layers,
       label: t('management.platformStatsActiveTenants'),
-      value: `${activeTenants} / ${rows.value.length}`
+      value: formatRatio(activeTenants, rows.value.length)
     },
     {
       key: 'runs',
@@ -940,29 +967,41 @@ function failureClass(row) {
 function formatFailureRate(row) {
   if (!row.run_count) return '—'
   const rate = failureRateValue(row)
-  if (rate === row.fail_rate) return `${rate}%`
+  if (rate === row.fail_rate) return formatPercent(rate)
   const rounded = Number(rate.toFixed(2))
   return rounded < HIGH_FAILURE_THRESHOLD
-    ? `${rounded}%`
-    : `<${HIGH_FAILURE_THRESHOLD}%`
+    ? formatPercent(rounded)
+    : `<${formatPercent(HIGH_FAILURE_THRESHOLD)}`
 }
 
 function formatNumber(value) {
-  return new Intl.NumberFormat().format(value || 0)
+  return numberFormats.value.count.format(value || 0)
 }
 
-function formatCosts(costs) {
+function formatRatio(part, total) {
+  return `${formatNumber(part)} / ${formatNumber(total)}`
+}
+
+function formatAmount(value) {
+  return numberFormats.value.amount.format(value)
+}
+
+function formatPercent(value) {
+  return value == null ? '—' : numberFormats.value.percent.format(value / 100)
+}
+
+function formatCosts(costs, format = formatAmount) {
   const entries = Object.entries(costs || {})
   if (!entries.length) return '—'
   return entries
-    .map(([currency, value]) => `${currency} ${value.toFixed(2)}`)
+    .map(([currency, value]) => `${currency} ${format(value)}`)
     .join(' / ')
 }
 
 function formatDuration(value) {
   if (value == null) return '—'
-  if (value < 1000) return `${value} ms`
-  return `${(value / 1000).toFixed(1)} s`
+  if (value < 1000) return `${formatNumber(value)} ms`
+  return `${numberFormats.value.seconds.format(value / 1000)} s`
 }
 
 function toggleSort(key) {
@@ -1004,7 +1043,7 @@ function exportCsv() {
     row.datasource_count,
     row.run_count,
     row.tokens,
-    formatCosts(row.costs),
+    formatCosts(row.costs, (value) => value.toFixed(2)),
     failureRateValue(row) ?? '',
     row.p95_duration_ms ?? '',
     row.like_rate ?? '',
