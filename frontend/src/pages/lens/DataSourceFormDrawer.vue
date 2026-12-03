@@ -448,10 +448,7 @@
                 </span>
               </template>
             </ManifestSchemaForm>
-            <div
-              v-if="activeStepKey === 'content' && isRepositoryPlugin"
-              class="space-y-3"
-            >
+            <div v-if="showRepositoryCheck" class="space-y-3">
               <BaseButton
                 variant="outline"
                 :disabled="
@@ -463,11 +460,20 @@
                 {{ t('lensAdmin.datasourceWizard.checkRepositoryAccess') }}
               </BaseButton>
               <p
-                v-if="connectionResult?.status === 'success'"
-                class="text-sm text-success-700"
-                role="status"
+                v-if="repositoryCheckMessage"
+                class="repository-check-banner"
+                :class="{
+                  'repository-check-success': repositoryCheckSucceeded
+                }"
+                :role="repositoryCheckSucceeded ? 'status' : 'alert'"
               >
-                {{ t('lensAdmin.datasourceWizard.repositoriesAccessible') }}
+                <component
+                  :is="
+                    repositoryCheckSucceeded ? CheckCircleIcon : KeyRoundIcon
+                  "
+                  aria-hidden="true"
+                />
+                <span>{{ repositoryCheckMessage }}</span>
               </p>
               <div
                 v-for="item in connectionResult?.details
@@ -939,15 +945,11 @@
               connectionResult.status !== 'success' &&
               connectionFailureLabel &&
               !testingConnection &&
-              form.plugin_key !== 'feishu'
+              form.plugin_key !== 'feishu' &&
+              !showRepositoryCheck
             "
-            class="whitespace-pre-line rounded-md border p-3 text-sm"
+            class="whitespace-pre-line rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-800"
             role="alert"
-            :class="
-              connectionResult.status === 'success'
-                ? 'border-success-200 bg-success-50 text-success-800'
-                : 'border-danger-200 bg-danger-50 text-danger-800'
-            "
           >
             {{ connectionFailureLabel }}
           </div>
@@ -1944,7 +1946,7 @@ const emit = defineEmits([
   'update:syncTimezone'
 ])
 
-const { t, te } = useI18n()
+const { t, te, n } = useI18n()
 const wizardStep = ref(1)
 const wizardNavigation = ref(null)
 const stepHeading = ref(null)
@@ -2641,7 +2643,7 @@ async function removeUploadFile(file, event) {
 }
 
 function formatUploadFileSize(bytes) {
-  return `${new Intl.NumberFormat().format(Math.ceil(bytes / 1024))} KB`
+  return `${n(Math.ceil(bytes / 1024))} KB`
 }
 
 function handleFileUploadChange(event) {
@@ -2664,6 +2666,22 @@ const connectionFailureLabel = computed(() => {
   return result?.checkResult
     ? datasourceCheckMessage(result.checkResult, 'connection', t)
     : ''
+})
+
+const repositoryCheckSucceeded = computed(
+  () => props.connectionResult?.status === 'success'
+)
+const showRepositoryCheck = computed(
+  () =>
+    activeStepKey.value === 'content' &&
+    isPluginSourceType(props.form.source_type) &&
+    isRepositoryPlugin.value
+)
+const repositoryCheckMessage = computed(() => {
+  if (props.testingConnection) return ''
+  return repositoryCheckSucceeded.value
+    ? t('lensAdmin.datasourceWizard.repositoriesAccessible')
+    : connectionFailureLabel.value
 })
 
 const pathCheckLabel = computed(() =>
@@ -3037,6 +3055,8 @@ watch(
   (show) => {
     if (show) {
       wizardStep.value = 1
+      if (props.mode === 'create' && !props.embedded && props.form.source_type)
+        nextWizardStep()
       creatingDirectoryParent.value = null
       expandedDirectories.value = new Set()
       newDirectoryName.value = ''
@@ -3247,7 +3267,7 @@ function datasourceConnectionConfigSignature() {
   flex: none;
   background: var(--sl-border-strong);
 }
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   .datasource-wizard-standalone {
     margin-block: -11px;
   }
@@ -3297,7 +3317,7 @@ function datasourceConnectionConfigSignature() {
 .datasource-wizard-footer :deep([data-variant='outline']:hover:not(:disabled)) {
   background: var(--sl-bg-hover);
 }
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   .datasource-wizard-footer :deep([data-ui-button])::after {
     position: absolute;
     inset: -6px 0;
@@ -3325,7 +3345,7 @@ function datasourceConnectionConfigSignature() {
     border-inline-start: 1px solid var(--sl-border-default);
   }
 }
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   :global(
     :root:has(.layout-admin)
       .knowledge-setup-drawer
@@ -3384,6 +3404,47 @@ function datasourceConnectionConfigSignature() {
 .datasource-content-lead {
   margin: 0 0 16px;
   overflow-wrap: anywhere;
+}
+.repository-check-banner {
+  --check-color: #d4503f;
+  --check-ink: #ab3325;
+  --check-bg: #fdeceb;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--check-color) 22%, transparent);
+  border-radius: 8px;
+  background: var(--check-bg);
+  color: var(--check-ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.repository-check-success {
+  --check-color: #1fa56f;
+  --check-ink: #12744d;
+  --check-bg: #e6f7ef;
+}
+:global(:root[data-theme='dark'] .repository-check-banner) {
+  --check-color: #f2806f;
+  --check-ink: var(--check-color);
+  --check-bg: rgb(242 128 111 / 14%);
+}
+:global(:root[data-theme='dark'] .repository-check-success) {
+  --check-color: #49d39a;
+  --check-bg: rgb(73 211 154 / 14%);
+}
+.repository-check-banner > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--check-color);
+}
+.repository-check-banner > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .datasource-content-standalone .datasource-content-name :deep(label),
 .datasource-sync-grid :deep(label),
@@ -3707,7 +3768,7 @@ function datasourceConnectionConfigSignature() {
   text-align: start;
 }
 
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   .connection-standalone .connection-refresh {
     min-height: 44px;
   }
@@ -3750,12 +3811,14 @@ function datasourceConnectionConfigSignature() {
 }
 
 .file-upload-dropzone {
-  @apply flex w-full flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong bg-surface-sunken px-4 py-7 text-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500;
+  @apply flex w-full flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong bg-surface-sunken px-4 py-7 text-center transition-colors focus-visible:outline focus-visible:outline-2;
+  outline-color: var(--sl-accent);
 }
 
 .file-upload-dropzone:hover,
 .file-upload-dropzone-active {
-  @apply border-brand-500 bg-brand-50;
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft);
 }
 
 .file-upload-hint {
@@ -3770,7 +3833,7 @@ function datasourceConnectionConfigSignature() {
   @apply flex h-7 w-7 items-center justify-center rounded text-ink-400 hover:bg-danger-50 hover:text-danger-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500;
 }
 
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   .file-upload-row {
     grid-template-columns: minmax(0, 1fr) auto 44px;
   }

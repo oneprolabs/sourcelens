@@ -38,6 +38,10 @@
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
     </template>
+    <template v-else-if="name === 'lock'">
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </template>
     <path v-else :d="paths[name]" />
   </svg>
 </template>
@@ -57,6 +61,8 @@ const paths = {
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   menu: 'M4 6h16M4 12h16M4 18h16',
   send: 'M5 12 20 4l-4 16-4-7z',
-  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  close: 'M18 6 6 18M6 6l12 12',
+  shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z'
 }
 </script>

@@ -5,7 +5,7 @@
   --sl-dropdown-item-radius: 6px;
 }
 
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   :root {
     --sl-dropdown-height: 44px;
     --sl-dropdown-item-font-size: 14px;

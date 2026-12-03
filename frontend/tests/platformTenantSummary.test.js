@@ -36,15 +36,24 @@ async function createContext(listLensNodes, component = 'PlatformTenants.vue') {
 
 test('tenant summary distinguishes node load failure from an empty list and can retry', async () => {
   let calls = 0
+  let finish
   const context = await createContext(async () => {
     calls += 1
     if (calls === 1) throw new Error('unavailable')
-    return []
+    return new Promise((resolve) => {
+      finish = resolve
+    })
   }, 'TenantSummaryDrawer.vue')
   await vm.runInContext('fetchSharedNodes()', context)
   assert.equal(vm.runInContext('nodesError.value', context), true)
   assert.equal(vm.runInContext('nodesLoading.value', context), false)
-  await vm.runInContext('fetchSharedNodes()', context)
+  const retry = vm.runInContext('fetchSharedNodes(true)', context)
+  assert.equal(vm.runInContext('nodesLoading.value', context), true)
+  assert.equal(vm.runInContext('nodesError.value', context), true)
+  await vm.runInContext('fetchSharedNodes(true)', context)
+  assert.equal(calls, 2)
+  finish([])
+  await retry
   assert.equal(vm.runInContext('nodesError.value', context), false)
   assert.equal(vm.runInContext('sharedNodes.value.length', context), 0)
   assert.equal(calls, 2)
@@ -224,7 +233,7 @@ test('statistics keeps a failed load visible until a retry succeeds', async () =
     .split('<script setup>')[1]
     .split('</script>')[0]
     .replace(/^import[\s\S]*?from ['"][^'"]+['"]\n/gm, '')
-  let fails = true
+  let failure = new Error('offline')
   const context = vm.createContext({
     computed,
     nextTick,
@@ -233,7 +242,7 @@ test('statistics keeps a failed load visible until a retry succeeds', async () =
     useEnterTenant: () => ({ enterTenant() {}, startingTenantId: ref(null) }),
     onMounted() {},
     getPlatformTenantStats: async () => {
-      if (fails) throw new Error('offline')
+      if (failure) throw failure
       return { results: [] }
     },
     Coins: {},
@@ -243,14 +252,16 @@ test('statistics keeps a failed load visible until a retry succeeds', async () =
   })
   vm.runInContext(script, context)
   await vm.runInContext('fetchStats()', context)
-  assert.equal(
-    vm.runInContext('error.value', context),
-    'management.platformStatsLoadFailed'
-  )
-  fails = false
+  assert.equal(vm.runInContext('error.value.requestId', context), '')
+  failure = {
+    response: { status: 503, headers: { 'x-request-id': 'ENV_VALUE=fixture' } }
+  }
+  await vm.runInContext('fetchStats()', context)
+  assert.equal(vm.runInContext('error.value.requestId', context), '')
+  failure = null
   await vm.runInContext('fetchStats()', context)
   assert.equal(vm.runInContext('rows.value.length', context), 0)
-  assert.equal(vm.runInContext('error.value', context), '')
+  assert.equal(vm.runInContext('error.value', context), null)
 })
 
 test('statistics retry preserves failure while loading and replaces old data', async () => {
@@ -285,44 +296,133 @@ test('statistics retry preserves failure while loading and replaces old data', a
   vm.runInContext(script, context)
   vm.runInContext("rows.value = [{ name: 'old' }]", context)
   const failed = vm.runInContext('fetchStats()', context)
-  request.reject(new Error('offline'))
+  const requestId = '0123456789abcdef0123456789abcdef'
+  request.reject({
+    response: { status: 503, headers: { 'x-request-id': requestId } }
+  })
   await failed
-  assert.equal(
-    vm.runInContext('error.value', context),
-    'management.platformStatsLoadFailed'
-  )
+  assert.equal(vm.runInContext('error.value.requestId', context), requestId)
   const retry = vm.runInContext('fetchStats()', context)
   assert.equal(vm.runInContext('loading.value', context), true)
-  assert.equal(
-    vm.runInContext('error.value', context),
-    'management.platformStatsLoadFailed'
-  )
+  assert.equal(vm.runInContext('error.value.requestId', context), requestId)
   request.resolve({ results: [{ name: 'fresh' }] })
   await retry
   assert.equal(vm.runInContext('rows.value[0].name', context), 'fresh')
-  assert.equal(vm.runInContext('error.value', context), '')
+  assert.equal(vm.runInContext('error.value', context), null)
 })
 
 test('statistics warning includes every tenant with a measured failure rate of at least 5%', async () => {
   const context = await createContext(async () => [], 'PlatformTenantStats.vue')
   vm.runInContext(
     `rows.value = [
-      { name: 'One run', run_count: 1, fail_rate: 100 },
-      { name: 'At threshold', run_count: 20, fail_rate: 5 },
-      { name: 'Below threshold', run_count: 25, fail_rate: 4 },
-      { name: 'No runs', run_count: 0, fail_rate: 100 }
+      { name: 'One run', run_count: 1, failed_count: 1, fail_rate: 100 },
+      { name: 'At threshold', run_count: 20, failed_count: 1, fail_rate: 5 },
+      { name: 'Below threshold', run_count: 25, failed_count: 1, fail_rate: 4 },
+      { name: 'No runs', run_count: 0, failed_count: 0, fail_rate: null }
     ]`,
     context
   )
   assert.equal(vm.runInContext('highFailureRows.value.length', context), 2)
   assert.equal(
     vm.runInContext('highFailureNames.value', context),
-    'One run、At threshold'
+    'One run and At threshold'
+  )
+  vm.runInContext("locale.value = 'es'", context)
+  assert.equal(
+    vm.runInContext('highFailureNames.value', context),
+    'One run y At threshold'
   )
   assert.equal(
     vm.runInContext('failureClass(rows.value[0])', context),
     'font-semibold text-danger-700'
   )
+  vm.runInContext(
+    `rows.value.push(
+      { name: 'Third tenant', run_count: 10, failed_count: 1, fail_rate: 10 },
+      { name: 'Fourth tenant', run_count: 10, failed_count: 1, fail_rate: 10 }
+    )`,
+    context
+  )
+  assert.equal(vm.runInContext('highFailureRows.value.length', context), 4)
+  assert.match(
+    vm.runInContext('highFailureNames.value', context),
+    /Third tenant/
+  )
+  assert.doesNotMatch(
+    vm.runInContext('highFailureNames.value', context),
+    /Fourth tenant/
+  )
+  assert.equal(vm.runInContext('moreHighFailureTenants.value', context), 1)
+})
+
+test('statistics do not warn when the failure percentage rounds up to 5%', async () => {
+  const context = await createContext(async () => [], 'PlatformTenantStats.vue')
+  vm.runInContext(
+    `rows.value = [
+      { name: 'Almost at threshold', run_count: 401, failed_count: 20, fail_rate: 5 },
+      { name: 'Just below threshold', run_count: 1001, failed_count: 50, fail_rate: 5 },
+      { name: 'At threshold', run_count: 400, failed_count: 20, fail_rate: 5 }
+    ]`,
+    context
+  )
+  assert.equal(
+    vm.runInContext('highFailureNames.value', context),
+    'At threshold'
+  )
+  assert.equal(
+    vm.runInContext('failureClass(rows.value[0])', context),
+    'text-ink-700'
+  )
+  assert.equal(
+    vm.runInContext('formatFailureRate(rows.value[0])', context),
+    '4.99%'
+  )
+  assert.equal(
+    vm.runInContext('formatFailureRate(rows.value[1])', context),
+    '<5%'
+  )
+  assert.equal(
+    vm.runInContext('formatFailureRate(rows.value[2])', context),
+    '5%'
+  )
+  assert.equal(
+    vm.runInContext(
+      "sortKey.value = 'fail_rate'; filteredRows.value[0].name",
+      context
+    ),
+    'At threshold'
+  )
+})
+
+test('statistics format counts and decimal metrics in the selected language', async () => {
+  const context = await createContext(async () => [], 'PlatformTenantStats.vue')
+  const value = (expression) => vm.runInContext(expression, context)
+  value("locale.value = 'es'")
+  assert.equal(value('formatNumber(1234567)'), '1.234.567')
+  assert.equal(
+    value('formatCosts({ EUR: 1234.5, USD: 0.6 })'),
+    'EUR 1234,50 / USD 0,60'
+  )
+  assert.equal(value('formatDuration(1250)'), '1,3 s')
+  assert.equal(
+    value(
+      'formatFailureRate({ run_count: 401, failed_count: 20, fail_rate: 5 })'
+    ),
+    '4,99\u00a0%'
+  )
+  assert.equal(
+    value(
+      'formatFailureRate({ run_count: 1001, failed_count: 50, fail_rate: 5 })'
+    ),
+    '<5\u00a0%'
+  )
+  value("locale.value = 'en'")
+  assert.equal(value('formatNumber(1234567)'), '1,234,567')
+  assert.equal(
+    value('formatCosts({ EUR: 1234.5, USD: 0.6 })'),
+    'EUR 1,234.50 / USD 0.60'
+  )
+  assert.equal(value('formatDuration(1250)'), '1.3 s')
 })
 
 test('statistics paginate sorted results while CSV exports all filtered rows safely', async () => {
@@ -342,7 +442,7 @@ test('statistics paginate sorted results while CSV exports all filtered rows saf
     computed,
     nextTick,
     ref,
-    useI18n: () => ({ t: (key) => key }),
+    useI18n: () => ({ t: (key) => key, locale: ref('es') }),
     useEnterTenant: () => ({ enterTenant() {}, startingTenantId: ref(null) }),
     onMounted() {},
     Coins: {},
@@ -361,7 +461,7 @@ test('statistics paginate sorted results while CSV exports all filtered rows saf
   vm.runInContext(
     `rows.value = Array.from({ length: 25 }, (_, i) => ({
     name: i === 0 ? '=formula' : 'Tenant ' + i, slug: 'tenant-' + i,
-    status: 'active', run_count: i, costs: {}
+    status: 'active', run_count: i, costs: { EUR: 1234.5, USD: 0.6 }
   })); page.value = 2`,
     context
   )
@@ -369,6 +469,7 @@ test('statistics paginate sorted results while CSV exports all filtered rows saf
   vm.runInContext('exportCsv()', context)
   assert.equal(csv.split('\n').length, 26)
   assert.match(csv, /"'=formula"/)
+  assert.match(csv, /"EUR 1234\.50 \/ USD 0\.60"/)
   vm.runInContext("setStatusFilter('suspended')", context)
   assert.equal(vm.runInContext('page.value', context), 1)
   assert.equal(vm.runInContext('visibleRows.value.length', context), 0)

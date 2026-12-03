@@ -11,6 +11,7 @@
     :icon="TriangleAlert"
     :close-on-backdrop="!loading"
     confirmation
+    fit-visual-viewport
     @close="cancel"
   >
     <p :id="descriptionId" class="confirmation-description">
@@ -130,7 +131,7 @@ function confirm() {
     margin-bottom: 14px;
   }
 }
-@media (max-width: 820px) {
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
   .suspend-name-field input {
     height: 44px;
     font-size: 16px;

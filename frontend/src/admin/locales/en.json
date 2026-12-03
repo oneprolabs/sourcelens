@@ -741,7 +741,7 @@
     "tenantStatus": "Status",
     "tenantSharedNodes": "Approved shared nodes",
     "tenantVisibleNodes": "Visible nodes",
-    "tenantSharedNodesHint": "These approved shared nodes are available to this tenant.",
+    "tenantDetails": "Tenant information",
     "tenantSharedNodesLoadFailed": "Failed to load shared nodes",
     "tenantViewSummary": "View summary",
     "tenantSummary": "Summary",
@@ -970,12 +970,17 @@
     "platformStatsSearch": "Search tenant name / slug",
     "platformStatsEmpty": "No tenants match the filters",
     "platformStatsEmptyHint": "No tenants match these filters. Adjust or clear them to try again.",
+    "platformStatsNoSearchResults": "No tenants match “{keyword}”. Try a shorter search term or clear the filters.",
     "platformStatsNoData": "No tenant data yet",
     "platformStatsNoDataHint": "Tenant statistics will appear here once tenants are created and used.",
     "platformStatsClearFilters": "Clear all filters",
-    "platformStatsHighFailure": "{count} tenants have a 7-day failure rate ≥ 5%: {tenants}. Enter delegation to investigate.",
+    "platformStatsHighFailure": "{heading}: {tenants}. Enter delegation to investigate.",
+    "platformStatsHighFailureHeading": "1 tenant has a 7-day failure rate ≥ 5% | {count} tenants have a 7-day failure rate ≥ 5%",
+    "platformStatsHighFailureMore": " ({count} more)",
     "platformStatsLoadFailed": "Failed to load tenant statistics",
     "platformStatsRetryHint": "The service is temporarily unavailable. Please try again.",
+    "platformStatsRetryHintWithId": "The service is temporarily unavailable. Try again. If the problem persists, share the request ID below with an administrator.",
+    "platformStatsBackToOverview": "Back to platform overview",
     "platformStatsActiveTenants": "Active tenants",
     "platformStatsActiveMembers": "Active members",
     "platformStatsWindowHint": "Last 7 days",
@@ -1015,7 +1020,7 @@
     "metricKeyUsageDefinition": "Last use and call count in the last 7 days per key",
     "platformMembersTitle": "Member directory",
     "platformMembersSubtitle": "Membership ownership across all tenants (read-only; manage inside the tenant via delegation)",
-    "platformMembersDataNote": "Each row is a tenant membership. Users with multiple memberships appear once per tenant. API Key counts are shown for tenant admins and include only keys they created in that tenant.",
+    "platformMembersDataNote": "{label} Each row is a tenant membership. Users with multiple memberships appear once per tenant. API Key counts are shown for tenant admins and include only keys they created in that tenant.",
     "platformMembersSearch": "Search name / email / tenant",
     "platformMembersEmpty": "No members yet",
     "platformMembersEmptyDescription": "Members will appear here when tenants have members to search.",
@@ -1036,7 +1041,8 @@
     "memberStatusInvited": "Invited",
     "memberViewOwnership": "View ownership",
     "memberViewCreatedApiKeys": "View created API keys",
-    "memberOwnershipHint": "Platform only sees the ownership summary. Groups, permissions, conversations, and usage stay inside the tenant; enter delegation to act.",
+    "memberOwnershipHint": "Platform only sees the {summary}. Groups, permissions, conversations, and usage stay inside the tenant; enter delegation to act.",
+    "memberOwnershipSummary": "ownership summary",
     "memberOwnershipSection": "Ownership",
     "memberApiKeyCount": "{count}",
     "platformApiKeysTitle": "API key overview",
@@ -3534,6 +3540,7 @@
       "issueToken": "Issue",
       "revokeToken": "Revoke",
       "sync": "Sync",
+      "retrySync": "Retry",
       "refreshAvailability": "Check path",
       "uploadFile": "Upload file",
       "reprocess": "Reprocess",
@@ -4479,6 +4486,22 @@
       }
     },
     "knowledgeList": {
+      "states": {
+        "error": {
+          "title": "Couldn't load knowledge bases",
+          "description": "The service is temporarily unavailable. Try again, or contact your administrator if the problem persists."
+        },
+        "empty": {
+          "title": "No knowledge bases yet",
+          "description": "Connect GitHub, GitLab, or Feishu, or upload files so assistants can answer from your sources."
+        },
+        "filtered": {
+          "title": "No matching knowledge bases",
+          "description": "Try another keyword or clear the filters."
+        },
+        "browseSources": "Browse knowledge sources",
+        "clearFilters": "Clear filters"
+      },
       "summaryTitle": "Knowledge bases: give assistants your context",
       "summaryHint": "Each knowledge base connects a source so assistants can answer with citations",
       "count": "{count} knowledge bases",
@@ -4494,8 +4517,10 @@
       },
       "connect": "Connect",
       "sourceLabel": "Source",
+      "sourceCount": "Connected: {count}",
       "noConnection": "No connection needed",
       "publicConnection": "Public repositories need no connection · Private ones do",
+      "publicConnectionAvailable": "Public repositories need no connection · Available connections: {count}",
       "codeAndDocuments": "Searchable: code and documents",
       "documentsAndSheets": "Searchable: documents and spreadsheets",
       "uploadedDocuments": "Searchable: PDF / Office / Markdown / images",

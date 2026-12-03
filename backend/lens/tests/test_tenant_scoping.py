@@ -244,7 +244,7 @@ class AssistantDataSourceTenantScopeTests(TestCase):
         )
         summary = self.client_admin.get("/api/lens/admin/datasources/summary/")
         self.assertEqual(summary.status_code, 200, summary.data)
-        self.assertEqual(summary.data, {"total": 5, "failed": 2})
+        self.assertEqual(summary.data, {"total": 5, "failed": 2, "by_plugin": {}})
         filtered = self.client_admin.get(
             "/api/lens/admin/datasources/", {"sync_failed": "true", "page_size": 1}
         )
@@ -282,7 +282,70 @@ class AssistantDataSourceTenantScopeTests(TestCase):
             expires_at=timezone.now() + timezone.timedelta(hours=1),
         )
         response = client.get("/api/lens/admin/datasources/summary/", HTTP_X_DELEGATION_ID=str(delegation.uuid))
-        self.assertEqual(response.data, {"total": 1, "failed": 1})
+        self.assertEqual(response.data, {"total": 1, "failed": 1, "by_plugin": {}})
+
+    def test_datasource_summary_counts_configured_sources_across_pages(self):
+        """Source cards count persisted knowledge bases, including paused and legacy sources."""
+        sources = DataSource.objects
+        self.datasource_a.credential = self.credential_a
+        self.datasource_a.save(update_fields=["credential"])
+        self.datasource_b.plugin_key = "github"
+        self.datasource_b.save(update_fields=["plugin_key"])
+        sources.create(
+            tenant=self.tenant_a,
+            name="Paused GitHub",
+            source_type=DataSource.SourceType.GIT,
+            plugin_key="github",
+            status=DataSource.Status.DISABLED,
+        )
+        sources.create(
+            tenant=self.tenant_a,
+            name="Explicit GitLab",
+            source_type=DataSource.SourceType.GIT,
+            plugin_key="gitlab",
+            credential=self.credential_a,
+            last_error="Synchronization failed",
+        )
+        sources.create(
+            tenant=self.tenant_a,
+            name="Unattributed Git",
+            source_type=DataSource.SourceType.GIT,
+        )
+        sources.create(
+            tenant=self.tenant_a,
+            name="Legacy connected GitHub",
+            source_type=DataSource.SourceType.GIT,
+            connection=self.connection_a,
+        )
+        sources.create(
+            tenant=self.tenant_a,
+            name="Legacy Feishu",
+            source_type=DataSource.SourceType.FEISHU,
+        )
+        sources.create(
+            tenant=self.tenant_a,
+            name="Legacy upload",
+            source_type=DataSource.SourceType.UPLOAD,
+        )
+        sources.create(
+            tenant=self.tenant_a,
+            name="Current upload",
+            source_type=DataSource.SourceType.MANAGED_WORKSPACE,
+            plugin_key="file_upload",
+        )
+
+        url = "/api/lens/admin/datasources/summary/"
+        response = self.client_admin.get(url, {"plugin_key": "gitlab", "page_size": 1, "sync_failed": "true"})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {
+            "total": 8,
+            "failed": 1,
+            "by_plugin": {"github": 3, "gitlab": 1, "feishu": 1, "file_upload": 2},
+        })
+
+        other_client = APIClient()
+        other_client.force_authenticate(self.user_b)
+        self.assertEqual(other_client.get(url).data, {"total": 1, "failed": 0, "by_plugin": {"github": 1}})
 
     def test_readonly_delegation_can_read_metadata_but_cannot_reveal_or_edit(self):
         """A bound delegation grants only the selected tenant and read-only mode."""

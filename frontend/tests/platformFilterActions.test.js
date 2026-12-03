@@ -140,8 +140,13 @@ for (const [file, filters] of [
       search: '',
       loading: false,
       error: '',
+      hasLoaded: true,
       totalCount: 1,
       rows: [{}],
+      allSelected: false,
+      selectedKeys: [],
+      mutating: false,
+      bulkAction: '',
       segments: [],
       tenants: [],
       hasFilters: false,
@@ -153,6 +158,7 @@ for (const [file, filters] of [
       resetFilters() {
         cleared++
       },
+      selectPage() {},
       selectStatus() {}
     })
     let tree
@@ -167,6 +173,7 @@ for (const [file, filters] of [
       })
       app.component('BaseSelect', select)
       app.component('BaseButton', button)
+      app.component('AdminNavIcon', { render: () => null })
       app.component('Search', { render: () => null })
       app.component('FilterX', { render: () => null })
       app.component('Plus', { render: () => null })
@@ -178,7 +185,9 @@ for (const [file, filters] of [
     assert.equal(nodes(tree).filter((node) => node.type === button).length, 0)
     state.searchInput = 'search text'
     await renderToString(createApp())
-    const input = nodes(tree).find((node) => node.type === 'input')
+    const input = nodes(tree).find(
+      (node) => node.type === 'input' && node.props.type === 'search'
+    )
     let prevented = false
     input.props.onKeydown({
       key: 'Enter',
