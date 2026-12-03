@@ -4481,6 +4481,7 @@
     "knowledgeList": {
       "summaryTitle": "知识库：让助手读懂你的资料",
       "summaryHint": "一个知识库对应一份资料来源，同步后助手即可带引用回答",
+      "summaryUnavailable": "暂时无法读取知识库统计。",
       "count": "{count} 个知识库",
       "views": "知识库视图",
       "mine": "我的知识库",
