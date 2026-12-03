@@ -741,7 +741,7 @@
     "tenantStatus": "Status",
     "tenantSharedNodes": "Approved shared nodes",
     "tenantVisibleNodes": "Visible nodes",
-    "tenantSharedNodesHint": "These approved shared nodes are available to this tenant.",
+    "tenantDetails": "Tenant information",
     "tenantSharedNodesLoadFailed": "Failed to load shared nodes",
     "tenantViewSummary": "View summary",
     "tenantSummary": "Summary",

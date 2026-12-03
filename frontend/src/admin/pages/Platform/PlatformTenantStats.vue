@@ -465,7 +465,7 @@
         :summary-error="summaryError"
         @close="closeSummary"
         @enter="enterTenant"
-        @retry="loadSummary"
+        @retry="loadSummary(true)"
       />
     </div>
   </AdminLayout>
@@ -533,17 +533,20 @@ function closeSummary() {
   selectedTenant.value = null
 }
 
-async function loadSummary() {
+async function loadSummary(retry = false) {
   const uuid = selectedTenant.value?.uuid
-  if (!uuid) return
+  if (!uuid || (retry && summaryLoading.value)) return
   const request = ++summaryRequest
   summaryLoading.value = true
-  summaryError.value = false
+  if (!retry) summaryError.value = false
   try {
     const data = await getPlatformTenants()
     const tenant = data?.results?.find((item) => item.uuid === uuid)
     if (!tenant) throw new Error('Tenant not found')
-    if (request === summaryRequest) selectedTenant.value = tenant
+    if (request === summaryRequest) {
+      selectedTenant.value = tenant
+      summaryError.value = false
+    }
   } catch {
     if (request === summaryRequest) summaryError.value = true
   } finally {
