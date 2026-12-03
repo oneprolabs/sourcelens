@@ -1675,6 +1675,11 @@ onMounted(fetchStats)
     :is(th:first-child, th:last-child, td:first-child, td:last-child) {
     position: sticky;
     z-index: 1;
+  }
+  .tenant-stats-data :is(th:first-child, th:last-child) {
+    background: var(--sl-bg-surface);
+  }
+  .tenant-stats-data :is(td:first-child, td:last-child) {
     background: inherit;
   }
   .tenant-stats-data :is(th:first-child, td:first-child) {
