@@ -24,7 +24,7 @@
         class="admin-page-button"
         :disabled="currentPage <= 1"
         :aria-label="t('common.pagination.previous')"
-        @click="$emit('update:currentPage', currentPage - 1)"
+        @click="stepNumberedPage($event, currentPage - 1)"
       >
         <ChevronLeft :size="14" aria-hidden="true" />
       </button>
@@ -47,7 +47,7 @@
         class="admin-page-button"
         :disabled="currentPage >= normalizedTotalPages"
         :aria-label="t('common.pagination.next')"
-        @click="$emit('update:currentPage', currentPage + 1)"
+        @click="stepNumberedPage($event, currentPage + 1)"
       >
         <ChevronRight :size="14" aria-hidden="true" />
       </button>
@@ -182,7 +182,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
@@ -236,6 +236,22 @@ const showing = computed(() => ({
   to: Math.min(props.currentPage * props.pageSize, props.total),
   total: props.total
 }))
+
+async function stepNumberedPage(event, page) {
+  const button = event.currentTarget
+  const wasFocused = document.activeElement === button
+  emit('update:currentPage', page)
+
+  if (!wasFocused) return
+  await nextTick()
+  if (
+    button.disabled &&
+    button.isConnected &&
+    [button, document.body].includes(document.activeElement)
+  ) {
+    button.closest('nav')?.querySelector('[aria-current="page"]')?.focus()
+  }
+}
 
 function updatePageSize(value) {
   emit('update:pageSize', Number(value))

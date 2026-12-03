@@ -140,6 +140,7 @@ for (const [file, filters] of [
       search: '',
       loading: false,
       error: '',
+      hasLoaded: true,
       totalCount: 1,
       rows: [{}],
       segments: [],
