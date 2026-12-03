@@ -305,6 +305,7 @@ export const useUserStore = defineStore('user', () => {
     login,
     loginWithCode,
     logout,
+    clearAuthState,
     checkAuth,
     checkAuthStatus,
     updateProfile,

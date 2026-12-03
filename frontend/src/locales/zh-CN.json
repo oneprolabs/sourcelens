@@ -828,6 +828,12 @@
     }
   },
   "auth": {
+    "registration": {
+      "title": "注册账号",
+      "description": "验证邮箱后，系统会为你创建独立租户，你将成为该租户的管理员。已有账号则直接登录。",
+      "back": "返回登录",
+      "verify": "验证并继续"
+    },
     "welcomeBack": "欢迎回来",
     "sessionExpiredTitle": "登录已过期",
     "sessionExpiredDetail": "，请重新登录。你正在查看的页面已保存，登录后会自动回到那里。",
@@ -1006,6 +1012,15 @@
     }
   },
   "settings": {
+    "accountClosure": {
+      "title": "注销账号",
+      "description": "注销后，你将无法再登录，个人凭据将失效。租户及其数据会保留。",
+      "send": "发送注销验证码",
+      "confirm": "确认永久注销",
+      "codeLabel": "输入已发送至 {email} 的注销验证码",
+      "lastAdmin": "你是最后一位管理员。请先在「成员」中将另一位有效成员设为管理员，再注销账号。",
+      "failed": "暂时无法发送验证码或注销账号，请重试。"
+    },
     "title": "设置",
     "emailAddress": "AI邮箱地址",
     "yourEmailAddress": "您的AI智能邮箱",

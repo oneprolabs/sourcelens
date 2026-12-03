@@ -8,6 +8,7 @@ token validation, and registration completion.
 import logging
 
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
 from drf_spectacular.types import OpenApiTypes
@@ -319,6 +320,7 @@ class CompleteRegistrationView(APIView):
         request=CompleteRegistrationSerializer,
         responses={200: AuthTokenResponseSerializer}
     )
+    @transaction.atomic
     def post(self, request):
         """
         Complete user registration.
@@ -369,11 +371,15 @@ class CompleteRegistrationView(APIView):
         )
 
         try:
-            profile = Profile.objects.select_related('user').get(
-                registration_token=token,
-                registration_completed=False,
-                user__is_active=True,
-                user__membership__isnull=True,
+            profile = (
+                Profile.objects.select_related("user")
+                .select_for_update(of=("user", "self"))
+                .get(
+                    registration_token=token,
+                    registration_completed=False,
+                    user__is_active=True,
+                    user__membership__isnull=True,
+                )
             )
         except Profile.DoesNotExist:
             username = safe_request_data.get('virtual_email_username', 'N/A')
@@ -474,24 +480,20 @@ class CompleteRegistrationView(APIView):
         )
 
         try:
-            old_user = profile.user
-            old_profile = profile
+            with transaction.atomic():
+                old_user = profile.user
+                if old_user.is_staff or old_user.has_usable_password() or old_user.socialaccount_set.exists():
+                    raise ValueError("ACCOUNT_REGISTRATION_UNAVAILABLE")
+                old_user.delete()
 
-            old_profile.registration_token = None
-            old_profile.registration_token_expires = None
-            old_profile.save()
-
-            old_profile.delete()
-            old_user.delete()
-
-            user = RegistrationService.create_user_with_config(
-                email=email,
-                password=password,
-                username=username,
-                scene=scene,
-                language=language,
-                timezone_str=timezone_str
-            )
+                user = RegistrationService.create_user_with_config(
+                    email=email,
+                    password=password,
+                    username=username,
+                    scene=scene,
+                    language=language,
+                    timezone_str=timezone_str,
+                )
 
             refresh = RefreshToken.for_user(user)
 

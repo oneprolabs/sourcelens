@@ -2,23 +2,50 @@
 Registration service for handling user registration operations.
 """
 
+import hashlib
 import logging
 import re
 import secrets
 from datetime import timedelta
+from uuid import uuid4
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 
 from accounts.models import (
     DEFAULT_ANSWER_LANGUAGE,
     Profile,
+    Tenant,
+    TenantMembership,
     normalize_answer_language,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def signup_username(email):
+    """Use one unique identity key for verified signups and invitations."""
+    return email if len(email) <= 150 else "invited_" + hashlib.sha256(email.encode()).hexdigest()
+
+
+def provision_signup_tenant(user, language, timezone_str):
+    """Create a private workspace and its first administrator in the signup transaction."""
+    tenant_uuid = uuid4()
+    tenant = Tenant.objects.create(
+        uuid=tenant_uuid,
+        slug=f"workspace-{tenant_uuid.hex}",
+        name=user.email.split("@", 1)[0][:200],
+        contact_email=user.email,
+        default_language=language if language in {"zh-CN", "en-US"} else "en-US",
+        timezone=timezone_str if timezone_str in {"Asia/Shanghai", "UTC"} else "Asia/Shanghai",
+    )
+    TenantMembership.objects.create(
+        tenant=tenant, user=user, role=TenantMembership.Role.TENANT_ADMIN, joined_at=timezone.now()
+    )
 
 
 def check_username_uniqueness(username):
@@ -206,6 +233,7 @@ class RegistrationService:
             else:
                 logger.info(f"Created profile for user: {username}")
 
+            provision_signup_tenant(user, language, timezone_str)
             return user
 
         except Exception as e:
@@ -234,6 +262,7 @@ class RegistrationService:
             raise
 
     @staticmethod
+    @transaction.atomic
     def create_registration_token(
         email: str,
         language: str
@@ -255,6 +284,7 @@ class RegistrationService:
         Raises:
             ValueError: If user exists and registration is completed
         """
+        email = email.lower().strip()
         language = normalize_answer_language(language)
         token = RegistrationService.generate_registration_token()
         expires_at = (
@@ -264,26 +294,19 @@ class RegistrationService:
             )
         )
 
-        user = User.objects.filter(email__iexact=email).first()
+        user = User.objects.select_for_update(no_key=True).filter(email__iexact=email).first()
         if user is not None and (not user.is_active or hasattr(user, 'membership')):
             raise ValueError('ACCOUNT_REGISTRATION_UNAVAILABLE')
 
         if not user:
-            username = email.split('@')[0]
-            base_username = username
-            counter = 1
-            while User.objects.filter(username=username).exists():
-                username = f"{base_username}{counter}"
-                counter += 1
-
-            user = User.objects.create_user(
-                username=username,
-                email=email,
-                password=None
+            user, _ = User.objects.get_or_create(
+                username=signup_username(email), defaults={"email": email, "password": make_password(None)}
             )
-            user.set_unusable_password()
-            user.save()
-            logger.info(f"Created new user: {username} for email: {email}")
+            if user.email.lower() != email or not user.is_active or hasattr(user, "membership"):
+                raise ValueError("ACCOUNT_REGISTRATION_UNAVAILABLE")
+
+        if user.is_staff or user.has_usable_password() or user.socialaccount_set.exists():
+            raise ValueError("ACCOUNT_REGISTRATION_UNAVAILABLE")
 
         profile, profile_created = Profile.objects.get_or_create(
             user=user,
@@ -330,7 +353,7 @@ class RegistrationService:
         Return an existing user by email or auto-provision a new one.
 
         Used by the email verification-code login flow. Newly created
-        users have no usable password, no staff flag and no roles. The
+        users are administrators of a new tenant and have no usable password. The
         profile is marked as registration_completed so the frontend does
         not push them into the password onboarding wizard.
 
@@ -344,29 +367,16 @@ class RegistrationService:
         """
         email = email.lower().strip()
         language = normalize_answer_language(language)
-        user = User.objects.filter(email__iexact=email).first()
-        user_created = user is None
-        if user is not None and not user.is_active:
-            from rest_framework.exceptions import PermissionDenied
-
+        user = User.objects.select_for_update(no_key=True).filter(email__iexact=email).first()
+        user_created = False
+        if user is None:
+            user, user_created = User.objects.get_or_create(
+                username=signup_username(email), defaults={"email": email, "password": make_password(None)}
+            )
+        if user.email.lower() != email or not user.is_active:
             raise PermissionDenied("ACCOUNT_INACTIVE")
-
-        if user_created:
-            base_username = re.sub(
-                r'[^a-zA-Z0-9._-]', '', email.split('@')[0]
-            )[:140]
-            if not base_username:
-                base_username = f"user_{secrets.token_hex(4)}"
-            username = base_username
-            counter = 1
-            while User.objects.filter(username=username).exists():
-                username = f"{base_username}{counter}"
-                counter += 1
-
-            user = User.objects.create_user(username=username, email=email)
-            user.set_unusable_password()
-            user.save()
-            logger.info(f"Auto-provisioned OTP user: {username} ({email})")
+        if not isinstance(timezone_str, str) or len(timezone_str) > 50:
+            timezone_str = "Asia/Shanghai"
 
         profile, created = Profile.objects.get_or_create(
             user=user,
@@ -376,9 +386,19 @@ class RegistrationService:
                 'timezone': timezone_str,
             },
         )
+        pending_registration = (
+            not profile.registration_completed
+            and bool(profile.registration_token)
+            and not user.is_staff
+            and not user.has_usable_password()
+            and not user.socialaccount_set.exists()
+            and not hasattr(user, "membership")
+        )
+        if user_created or pending_registration:
+            provision_signup_tenant(user, language, timezone_str)
         if not created:
             update_fields = []
-            if user_created:
+            if user_created or pending_registration:
                 profile.language = language
                 profile.timezone = timezone_str
                 update_fields.extend(['language', 'timezone'])

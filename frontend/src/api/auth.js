@@ -26,6 +26,14 @@ export const authApi = {
     return api.patch('/v1/auth/user', profileData)
   },
 
+  sendAccountClosureCode() {
+    return api.post('/v1/auth/user/close/send-code')
+  },
+
+  closeAccount(code) {
+    return api.post('/v1/auth/user/close', { code })
+  },
+
   // Logout
   logout() {
     return api.post('/v1/auth/logout')

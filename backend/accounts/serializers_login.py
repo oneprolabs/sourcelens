@@ -2,6 +2,8 @@
 
 from dj_rest_auth.serializers import LoginSerializer
 from rest_framework.exceptions import ValidationError
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
 
 class PasswordLoginSerializer(LoginSerializer):
@@ -16,3 +18,12 @@ class PasswordLoginSerializer(LoginSerializer):
             if failure is not None:
                 raise failure
             raise
+
+
+class ActiveUserTokenRefreshSerializer(TokenRefreshSerializer):
+    """Require a live account before issuing a replacement access token."""
+
+    def validate(self, attrs):
+        """Reuse the active-user check used for access tokens."""
+        JWTAuthentication().get_user(self.token_class(attrs["refresh"]))
+        return super().validate(attrs)
