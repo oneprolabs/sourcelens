@@ -2,7 +2,7 @@
 
 This guide covers the product consoles and APIs. Django Admin and database access are separate operator privileges.
 Public signup and self-service account closure are available only on deployments that include
-[the changes in PR #828](https://github.com/oneprolabs/sourcelens/pull/828).
+the corresponding features tracked in [issue #827](https://github.com/oneprolabs/sourcelens/issues/827).
 
 ## Identity and scope
 
