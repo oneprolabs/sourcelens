@@ -30,8 +30,8 @@ def _duration_ms(started_at, finished_at):
     return max(int(delta.total_seconds() * 1000), 0)
 
 
-def _usage_by_tenant(cutoff):
-    """Aggregate immutable billing ownership rather than current membership."""
+def _usage_by_tenant(cutoff, now):
+    """Aggregate billing ownership in the same window as the run metrics."""
     result = {}
     try:
         from agentcore_metering.adapters.django.models import LLMUsage
@@ -39,7 +39,7 @@ def _usage_by_tenant(cutoff):
         return result
     grouped = (
         LLMUsage.objects.filter(
-            created_at__gte=cutoff,
+            created_at__range=(cutoff, now),
             ownership__tenant__isnull=False,
         )
         .values("ownership__tenant_id", "cost_currency")
@@ -109,7 +109,7 @@ class PlatformTenantStatsView(APIView):
             for tenant in tenants
         }
 
-        runs = Run.objects.filter(created_at__gte=cutoff, created_at__lte=now, source=Run.Source.USER).values(
+        runs = Run.objects.filter(created_at__range=(cutoff, now), source=Run.Source.USER).values(
             "tenant_id",
             "status",
             "outcome",
@@ -171,7 +171,7 @@ class PlatformTenantStatsView(APIView):
             if row["last_active_at"] is not None:
                 row["last_active_at"] = row["last_active_at"].isoformat()
 
-        for key, usage in _usage_by_tenant(cutoff).items():
+        for key, usage in _usage_by_tenant(cutoff, now).items():
             row = stats.get(key)
             if row is None:
                 continue
