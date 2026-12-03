@@ -328,12 +328,8 @@
                     :data-label="t('management.memberLastLogin')"
                     class="platform-members-number platform-members-date-cell"
                   >
-                    <span :title="dateTimeLabel(row.last_login)">
-                      {{
-                        row.last_login
-                          ? apiKeyLastUsedLabel(row.last_login, t)
-                          : t('management.memberNeverLogin')
-                      }}
+                    <span :title="formatDate(row.last_login)">
+                      {{ formatLastLogin(row.last_login) }}
                     </span>
                   </td>
                   <td class="platform-members-actions" @click.stop>
@@ -407,10 +403,21 @@
         panel-class="platform-summary-drawer platform-member-drawer"
         @close="ownership = null"
       >
+        <template #close-icon>
+          <AdminNavIcon name="close" width="16" height="16" />
+        </template>
         <div v-if="ownership" class="platform-member-ownership">
           <p class="platform-member-ownership-hint">
-            <LockKeyhole :size="16" aria-hidden="true" />
-            {{ t('management.memberOwnershipHint') }}
+            <AdminNavIcon name="lock" width="16" height="16" />
+            <i18n-t
+              keypath="management.memberOwnershipHint"
+              tag="span"
+              scope="global"
+            >
+              <template #summary>
+                <strong>{{ t('management.memberOwnershipSummary') }}</strong>
+              </template>
+            </i18n-t>
           </p>
           <section>
             <h3>{{ t('management.memberOwnershipSection') }}</h3>
@@ -431,6 +438,7 @@
                   <span
                     class="platform-member-status-dot"
                     :class="`is-${ownership.status}`"
+                    aria-hidden="true"
                   />
                   {{ statusLabel(ownership.status) }}
                 </dd>
@@ -467,10 +475,15 @@
               :disabled="loading || !!error || !!startingTenantId"
               @click="enterCurrentTenant(ownership.tenant.uuid)"
             >
-              <Shield :size="14" aria-hidden="true" />
+              <AdminNavIcon name="shield" width="14" height="14" />
               {{ t('management.enterTenant') }}
             </BaseButton>
-            <BaseButton variant="outline" size="sm" @click="ownership = null">
+            <BaseButton
+              class="platform-member-footer-close"
+              variant="outline"
+              size="sm"
+              @click="ownership = null"
+            >
               {{ t('common.close') }}
             </BaseButton>
           </div>
@@ -485,7 +498,6 @@ import {
   Eye,
   FilterX,
   KeyRound,
-  LockKeyhole,
   Plus,
   RefreshCw,
   Search,
@@ -508,7 +520,7 @@ import { apiKeyLastUsedLabel, dateTimeLabel } from '@/admin/utils/apiKeyTime'
 import { getPlatformMembers, getPlatformTenants } from '@/api/platform'
 import { useEnterTenant } from './useEnterTenant'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const { enterTenant, startingTenantId } = useEnterTenant()
 
@@ -597,8 +609,13 @@ function statusLabel(status) {
 }
 
 function formatDate(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleString()
+  return dateTimeLabel(value, locale.value)
+}
+
+function formatLastLogin(value) {
+  return value
+    ? apiKeyLastUsedLabel(value, t, Date.now(), locale.value)
+    : t('management.memberNeverLogin')
 }
 
 async function fetchMembers(retryButton = null) {
@@ -765,6 +782,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .platform-member-ownership {
+  --platform-member-active-dot: #1fa56f;
+  --platform-member-invited-dot: #c27a0a;
+  --platform-member-hint-icon: #3b78d8;
+
   display: grid;
   gap: 16px;
 }
@@ -776,13 +797,21 @@ onBeforeUnmount(() => {
   border: 1px solid rgb(59 120 216 / 22%);
   border-radius: 8px;
   background: #e8f0fd;
-  color: #3b78d8;
+  color: #265aaf;
   font-size: 12.5px;
   line-height: 1.55;
 }
 .platform-member-ownership-hint svg {
   flex: none;
   margin-top: 2px;
+  color: var(--platform-member-hint-icon);
+}
+.platform-member-ownership-hint span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.platform-member-ownership-hint strong {
+  font-weight: 600;
 }
 .platform-member-ownership section h3 {
   display: flex;
@@ -836,18 +865,59 @@ onBeforeUnmount(() => {
   height: 7px;
   margin-right: 6px;
   border-radius: 999px;
-  background: var(--sl-success);
+  background: var(--platform-member-active-dot);
 }
 .platform-member-status-dot.is-invited {
-  background: #d48b18;
+  background: var(--platform-member-invited-dot);
 }
 .platform-member-status-dot.is-disabled {
-  background: #d4503f;
+  background: var(--sl-text-subtle);
+}
+:global([data-theme='dark'] .platform-member-ownership) {
+  --platform-member-active-dot: #49d39a;
+  --platform-member-invited-dot: #efb04c;
+  --platform-member-hint-icon: #7fb0f5;
 }
 :global([data-theme='dark'] .platform-member-ownership-hint) {
   border-color: rgb(127 176 245 / 22%);
   background: rgb(127 176 245 / 14%);
   color: #7fb0f5;
+}
+.platform-member-footer-close {
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
+}
+@media (hover: hover) {
+  .platform-member-footer-close:hover {
+    border-color: var(--sl-border-strong);
+    background: var(--sl-bg-hover);
+  }
+}
+:global(.platform-member-drawer [data-drawer-header] button) {
+  color: var(--sl-text-muted);
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  :global(.platform-member-drawer [data-drawer-header] button) {
+    width: 44px;
+    height: 44px;
+    margin-block: -7px;
+    margin-inline: 3px -7px;
+  }
+}
+@media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  :global(.platform-member-drawer [data-drawer-footer]) {
+    padding-block: 7px;
+  }
+  :global(
+    :root:has(.layout-admin)
+      .platform-member-drawer
+      [data-drawer-footer]
+      [data-ui-button]
+  ) {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 @media (max-width: 820px) {
   .platform-member-ownership dl {
