@@ -184,8 +184,12 @@
                   <th scope="col">{{ t('management.memberTenant') }}</th>
                   <th scope="col">{{ t('management.memberRoleColumn') }}</th>
                   <th scope="col">{{ t('management.memberStatus') }}</th>
-                  <th scope="col">{{ t('management.memberApiKeys') }}</th>
-                  <th scope="col">{{ t('management.memberLastLogin') }}</th>
+                  <th scope="col" class="platform-members-keys-cell">
+                    {{ t('management.memberApiKeys') }}
+                  </th>
+                  <th scope="col" class="platform-members-date-cell">
+                    {{ t('management.memberLastLogin') }}
+                  </th>
                   <th scope="col">
                     <span class="sr-only">{{ t('common.actions') }}</span>
                   </th>
@@ -244,7 +248,7 @@
                   </td>
                   <td
                     :data-label="t('management.memberApiKeys')"
-                    class="platform-members-number platform-members-mobile-hidden"
+                    class="platform-members-number platform-members-keys-cell"
                   >
                     {{
                       row.role === 'tenant_admin'
@@ -256,7 +260,7 @@
                   </td>
                   <td
                     :data-label="t('management.memberLastLogin')"
-                    class="platform-members-number platform-members-mobile-hidden"
+                    class="platform-members-number platform-members-date-cell"
                   >
                     <span :title="dateTimeLabel(row.last_login)">
                       {{
@@ -863,11 +867,12 @@ onBeforeUnmount(() => {
   line-height: 1.3;
 }
 .platform-members-table-wrap {
+  container-type: inline-size;
   overflow-x: auto;
 }
 .platform-members-table {
   width: 100%;
-  min-width: 910px;
+  min-width: 0;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -1055,6 +1060,51 @@ onBeforeUnmount(() => {
   .platform-members-status {
     font-size: 13.5px;
   }
+  @container (width < 910px) {
+    .platform-members-table :is(th, td) {
+      padding-inline: 12px 4px;
+      overflow-wrap: anywhere;
+    }
+    .platform-members-tenant-col {
+      width: clamp(98px, 17cqi, 120px);
+    }
+    .platform-members-role-col {
+      width: 108px;
+    }
+    .platform-members-status-col {
+      width: clamp(80px, 12cqi, 88px);
+    }
+    .platform-members-keys-col {
+      width: 100px;
+    }
+    .platform-members-date-col {
+      width: 104px;
+    }
+    .platform-members-actions-col {
+      width: 56px;
+    }
+    .platform-members-table .platform-members-actions {
+      padding-inline: 0;
+    }
+    .platform-members-identity {
+      gap: 8px;
+    }
+    .platform-members-role {
+      padding-inline: 6px;
+    }
+  }
+  @container (width < 720px) {
+    .platform-members-keys-col,
+    .platform-members-keys-cell {
+      display: none;
+    }
+  }
+  @container (width < 580px) {
+    .platform-members-date-col,
+    .platform-members-date-cell {
+      display: none;
+    }
+  }
 }
 .platform-members-load-error {
   border: 1px solid var(--sl-border-default);
@@ -1142,9 +1192,6 @@ onBeforeUnmount(() => {
   .platform-members-clear-text {
     display: none;
   }
-  .platform-members-table {
-    min-width: 0;
-  }
   .platform-members-table colgroup,
   .platform-members-table thead {
     display: none;
@@ -1207,7 +1254,8 @@ onBeforeUnmount(() => {
   .platform-members-status {
     font-size: 12px;
   }
-  .platform-members-table td.platform-members-mobile-hidden {
+  .platform-members-table
+    td:is(.platform-members-keys-cell, .platform-members-date-cell) {
     display: none;
   }
   .platform-members-actions {
