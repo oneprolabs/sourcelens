@@ -1378,7 +1378,15 @@ onBeforeUnmount(() => {
   }
   .platform-members-table tr {
     padding: 12px 14px;
-    border-top: 1px solid var(--sl-border-default);
+    border-bottom: 1px solid var(--sl-border-default);
+  }
+  .platform-members-table {
+    --platform-members-active-dot: #1fa56f;
+    --platform-members-invited-dot: #c27a0a;
+  }
+  :global(:root[data-theme='dark'] .platform-members-table) {
+    --platform-members-active-dot: #49d39a;
+    --platform-members-invited-dot: #efb04c;
   }
   .platform-members-table td,
   .platform-members-table td:first-child,
@@ -1398,15 +1406,21 @@ onBeforeUnmount(() => {
     content: attr(data-label);
     flex: 0 0 76px;
     font-size: 11px;
+    font-weight: 500;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
     text-align: left;
   }
   .platform-members-table td:first-child {
     justify-content: flex-start;
-    padding-block: 2px 7px;
+    padding-block: 3px 6px;
     text-align: left;
   }
   .platform-members-identity {
     gap: 10px;
+  }
+  .platform-members-avatar {
+    color: var(--sl-on-accent);
   }
   .platform-members-name {
     row-gap: 2px;
@@ -1418,6 +1432,7 @@ onBeforeUnmount(() => {
     white-space: normal;
   }
   .platform-members-name small {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 10.5px;
   }
   .platform-members-tenant-name {
@@ -1425,10 +1440,28 @@ onBeforeUnmount(() => {
   }
   .platform-members-role {
     min-height: 20px;
+    padding: 2px 9px;
     font-size: 11px;
+    line-height: 1;
+  }
+  :global(
+    :root[data-theme='dark']
+      .platform-members-table
+      .platform-members-role.is-admin
+  ) {
+    color: var(--sl-accent);
   }
   .platform-members-status {
     font-size: 12px;
+  }
+  .platform-members-status::before {
+    background: var(--platform-members-active-dot);
+  }
+  .platform-members-status.is-invited::before {
+    background: var(--platform-members-invited-dot);
+  }
+  .platform-members-status.is-disabled::before {
+    background: var(--sl-text-subtle);
   }
   .platform-members-table
     td:is(.platform-members-keys-cell, .platform-members-date-cell) {
@@ -1440,6 +1473,10 @@ onBeforeUnmount(() => {
   }
   .platform-members-actions :deep(.row-action-menu) {
     margin-block: -2px -5px;
+    margin-inline-end: -8px;
+  }
+  .platform-members-actions :deep(.row-action-trigger svg circle) {
+    r: 1.2px;
   }
 }
 @media (max-width: 359px) {
