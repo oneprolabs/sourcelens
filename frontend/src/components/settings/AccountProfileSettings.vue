@@ -124,11 +124,22 @@
       </p>
     </div>
   </form>
+  <AccountClosureSettings
+    v-if="
+      account?.tenant_role &&
+      account?.email &&
+      !account?.is_staff &&
+      !account?.is_superuser &&
+      account?.platform_role !== 'super_admin'
+    "
+    :email="account.email"
+  />
 </template>
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AccountClosureSettings from '@/components/settings/AccountClosureSettings.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { usePreferencesStore } from '@/store/preferences'

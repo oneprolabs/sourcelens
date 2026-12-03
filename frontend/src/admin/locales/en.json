@@ -4498,6 +4498,7 @@
       },
       "summaryTitle": "Knowledge bases: give assistants your context",
       "summaryHint": "Each knowledge base connects a source so assistants can answer with citations",
+      "summaryUnavailable": "Could not load knowledge base counts.",
       "count": "{count} knowledge bases",
       "views": "Knowledge views",
       "mine": "My knowledge bases",

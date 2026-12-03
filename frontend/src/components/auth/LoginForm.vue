@@ -28,7 +28,7 @@
       </button>
     </div>
     <div
-      v-if="props.pageLayout && mode === 'code' && codeError"
+      v-if="props.pageLayout && emailMode && codeError"
       class="auth-login-error"
       role="alert"
     >
@@ -36,7 +36,7 @@
       <span>{{ codeError }}</span>
     </div>
     <div
-      v-if="props.pageLayout && mode !== 'forgot'"
+      v-if="props.pageLayout && mode !== 'forgot' && mode !== 'register'"
       class="auth-mode-tabs"
       role="group"
       :aria-label="t('auth.pageTabs.label')"
@@ -58,8 +58,13 @@
         {{ t('auth.pageTabs.code') }}
       </button>
     </div>
+    <p v-if="mode === 'register'" class="text-sm text-theme-muted">
+      {{ t('auth.registration.description') }}
+    </p>
     <EmailCodeLogin
-      v-if="mode === 'code'"
+      v-if="emailMode"
+      :key="mode"
+      :registration="mode === 'register'"
       v-model:email="formData.email"
       :page-layout="props.pageLayout"
       @error="codeError = $event"
@@ -157,7 +162,9 @@
         <button type="button" @click="setMode('forgot')">
           {{ passwordText.forgot.link }}
         </button>
-        <span>{{ t('auth.contactAdministrator') }}</span>
+        <button type="button" @click="setMode('register')">
+          {{ t('auth.registration.title') }}
+        </button>
       </div>
     </form>
 
@@ -167,6 +174,19 @@
       :page-layout="props.pageLayout"
       @back="setMode('password')"
     />
+
+    <div v-if="props.pageLayout && emailMode" class="auth-page-footer">
+      <button
+        v-if="mode === 'register'"
+        type="button"
+        @click="setMode('password')"
+      >
+        {{ t('auth.registration.back') }}
+      </button>
+      <button v-else type="button" @click="setMode('register')">
+        {{ t('auth.registration.title') }}
+      </button>
+    </div>
 
     <button
       v-if="!props.pageLayout && mode !== 'forgot'"
@@ -204,6 +224,7 @@ const userStore = useUserStore()
 const passwordText = computed(() => getPasswordManagementText(locale.value))
 
 const mode = ref('password')
+const emailMode = computed(() => ['code', 'register'].includes(mode.value))
 const passwordVisible = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')

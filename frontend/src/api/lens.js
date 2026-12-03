@@ -548,8 +548,8 @@ export async function listDataSources(params = {}) {
   return Object.keys(params || {}).length ? payload : unwrapList(payload)
 }
 
-export async function getDataSourceSummary() {
-  const response = await api.get('/lens/admin/datasources/summary/')
+export async function getDataSourceSummary({ signal } = {}) {
+  const response = await api.get('/lens/admin/datasources/summary/', { signal })
   return unwrapResponse(response)
 }
 

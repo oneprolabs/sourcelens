@@ -22,6 +22,7 @@ async function createLoader() {
   const requests = [],
     applied = []
   const context = vm.createContext({
+    AbortController,
     selectedSourceIds: { value: [] },
     loading: { value: false },
     loadError: { value: false },
@@ -30,6 +31,8 @@ async function createLoader() {
     knowledgeViewInitialized: true,
     totalDataSources: { value: 0 },
     knowledgeSummary: { value: null },
+    summaryUnavailable: { value: false },
+    knowledgeScope: { value: 'tenant' },
     lensnodes: { value: [] },
     credentials: { value: [] },
     connections: { value: [] },
@@ -87,6 +90,7 @@ test('a summary request failure does not hide the knowledge list', async () => {
   await load
   assert.deepEqual(applied, [['available']])
   assert.equal(context.knowledgeSummary.value, null)
+  assert.equal(context.summaryUnavailable.value, true)
   assert.equal(context.loadError.value, false)
 })
 
@@ -104,32 +108,51 @@ test('knowledge load failure stays visible until retry succeeds', async () => {
   assert.deepEqual(applied, [['restored']])
 })
 
-test('a status response started before a new list load cannot change its rows', async () => {
+async function createPoller(overrides) {
   const source = await readFile(
     new URL('../src/pages/lens/DataSources.vue', import.meta.url),
     'utf8'
   )
   const start = source.indexOf('async function refreshDataSourceRows()')
   const end = source.indexOf('\nfunction startDynamicRefresh()', start)
-  const request = defer()
-  const rows = [{ uuid: 'same-source', status: 'new' }]
+  const guardStart = source.indexOf('function isPageRequestCurrent(')
+  const guardEnd = source.indexOf(
+    '\nasync function refreshKnowledgeSummary',
+    guardStart
+  )
   const context = vm.createContext({
     dynamicRefreshTimer: { value: null },
     dynamicRefreshInFlight: { value: false },
     dynamicRefreshSnapshot: { value: '' },
     dynamicRefreshDelay: { value: 5000 },
-    dataSources: { value: rows },
+    knowledgeScope: { value: 'tenant' },
+    summaryUnavailable: { value: false },
     selectedDataSource: { value: null },
     pageActive: true,
     shouldRefreshDataSources: () => true,
+    hasRunningDataSourceSync: () => true,
+    refreshKnowledgeSummary() {},
+    updateDynamicRefresh() {},
+    stopDynamicRefresh() {},
+    ...overrides
+  })
+  vm.runInContext(
+    `let loadRequestId = 1\n${source.slice(guardStart, guardEnd)}\n${source.slice(start, end)}`,
+    context
+  )
+  return context
+}
+
+test('a status response started before a new list load cannot change its rows', async () => {
+  const request = defer()
+  const rows = [{ uuid: 'same-source', status: 'new' }]
+  const context = await createPoller({
+    dataSources: { value: rows },
     listDataSourceSyncStatuses: () => request.promise,
     mergeDataSourceSyncStatuses: () => [{ uuid: 'same-source', status: 'old' }],
     nextSyncStatusRefreshDelay: (delay) => delay,
-    applyCompletedTaskResults() {},
-    updateDynamicRefresh() {},
-    stopDynamicRefresh() {}
+    applyCompletedTaskResults() {}
   })
-  vm.runInContext(`let loadRequestId = 1\n${source.slice(start, end)}`, context)
   const refresh = vm.runInContext('refreshDataSourceRows()', context)
   vm.runInContext('loadRequestId++', context)
   request.resolve([{ uuid: 'same-source', status: 'old' }])
@@ -139,24 +162,12 @@ test('a status response started before a new list load cannot change its rows', 
 })
 
 test('a recovered failure on the last page returns to an existing page', async () => {
-  const source = await readFile(
-    new URL('../src/pages/lens/DataSources.vue', import.meta.url),
-    'utf8'
-  )
-  const start = source.indexOf('async function refreshDataSourceRows()')
-  const end = source.indexOf('\nfunction startDynamicRefresh()', start)
   let loadedPage = null
-  const context = vm.createContext({
-    dynamicRefreshTimer: { value: null },
-    dynamicRefreshInFlight: { value: false },
-    dynamicRefreshSnapshot: { value: '' },
-    dynamicRefreshDelay: { value: 5000 },
+  const context = await createPoller({
     dataSources: { value: [{ uuid: 'recovered' }] },
     failedOnly: { value: true },
     currentPage: { value: 2 },
     pageSize: { value: 20 },
-    pageActive: true,
-    shouldRefreshDataSources: () => true,
     listDataSourceSyncStatuses: async () => [{ uuid: 'recovered' }],
     mergeDataSourceSyncStatuses: (rows) => rows,
     nextSyncStatusRefreshDelay: (delay) => delay,
@@ -166,11 +177,8 @@ test('a recovered failure on the last page returns to an existing page', async (
     listDataSources: async () => ({ count: 20 }),
     load: async () => {
       loadedPage = context.currentPage.value
-    },
-    updateDynamicRefresh() {},
-    stopDynamicRefresh() {}
+    }
   })
-  vm.runInContext(`let loadRequestId = 1\n${source.slice(start, end)}`, context)
   await vm.runInContext('refreshDataSourceRows()', context)
   assert.equal(loadedPage, 1)
   assert.equal(context.dynamicRefreshInFlight.value, false)

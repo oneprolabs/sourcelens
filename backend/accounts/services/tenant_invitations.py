@@ -17,6 +17,7 @@ from rest_framework.exceptions import ValidationError
 from accounts.models import Profile, Tenant, TenantGroup, TenantMembership
 from accounts.serializers import validate_password_policy
 from accounts.services.email import get_email_delivery_options
+from accounts.services.registration import signup_username
 
 logger = logging.getLogger(__name__)
 INVITATION_SALT = "accounts.tenant-invitation.v1"
@@ -145,7 +146,7 @@ def prepare_invitation(
             raise ValidationError({"email": "INVITATION_EMAIL_UNAVAILABLE"})
     else:
         # The username's unique index serializes concurrent invitations for the same canonical email.
-        username = email if len(email) <= 150 else "invited_" + hashlib.sha256(email.encode()).hexdigest()
+        username = signup_username(email)
         try:
             with transaction.atomic():
                 user = get_user_model().objects.create_user(
