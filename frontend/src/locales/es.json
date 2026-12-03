@@ -1012,6 +1012,15 @@
     }
   },
   "settings": {
+    "accountClosure": {
+      "title": "Cerrar cuenta",
+      "description": "El cierre desactiva permanentemente el acceso a tu cuenta y tus credenciales. Tu organización y sus datos se conservan.",
+      "send": "Enviar código de cierre",
+      "confirm": "Cerrar cuenta permanentemente",
+      "codeLabel": "Código de cierre enviado a {email}",
+      "lastAdmin": "Eres la última persona administradora. En Miembros, asigna el rol de administrador a otro miembro activo antes de cerrar tu cuenta.",
+      "failed": "No se pudo enviar el código ni cerrar tu cuenta. Inténtalo de nuevo."
+    },
     "title": "Configuraciones",
     "emailAddress": "Dirección de correo electrónico de IA",
     "yourEmailAddress": "Su correo electrónico de IA",

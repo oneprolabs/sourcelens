@@ -17,8 +17,9 @@ from django.core.cache import cache
 logger = logging.getLogger(__name__)
 
 LOGIN_PURPOSE = 'login'
+ACCOUNT_CLOSURE_PURPOSE = 'account_closure'
 
-_ALLOWED_PURPOSES = frozenset({LOGIN_PURPOSE})
+_ALLOWED_PURPOSES = frozenset({LOGIN_PURPOSE, ACCOUNT_CLOSURE_PURPOSE})
 _CODE_KEY = 'otp:{purpose}:code:{email}'
 _COOLDOWN_KEY = 'otp:login:cooldown:{email}'
 _DAILY_KEY = 'otp:login:daily:{email}'

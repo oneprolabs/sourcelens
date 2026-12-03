@@ -1012,6 +1012,15 @@
     }
   },
   "settings": {
+    "accountClosure": {
+      "title": "Close account",
+      "description": "Closing your account permanently disables your sign-in and credentials. Your organization and its data are kept.",
+      "send": "Email me a closure code",
+      "confirm": "Permanently close account",
+      "codeLabel": "Closure code sent to {email}",
+      "lastAdmin": "You are the last administrator. In Members, make another active member an administrator before closing your account.",
+      "failed": "Could not close your account or send a confirmation code. Please try again."
+    },
     "title": "Settings",
     "emailAddress": "AI Email Address",
     "yourEmailAddress": "Your AI Email",
