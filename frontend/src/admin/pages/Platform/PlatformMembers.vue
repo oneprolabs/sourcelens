@@ -72,68 +72,74 @@
             </button>
           </div>
           <div class="platform-members-filters">
-            <BaseSelect
-              v-model="tenantFilter"
-              class="admin-filter-chip platform-members-select"
-              :class="{ 'is-set': tenantFilter }"
-              :full-width="false"
-              filter-menu
-              :aria-label="
-                tenantFilter ? tenantFilterLabel : t('management.memberTenant')
-              "
-              :title="tenantFilter ? tenantFilterLabel : undefined"
-              @update:model-value="applyFilters"
-            >
-              <template #selected>
-                <span class="admin-filter-label">
-                  <Plus v-if="!tenantFilter" :size="12" aria-hidden="true" />
-                  <span class="truncate">{{ tenantFilterLabel }}</span>
-                </span>
-              </template>
-              <template #option="{ option }">
-                <span class="platform-members-tenant-option">{{
-                  option.label
-                }}</span>
-              </template>
-              <option value="">{{ t('management.auditAllTenants') }}</option>
-              <option
-                v-for="tenant in tenants"
-                :key="tenant.uuid"
-                :value="tenant.uuid"
+            <div class="platform-members-filter-selects">
+              <BaseSelect
+                v-model="tenantFilter"
+                class="admin-filter-chip platform-members-select"
+                :class="{ 'is-set': tenantFilter }"
+                :full-width="false"
+                filter-menu
+                :aria-label="
+                  tenantFilter
+                    ? tenantFilterLabel
+                    : t('management.memberTenant')
+                "
+                :title="tenantFilter ? tenantFilterLabel : undefined"
+                @update:model-value="applyFilters"
               >
-                {{ tenant.name }}
-              </option>
-            </BaseSelect>
-            <BaseSelect
-              v-model="roleFilter"
-              class="admin-filter-chip platform-members-select platform-members-role-select"
-              :class="{ 'is-set': roleFilter }"
-              :full-width="false"
-              filter-menu
-              :aria-label="
-                roleFilter ? roleFilterLabel : t('management.memberRoleColumn')
-              "
-              :title="roleFilter ? roleFilterLabel : undefined"
-              @update:model-value="applyFilters"
-            >
-              <template #selected>
-                <span class="admin-filter-label">
-                  <Plus v-if="!roleFilter" :size="12" aria-hidden="true" />
-                  <span class="truncate"
-                    ><span
-                      :class="{ 'platform-members-role-prefix': roleFilter }"
-                      >{{ t('management.memberRoleColumn')
-                      }}<template v-if="roleFilter">：</template></span
-                    >{{ selectedRole }}</span
-                  >
-                </span>
-              </template>
-              <option value="">{{ t('management.allRoles') }}</option>
-              <option value="tenant_admin">
-                {{ t('management.memberRoleTenantAdmin') }}
-              </option>
-              <option value="member">{{ t('management.memberRole') }}</option>
-            </BaseSelect>
+                <template #selected>
+                  <span class="admin-filter-label">
+                    <Plus v-if="!tenantFilter" :size="12" aria-hidden="true" />
+                    <span class="truncate">{{ tenantFilterLabel }}</span>
+                  </span>
+                </template>
+                <template #option="{ option }">
+                  <span class="platform-members-tenant-option">{{
+                    option.label
+                  }}</span>
+                </template>
+                <option value="">{{ t('management.auditAllTenants') }}</option>
+                <option
+                  v-for="tenant in tenants"
+                  :key="tenant.uuid"
+                  :value="tenant.uuid"
+                >
+                  {{ tenant.name }}
+                </option>
+              </BaseSelect>
+              <BaseSelect
+                v-model="roleFilter"
+                class="admin-filter-chip platform-members-select platform-members-role-select"
+                :class="{ 'is-set': roleFilter }"
+                :full-width="false"
+                filter-menu
+                :aria-label="
+                  roleFilter
+                    ? roleFilterLabel
+                    : t('management.memberRoleColumn')
+                "
+                :title="roleFilter ? roleFilterLabel : undefined"
+                @update:model-value="applyFilters"
+              >
+                <template #selected>
+                  <span class="admin-filter-label">
+                    <Plus v-if="!roleFilter" :size="12" aria-hidden="true" />
+                    <span class="truncate"
+                      ><span
+                        :class="{ 'platform-members-role-prefix': roleFilter }"
+                        >{{ t('management.memberRoleColumn')
+                        }}<template v-if="roleFilter">：</template></span
+                      >{{ selectedRole }}</span
+                    >
+                  </span>
+                </template>
+                <option value="">{{ t('management.allRoles') }}</option>
+                <option value="tenant_admin">
+                  {{ t('management.memberRoleTenantAdmin') }}
+                </option>
+                <option value="member">{{ t('management.memberRole') }}</option>
+              </BaseSelect>
+            </div>
             <BaseButton
               v-if="hasFilters || searchInput"
               class="platform-members-clear"
@@ -906,7 +912,8 @@ onBeforeUnmount(() => {
 .platform-members-select {
   max-width: 100%;
 }
-.platform-members-filters {
+.platform-members-filters,
+.platform-members-filter-selects {
   display: contents;
 }
 .platform-members-select .admin-filter-label {
@@ -1482,6 +1489,29 @@ onBeforeUnmount(() => {
 @media (max-width: 820px) and (pointer: coarse) {
   .platform-members-toolbar {
     padding-block: 6px 2px;
+  }
+}
+@media (min-width: 821px) and ((any-pointer: coarse) or (hover: none)) {
+  .platform-members-toolbar {
+    padding-block: 7px;
+  }
+  .platform-members-toolbar .admin-status-tabs {
+    min-width: min(333px, 100%);
+    justify-content: space-between;
+  }
+  .platform-members-filter-selects {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    gap: 8px;
+  }
+  /* Keep the 44px target inside the toolbar's 28px clear row and its spacing. */
+  .platform-members-clear {
+    min-width: 44px;
+    height: 44px;
+    margin-block: -8px;
+    padding-block: 8px;
+    background-clip: content-box;
   }
 }
 @media (max-width: 359px) {
