@@ -3,13 +3,11 @@
     <div class="admin-list-page platform-members-page">
       <div class="admin-page-heading">
         <div class="admin-heading-copy">
-          <h1>
+          <h1 ref="pageHeading" tabindex="-1">
             {{ t('management.platformMembersTitle') }}
-            <span
-              v-if="!loading && !error && counts.total"
-              class="admin-heading-count"
-              >{{ counts.total }}</span
-            >
+            <span v-if="counts.total" class="admin-heading-count">{{
+              counts.total
+            }}</span>
           </h1>
           <p>{{ t('management.platformMembersSubtitle') }}</p>
         </div>
@@ -23,13 +21,14 @@
         </p>
       </div>
 
-      <div v-if="error" class="platform-members-load-error">
-        <ListResultState error :error-message="error" @retry="fetchMembers" />
+      <div v-if="loading" class="sr-only" role="status">
+        {{ t('common.loading') }}
       </div>
-      <section v-else class="admin-list-panel">
+      <section class="admin-list-panel">
         <form
           v-if="
-            loading || totalCount || rows.length || hasFilters || searchInput
+            hasLoaded &&
+            (loading || totalCount || rows.length || hasFilters || searchInput)
           "
           class="admin-list-toolbar platform-members-toolbar"
           @submit.prevent="applyFilters"
@@ -157,12 +156,56 @@
           </div>
         </form>
 
-        <BaseLoading v-if="loading && !rows.length" />
+        <div v-if="error" class="platform-members-load-error">
+          <ListResultState error :error-message="t(error)">
+            <template #retry-action>
+              <BaseButton
+                class="platform-members-retry"
+                :aria-disabled="loading"
+                @click="fetchMembers($event.currentTarget)"
+              >
+                <RefreshCw
+                  :size="14"
+                  :stroke-width="1.8"
+                  :class="{ 'motion-safe:animate-spin': loading }"
+                  aria-hidden="true"
+                />
+                {{ t('common.tryAgain') }}
+              </BaseButton>
+            </template>
+          </ListResultState>
+        </div>
+        <div
+          v-else-if="loading && !rows.length"
+          class="platform-members-skeleton"
+          aria-hidden="true"
+        >
+          <div
+            v-for="row in 7"
+            :key="row"
+            class="platform-members-skeleton-row"
+          >
+            <div
+              class="platform-members-skeleton-shape platform-members-skeleton-avatar"
+            />
+            <div>
+              <div
+                class="platform-members-skeleton-shape platform-members-skeleton-name"
+              />
+              <div
+                class="platform-members-skeleton-shape platform-members-skeleton-detail"
+              />
+            </div>
+            <div class="platform-members-skeleton-shape" />
+            <div class="platform-members-skeleton-shape" />
+          </div>
+        </div>
         <template v-else>
           <div
             v-if="rows.length"
             class="platform-members-table-wrap"
             role="region"
+            :aria-busy="loading"
             :aria-label="t('management.platformMembersTitle')"
             tabindex="0"
           >
@@ -416,6 +459,7 @@ import {
   KeyRound,
   LockKeyhole,
   Plus,
+  RefreshCw,
   Search,
   Shield,
   UsersRound,
@@ -429,7 +473,6 @@ import { useRouter } from 'vue-router'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
-import BaseLoading from '@/components/ui/BaseLoading.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import ListResultState from '@/pages/lens/components/ListResultState.vue'
@@ -443,12 +486,14 @@ const { enterTenant, startingTenantId } = useEnterTenant()
 
 const rows = ref([])
 const tenants = ref([])
-const loading = ref(false)
+const loading = ref(true)
+const hasLoaded = ref(false)
 const error = ref('')
 const totalCount = ref(0)
 const counts = ref({ active: 0, invited: 0, disabled: 0 })
 const currentPage = ref(1)
 const pageSize = ref(20)
+const pageHeading = ref(null)
 const searchField = ref(null)
 const searchInput = ref('')
 const search = ref('')
@@ -528,8 +573,10 @@ function formatDate(value) {
   return new Date(value).toLocaleString()
 }
 
-async function fetchMembers() {
+async function fetchMembers(retryButton = null) {
+  if (retryButton && loading.value) return
   const request = ++membersRequest
+  const hadDirectory = hasLoaded.value
   loading.value = true
   try {
     const params = {
@@ -542,6 +589,8 @@ async function fetchMembers() {
     if (statusFilter.value) params.status = statusFilter.value
     const data = await getPlatformMembers(params)
     if (request !== membersRequest) return
+    const restoreRetryFocus =
+      retryButton && document.activeElement === retryButton
     rows.value = data?.results || []
     totalCount.value = data?.count || 0
     const segmentCounts = data?.counts || {}
@@ -555,9 +604,21 @@ async function fetchMembers() {
         (segmentCounts.disabled || 0)
     }
     error.value = ''
+    hasLoaded.value = true
+    if (restoreRetryFocus) {
+      nextTick(() => {
+        if (
+          request !== membersRequest ||
+          ![retryButton, document.body].includes(document.activeElement)
+        )
+          return
+        const target = (hadDirectory && searchField.value) || pageHeading.value
+        target?.focus()
+      })
+    }
   } catch (err) {
     if (request !== membersRequest) return
-    error.value = t('management.platformMembersLoadFailed')
+    error.value = 'management.platformMembersLoadFailed'
   } finally {
     if (request === membersRequest) loading.value = false
   }
@@ -1106,14 +1167,86 @@ onBeforeUnmount(() => {
     }
   }
 }
-.platform-members-load-error {
-  border: 1px solid var(--sl-border-default);
-  border-radius: 16px;
-  background: var(--sl-bg-surface);
-}
 .platform-members-load-error :deep(.catalog-list-state) {
   min-height: 313px;
   justify-content: center;
+}
+.platform-members-load-error .platform-members-retry[data-variant='primary'] {
+  height: 36px;
+  gap: 6px;
+  padding-inline: 18px;
+  color: #0f1530;
+}
+.platform-members-retry[aria-disabled='true'] {
+  cursor: wait;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .platform-members-retry {
+    position: relative;
+  }
+  .platform-members-retry::after {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
+  }
+}
+.platform-members-skeleton-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(0, 80px) minmax(0, 60px);
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sl-border-soft);
+}
+.platform-members-skeleton-shape {
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--sl-bg-selected-rgb)) 25%,
+    var(--sl-bg-hover) 50%,
+    rgb(var(--sl-bg-selected-rgb)) 75%
+  );
+  background-size: 200% 100%;
+}
+.platform-members-skeleton-avatar {
+  height: 30px;
+  border-radius: 6px;
+}
+.platform-members-skeleton-name {
+  width: 60%;
+  height: 12px;
+  margin-bottom: 6px;
+}
+.platform-members-skeleton-detail {
+  width: 35%;
+  height: 9px;
+}
+@media (max-width: 820px) {
+  .admin-list-panel:has(> .platform-members-skeleton:first-child) {
+    overflow: hidden;
+    box-shadow:
+      0 1px 2px rgb(23 24 28 / 3%),
+      0 4px 16px rgb(23 24 28 / 4%);
+  }
+  :global(
+    :root[data-theme='dark']
+      .admin-list-panel:has(> .platform-members-skeleton:first-child)
+  ) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 30%),
+      0 4px 16px rgb(0 0 0 / 18%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .platform-members-skeleton-shape {
+    animation: platform-members-shimmer 1.3s linear infinite;
+  }
+}
+@keyframes platform-members-shimmer {
+  to {
+    background-position: -200% 0;
+  }
 }
 .platform-members-empty {
   display: flex;
