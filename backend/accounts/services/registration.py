@@ -23,6 +23,7 @@ from accounts.models import (
     TenantMembership,
     normalize_answer_language,
 )
+from accounts.services.registration_policy import enrollment_tenant
 
 logger = logging.getLogger(__name__)
 
@@ -73,18 +74,22 @@ def _is_unclaimed_signup(user, profile):
 
 
 def provision_signup_tenant(user, language, timezone_str):
-    """Create a private workspace and its first administrator in the signup transaction."""
-    tenant_uuid = uuid4()
-    tenant = Tenant.objects.create(
-        uuid=tenant_uuid,
-        slug=f"workspace-{tenant_uuid.hex}",
-        name=user.email.split("@", 1)[0][:200],
-        contact_email=user.email,
-        default_language=language if language in {"zh-CN", "en-US"} else "en-US",
-        timezone=timezone_str if timezone_str in {"Asia/Shanghai", "UTC"} else "Asia/Shanghai",
-    )
+    """Apply the current policy while provisioning a verified new account."""
+    tenant = enrollment_tenant(user.email, lock=True)
+    role = TenantMembership.Role.MEMBER
+    if tenant is None:
+        tenant_uuid = uuid4()
+        tenant = Tenant.objects.create(
+            uuid=tenant_uuid,
+            slug=f"workspace-{tenant_uuid.hex}",
+            name=user.email.split("@", 1)[0][:200],
+            contact_email=user.email,
+            default_language=language if language in {"zh-CN", "en-US"} else "en-US",
+            timezone=timezone_str if timezone_str in {"Asia/Shanghai", "UTC"} else "Asia/Shanghai",
+        )
+        role = TenantMembership.Role.TENANT_ADMIN
     TenantMembership.objects.create(
-        tenant=tenant, user=user, role=TenantMembership.Role.TENANT_ADMIN, joined_at=timezone.now()
+        tenant=tenant, user=user, role=role, joined_at=timezone.now()
     )
 
 
@@ -273,6 +278,7 @@ class RegistrationService:
             ValueError: If user exists and registration is completed
         """
         email = email.lower().strip()
+        enrollment_tenant(email)
         language = normalize_answer_language(language)
         token = RegistrationService.generate_registration_token()
         expires_at = (
@@ -334,7 +340,7 @@ class RegistrationService:
         Return an existing user by email or auto-provision a new one.
 
         Used by the email verification-code login flow. Newly created
-        users are administrators of a new tenant and have no usable password. The
+        users follow the current registration policy and have no usable password. The
         profile is marked as registration_completed so the frontend does
         not push them into the password onboarding wizard.
 

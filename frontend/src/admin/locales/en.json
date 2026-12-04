@@ -1,4 +1,29 @@
 {
+  "platformRegistration": {
+    "title": "Registration policy",
+    "description": "Choose how new users join the platform. Existing memberships and invitations stay in place.",
+    "strategy": "Registration strategy",
+    "mode": {
+      "invite_only": "Invitation only",
+      "create_tenant": "Create a new tenant",
+      "join_tenant": "Join an existing tenant"
+    },
+    "explanation": {
+      "invite_only": "New users join by accepting an invitation.",
+      "create_tenant": "Each new user gets a private tenant and becomes its first administrator.",
+      "join_tenant": "People with a verified email from an allowed domain join as members."
+    },
+    "tenant": "Destination tenant",
+    "chooseTenant": "Select an active tenant",
+    "tenantMissing": "The saved tenant is no longer active. Select another tenant.",
+    "tenantsFailed": "Could not load active tenants.",
+    "domains": "Allowed email domains",
+    "domainsHelp": "Enter organization-owned domains, separated by lines or commas. Subdomains must be listed separately.",
+    "save": "Save registration policy",
+    "saved": "Registration policy saved.",
+    "invalid": "Choose an active tenant and enter valid email domains without wildcards.",
+    "saveFailed": "Could not save the registration policy."
+  },
   "invitations": {
     "revoke": "Revoke invitation",
     "title": "Invite member",

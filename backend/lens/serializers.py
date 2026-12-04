@@ -4,6 +4,7 @@ from urllib import parse
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -20,6 +21,7 @@ from accounts.authentication import (
     tenant_api_key_selected_assistants,
 )
 from accounts.delegation import is_delegated_request
+from accounts.services.registration_policy import POLICY_KEY, validate_policy
 
 from .alert_serializers import AlertEventSerializer as AlertEventSerializer
 from .alert_serializers import AlertRuleSerializer as AlertRuleSerializer
@@ -4540,6 +4542,12 @@ class GlobalSettingSerializer(serializers.ModelSerializer):
 
         key = attrs.get("key", getattr(self.instance, "key", ""))
         value = attrs.get("value", getattr(self.instance, "value", {}))
+
+        if key == POLICY_KEY:
+            try:
+                attrs["value"] = validate_policy(value)
+            except DjangoValidationError as error:
+                raise serializers.ValidationError({"value": error.messages}) from error
 
         positive_integer_keys = {
             "lens.datasource_upload.max_bytes": "max_bytes",

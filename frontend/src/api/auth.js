@@ -16,6 +16,11 @@ export const authApi = {
     return api.post('/v1/auth/login/verify-code', payload)
   },
 
+  async getRegistrationMode() {
+    const { data } = await api.get('/v1/auth/registration-policy')
+    return (data?.data ?? data)?.mode
+  },
+
   // Get user profile
   getProfile() {
     return api.get('/v1/auth/user')

@@ -19,6 +19,7 @@ from accounts.views.tenant_groups import TenantGroupDeletionView
 from accounts.views.member_unlock import TenantMemberUnlockView
 from accounts.views.member_password_reset import TenantMemberPasswordResetView
 from accounts.views.bulk_invitations import BulkInvitationPreviewView, BulkInvitationView
+from accounts.views.login_otp import RegistrationPolicyView
 from accounts.services import turnstile
 from accounts.serializers_login import ActiveUserTokenRefreshSerializer, PasswordLoginSerializer
 from accounts.views.tenant_overview import TenantOverviewView
@@ -356,6 +357,11 @@ urlpatterns = [
         name='rest_password_change'
     ),
     # Custom registration endpoints
+    path(
+        'api/v1/auth/registration-policy',
+        RegistrationPolicyView.as_view(),
+        name='registration_policy'
+    ),
     path(
         'api/v1/auth/register/send-email',
         SendRegistrationEmailView.as_view(),

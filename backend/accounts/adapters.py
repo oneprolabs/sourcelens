@@ -21,16 +21,29 @@ Redirects to frontend with tokens in URL parameters
 import logging
 import uuid
 
+from allauth.account.adapter import DefaultAccountAdapter
+from allauth.core.exceptions import SignupClosedException
 from allauth.socialaccount.adapter import (
     DefaultSocialAccountAdapter
 )
 from django.contrib.auth import get_user_model
 from django.conf import settings
+from django.db import transaction
 
 from .models import Profile
+from .services.registration import provision_signup_tenant
+from .services.registration_policy import RegistrationUnavailable, enrollment_tenant
 
 
 logger = logging.getLogger(__name__)
+
+
+class CustomAccountAdapter(DefaultAccountAdapter):
+    """Keep direct allauth signup from bypassing verified enrollment."""
+
+    def is_open_for_signup(self, request):
+        """Require new users to use invitation, email verification or verified OAuth."""
+        return False
 
 
 class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
@@ -38,6 +51,25 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
     Custom social account adapter for OAuth users.
     Handles business logic for user creation, profile setup, and redirects.
     """
+
+    @staticmethod
+    def _verified_signup_email(sociallogin):
+        """Require a provider-verified address matching the account being created."""
+        email = (sociallogin.user.email or "").strip().lower()
+        return email if email and any(
+            address.verified and address.email.strip().lower() == email for address in sociallogin.email_addresses
+        ) else None
+
+    def is_open_for_signup(self, request, sociallogin):
+        """Allow new OAuth accounts only under the public enrollment policy."""
+        email = self._verified_signup_email(sociallogin)
+        if email is None:
+            return False
+        try:
+            enrollment_tenant(email)
+        except RegistrationUnavailable:
+            return False
+        return True
 
     def is_auto_signup_allowed(self, request, sociallogin):
         """
@@ -208,20 +240,22 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
                 }
             )
 
+    @transaction.atomic
     def save_user(self, request, sociallogin, form=None):
-        """
-        Create new OAuth user.
-        Set password as unusable and mark registration incomplete.
-        """
+        """Enroll a new OAuth identity under the same rules as email signup."""
+        if not self.is_open_for_signup(request, sociallogin):
+            raise SignupClosedException()
         user = super().save_user(request, sociallogin, form)
 
-        user.set_unusable_password()
-        user.save()
-
-        Profile.objects.create(
-            user=user,
-            registration_completed=False
-        )
+        if not self._verified_signup_email(sociallogin):
+            raise SignupClosedException()
+        profile, _ = Profile.objects.get_or_create(user=user)
+        try:
+            provision_signup_tenant(user, profile.language, profile.timezone)
+        except RegistrationUnavailable as error:
+            raise SignupClosedException() from error
+        profile.registration_completed = True
+        profile.save(update_fields=["registration_completed"])
 
         logger.info(
             f"OAuth user created: {user.email} "

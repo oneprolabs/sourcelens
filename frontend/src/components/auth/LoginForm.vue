@@ -59,7 +59,13 @@
       </button>
     </div>
     <p v-if="mode === 'register'" class="text-sm text-theme-muted">
-      {{ t('auth.registration.description') }}
+      {{
+        t(
+          registrationMode === 'join_tenant'
+            ? 'auth.registration.joinDescription'
+            : 'auth.registration.description'
+        )
+      }}
     </p>
     <EmailCodeLogin
       v-if="emailMode"
@@ -162,9 +168,15 @@
         <button type="button" @click="setMode('forgot')">
           {{ passwordText.forgot.link }}
         </button>
-        <button type="button" @click="setMode('register')">
+        <button v-if="publicSignup" type="button" @click="setMode('register')">
           {{ t('auth.registration.title') }}
         </button>
+        <span
+          v-else-if="registrationMode === 'invite_only'"
+          class="text-theme-muted"
+        >
+          {{ t('auth.registration.inviteOnly') }}
+        </span>
       </div>
     </form>
 
@@ -183,9 +195,19 @@
       >
         {{ t('auth.registration.back') }}
       </button>
-      <button v-else type="button" @click="setMode('register')">
+      <button
+        v-else-if="publicSignup"
+        type="button"
+        @click="setMode('register')"
+      >
         {{ t('auth.registration.title') }}
       </button>
+      <span
+        v-else-if="registrationMode === 'invite_only'"
+        class="text-theme-muted"
+      >
+        {{ t('auth.registration.inviteOnly') }}
+      </span>
     </div>
 
     <button
@@ -217,11 +239,18 @@ import { getPasswordManagementText } from '@/locales/passwordManagement'
 import { getVerificationErrorMessage } from '@/utils/verificationError'
 
 const emit = defineEmits(['success', 'mode-change'])
-const props = defineProps({ pageLayout: { type: Boolean, default: false } })
+const props = defineProps({
+  pageLayout: { type: Boolean, default: false },
+  registrationMode: { type: String, default: null }
+})
 
 const { t, locale } = useI18n()
 const userStore = useUserStore()
 const passwordText = computed(() => getPasswordManagementText(locale.value))
+
+const publicSignup = computed(() =>
+  ['create_tenant', 'join_tenant'].includes(props.registrationMode)
+)
 
 const mode = ref('password')
 const emailMode = computed(() => ['code', 'register'].includes(mode.value))

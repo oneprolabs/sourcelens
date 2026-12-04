@@ -9,6 +9,8 @@ from rest_framework.test import APIClient
 from accounts.models import answer_language_name
 from accounts.serializers import normalize_language_code
 from accounts.services.registration import RegistrationService
+from accounts.services.registration_policy import CREATE_TENANT, POLICY_KEY
+from lens.models import GlobalSetting
 
 
 class LanguagePreferenceTests(TestCase):
@@ -59,6 +61,7 @@ class LanguagePreferenceTests(TestCase):
     def test_otp_user_without_language_defaults_to_english(self):
         """Non-browser OTP callers receive the neutral product default."""
 
+        GlobalSetting.objects.update_or_create(key=POLICY_KEY, defaults={"value": {"mode": CREATE_TENANT}})
         user = RegistrationService.get_or_create_otp_user(
             "answer-language-otp@example.com"
         )
