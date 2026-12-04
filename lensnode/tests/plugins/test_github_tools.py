@@ -1,10 +1,12 @@
 import json
+import subprocess
 from pathlib import Path
 from urllib.parse import parse_qs
 
 import httpx
 import pytest
 
+from lensnode import datasource_sync
 from lensnode.plugin_package_loader import load_runtime_contract
 from lensnode.plugin_runtime import PluginRuntimeError
 
@@ -75,6 +77,104 @@ def test_anonymous_sync_does_not_inject_credentials():
     assert command["config"]["auth_scheme"] == "none"
     assert "access_token" not in command["config"]
     assert command["config"]["repositories"][0]["repo_url"] == "https://github.com/owner/repo.git"
+
+
+def test_sync_uses_each_github_default_when_git_head_probe_times_out(tmp_path, monkeypatch):
+    """A blank branch can sync GitHub's actual defaults without the Git HEAD probe."""
+    branches = {"owner/first": "release/current", "owner/second": "trunk"}
+    remotes = {}
+    for repository, branch in branches.items():
+        source = tmp_path / repository
+        source.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", "-b", branch], cwd=source, check=True)
+        (source / "README.md").write_text(branch)
+        subprocess.run(["git", "add", "README.md"], cwd=source, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture"],
+            cwd=source,
+            check=True,
+        )
+        remotes[f"https://github.com/{repository}.git"] = source.as_uri()
+    run_git = datasource_sync._run_git
+
+    def git_without_head_probe(args, **kwargs):
+        if args[0] == "ls-remote":
+            raise datasource_sync.DataSourceSyncError("git command timed out")
+        return run_git([remotes.get(arg, arg) for arg in args], **kwargs)
+
+    def metadata(request):
+        repository = request.url.path.removeprefix("/repos/")
+        assert request.url.host == "api.github.com"
+        assert "authorization" not in request.headers
+        return httpx.Response(200, json={"default_branch": branches[repository]})
+
+    monkeypatch.setattr(datasource_sync, "_run_git", git_without_head_probe)
+    target = tmp_path / "workspace" / "library"
+    command = _github_sync_command(list(branches), target)
+    with httpx.Client(transport=httpx.MockTransport(metadata)) as client:
+        command["provider_http_client"] = client
+        result = GITHUB_RUNTIME.sync_datasource(command, target.parent, None, datasource_sync.sync_datasource)
+
+    assert result["status"] == "success", result
+    assert result["changed"] == 2
+    for repository, branch in branches.items():
+        assert (target / repository / "README.md").read_text() == branch
+
+
+@pytest.mark.parametrize("response", [
+    httpx.Response(429, headers={"Retry-After": "60"}),
+    httpx.Response(200, json={"default_branch": "--upload-pack=bad"}),
+])
+def test_sync_falls_back_to_git_when_github_default_is_unavailable(tmp_path, response):
+    """Rate limits and invalid refs must neither block nor override Git's own lookup."""
+    def metadata(request):
+        assert request.headers["authorization"] == "Bearer test-token"
+        requests.append(request)
+        return response
+
+    requests = []
+    command = _github_sync_command(["owner/repo"], tmp_path, token="test-token")
+    with httpx.Client(transport=httpx.MockTransport(metadata)) as client:
+        command["provider_http_client"] = client
+        result = GITHUB_RUNTIME.sync_datasource(command, tmp_path, None, _sync_branches)
+
+    assert result == [""]
+    assert len(requests) == 1
+
+
+def test_sync_keeps_explicit_github_ref_without_requesting_metadata(tmp_path):
+    """An explicit ref has priority even when GitHub's API cannot be reached."""
+    def unexpected_request(_request):
+        pytest.fail("explicit refs must not query repository metadata")
+
+    command = _github_sync_command(["owner/repo"], tmp_path, branch="release/v1")
+    with httpx.Client(transport=httpx.MockTransport(unexpected_request)) as client:
+        command["provider_http_client"] = client
+        result = GITHUB_RUNTIME.sync_datasource(command, tmp_path, None, _sync_branches)
+
+    assert result == ["release/v1"]
+
+
+def _sync_branches(command, _workspace_path, _emit):
+    return [repo["branch"] for repo in command["config"]["repositories"]]
+
+
+def _github_sync_command(repositories, target, branch="", token=""):
+    return GITHUB_RUNTIME.build_datasource_command(
+        {"resolved_config": {
+            "endpoint": "https://github.com",
+            "connection_scope": {"repositories": repositories},
+            "datasource_config": {"repositories": repositories, "branch": branch},
+            "target_path": str(target),
+        }},
+        {
+            "plugin_key": "github",
+            "endpoint": "https://github.com",
+            "value": token,
+            "authentication": "secret" if token else "anonymous",
+        },
+        "manual",
+    )
 
 
 def test_anonymous_tools_omit_authorization_and_reject_code_search():
