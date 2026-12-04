@@ -284,6 +284,7 @@ def test_list_datasource_files_returns_safe_paginated_manifest_items(tmp_path):
             "path": "report.pdf",
             "name": "Report",
             "extension": "pdf",
+            "byte_size": 3,
             "sync_status": "synced",
             "conversion_status": "success",
             "source_updated_at": "2026-09-08T00:00:00Z",
@@ -314,6 +315,7 @@ def test_list_datasource_files_lists_managed_workspace_files(tmp_path):
 
     assert result["count"] == 1
     assert result["results"][0]["path"] == "notes.txt"
+    assert result["results"][0]["byte_size"] == 5
     assert result["results"][0]["conversion_status"] == "not_converted"
 
 
@@ -399,6 +401,7 @@ def test_list_datasource_files_lists_manifest_directory_children(tmp_path):
         encoding="utf-8",
     )
     (target / "docs").mkdir()
+    (target / "docs/a.md").touch()
     (target / "manifest.json").write_text(
         json.dumps(
             {
@@ -423,6 +426,7 @@ def test_list_datasource_files_lists_manifest_directory_children(tmp_path):
         "docs",
         "root.md",
     ]
+    assert all("byte_size" not in entry for entry in root["results"])
 
     children = list_datasource_files(
         {
@@ -436,6 +440,14 @@ def test_list_datasource_files_lists_manifest_directory_children(tmp_path):
         "docs/a.md",
         "docs/b.md",
     ]
+    assert children["results"][0]["byte_size"] == 0
+    assert "byte_size" not in children["results"][1]
+
+    matches = list_datasource_files(
+        {"datasource_uuid": "datasource-1", "target_path": str(target), "query": "a.md"},
+        workspace_path=tmp_path,
+    )
+    assert matches["results"][0]["byte_size"] == 0
 
 
 def test_list_datasource_files_normalizes_unchanged_sync_status(tmp_path):

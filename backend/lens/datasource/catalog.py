@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path, PurePosixPath
+from stat import S_ISREG
 
 from .storage_paths import DatasourceMediaPaths
 
@@ -39,11 +40,13 @@ def list_stored_datasource_files(datasource, page=1, page_size=20, **filters):
     paths = DatasourceMediaPaths.for_datasource(datasource)
     entries = []
     items = list(datasource.items.filter(status="active").order_by("uuid"))
+    item_roots = {}
     for item in items:
         try:
             root = paths.resolve_key(item.storage_key)
         except ValueError as exc:
             raise DataSourcePathError(str(exc)) from exc
+        item_roots[str(item.uuid)] = root
         manifest = _read_json(root / "manifest.json", root)
         for record in manifest.get("items") or manifest.get("documents") or []:
             relative = record.get("local_path") or record.get("file")
@@ -101,11 +104,7 @@ def list_stored_datasource_files(datasource, page=1, page_size=20, **filters):
             )
         ]
         entries.sort(key=lambda entry: entry["path"].lower())
-        start = (page - 1) * page_size
-        return {
-            "count": len(entries), "page": page, "page_size": page_size,
-            "results": entries[start:start + page_size],
-        }
+        return _catalog_page(entries, item_roots, page, page_size)
 
     directory = _normalize_directory(filters.get("directory"))
     prefix = f"{directory}/" if directory else ""
@@ -127,10 +126,35 @@ def list_stored_datasource_files(datasource, page=1, page_size=20, **filters):
         directories.values(), key=lambda entry: entry["name"].lower()
     )
     candidates.extend(sorted(files, key=lambda entry: entry["path"].lower()))
+    return _catalog_page(candidates, item_roots, page, page_size)
+
+
+def _catalog_page(candidates, item_roots, page, page_size):
+    """Measure original file bytes only for the requested page."""
+
     start = (page - 1) * page_size
+    results = candidates[start:start + page_size]
+    single_root = next(iter(item_roots.values())) if len(item_roots) == 1 else None
+    for entry in results:
+        if entry["type"] != "file":
+            continue
+        path = entry["path"]
+        root = single_root
+        if root is None:
+            item_id, _, path = path.partition("/")
+            root = item_roots[item_id]
+        try:
+            resolved = (root / path).resolve(strict=True)
+            if not resolved.is_relative_to(root):
+                continue
+            info = resolved.stat(follow_symlinks=False)
+        except (OSError, RuntimeError):
+            continue
+        if S_ISREG(info.st_mode):
+            entry["byte_size"] = info.st_size
     return {
         "count": len(candidates), "page": page, "page_size": page_size,
-        "results": candidates[start:start + page_size],
+        "results": results,
     }
 
 

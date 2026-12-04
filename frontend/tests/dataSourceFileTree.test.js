@@ -120,8 +120,6 @@ test('datasource detail renders the paginated file rows as a tree', async () => 
   assert.match(tree, /:on-toggle="onToggle"/)
   assert.match(node, /aria-expanded/)
   assert.match(node, /role="group"/)
-  assert.match(node, /sm:hidden/)
-  assert.match(node, /class="hidden text-xs[^"]*sm:block"/)
 })
 
 test('a failed file displays a localized recovery hint without raw diagnostics', async (t) => {

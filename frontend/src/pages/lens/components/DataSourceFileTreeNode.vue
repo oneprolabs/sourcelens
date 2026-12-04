@@ -2,32 +2,37 @@
   <li
     role="treeitem"
     tabindex="-1"
-    class="group/file-entry focus-visible:outline-none"
+    class="file-entry group/file-entry focus-visible:outline-none"
     :data-file-entry-path="node.path"
     :aria-expanded="isDirectory ? expanded : undefined"
   >
     <div
-      class="grid min-h-11 grid-cols-[minmax(0,1fr)] items-center px-2 group-focus-visible/file-entry:bg-surface-sunken min-[821px]:min-h-[30px] sm:grid-cols-[minmax(0,1fr)_56px_105px_110px] sm:gap-3"
+      class="file-entry-row grid min-h-11 grid-cols-[minmax(0,1fr)] items-center group-focus-visible/file-entry:bg-surface-sunken min-[821px]:min-h-[30px]"
+      :class="{ 'px-2': !isDirectory }"
     >
       <button
         v-if="isDirectory"
         type="button"
-        class="file-entry-directory file-entry-name flex min-w-0 items-center gap-[7px] rounded-[5px] text-left hover:bg-surface-sunken focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500"
+        class="file-entry-directory file-entry-name col-span-full flex min-w-0 cursor-pointer items-center gap-[7px] rounded-[5px] px-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500"
         :aria-expanded="expanded"
         :title="node.path"
         @click="toggle"
       >
-        <FolderOpen
-          v-if="expanded"
+        <svg
           class="h-3.5 w-3.5 shrink-0 text-ink-400"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
           aria-hidden="true"
-        />
-        <Folder
-          v-else
-          class="h-3.5 w-3.5 shrink-0 text-ink-400"
-          aria-hidden="true"
-        />
-        <span class="truncate">{{ node.name }}</span>
+        >
+          <path
+            d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+          />
+        </svg>
+        <span class="min-w-0 [overflow-wrap:anywhere]">{{ node.name }}</span>
         <ChevronRight
           class="h-3.5 w-3.5 shrink-0 text-ink-400 transition-transform motion-reduce:transition-none"
           :class="expanded ? 'rotate-90' : ''"
@@ -35,17 +40,33 @@
         />
       </button>
       <div v-else class="min-w-0 py-1.5 min-[821px]:py-0">
-        <div class="flex min-w-0 items-center gap-[7px]">
-          <File class="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
-          <span
-            class="file-entry-name file-entry-filename [overflow-wrap:anywhere]"
-            :title="node.path"
-          >
-            {{ node.name }}
-          </span>
+        <div class="flex min-w-0 flex-wrap items-center gap-x-[7px] gap-y-1">
+          <div class="flex min-w-0 flex-[1_1_100px] items-center gap-[7px]">
+            <svg
+              class="h-3.5 w-3.5 shrink-0 text-ink-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 3h8l5 5v13H6zM14 3v5h5" />
+            </svg>
+            <span
+              class="file-entry-name file-entry-filename min-w-0 [overflow-wrap:anywhere]"
+              :title="node.path"
+            >
+              {{ node.name }}
+            </span>
+          </div>
+          <span v-if="fileSize" class="file-entry-size file-entry-compact">{{
+            fileSize
+          }}</span>
         </div>
         <div
-          class="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-[21px] text-[11px] text-ink-500 sm:hidden"
+          class="file-entry-compact mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-[21px] text-[11px] text-ink-500"
         >
           <span>{{ node.file?.extension || emptyValue }}</span>
           <span>{{ syncLabel }}</span>
@@ -54,18 +75,23 @@
           </span>
         </div>
       </div>
-      <span class="hidden text-xs text-ink-500 sm:block">
-        {{ isDirectory ? emptyValue : node.file?.extension || emptyValue }}
-      </span>
-      <span class="hidden text-xs text-ink-700 sm:block">
-        {{ syncLabel }}
-      </span>
-      <span
-        class="hidden text-xs text-ink-700 sm:block"
-        :title="conversionHint"
-      >
-        {{ conversionLabel }}
-      </span>
+      <template v-if="!isDirectory">
+        <span class="file-entry-column text-xs text-ink-500">
+          {{ node.file?.extension || emptyValue }}
+        </span>
+        <span class="file-entry-column text-xs text-ink-700">
+          {{ syncLabel }}
+        </span>
+        <span
+          class="file-entry-column text-xs text-ink-700"
+          :title="conversionHint"
+        >
+          {{ conversionLabel }}
+        </span>
+        <span v-if="fileSize" class="file-entry-size file-entry-column">{{
+          fileSize
+        }}</span>
+      </template>
     </div>
     <ul
       v-if="isDirectory && expanded"
@@ -108,7 +134,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { ChevronRight, File, Folder, FolderOpen } from '@lucide/vue'
+import { ChevronRight } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import { taskConversionReason } from '@/utils/taskFailureMessages'
@@ -121,10 +147,27 @@ const props = defineProps({
   onLoadMore: { type: Function, default: null }
 })
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
 
 const expanded = ref(false)
 const isDirectory = computed(() => props.node.type === 'directory')
+const fileSize = computed(() => {
+  let bytes = props.node.file?.byte_size
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return ''
+
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let unit = 0
+  while (bytes >= 1024 && unit < units.length - 1) {
+    bytes /= 1024
+    unit++
+  }
+  const digits = unit === 0 ? 0 : unit < 3 ? 1 : 2
+  const value = new Intl.NumberFormat(locale.value, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  }).format(bytes)
+  return `${value} ${units[unit]}`
+})
 const syncLabel = computed(() =>
   statusLabel(props.node.file?.sync_status, {
     synced: 'syncSynced',
@@ -163,6 +206,41 @@ function toggle() {
 </script>
 
 <style scoped>
+.file-entry {
+  container: knowledge-file-entry / inline-size;
+}
+
+.file-entry-column {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  @container knowledge-file-entry (min-width: 520px) {
+    .file-entry-row {
+      grid-template-columns: minmax(0, 1fr) 56px 105px 110px 74px;
+      gap: 12px;
+    }
+
+    .file-entry-column {
+      display: block;
+    }
+
+    .file-entry-compact {
+      display: none;
+    }
+  }
+}
+
+.file-entry-row {
+  border-radius: 5px;
+}
+
+@media (hover: hover) {
+  .file-entry-row:hover {
+    background: var(--sl-bg-hover);
+  }
+}
+
 .file-entry-name {
   color: var(--sl-text-secondary);
   font: 400 12.5px/1 var(--admin-font-family, system-ui, sans-serif);
@@ -173,8 +251,20 @@ function toggle() {
   line-height: 1.2;
 }
 
+.file-entry-size {
+  margin-inline-start: auto;
+  color: var(--sl-text-subtle);
+  font:
+    400 10.5px/1 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.07px;
+  white-space: nowrap;
+}
+
 .file-entry-directory {
   min-height: 30px;
+  padding-block: 4px;
 }
 
 @media (max-width: 820px), (any-pointer: coarse) {
