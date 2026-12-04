@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: "Knowledge base details show clearer storage usage and file filters. The file browser shows measured sizes when available."
+zh-CN: "知识库详情更清晰地展示存储用量和文件筛选，并在可测量时显示文件大小。"
+es: "Los detalles de las bases de conocimiento muestran el uso de almacenamiento y los filtros con mayor claridad. El explorador muestra el tamaño medido cuando está disponible."
