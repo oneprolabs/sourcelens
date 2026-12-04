@@ -622,7 +622,6 @@
       "guestMeta": "Público · {slug} · Invitado",
       "guestBanner": "Estás viendo un asistente público como invitado. Inicia sesión para hacer preguntas, guardar conversaciones y consultar tu historial.",
       "loginRequired": "Inicia sesión para empezar a explorar.",
-      "assistantUnavailable": "Este asistente no está disponible o no tienes acceso. Contacta con tu administrador.",
       "assistantPausedTitle": "Asistente deshabilitado por un administrador",
       "assistantPausedDescription": ". Puedes leer el historial, pero no enviar preguntas.",
       "assistantNotFound": "Inicia sesión para empezar a explorar.",
@@ -831,6 +830,9 @@
     "registration": {
       "title": "Crear una cuenta",
       "description": "Verifica tu correo para crear tu propia organización y administrarla. Si ya tienes una cuenta, iniciarás sesión en ella.",
+      "joinDescription": "Verifica tu correo de trabajo para unirte a tu organización como miembro. Si ya tienes una cuenta, iniciarás sesión en ella.",
+      "inviteOnly": "Las cuentas nuevas requieren una invitación.",
+      "unavailable": "No puedes registrarte con este correo. Contacta con tu administrador.",
       "back": "Volver al inicio de sesión",
       "verify": "Verificar y continuar"
     },

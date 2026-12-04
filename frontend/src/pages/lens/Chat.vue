@@ -4475,11 +4475,13 @@ async function bootstrap({ retry = false } = {}) {
     )
 
     if (!current) {
-      // Keep the requested link when the user's access list excludes it.
       const archived = await getArchivedAssistantLink(route.params.slug)
       if (generation !== bootstrapGeneration) return
-      archivedAssistantName.value = archived?.name ?? null
-      if (!archived) assistantError.value = 'lens.chat.assistantUnavailable'
+      if (!archived) {
+        await router.replace({ name: 'Home' })
+        return
+      }
+      archivedAssistantName.value = archived.name
       booted.value = true
       return
     }

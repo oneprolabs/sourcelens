@@ -61,6 +61,11 @@
           </div>
           <template v-else>
             <div class="space-y-4">
+              <RegistrationPolicySettings
+                v-if="!isNodeSettings"
+                :value="registrationPolicy"
+                @saved="updateRegistrationPolicy"
+              />
               <div
                 v-for="grp in groupedSettings"
                 :key="grp.group"
@@ -326,6 +331,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
 import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import RegistrationPolicySettings from '@/admin/pages/Platform/RegistrationPolicySettings.vue'
 import {
   getSystemHealth,
   listGlobalSettings,
@@ -374,6 +380,17 @@ const formErrorText = computed(() => formError.value?.() ?? '')
 const loadError = ref(false)
 const llmConfigOptions = ref([])
 const globalSettings = ref([])
+const registrationPolicy = computed(
+  () =>
+    globalSettings.value.find((item) => item.key === 'auth.registration_policy')
+      ?.value ?? null
+)
+function updateRegistrationPolicy(setting) {
+  globalSettings.value = [
+    ...globalSettings.value.filter((item) => item.key !== setting.key),
+    setting
+  ]
+}
 const systemHealth = ref([])
 const taskSaving = ref({})
 let loadRequestId = 0
