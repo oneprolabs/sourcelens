@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: Open model settings in a new tab so your assistant draft stays open and picks up new models when you return.
+zh-CN: 在新标签页打开模型设置，保留助手草稿，并在返回时更新可选模型。
+es: Abre la configuración de modelos en otra pestaña para conservar el borrador y actualizar los modelos disponibles al volver.

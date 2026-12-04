@@ -373,7 +373,11 @@
               <router-link
                 v-if="isAdmin"
                 to="/management/llm/config"
+                target="_blank"
+                rel="noopener"
                 class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                @click="emit('model-settings-opened')"
+                @auxclick.middle="emit('model-settings-opened')"
               >
                 {{ t('lensAdmin.wizard.configureVisionModel') }}
               </router-link>
@@ -413,7 +417,11 @@
                 isAdmin && !formResourcesLoading && !decisionModelOptions.length
               "
               to="/management/llm/config"
+              target="_blank"
+              rel="noopener"
               class="mt-1 block text-xs text-brand-700 underline"
+              @click="emit('model-settings-opened')"
+              @auxclick.middle="emit('model-settings-opened')"
             >
               {{ t('lensAdmin.wizard.configureDecisionModel') }}
             </router-link>
@@ -2199,7 +2207,8 @@ const emit = defineEmits([
   'close',
   'save',
   'create-resource',
-  'refresh-resource'
+  'refresh-resource',
+  'model-settings-opened'
 ])
 
 const { t, te } = useI18n()
