@@ -70,6 +70,7 @@ RELEASE_FILES=(
   env.sample
   docker/nginx/conf.d/ui-errors/service-unavailable.html
   docker/nginx/conf.d/ui-errors/service-unavailable.location
+  docker/nginx/conf.d/proxy-headers/maps.conf
   docker/nginx/default.standalone.conf
   docker/nginx/certs/README.md
   docker/postgresql/etc/postgresql.conf
