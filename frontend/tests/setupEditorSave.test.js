@@ -161,6 +161,7 @@ test('file upload without a plugin key skips connection and keeps the draft for 
   let uploadCount = 0
   let closed = false
   const state = {
+    createdUuids: [],
     saving: ref(false),
     formError: ref(''),
     mode: ref('create'),
@@ -216,7 +217,11 @@ test('file upload without a plugin key skips connection and keeps the draft for 
   assert.equal(createCount, 1)
   assert.equal(uploadCount, 2)
   assert.equal(closed, true)
-  assert.deepEqual(events, [{ event: 'saved', payload: { advance: true } }])
+  assert.equal(events[0].event, 'saved')
+  assert.equal(events[0].payload.advance, true)
+  assert.deepEqual(Array.from(events[0].payload.createdUuids), [
+    'created-upload'
+  ])
 })
 
 test('paused knowledge uploads show a localized recovery message in both upload paths', async () => {

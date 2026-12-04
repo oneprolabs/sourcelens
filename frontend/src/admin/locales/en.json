@@ -2450,6 +2450,21 @@
   },
   "lensAdmin": {
     "creation": {
+      "addResource": {
+        "skills": "Create and add Skill",
+        "mcp": "Create and add MCP server",
+        "knowledge": "Create and add knowledge base"
+      },
+      "resourceRetention": "Saved resources stay in this organization and can be reused, even if you cancel assistant creation.",
+      "resourceEmpty": "No resources have been created here yet.",
+      "resourceIneligible": "Resources exist, but none can be added here. Enable a resource or check its requirements.",
+      "resourcePermission": "Contact your organization administrator to create or enable resources.",
+      "resourceLoadFailed": "Could not load resources.",
+      "resourceSavedRefreshFailed": "The resource was saved. Retry loading the list to add it to this assistant.",
+      "resourceSavedIneligible": "Saved, but one or more resources cannot be added. Check their status in the resource list.",
+      "resourceNeedsSetup": "Skill added. Finish configuring it in Tools.",
+      "resourceAdded": "Resource added to this assistant. You can deselect it at any time.",
+      "resourceSearchEmpty": "No knowledge bases match your search.",
       "chooseTypeTitle": "Choose the assistant type",
       "chooseTypeDescription": "Each type shows only the configuration steps it needs. Use quick creation to fill in the essentials and keep the recommended defaults.",
       "chooseTypeFooter": "Choose a type to begin",

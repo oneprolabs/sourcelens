@@ -591,6 +591,9 @@
         @close="closeModal"
       >
         <form id="mcp-form" @submit.prevent="save">
+          <p v-if="fromAssistant" class="mb-4 text-sm text-ink-600">
+            {{ t('lensAdmin.creation.resourceRetention') }}
+          </p>
           <fieldset v-if="mode === 'version'" :disabled="saving">
             <FormRow
               :label="t('lensAdmin.skills.version')"
@@ -781,9 +784,10 @@ import {
 
 const props = defineProps({
   embedded: Boolean,
+  fromAssistant: Boolean,
   initialMcpUuid: { type: String, default: '' }
 })
-const emit = defineEmits(['saved', 'close'])
+const emit = defineEmits(['saved', 'close', 'opened'])
 const { t, locale } = useI18n()
 const route = useRoute()
 const officialCatalog = computed(() => route.meta.catalogMode === 'official')
@@ -1157,6 +1161,7 @@ function startCreate() {
   formError.value = ''
   form.value = defaultForm()
   showModal.value = true
+  if (props.fromAssistant) emit('opened')
 }
 
 function startEdit(row) {
@@ -1173,25 +1178,20 @@ function closeModal() {
   formError.value = ''
 }
 
-async function saveByMode(uuid, payload) {
-  if (mode.value === 'create') {
-    await createMcpServer(payload)
-  } else {
-    await updateMcpServer(uuid, payload)
-  }
-}
-
 async function save() {
   if (saving.value) return
   const editingVersion = mode.value === 'version'
   saving.value = true
   formError.value = ''
   try {
-    await saveByMode(form.value.uuid, buildPayload())
+    let created
+    if (mode.value === 'create') created = await createMcpServer(buildPayload())
+    else await updateMcpServer(form.value.uuid, buildPayload())
     showSuccess(t('lensAdmin.messages.saveSuccess'))
     saving.value = false
     closeModal()
-    if (props.embedded) emit('saved')
+    if (props.embedded)
+      emit('saved', { createdUuids: created?.uuid ? [created.uuid] : [] })
     else await load()
     if (editingVersion) {
       await nextTick()
@@ -1239,6 +1239,7 @@ watch(
     currentPage.value = 1
     closeModal()
     closeDetail()
+    if (props.fromAssistant) return startCreate()
     const loaded = await load()
     if (props.embedded) {
       if (!loaded) return emit('close')

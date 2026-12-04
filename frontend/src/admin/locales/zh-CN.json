@@ -2450,6 +2450,21 @@
   },
   "lensAdmin": {
     "creation": {
+      "addResource": {
+        "skills": "新建并添加 Skill",
+        "mcp": "新建并添加 MCP 服务",
+        "knowledge": "新建并添加知识库"
+      },
+      "resourceRetention": "保存后，资源会留在当前租户，可供再次使用。取消创建助手也会保留这些资源。",
+      "resourceEmpty": "当前还没有可添加的资源。",
+      "resourceIneligible": "已有资源，但当前不能添加。请启用资源或查看配置要求。",
+      "resourcePermission": "请联系租户管理员创建或启用资源。",
+      "resourceLoadFailed": "资源列表加载失败。",
+      "resourceSavedRefreshFailed": "资源已保存。请重试加载列表，将它添加到此助手。",
+      "resourceSavedIneligible": "资源已保存，但部分或全部暂时无法添加。请在资源列表中查看状态。",
+      "resourceNeedsSetup": "Skill 已添加，请在「工具」中完成配置。",
+      "resourceAdded": "资源已添加到此助手，可随时取消勾选。",
+      "resourceSearchEmpty": "没有符合搜索条件的知识库。",
       "chooseTypeTitle": "先选择要创建的助手类型",
       "chooseTypeDescription": "不同类型需要的配置不一样，选好类型后，只会引导你完成这个类型用得到的步骤。想快一点，可以直接“一键创建”：只填必要信息，其余用推荐默认值。",
       "chooseTypeFooter": "选择类型后开始配置",

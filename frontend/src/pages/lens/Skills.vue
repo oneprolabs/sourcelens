@@ -536,6 +536,9 @@
         @close="closeModal"
       >
         <form id="skill-form" @submit.prevent="save">
+          <p v-if="fromAssistant" class="mb-4 text-sm text-ink-600">
+            {{ t('lensAdmin.creation.resourceRetention') }}
+          </p>
           <fieldset :disabled="saving" class="min-w-0 space-y-4">
             <FormRow
               :label="
@@ -1399,10 +1402,11 @@ import { skillPackageValidationError } from './skillPackageValidation'
 
 const props = defineProps({
   embedded: Boolean,
+  fromAssistant: Boolean,
   initialSkillUuid: { type: String, default: '' },
   initialCreateMethod: { type: String, default: 'manual' }
 })
-const emit = defineEmits(['saved', 'close'])
+const emit = defineEmits(['saved', 'close', 'opened'])
 const { t, tm } = useI18n()
 const route = useRoute()
 const officialCatalog = computed(() => route.meta.catalogMode === 'official')
@@ -1941,6 +1945,7 @@ function startCreate() {
   packageFile.value = null
   environmentChanged.value = false
   showModal.value = true
+  if (props.fromAssistant) emit('opened')
 }
 
 async function startEdit(row) {
@@ -2054,19 +2059,12 @@ async function copyPackageGuidePrompt() {
   }
 }
 
-async function saveByMode(uuid, payload) {
-  if (mode.value === 'create') {
-    await createSkill(payload)
-  } else {
-    await updateSkill(uuid, payload)
-  }
-}
-
 async function save() {
   if (saving.value) return
   saving.value = true
   formError.value = ''
   try {
+    let created
     if (mode.value === 'create' && createMethod.value === 'upload') {
       if (!packageFile.value) {
         formError.value = () => t('lensAdmin.skills.packageFileRequired')
@@ -2076,10 +2074,10 @@ async function save() {
       const environment = environmentChanged.value
         ? buildSkillEnvironment(form.value.environment)
         : undefined
-      await uploadSkill(packageFile.value, environment)
+      created = await uploadSkill(packageFile.value, environment)
       showSuccess(t('lensAdmin.skills.uploadSuccess'))
     } else if (mode.value === 'create' && createMethod.value === 'github') {
-      await importSkillFromGithub(githubUrl.value)
+      created = await importSkillFromGithub(githubUrl.value)
       showSuccess(t('lensAdmin.skills.importSuccess'))
     } else if (mode.value === 'edit' && activeMethod.value === 'upload') {
       if (packageFile.value) {
@@ -2099,12 +2097,14 @@ async function save() {
       await updateGithubSkill(form.value.uuid, githubUrl.value)
       showSuccess(t('lensAdmin.messages.saveSuccess'))
     } else {
-      await saveByMode(form.value.uuid, buildPayload())
+      if (mode.value === 'create') created = await createSkill(buildPayload())
+      else await updateSkill(form.value.uuid, buildPayload())
       showSuccess(t('lensAdmin.messages.saveSuccess'))
     }
     saving.value = false
     closeModal()
-    if (props.embedded) emit('saved')
+    if (props.embedded)
+      emit('saved', { createdUuids: created?.uuid ? [created.uuid] : [] })
     else await load()
   } catch (error) {
     formError.value = () =>

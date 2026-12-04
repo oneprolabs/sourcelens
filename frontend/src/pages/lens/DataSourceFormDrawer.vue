@@ -1759,6 +1759,9 @@
           </div>
         </section>
 
+        <p v-if="fromAssistant" class="mt-4 text-sm text-ink-600">
+          {{ t('lensAdmin.creation.resourceRetention') }}
+        </p>
         <p v-if="formError" class="mt-4 text-sm text-danger-700">
           {{ formError }}
         </p>
@@ -1894,6 +1897,7 @@ import {
 const props = defineProps({
   show: Boolean,
   embedded: Boolean,
+  fromAssistant: Boolean,
   mode: { type: String, default: 'create' },
   form: { type: Object, required: true },
   config: { type: Object, required: true },

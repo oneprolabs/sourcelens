@@ -1,0 +1,5 @@
+type: feature
+audience: admin
+en: Create and add Skills, MCP servers, and knowledge bases from the assistant creation wizard. Resources you save stay available in your organization if you cancel the assistant.
+zh-CN: 在创建助手时可直接新建并添加 Skill、MCP 服务和知识库。取消创建助手后，已保存的资源仍可在租户内使用。
+es: Crea y añade Skills, servidores MCP y bases de conocimiento desde el asistente de creación. Los recursos guardados permanecen disponibles en tu organización si cancelas la creación.
