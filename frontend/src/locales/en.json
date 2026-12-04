@@ -622,7 +622,6 @@
       "guestMeta": "Public · {slug} · Guest",
       "guestBanner": "You’re viewing a public assistant as a guest. Sign in to ask questions, save conversations, and see your history.",
       "loginRequired": "Sign in to start exploring.",
-      "assistantUnavailable": "This assistant is unavailable or you do not have access. Please contact your administrator.",
       "assistantPausedTitle": "Assistant disabled by an admin",
       "assistantPausedDescription": ". You can read past chats, but you can’t ask new questions.",
       "assistantNotFound": "Sign in to start exploring.",

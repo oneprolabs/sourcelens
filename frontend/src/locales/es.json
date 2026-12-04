@@ -622,7 +622,6 @@
       "guestMeta": "Público · {slug} · Invitado",
       "guestBanner": "Estás viendo un asistente público como invitado. Inicia sesión para hacer preguntas, guardar conversaciones y consultar tu historial.",
       "loginRequired": "Inicia sesión para empezar a explorar.",
-      "assistantUnavailable": "Este asistente no está disponible o no tienes acceso. Contacta con tu administrador.",
       "assistantPausedTitle": "Asistente deshabilitado por un administrador",
       "assistantPausedDescription": ". Puedes leer el historial, pero no enviar preguntas.",
       "assistantNotFound": "Inicia sesión para empezar a explorar.",

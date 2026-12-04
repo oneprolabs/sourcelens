@@ -622,7 +622,6 @@
       "guestMeta": "公开 · {slug} · 访客",
       "guestBanner": "你正在以访客身份浏览公开助手。登录后可提问、保存会话并查看历史。",
       "loginRequired": "登录后即可开始探索。",
-      "assistantUnavailable": "此助手不可用或你没有访问权限，请联系管理员。",
       "assistantPausedTitle": "该助手已被管理员停用",
       "assistantPausedDescription": "，历史对话仍可查看，但无法继续提问。",
       "assistantNotFound": "请先登录，即可开始探索。",
