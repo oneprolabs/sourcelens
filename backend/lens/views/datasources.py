@@ -10,8 +10,9 @@ from datetime import timedelta
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
+from django.db.models import Case, Count, F, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema, inline_serializer
 
 from accounts.access import get_user_tenant
 from accounts.permissions import HasTenantOrLegacyAdminAccess
@@ -77,7 +78,7 @@ from lens.tasks import (
     resume_datasource_conversion,
     source_sync_task,
 )
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -226,15 +227,51 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
             & (Q(latest_sync_status=ScheduledTask.Status.FAILED) | ~Q(last_error=""))
         )
 
+    @extend_schema(
+        responses=inline_serializer(
+            name="DataSourceSummary",
+            fields={
+                "total": serializers.IntegerField(min_value=0),
+                "failed": serializers.IntegerField(min_value=0),
+                "by_plugin": serializers.DictField(child=serializers.IntegerField(min_value=1)),
+            },
+        )
+    )
     @action(detail=False, methods=["get"], url_path="summary")
     def summary(self, request):
-        """Return unfiltered counts for the current tenant's knowledge bases."""
+        """Count the tenant's knowledge bases across pages, including paused sources.
 
-        sources = DataSource.objects.filter(tenant=get_user_tenant(request.user))
-        counts = self._with_sync_health(sources).aggregate(
-            total=Count("pk"),
-            failed=Count("pk", filter=self._sync_failure_filter()),
+        Plugin counts omit sources with no identifiable plugin. Those sources
+        still contribute to the overall totals.
+        """
+
+        tenant = get_user_tenant(request.user)
+        sources = DataSource.objects.filter(tenant=tenant)
+        source_plugin = Case(
+            When(~Q(plugin_key=""), then=F("plugin_key")),
+            When(source_type=DataSource.SourceType.UPLOAD, then=Value("file_upload")),
+            When(source_type=DataSource.SourceType.FEISHU, then=Value("feishu")),
+            When(connection__tenant=tenant, connection__plugin_key__gt="", then=F("connection__plugin_key")),
+            When(
+                source_type=DataSource.SourceType.GIT,
+                credential__tenant=tenant,
+                credential__provider__in=("github", "gitlab"),
+                then=F("credential__provider"),
+            ),
+            default=Value(""),
         )
+        groups = (
+            self._with_sync_health(sources)
+            .values(source_plugin=source_plugin)
+            .annotate(total=Count("pk"), failed=Count("pk", filter=self._sync_failure_filter()))
+            .order_by()
+        )
+        counts = {"total": 0, "failed": 0, "by_plugin": {}}
+        for group in groups:
+            counts["total"] += group["total"]
+            counts["failed"] += group["failed"]
+            if group["source_plugin"]:
+                counts["by_plugin"][group["source_plugin"]] = group["total"]
         return Response(counts)
 
     @action(detail=True, methods=["get", "post"], url_path="items")

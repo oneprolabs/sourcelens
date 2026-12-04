@@ -7,7 +7,10 @@
 <script setup>
 import { computed } from 'vue'
 
-const props = defineProps({ name: { type: String, default: '' } })
+const props = defineProps({
+  name: { type: String, default: '' },
+  gradient: Boolean
+})
 const displayName = computed(() => {
   const name = props.name.trim()
   return name.replace(/^(?:【[^】]+】|\[[^\]]+\])\s*/u, '') || name
@@ -25,6 +28,12 @@ const tone = computed(() => {
   const index =
     ((displayName.value.codePointAt(0) || 0) + displayName.value.length) %
     tones.length
-  return { background: tones[index][0], color: tones[index][1] }
+  const [base, color] = tones[index]
+  return {
+    background: props.gradient
+      ? `linear-gradient(135deg, ${base}, #fff)`
+      : base,
+    color
+  }
 })
 </script>
