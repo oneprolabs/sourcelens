@@ -66,6 +66,7 @@
           <LoginForm
             v-else
             page-layout
+            :registration-mode="registrationMode"
             @success="redirectAfterLogin"
             @mode-change="mode = $event"
           />
@@ -78,9 +79,10 @@
 <script setup>
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Activity, Clock3, Database, Shield } from '@lucide/vue'
 import { useUserStore } from '@/store/user'
+import { authApi } from '@/api/auth'
 import LanguageSwitcher from '@/components/ui/LanguageSwitcher.vue'
 import ForgotPasswordForm from '@/components/auth/ForgotPasswordForm.vue'
 import LoginForm from '@/components/auth/LoginForm.vue'
@@ -101,6 +103,14 @@ const userStore = useUserStore()
 const oauthFailed = computed(() => route.query.oauthFailed === '1')
 const sessionExpired = computed(() => route.query.expired === '1')
 const mode = ref('password')
+const registrationMode = ref(null)
+onMounted(async () => {
+  try {
+    registrationMode.value = await authApi.getRegistrationMode()
+  } catch {
+    registrationMode.value = null
+  }
+})
 const recoveryEntry = computed(() => route.query.recover === '1')
 const forgotMode = computed(
   () => recoveryEntry.value || mode.value === 'forgot'

@@ -830,6 +830,9 @@
     "registration": {
       "title": "Crear una cuenta",
       "description": "Verifica tu correo para crear tu propia organización y administrarla. Si ya tienes una cuenta, iniciarás sesión en ella.",
+      "joinDescription": "Verifica tu correo de trabajo para unirte a tu organización como miembro. Si ya tienes una cuenta, iniciarás sesión en ella.",
+      "inviteOnly": "Las cuentas nuevas requieren una invitación.",
+      "unavailable": "No puedes registrarte con este correo. Contacta con tu administrador.",
       "back": "Volver al inicio de sesión",
       "verify": "Verificar y continuar"
     },
