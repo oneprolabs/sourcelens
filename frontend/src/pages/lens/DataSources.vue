@@ -166,12 +166,13 @@
             <button
               v-if="knowledgeLayout === 'cards'"
               type="button"
-              class="connections-filter-toggle"
+              class="knowledge-toolbar-action knowledge-toolbar-bulk"
               @click="knowledgeLayout = 'table'"
             >
-              <ListFilterIcon :size="14" aria-hidden="true" />{{
-                t('lensAdmin.knowledgeBulk.entry')
-              }}
+              <span class="knowledge-toolbar-face">
+                <ListIcon :size="14" aria-hidden="true" />
+                {{ t('lensAdmin.knowledgeBulk.entry') }}
+              </span>
             </button>
             <button
               type="button"
@@ -187,20 +188,23 @@
             <button
               v-if="knowledgeSummary?.failed || failedOnly"
               type="button"
-              class="connections-filter-toggle knowledge-failure-filter"
+              class="knowledge-toolbar-action knowledge-failure-filter"
               :aria-pressed="failedOnly"
               @click="toggleFailedOnly"
             >
-              <AlertTriangleIcon :size="14" aria-hidden="true" />
-              {{
-                knowledgeSummary
-                  ? t('lensAdmin.knowledgeList.failedOnly', {
-                      count: knowledgeSummary.failed
-                    })
-                  : t('lensAdmin.knowledgeList.failedOnlyUnknown')
-              }}
+              <span class="knowledge-toolbar-face">
+                <AlertTriangleIcon :size="14" aria-hidden="true" />
+                {{
+                  knowledgeSummary
+                    ? t('lensAdmin.knowledgeList.failedOnly', {
+                        count: knowledgeSummary.failed
+                      })
+                    : t('lensAdmin.knowledgeList.failedOnlyUnknown')
+                }}
+              </span>
             </button>
             <BaseButton
+              class="knowledge-toolbar-refresh"
               variant="ghost"
               size="sm"
               :loading="loading"
@@ -212,7 +216,7 @@
               ></BaseButton
             >
             <div
-              class="catalog-segments"
+              class="knowledge-layout-switch"
               role="group"
               :aria-label="t('lensAdmin.knowledgeList.layout')"
             >
@@ -223,7 +227,7 @@
                 :aria-pressed="knowledgeLayout === layout"
                 @click="knowledgeLayout = layout"
               >
-                {{ t(`lensAdmin.knowledgeList.${layout}`) }}
+                <span>{{ t(`lensAdmin.knowledgeList.${layout}`) }}</span>
               </button>
             </div>
           </div>
@@ -377,20 +381,22 @@
               role="group"
               :aria-label="t('lensAdmin.knowledgeBulk.entry')"
             >
-              <button
-                type="button"
-                class="knowledge-clear-selection"
-                :disabled="bulkBusy"
-                :aria-label="t('lensAdmin.knowledgeBulk.clear')"
-                @click="selectedSourceIds = []"
-              >
-                <XIcon :size="14" />
-              </button>
-              <span>{{
-                t('lensAdmin.knowledgeBulk.selection', {
-                  count: selectedSourceIds.length
-                })
-              }}</span>
+              <div class="knowledge-bulk-selection">
+                <button
+                  type="button"
+                  class="knowledge-clear-selection"
+                  :disabled="bulkBusy"
+                  :aria-label="t('lensAdmin.knowledgeBulk.clear')"
+                  @click="clearBulkSelection"
+                >
+                  <XIcon :size="14" aria-hidden="true" />
+                </button>
+                <span>{{
+                  t('lensAdmin.knowledgeBulk.selection', {
+                    count: selectedSourceIds.length
+                  })
+                }}</span>
+              </div>
               <button
                 v-for="action in bulkActions"
                 :key="action.key"
@@ -411,6 +417,7 @@
                     <th class="knowledge-select-cell" role="columnheader">
                       <label class="knowledge-select-target">
                         <input
+                          ref="selectPageCheckbox"
                           type="checkbox"
                           :checked="allSourcesSelected"
                           :indeterminate="
@@ -482,6 +489,11 @@
                             type="button"
                             class="knowledge-table-name"
                             :data-knowledge-detail-trigger="row.uuid"
+                            :aria-describedby="
+                              knowledgeSyncNotes[row.uuid]
+                                ? `knowledge-table-sync-note-${row.uuid}`
+                                : undefined
+                            "
                             :title="row.name"
                             @click="selectDataSource(row, $event)"
                           >
@@ -524,6 +536,7 @@
                         />
                         <p
                           v-if="knowledgeSyncNotes[row.uuid]"
+                          :id="`knowledge-table-sync-note-${row.uuid}`"
                           class="knowledge-sync-note text-danger-700"
                         >
                           {{ knowledgeSyncNotes[row.uuid] }}
@@ -555,6 +568,16 @@
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              class="knowledge-pagination admin-pagination-touch-layout"
+              prototype
+              numbered
+              v-model:page-size="pageSize"
+              :current-page="currentPage"
+              :total="totalDataSources"
+              @update:current-page="changeKnowledgePage"
+              @page-size-change="handlePageSizeChange"
+            />
           </div>
           <div v-else class="knowledge-grid">
             <article
@@ -720,13 +743,15 @@
             </article>
           </div>
           <PaginationBar
-            v-if="totalDataSources > 0"
+            v-if="knowledgeLayout !== 'table'"
+            class="knowledge-pagination knowledge-card-pagination admin-pagination-touch-layout"
+            prototype
+            numbered
             v-model:page-size="pageSize"
             :current-page="currentPage"
             :total="totalDataSources"
+            @update:current-page="changeKnowledgePage"
             @page-size-change="handlePageSizeChange"
-            @prev="goPrevPage"
-            @next="goNextPage"
           />
         </div>
       </section>
@@ -878,6 +903,7 @@ import {
   FileText as FileTextIcon,
   GitBranch as GitBranchIcon,
   Upload as UploadIcon,
+  List as ListIcon,
   ListFilter as ListFilterIcon,
   Plus as PlusIcon,
   RefreshCw as RefreshCwIcon,
@@ -1003,6 +1029,7 @@ const router = useRouter()
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const selectedSourceIds = ref([])
+const selectPageCheckbox = ref(null)
 const bulkAction = ref('')
 const bulkTargets = ref([])
 const bulkResults = ref([])
@@ -1224,19 +1251,33 @@ const searchInputPlaceholder = computed(() => {
 
 function handlePageSizeChange() {
   currentPage.value = 1
-  load()
+  void loadKnowledgePage('[role="combobox"]')
 }
 
-function goPrevPage() {
-  if (currentPage.value <= 1) return
-  currentPage.value -= 1
-  load()
+function changeKnowledgePage(page) {
+  if (page < 1 || page > totalPages.value || page === currentPage.value) return
+  currentPage.value = page
+  void loadKnowledgePage('[aria-current="page"]')
 }
 
-function goNextPage() {
-  if (currentPage.value >= totalPages.value) return
-  currentPage.value += 1
-  load()
+async function loadKnowledgePage(selector) {
+  const hadFocus = knowledgePage.value
+    ?.querySelector('.knowledge-pagination')
+    ?.contains(document.activeElement)
+  const result = load()
+  const requestId = loadRequestId
+  await result
+  if (!hadFocus || requestId !== loadRequestId || !pageActive) return
+  await nextTick()
+  if (requestId !== loadRequestId || document.activeElement !== document.body)
+    return
+  const page = knowledgePage.value
+  const target =
+    page?.querySelector(`.knowledge-pagination ${selector}`) ??
+    page?.querySelector(
+      '.knowledge-pagination [role="combobox"], .knowledge-load-error button, [data-knowledge-state="error"] button'
+    )
+  target?.focus()
 }
 
 function datasourceListParams() {
@@ -3670,6 +3711,12 @@ onBeforeUnmount(() => {
   revokePluginIconUrls()
 })
 
+async function clearBulkSelection() {
+  selectedSourceIds.value = []
+  await nextTick()
+  selectPageCheckbox.value?.focus()
+}
+
 function selectSourcePage(checked) {
   if (loading.value || bulkBusy.value || readonly.value) return
   selectedSourceIds.value = checked
@@ -3785,5 +3832,57 @@ watch(bulkIdentity, () => {
   border: 1px solid var(--sl-border-default);
   border-radius: 10px;
   background: var(--sl-bg-surface);
+}
+.knowledge-pagination {
+  container: knowledge-pagination / inline-size;
+  padding-block: 9px;
+  font-size: 13px;
+}
+.knowledge-card-pagination {
+  margin-top: 12px;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .knowledge-pagination :deep(.admin-page-button),
+  .knowledge-pagination :deep(button[role='combobox']) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@container knowledge-pagination (max-width: 560px) {
+  .knowledge-pagination :deep(.admin-page-nav-wide .admin-page-distant),
+  .knowledge-pagination :deep(.admin-page-nav-wide .admin-page-ellipsis),
+  .knowledge-pagination :deep(.admin-page-size-full) {
+    display: none;
+  }
+  .knowledge-pagination :deep(.admin-page-size-compact) {
+    display: inline;
+  }
+  .knowledge-pagination
+    :deep(.admin-pagination-controls button[role='combobox']) {
+    padding-inline: 5px 16px;
+  }
+  .knowledge-pagination
+    :deep(.admin-pagination-controls button[role='combobox'] > svg) {
+    right: 3px;
+    width: 12px;
+    height: 12px;
+  }
+}
+@media (max-width: 820px) {
+  .knowledge-pagination {
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .knowledge-list-body :deep(.knowledge-pagination:has(.admin-page-nav)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .knowledge-list-body
+    :deep(.knowledge-pagination:has(.admin-page-nav) > span:first-child) {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
 }
 </style>

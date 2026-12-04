@@ -29,7 +29,9 @@ defineProps({
   width: 100%;
 }
 .knowledge-table-progress {
-  width: min(100%, 110px);
+  width: fit-content;
+  min-width: min(100%, 110px);
+  max-width: 100%;
 }
 .knowledge-progress-caption {
   display: flex;
@@ -43,6 +45,7 @@ defineProps({
     monospace;
 }
 .knowledge-table-progress .knowledge-progress-caption {
+  gap: 3px;
   margin-bottom: 4px;
   font-size: 11px;
   line-height: 15px;
