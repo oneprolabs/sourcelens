@@ -4282,7 +4282,7 @@
       "smartAgentModelHint": "Obligatorio: el coordinador inteligente usa este modelo para enrutar y sintetizar el trabajo.",
       "multimodalModelHint": "Opcional — para tareas con visión o reconocimiento de imágenes.",
       "noVisionModel": "Ningún modelo compatible con entrada de imagen está configurado actualmente.",
-      "configureVisionModel": "Configurar un modelo de visión",
+      "configureVisionModel": "Configurar un modelo de visión (se abre en una pestaña nueva)",
       "maxConcurrencyHint": "Número máximo de ejecuciones simultáneas para este asistente. Las solicitudes adicionales se ponen en cola automáticamente.",
       "step2Title": "Ejecución",
       "step2Desc": "Primero selecciona el tipo; después configura su nodo, directorios y política de recuperación",
@@ -4394,7 +4394,7 @@
       "noDecisionModel": "Ninguno (mantener el flujo existente)",
       "decisionAutomatic": "Automático (según la capacidad del asistente)",
       "decisionModelHint": "Opcional. Configure un modelo dedicado para comprobar evidencias y ordenar candidatos, o déjelo sin configurar para mantener el flujo existente.",
-      "configureDecisionModel": "Configurar un modelo de decisión"
+      "configureDecisionModel": "Configurar un modelo de decisión (se abre en una pestaña nueva)"
     },
     "thinkingModes": {
       "normal": "Pensamiento normal",

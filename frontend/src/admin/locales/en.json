@@ -4282,7 +4282,7 @@
       "smartAgentModelHint": "Required — the Smart coordinator uses this model to route and synthesize work.",
       "multimodalModelHint": "Optional — for vision or image-aware tasks.",
       "noVisionModel": "No model supporting image input is currently configured.",
-      "configureVisionModel": "Configure a vision model",
+      "configureVisionModel": "Configure a vision model (opens in a new tab)",
       "maxConcurrencyHint": "Maximum simultaneous runs for this assistant. Extra requests queue automatically.",
       "step2Title": "Execution",
       "step2Desc": "Choose the type first, then configure its node, directories, and retrieval policy",
@@ -4394,7 +4394,7 @@
       "noDecisionModel": "None (keep the existing flow)",
       "decisionAutomatic": "Automatic (based on assistant capability)",
       "decisionModelHint": "Optional. Configure a dedicated model for evidence checks and candidate ranking, or leave it unset to keep the existing processing flow.",
-      "configureDecisionModel": "Configure a decision model"
+      "configureDecisionModel": "Configure a decision model (opens in a new tab)"
     },
     "thinkingModes": {
       "normal": "Normal thinking",

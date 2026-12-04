@@ -48,6 +48,7 @@ async function setup(file, overrides = {}) {
     normalizeList,
     setTimeout,
     clearTimeout,
+    window: { removeEventListener() {} },
     extractErrorMessage: (error) => error.message,
     ...overrides
   })
@@ -85,6 +86,31 @@ async function setup(file, overrides = {}) {
   }
   return { run, events, render }
 }
+
+test('returning from model settings refreshes choices without replacing the draft', async () => {
+  let attempts = 0
+  const { run } = await setup('Assistants.vue', {
+    llmAdminApi: {
+      async getLLMConfigAll() {
+        if (++attempts === 1) throw new Error('Request failed')
+        return [{ uuid: 'new-vision-model' }]
+      }
+    }
+  })
+  run(`showDrawer.value = true
+    form.value = { name: 'Assistant draft', description: 'Keep this', agent_model_ref: 'existing-model' }
+    llmConfigOptions.value = [{ uuid: 'existing-model' }]`)
+  await run('refreshModelsAfterSettings()')
+  assert.equal(attempts, 0)
+  await run('refreshModelsOnReturn = true; refreshModelsAfterSettings()')
+  assert.equal(run('llmConfigOptions.value[0].uuid'), 'existing-model')
+  await run('refreshModelsAfterSettings()')
+  assert.equal(run('llmConfigOptions.value[0].uuid'), 'new-vision-model')
+  assert.equal(
+    run('JSON.stringify(form.value)'),
+    '{"name":"Assistant draft","description":"Keep this","agent_model_ref":"existing-model"}'
+  )
+})
 
 test('management tabs count all rows and model/node filters compose with attention', async () => {
   const { run } = await setup('Assistants.vue')

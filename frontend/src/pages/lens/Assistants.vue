@@ -669,6 +669,7 @@
       :resource-pending-kinds="Object.keys(pendingResources)"
       @create-resource="openResourceEditor"
       @refresh-resource="retryResourceCatalog"
+      @model-settings-opened="refreshModelsOnReturn = true"
       :saving="saving"
       :continue-label="continueLabel"
       :form-error="formError"
@@ -902,6 +903,8 @@ const pluginManifests = ref({})
 const pluginIconUrls = ref({})
 const globalSettings = ref([])
 const llmConfigOptions = ref([])
+const modelRefreshRequests = createLatestRequestRunner()
+let refreshModelsOnReturn = false
 const decisionCatalog = ref({ decisions: [] })
 const datasourceOptions = ref([])
 const collaborationAssistants = ref([])
@@ -1473,6 +1476,22 @@ async function loadFormResources() {
       formResourcesLoading.value = false
     })
   await formResourcesPromise
+}
+
+async function refreshModelsAfterSettings() {
+  if (!showDrawer.value || !refreshModelsOnReturn) return
+  refreshModelsOnReturn = false
+  const draft = form.value
+  const result = await modelRefreshRequests.run(async () => {
+    await formResourcesPromise?.catch(() => {})
+    return llmAdminApi.getLLMConfigAll({
+      scope: 'global',
+      model_type: 'all'
+    })
+  })
+  if (!result.current || !showDrawer.value || form.value !== draft) return
+  if (result.error) refreshModelsOnReturn = true
+  else llmConfigOptions.value = normalizeList(result.value)
 }
 
 async function loadResourceCatalog(kind, ids) {
@@ -2164,13 +2183,17 @@ async function restore(row) {
 }
 
 watch(showDrawer, (visible, previous) => {
+  if (!visible) refreshModelsOnReturn = false
   if (props.embedded && previous && !visible) emit('close')
 })
 onMounted(async () => {
+  window.addEventListener('focus', refreshModelsAfterSettings)
   await load()
   if (props.embedded) await startCreate()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshModelsAfterSettings)
+  modelRefreshRequests.invalidate()
   Object.values(resourceRequests).forEach((requests) => requests.invalidate())
   resetResourceFlow()
   listRequests.invalidate()
