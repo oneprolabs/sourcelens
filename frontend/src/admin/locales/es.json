@@ -2450,6 +2450,21 @@
   },
   "lensAdmin": {
     "creation": {
+      "addResource": {
+        "skills": "Crear y añadir Skill",
+        "mcp": "Crear y añadir servidor MCP",
+        "knowledge": "Crear y añadir base de conocimiento"
+      },
+      "resourceRetention": "Los recursos guardados seguirán disponibles en esta organización aunque canceles la creación del asistente.",
+      "resourceEmpty": "Todavía no se han creado recursos aquí.",
+      "resourceIneligible": "Hay recursos, pero ninguno se puede añadir aquí. Habilita uno o revisa sus requisitos.",
+      "resourcePermission": "Pide al administrador de la organización que cree o habilite recursos.",
+      "resourceLoadFailed": "No se pudo cargar la lista de recursos.",
+      "resourceSavedRefreshFailed": "El recurso se ha guardado. Vuelve a cargar la lista para añadirlo al asistente.",
+      "resourceSavedIneligible": "Los recursos se han guardado, pero al menos uno no se puede añadir. Consulta su estado en la lista.",
+      "resourceNeedsSetup": "Skill añadida. Completa su configuración en Herramientas.",
+      "resourceAdded": "Recurso añadido al asistente. Puedes desmarcarlo en cualquier momento.",
+      "resourceSearchEmpty": "Ninguna base de conocimiento coincide con tu búsqueda.",
       "chooseTypeTitle": "Selecciona el tipo de asistente",
       "chooseTypeDescription": "Cada tipo muestra solo los pasos que necesita. La creación rápida usa la información esencial y los valores predeterminados recomendados.",
       "chooseTypeFooter": "Selecciona un tipo para comenzar",

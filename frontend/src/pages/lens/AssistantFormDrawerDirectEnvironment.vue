@@ -1,6 +1,6 @@
 <template>
   <BaseDrawer
-    :show="show"
+    :show="show && !resourceEditorOpen"
     :title="drawerTitle"
     :subtitle="drawerSubtitle"
     width="6xl"
@@ -114,13 +114,22 @@
               @change="toggleQuickDatasource(source, $event.target.checked)"
             />
             <span>{{ source.name }}</span>
+            <small class="ml-auto text-ink-500">{{
+              knowledgeSourceStatus(source)
+            }}</small>
           </label>
-          <p
-            v-if="!filteredDatasourceOptions.length"
-            class="text-sm text-amber-700"
-          >
-            {{ t('lensAdmin.creation.needsKnowledge') }}
-          </p>
+          <AssistantResourceAction
+            v-if="mode === 'create'"
+            kind="knowledge"
+            v-bind="
+              resourceActionProps(
+                'knowledge',
+                filteredDatasourceOptions.length > 0
+              )
+            "
+            @create="requestResource('knowledge')"
+            @refresh="$emit('refresh-resource', 'knowledge')"
+          />
         </div>
       </FormRow>
       <FormRow
@@ -165,6 +174,13 @@
           <p class="text-xs text-ink-500">
             {{ t('lensAdmin.creation.quickSkillsHint') }}
           </p>
+          <AssistantResourceAction
+            v-if="mode === 'create'"
+            kind="skills"
+            v-bind="resourceActionProps('skills', quickSkillOptions.length > 0)"
+            @create="requestResource('skills')"
+            @refresh="$emit('refresh-resource', 'skills')"
+          />
         </div>
       </FormRow>
       <div
@@ -633,6 +649,18 @@
                 {{ t('lensAdmin.datasourceSelection.knowledgeRequired') }}
                 <span class="text-danger-600" aria-hidden="true">*</span>
               </legend>
+              <AssistantResourceAction
+                v-if="mode === 'create'"
+                kind="knowledge"
+                v-bind="
+                  resourceActionProps(
+                    'knowledge',
+                    knowledgeSources.some(canSelectSource)
+                  )
+                "
+                @create="requestResource('knowledge')"
+                @refresh="$emit('refresh-resource', 'knowledge')"
+              />
               <div
                 v-if="knowledgeSources.length > 8"
                 class="assistant-knowledge-actions"
@@ -699,12 +727,17 @@
                   </div>
                 </div>
               </div>
-              <p v-else class="assistant-knowledge-empty">
+              <p
+                v-else-if="knowledgeSources.length || mode !== 'create'"
+                class="assistant-knowledge-empty"
+              >
                 {{
                   t(
                     formResourcesLoading
                       ? 'common.loading'
-                      : 'lensAdmin.datasourceSelection.empty'
+                      : knowledgeSources.length
+                        ? 'lensAdmin.creation.resourceSearchEmpty'
+                        : 'lensAdmin.datasourceSelection.empty'
                   )
                 }}
               </p>
@@ -849,6 +882,18 @@
                 :count="toolCounts.skills"
                 :expanded="toolCatalogOpen('skills')"
                 @toggle="toggleToolCatalog('skills')"
+              />
+              <AssistantResourceAction
+                v-if="mode === 'create'"
+                kind="skills"
+                v-bind="
+                  resourceActionProps(
+                    'skills',
+                    selectableSkills.some((skill) => skill.enabled !== false)
+                  )
+                "
+                @create="requestResource('skills')"
+                @refresh="$emit('refresh-resource', 'skills')"
               />
               <div
                 v-if="selectableSkills.length"
@@ -1061,14 +1106,21 @@
                 </div>
               </div>
               <p
-                v-else-if="toolCatalogOpen('skills')"
+                v-if="
+                  !selectableSkills.length &&
+                  mode !== 'create' &&
+                  toolCatalogOpen('skills')
+                "
                 class="assistant-tool-summary"
                 role="status"
               >
                 {{ t('lensAdmin.wizard.noSkills') }}
               </p>
               <p
-                v-if="!toolCatalogOpen('skills')"
+                v-if="
+                  !toolCatalogOpen('skills') &&
+                  (toolCounts.skills || mode !== 'create')
+                "
                 class="assistant-tool-summary"
               >
                 {{
@@ -1092,6 +1144,18 @@
                 :count="toolCounts.mcp"
                 :expanded="toolCatalogOpen('mcp')"
                 @toggle="toggleToolCatalog('mcp')"
+              />
+              <AssistantResourceAction
+                v-if="mode === 'create'"
+                kind="mcp"
+                v-bind="
+                  resourceActionProps(
+                    'mcp',
+                    mcps.some((mcp) => mcp.enabled !== false)
+                  )
+                "
+                @create="requestResource('mcp')"
+                @refresh="$emit('refresh-resource', 'mcp')"
               />
               <div
                 v-if="mcps.length"
@@ -1276,13 +1340,21 @@
                 </div>
               </div>
               <p
-                v-else-if="toolCatalogOpen('mcp')"
+                v-if="
+                  !mcps.length && mode !== 'create' && toolCatalogOpen('mcp')
+                "
                 class="assistant-tool-summary"
                 role="status"
               >
                 {{ t('lensAdmin.wizard.noMcp') }}
               </p>
-              <p v-if="!toolCatalogOpen('mcp')" class="assistant-tool-summary">
+              <p
+                v-if="
+                  !toolCatalogOpen('mcp') &&
+                  (toolCounts.mcp || mode !== 'create')
+                "
+                class="assistant-tool-summary"
+              >
                 {{
                   t(
                     toolCounts.mcp
@@ -2064,6 +2136,7 @@ import { useI18n } from 'vue-i18n'
 import { listAssistantAccessSubjects } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import AssistantResourceAction from './AssistantResourceAction.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useUserStore } from '@/store/user'
@@ -2110,13 +2183,24 @@ const props = defineProps({
   decisionCatalog: { type: Object, default: () => ({ decisions: [] }) },
   datasourceOptions: { type: Array, default: () => [] },
   formResourcesLoading: Boolean,
+  canCreateResources: Boolean,
+  resourceCatalogs: { type: Object, default: () => ({}) },
+  resourceEditorKind: { type: String, default: '' },
+  resourceEditorOpen: Boolean,
+  resourceHandoff: { type: Object, default: null },
+  resourcePendingKinds: { type: Array, default: () => [] },
   saving: Boolean,
   embedded: Boolean,
   continueLabel: { type: String, default: '' },
   formError: { type: String, default: '' }
 })
 
-const emit = defineEmits(['close', 'save'])
+const emit = defineEmits([
+  'close',
+  'save',
+  'create-resource',
+  'refresh-resource'
+])
 
 const { t, te } = useI18n()
 const userStore = useUserStore()
@@ -2236,6 +2320,7 @@ const sharePolicyCopy = {
   }
 }
 const toolCatalogStates = ref({})
+const resourceNotices = ref({})
 const toolCounts = computed(() => ({
   skills: props.form.skill_uuids?.length || 0,
   mcp: props.form.mcp_uuids?.length || 0,
@@ -2275,6 +2360,7 @@ watch(
       datasourceSearch.value = ''
       skillSearch.value = ''
       toolCatalogStates.value = {}
+      resourceNotices.value = {}
       initialSkillSelection.value =
         props.mode === 'edit' ? [...(props.form.skill_uuids || [])] : []
       initialMcpSelection.value =
@@ -2651,6 +2737,102 @@ function selectAssistantType(type, quick = false) {
   }
 }
 
+function resourceActionProps(kind, available) {
+  const catalog = props.resourceCatalogs?.[kind]
+  return {
+    status:
+      catalog?.status || (props.formResourcesLoading ? 'loading' : 'ready'),
+    hasEntries: !!catalog?.hasEntries,
+    available,
+    canCreate: props.canCreateResources,
+    busy: props.saving || Boolean(props.resourceEditorKind),
+    opening: props.resourceEditorKind === kind && !props.resourceEditorOpen,
+    pending: props.resourcePendingKinds?.includes(kind),
+    notice: resourceNotices.value[kind]
+  }
+}
+
+function requestResource(kind) {
+  delete resourceNotices.value[kind]
+  emit('create-resource', kind)
+}
+
+watch(
+  () => props.resourceHandoff,
+  async (handoff) => {
+    if (!handoff || !props.show || props.mode !== 'create' || isSmartMode.value)
+      return
+    const { kind, ids } = handoff
+    let count = 0
+    let needsSetup = false
+    if (ids.length && kind === 'skills') {
+      const rows = selectableSkills.value.filter(
+        (skill) => ids.includes(skill.uuid) && skill.enabled !== false
+      )
+      if (
+        quickCreate.value &&
+        rows.some((skill) => !quickSkillOptions.value.includes(skill))
+      ) {
+        quickCreate.value = false
+        wizardStep.value =
+          wizardStepsMeta.value.findIndex(({ key }) => key === 'tools') + 1
+        needsSetup = true
+      }
+      props.form.skill_uuids = [
+        ...new Set([
+          ...(props.form.skill_uuids || []),
+          ...rows.map(({ uuid }) => uuid)
+        ])
+      ]
+      skillSearch.value = ''
+      toolCatalogStates.value.skills = true
+      count = rows.length
+    } else if (ids.length && kind === 'mcp' && !quickCreate.value) {
+      const rows = props.mcps.filter(
+        (mcp) => ids.includes(mcp.uuid) && mcp.enabled !== false
+      )
+      props.form.mcp_uuids = [
+        ...new Set([
+          ...(props.form.mcp_uuids || []),
+          ...rows.map(({ uuid }) => uuid)
+        ])
+      ]
+      toolCatalogStates.value.mcp = true
+      count = rows.length
+    } else if (ids.length && kind === 'knowledge' && requiresWorkspace.value) {
+      const rows = props.datasourceOptions.filter(
+        (source) =>
+          ids.includes(source.uuid) &&
+          (quickCreate.value
+            ? source.status === 'active'
+            : canSelectSource(source))
+      )
+      for (const source of rows) {
+        if (quickCreate.value) toggleQuickDatasource(source, true)
+        else selectSource(source, null, true)
+      }
+      datasourceSearch.value = ''
+      count = rows.length
+    }
+    if (ids.length) {
+      const key =
+        count < new Set(ids).size
+          ? 'resourceSavedIneligible'
+          : needsSetup
+            ? 'resourceNeedsSetup'
+            : 'resourceAdded'
+      resourceNotices.value[kind] = t(`lensAdmin.creation.${key}`)
+    }
+    await nextTick()
+    if (typeof document !== 'undefined' && !props.resourceEditorOpen) {
+      const sections = [
+        ...document.querySelectorAll(`[data-assistant-resource="${kind}"]`)
+      ]
+      sections.at(-1)?.focus()
+    }
+  }
+)
+
 function useStepByStep() {
   if (props.saving) return
   quickCreate.value = false
@@ -2704,16 +2886,17 @@ const visibleKnowledgeSources = computed(() => {
 
 function knowledgeSourceStatus(source) {
   if (source.status !== 'active') return t('common.status.disabled')
-  if (source.source_type === 'upload')
-    return t('lensAdmin.datasourceWizard.fileUploadTitle')
-  if (source.source_type === 'managed_workspace')
-    return t(
-      `lensAdmin.availability.${datasourceAvailabilityStatus(source.availability_status)}`
-    )
   if (source.current_sync || source.sync_state?.last_status === 'running')
     return t('lensAdmin.table.syncRunning')
   if (source.last_error || source.sync_state?.last_status === 'failed')
     return t('lensAdmin.datasourceDetail.files.syncFailed')
+  const availability = datasourceAvailabilityStatus(source.availability_status)
+  if (
+    source.source_type === 'managed_workspace' ||
+    ['unavailable', 'error'].includes(availability)
+  ) {
+    return t(`lensAdmin.availability.${availability}`)
+  }
   if (source.last_synced_at)
     return t('lensAdmin.datasourceDetail.files.syncSynced')
   return t('lensAdmin.table.notSynced')

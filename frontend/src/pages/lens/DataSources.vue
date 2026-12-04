@@ -770,7 +770,8 @@
 
       <DataSourceFormDrawer
         :show="showDrawer"
-        :embedded="embedded"
+        :embedded="embedded && !fromAssistant"
+        :from-assistant="fromAssistant"
         :mode="mode"
         :form="form"
         :config="datasourceConfig"
@@ -1015,10 +1016,18 @@ import { useShortDateTime } from './useShortDateTime'
 
 const props = defineProps({
   embedded: Boolean,
+  fromAssistant: Boolean,
   continueLabel: { type: String, default: '' },
   skipLabel: { type: String, default: '' }
 })
-const emit = defineEmits(['saved', 'close', 'skip', 'connection-saved'])
+const emit = defineEmits([
+  'saved',
+  'close',
+  'skip',
+  'connection-saved',
+  'opened',
+  'open-failed'
+])
 const ConnectionEditor = defineAsyncComponent(() => import('./Connections.vue'))
 const connectionEditorOpen = ref(false)
 
@@ -1048,6 +1057,7 @@ const bulkActions = [
 const loading = ref(false)
 const loadError = ref(false)
 const saving = ref(false)
+let createdUuids = []
 const mode = ref('create')
 const form = ref({})
 const formError = ref('')
@@ -2126,6 +2136,7 @@ function startSource(plugin) {
 }
 
 function startCreate(preselectedSource = '') {
+  createdUuids = []
   feishuValidation.reset()
   showDatasourceDetailDrawer.value = false
   mode.value = 'create'
@@ -2173,6 +2184,7 @@ async function startEdit(row) {
 }
 
 function closeDrawer() {
+  createdUuids = []
   feishuValidation.reset()
   datasourceConnectionRequestId++
   testingDatasourceConnection.value = false
@@ -2234,7 +2246,9 @@ function defaultForm(preselectedSource) {
   const setupSource = defaultPluginKey ? `plugin:${defaultPluginKey}` : 'gitlab'
   const seed = {
     name: '',
-    source_type: preselectedSource || (props.embedded ? setupSource : ''),
+    source_type:
+      preselectedSource ||
+      (props.embedded && !props.fromAssistant ? setupSource : ''),
     lensnode_uuid: '',
     workspace_relative_path: '',
     target_path: '',
@@ -2524,6 +2538,7 @@ async function save(advance = false) {
       }
       for (const payload of payloads) {
         const created = await createDataSource(payload)
+        if (created.uuid) createdUuids.push(created.uuid)
         if (isFileUpload) {
           uuid = created.uuid
           form.value.uuid = uuid
@@ -2549,9 +2564,9 @@ async function save(advance = false) {
       }
     }
     showSuccess(t('lensAdmin.messages.saveSuccess'))
-    if (props.embedded) emit('saved', { advance })
+    if (props.embedded) emit('saved', { advance, createdUuids })
     closeDrawer()
-    await load()
+    if (!props.fromAssistant) await load()
   } catch (error) {
     const plugin = form.value.plugin_key
     showSaveError(() => {
@@ -3684,6 +3699,13 @@ watch(knowledgeScope, () => {
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   await load()
+  if (!pageActive) return
+  if (props.fromAssistant) {
+    if (loadError.value) return emit('open-failed')
+    startCreate()
+    emit('opened')
+    return
+  }
   if (route.query.create === '1' && isCurrentDataSourcePage()) {
     await router.replace({
       path: route.path,
