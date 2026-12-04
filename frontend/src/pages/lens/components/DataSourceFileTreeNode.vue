@@ -2,12 +2,12 @@
   <li
     role="treeitem"
     tabindex="-1"
-    class="group/file-entry focus-visible:outline-none"
+    class="file-entry group/file-entry focus-visible:outline-none"
     :data-file-entry-path="node.path"
     :aria-expanded="isDirectory ? expanded : undefined"
   >
     <div
-      class="file-entry-row grid min-h-11 grid-cols-[minmax(0,1fr)] items-center group-focus-visible/file-entry:bg-surface-sunken min-[821px]:min-h-[30px] sm:grid-cols-[minmax(0,1fr)_56px_105px_110px_74px] sm:gap-3"
+      class="file-entry-row grid min-h-11 grid-cols-[minmax(0,1fr)] items-center group-focus-visible/file-entry:bg-surface-sunken min-[821px]:min-h-[30px]"
       :class="{ 'px-2': !isDirectory }"
     >
       <button
@@ -55,18 +55,18 @@
               <path d="M6 3h8l5 5v13H6zM14 3v5h5" />
             </svg>
             <span
-              class="file-entry-name file-entry-filename [overflow-wrap:anywhere]"
+              class="file-entry-name file-entry-filename min-w-0 [overflow-wrap:anywhere]"
               :title="node.path"
             >
               {{ node.name }}
             </span>
           </div>
-          <span v-if="fileSize" class="file-entry-size sm:hidden">{{
+          <span v-if="fileSize" class="file-entry-size file-entry-compact">{{
             fileSize
           }}</span>
         </div>
         <div
-          class="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-[21px] text-[11px] text-ink-500 sm:hidden"
+          class="file-entry-compact mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-1 pl-[21px] text-[11px] text-ink-500"
         >
           <span>{{ node.file?.extension || emptyValue }}</span>
           <span>{{ syncLabel }}</span>
@@ -76,19 +76,19 @@
         </div>
       </div>
       <template v-if="!isDirectory">
-        <span class="hidden text-xs text-ink-500 sm:block">
+        <span class="file-entry-column text-xs text-ink-500">
           {{ node.file?.extension || emptyValue }}
         </span>
-        <span class="hidden text-xs text-ink-700 sm:block">
+        <span class="file-entry-column text-xs text-ink-700">
           {{ syncLabel }}
         </span>
         <span
-          class="hidden text-xs text-ink-700 sm:block"
+          class="file-entry-column text-xs text-ink-700"
           :title="conversionHint"
         >
           {{ conversionLabel }}
         </span>
-        <span v-if="fileSize" class="file-entry-size hidden sm:block">{{
+        <span v-if="fileSize" class="file-entry-size file-entry-column">{{
           fileSize
         }}</span>
       </template>
@@ -206,6 +206,31 @@ function toggle() {
 </script>
 
 <style scoped>
+.file-entry {
+  container: knowledge-file-entry / inline-size;
+}
+
+.file-entry-column {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  @container knowledge-file-entry (min-width: 520px) {
+    .file-entry-row {
+      grid-template-columns: minmax(0, 1fr) 56px 105px 110px 74px;
+      gap: 12px;
+    }
+
+    .file-entry-column {
+      display: block;
+    }
+
+    .file-entry-compact {
+      display: none;
+    }
+  }
+}
+
 .file-entry-row {
   border-radius: 5px;
 }
