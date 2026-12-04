@@ -184,26 +184,22 @@ class ProxyPaginationTests(unittest.TestCase):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory(dir=self.config) as directory:
                 config = Path(directory)
                 conf_dir = "/etc/nginx/conf.d"
+                trusted = config / "trusted-proxy-peers"
                 if mode == "blue-green":
-                    shutil.copytree(
-                        NGINX / "conf.d", config, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("upstream.conf", "trusted-peers"),
-                    )
+                    # Stage only the assets already fetched by the preview installer.
+                    shutil.copyfile(NGINX / "conf.d/default.conf", config / "default.conf")
+                    shutil.copytree(NGINX / "conf.d/ui-errors", config / "ui-errors")
                     shutil.copyfile(NGINX / "upstream.conf.default", config / "upstream.conf")
                     mounts = ("-v", f"{config}:{conf_dir}:ro")
                 else:
-                    shutil.copytree(
-                        NGINX / "conf.d/proxy-headers", config / "proxy-headers",
-                        ignore=shutil.ignore_patterns("trusted-peers"),
-                    )
+                    trusted.mkdir()
                     mounts = (
                         "-v", f"{NGINX / 'default.standalone.conf'}:{conf_dir}/default.conf:ro",
                         "-v", f"{NGINX / 'conf.d/ui-errors'}:{conf_dir}/ui-errors:ro",
-                        "-v", f"{config / 'proxy-headers'}:{conf_dir}/proxy-headers:ro",
+                        "-v", f"{trusted}:{conf_dir}/trusted-proxy-peers:ro",
                     )
                 docker("run", "--rm", *self.nginx_args(*mounts), "nginx", "-t")
-                trusted = config / "proxy-headers/trusted-peers"
-                trusted.mkdir()
+                trusted.mkdir(exist_ok=True)
                 (trusted / "edge.conf").write_text(f"{self.peer} 1;\n")
                 inner = docker(
                     "run", "-d", *self.nginx_args(

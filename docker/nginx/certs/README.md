@@ -88,7 +88,7 @@ from that trusted hop, and emit one `http` or `https` value to SourceLens.
 
 On the SourceLens host, put the **immediate proxy's socket IP as seen by the
 SourceLens nginx container** in a local
-`docker/nginx/conf.d/proxy-headers/trusted-peers/edge.conf`. Use exact IPs
+`docker/nginx/conf.d/trusted-proxy-peers/edge.conf`. Use exact IPs
 with one entry per line; for example:
 
 ```nginx
