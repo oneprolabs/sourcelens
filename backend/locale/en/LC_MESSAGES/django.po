@@ -718,3 +718,23 @@ msgstr ""
 
 #~ msgid "Amount"
 #~ msgstr "Amount"
+
+#: accounts/services/registration_policy.py
+msgid "Registration is not available for this email. Contact your administrator."
+msgstr "Registration is not available for this email. Contact your administrator."
+
+#: accounts/services/registration_policy.py
+msgid "Enter a valid email domain."
+msgstr "Enter a valid email domain."
+
+#: accounts/services/registration_policy.py
+msgid "Choose a registration strategy."
+msgstr "Choose a registration strategy."
+
+#: accounts/services/registration_policy.py
+msgid "Enter between 1 and 100 allowed email domains."
+msgstr "Enter between 1 and 100 allowed email domains."
+
+#: accounts/services/registration_policy.py
+msgid "Choose an active tenant."
+msgstr "Choose an active tenant."

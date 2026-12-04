@@ -3,6 +3,7 @@ const ERROR_TRANSLATIONS = {
   EXPIRED: 'auth.codeLogin.expiredCode',
   TOO_MANY_ATTEMPTS: 'auth.codeLogin.tooManyAttempts',
   RATE_LIMITED: 'auth.codeLogin.sendRateLimited',
+  REGISTRATION_UNAVAILABLE: 'auth.registration.unavailable',
   TURNSTILE_FAILED: 'auth.codeLogin.turnstileRequired'
 }
 

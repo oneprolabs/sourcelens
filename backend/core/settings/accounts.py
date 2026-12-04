@@ -57,6 +57,7 @@ SOCIALACCOUNT_PROVIDERS = {
 
 # Custom adapter for business logic (user creation, profile setup)
 SOCIALACCOUNT_ADAPTER = 'accounts.adapters.CustomSocialAccountAdapter'
+ACCOUNT_ADAPTER = 'accounts.adapters.CustomAccountAdapter'
 
 # Basic account settings
 SOCIALACCOUNT_AUTO_SIGNUP = True

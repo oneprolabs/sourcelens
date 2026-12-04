@@ -1,4 +1,29 @@
 {
+  "platformRegistration": {
+    "title": "注册策略",
+    "description": "选择新用户加入平台的方式。已有成员关系和邀请不受影响。",
+    "strategy": "注册方式",
+    "mode": {
+      "invite_only": "仅邀请注册",
+      "create_tenant": "创建独立租户",
+      "join_tenant": "加入指定租户"
+    },
+    "explanation": {
+      "invite_only": "新用户通过接受邀请加入对应租户。",
+      "create_tenant": "为每位新用户创建独立租户，并将其设为首任管理员。",
+      "join_tenant": "邮箱域名符合白名单的用户验证后，以普通成员身份加入。"
+    },
+    "tenant": "目标租户",
+    "chooseTenant": "请选择启用的租户",
+    "tenantMissing": "原目标租户已不可用，请重新选择。",
+    "tenantsFailed": "无法加载启用的租户。",
+    "domains": "允许的邮箱域名",
+    "domainsHelp": "请填写组织拥有的域名，用换行或逗号分隔。子域名需单独添加。",
+    "save": "保存注册策略",
+    "saved": "注册策略已保存。",
+    "invalid": "请选择启用的租户，并填写有效的邮箱域名。域名不能使用通配符。",
+    "saveFailed": "无法保存注册策略。"
+  },
   "invitations": {
     "revoke": "撤销邀请",
     "title": "邀请成员",

@@ -622,7 +622,6 @@
       "guestMeta": "Public · {slug} · Guest",
       "guestBanner": "You’re viewing a public assistant as a guest. Sign in to ask questions, save conversations, and see your history.",
       "loginRequired": "Sign in to start exploring.",
-      "assistantUnavailable": "This assistant is unavailable or you do not have access. Please contact your administrator.",
       "assistantPausedTitle": "Assistant disabled by an admin",
       "assistantPausedDescription": ". You can read past chats, but you can’t ask new questions.",
       "assistantNotFound": "Sign in to start exploring.",
@@ -831,6 +830,9 @@
     "registration": {
       "title": "Create an account",
       "description": "Verify your email to create your own organization and become its administrator. If you already have an account, you’ll sign in to it.",
+      "joinDescription": "Verify your work email to join your organization as a member. If you already have an account, you’ll sign in to it.",
+      "inviteOnly": "New accounts require an invitation.",
+      "unavailable": "Registration is not available for this email. Contact your administrator.",
       "back": "Back to sign in",
       "verify": "Verify and continue"
     },

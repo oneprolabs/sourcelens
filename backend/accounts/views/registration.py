@@ -20,6 +20,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from accounts.services.registration_policy import RegistrationUnavailable
+
 from ..models import Profile
 from ..serializers import (
     AuthTokenResponseSerializer,
@@ -148,6 +150,8 @@ class SendRegistrationEmailView(APIView):
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR
                 )
 
+        except RegistrationUnavailable:
+            raise
         except Exception as e:
             error_type = type(e).__name__
             error_message = str(e)
@@ -507,6 +511,8 @@ class CompleteRegistrationView(APIView):
                 status=status.HTTP_200_OK
             )
 
+        except RegistrationUnavailable:
+            raise
         except Exception as e:
             error_type = type(e).__name__
             error_message = str(e)

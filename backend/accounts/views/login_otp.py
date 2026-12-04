@@ -7,7 +7,9 @@ verify it to receive JWT tokens. Unknown emails are auto-provisioned.
 
 import logging
 
+from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import never_cache
 
 from drf_spectacular.utils import extend_schema
 
@@ -18,6 +20,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import DEFAULT_ANSWER_LANGUAGE
+from accounts.services.registration_policy import get_registration_policy
 from ..serializers import (
     AuthTokenResponseSerializer,
     SendLoginCodeSerializer,
@@ -28,6 +31,18 @@ from ..services import OtpLoginEmailService, RegistrationService
 from ..services import otp, turnstile
 
 logger = logging.getLogger(__name__)
+
+
+@method_decorator(never_cache, name="dispatch")
+class RegistrationPolicyView(APIView):
+    """Expose the signup mode without revealing the destination or allowlist."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        """Return current public signup behavior."""
+        return Response({"mode": get_registration_policy()["mode"]})
 
 
 class SendLoginCodeView(APIView):

@@ -16,6 +16,7 @@ from rest_framework.test import APIClient
 from accounts.models import Profile, Tenant, TenantMembership
 from accounts.services import otp
 from accounts.services.registration import RegistrationService
+from lens.models import GlobalSetting
 
 
 @override_settings(TURNSTILE_ENABLED=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -25,6 +26,7 @@ class PublicRegistrationTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
+        GlobalSetting.objects.create(key="auth.registration_policy", value={"mode": "create_tenant"})
 
     def verify(self, email, code):
         return self.client.post("/api/v1/auth/login/verify-code", {"email": email, "code": code}, format="json")
@@ -154,6 +156,7 @@ class ConcurrentRegistrationTests(TransactionTestCase):
 
     def test_concurrent_registration_keeps_one_account_and_one_tenant(self):
         """Cover an OTP that waits on either the pending row or the canonical username."""
+        GlobalSetting.objects.create(key="auth.registration_policy", value={"mode": "create_tenant"})
         for pending_committed in (True, False):
             with self.subTest(pending_committed=pending_committed):
                 self.assert_concurrent_registration(pending_committed)
