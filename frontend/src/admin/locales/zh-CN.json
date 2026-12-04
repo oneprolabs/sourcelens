@@ -2919,7 +2919,7 @@
       "protocolVersion": "协议",
       "notRecorded": "未记录",
       "intervalSeconds": "{seconds}s",
-      "syncRunning": "正在同步",
+      "syncRunning": "同步中",
       "processingRunning": "正在处理",
       "processingProgress": "处理中 {processed}/{total}，已转换 {converted}，失败 {failed}",
       "notSynced": "未同步",
@@ -3559,6 +3559,7 @@
       "issueToken": "签发",
       "revokeToken": "吊销",
       "sync": "同步",
+      "retrySync": "重试",
       "refreshAvailability": "检查路径",
       "uploadFile": "上传文件",
       "reprocess": "重新处理",
@@ -4504,6 +4505,22 @@
       }
     },
     "knowledgeList": {
+      "states": {
+        "error": {
+          "title": "加载失败",
+          "description": "服务暂时无法响应，请重试。若问题持续，请联系管理员确认服务状态。"
+        },
+        "empty": {
+          "title": "还没有知识库",
+          "description": "接入 GitHub、GitLab、飞书，或直接上传文件，助手才能基于你的资料回答。"
+        },
+        "filtered": {
+          "title": "没有匹配的知识库",
+          "description": "换个关键词，或清除筛选。"
+        },
+        "browseSources": "浏览知识库来源",
+        "clearFilters": "清除筛选"
+      },
       "summaryTitle": "知识库：让助手读懂你的资料",
       "summaryHint": "一个知识库对应一份资料来源，同步后助手即可带引用回答",
       "summaryUnavailable": "暂时无法读取知识库统计。",

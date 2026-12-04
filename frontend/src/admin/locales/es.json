@@ -3559,6 +3559,7 @@
       "issueToken": "Problema",
       "revokeToken": "Revocar",
       "sync": "Sincronizar",
+      "retrySync": "Reintentar",
       "refreshAvailability": "Comprobar ruta",
       "uploadFile": "Subir archivo",
       "reprocess": "Reprocesar",
@@ -4504,6 +4505,22 @@
       }
     },
     "knowledgeList": {
+      "states": {
+        "error": {
+          "title": "No se pudieron cargar las bases de conocimiento",
+          "description": "El servicio no está disponible temporalmente. Vuelve a intentarlo o contacta con tu administrador si el problema persiste."
+        },
+        "empty": {
+          "title": "Aún no hay bases de conocimiento",
+          "description": "Conecta GitHub, GitLab o Feishu, o sube archivos para que los asistentes respondan con tus fuentes."
+        },
+        "filtered": {
+          "title": "No hay bases de conocimiento que coincidan",
+          "description": "Prueba otra palabra clave o borra los filtros."
+        },
+        "browseSources": "Explorar fuentes de conocimiento",
+        "clearFilters": "Borrar filtros"
+      },
       "summaryTitle": "Bases de conocimiento: da contexto a tus asistentes",
       "summaryHint": "Cada base conecta una fuente para responder con citas",
       "summaryUnavailable": "No se pudieron cargar los recuentos de las bases de conocimiento.",

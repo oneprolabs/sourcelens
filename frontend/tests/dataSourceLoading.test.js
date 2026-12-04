@@ -102,8 +102,16 @@ test('knowledge load failure stays visible until retry succeeds', async () => {
   assert.equal(context.loadError.value, true)
   assert.deepEqual(applied, [])
   const second = vm.runInContext('load()', context)
-  requests[1].resolve(['restored'])
+  assert.equal(context.loading.value, true)
+  assert.equal(context.loadError.value, true)
+  requests[1].reject(new Error('still offline'))
   await second
+  assert.equal(context.loadError.value, true)
+  assert.deepEqual(applied, [])
+  const third = vm.runInContext('load()', context)
+  assert.equal(context.loadError.value, true)
+  requests[2].resolve(['restored'])
+  await third
   assert.equal(context.loadError.value, false)
   assert.deepEqual(applied, [['restored']])
 })

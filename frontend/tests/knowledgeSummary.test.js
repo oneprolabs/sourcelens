@@ -188,6 +188,12 @@ test('knowledge aggregates recover without hiding rows or leaking counts across 
   const byClass = (name) =>
     find(rootNode, (node) => node.props.class?.split(' ').includes(name))
   const summaryText = () => text(byClass('catalog-capability-bar'))
+  const mineTabCount = () => {
+    const mineTab = byClass('catalog-type-tabs').children.find(
+      (node) => node.type === 'button'
+    )
+    return text(find(mineTab, (node) => node.props.class === 'catalog-count'))
+  }
   const refresh = async () => {
     const button = find(rootNode, (node) => node.props.title === 'Refresh')
     button.props.onClick()
@@ -204,6 +210,7 @@ test('knowledge aggregates recover without hiding rows or leaking counts across 
   await settle()
   assert.match(summaryText(), /Could not load knowledge base counts/)
   assert.doesNotMatch(summaryText(), /\b0\b/)
+  assert.equal(mineTabCount(), '')
   assert.match(text(rootNode), /Tenant A library/)
   answer = async () => ({ total: 8, failed: 2, by_plugin: { github: 8 } })
   await refresh()
@@ -215,7 +222,7 @@ test('knowledge aggregates recover without hiding rows or leaking counts across 
   }
   await poll()
   assert.match(summaryText(), /8 Data Sources/i)
-  assert.match(summaryText(), /8 Data Sources/i)
+  assert.equal(mineTabCount(), '8')
   answer = async () => ({ total: 9, failed: 0, by_plugin: { github: 9 } })
   await poll()
   assert.match(summaryText(), /9 Data Sources/i)
