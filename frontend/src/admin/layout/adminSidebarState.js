@@ -105,19 +105,19 @@ export const getTenantMenuSearchItems = ({
         ]
       ]
     ],
-    ...(!delegated
-      ? [
-          [
-            'management.tenantManagement',
-            [
-              ['/management/tenant', 'management.tenantInfo'],
+    [
+      'management.tenantManagement',
+      [
+        ['/management/tenant', 'management.tenantInfo'],
+        ...(!delegated
+          ? [
               ['/management/users', 'management.userManagement'],
               ['/management/groups', 'management.groupManagement'],
               ['/management/api-keys', 'management.tenantApiKeyTitle']
             ]
-          ]
-        ]
-      : []),
+          : [])
+      ]
+    ],
     [
       'llm.menuTitle',
       [

@@ -49,6 +49,7 @@ test('tenant search includes collapsed menu destinations and applies delegation 
     getTenantMenuSearchItems(options).map((item) => item.path)
   assert.deepEqual(paths({ adminConsole: false, evaluations: true }), [])
   const ordinary = paths({ adminConsole: true, evaluations: false })
+  assert.ok(ordinary.includes('/management/tenant'))
   assert.ok(ordinary.includes('/management/users'))
   assert.ok(ordinary.includes('/management/lens/environment-variables'))
   assert.ok(ordinary.includes('/management/lens/resources/marketplace'))
@@ -58,11 +59,11 @@ test('tenant search includes collapsed menu destinations and applies delegation 
     evaluations: true,
     delegated: true
   })
+  assert.ok(delegated.includes('/management/tenant'))
   for (const path of [
     '/management/users',
     '/management/groups',
-    '/management/api-keys',
-    '/management/tenant'
+    '/management/api-keys'
   ]) {
     assert.ok(!delegated.includes(path))
   }

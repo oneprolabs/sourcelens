@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Platform administrators can open Tenant info from the sidebar or menu search while managing a tenant through delegation.
+zh-CN: 平台管理员代管租户时，可从侧栏或菜单搜索打开「租户信息」。
+es: Los administradores de plataforma pueden abrir la información de la organización desde el menú lateral o su buscador durante la gestión delegada.
