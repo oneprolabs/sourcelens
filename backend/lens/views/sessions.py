@@ -33,7 +33,6 @@ from accounts.authentication import (
     tenant_api_key_allows_assistant,
     tenant_api_key_selected_assistants,
 )
-from accounts.authentication import AGENT_SCOPE_CLAIM, AGENT_TOKEN_SCOPE
 from accounts.models import normalize_answer_language
 from lens.assistant_lifecycle import AssistantNotRunnableError, lock_work_user
 from lens.attachments import AttachmentError, store_message_attachment
@@ -69,6 +68,7 @@ from lens.run_access import (
     CanUseConversations,
     can_access_session_content,
     can_audit_session_content,
+    can_read_session_content,
     scope_run_queryset,
 )
 from lens.session_deletion import delete_sessions
@@ -560,7 +560,7 @@ class LensAttachmentView(APIView):
             .first()
         )
         if attachment is not None:
-            if not can_access_session_content(request, attachment.session):
+            if not can_read_session_content(request, attachment.session):
                 raise PermissionDenied("You do not have access to this image.")
             response = FileResponse(
                 attachment.file.open("rb"),
@@ -568,14 +568,14 @@ class LensAttachmentView(APIView):
                     attachment.mime_type or "application/octet-stream"
                 ),
             )
-            response["Cache-Control"] = "private, max-age=3600"
+            response["Cache-Control"] = "private, no-store"
             return response
 
         metadata = get_document_attachment(uuid)
         if metadata is None:
             raise Http404
         session = get_object_or_404(Session.objects.select_related("assistant"), uuid=metadata["session_uuid"])
-        if not can_access_session_content(request, session):
+        if not can_read_session_content(request, session):
             raise PermissionDenied("You do not have access to this document.")
         storage = document_attachment_storage()
         if not storage.exists(metadata["storage_name"]):
@@ -643,7 +643,6 @@ class RunOutputFileDownloadView(APIView):
     def get(self, request, uuid):
         """Return file bytes for the session owner or an authorized tenant auditor."""
 
-        is_agent = request.auth is not None and request.auth.get(AGENT_SCOPE_CLAIM) == AGENT_TOKEN_SCOPE
         can_audit = can_audit_session_content(request)
         output = get_object_or_404(
             RunOutputFile.objects.select_related("session__assistant", "run").filter(
@@ -655,7 +654,7 @@ class RunOutputFileDownloadView(APIView):
             output.tenant_id != output.session.tenant_id
             or output.run.tenant_id != output.session.tenant_id
             or output.run.session_id != output.session_id
-            or not can_access_session_content(request, output.session)
+            or not can_read_session_content(request, output.session)
         ):
             raise PermissionDenied("You do not have access to this file.")
         response = FileResponse(
@@ -664,7 +663,7 @@ class RunOutputFileDownloadView(APIView):
             filename=output.filename,
             content_type=output.content_type or "application/octet-stream",
         )
-        response["Cache-Control"] = "private, no-store" if is_agent else "private, max-age=3600"
+        response["Cache-Control"] = "private, no-store"
         return response
 
 
@@ -682,13 +681,7 @@ class RunCitationSourceView(APIView):
             tenant.pk if tenant is not None else None,
         )
         run = get_object_or_404(runs)
-        if not can_access_session_content(request, run.session):
-            raise Http404
-        assistant = run.session.assistant
-        if assistant.is_system:
-            if run.session.routing_mode != Session.RoutingMode.SMART or assistant.tenant_id != run.session.tenant_id:
-                raise Http404
-        elif not assistant.is_accessible_by(request.user):
+        if not can_read_session_content(request, run.session):
             raise Http404
         citation = next(
             (
@@ -845,6 +838,8 @@ class RunViewSet(BaseAuthenticatedViewSet):
         """Download one completed answer as a styled text PDF."""
 
         run = self.get_object()
+        if not can_read_session_content(request, run.session):
+            raise Http404
         if run.status != Run.Status.DONE or run.output_message is None:
             return Response(
                 {"detail": "RUN_NOT_EXPORTABLE"},
