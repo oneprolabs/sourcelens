@@ -123,6 +123,8 @@ If a reverse proxy terminates TLS in front of SourceLens, pass through
 SourceLens's error responses (for nginx, use `proxy_intercept_errors off`).
 This preserves the localized recovery page and its HTTP status. When the
 outer proxy cannot reach SourceLens, that proxy serves its own error page.
+When forwarding from that proxy to the SourceLens HTTP listener, also
+[configure the trusted proxy and preserve the public scheme and host](docker/nginx/certs/README.md#option-3-nginx-proxy-manager-external).
 
 An interactive install with no active model prompts you to configure one and
 tests the connection before saving. Skip with `--yes` and configure later at
