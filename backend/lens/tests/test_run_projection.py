@@ -2,17 +2,21 @@
 
 import json
 import uuid
+from io import BytesIO
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TransactionTestCase
 from django.utils import timezone
+from PIL import Image
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import Profile, Tenant, TenantApiKey, TenantDelegation, TenantMembership
+from lens.document_attachments import delete_document_attachment, store_document_attachment
 from lens.models import (
     Assistant,
     AssistantAccess,
@@ -651,6 +655,64 @@ class RunProjectionTests(TransactionTestCase):
         response = self.client.get(f"/api/lens/runs/{self.run.uuid}/citations/source/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["lines"], [{"number": 1, "content": "Synthetic evidence"}])
+
+    @patch("lens.views.sessions.render_qa_pdf", return_value=b"%PDF-test")
+    def test_session_files_require_current_assistant_access(self, render_pdf):
+        """Only authorized viewers may read historical files from a private assistant."""
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.save(update_fields=["visibility"])
+        grant = AssistantAccess.objects.create(assistant=self.assistant, user=self.member)
+        session = self.run.session
+        self.run.status = Run.Status.DONE
+        self.run.save(update_fields=["status"])
+
+        png = BytesIO()
+        Image.new("RGB", (2, 2), "blue").save(png, format="PNG")
+        image = MessageAttachment.objects.create(session=session, uploaded_by=self.member, mime_type="image/png")
+        image.file.save("fixture.png", ContentFile(png.getvalue()))
+        self.addCleanup(image.file.delete, save=False)
+        document = store_document_attachment(session, self.member, SimpleUploadedFile("fixture.txt", b"Question file"))
+        self.addCleanup(delete_document_attachment, document["uuid"])
+        output = RunOutputFile.objects.create(
+            tenant=self.tenant,
+            run=self.run,
+            session=session,
+            assistant=self.assistant,
+            message=self.run.output_message,
+            filename="result.txt",
+        )
+        output.file.save("result.txt", ContentFile(b"Answer file"))
+        self.addCleanup(output.file.delete, save=False)
+        files = {
+            f"/api/lens/attachments/{image.uuid}/": png.getvalue(),
+            f"/api/lens/attachments/{document['uuid']}/": b"Question file",
+            f"/api/lens/output-files/{output.uuid}/": b"Answer file",
+        }
+        pdf = f"/api/lens/runs/{self.run.uuid}/pdf/"
+        for url, content in {**files, pdf: b"%PDF-test"}.items():
+            with self.subTest(url=url, access="granted"):
+                response = self.client.get(url)
+                self.addCleanup(response.close)
+                self.assertEqual(response.status_code, 200)
+                body = b"".join(response.streaming_content) if response.streaming else response.content
+                self.assertEqual(body, content)
+                self.assertIn("no-store", response["Cache-Control"])
+
+        grant.delete()
+        for url in (*files, pdf):
+            with self.subTest(url=url, access="revoked"):
+                response = self.client.get(url)
+                self.addCleanup(response.close)
+                self.assertEqual(response.status_code, 404 if url == pdf else 403)
+        render_pdf.assert_called_once()
+
+        self.client.force_authenticate(self.admin)
+        for url in files:
+            with self.subTest(url=url, access="tenant audit"):
+                response = self.client.get(url)
+                self.addCleanup(response.close)
+                self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(pdf).status_code, 404)
 
     def test_runtime_content_links_enforce_the_same_owner_and_tenant_admin_boundary(self):
         """Known image, output and source UUIDs cannot bypass run history permissions."""

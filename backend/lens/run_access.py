@@ -9,7 +9,7 @@ from accounts.delegation import get_active_delegation, is_delegated_request
 from accounts.permissions import HasPlatformSuperAdmin
 from accounts.principals import ApiKeyPrincipal
 from lens.assistant_management import can_read_assistant_configuration
-from lens.models import Run, user_sees_all_assistants
+from lens.models import Run, Session, user_sees_all_assistants
 
 
 class CanInspectTenantRuns(permissions.BasePermission):
@@ -102,7 +102,7 @@ def can_audit_session_content(request, session=None):
 
 
 def can_access_session_content(request, session):
-    """Share the owner and auditor boundary across images, documents, sources and files."""
+    """Check whether the request is in the session's owner or auditor scope."""
     tenant = get_user_tenant(request.user)
     if session.tenant_id != (tenant.pk if tenant is not None else None):
         return False
@@ -119,3 +119,13 @@ def can_access_session_content(request, session):
     if session.api_key_id is None and session.user_id is not None and session.user_id == request.user.pk:
         return CanUseConversations().has_permission(request, None)
     return can_audit_session_content(request, session)
+
+
+def can_read_session_content(request, session):
+    """Require current assistant access to read content from a session."""
+    if not can_access_session_content(request, session):
+        return False
+    assistant = session.assistant
+    if assistant.is_system:
+        return session.routing_mode == Session.RoutingMode.SMART and assistant.tenant_id == session.tenant_id
+    return assistant.is_accessible_by(request.user)
