@@ -1,7 +1,7 @@
 <script setup>
 import { onUnmounted, ref, watch } from 'vue'
 
-import api from '@/api'
+import { fetchAuthenticatedFile } from '@/utils/authenticatedFile'
 
 const props = defineProps({
   // Either a local blob:/data: URL (optimistic preview) or an
@@ -36,10 +36,7 @@ async function load(src) {
     return
   }
   try {
-    // api client baseURL already ends with /api; drop the leading prefix.
-    const path = src.replace(/^\/api/, '')
-    const response = await api.get(path, { responseType: 'blob' })
-    objectUrl = URL.createObjectURL(response.data)
+    objectUrl = URL.createObjectURL(await fetchAuthenticatedFile(src))
     resolved.value = objectUrl
   } catch {
     failed.value = true
