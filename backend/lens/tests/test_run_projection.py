@@ -15,6 +15,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.models import Profile, Tenant, TenantApiKey, TenantDelegation, TenantMembership
 from lens.models import (
     Assistant,
+    AssistantAccess,
     LensNode,
     Message,
     MessageAttachment,
@@ -597,6 +598,59 @@ class RunProjectionTests(TransactionTestCase):
 
         async_to_sync(consume)()
         response.close()
+
+    def test_run_citation_requires_current_assistant_access(self):
+        """Revoking the owner's assistant grant also revokes their historical source excerpt."""
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.save(update_fields=["visibility"])
+        grant = AssistantAccess.objects.create(assistant=self.assistant, user=self.member)
+        self.run.citations = [
+            {
+                "id": "source",
+                "path": "fixture.md",
+                "source": "Synthetic evidence",
+                "start_line": 1,
+                "end_line": 1,
+                "revision": "fixture-v1",
+                "supports": "Test evidence",
+            }
+        ]
+        self.run.save(update_fields=["citations"])
+        url = f"/api/lens/runs/{self.run.uuid}/citations/source/"
+
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+        grant.delete()
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn("Synthetic evidence", response.content.decode())
+
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_smart_session_owner_can_read_citations_from_its_tenant_coordinator(self):
+        """The internal coordinator needs no per-member assistant grant."""
+        self.assistant.is_system = True
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.save(update_fields=["is_system", "visibility"])
+        self.run.session.routing_mode = Session.RoutingMode.SMART
+        self.run.session.save(update_fields=["routing_mode"])
+        self.run.citations = [
+            {
+                "id": "source",
+                "path": "fixture.md",
+                "source": "Synthetic evidence",
+                "start_line": 1,
+                "end_line": 1,
+                "revision": "fixture-v1",
+                "supports": "Test evidence",
+            }
+        ]
+        self.run.save(update_fields=["citations"])
+
+        response = self.client.get(f"/api/lens/runs/{self.run.uuid}/citations/source/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["lines"], [{"number": 1, "content": "Synthetic evidence"}])
 
     def test_runtime_content_links_enforce_the_same_owner_and_tenant_admin_boundary(self):
         """Known image, output and source UUIDs cannot bypass run history permissions."""

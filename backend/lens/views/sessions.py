@@ -684,6 +684,12 @@ class RunCitationSourceView(APIView):
         run = get_object_or_404(runs)
         if not can_access_session_content(request, run.session):
             raise Http404
+        assistant = run.session.assistant
+        if assistant.is_system:
+            if run.session.routing_mode != Session.RoutingMode.SMART or assistant.tenant_id != run.session.tenant_id:
+                raise Http404
+        elif not assistant.is_accessible_by(request.user):
+            raise Http404
         citation = next(
             (
                 item

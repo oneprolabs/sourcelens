@@ -4190,6 +4190,7 @@ class LensApiTests(TestCase):
             email="citation-reader@example.com",
             password="pass12345",
         )
+        AssistantAccess.objects.create(assistant=self.assistant, user=owner)
         session, run = self._make_cited_run(owner)
         client = APIClient()
         client.force_authenticate(owner)
