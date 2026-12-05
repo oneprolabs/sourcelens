@@ -1,0 +1,22 @@
+{
+  "title": "人员日报固定模板回归 · 2026-12-04",
+  "coverage": "合成数据 · 2026-12-04 00:00–23:59（UTC+8） · 无外部采集",
+  "people": [
+    {
+      "name": "回归成员甲",
+      "completed": [{"text": "完成导入边界测试（GitHub · 实现，PR #42）", "url": "https://example.invalid/pull/42"}],
+      "in_progress": ["复核大文件回归场景（Jira · DEMO-12）"],
+      "risks": "尚未观察到跨版本验证记录。",
+      "comment": "现有证据支持本次导入边界修复。",
+      "observed_completion": true
+    },
+    {
+      "name": "回归成员乙",
+      "completed": [],
+      "in_progress": ["审阅导出修正（GitLab · MR !7）"],
+      "risks": "本次未检索到验证记录。",
+      "comment": "目前只有审阅记录，不能判断实现已经完成。",
+      "observed_completion": false
+    }
+  ]
+}

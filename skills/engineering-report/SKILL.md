@@ -100,8 +100,8 @@ SourceLens 部署上直接用，公司专属的东西必须来自外部配置，
 ## 第六步：整理内容与产出
 
 写入前重新读取 `OUTPUT_FORMAT.md`，尤其是在上下文被摘要后。模型先整理每个人的真实内容，再通过
-本技能的 `scripts/render_report.py` 复用其中的 HTML/CSS 骨架生成看板，写入 `/deliverables/` 由现有
-运行时自动交付。用户明确要求仅文字时按用户要求输出，不生成 HTML。不要凭印象重新设计页面。
+本技能的 `scripts/render_report.py` 按包内固定模板生成看板，写入 `/deliverables/` 由现有
+运行时自动交付。用户明确要求仅文字时按用户要求输出，不生成 HTML。禁止用写文件工具或自编脚本代替渲染器。
 
 通过现有 `run_skill_script` 调用 `engineering-report` 的 `scripts/render_report.py`，参数为
 `["--output", "{{SOURCELENS_DELIVERABLE_DIR}}/engineering-report.html"]`，stdin 为模型组织的 JSON：
@@ -124,7 +124,8 @@ SourceLens 部署上直接用，公司专属的东西必须来自外部配置，
 ```
 
 每个人必须独立提供，不能为了缩短合并多人。事项可用 `{"text":"事项与来源编号","url":"https://..."}`
-保留可点击的原始来源链接。脚本只负责转义和套用本技能的页面骨架，不代替模型判断业务结论。
+保留可点击的原始来源链接。遇到 JSON 校验错误时修正内容后重试；若渲染器不可用，如实说明附件未生成。
+脚本只负责转义和套用包内的固定模板，不代替模型判断业务结论。
 条目作者和当前负责人不是关闭、合并或更新操作者；只有 `event_actor.verified=true` 才能归因具体动作。
 缺少操作者时只描述事项发生了什么，不编造谁执行了动作。
 

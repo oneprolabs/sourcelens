@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 SKILL = Path(__file__).resolve().parents[2] / "skills" / "engineering-report"
+FIXTURE = Path(__file__).with_name("fixtures") / "engineering_report" / "people-daily.json"
 SPEC = importlib.util.spec_from_file_location("report_renderer", SKILL / "scripts" / "render_report.py")
 renderer = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(renderer)
@@ -55,20 +56,14 @@ class Elements(HTMLParser):
         self.elements.append((tag, dict(attrs)))
 
 
-def base_css(markup):
-    """Compare the reusable stylesheet without per-person filter rules."""
-
-    css = re.search(r"<style>(.*?)</style>", markup, re.DOTALL).group(1)
-    css = re.sub(r"^.*#f-(?:<person-slug-\d+>|person-\d+):checked.*\n?", "", css, flags=re.MULTILINE)
-    return re.sub(r"<!--.*?-->", "", css, flags=re.DOTALL).strip()
+def stylesheet(markup):
+    return re.search(r"<style>(.*?)</style>", markup, re.DOTALL).group(1)
 
 
-def test_renderer_preserves_template_css_cards_filter_controls_links_and_escaping():
+def test_renderer_preserves_cards_filter_controls_links_and_escaping():
     data = report()
     original = deepcopy(data)
     markup = renderer.render(data)
-    template = re.search(r"```html\s*\n(.*?)\n```", (SKILL / "OUTPUT_FORMAT.md").read_text(), re.DOTALL).group(1)
-    assert base_css(markup) == base_css(template)
     parser = Elements()
     parser.feed(markup)
     cards = [attrs for tag, attrs in parser.elements if tag == "article"]
@@ -102,7 +97,8 @@ def test_renderer_retains_all_people_and_uses_changed_business_content():
     assert second.count('<article class="card') == 80
     assert "A revised conclusion from additional evidence" in second
     assert first != second
-    assert base_css(first) == base_css(second)
+    assert stylesheet(first) == stylesheet(second)
+    assert stylesheet(first) == stylesheet(renderer.render(report()))
 
 
 def test_skill_script_writes_final_html_through_the_existing_delivery_directory(tmp_path):
@@ -117,3 +113,52 @@ def test_skill_script_writes_final_html_through_the_existing_delivery_directory(
     )
     assert json.loads(result.stdout)["ok"] is True
     assert output.read_text() == renderer.render(report())
+
+
+def test_fixed_daily_fixture_renders_identically_across_independent_cli_runs(tmp_path):
+    files = [tmp_path / "first.html", tmp_path / "second.html"]
+    for output in files:
+        subprocess.run(
+            [sys.executable, str(SKILL / "scripts" / "render_report.py"), "--output", str(output)],
+            input=FIXTURE.read_text(encoding="utf-8"),
+            encoding="utf-8",
+            capture_output=True,
+            check=True,
+        )
+    assert files[0].read_bytes() == files[1].read_bytes()
+    markup = files[0].read_text(encoding="utf-8")
+    assert 'name="engineering-report-template" content="people-v1"' in markup
+    assert "完成导入边界测试" in markup and "审阅导出修正" in markup
+    assert "本次检索未观察到" in markup
+
+
+def test_model_values_are_never_reinterpreted_as_template_slots():
+    data = report()
+    data["people"][0]["name"] = "$risks <!-- 风险文本 -->"
+    data["people"][0]["completed"] = ["$comment"]
+    markup = renderer.render(data)
+    assert "$risks &lt;!-- 风险文本 --&gt;" in markup
+    assert "<li>$comment</li>" in markup
+    assert "Validation has not been observed" in markup
+
+
+def test_report_with_no_people_has_explicit_empty_state():
+    data = {**report(), "people": []}
+    markup = renderer.render(data)
+    assert "没有可核实的人员活动" in markup
+    assert "<article" not in markup
+
+
+def test_invalid_report_does_not_write_partial_deliverable(tmp_path):
+    output = tmp_path / "report.html"
+    result = subprocess.run(
+        [sys.executable, str(SKILL / "scripts" / "render_report.py"), "--output", str(output)],
+        input='{"people":[null]}',
+        encoding="utf-8",
+        capture_output=True,
+        env={"SOURCELENS_DELIVERABLE_DIR": str(tmp_path)},
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "Each person requires an object" in result.stderr
+    assert not output.exists()
