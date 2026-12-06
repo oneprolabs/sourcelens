@@ -417,9 +417,7 @@
         </div>
 
         <div
-          v-if="
-            userStore.userHasFeature('admin_console') && !userStore.delegation
-          "
+          v-if="userStore.userHasFeature('admin_console')"
           class="menu-group"
         >
           <button
