@@ -1,0 +1,4 @@
+type: fix
+audience: user
+en: Engineering Ops people reports keep the same layout and person filters across runs.
+zh-CN: Engineering Ops 人员日报在多次生成时保持相同版式和人员筛选方式。
