@@ -70,3 +70,14 @@ deterministic test model. ChatGPT completed the normal SourceLens sign-in and
 consent flow and invoked all three tools. Run
 `edd0e5ae-3bda-4a9d-a56e-b0ef95afc461` returned `PREVIEW-7284` with the
 read-only execution policy recorded. The shared preview release was unaffected.
+
+## Email code login on an isolated preview
+
+If the preview gateway filters API paths, allow the existing
+`/api/v1/auth/login/send-code` and `/api/v1/auth/login/verify-code` endpoints
+when email delivery is configured. Set `LOGIN_CODE_ALLOWED_EMAILS` to the
+comma-separated test addresses. An explicit empty value denies email code
+login for every address; omitting the variable preserves existing behavior.
+Keep SMTP credentials in deployment secrets. Provision the approved user with
+an active membership and access to the test assistant before authorizing the
+connector.
