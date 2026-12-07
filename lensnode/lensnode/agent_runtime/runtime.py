@@ -155,6 +155,10 @@ from ..runtime_resources import (
 )
 
 LOGGER = logging.getLogger("lensnode")
+CHATGPT_READ_ONLY_TOOLS = frozenset({
+    "ls", "read_file", "glob", "grep", "write_todos",
+    "search_workspace", "find_files", "read_workspace_file",
+})
 
 
 def _model_decision_policy():
@@ -1542,7 +1546,7 @@ class LensDeepAgentRuntime:
             emit_event=state.emit_agent_event,
             required_capabilities=state.required_capabilities,
             allowed_tools=(
-                {"ls", "read_file", "glob", "grep", "write_todos"}
+                CHATGPT_READ_ONLY_TOOLS
                 if state.command.get("chatgpt_read_only_v1") is True else None
             ),
             require_initial_plan=(

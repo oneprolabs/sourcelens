@@ -43,11 +43,16 @@ and `assistants:use` scope. ChatGPT sends the resource URL in the authorization
 request and uses PKCE S256 and `client_secret_post`.
 
 Allow only directly runnable assistants whose attached data sources are suitable
-for use in ChatGPT. The runtime preserves the assistant's model, instructions
+for use in ChatGPT. Assign each listed assistant an explicit LensNode that reports
+the read-only capability; this connector does not use an automatically chosen
+node. The runtime preserves the assistant's model, instructions
 and scoped data sources. It ignores Skills, external MCP servers, plugins and
 subagents and restricts agent tools to reading the workspace and planning.
 An assistant that requires an external tool may give a more limited answer
 through ChatGPT.
+
+Keep the API behind a private reverse proxy that overwrites `X-Real-IP`;
+authorization attempts are limited per client IP using the shared cache.
 
 ## Verify and roll back
 
@@ -56,6 +61,9 @@ consent, and use all three tools from one ChatGPT conversation. Record the
 completed Run UUID and check its execution snapshot and returned answer.
 Verify that another grant cannot read it, and that a revoked grant is refused.
 Use the same test for staged upgrades of the worker and LensNode.
+Include a separate approved assistant with a synthetic data source and check
+that a known excerpt is returned with its citation. A plain chat reply cannot
+verify the source-retrieval path or the scope of its reads.
 
 Access tokens expire after 15 minutes. Refresh tokens rotate and cannot outlive
 the 30-day grant. The OAuth revocation endpoint invalidates both tokens.

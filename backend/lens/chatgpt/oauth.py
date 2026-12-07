@@ -11,6 +11,7 @@ from urllib.parse import urlencode, urlsplit
 from accounts.authentication import AgentRestrictedJWTAuthentication
 from accounts.delegation import is_delegated_request
 from accounts.models import TenantMembership
+from accounts.services.turnstile import get_client_ip
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
@@ -27,6 +28,7 @@ MCP_PATH = "/api/mcp/assistants"
 META_PATH = f"/.well-known/oauth-protected-resource{MCP_PATH}"
 ISSUER_PATH = "/.well-known/oauth-authorization-server"
 ACCESS_SECONDS = 900
+AUTHORIZATIONS_PER_IP_PER_MINUTE = 60
 PROOF = re.compile(r"[A-Za-z0-9_-]{43}")
 VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
 
@@ -158,9 +160,10 @@ def authorize(request):
         or not 1 <= len(payload["state"]) <= 512
     ):
         return oauth_error()
-    bucket = f"chatgpt:authorize:{timezone.now().timestamp() // 60:.0f}"
+    requester = digest(get_client_ip(request.META) or "unknown")
+    bucket = f"chatgpt:authorize:{requester}:{timezone.now().timestamp() // 60:.0f}"
     cache.add(bucket, 0, timeout=120)
-    if cache.incr(bucket) > 60:
+    if cache.incr(bucket) > AUTHORIZATIONS_PER_IP_PER_MINUTE:
         return oauth_error("temporarily_unavailable", 429)
     pending = ChatGPTAuthorization.objects.create(
         client_id=client.client_id,

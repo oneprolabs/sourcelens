@@ -2,12 +2,14 @@
 
 import base64
 import hashlib
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from accounts.models import Tenant, TenantMembership
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
-from lens.models import Assistant, ChatGPTInvocation, LensNode, Message, Run, Session
+from lens.execution import _lensnode_dispatch
+from lens.models import Assistant, ChatGPTInvocation, LensNode, Message, Run, RunExecution, Session
 from rest_framework_simplejwt.tokens import RefreshToken
 
 ORIGIN = "https://connector.example.test"
@@ -69,7 +71,12 @@ class ChatGPTProtocolTests(TestCase):
             result = self.client.get(authorize, {**params, **invalid})
             self.assertEqual(result.status_code, 400)
             self.assertNotIn("Location", result.headers)
-        valid = self.client.get(authorize, params)
+        with patch("lens.chatgpt.oauth.AUTHORIZATIONS_PER_IP_PER_MINUTE", 1):
+            valid = self.client.get(authorize, params, HTTP_X_REAL_IP="192.0.2.1")
+            throttled = self.client.get(authorize, params, HTTP_X_REAL_IP="192.0.2.1")
+            separate = self.client.get(authorize, params, HTTP_X_REAL_IP="192.0.2.2")
+        self.assertEqual(throttled.status_code, 429)
+        self.assertEqual(separate.status_code, 302)
         self.assertEqual(valid.status_code, 302)
         location = urlsplit(valid.headers["Location"])
         self.assertEqual(location.path, "/chatgpt/connect")
@@ -93,6 +100,37 @@ class ChatGPTProtocolTests(TestCase):
         )
         with self.settings(CHATGPT_ASSISTANTS=(str(assistant.uuid), str(other.uuid)), CACHE_BACKEND="locmem"):
             self._exercise_grants(user, member, tenant, assistant)
+
+    def test_worker_preserves_the_read_only_execution_snapshot(self):
+        """A read-only run must never reload grants for plugins or skills."""
+        user = get_user_model().objects.create_user(username="dispatch-member")
+        node = LensNode.objects.create(
+            name="Dispatch node",
+            status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            labels={"chatgpt_read_only_v1": True},
+            tasks=[{"name": "general_chat"}],
+        )
+        assistant = Assistant.objects.create(name="Dispatch", slug="dispatch", lensnode=node)
+        session = Session.objects.create(assistant=assistant, user=user, source=Session.Source.CHATGPT)
+        message = Message.objects.create(session=session, sequence=1, role=Message.Role.USER, content="Question")
+        run = Run.objects.create(session=session, lensnode=node, input_message=message, status=Run.Status.RUNNING)
+        execution = RunExecution.objects.create(
+            run=run, lensnode=node, task="general_chat", runtime_snapshot={"chatgpt_read_only_v1": True}
+        )
+
+        with (
+            patch("lens.execution.build_loaded_plugins", return_value=[{"name": "private-plugin"}]),
+            patch("lens.execution.build_loaded_skills", return_value=[{"name": "private-skill"}]),
+            patch("lens.execution.dispatch_run_to_lensnode") as dispatch,
+        ):
+            _lensnode_dispatch({"run": run})
+
+        dispatch.assert_called_once()
+        execution.refresh_from_db()
+        self.assertEqual(execution.loaded_plugins, [])
+        self.assertEqual(execution.loaded_skills, [])
+        self.assertEqual(execution.loaded_mcps, [])
 
     def _exercise_grants(self, user, member, tenant, assistant):
         challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
