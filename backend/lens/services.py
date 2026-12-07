@@ -423,6 +423,11 @@ def fail_active_runs_for_lensnode(lensnode_uuid):
             finished_at=now,
             updated_at=now,
         )
+        RunExecution.objects.filter(
+            run_id__in=run_ids,
+            runtime_snapshot__use_acp=True,
+            status__in=[RunExecution.Status.QUEUED, RunExecution.Status.DISPATCHED, RunExecution.Status.RUNNING],
+        ).update(status=RunExecution.Status.FAILED, finished_at=now)
         for run in runs:
             run.status = Run.Status.FAILED
             release_undispatched_run_reservations(run)
@@ -432,6 +437,32 @@ def fail_active_runs_for_lensnode(lensnode_uuid):
     for run in runs:
         schedule_run_alert_evaluation(run.uuid)
     return len(run_ids)
+
+
+def execution_uses_acp(execution):
+    """Read the runtime frozen for this execution."""
+    return execution is not None and (execution.runtime_snapshot or {}).get("use_acp") is True
+
+
+def fail_interrupted_acp_run(run, execution, now):
+    """Fail an admitted ACP Run known to be lost while holding its Run row lock."""
+    if not execution_uses_acp(execution) or execution.status != RunExecution.Status.RUNNING:
+        return False
+
+    from .alerts import schedule_run_alert_evaluation
+
+    run.status = Run.Status.FAILED
+    run.error = "LENSNODE_DISCONNECTED"
+    run.resume_by = None
+    run.finished_at = now
+    run.save(update_fields=["status", "error", "resume_by", "finished_at", "updated_at"])
+    execution.status = RunExecution.Status.FAILED
+    execution.finished_at = now
+    execution.save(update_fields=["status", "finished_at"])
+    release_undispatched_run_reservations(run)
+    fail_running_steps_for_runs([run.id])
+    schedule_run_alert_evaluation(run.uuid)
+    return True
 
 
 def mark_active_runs_awaiting_resume(lensnode_uuid):
@@ -482,11 +513,19 @@ def mark_active_runs_awaiting_resume(lensnode_uuid):
                 finished_at=now,
             )
         with transaction.atomic():
-            updated = Run.objects.filter(
+            active = Run.objects.filter(
                 id=run.id,
                 admission_id=run.admission_id,
                 status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-            ).update(**updates)
+            )
+            if execution_uses_acp(getattr(run, "execution", None)):
+                locked = active.select_for_update().first()
+                if locked is None:
+                    continue
+                if fail_interrupted_acp_run(locked, getattr(locked, "execution", None), now):
+                    updated_ids.append(run.id)
+                    continue
+            updated = active.update(**updates)
             if updated:
                 if resume_by <= now:
                     run.status = Run.Status.FAILED
@@ -600,7 +639,7 @@ def resume_awaiting_run(run_id):
             return _requeue_unstarted_run(run, execution, now)
         if execution.status != RunExecution.Status.RUNNING:
             return False
-        if not supports_run_checkpoint_resume(run.lensnode):
+        if execution_uses_acp(execution) or not supports_run_checkpoint_resume(run.lensnode):
             return False
         if (
             supports_run_admission_checkpoint(run.lensnode)
@@ -731,6 +770,8 @@ def resume_awaiting_runs_for_lensnode(
                         recovered += 1
                     continue
                 if execution.status != RunExecution.Status.RUNNING:
+                    continue
+                if fail_interrupted_acp_run(run, execution, now):
                     continue
                 if not supports_run_checkpoint_resume(lensnode):
                     run.status = Run.Status.FAILED

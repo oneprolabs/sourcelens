@@ -26,7 +26,10 @@ assistant's retrieval exclusions, and does not pass
 native Codex tool calls through. Code paths in answers are plain references,
 not SourceLens citation records. ACP chat does not use attachments, Skills,
 MCP servers, plugins, or checkpoint recovery. The chat shows progress and then
-the completed answer.
+the completed answer. A brief LensNode reconnect preserves Runs still reported
+by the node. If an admitted Run is confirmed lost, the chat asks the user to
+retry. Source reads return up to 120 lines per page; the tool reports when its
+32 MiB scan limit prevents reaching more lines.
 
 Other coding agents can reuse the ACP v1 text client. The normal chat integration
 currently supports Codex; another adapter must separately connect to the Run
