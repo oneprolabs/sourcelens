@@ -13,7 +13,9 @@ from ..workspace import is_path_allowed, target_scope
 
 MAX_FILE_ENTRIES = 20_000
 MAX_LIST_RESULTS = 80
-MAX_READ_BYTES = 256 * 1024
+MAX_SCAN_BYTES = 32 * 1024 * 1024
+READ_CHUNK_BYTES = 64 * 1024
+MAX_LINE_CHARS = 1000
 MAX_LINE_COUNT = 120
 
 
@@ -38,11 +40,46 @@ SOURCE_TOOLS = [
     ),
     _tool(
         "read_source_file",
-        "Read up to 120 numbered lines. Use one of the relative paths returned by list_source_files.",
+        "Read up to 120 numbered lines from start_line. Use a relative path from list_source_files. "
+        "If truncated, continue after the last returned line unless scan_limit_reached is true.",
         {"path": {"type": "string"}, "start_line": {"type": "integer"}},
         ["path"],
     ),
 ]
+
+
+def _read_line_window(source, start):
+    """Scan to a line window while bounding bytes scanned and memory per line."""
+    remaining = MAX_SCAN_BYTES
+    line_number = 1
+    prefix = bytearray()
+    lines = []
+    partial = False
+
+    def append_line():
+        text = bytes(prefix).removesuffix(b"\n").removesuffix(b"\r").decode("utf-8", errors="replace")
+        lines.append(f"{line_number}: {text[:MAX_LINE_CHARS]}")
+
+    while remaining and len(lines) < MAX_LINE_COUNT:
+        chunk = source.readline(min(READ_CHUNK_BYTES, remaining))
+        if not chunk:
+            break
+        if b"\x00" in chunk:
+            raise ValueError("Binary source")
+        remaining -= len(chunk)
+        if line_number >= start:
+            prefix.extend(chunk[:4 * MAX_LINE_CHARS - len(prefix)])
+        partial = not chunk.endswith(b"\n")
+        if not partial:
+            if line_number >= start:
+                append_line()
+                prefix.clear()
+            line_number += 1
+
+    more = bool(source.peek(1))
+    if not more and partial and line_number >= start:
+        append_line()
+    return lines, more, more and remaining == 0
 
 
 class SourceWorkspace:
@@ -125,14 +162,5 @@ class SourceWorkspace:
             if not stat.S_ISREG(os.fstat(file_fd).st_mode):
                 raise ValueError("Unavailable source path")
             with os.fdopen(file_fd, "rb", closefd=False) as source:
-                data = source.read(MAX_READ_BYTES + 1)
-        if b"\x00" in data:
-            raise ValueError("Binary source")
-        lines = data[:MAX_READ_BYTES].decode("utf-8", errors="replace").splitlines()
-        end = start - 1 + MAX_LINE_COUNT
-        result = {
-            "path": path,
-            "lines": [f"{index}: {line[:1000]}" for index, line in enumerate(lines[start - 1 : end], start)],
-            "truncated": len(data) > MAX_READ_BYTES or len(lines) > end,
-        }
-        return result
+                lines, more, scan_limit_reached = _read_line_window(source, start)
+        return {"path": path, "lines": lines, "truncated": more, "scan_limit_reached": scan_limit_reached}

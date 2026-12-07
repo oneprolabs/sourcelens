@@ -97,6 +97,39 @@ def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_pat
     assert result == {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 20}}
 
 
+def test_acp_read_pages_past_the_old_byte_limit_and_distinguishes_eof(tmp_path):
+    (tmp_path / "large.py").write_bytes(("界" * 100 + "\r\n").encode() * 1000 + b"LATE = 42\nLAST = 99")
+    source = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+
+    first = source.read_file("repo/large.py", 1)
+    assert len(first["lines"]) == 120
+    assert first["truncated"] is True
+    assert first["scan_limit_reached"] is False
+    late = source.read_file("repo/large.py", 1001)
+    assert late["lines"] == ["1001: LATE = 42", "1002: LAST = 99"]
+    assert late["truncated"] is False
+    beyond = source.read_file("repo/large.py", 1003)
+    assert beyond["lines"] == []
+    assert beyond["truncated"] is False
+
+
+def test_acp_read_reports_scan_limit_without_inventing_a_partial_line(tmp_path, monkeypatch):
+    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.MAX_SCAN_BYTES", 8000)
+    (tmp_path / "large.py").write_bytes(b"FIRST\n" + b"x" * 9000 + b"\nLAST")
+    source = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+
+    result = source.read_file("repo/large.py", 1)
+    assert result["lines"] == ["1: FIRST"]
+    assert result["truncated"] is True
+    assert result["scan_limit_reached"] is True
+
+    (tmp_path / "large.py").write_bytes(b"x" * 8000)
+    exact_eof = source.read_file("repo/large.py", 1)
+    assert exact_eof["lines"] == ["1: " + "x" * 1000]
+    assert exact_eof["truncated"] is False
+    assert exact_eof["scan_limit_reached"] is False
+
+
 def test_unexpected_model_tool_never_reaches_agent():
     with pytest.raises(ValueError, match="Unexpected ACP source tool"):
         complete_with_sources(
