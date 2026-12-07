@@ -41,6 +41,24 @@ def test_recursive_source_globs_include_files_at_zero_directory_depth(tmp_path):
     assert workspace.list_files("pkg/**/*.py")["paths"] == ["repo/pkg/nested.py"]
 
 
+def test_acp_tools_apply_the_assistant_retrieval_policy(tmp_path):
+    for filename in ("allowed.py", "excluded.py", ".hidden.py"):
+        (tmp_path / filename).write_text("VALUE = 42\n")
+    workspace = SourceWorkspace({
+        "target_dirs": [{"name": "repo", "path": str(tmp_path)}],
+        "settings": {"retrieval_policy": {"exclude_paths": ["excluded.py"], "include_hidden": True}},
+    })
+
+    listed = json.loads(workspace.call("list_source_files", '{"pattern":"**/*"}'))
+    assert listed["paths"] == ["repo/allowed.py"]
+    denied = json.loads(workspace.call("read_source_file", '{"path":"repo/excluded.py"}'))
+    assert "error" in denied
+    hidden = json.loads(workspace.call("read_source_file", '{"path":"repo/.hidden.py"}'))
+    assert "error" in hidden
+    allowed = json.loads(workspace.call("read_source_file", '{"path":"repo/allowed.py"}'))
+    assert allowed["lines"] == ["1: VALUE = 42"]
+
+
 def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_path):
     (tmp_path / "code.py").write_text("FIRST = 39")
     workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})

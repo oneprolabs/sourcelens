@@ -50,6 +50,7 @@ class SourceWorkspace:
 
     def __init__(self, command):
         """Resolve trusted mount links; reject internal links during file reads."""
+        self.policy = (command.get("settings") or {}).get("retrieval_policy") or {}
         self.roots = {
             item["name"]: (Path(item["path"]).resolve(strict=True), target_scope(item))
             for item in command["target_dirs"]
@@ -83,6 +84,8 @@ class SourceWorkspace:
                 )
                 scanned += len(subdirs) + len(files)
                 for name in sorted(files):
+                    if name.startswith("."):
+                        continue
                     path = Path(directory) / name
                     relative = path.relative_to(root).as_posix()
                     if (
@@ -92,7 +95,7 @@ class SourceWorkspace:
                             or (recursive is not None and recursive.match(relative))
                         )
                         and not path.is_symlink()
-                        and is_path_allowed(root, path, scope, {})
+                        and is_path_allowed(root, path, scope, self.policy)
                     ):
                         matches.append(f"{alias}/{relative}")
                         if len(matches) >= MAX_LIST_RESULTS:
@@ -109,7 +112,7 @@ class SourceWorkspace:
         if not parts or any(not part or part in {".", ".."} or part.startswith(".") for part in parts):
             raise ValueError("Invalid source path")
         root, scope = self.roots[alias]
-        if not is_path_allowed(root, root.joinpath(*parts), scope, {}):
+        if not is_path_allowed(root, root.joinpath(*parts), scope, self.policy):
             raise ValueError("Unavailable source path")
         with ExitStack() as stack:
             directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
