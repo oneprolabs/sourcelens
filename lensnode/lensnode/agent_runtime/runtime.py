@@ -155,10 +155,8 @@ from ..runtime_resources import (
 )
 
 LOGGER = logging.getLogger("lensnode")
-CHATGPT_READ_ONLY_TOOLS = frozenset({
-    "ls", "read_file", "glob", "grep", "write_todos",
-    "search_workspace", "find_files", "read_workspace_file",
-})
+CHATGPT_SOURCE_TOOLS = frozenset({"search_workspace", "find_files", "read_workspace_file"})
+CHATGPT_READ_ONLY_TOOLS = CHATGPT_SOURCE_TOOLS | {"ls", "read_file", "glob", "grep", "write_todos"}
 
 
 def _model_decision_policy():
@@ -1168,27 +1166,7 @@ class LensDeepAgentRuntime:
             run_uuid=state.run_uuid,
             attempt=_decision_attempt(state),
         )
-        if state.runtime_mode.general_chat:
-            state.tools = build_general_chat_tools(
-                state.command,
-                state.resources,
-                self.config,
-                emit_event=state.emit_agent_event,
-                runtime_evidence=state.runtime_evidence,
-                on_runtime_evidence=lambda _state: (
-                    state.persist_execution_state()
-                ),
-                http_client=self.http_client,
-            )
-        else:
-            state.tools = build_agent_tools(
-                state.command,
-                state.resources,
-                self.config,
-                emit_event=state.emit_agent_event,
-                source_recorder=state.consulted_sources,
-                evidence_reranker=state.decision_ranker,
-            )
+        state.tools = self._build_runtime_tools(state)
         state.agent_extensions = prepare_agent_extensions(
             state.command,
             getattr(self.config, "workspace_path", state.resources.root),
@@ -1302,6 +1280,31 @@ class LensDeepAgentRuntime:
         state.evidence_requirement = "none"
         state.required_capabilities = []
         state.route_decision = None
+
+    def _build_runtime_tools(self, state):
+        """Use scoped source tools for ChatGPT, including general chat."""
+        chatgpt_read_only = state.command.get("chatgpt_read_only_v1") is True
+        if state.runtime_mode.general_chat and not chatgpt_read_only:
+            return build_general_chat_tools(
+                state.command,
+                state.resources,
+                self.config,
+                emit_event=state.emit_agent_event,
+                runtime_evidence=state.runtime_evidence,
+                on_runtime_evidence=lambda _state: state.persist_execution_state(),
+                http_client=self.http_client,
+            )
+        tools = build_agent_tools(
+            state.command,
+            state.resources,
+            self.config,
+            emit_event=state.emit_agent_event,
+            source_recorder=state.consulted_sources,
+            evidence_reranker=state.decision_ranker,
+        )
+        if chatgpt_read_only:
+            return [tool for tool in tools if tool.name in CHATGPT_SOURCE_TOOLS]
+        return tools
 
     def _apply_execution_extensions(self, state, decision):
         """Apply the same Plugin protocol constraints in every runtime mode."""
