@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Account closure verification emails now use the SourceLens layout and display the code prominently.
+zh-CN: 账号注销验证码邮件现已统一使用 SourceLens 样式，并突出显示验证码。
+es: Los correos de verificación para cerrar la cuenta ahora usan el diseño de SourceLens y muestran el código de forma destacada.
