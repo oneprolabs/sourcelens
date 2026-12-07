@@ -1,9 +1,11 @@
 """Versioned quick edits of an assistant's execution settings."""
 
+from django.db import transaction
 from rest_framework import serializers
 
 from accounts.audit import record_audit
 from accounts.delegation import get_active_delegation
+from lens.acp_rollout import lock_acp_opt_in
 from lens.assistant_management import StaleAssistantBatch
 from lens.model_checks import build_model_check_settings
 from lens.model_scope import configured_model_ref
@@ -29,10 +31,13 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"agent_model_ref": "Select a conversation model for ACP."})
         return attrs
 
+    @transaction.atomic
     def update(self, assistant, validated_data):
         """Merge runtime changes into the locked row without rewriting bindings."""
         if assistant.updated_at != validated_data.pop("updated_at"):
             raise StaleAssistantBatch()
+        if validated_data.get("use_acp") and not assistant.use_acp and lock_acp_opt_in().value is not True:
+            raise serializers.ValidationError({"use_acp": "ACP opt-in is disabled for this deployment."})
 
         settings = assistant.settings.copy() if isinstance(assistant.settings, dict) else {}
         current_budget = settings.get("execution_budget")
