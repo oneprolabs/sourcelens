@@ -22,8 +22,8 @@ from lens.models import ChatGPTAuthorization, ChatGPTGrant
 from rest_framework.exceptions import APIException
 
 SCOPE = "assistants:use"
-API_PATH = "/api/chatgpt"
-MCP_PATH = f"{API_PATH}/mcp"
+OAUTH_PATH = "/api/oauth"
+MCP_PATH = "/api/mcp/assistants"
 META_PATH = f"/.well-known/oauth-protected-resource{MCP_PATH}"
 ISSUER_PATH = "/.well-known/oauth-authorization-server"
 ACCESS_SECONDS = 900
@@ -116,9 +116,9 @@ def issuer_metadata(request):
     return json_response(
         {
             "issuer": client.origin,
-            "authorization_endpoint": f"{client.origin}{API_PATH}/oauth/authorize",
-            "token_endpoint": f"{client.origin}{API_PATH}/oauth/token",
-            "revocation_endpoint": f"{client.origin}{API_PATH}/oauth/revoke",
+            "authorization_endpoint": f"{client.origin}{OAUTH_PATH}/authorize",
+            "token_endpoint": f"{client.origin}{OAUTH_PATH}/token",
+            "revocation_endpoint": f"{client.origin}{OAUTH_PATH}/revoke",
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "token_endpoint_auth_methods_supported": ["client_secret_post"],

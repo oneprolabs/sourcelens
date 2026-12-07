@@ -31,9 +31,13 @@ Set these backend environment variables:
 | `CHATGPT_REDIRECT_URI` | Exact callback ChatGPT supplies; no wildcard |
 | `CHATGPT_ASSISTANTS` | Comma-separated UUIDs of assistants approved for this channel |
 
-The public MCP URL is `<origin>/api/chatgpt/mcp`. ChatGPT discovers OAuth at
-`/.well-known/oauth-protected-resource/api/chatgpt/mcp` and
-`/.well-known/oauth-authorization-server`. Create a private custom MCP
+The public MCP URL is `<origin>/api/mcp/assistants`. ChatGPT discovers OAuth at
+`/.well-known/oauth-protected-resource/api/mcp/assistants` and
+`/.well-known/oauth-authorization-server`. The issuer advertises the
+`/api/oauth/authorize`, `/api/oauth/token`, and `/api/oauth/revoke` endpoints.
+The SourceLens web consent page remains at `/chatgpt/connect`. Connections
+created with the former preview MCP URL must be recreated because their
+tokens are bound to the old resource. Create a private custom MCP
 plugin in ChatGPT, select OAuth, and provide the registered client credentials
 and `assistants:use` scope. ChatGPT sends the resource URL in the authorization
 request and uses PKCE S256 and `client_secret_post`.

@@ -12,7 +12,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 ORIGIN = "https://connector.example.test"
 CALLBACK = "https://chatgpt.com/connector/oauth/test"
-RESOURCE = f"{ORIGIN}/api/chatgpt/mcp"
+RESOURCE = f"{ORIGIN}/api/mcp/assistants"
 VERIFIER = "x" * 43
 
 
@@ -26,15 +26,27 @@ class ChatGPTProtocolTests(TestCase):
     """Test that anonymous clients cannot use tools or obtain credentials."""
 
     def test_discovery_and_authentication(self):
-        metadata = self.client.get("/.well-known/oauth-protected-resource/api/chatgpt/mcp")
+        metadata = self.client.get("/.well-known/oauth-protected-resource/api/mcp/assistants")
         self.assertEqual(metadata.json()["resource"], RESOURCE)
+        self.assertEqual(metadata.json()["authorization_servers"], [ORIGIN])
+        issuer = self.client.get("/.well-known/oauth-authorization-server").json()
+        for field, route in {
+            "authorization_endpoint": "authorize",
+            "token_endpoint": "token",
+            "revocation_endpoint": "revoke",
+        }.items():
+            self.assertEqual(issuer[field], f"{ORIGIN}/api/oauth/{route}")
         unauthorized = self.client.post(
-            "/api/chatgpt/mcp",
+            "/api/mcp/assistants",
             {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
             content_type="application/json",
         )
         self.assertEqual(unauthorized.status_code, 401)
-        self.assertIn("resource_metadata", unauthorized.headers["WWW-Authenticate"])
+        self.assertIn(
+            f'resource_metadata="{ORIGIN}/.well-known/oauth-protected-resource/api/mcp/assistants"',
+            unauthorized.headers["WWW-Authenticate"],
+        )
+        self.assertEqual(self.client.post("/api/chatgpt/mcp").status_code, 404)
 
     def test_only_the_registered_redirect_and_resource_are_valid(self):
         challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
@@ -48,8 +60,12 @@ class ChatGPTProtocolTests(TestCase):
             "code_challenge": challenge,
             "code_challenge_method": "S256",
         }
-        authorize = "/api/chatgpt/oauth/authorize"
-        for invalid in ({"redirect_uri": "https://invalid.example/other"}, {"resource": "https://other.example"}):
+        authorize = "/api/oauth/authorize"
+        for invalid in (
+            {"redirect_uri": "https://invalid.example/other"},
+            {"resource": "https://other.example"},
+            {"resource": f"{ORIGIN}/api/chatgpt/mcp"},
+        ):
             result = self.client.get(authorize, {**params, **invalid})
             self.assertEqual(result.status_code, 400)
             self.assertNotIn("Location", result.headers)
@@ -84,12 +100,12 @@ class ChatGPTProtocolTests(TestCase):
 
         def post(path, fields):
             return self.client.post(
-                f"/api/chatgpt/oauth/{path}", urlencode(fields), content_type="application/x-www-form-urlencoded"
+                f"/api/oauth/{path}", urlencode(fields), content_type="application/x-www-form-urlencoded"
             )
 
         def connect():
             pending = self.client.get(
-                "/api/chatgpt/oauth/authorize",
+                "/api/oauth/authorize",
                 {
                     "response_type": "code",
                     "client_id": "example",
@@ -102,7 +118,7 @@ class ChatGPTProtocolTests(TestCase):
                 },
             )
             request_id = parse_qs(urlsplit(pending.headers["Location"]).query)["request"][0]
-            consent = f"/api/chatgpt/oauth/consent/{request_id}"
+            consent = f"/api/oauth/consent/{request_id}"
             self.assertEqual(self.client.post(consent).status_code, 401)
             approved = self.client.post(consent, HTTP_AUTHORIZATION=f"Bearer {login}")
             code = parse_qs(urlsplit(approved.json()["return_url"]).query)["code"][0]
@@ -115,7 +131,7 @@ class ChatGPTProtocolTests(TestCase):
 
         def tool(access, name, arguments):
             return self.client.post(
-                "/api/chatgpt/mcp",
+                "/api/mcp/assistants",
                 {
                     "jsonrpc": "2.0",
                     "id": 1,

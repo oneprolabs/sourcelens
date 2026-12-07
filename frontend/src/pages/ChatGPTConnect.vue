@@ -59,7 +59,7 @@ async function connect() {
   busy.value = true
   failed.value = false
   try {
-    const response = await api.post(`/chatgpt/oauth/consent/${request}`, {})
+    const response = await api.post(`/oauth/consent/${request}`, {})
     const target = new URL(response.data.return_url)
     if (target.origin !== 'https://chatgpt.com') throw new Error()
     destination.value = target.href
