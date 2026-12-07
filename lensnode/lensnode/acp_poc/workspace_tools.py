@@ -1,0 +1,135 @@
+"""Model tools that read only the datasource roots selected for a Run."""
+
+import fnmatch
+import json
+import os
+import stat
+from contextlib import ExitStack
+from pathlib import Path
+
+from wcmatch import glob
+
+from ..workspace import is_path_allowed, target_scope
+
+MAX_FILE_ENTRIES = 20_000
+MAX_LIST_RESULTS = 80
+MAX_READ_BYTES = 256 * 1024
+MAX_LINE_COUNT = 120
+
+
+def _tool(name, description, properties, required):
+    """Declare a single read-only function in the gateway wire format."""
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {"type": "object", "properties": properties, "required": required},
+        },
+    }
+
+
+SOURCE_TOOLS = [
+    _tool(
+        "list_source_files",
+        "List files under the selected code sources. Match relative paths or filenames with a glob.",
+        {"pattern": {"type": "string"}},
+        [],
+    ),
+    _tool(
+        "read_source_file",
+        "Read up to 120 numbered lines. Use one of the relative paths returned by list_source_files.",
+        {"path": {"type": "string"}, "start_line": {"type": "integer"}},
+        ["path"],
+    ),
+]
+
+
+class SourceWorkspace:
+    """Expose only relative paths from materialized Run datasource roots."""
+
+    def __init__(self, command):
+        """Resolve trusted mount links; reject internal links during file reads."""
+        self.roots = {
+            item["name"]: (Path(item["path"]).resolve(strict=True), target_scope(item))
+            for item in command["target_dirs"]
+        }
+
+    def call(self, name, arguments):
+        """Execute a fixed read-only function, returning model-safe JSON."""
+        try:
+            args = json.loads(arguments)
+            if name == "list_source_files":
+                result = self.list_files(args.get("pattern") or "*")
+            elif name == "read_source_file":
+                result = self.read_file(args["path"], args.get("start_line", 1))
+            else:
+                raise ValueError("Unsupported function")
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            result = {"error": "Invalid request or source file unavailable."}
+        return json.dumps(result, ensure_ascii=False)
+
+    def list_files(self, pattern):
+        """List bounded relative filenames without walking repository links."""
+        if not isinstance(pattern, str) or len(pattern) > 200:
+            raise ValueError("Invalid glob")
+        recursive = glob.compile(pattern, flags=glob.GLOBSTAR) if "**" in pattern.split("/") else None
+        matches = []
+        scanned = 0
+        for alias, (root, scope) in self.roots.items():
+            for directory, subdirs, files in os.walk(root, followlinks=False):
+                subdirs[:] = sorted(
+                    name for name in subdirs if not name.startswith(".") and not (Path(directory) / name).is_symlink()
+                )
+                scanned += len(subdirs) + len(files)
+                for name in sorted(files):
+                    path = Path(directory) / name
+                    relative = path.relative_to(root).as_posix()
+                    if (
+                        (
+                            fnmatch.fnmatchcase(relative, pattern)
+                            or fnmatch.fnmatchcase(name, pattern)
+                            or (recursive is not None and recursive.match(relative))
+                        )
+                        and not path.is_symlink()
+                        and is_path_allowed(root, path, scope, {})
+                    ):
+                        matches.append(f"{alias}/{relative}")
+                        if len(matches) >= MAX_LIST_RESULTS:
+                            return {"paths": matches, "truncated": True}
+                if scanned >= MAX_FILE_ENTRIES:
+                    return {"paths": matches, "truncated": True}
+        return {"paths": matches, "truncated": False}
+
+    def read_file(self, path, start):
+        """Read a bounded line window using directory-relative no-follow opens."""
+        if not isinstance(path, str) or len(path) > 1000 or "\\" in path or type(start) is not int or start < 1:
+            raise ValueError("Invalid input")
+        alias, *parts = path.split("/")
+        if not parts or any(not part or part in {".", ".."} or part.startswith(".") for part in parts):
+            raise ValueError("Invalid source path")
+        root, scope = self.roots[alias]
+        if not is_path_allowed(root, root.joinpath(*parts), scope, {}):
+            raise ValueError("Unavailable source path")
+        with ExitStack() as stack:
+            directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            stack.callback(os.close, directory)
+            for part in parts[:-1]:
+                directory = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                stack.callback(os.close, directory)
+            file_fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            stack.callback(os.close, file_fd)
+            if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+                raise ValueError("Unavailable source path")
+            with os.fdopen(file_fd, "rb", closefd=False) as source:
+                data = source.read(MAX_READ_BYTES + 1)
+        if b"\x00" in data:
+            raise ValueError("Binary source")
+        lines = data[:MAX_READ_BYTES].decode("utf-8", errors="replace").splitlines()
+        end = start - 1 + MAX_LINE_COUNT
+        result = {
+            "path": path,
+            "lines": [f"{index}: {line[:1000]}" for index, line in enumerate(lines[start - 1 : end], start)],
+            "truncated": len(data) > MAX_READ_BYTES or len(lines) > end,
+        }
+        return result

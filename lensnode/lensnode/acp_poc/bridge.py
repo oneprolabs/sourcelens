@@ -16,12 +16,33 @@ MAX_MODEL_CALLS = 16
 
 
 @contextlib.contextmanager
-def serve_gateway(url, node_token, model_ref, run_uuid, model, *, observe=lambda *_: None):
+def serve_gateway(
+    url,
+    node_token,
+    model_ref,
+    run_uuid,
+    model,
+    *,
+    observe=lambda *_: None,
+    complete=None,
+    verify=True,
+    timeout=90,
+):
     """Expose only Responses on loopback; never pass the node token to the agent."""
     key = secrets.token_urlsafe(32)
     call_lock = threading.Lock()
     calls = 0
-    with httpx.Client(timeout=90, trust_env=False) as upstream:
+    with httpx.Client(timeout=timeout, trust_env=False, verify=verify) as upstream:
+
+        def call_model(payload):
+            nonlocal calls
+            with call_lock:
+                if calls >= MAX_MODEL_CALLS:
+                    raise ValueError("ACP model call limit reached")
+                calls += 1
+            result = upstream.post(url, json=payload, headers={"Authorization": f"Bearer {node_token}"})
+            result.raise_for_status()
+            return result.json()
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_args):
@@ -37,7 +58,6 @@ def serve_gateway(url, node_token, model_ref, run_uuid, model, *, observe=lambda
                 self.wfile.write(data)
 
             def do_POST(self):
-                nonlocal calls
                 self.connection.settimeout(10)
                 if self.path != "/v1/responses":
                     return self.error(404, "Unknown endpoint")
@@ -51,19 +71,15 @@ def serve_gateway(url, node_token, model_ref, run_uuid, model, *, observe=lambda
                     payload = gateway_payload(params, model_ref, run_uuid)
                 except (ValueError, AttributeError, KeyError, TypeError, TimeoutError):
                     return self.error(400, "Unsupported Responses request")
-                with call_lock:
-                    if calls >= MAX_MODEL_CALLS:
-                        return self.error(429, "PoC model call limit reached")
-                    calls += 1
                 try:
-                    result = upstream.post(url, json=payload, headers={"Authorization": f"Bearer {node_token}"})
+                    reply = complete(payload, call_model) if complete is not None else call_model(payload)
+                    events = list(response_events(reply, model))
+                except httpx.HTTPStatusError as exc:
+                    upstream_status = exc.response.status_code
+                    status = upstream_status if upstream_status in {401, 403, 404, 409, 429} else 502
+                    return self.error(status, f"LensNode gateway returned HTTP {upstream_status}")
                 except httpx.HTTPError:
                     return self.error(502, "LensNode gateway unavailable")
-                if result.is_error or result.is_redirect:
-                    status = result.status_code if result.status_code in {401, 403, 404, 409, 429} else 502
-                    return self.error(status, f"LensNode gateway returned HTTP {result.status_code}")
-                try:
-                    events = list(response_events(result.json(), model))
                 except (ValueError, KeyError, TypeError):
                     return self.error(502, "Unsupported LensNode gateway response")
                 body = "".join(

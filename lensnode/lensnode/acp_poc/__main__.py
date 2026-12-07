@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from .bridge import serve_gateway
 from .client import ask
+from .codex import codex_env
 
 
 def _mac_sandbox(workspace, home, agent, runtime_roots, port):
@@ -45,36 +46,6 @@ def _mac_sandbox(workspace, home, agent, runtime_roots, port):
 (allow network-outbound (remote tcp "localhost:{port}"))
 """
     return ["/usr/bin/sandbox-exec", "-p", profile]
-
-
-def _codex_env(env, base_url, key, model, *, outer_sandbox):
-    return {
-        **env,
-        "NO_BROWSER": "1",
-        # A nested macOS sandbox cannot start. The outer profile confines all descendants.
-        "INITIAL_AGENT_MODE": "agent-full-access" if outer_sandbox else "read-only",
-        "DEFAULT_AUTH_REQUEST": json.dumps({"methodId": "api-key"}),
-        "CODEX_API_KEY": key,
-        "MODEL_PROVIDER": "sourcelens_poc",
-        "CODEX_CONFIG": json.dumps(
-            {
-                "model": model,
-                "model_provider": "sourcelens_poc",
-                "model_providers": {
-                    "sourcelens_poc": {
-                        "name": "SourceLens PoC",
-                        "base_url": base_url,
-                        "wire_api": "responses",
-                        "env_key": "CODEX_API_KEY",
-                        "request_max_retries": 0,
-                        "stream_max_retries": 0,
-                    }
-                },
-                "web_search": "disabled",
-                "model_reasoning_effort": "low",
-            }
-        ),
-    }
 
 
 def main():
@@ -152,7 +123,7 @@ def main():
             "TMPDIR": str(home),
         }
         if base_url:
-            env = _codex_env(env, base_url, key, options.model, outer_sandbox=options.mac_sandbox)
+            env = codex_env(env, base_url, key, options.model, outer_sandbox=options.mac_sandbox)
         if options.mac_sandbox:
             launcher = _mac_sandbox(
                 workspace,

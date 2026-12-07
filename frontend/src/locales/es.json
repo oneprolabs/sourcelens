@@ -137,6 +137,11 @@
     "yourAddress": "Su correo electrónico de IA"
   },
   "lensNodeErrors": {
+    "acpUnavailable": "Este asistente necesita un nodo con ACP. Pide al administrador que revise el nodo o desactive ACP.",
+    "acpFailed": "ACP no pudo terminar el análisis de código. Vuelve a intentarlo o pide al administrador que revise el entorno.",
+    "acpAttachmentsUnsupported": "El análisis de código con ACP solo acepta preguntas de texto.",
+    "acpModelRequired": "Selecciona un modelo de conversación para este asistente ACP.",
+    "acpResumeUnsupported": "No se puede reanudar esta ejecución de ACP. Vuelve a enviar la pregunta.",
     "assistantArchived": "Este asistente está archivado y no puede ejecutar nuevas solicitudes.",
     "required": "Ningún nodo de ejecución está configurado para esta operación.",
     "offline": "El servicio que procesa esta solicitud no está disponible temporalmente. Reintente más tarde. Si el problema continúa, contacte con un administrador.",

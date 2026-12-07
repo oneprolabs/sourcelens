@@ -1,8 +1,8 @@
 # ACP read-only code Q&A PoC
 
 This operator-only LensNode module exercises a real ACP coding agent on a
-single, explicitly selected source snapshot. Chat, automatic dispatch, and
-the default Deep Agents runtime do not select it.
+single, explicitly selected source snapshot. This standalone command is
+separate from the [private assistant chat integration](acp-chat.md).
 
 ```text
 ACP client ── stdio / ACP v1 ── codex-acp ── Codex App Server

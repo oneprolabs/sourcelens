@@ -137,6 +137,11 @@
     "yourAddress": "您的AI智能邮箱"
   },
   "lensNodeErrors": {
+    "acpUnavailable": "此助手需要启用 ACP 的节点。请让管理员检查节点或关闭 ACP。",
+    "acpFailed": "ACP 未能完成代码分析。请重试，或让管理员检查运行时。",
+    "acpAttachmentsUnsupported": "ACP 代码分析只接受纯文本问题。",
+    "acpModelRequired": "请为此 ACP 助手选择对话模型。",
+    "acpResumeUnsupported": "这次 ACP 运行无法恢复，请重新发送问题。",
     "assistantArchived": "当前助手已归档，无法处理新的请求。",
     "required": "当前操作未配置执行节点。",
     "offline": "处理请求的服务暂时不可用。请稍后重试；若问题持续，请联系管理员。",

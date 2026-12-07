@@ -1,0 +1,101 @@
+"""Protect the ACP chat runtime's datasource and model tool boundary."""
+
+import json
+import threading
+
+import pytest
+
+from lensnode.acp_poc.workspace_tools import SourceWorkspace
+from lensnode.acp_runtime import complete_with_sources, normalize_source_references
+
+
+def test_source_workspace_lists_and_reads_only_bound_regular_files(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "code.py").write_text("FIRST = 39\nSECOND = 12\n")
+    (source / ".env").write_text("HIDDEN = 91")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("OUTSIDE = 32")
+    (source / "linked.txt").symlink_to(outside)
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(source)}]})
+    assert workspace.list_files("*")["paths"] == ["repo/code.py"]
+    assert workspace.read_file("repo/code.py", 2)["lines"] == ["2: SECOND = 12"]
+    for path in ("repo/.env", "repo/linked.txt", "repo/../outside.txt", str(outside), "other/code.py"):
+        assert "error" in json.loads(workspace.call("read_source_file", json.dumps({"path": path})))
+
+
+def test_recursive_source_globs_include_files_at_zero_directory_depth(tmp_path):
+    """Recursive globs find root files without listing hidden or linked paths."""
+    (tmp_path / "root.py").touch()
+    (tmp_path / ".hidden.py").touch()
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "nested.py").touch()
+    (tmp_path / "linked.py").symlink_to(tmp_path / "root.py")
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+
+    assert workspace.list_files("**/*") == {
+        "paths": ["repo/root.py", "repo/pkg/nested.py"],
+        "truncated": False,
+    }
+    assert workspace.list_files("**/root.py")["paths"] == ["repo/root.py"]
+    assert workspace.list_files("pkg/**/*.py")["paths"] == ["repo/pkg/nested.py"]
+
+
+def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_path):
+    (tmp_path / "code.py").write_text("FIRST = 39")
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    seen = []
+
+    def model(payload):
+        seen.append(payload)
+        offered = [tool["function"]["name"] for tool in payload.get("tools", [])]
+        assert "shell_command" not in offered
+        if len(seen) == 1:
+            return {
+                "message": {
+                    "tool_calls": [
+                        {
+                            "id": "tool-1",
+                            "type": "function",
+                            "function": {"name": "read_source_file", "arguments": '{"path":"repo/code.py"}'},
+                        }
+                    ]
+                },
+                "usage": {"total_tokens": 9},
+            }
+        assert "FIRST = 39" in payload["messages"][-1]["content"]
+        return {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 11}}
+
+    result = complete_with_sources(
+        {"messages": [{"role": "user", "content": "How much?"}], "tools": [{"function": {"name": "shell_command"}}]},
+        model,
+        workspace,
+        threading.Event(),
+        {},
+        max_turns=2,
+        max_tools=2,
+        notify=lambda _: None,
+    )
+    assert result == {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 20}}
+
+
+def test_unexpected_model_tool_never_reaches_agent():
+    with pytest.raises(ValueError, match="Unexpected ACP source tool"):
+        complete_with_sources(
+            {"messages": []},
+            lambda _: {"message": {"tool_calls": [{"function": {"name": "shell_command"}}]}},
+            None,
+            threading.Event(),
+            {},
+            max_turns=2,
+            max_tools=1,
+            notify=lambda _: None,
+        )
+
+
+def test_source_references_render_relative_and_preserve_external_links(tmp_path):
+    workspace = tmp_path / "empty-workspace"
+    answer = f"[code.py]({workspace}/repo/code.py:12) and [helper](repo/helper.py:8), [docs](https://example.org)"
+    assert normalize_source_references(answer, workspace, {"repo"}) == (
+        "`repo/code.py:12` and `repo/helper.py:8`, [docs](https://example.org)"
+    )

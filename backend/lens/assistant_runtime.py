@@ -15,8 +15,19 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
     updated_at = serializers.DateTimeField()
     agent_model_ref = serializers.UUIDField(required=False, allow_null=True)
     deep_thinking = serializers.BooleanField(required=False)
+    use_acp = serializers.BooleanField(required=False)
     max_agent_turns = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
     max_tokens = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
+
+    def validate(self, attrs):
+        """Check the effective configuration before saving a runtime choice."""
+        assistant = self.instance
+        if attrs.get("use_acp", assistant.use_acp):
+            if not assistant.can_use_acp:
+                raise serializers.ValidationError({"use_acp": "ACP requires a private code analysis assistant."})
+            if not attrs.get("agent_model_ref", assistant.agent_model_ref):
+                raise serializers.ValidationError({"agent_model_ref": "Select a conversation model for ACP."})
+        return attrs
 
     def update(self, assistant, validated_data):
         """Merge runtime changes into the locked row without rewriting bindings."""
