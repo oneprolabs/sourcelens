@@ -3,13 +3,14 @@
 import fnmatch
 import json
 import os
+import re
 import stat
 from contextlib import ExitStack
 from pathlib import Path
 
 from wcmatch import glob
 
-from ..workspace import is_path_allowed, target_scope
+from ..workspace import is_retrieval_path_allowed, target_scope
 
 MAX_FILE_ENTRIES = 20_000
 MAX_LIST_RESULTS = 80
@@ -17,6 +18,7 @@ MAX_SCAN_BYTES = 32 * 1024 * 1024
 READ_CHUNK_BYTES = 64 * 1024
 MAX_LINE_CHARS = 1000
 MAX_LINE_COUNT = 120
+LINE_ENDING = re.compile(rb"\r\n?|\n")
 
 
 def _tool(name, description, properties, required):
@@ -54,30 +56,42 @@ def _read_line_window(source, start):
     line_number = 1
     prefix = bytearray()
     lines = []
-    partial = False
 
     def append_line():
-        text = bytes(prefix).removesuffix(b"\n").removesuffix(b"\r").decode("utf-8", errors="replace")
+        text = prefix.decode("utf-8", errors="replace")
         lines.append(f"{line_number}: {text[:MAX_LINE_CHARS]}")
 
-    while remaining and len(lines) < MAX_LINE_COUNT:
-        chunk = source.readline(min(READ_CHUNK_BYTES, remaining))
+    while remaining:
+        chunk = source.read(min(READ_CHUNK_BYTES, remaining))
         if not chunk:
             break
-        if b"\x00" in chunk:
-            raise ValueError("Binary source")
+        # Consume the LF of a CRLF pair split across reads, within the byte budget.
+        if chunk.endswith(b"\r") and len(chunk) < remaining and source.peek(1).startswith(b"\n"):
+            chunk += source.read(1)
         remaining -= len(chunk)
-        if line_number >= start:
-            prefix.extend(chunk[:4 * MAX_LINE_CHARS - len(prefix)])
-        partial = not chunk.endswith(b"\n")
-        if not partial:
+        offset = 0
+        for ending in LINE_ENDING.finditer(chunk):
             if line_number >= start:
+                stop = min(ending.start(), offset + 4 * MAX_LINE_CHARS - len(prefix))
+                prefix.extend(chunk[offset:stop])
                 append_line()
                 prefix.clear()
+                if len(lines) == MAX_LINE_COUNT:
+                    end = ending.end()
+                    if b"\x00" in chunk[:end]:
+                        raise ValueError("Binary source")
+                    more_in_chunk = end < len(chunk)
+                    more = more_in_chunk or bool(source.peek(1))
+                    return lines, more, more and not more_in_chunk and remaining == 0
             line_number += 1
+            offset = ending.end()
+        if b"\x00" in chunk:
+            raise ValueError("Binary source")
+        if line_number >= start:
+            prefix.extend(chunk[offset : offset + 4 * MAX_LINE_CHARS - len(prefix)])
 
     more = bool(source.peek(1))
-    if not more and partial and line_number >= start:
+    if not more and prefix:
         append_line()
     return lines, more, more and remaining == 0
 
@@ -132,7 +146,7 @@ class SourceWorkspace:
                             or (recursive is not None and recursive.match(relative))
                         )
                         and not path.is_symlink()
-                        and is_path_allowed(root, path, scope, self.policy)
+                        and is_retrieval_path_allowed(root, path, scope, self.policy)
                     ):
                         matches.append(f"{alias}/{relative}")
                         if len(matches) >= MAX_LIST_RESULTS:
@@ -149,7 +163,7 @@ class SourceWorkspace:
         if not parts or any(not part or part in {".", ".."} or part.startswith(".") for part in parts):
             raise ValueError("Invalid source path")
         root, scope = self.roots[alias]
-        if not is_path_allowed(root, root.joinpath(*parts), scope, self.policy):
+        if not is_retrieval_path_allowed(root, root.joinpath(*parts), scope, self.policy):
             raise ValueError("Unavailable source path")
         with ExitStack() as stack:
             directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)

@@ -59,6 +59,29 @@ def test_acp_tools_apply_the_assistant_retrieval_policy(tmp_path):
     assert allowed["lines"] == ["1: VALUE = 42"]
 
 
+@pytest.mark.parametrize(
+    "policy",
+    [{"exclude_paths": ["excluded.docx"]}, {"exclude_extensions": [".docx"]}],
+)
+def test_converted_documents_inherit_source_exclusions(tmp_path, policy):
+    """Apply retrieval exclusions to converted results when listing and reading."""
+    for name in ("excluded.docx", "allowed.pdf"):
+        (tmp_path / name).touch()
+        artifact = tmp_path / f"{name}.sourcelens" / "content.md"
+        artifact.parent.mkdir()
+        artifact.write_text("Example document\n")
+    workspace = SourceWorkspace({
+        "target_dirs": [{"name": "repo", "path": str(tmp_path)}],
+        "settings": {"retrieval_policy": policy},
+    })
+
+    allowed = "repo/allowed.pdf.sourcelens/content.md"
+    excluded = "repo/excluded.docx.sourcelens/content.md"
+    assert workspace.list_files("**/content.md")["paths"] == [allowed]
+    assert "error" in json.loads(workspace.call("read_source_file", json.dumps({"path": excluded})))
+    assert workspace.read_file(allowed, 1)["lines"] == ["1: Example document"]
+
+
 def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_path):
     (tmp_path / "code.py").write_text("FIRST = 39")
     workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
@@ -111,6 +134,28 @@ def test_acp_read_pages_past_the_old_byte_limit_and_distinguishes_eof(tmp_path):
     beyond = source.read_file("repo/large.py", 1003)
     assert beyond["lines"] == []
     assert beyond["truncated"] is False
+
+
+@pytest.mark.parametrize("content", [b"first\rsecond\rthird\rfourth", b"first\r\nsecond\rthird\r\nfourth"])
+def test_acp_reads_cr_lines_and_crlf_across_chunk_boundaries(tmp_path, monkeypatch, content):
+    """Page through CR and mixed newline styles, including an unterminated last line."""
+    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.READ_CHUNK_BYTES", 6)
+    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.MAX_LINE_COUNT", 2)
+    (tmp_path / "source.py").write_bytes(content)
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+
+    assert workspace.read_file("repo/source.py", 2) == {
+        "path": "repo/source.py",
+        "lines": ["2: second", "3: third"],
+        "truncated": True,
+        "scan_limit_reached": False,
+    }
+    assert workspace.read_file("repo/source.py", 4) == {
+        "path": "repo/source.py",
+        "lines": ["4: fourth"],
+        "truncated": False,
+        "scan_limit_reached": False,
+    }
 
 
 def test_acp_read_reports_scan_limit_without_inventing_a_partial_line(tmp_path, monkeypatch):
