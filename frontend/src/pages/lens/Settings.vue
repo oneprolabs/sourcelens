@@ -33,6 +33,7 @@
               variant="outline"
               size="sm"
               :loading="loading"
+              :disabled="saving"
               @click="refreshSettings"
             >
               <RefreshCw
@@ -63,8 +64,9 @@
             <div class="space-y-4">
               <RegistrationPolicySettings
                 v-if="!isNodeSettings"
+                ref="registrationForm"
                 :value="registrationPolicy"
-                @saved="updateRegistrationPolicy"
+                :disabled="saving"
               />
               <div
                 v-for="grp in groupedSettings"
@@ -311,7 +313,7 @@
             variant="primary"
             size="sm"
             :loading="saving"
-            :disabled="!hasChanges || !!loadError"
+            :disabled="!hasChanges || registrationInvalid || !!loadError"
             @click="saveSettings"
           >
             {{ t('lensAdmin.settings.saveChanges') }}
@@ -380,12 +382,17 @@ const formErrorText = computed(() => formError.value?.() ?? '')
 const loadError = ref(false)
 const llmConfigOptions = ref([])
 const globalSettings = ref([])
+const registrationForm = ref(null)
+const registrationPolicyKey = 'auth.registration_policy'
 const registrationPolicy = computed(
   () =>
-    globalSettings.value.find((item) => item.key === 'auth.registration_policy')
+    globalSettings.value.find((item) => item.key === registrationPolicyKey)
       ?.value ?? null
 )
-function updateRegistrationPolicy(setting) {
+const registrationInvalid = computed(
+  () => registrationForm.value?.hasChanges && !registrationForm.value.canSave
+)
+function updateSavedSetting(setting) {
   globalSettings.value = [
     ...globalSettings.value.filter((item) => item.key !== setting.key),
     setting
@@ -695,12 +702,14 @@ const settingDefinitions = computed(() => {
   )
 })
 
-const hasChanges = computed(() =>
-  settingDefinitions.value.some(
-    ({ key }) =>
-      JSON.stringify(settingsForm.value[key]) !==
-      JSON.stringify(initialSettings.value[key])
-  )
+const hasChanges = computed(
+  () =>
+    registrationForm.value?.hasChanges ||
+    settingDefinitions.value.some(
+      ({ key }) =>
+        JSON.stringify(settingsForm.value[key]) !==
+        JSON.stringify(initialSettings.value[key])
+    )
 )
 
 const nodeSettingGroupOrder = ['deploy', 'runtime', 'health']
@@ -837,6 +846,7 @@ function resetSettingsForm() {
     ...initialSettings.value,
     'lens.history_budget': { ...initialSettings.value['lens.history_budget'] }
   }
+  registrationForm.value?.reset()
   formError.value = null
 }
 
@@ -845,6 +855,9 @@ function refreshSettings() {
 }
 
 async function saveSettings(event) {
+  if (saving.value || registrationInvalid.value) return
+  const registration = registrationForm.value
+  const policy = registration?.hasChanges ? registration.payload : null
   const saveButton = event.currentTarget
   const ownerDocument = saveButton.ownerDocument
   const hadSaveFocus = ownerDocument.activeElement === saveButton
@@ -876,6 +889,8 @@ async function saveSettings(event) {
   }
 
   saving.value = true
+  let savedRegularSetting = false
+  let savingRegistration = false
   try {
     for (const setting of settingDefinitions.value) {
       if (
@@ -894,20 +909,39 @@ async function saveSettings(event) {
         value,
         description: setting.description
       }
-      await updateGlobalSetting(setting.key, payload)
+      const saved = await updateGlobalSetting(setting.key, payload)
+      updateSavedSetting(saved)
+      settingsForm.value[setting.key] = value
       initialSettings.value[setting.key] =
         setting.type === 'history_budget' ? { ...value } : value
+      savedRegularSetting = true
+    }
+    if (policy) {
+      savingRegistration = true
+      updateSavedSetting(
+        await updateGlobalSetting(registrationPolicyKey, { value: policy })
+      )
     }
     showSuccess(t('lensAdmin.messages.saveSuccess'))
-    await load()
+    if (isNodeSettings.value) await load()
     return
   } catch (error) {
-    const key = lensConfigurationErrorMessage(
-      error,
-      (key) => key,
-      'lensAdmin.messages.saveFailed'
-    )
-    formError.value = () => t(key)
+    if (savingRegistration) {
+      const key = error?.response?.status === 400 ? 'invalid' : 'saveFailed'
+      formError.value = () => {
+        const reason = t(`platformRegistration.${key}`)
+        return savedRegularSetting
+          ? t('platformRegistration.partialSave', { reason })
+          : reason
+      }
+    } else {
+      const key = lensConfigurationErrorMessage(
+        error,
+        (key) => key,
+        'lensAdmin.messages.saveFailed'
+      )
+      formError.value = () => t(key)
+    }
   } finally {
     saving.value = false
   }

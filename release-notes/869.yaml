@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: Save general settings and registration policy together, and optionally allow verified email addresses from any domain to join a designated tenant.
+zh-CN: 常规配置与注册策略可一起保存，也可选择允许任意域名的邮箱在验证后加入指定租户。
+es: Guarda juntos la configuración general y la política de registro, y permite opcionalmente que los correos verificados de cualquier dominio se unan a la organización seleccionada.

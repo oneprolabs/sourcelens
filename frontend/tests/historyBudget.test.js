@@ -51,6 +51,9 @@ test('settings save validates all fields before sending and keeps budget as an o
   const saveEvent = { currentTarget: { ownerDocument: {} } }
   const context = vm.createContext({
     saving: ref(false),
+    registrationForm: ref(null),
+    registrationInvalid: ref(false),
+    isNodeSettings: ref(false),
     formError: ref(''),
     settingDefinitions: ref(definitions),
     settingsForm: ref({
@@ -72,6 +75,7 @@ test('settings save validates all fields before sending and keeps budget as an o
     showSuccess: () => {},
     updateGlobalSetting: async (key, payload) =>
       requests.push({ key, payload }),
+    updateSavedSetting: () => {},
     load: async () => {}
   })
   const start = source.indexOf('async function saveSettings(')
@@ -137,7 +141,7 @@ test('settings loading ignores stale responses and retries after a failure', asy
   assert.equal(context.loadError.value, false)
 })
 
-function saveFixture() {
+function saveFixture({ registration = null, registrationError = null } = {}) {
   const key = 'retention.run_days'
   let settle
   const promise = new Promise((resolve, reject) => {
@@ -162,20 +166,34 @@ function saveFixture() {
       document.activeElement = document.body
   })
   const calls = []
+  const saved = []
+  const registrationPolicyKey = 'auth.registration_policy'
   const context = vm.createContext({
     nextTick,
     saving,
+    registrationForm: vueRef(registration),
+    registrationInvalid: vueRef(
+      registration?.hasChanges && !registration.canSave
+    ),
+    registrationPolicyKey,
+    isNodeSettings: vueRef(false),
     formError: vueRef(''),
     settingDefinitions: vueRef([{ key, type: 'number', description: 'days' }]),
     settingsForm: vueRef({ [key]: 91 }),
     initialSettings: vueRef({ [key]: 90 }),
-    t: (key) => key,
+    t: (key, params) => (params ? `${key}: ${params.reason}` : key),
     lensConfigurationErrorMessage,
     showError: () => {},
     showSuccess: () => {},
-    load: async () => {},
+    load: async () =>
+      assert.fail('Saving global settings must preserve the mounted drafts'),
+    updateSavedSetting: (setting) => saved.push(setting),
     updateGlobalSetting: (...args) => {
       calls.push(args)
+      if (args[0] === registrationPolicyKey) {
+        if (registrationError) return Promise.reject(registrationError)
+        return Promise.resolve({ key: args[0], value: args[1].value })
+      }
       return request.promise
     }
   })
@@ -191,8 +209,70 @@ function saveFixture() {
     event.currentTarget = null
     return pending
   }
-  return { key, request, document, button, save, context, calls }
+  return { key, request, document, button, save, context, calls, saved }
 }
+
+test('the settings save waits for regular writes before sending the registration draft', async () => {
+  const policy = {
+    mode: 'join_tenant',
+    tenant_uuid: 'demo',
+    allowed_domains: ['example.invalid']
+  }
+  const registration = { hasChanges: true, canSave: true, payload: policy }
+  const { key, request, save, context, calls, saved } = saveFixture({
+    registration
+  })
+  const pending = save()
+  assert.deepEqual(
+    calls.map(([key]) => key),
+    [key]
+  )
+  request.resolve({ key, value: 91 })
+  await pending
+  assert.deepEqual(
+    calls.map(([key]) => key),
+    [key, 'auth.registration_policy']
+  )
+  assert.deepEqual(saved[1].value, policy)
+  assert.equal(context.formError.value, null)
+})
+
+test('a rejected registration write leaves its draft intact and marks successful regular writes saved', async () => {
+  const policy = {
+    mode: 'join_tenant',
+    tenant_uuid: 'demo',
+    allowed_domains: ['example.invalid']
+  }
+  const registration = { hasChanges: true, canSave: true, payload: policy }
+  const registrationError = { response: { status: 400 } }
+  const { key, request, save, context, calls, saved } = saveFixture({
+    registration,
+    registrationError
+  })
+  const pending = save()
+  request.resolve({ key, value: 91 })
+  await pending
+  assert.equal(context.initialSettings.value[key], 91)
+  assert.deepEqual(saved, [{ key, value: 91 }])
+  assert.deepEqual(context.registrationForm.value.payload, policy)
+  assert.equal(
+    context.formError.value(),
+    'platformRegistration.partialSave: platformRegistration.invalid'
+  )
+  await save()
+  assert.deepEqual(
+    calls.map(([key]) => key),
+    [key, 'auth.registration_policy', 'auth.registration_policy']
+  )
+})
+
+test('an incomplete registration draft blocks the settings save before any writes', async () => {
+  const { save, calls } = saveFixture({
+    registration: { hasChanges: true, canSave: false }
+  })
+  await save()
+  assert.deepEqual(calls, [])
+})
 
 test('a failed save re-enables and refocuses Save while preserving the unsaved draft', async () => {
   const { key, request, document, button, save, context, calls } = saveFixture()

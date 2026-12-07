@@ -11,16 +11,18 @@
     "explanation": {
       "invite_only": "New users join by accepting an invitation.",
       "create_tenant": "Each new user gets a private tenant and becomes its first administrator.",
-      "join_tenant": "People with a verified email from an allowed domain join as members."
+      "join_tenant": "People who meet the domain rules can verify their email and join as members."
     },
     "tenant": "Destination tenant",
     "chooseTenant": "Select an active tenant",
     "tenantMissing": "The saved tenant is no longer active. Select another tenant.",
     "tenantsFailed": "Could not load active tenants.",
+    "allowAllDomains": "Allow all email domains",
+    "allowAllDomainsHelp": "When enabled, people can verify any email address, including a personal address, and join the selected tenant as members. Turn this off to use the domain allowlist again.",
     "domains": "Allowed email domains",
     "domainsHelp": "Enter organization-owned domains, separated by lines or commas. Subdomains must be listed separately.",
-    "save": "Save registration policy",
-    "saved": "Registration policy saved.",
+    "incomplete": "Select an active tenant and enter 1 to 100 allowed email domains before saving.",
+    "partialSave": "Regular settings were saved, but the registration policy was not. {reason}",
     "invalid": "Choose an active tenant and enter valid email domains without wildcards.",
     "saveFailed": "Could not save the registration policy."
   },
