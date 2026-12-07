@@ -1541,6 +1541,10 @@ class LensDeepAgentRuntime:
         state.capability_middleware = CapabilityBoundaryMiddleware(
             emit_event=state.emit_agent_event,
             required_capabilities=state.required_capabilities,
+            allowed_tools=(
+                {"ls", "read_file", "glob", "grep", "write_todos"}
+                if state.command.get("chatgpt_read_only_v1") is True else None
+            ),
             require_initial_plan=(
                 state.route_decision["route"] == "plan_execute" and state.runtime_mode.general_chat
             ),
@@ -1585,11 +1589,13 @@ class LensDeepAgentRuntime:
             if state.root_observation_id or state.trajectory is not None
             else None
         )
-        use_subagents = self._subagents_enabled(state)
+        chatgpt_read_only = state.command.get("chatgpt_read_only_v1") is True
+        use_subagents = not chatgpt_read_only and self._subagents_enabled(state)
         dynamic_subagents = self._build_configured_subagents(state) if use_subagents else []
-        backend = _build_execution_backend(
-            self.config,
-            state.resources.root,
+        backend = (
+            FilesystemBackend(root_dir=str(state.resources.root), virtual_mode=True)
+            if chatgpt_read_only
+            else _build_execution_backend(self.config, state.resources.root)
         )
         state.kwargs = {
             "model": state.model,

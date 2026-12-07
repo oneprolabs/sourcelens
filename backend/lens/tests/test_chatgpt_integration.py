@@ -1,0 +1,164 @@
+"""Exercise the connector's discovery and server-side authorization boundaries."""
+
+import base64
+import hashlib
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+from accounts.models import Tenant, TenantMembership
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from lens.models import Assistant, ChatGPTInvocation, LensNode, Message, Run, Session
+from rest_framework_simplejwt.tokens import RefreshToken
+
+ORIGIN = "https://connector.example.test"
+CALLBACK = "https://chatgpt.com/connector/oauth/test"
+RESOURCE = f"{ORIGIN}/api/chatgpt/mcp"
+VERIFIER = "x" * 43
+
+
+@override_settings(
+    CHATGPT_ORIGIN=ORIGIN,
+    CHATGPT_CLIENT_ID="example",
+    CHATGPT_CLIENT_SECRET="fixture-secret",
+    CHATGPT_REDIRECT_URI=CALLBACK,
+)
+class ChatGPTProtocolTests(TestCase):
+    """Test that anonymous clients cannot use tools or obtain credentials."""
+
+    def test_discovery_and_authentication(self):
+        metadata = self.client.get("/.well-known/oauth-protected-resource/api/chatgpt/mcp")
+        self.assertEqual(metadata.json()["resource"], RESOURCE)
+        unauthorized = self.client.post(
+            "/api/chatgpt/mcp",
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            content_type="application/json",
+        )
+        self.assertEqual(unauthorized.status_code, 401)
+        self.assertIn("resource_metadata", unauthorized.headers["WWW-Authenticate"])
+
+    def test_only_the_registered_redirect_and_resource_are_valid(self):
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
+        params = {
+            "response_type": "code",
+            "client_id": "example",
+            "redirect_uri": CALLBACK,
+            "scope": "assistants:use",
+            "state": "test-state",
+            "resource": RESOURCE,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
+        authorize = "/api/chatgpt/oauth/authorize"
+        for invalid in ({"redirect_uri": "https://invalid.example/other"}, {"resource": "https://other.example"}):
+            result = self.client.get(authorize, {**params, **invalid})
+            self.assertEqual(result.status_code, 400)
+            self.assertNotIn("Location", result.headers)
+        valid = self.client.get(authorize, params)
+        self.assertEqual(valid.status_code, 302)
+        location = urlsplit(valid.headers["Location"])
+        self.assertEqual(location.path, "/chatgpt/connect")
+        self.assertEqual(list(parse_qs(location.query)), ["request"])
+
+    def test_code_and_refresh_rotation_and_revocation(self):
+        tenant = Tenant.objects.create(name="Example", slug="example")
+        user = get_user_model().objects.create_user(username="member")
+        member = TenantMembership.objects.create(tenant=tenant, user=user)
+        node = LensNode.objects.create(name="Node", labels={"chatgpt_read_only_v1": True})
+        assistant = Assistant.objects.create(
+            name="Example", slug="example", tenant=tenant, owner_user=user, lensnode=node
+        )
+        outside = Tenant.objects.create(name="Other", slug="other")
+        other = Assistant.objects.create(
+            name="Other",
+            slug="other",
+            tenant=outside,
+            lensnode=node,
+            visibility=Assistant.Visibility.PUBLIC,
+        )
+        with self.settings(CHATGPT_ASSISTANTS=(str(assistant.uuid), str(other.uuid)), CACHE_BACKEND="locmem"):
+            self._exercise_grants(user, member, tenant, assistant)
+
+    def _exercise_grants(self, user, member, tenant, assistant):
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
+        login = str(RefreshToken.for_user(user).access_token)
+
+        def post(path, fields):
+            return self.client.post(
+                f"/api/chatgpt/oauth/{path}", urlencode(fields), content_type="application/x-www-form-urlencoded"
+            )
+
+        def connect():
+            pending = self.client.get(
+                "/api/chatgpt/oauth/authorize",
+                {
+                    "response_type": "code",
+                    "client_id": "example",
+                    "redirect_uri": CALLBACK,
+                    "scope": "assistants:use",
+                    "state": "test-state",
+                    "resource": RESOURCE,
+                    "code_challenge": challenge,
+                    "code_challenge_method": "S256",
+                },
+            )
+            request_id = parse_qs(urlsplit(pending.headers["Location"]).query)["request"][0]
+            consent = f"/api/chatgpt/oauth/consent/{request_id}"
+            self.assertEqual(self.client.post(consent).status_code, 401)
+            approved = self.client.post(consent, HTTP_AUTHORIZATION=f"Bearer {login}")
+            code = parse_qs(urlsplit(approved.json()["return_url"]).query)["code"][0]
+            auth = {"client_id": "example", "client_secret": "fixture-secret"}
+            fields = {**auth, "grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK}
+            self.assertEqual(post("token", {**fields, "code_verifier": "z" * 43}).status_code, 400)
+            tokens = post("token", {**fields, "code_verifier": VERIFIER}).json()
+            self.assertEqual(post("token", {**fields, "code_verifier": VERIFIER}).status_code, 400)
+            return tokens
+
+        def tool(access, name, arguments):
+            return self.client.post(
+                "/api/chatgpt/mcp",
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": name, "arguments": arguments},
+                },
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {access}",
+            )
+
+        first, second = connect(), connect()
+        eligible = tool(first["access_token"], "list_assistants", {}).json()
+        self.assertEqual(
+            eligible["result"]["structuredContent"]["assistants"],
+            [
+                {"id": str(assistant.uuid), "name": assistant.name},
+            ],
+        )
+        session = Session.objects.create(user=user, tenant=tenant, assistant=assistant, source=Session.Source.CHATGPT)
+        question = Message.objects.create(session=session, sequence=1, role="user", content="Question")
+        answer = Message.objects.create(session=session, sequence=2, role="assistant", content="Result [[source:a]]")
+        run = Run.objects.create(
+            session=session, tenant=tenant, input_message=question, output_message=answer, status=Run.Status.DONE
+        )
+        from lens.chatgpt.oauth import digest
+        from lens.models import ChatGPTGrant
+
+        grant = ChatGPTGrant.objects.get(access_digest=digest(first["access_token"]))
+        ChatGPTInvocation.objects.create(grant=grant, run=run)
+        arguments = {"run_reference": str(run.uuid)}
+        self.assertEqual(
+            tool(first["access_token"], "get_run_result", arguments).json()["result"]["structuredContent"]["answer"],
+            "Result",
+        )
+        self.assertTrue(tool(second["access_token"], "get_run_result", arguments).json()["result"]["isError"])
+
+        auth = {"client_id": "example", "client_secret": "fixture-secret"}
+        fields = {**auth, "grant_type": "refresh_token", "refresh_token": first["refresh_token"]}
+        rotated = post("token", fields).json()
+        self.assertEqual(post("token", fields).status_code, 400)
+        self.assertEqual(tool(first["access_token"], "list_assistants", {}).status_code, 401)
+        self.assertEqual(post("revoke", {**auth, "token": rotated["refresh_token"]}).status_code, 200)
+        self.assertEqual(tool(rotated["access_token"], "list_assistants", {}).status_code, 401)
+        member.auth_version += 1
+        member.save(update_fields=["auth_version"])
+        self.assertEqual(tool(second["access_token"], "list_assistants", {}).status_code, 401)

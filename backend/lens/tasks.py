@@ -4584,3 +4584,11 @@ def dispatch_alerts_task():
     ).order_by("next_attempt_at")[:25]
     for delivery_uuid in due.values_list("uuid", flat=True):
         send_alert_delivery(delivery_uuid)
+
+
+@shared_task(name="lens.cleanup_chatgpt_authorizations")
+def cleanup_chatgpt_authorizations():
+    """Delete expired OAuth requests and unused authorization codes."""
+    from lens.models import ChatGPTAuthorization
+
+    return ChatGPTAuthorization.objects.filter(expires_at__lte=timezone.now()).delete()[0]

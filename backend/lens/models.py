@@ -1502,6 +1502,7 @@ class Session(TimestampedUUIDModel):
 
     class Source(models.TextChoices):
         USER = "user", "User"
+        CHATGPT = "chatgpt", "ChatGPT"
         EVALUATION = "evaluation", "Evaluation"
 
     class RoutingMode(models.TextChoices):
@@ -2907,3 +2908,40 @@ class NotificationRecordScope(models.Model):
         "agentcore_notifier.NotificationRecord", on_delete=models.CASCADE, related_name="ownership"
     )
     tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
+
+
+class ChatGPTAuthorization(TimestampedUUIDModel):
+    """Short-lived consent request and one-time authorization code."""
+
+    client_id = models.CharField(max_length=160)
+    redirect_uri = models.URLField(max_length=512)
+    resource = models.URLField(max_length=512)
+    state = models.CharField(max_length=512)
+    challenge = models.CharField(max_length=43)
+    expires_at = models.DateTimeField(db_index=True)
+    code_digest = models.CharField(max_length=64, null=True, unique=True)
+    membership = models.ForeignKey("accounts.TenantMembership", null=True, on_delete=models.CASCADE)
+    membership_version = models.PositiveBigIntegerField(null=True)
+    assistants = models.JSONField(default=list)
+
+
+class ChatGPTGrant(TimestampedUUIDModel):
+    """Durable, revocable OAuth grant isolated from SourceLens login credentials."""
+
+    membership = models.ForeignKey("accounts.TenantMembership", on_delete=models.CASCADE)
+    membership_version = models.PositiveBigIntegerField()
+    client_id = models.CharField(max_length=160)
+    resource = models.URLField(max_length=512)
+    assistants = models.JSONField(default=list)
+    access_digest = models.CharField(max_length=64, unique=True)
+    refresh_digest = models.CharField(max_length=64, unique=True)
+    access_expires_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(null=True)
+
+
+class ChatGPTInvocation(models.Model):
+    """Associate connector-created work with the grant that started it."""
+
+    grant = models.ForeignKey(ChatGPTGrant, on_delete=models.CASCADE, related_name="invocations")
+    run = models.OneToOneField(Run, on_delete=models.CASCADE, related_name="chatgpt_invocation")

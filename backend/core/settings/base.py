@@ -634,3 +634,10 @@ SPECTACULAR_SETTINGS = {
         },
     ],
 }
+
+# ChatGPT OAuth activates only for an explicitly configured client and assistants.
+CHATGPT_ORIGIN = os.environ.get("CHATGPT_ORIGIN", "").rstrip("/")
+CHATGPT_CLIENT_ID = os.environ.get("CHATGPT_CLIENT_ID", "")
+CHATGPT_CLIENT_SECRET = os.environ.get("CHATGPT_CLIENT_SECRET", "")
+CHATGPT_REDIRECT_URI = os.environ.get("CHATGPT_REDIRECT_URI", "")
+CHATGPT_ASSISTANTS = tuple(value.strip() for value in os.environ.get("CHATGPT_ASSISTANTS", "").split(",") if value.strip())
