@@ -35,6 +35,8 @@ def _system_prompt(
             workspace_guide=workspace_guide,
             runtime_guidance=runtime_guidance,
         )
+    if command.get("chatgpt_read_only_v1") is True:
+        return prompt + "\n\n" + _answer_evidence_guidance()
     if mcp_deferred:
         prompt += (
             "\n\nAdditional Plugin and MCP tool schemas are deferred to conserve context. "
@@ -486,6 +488,28 @@ def _general_chat_system_prompt(
 
     answer_language = _command_answer_language(command)
     language_requirement = _answer_language_requirement(answer_language)
+    if command.get("chatgpt_read_only_v1") is True:
+        plan_guidance = (
+            "Before using a source tool, use write_todos to record a concise numbered plan. "
+            if command.get("runtime_route") == "plan_execute"
+            else ""
+        )
+        return (
+            f"{_platform_safety_boundary()}\n"
+            f"{language_requirement}\n\n"
+            f"{_workspace_guide_prompt(workspace_guide)}"
+            "Answer the user in text through SourceLens in ChatGPT. "
+            f"{plan_guidance}"
+            "For questions about the assistant's sources, use search_workspace "
+            "or find_files to locate relevant material, then use "
+            "read_workspace_file to verify it. Use only the mounted sources "
+            "reachable through these tools. If no relevant source can be read, "
+            "say what could not be verified. For self-contained questions, "
+            "answer directly. Do not claim to change records or create files. "
+            "When citing a file you read, add [[source: <path>]] using its "
+            "path from the tool result; never invent a path.\n\n"
+            f"{_confidentiality_guidance()}"
+        )
     if command.get("routing_mode") == "smart":
         return _smart_collaboration_system_prompt(
             command,

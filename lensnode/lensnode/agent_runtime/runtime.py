@@ -1386,6 +1386,13 @@ class LensDeepAgentRuntime:
                 has_bound_skills=bool(state.resources.skill_paths),
                 image_data_urls=state.command.get("image_data_urls"),
             )
+        if (
+            state.command.get("chatgpt_read_only_v1") is True
+            and state.command.get("target_dirs")
+            and state.route_decision["route"] == "direct_answer"
+        ):
+            # Preserve classifier requirements while keeping sources available to the answer loop.
+            state.route_decision = {**state.route_decision, "route": "direct_execute"}
         state.route_decision = self._apply_execution_extensions(state, state.route_decision)
         if not route_was_resumed and state.checkpoint_ready:
             save_resume_metadata(
