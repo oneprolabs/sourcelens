@@ -243,7 +243,12 @@ def _inspect_git_path(target, config, result):
                 "source_compatible": False,
                 "status": "blocked",
                 "message_code": "not_git_repo",
-                "message": "Directory is not empty and is not a Git repo.",
+                "message": (
+                    "Directory is not empty and is not a Git repo. "
+                    "Use an empty target directory, or ask the LensNode "
+                    "administrator to verify ownership, back up and move "
+                    "the existing directory, then retry this data source."
+                ),
             }
         )
         return result
@@ -280,7 +285,9 @@ def sync_datasource(command, workspace_path=WORKSPACE_ROOT, emit=None):
     if not target:
         return result
     context = _sync_context(command, target)
-    manifest_store.write_datasource_marker(target, context)
+    # A failed Git collection may have created only an empty clone target.
+    if source_type != "git" or result.get("status") != "failed":
+        manifest_store.write_datasource_marker(target, context)
     sync_items = result.pop("_sync_items", [])
     changed_paths = result.pop("_changed_paths", [])
     deleted_paths = result.pop("_deleted_paths", [])
@@ -3073,8 +3080,35 @@ def _resolve_git_repository_target(
             "LENS_SOURCE_GIT_LAYOUT_MIGRATION_REQUIRED"
         )
     if single_repository:
+        if _is_git_marker_only_root(root, datasource_uuid):
+            return identity, canonical
         return identity, root
     return identity, canonical
+
+
+def _is_git_marker_only_root(root, datasource_uuid):
+    """Identify the marker left behind by a failed first Git sync."""
+
+    marker = root / manifest_store.MARKER_FILE
+    if (
+        not datasource_uuid
+        or marker.is_symlink()
+        or not marker.is_file()
+        or any(child != marker for child in root.iterdir())
+    ):
+        return False
+    try:
+        if marker.stat().st_nlink != 1:
+            return False
+        payload = manifest_store.read_manifest_marker(root)
+    except (OSError, UnicodeDecodeError):
+        return False
+    return (
+        payload.get("schema_version") == 1
+        and payload.get("datasource_uuid") == str(datasource_uuid)
+        and payload.get("source_type") == "git"
+        and payload.get("target_path") == str(root)
+    )
 
 
 def _is_owned_git_repository(path, datasource_uuid):

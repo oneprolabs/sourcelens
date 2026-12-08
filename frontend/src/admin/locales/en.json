@@ -4058,7 +4058,7 @@
         "not_directory": "Target path exists but is not a directory.",
         "empty": "Directory is empty and can be used.",
         "merge": "Directory exists; files may be merged by sync.",
-        "not_git_repo": "Directory is not empty and is not a Git repo.",
+        "not_git_repo": "Directory is not empty and is not a Git repo. Use an empty target directory, or ask the LensNode administrator to verify ownership, back up and move the existing directory, then retry this data source.",
         "remote_mismatch": "Existing Git remote does not match repo URL.",
         "git_update": "Existing Git repository can be updated.",
         "datasource_path_in_use": "This directory is already used by another datasource. Choose a different directory to avoid source data and incremental manifest conflicts.",

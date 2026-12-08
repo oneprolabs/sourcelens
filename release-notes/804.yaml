@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: Retry a Git data source after correcting a failed first sync. If the target directory contains files that cannot be safely attributed to the source, the error explains how to proceed without losing them.
+zh-CN: 修正 Git 数据源配置后，可重试失败的首次同步。若无法确认目标目录中的文件归属，错误信息会说明如何保留文件并安全重试。
+es: Vuelve a sincronizar una fuente Git tras corregir el primer intento fallido. Si no se puede confirmar a qué fuente pertenecen los archivos del directorio, el mensaje explica cómo continuar sin perderlos.

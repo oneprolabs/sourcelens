@@ -4058,7 +4058,7 @@
         "not_directory": "La ruta de destino existe pero no es un directorio.",
         "empty": "El directorio está vacío y puede usarse.",
         "merge": "El directorio existe; los archivos pueden fusionarse mediante la sincronización.",
-        "not_git_repo": "El directorio no está vacío y no es un repositorio Git.",
+        "not_git_repo": "El directorio no está vacío y no es un repositorio Git. Usa un directorio vacío o pide al administrador de LensNode que confirme de quién es el directorio actual, haga una copia de seguridad y lo mueva. Después, vuelve a sincronizar esta fuente.",
         "remote_mismatch": "El remoto Git existente no coincide con la URL del repositorio.",
         "git_update": "El repositorio Git existente se puede actualizar.",
         "datasource_path_in_use": "Este directorio ya es utilizado por otra fuente de datos. Elija un directorio diferente para evitar conflictos de datos de origen y manifiestos incrementales.",
