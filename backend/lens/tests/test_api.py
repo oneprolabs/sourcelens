@@ -7744,6 +7744,46 @@ class LensApiTests(TestCase):
         self.assertEqual(history.data["results"][0]["metadata"], detail.data["metadata"])
         self.assertEqual(detail.data["metadata"], {"progress_message_code": "datasource_upload_duplicate"})
 
+    def test_datasource_upload_history_exposes_only_known_node_failure_codes(self):
+        """Show actionable node errors without returning internal diagnostics."""
+        from accounts.models import Tenant, TenantMembership
+
+        tenant = Tenant.objects.create(name="Upload tenant", slug="upload-history-tenant")
+        TenantMembership.objects.create(user=self.user, tenant=tenant, role="tenant_admin")
+        self.user.profile.platform_role = ""
+        self.user.profile.save(update_fields=["platform_role"])
+        self.datasource.tenant = tenant
+        self.datasource.save(update_fields=["tenant"])
+
+        path = f"/api/lens/admin/datasources/{self.datasource.uuid}/sync-tasks/"
+        params = {"task_type": "lens_datasource_upload", "metadata_fields": "filename"}
+        tasks = [
+            TaskExecution.objects.create(
+                task_id=f"datasource-history-{index}",
+                task_name="Upload a file",
+                module="lens_datasource_upload",
+                status="FAILURE",
+                metadata={
+                    "datasource_uuid": str(self.datasource.uuid),
+                    "filename": "report.md",
+                },
+                error=error,
+            )
+            for index, error in enumerate(("LENSNODE_REQUIRED", "LENSNODE_REQUIRED: internal diagnostic"))
+        ]
+
+        with CaptureQueriesContext(connection) as queries:
+            history = self.client.get(path, params)
+
+        self.assertEqual(history.status_code, 200, history.data)
+        self.assertLessEqual(len(queries), 4)
+        rows = {row["id"]: row for row in history.data["results"]}
+        for task, expected in zip(tasks, ("LENSNODE_REQUIRED", None), strict=True):
+            detail = self.client.get(f"{path}{task.pk}/", params)
+            self.assertEqual(detail.status_code, 200, detail.data)
+            self.assertEqual(rows[task.pk]["error"], expected)
+            self.assertEqual(detail.data["error"], expected)
+
     @patch("lens.views.datasources.list_datasource_files")
     def test_datasource_files_returns_manifest_catalog(self, list_files):
         list_files.return_value = {
