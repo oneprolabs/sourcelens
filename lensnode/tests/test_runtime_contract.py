@@ -10,6 +10,7 @@ prompt guidance, instead of degrading at runtime.
 
 from importlib import metadata
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -18,10 +19,12 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 
 import deepagents.graph
 from deepagents import create_deep_agent
+from deepagents.backends import FilesystemBackend
 
 from lensnode.agent_runtime.assembly import _agent_middleware, _fast_subagent
-from lensnode.agent_runtime.runtime import _build_execution_backend
+from lensnode.agent_runtime.runtime import LensDeepAgentRuntime, _build_execution_backend
 from lensnode.agent_runtime.system_prompts import _system_prompt
+from lensnode.runtime_modes import runtime_mode_for
 
 
 MIN_DEEPAGENTS_VERSION = (0, 7, 15)
@@ -113,6 +116,42 @@ def test_main_stack_keeps_planning_and_filesystem_contract(built_agent):
         "grep",
         "execute",
     } <= _tool_names(filesystem)
+
+
+@pytest.mark.parametrize("task", ["knowledge_qa", "code_analysis"])
+def test_chatgpt_modes_without_routing_gates_hide_write_tools(task, tmp_path, monkeypatch):
+    """The model must see read tools but no writes in either implicit route."""
+    command = {"task": task, "chatgpt_read_only_v1": True}
+    state = SimpleNamespace(
+        command=command,
+        runtime_mode=runtime_mode_for(command),
+        capability_middleware=None,
+        required_capabilities=[],
+        emit_agent_event=Mock(),
+        persist_execution_state=Mock(),
+        runtime_evidence={},
+        resume_state=None,
+        tool_call_budget=20,
+    )
+    assert LensDeepAgentRuntime(SimpleNamespace())._route_runtime(state) is None
+
+    advertised = set()
+
+    def bind_tools(model, tools, **kwargs):
+        advertised.update(tool.name for tool in tools)
+        return model
+
+    monkeypatch.setattr(_SilentModel, "bind_tools", bind_tools)
+    agent = create_deep_agent(
+        model=_SilentModel(),
+        backend=FilesystemBackend(root_dir=tmp_path, virtual_mode=True),
+        subagents=[],
+        middleware=_agent_middleware(command, None, capability_middleware=state.capability_middleware),
+    )
+    agent.invoke({"messages": [{"role": "user", "content": "Inspect the source."}]})
+
+    assert "read_file" in advertised
+    assert advertised.isdisjoint({"write_file", "edit_file", "execute", "task"})
 
 
 def test_general_purpose_subagent_keeps_planning_tool():
