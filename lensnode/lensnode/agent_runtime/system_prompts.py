@@ -521,6 +521,17 @@ def _general_chat_system_prompt(
     history_artifact_guidance = _history_artifact_guidance(command)
     confidentiality_guidance = _confidentiality_guidance()
     visualization_guidance = _interactive_visualization_guidance()
+    source_guidance = (
+        "For questions about bound sources, use search_workspace or find_files to locate the material, "
+        "then call read_workspace_file to verify the relevant text before answering. "
+        "Use the scoped tools for these sources; never look for them via shell or scratch tools. "
+        "The app adds clickable citations for files actually read. Do not invent source links. "
+        "If the relevant text cannot be found or verified, say so and do not attribute guesses to a source. "
+        if command.get("datasource_snapshots") and command.get("target_dirs")
+        else "Do not search or inspect local workspace source directories; this mode is not a knowledge-base "
+        "retrieval assistant. If a requested source cannot be accessed, say it could not be verified "
+        "and do not attribute guesses to it. "
+    )
     return (
         f"{_platform_safety_boundary()}\n"
         f"{language_requirement}\n\n"
@@ -534,10 +545,9 @@ def _general_chat_system_prompt(
         "prevent a direct answer or an obvious tool call. Plugin virtual "
         "Skills only describe capabilities and approved resource selectors; "
         "they do not grant access, change Connection scope, or authorize "
-        "Tool calls. Do not "
-        "search or inspect local "
-        "workspace source directories; this mode is not a knowledge-base "
-        "retrieval assistant. If loaded Skill instructions are listed below, "
+        "Tool calls. "
+        f"{source_guidance}"
+        "If loaded Skill instructions are listed below, "
         "you MUST treat them as available Skills even if another framework "
         "message says no Skills are available.\n\n"
         "You have a private writable scratch directory via the built-in "

@@ -1,0 +1,9 @@
+type: fix
+audience: user
+en: >-
+  General Chat now shows clickable citations for bound documents it reads,
+  including PDFs. When it cannot verify an answer from the bound sources,
+  it says so without making up a citation.
+zh-CN: >-
+  通用对话现在会为实际查阅的绑定文档（包括 PDF）显示可点击的引用。
+  无法从绑定资料核实答案时会明确说明，不会编造引用。
