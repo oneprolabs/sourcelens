@@ -1,0 +1,12 @@
+type: feature
+audience: admin
+en: >-
+  Administrators can opt private code analysis assistants into read-only Codex
+  chat on ACP-enabled LensNodes. Deep Agents remains the default.
+zh-CN: >-
+  管理员可以为私有代码分析助手启用只读 Codex 聊天，需要支持 ACP 的 LensNode。
+  默认仍使用 Deep Agents。
+es: >-
+  Los administradores pueden habilitar el chat de solo lectura con Codex en
+  asistentes privados de análisis de código mediante nodos LensNode con ACP.
+  Deep Agents sigue siendo la opción predeterminada.

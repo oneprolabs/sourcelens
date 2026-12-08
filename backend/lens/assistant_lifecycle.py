@@ -88,7 +88,7 @@ def lock_work_user(user):
 
 
 @transaction.atomic
-def create_assistant_session(assistant_uuid, user, title=""):
+def create_assistant_session(assistant_uuid, user, title="", *, source=Session.Source.USER):
     """Create a session while serializing against assistant archival."""
 
     try:
@@ -121,6 +121,7 @@ def create_assistant_session(assistant_uuid, user, title=""):
     session = Session.objects.create(
         tenant=get_user_tenant(user),
         assistant=assistant,
+        source=source,
         **session_owner_values(user),
         title=normalized_title,
         title_manually_edited=bool(normalized_title),

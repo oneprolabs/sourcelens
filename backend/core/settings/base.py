@@ -49,6 +49,7 @@ LENS_PLUGIN_ROOTS = list(dict.fromkeys([
 
 # Release version stamped into the backend image by the build pipeline.
 APP_VERSION = os.getenv("APP_VERSION", "")
+LENS_ACP_OPT_IN_DEFAULT = os.getenv("LENS_ACP_OPT_IN_DEFAULT", "1") == "1"
 
 # Environment variables are loaded via docker-compose env_file configuration
 # All settings use os.getenv() to read from environment variables
@@ -634,3 +635,10 @@ SPECTACULAR_SETTINGS = {
         },
     ],
 }
+
+# ChatGPT OAuth activates only for an explicitly configured client and assistants.
+CHATGPT_ORIGIN = os.environ.get("CHATGPT_ORIGIN", "").rstrip("/")
+CHATGPT_CLIENT_ID = os.environ.get("CHATGPT_CLIENT_ID", "")
+CHATGPT_CLIENT_SECRET = os.environ.get("CHATGPT_CLIENT_SECRET", "")
+CHATGPT_REDIRECT_URI = os.environ.get("CHATGPT_REDIRECT_URI", "")
+CHATGPT_ASSISTANTS = tuple(value.strip() for value in os.environ.get("CHATGPT_ASSISTANTS", "").split(",") if value.strip())

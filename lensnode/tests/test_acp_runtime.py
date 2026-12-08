@@ -1,0 +1,197 @@
+"""Protect the ACP chat runtime's datasource and model tool boundary."""
+
+import json
+import threading
+
+import pytest
+
+from lensnode.acp_poc.workspace_tools import SourceWorkspace
+from lensnode.acp_runtime import complete_with_sources, normalize_source_references
+
+
+def test_source_workspace_lists_and_reads_only_bound_regular_files(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "code.py").write_text("FIRST = 39\nSECOND = 12\n")
+    (source / ".env").write_text("HIDDEN = 91")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("OUTSIDE = 32")
+    (source / "linked.txt").symlink_to(outside)
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(source)}]})
+    assert workspace.list_files("*")["paths"] == ["repo/code.py"]
+    assert workspace.read_file("repo/code.py", 2)["lines"] == ["2: SECOND = 12"]
+    for path in ("repo/.env", "repo/linked.txt", "repo/../outside.txt", str(outside), "other/code.py"):
+        assert "error" in json.loads(workspace.call("read_source_file", json.dumps({"path": path})))
+
+
+def test_recursive_source_globs_include_files_at_zero_directory_depth(tmp_path):
+    """Recursive globs find root files without listing hidden or linked paths."""
+    (tmp_path / "root.py").touch()
+    (tmp_path / ".hidden.py").touch()
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "nested.py").touch()
+    (tmp_path / "linked.py").symlink_to(tmp_path / "root.py")
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+
+    assert workspace.list_files("**/*") == {
+        "paths": ["repo/root.py", "repo/pkg/nested.py"],
+        "truncated": False,
+    }
+    assert workspace.list_files("**/root.py")["paths"] == ["repo/root.py"]
+    assert workspace.list_files("pkg/**/*.py")["paths"] == ["repo/pkg/nested.py"]
+
+
+def test_acp_tools_apply_the_assistant_retrieval_policy(tmp_path):
+    for filename in ("allowed.py", "excluded.py", ".hidden.py"):
+        (tmp_path / filename).write_text("VALUE = 42\n")
+    workspace = SourceWorkspace({
+        "target_dirs": [{"name": "repo", "path": str(tmp_path)}],
+        "settings": {"retrieval_policy": {"exclude_paths": ["excluded.py"], "include_hidden": True}},
+    })
+
+    listed = json.loads(workspace.call("list_source_files", '{"pattern":"**/*"}'))
+    assert listed["paths"] == ["repo/allowed.py"]
+    denied = json.loads(workspace.call("read_source_file", '{"path":"repo/excluded.py"}'))
+    assert "error" in denied
+    hidden = json.loads(workspace.call("read_source_file", '{"path":"repo/.hidden.py"}'))
+    assert "error" in hidden
+    allowed = json.loads(workspace.call("read_source_file", '{"path":"repo/allowed.py"}'))
+    assert allowed["lines"] == ["1: VALUE = 42"]
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [{"exclude_paths": ["excluded.docx"]}, {"exclude_extensions": [".docx"]}],
+)
+def test_converted_documents_inherit_source_exclusions(tmp_path, policy):
+    """Apply retrieval exclusions to converted results when listing and reading."""
+    for name in ("excluded.docx", "allowed.pdf"):
+        (tmp_path / name).touch()
+        artifact = tmp_path / f"{name}.sourcelens" / "content.md"
+        artifact.parent.mkdir()
+        artifact.write_text("Example document\n")
+    workspace = SourceWorkspace({
+        "target_dirs": [{"name": "repo", "path": str(tmp_path)}],
+        "settings": {"retrieval_policy": policy},
+    })
+
+    allowed = "repo/allowed.pdf.sourcelens/content.md"
+    excluded = "repo/excluded.docx.sourcelens/content.md"
+    assert workspace.list_files("**/content.md")["paths"] == [allowed]
+    assert "error" in json.loads(workspace.call("read_source_file", json.dumps({"path": excluded})))
+    assert workspace.read_file(allowed, 1)["lines"] == ["1: Example document"]
+
+
+def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_path):
+    (tmp_path / "code.py").write_text("FIRST = 39")
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    seen = []
+
+    def model(payload):
+        seen.append(payload)
+        offered = [tool["function"]["name"] for tool in payload.get("tools", [])]
+        assert "shell_command" not in offered
+        if len(seen) == 1:
+            return {
+                "message": {
+                    "tool_calls": [
+                        {
+                            "id": "tool-1",
+                            "type": "function",
+                            "function": {"name": "read_source_file", "arguments": '{"path":"repo/code.py"}'},
+                        }
+                    ]
+                },
+                "usage": {"total_tokens": 9},
+            }
+        assert "FIRST = 39" in payload["messages"][-1]["content"]
+        return {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 11}}
+
+    result = complete_with_sources(
+        {"messages": [{"role": "user", "content": "How much?"}], "tools": [{"function": {"name": "shell_command"}}]},
+        model,
+        workspace,
+        threading.Event(),
+        {},
+        max_turns=2,
+        max_tools=2,
+        notify=lambda _: None,
+    )
+    assert result == {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 20}}
+
+
+def test_acp_read_pages_past_the_old_byte_limit_and_distinguishes_eof(tmp_path):
+    (tmp_path / "large.py").write_bytes(("界" * 100 + "\r\n").encode() * 1000 + b"LATE = 42\nLAST = 99")
+    source = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+
+    first = source.read_file("repo/large.py", 1)
+    assert len(first["lines"]) == 120
+    assert first["truncated"] is True
+    assert first["scan_limit_reached"] is False
+    late = source.read_file("repo/large.py", 1001)
+    assert late["lines"] == ["1001: LATE = 42", "1002: LAST = 99"]
+    assert late["truncated"] is False
+    beyond = source.read_file("repo/large.py", 1003)
+    assert beyond["lines"] == []
+    assert beyond["truncated"] is False
+
+
+@pytest.mark.parametrize("content", [b"first\rsecond\rthird\rfourth", b"first\r\nsecond\rthird\r\nfourth"])
+def test_acp_reads_cr_lines_and_crlf_across_chunk_boundaries(tmp_path, monkeypatch, content):
+    """Page through CR and mixed newline styles, including an unterminated last line."""
+    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.READ_CHUNK_BYTES", 6)
+    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.MAX_LINE_COUNT", 2)
+    (tmp_path / "source.py").write_bytes(content)
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+
+    assert workspace.read_file("repo/source.py", 2) == {
+        "path": "repo/source.py",
+        "lines": ["2: second", "3: third"],
+        "truncated": True,
+        "scan_limit_reached": False,
+    }
+    assert workspace.read_file("repo/source.py", 4) == {
+        "path": "repo/source.py",
+        "lines": ["4: fourth"],
+        "truncated": False,
+        "scan_limit_reached": False,
+    }
+
+
+def test_acp_read_reports_scan_limit_without_inventing_a_partial_line(tmp_path, monkeypatch):
+    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.MAX_SCAN_BYTES", 8000)
+    (tmp_path / "large.py").write_bytes(b"FIRST\n" + b"x" * 9000 + b"\nLAST")
+    source = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+
+    result = source.read_file("repo/large.py", 1)
+    assert result["lines"] == ["1: FIRST"]
+    assert result["truncated"] is True
+    assert result["scan_limit_reached"] is True
+
+    (tmp_path / "large.py").write_bytes(b"x" * 8000)
+    exact_eof = source.read_file("repo/large.py", 1)
+    assert exact_eof["lines"] == ["1: " + "x" * 1000]
+    assert exact_eof["truncated"] is False
+    assert exact_eof["scan_limit_reached"] is False
+
+
+def test_unexpected_model_tool_never_reaches_agent():
+    with pytest.raises(ValueError, match="Unexpected ACP source tool"):
+        complete_with_sources(
+            {"messages": []},
+            lambda _: {"message": {"tool_calls": [{"function": {"name": "shell_command"}}]}},
+            None,
+            threading.Event(),
+            {},
+            max_turns=2,
+            max_tools=1,
+            notify=lambda _: None,
+        )
+
+
+def test_source_references_render_relative_and_preserve_external_links(tmp_path):
+    workspace = tmp_path / "empty-workspace"
+    answer = f"[code.py]({workspace}/repo/code.py:12) and [helper](repo/helper.py:8), [docs](https://example.org)"
+    assert normalize_source_references(answer, workspace, {"repo"}) == (
+        "`repo/code.py:12` and `repo/helper.py:8`, [docs](https://example.org)"
+    )

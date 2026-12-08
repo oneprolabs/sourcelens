@@ -423,6 +423,11 @@ def fail_active_runs_for_lensnode(lensnode_uuid):
             finished_at=now,
             updated_at=now,
         )
+        RunExecution.objects.filter(
+            run_id__in=run_ids,
+            runtime_snapshot__use_acp=True,
+            status__in=[RunExecution.Status.QUEUED, RunExecution.Status.DISPATCHED, RunExecution.Status.RUNNING],
+        ).update(status=RunExecution.Status.FAILED, finished_at=now)
         for run in runs:
             run.status = Run.Status.FAILED
             release_undispatched_run_reservations(run)
@@ -432,6 +437,32 @@ def fail_active_runs_for_lensnode(lensnode_uuid):
     for run in runs:
         schedule_run_alert_evaluation(run.uuid)
     return len(run_ids)
+
+
+def execution_uses_acp(execution):
+    """Read the runtime frozen for this execution."""
+    return execution is not None and (execution.runtime_snapshot or {}).get("use_acp") is True
+
+
+def fail_interrupted_acp_run(run, execution, now):
+    """Fail an admitted ACP Run known to be lost while holding its Run row lock."""
+    if not execution_uses_acp(execution) or execution.status != RunExecution.Status.RUNNING:
+        return False
+
+    from .alerts import schedule_run_alert_evaluation
+
+    run.status = Run.Status.FAILED
+    run.error = "LENSNODE_DISCONNECTED"
+    run.resume_by = None
+    run.finished_at = now
+    run.save(update_fields=["status", "error", "resume_by", "finished_at", "updated_at"])
+    execution.status = RunExecution.Status.FAILED
+    execution.finished_at = now
+    execution.save(update_fields=["status", "finished_at"])
+    release_undispatched_run_reservations(run)
+    fail_running_steps_for_runs([run.id])
+    schedule_run_alert_evaluation(run.uuid)
+    return True
 
 
 def mark_active_runs_awaiting_resume(lensnode_uuid):
@@ -482,11 +513,19 @@ def mark_active_runs_awaiting_resume(lensnode_uuid):
                 finished_at=now,
             )
         with transaction.atomic():
-            updated = Run.objects.filter(
+            active = Run.objects.filter(
                 id=run.id,
                 admission_id=run.admission_id,
                 status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
-            ).update(**updates)
+            )
+            if execution_uses_acp(getattr(run, "execution", None)):
+                locked = active.select_for_update().first()
+                if locked is None:
+                    continue
+                if fail_interrupted_acp_run(locked, getattr(locked, "execution", None), now):
+                    updated_ids.append(run.id)
+                    continue
+            updated = active.update(**updates)
             if updated:
                 if resume_by <= now:
                     run.status = Run.Status.FAILED
@@ -600,7 +639,7 @@ def resume_awaiting_run(run_id):
             return _requeue_unstarted_run(run, execution, now)
         if execution.status != RunExecution.Status.RUNNING:
             return False
-        if not supports_run_checkpoint_resume(run.lensnode):
+        if execution_uses_acp(execution) or not supports_run_checkpoint_resume(run.lensnode):
             return False
         if (
             supports_run_admission_checkpoint(run.lensnode)
@@ -731,6 +770,8 @@ def resume_awaiting_runs_for_lensnode(
                         recovered += 1
                     continue
                 if execution.status != RunExecution.Status.RUNNING:
+                    continue
+                if fail_interrupted_acp_run(run, execution, now):
                     continue
                 if not supports_run_checkpoint_resume(lensnode):
                     run.status = Run.Status.FAILED
@@ -1234,7 +1275,12 @@ def create_execution_run(
     ):
         raise AssistantNotRunnableError
     session.assistant = assistant
-    run_source = run_source or session.source or Run.Source.USER
+    chatgpt_read_only = session.source == Session.Source.CHATGPT
+    if chatgpt_read_only and (
+        assistant.routing_mode != Assistant.Mode.DIRECT or attachment_uuids or parent_run
+    ):
+        raise AssistantNotRunnableError
+    run_source = Run.Source.USER if chatgpt_read_only else run_source or session.source or Run.Source.USER
 
     explicit_routing_assistant_uuids = (
         routing_assistant_uuids
@@ -1273,6 +1319,16 @@ def create_execution_run(
         question,
         requested_attachment_uuids,
     )
+    use_acp = (
+        not chatgpt_read_only
+        and assistant.use_acp
+        and assistant.can_use_acp
+        and parent_run is None
+        and run_source == Run.Source.USER
+        and session.routing_mode == Session.RoutingMode.DIRECT
+    )
+    if use_acp and selected_context:
+        raise LensNodeDispatchError("ACP_ATTACHMENTS_UNSUPPORTED")
     requires_document_attachments = any(
         item["kind"] == "document" for item in selected_context
     )
@@ -1281,7 +1337,10 @@ def create_execution_run(
         require_document_attachments=requires_document_attachments,
         run_source=run_source,
         tenant_id=session.tenant_id,
+        require_acp=use_acp,
     )
+    if chatgpt_read_only and not supports_chatgpt_read_only(lensnode):
+        raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
     if not nodes_available_to_tenant(session.tenant_id).filter(pk=lensnode.pk).exists():
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
     if (
@@ -1361,6 +1420,7 @@ def create_execution_run(
         deep_thinking=deep_thinking,
         routing_assistant_uuids=routing_assistant_uuids,
         routing_assistant_explicit=(explicit_routing_assistant_uuids is not None),
+        chatgpt_read_only=chatgpt_read_only,
     )
     if explicit_routing_assistant_uuids:
         _set_routing_execution_question(
@@ -1482,9 +1542,12 @@ def select_execution_lensnode(
     require_document_attachments=False,
     run_source=Run.Source.USER,
     tenant_id=None,
+    require_acp=None,
 ):
     """Return the bound node or the least-loaded compatible online node."""
 
+    if require_acp is None:
+        require_acp = assistant.use_acp and assistant.can_use_acp
     if run_source == Run.Source.EVALUATION:
         from lens.evaluation.engine.runner import (
             evaluation_candidate_nodes,
@@ -1514,6 +1577,8 @@ def select_execution_lensnode(
     if assistant.lensnode_id:
         if not nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists():
             raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
+        if require_acp and not supports_acp_runtime(assistant.lensnode):
+            raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
         return assistant.lensnode
 
     candidates = _compatible_execution_lensnodes(
@@ -1522,6 +1587,10 @@ def select_execution_lensnode(
         run_source=run_source,
         tenant_id=tenant_id,
     )
+    if require_acp:
+        candidates = [node for node in candidates if supports_acp_runtime(node)]
+        if not candidates:
+            raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if not candidates:
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
     return min(candidates, key=lambda item: (item.active_runs, item.created_at))
@@ -1769,6 +1838,12 @@ def _schedule_answer_run_enqueue(run, expected_document_count):
         schedule_protected_run_enqueue(run.uuid, expected_document_count)
     else:
         transaction.on_commit(partial(_enqueue_answer_run, run.uuid, expected_document_count))
+
+
+def supports_acp_runtime(lensnode):
+    """Require positive support from the last LensNode hello."""
+    labels = lensnode.labels if lensnode else {}
+    return isinstance(labels, dict) and labels.get("acp_code_qa_v1") is True
 
 
 def supports_document_attachments(lensnode):
@@ -2469,7 +2544,11 @@ def validate_run_dispatch(run):
         execution.task == "general_chat"
         and run.session.routing_mode != Session.RoutingMode.SMART
     ):
-        if not runtime_skills and not execution.loaded_plugins:
+        is_chatgpt = (
+            run.session.source == Session.Source.CHATGPT
+            and (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is True
+        )
+        if not is_chatgpt and not runtime_skills and not execution.loaded_plugins:
             raise LensNodeDispatchError("GENERAL_CHAT_SKILL_REQUIRED")
     else:
         available = available_dir_paths(lensnode)
@@ -2619,6 +2698,7 @@ def create_run_execution_snapshot(
     routing_assistant_explicit=False,
     agent_rounds=None,
     deep_thinking=None,
+    chatgpt_read_only=False,
 ):
     """Create or return the per-run LensNode execution snapshot."""
 
@@ -2648,6 +2728,15 @@ def create_run_execution_snapshot(
         routing_assistant_uuids,
         routing_assistant_explicit,
     )
+    if (
+        not chatgpt_read_only
+        and assistant.use_acp
+        and assistant.can_use_acp
+        and run.parent_run_id is None
+        and run.source == Run.Source.USER
+        and run.session.routing_mode == Session.RoutingMode.DIRECT
+    ):
+        runtime_snapshot["use_acp"] = True
     source_run = run.parent_run or run.retry_of_run
     if deep_thinking is None and source_run is not None and hasattr(source_run, "execution"):
         deep_thinking = (source_run.execution.runtime_snapshot or {}).get("deep_thinking")
@@ -2655,8 +2744,17 @@ def create_run_execution_snapshot(
     runtime_snapshot["reasoning_effort_requested"] = "high" if runtime_snapshot["deep_thinking"] else "low"
     runtime_snapshot["max_agent_turns"] = max_turns
     runtime_snapshot["tool_budget"] = tool_budget_for_assistant(assistant) or {"max_calls": 0}
-    loaded_plugins = build_loaded_plugins(assistant)
-    loaded_skills = build_loaded_skills(assistant)
+    if chatgpt_read_only:
+        runtime_snapshot["chatgpt_read_only_v1"] = True
+        runtime_snapshot["subagents"] = []
+        runtime_snapshot["tool_budget"] = {
+            "max_calls": min(runtime_snapshot["tool_budget"]["max_calls"] or 20, 20)
+        }
+        runtime_snapshot["max_agent_turns"] = min(max_turns or 15, 15)
+        token_limit = min(max_tokens or 20000, 20000)
+        token_budget = {"profile": "standard", "max_tokens": token_limit, "final_reserve_tokens": token_limit // 5}
+    loaded_plugins = [] if chatgpt_read_only else build_loaded_plugins(assistant)
+    loaded_skills = [] if chatgpt_read_only else build_loaded_skills(assistant)
     loaded_skills.extend(
         build_loaded_plugin_skills(
             assistant,
@@ -2669,7 +2767,7 @@ def create_run_execution_snapshot(
             "lensnode": run.lensnode,
             "task": execution_task_for_capability(assistant.capability),
             "loaded_skills": loaded_skills,
-            "loaded_mcps": build_loaded_mcps(assistant),
+            "loaded_mcps": [] if chatgpt_read_only else build_loaded_mcps(assistant),
             "loaded_plugins": loaded_plugins,
             "agent_rounds": agent_rounds,
             "run_timeout_s": run_timeout_for_rounds(agent_rounds),
@@ -3311,6 +3409,11 @@ def _run_storage_identity(run):
     return {}
 
 
+def supports_chatgpt_read_only(lensnode):
+    """Require an explicitly compatible LensNode before dispatching connector work."""
+    return isinstance(lensnode.labels, dict) and lensnode.labels.get("chatgpt_read_only_v1") is True
+
+
 def dispatch_run_to_lensnode(
     run,
     rewritten_question,
@@ -3343,6 +3446,19 @@ def dispatch_run_to_lensnode(
         raise LensNodeDispatchError("INVALID_RUN_DISPATCH_ID")
     execution = run.execution
     runtime_snapshot = dict(execution.runtime_snapshot or {})
+    chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
+    use_acp = runtime_snapshot.get("use_acp") is True
+    if use_acp and chatgpt_read_only:
+        raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
+    if chatgpt_read_only and not LensNode.objects.filter(
+        pk=run.lensnode_id, labels__chatgpt_read_only_v1=True,
+    ).exists():
+        raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
+    if use_acp and (not run.session.assistant.can_use_acp or not supports_acp_runtime(run.lensnode)):
+        raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
+    if use_acp and resume:
+        raise LensNodeDispatchError("ACP_RESUME_UNSUPPORTED")
+
     from .datasource.packages import run_datasource_snapshots
 
     snapshots = runtime_snapshot.get("datasource_snapshots")
@@ -3393,6 +3509,8 @@ def dispatch_run_to_lensnode(
         }
         for item in subject_documents
     ]
+    if use_acp and (subject_documents or run.input_message.attachments.exists()):
+        raise LensNodeDispatchError("ACP_ATTACHMENTS_UNSUPPORTED")
     if subject_documents and not supports_document_attachments(run.lensnode):
         raise LensNodeDispatchError("DOCUMENT_ATTACHMENTS_UNSUPPORTED_BY_LENSNODE")
     channel_layer = get_channel_layer()
@@ -3433,6 +3551,8 @@ def dispatch_run_to_lensnode(
         if not data_url:
             raise LensNodeDispatchError("ATTACHMENT_UNREADABLE")
         image_data_urls.append(data_url)
+    if use_acp and (image_data_urls or not model_refs.get("agent")):
+        raise LensNodeDispatchError("ACP_ATTACHMENTS_UNSUPPORTED" if image_data_urls else "ACP_MODEL_REQUIRED")
     agent_model_ref = (
         model_refs.get("multimodal")
         or str(run.session.assistant.multimodal_model_ref or "")
@@ -3482,7 +3602,9 @@ def dispatch_run_to_lensnode(
                 "delivery_fence_v1": dispatch_id is not None,
                 "trace_dispatch_fence_v1": dispatch_id is not None,
                 "task": execution.task,
+                **({"use_acp": True} if use_acp else {}),
                 "features": features_payload,
+                **({"chatgpt_read_only_v1": True} if chatgpt_read_only else {}),
                 "question": rewritten_question,
                 "image_data_urls": image_data_urls,
                 "answer_language": answer_language,
@@ -3510,11 +3632,11 @@ def dispatch_run_to_lensnode(
                     runtime_snapshot.get("routing_assistant_explicit")
                 ),
                 "subagents": _runtime_subagents(runtime_snapshot.get("subagents", [])),
-                "loaded_skills": resolve_loaded_skill_environment(
+                "loaded_skills": [] if use_acp else resolve_loaded_skill_environment(
                     execution.loaded_skills
                 ),
-                "loaded_mcps": resolve_loaded_mcp_environment(execution.loaded_mcps),
-                "loaded_plugins": execution.loaded_plugins,
+                "loaded_mcps": [] if use_acp else resolve_loaded_mcp_environment(execution.loaded_mcps),
+                "loaded_plugins": [] if use_acp else execution.loaded_plugins,
                 "decision_gates": decision_gates,
                 "decision_analyses": decision_analyses,
                 "decision_model": runtime_snapshot.get("decision_model") or {},

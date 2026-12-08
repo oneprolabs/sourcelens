@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 import httpx
 from websockets.asyncio.client import connect
 
+from .acp_runtime import acp_runtime_available
 from .checkpoint import (
     checkpoint_enabled,
     checkpoint_ttl_hours,
@@ -2793,12 +2794,14 @@ class LensNodeClient:
                             ),
                         ),
                         "run_document_attachments": True,
+                        "acp_code_qa_v1": acp_runtime_available(self.config),
                         "session_datasource_download_v1": True,
                         "health_probe_v1": True,
                         "run_checkpoint_resume": checkpoint_resume_ready,
                         "run_admission_checkpoint_v1": True,
                         "run_checkpoint_ttl_hours": checkpoint_ttl_hours(),
                         "tenant_storage_v1": True,
+                        "chatgpt_read_only_v1": True,
                     },
                 },
                 ensure_ascii=False,

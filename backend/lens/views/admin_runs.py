@@ -64,6 +64,7 @@ from lens.services import (
     cancel_descendant_runs,
     cancel_run_on_lensnode,
     create_execution_run,
+    execution_uses_acp,
     release_undispatched_run_reservations,
     resume_awaiting_run,
     supports_run_admission_checkpoint,
@@ -619,6 +620,7 @@ def _admin_run_row(run, request=None):
             RunExecution.Status.DISPATCHED,
         ] or (
             execution.status == RunExecution.Status.RUNNING
+            and not execution_uses_acp(execution)
             and supports_run_checkpoint_resume(run.lensnode)
             and (
                 not supports_run_admission_checkpoint(run.lensnode)

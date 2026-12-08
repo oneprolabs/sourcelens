@@ -28,6 +28,13 @@ case "$*" in
     'inspect --format='*' sourcelens-api-blue') echo v-old ;;
     'inspect --format='*' sourcelens-api-green') echo v-new ;;
     'exec sourcelens-api-'*' curl -fs '*) test "$TEST_FAILURE" != health ;;
+    'compose --profile blue ps --status running --services sourcelens-api-blue')
+        if [ "$TEST_FAILURE" = previous-running ]; then echo sourcelens-api-blue; fi
+        ;;
+    'compose --profile green run --rm --no-deps --pull never -T --entrypoint python sourcelens-api-green manage.py shell -c '*)
+        test "$APP_VERSION" = v-new
+        test "$TEST_FAILURE" != acp-blocked && test "$TEST_FAILURE" != acp-check-unavailable
+        ;;
     'exec sourcelens-nginx nginx -t')
         test "$(cat "$DEPLOY_PATH/.active_color")" = "$TEST_FROM"
         if [ "$TEST_FROM" = blue ]; then target=green; else target=blue; fi
@@ -87,7 +94,33 @@ test "$(cat "$DEPLOY_PATH/.rollback_version")" = v-old
 test ! -e "$TEST_LOCK"
 
 export TEST_FROM=green
+export TEST_FAILURE=previous-running
+if bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" enable-acp > "$TEST_DIR/enable-blocked.log" 2>&1; then
+    echo "ACP opt-ins were allowed before the previous API retired" >&2
+    exit 1
+fi
+if grep -q 'exec .* configure_acp enable' "$TEST_LOG"; then exit 1; fi
+export TEST_FAILURE=""
+bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" enable-acp > "$TEST_DIR/enable.log"
+grep -q 'exec sourcelens-api-green python manage.py configure_acp enable' "$TEST_LOG"
+test ! -e "$TEST_LOCK"
+
+for failure in acp-blocked acp-check-unavailable; do
+    export TEST_FAILURE="$failure"
+    if bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" rollback > "$TEST_DIR/$failure.log" 2>&1; then
+        echo "Rollback unexpectedly succeeded during $failure" >&2
+        exit 1
+    fi
+    grep -q 'ACP rollback check failed' "$TEST_DIR/$failure.log"
+    if grep -q '^v-old compose --profile blue up' "$TEST_LOG"; then exit 1; fi
+    grep -q 'default sourcelens-ui-green:' "$upstream"
+    test "$(cat "$DEPLOY_PATH/.active_color")" = green
+    test "$(cat "$DEPLOY_PATH/.rollback_version")" = v-old
+    test ! -e "$TEST_LOCK"
+done
+export TEST_FAILURE=""
 bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" rollback > "$TEST_DIR/rollback.log"
+grep -q '^v-new compose --profile green run .*sourcelens-api-green manage.py shell -c' "$TEST_LOG"
 grep -q '^v-old compose --profile blue up -d sourcelens-api-blue sourcelens-ui-blue$' "$TEST_LOG"
 test "$(cat "$DEPLOY_PATH/.active_color")" = blue
 test "$(cat "$DEPLOY_PATH/.rollback_version")" = v-new

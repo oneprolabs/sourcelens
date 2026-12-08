@@ -23,9 +23,7 @@ async def ask(command, workspace, question, env, emit, *, timeout=120):
     session_id = None
 
     async def send(**fields):
-        process.stdin.write(
-            (json.dumps({"jsonrpc": "2.0", **fields}) + "\n").encode()
-        )
+        process.stdin.write((json.dumps({"jsonrpc": "2.0", **fields}) + "\n").encode())
         await process.stdin.drain()
 
     async def request(request_id, method, **params):
@@ -35,18 +33,9 @@ async def ask(command, workspace, question, env, emit, *, timeout=120):
             incoming = frame.get("method")
             if incoming and "id" in frame:
                 if incoming == "session/request_permission":
-                    await send(
-                        id=frame["id"],
-                        result={"outcome": {"outcome": "cancelled"}},
-                    )
+                    await send(id=frame["id"], result={"outcome": {"outcome": "cancelled"}})
                 else:
-                    await send(
-                        id=frame["id"],
-                        error={
-                            "code": -32601,
-                            "message": "Unsupported client method",
-                        },
-                    )
+                    await send(id=frame["id"], error={"code": -32601, "message": "Unsupported client method"})
             elif incoming == "session/update":
                 update_params = frame.get("params", {})
                 update = update_params.get("update", {})
@@ -62,22 +51,16 @@ async def ask(command, workspace, question, env, emit, *, timeout=120):
                     emit(content["text"])
             elif not incoming and frame.get("id") == request_id:
                 if "error" in frame:
-                    raise RuntimeError(
-                        f"ACP {method} failed (code {frame['error'].get('code')})"
-                    )
+                    raise RuntimeError(f"ACP {method} failed (code {frame['error'].get('code')})")
                 return frame["result"]
         raise RuntimeError(f"ACP agent exited during {method}")
 
     try:
         async with asyncio.timeout(timeout):
-            result = await request(
-                1, "initialize", protocolVersion=1, clientCapabilities={}
-            )
+            result = await request(1, "initialize", protocolVersion=1, clientCapabilities={})
             if result.get("protocolVersion") != 1:
                 raise RuntimeError("ACP agent did not negotiate v1")
-            session = await request(
-                2, "session/new", cwd=str(workspace), mcpServers=[]
-            )
+            session = await request(2, "session/new", cwd=str(workspace), mcpServers=[])
             session_id = session["sessionId"]
             result = await request(
                 3,
@@ -88,28 +71,19 @@ async def ask(command, workspace, question, env, emit, *, timeout=120):
                         "type": "text",
                         "text": (
                             "Answer using read-only repository inspection. "
-                            "Cite relative file paths and line numbers.\n\n"
-                            + question
+                            "Cite relative file paths and line numbers.\n\n" + question
                         ),
                     }
                 ],
             )
-            if (
-                result.get("stopReason") != "end_turn"
-                or not "".join(chunks).strip()
-            ):
-                raise RuntimeError(
-                    f"ACP prompt did not produce a complete answer ({result.get('stopReason')})"
-                )
+            if result.get("stopReason") != "end_turn" or not "".join(chunks).strip():
+                raise RuntimeError(f"ACP prompt did not produce a complete answer ({result.get('stopReason')})")
             return "".join(chunks)
     finally:
         if session_id:
             with contextlib.suppress(OSError, TimeoutError):
                 async with asyncio.timeout(0.25):
-                    await send(
-                        method="session/cancel",
-                        params={"sessionId": session_id},
-                    )
+                    await send(method="session/cancel", params={"sessionId": session_id})
         with contextlib.suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGTERM)
         try:

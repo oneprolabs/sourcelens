@@ -5,6 +5,7 @@ import re
 import threading
 from datetime import datetime, timezone
 
+from .acp_runtime import LensACPRuntime
 from .agent_runtime import LensDeepAgentRuntime
 from .checkpoint import cleanup_run_checkpoint
 from .tenant_storage import scoped_config
@@ -373,8 +374,11 @@ class LensNodeExecutor:
                 "detail": {"message": "The workspace is temporarily unavailable."},
             })
             return
+        use_acp = command.get("use_acp") is True
         agent = self.agent
-        if config is not self.agent.config:
+        if use_acp:
+            agent = LensACPRuntime(config)
+        elif config is not self.agent.config:
             agent = LensDeepAgentRuntime(
                 config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
             )
@@ -463,7 +467,7 @@ class LensNodeExecutor:
             progress_message = task_log(
                 (
                     f"Running command {task}({run_uuid}). Current status is "
-                    "running Deep Agents. Elapsed time so far: "
+                    f"running {'ACP' if use_acp else 'Deep Agents'}. Elapsed time so far: "
                     f"{elapsed_since(started_at)}. Remaining Timeout: "
                     f"{format_duration(remaining_timeout_s)}."
                 )
@@ -605,6 +609,8 @@ class LensNodeExecutor:
                 """Signal a timed-out worker and track it until it exits."""
 
                 cancel_event.set()
+                if use_acp:
+                    answer_task.cancel()
                 self._track_pending_worker(run_uuid, answer_task)
 
             try:
@@ -663,6 +669,8 @@ class LensNodeExecutor:
                 # answer_task or its worker thread on its own. Signal the
                 # worker and track it until it stops issuing model calls.
                 cancel_event.set()
+                if use_acp:
+                    answer_task.cancel()
                 self._track_pending_worker(run_uuid, answer_task)
                 if command.get("_explicit_cancel"):
                     paths = getattr(config, "storage_paths", None)
@@ -681,8 +689,8 @@ class LensNodeExecutor:
             sample_paths = [item["path"] for item in samples]
             retrieval_done_message = task_log(
                 (
-                    "Finish running Deep Agents for "
-                    f"{task}({run_uuid}). "
+                    ("Finish running ACP for " if use_acp else "Finish running Deep Agents for ")
+                    + f"{task}({run_uuid}). "
                     f"Actual duration: {elapsed_since(started_at)}."
                 ),
                 details=[

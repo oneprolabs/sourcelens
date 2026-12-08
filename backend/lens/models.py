@@ -359,6 +359,7 @@ class Assistant(TimestampedUUIDModel):
     decision_gates = models.JSONField(default=dict, blank=True)
     decision_analyses = models.JSONField(default=dict, blank=True)
     deep_thinking = models.BooleanField(default=False)
+    use_acp = models.BooleanField(default=False, db_default=False)
     agent_rounds = models.CharField(
         max_length=16,
         choices=AgentRounds.choices,
@@ -380,6 +381,18 @@ class Assistant(TimestampedUUIDModel):
     )
 
     class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(use_acp=False)
+                | Q(
+                    visibility="private",
+                    capability="code_analysis",
+                    routing_mode="direct",
+                    is_system=False,
+                ),
+                name="lens_assistant_acp_private_code",
+            ),
+        ]
         indexes = [
             models.Index(
                 fields=["lensnode"],
@@ -454,6 +467,16 @@ class Assistant(TimestampedUUIDModel):
         if not update_fields or routing_fields.intersection(update_fields):
             _refresh_assistant_routing_description(self)
         return result
+
+    @property
+    def can_use_acp(self):
+        """Restrict the ACP choice to private direct code assistants."""
+        return (
+            not self.is_system
+            and self.visibility == self.Visibility.PRIVATE
+            and self.routing_mode == self.RoutingMode.DIRECT
+            and self.capability == self.Capability.CODE_ANALYSIS
+        )
 
     def is_accessible_by(self, user):
         """Return True when the user may view/use this assistant."""
@@ -1502,6 +1525,7 @@ class Session(TimestampedUUIDModel):
 
     class Source(models.TextChoices):
         USER = "user", "User"
+        CHATGPT = "chatgpt", "ChatGPT"
         EVALUATION = "evaluation", "Evaluation"
 
     class RoutingMode(models.TextChoices):
@@ -2907,3 +2931,40 @@ class NotificationRecordScope(models.Model):
         "agentcore_notifier.NotificationRecord", on_delete=models.CASCADE, related_name="ownership"
     )
     tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
+
+
+class ChatGPTAuthorization(TimestampedUUIDModel):
+    """Short-lived consent request and one-time authorization code."""
+
+    client_id = models.CharField(max_length=160)
+    redirect_uri = models.URLField(max_length=512)
+    resource = models.URLField(max_length=512)
+    state = models.CharField(max_length=512)
+    challenge = models.CharField(max_length=43)
+    expires_at = models.DateTimeField(db_index=True)
+    code_digest = models.CharField(max_length=64, null=True, unique=True)
+    membership = models.ForeignKey("accounts.TenantMembership", null=True, on_delete=models.CASCADE)
+    membership_version = models.PositiveBigIntegerField(null=True)
+    assistants = models.JSONField(default=list)
+
+
+class ChatGPTGrant(TimestampedUUIDModel):
+    """Durable, revocable OAuth grant isolated from SourceLens login credentials."""
+
+    membership = models.ForeignKey("accounts.TenantMembership", on_delete=models.CASCADE)
+    membership_version = models.PositiveBigIntegerField()
+    client_id = models.CharField(max_length=160)
+    resource = models.URLField(max_length=512)
+    assistants = models.JSONField(default=list)
+    access_digest = models.CharField(max_length=64, unique=True)
+    refresh_digest = models.CharField(max_length=64, unique=True)
+    access_expires_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(null=True)
+
+
+class ChatGPTInvocation(models.Model):
+    """Associate connector-created work with the grant that started it."""
+
+    grant = models.ForeignKey(ChatGPTGrant, on_delete=models.CASCADE, related_name="invocations")
+    run = models.OneToOneField(Run, on_delete=models.CASCADE, related_name="chatgpt_invocation")

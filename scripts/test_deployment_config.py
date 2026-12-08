@@ -55,6 +55,8 @@ class DeploymentConfigTests(unittest.TestCase):
                 with self.subTest(filename=filename, legacy=bool(extra)):
                     rendered = self.render(filename, extra)
                     services = rendered["services"]
+                    if filename == "docker-compose.yml":
+                        self.assertEqual(services[api]["environment"]["LENS_ACP_OPT_IN_DEFAULT"], "0")
                     environment = services["lensnode"]["environment"]
                     with patch.dict(os.environ, environment, clear=True):
                         config = load_config()
