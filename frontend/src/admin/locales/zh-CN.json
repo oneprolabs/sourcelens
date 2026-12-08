@@ -4058,7 +4058,7 @@
         "not_directory": "目标路径已存在，但不是目录。",
         "empty": "目录为空，可以使用。",
         "merge": "目录已存在，同步时可能会合并现有文件。",
-        "not_git_repo": "目录非空，且不是 Git 仓库。",
+        "not_git_repo": "目录非空，且不是 Git 仓库。请使用空目录，或请 LensNode 管理员核实归属、备份并移走现有目录，再重试此数据源。",
         "remote_mismatch": "已有 Git 仓库的远程地址与当前仓库 URL 不一致。",
         "git_update": "已有 Git 仓库可以更新。",
         "datasource_path_in_use": "该目录已被其他数据源使用，请选择另一个目录，避免源数据和增量记录冲突。",
