@@ -1,6 +1,7 @@
 """GitHub LensNode runtime entrypoint."""
 
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextvars import ContextVar
@@ -12,6 +13,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 from langchain.tools import ToolRuntime, tool
 
+from lensnode.plugin_http import PluginHttpClientError
 from lensnode.plugin_runtime import PluginRuntimeError
 
 
@@ -1159,7 +1161,51 @@ def build_datasource_command(snapshot, material, trigger):
 def sync_datasource(command, workspace_path, emit, execute):
     """Execute the GitHub datasource policy through the shared executor."""
 
+    client = command.get("provider_http_client")
+    config = command["config"]
+    repositories = config["repositories"]
+    if client is None or config.get("branch") or not repositories:
+        return execute(command, workspace_path, emit)
+    cancel_event = command.get("cancel_event")
+
+    def resolve_branch(repository):
+        """Preserve explicit refs and resolve each enabled repository independently."""
+
+        if (
+            not repository.get("enabled", True)
+            or repository.get("branch")
+            or (cancel_event is not None and cancel_event.is_set())
+        ):
+            return repository
+        branch = _datasource_default_branch(client, repository["target_subdir"], config.get("access_token", ""))
+        return {**repository, "branch": branch} if branch else repository
+
+    with ThreadPoolExecutor(max_workers=min(5, len(repositories))) as executor:
+        resolved = list(executor.map(resolve_branch, repositories))
+    command = {**command, "config": {**config, "repositories": resolved}}
     return execute(command, workspace_path, emit)
+
+
+def _datasource_default_branch(client, repository, token):
+    """Use repository metadata when available, leaving Git HEAD as a fallback."""
+
+    try:
+        payload = _json_get(client, f"/repos/{quote(repository, safe='/')}", token, attempts=1, timeout=10.0)
+    except (PluginRuntimeError, PluginHttpClientError, httpx.HTTPError):
+        return ""
+    branch = _nested(payload, "default_branch")
+    if (
+        not isinstance(branch, str)
+        or not re.fullmatch(r"[^\x00-\x20\x7f~^:?*\[\\]{1,255}", branch)
+        or branch.startswith("-")
+        or branch in {"@", "HEAD"}
+        or branch.endswith(".")
+        or ".." in branch
+        or "@{" in branch
+        or any(not part or part.startswith(".") or part.endswith(".lock") for part in branch.split("/"))
+    ):
+        return ""
+    return branch
 
 
 def _validate_definition(value):
@@ -1427,7 +1473,7 @@ def _page_value(arguments, name, minimum, maximum, default):
     return value
 
 
-def _json_get(client, path, token, params=None, max_bytes=JSON_MAX_BYTES):
+def _json_get(client, path, token, params=None, max_bytes=JSON_MAX_BYTES, *, attempts=GET_MAX_ATTEMPTS, timeout=15.0):
     """Read bounded JSON from one fixed GitHub API path."""
 
     status, body, truncated = _get(
@@ -1438,6 +1484,8 @@ def _json_get(client, path, token, params=None, max_bytes=JSON_MAX_BYTES):
         "application/vnd.github+json",
         max_bytes,
         False,
+        attempts=attempts,
+        timeout=timeout,
     )
     _status(status)
     if truncated:
@@ -1510,10 +1558,10 @@ def _labels(value):
     return labels
 
 
-def _get(client, url, token, params, accept, max_bytes, truncate):
+def _get(client, url, token, params, accept, max_bytes, truncate, *, attempts=GET_MAX_ATTEMPTS, timeout=15.0):
     """Retry transient failures within a bounded wait and preserve permanent errors."""
 
-    for attempt in range(GET_MAX_ATTEMPTS):
+    for attempt in range(attempts):
         metrics = _REQUEST_METRICS.get()
         if metrics is not None:
             metrics["requests"] += 1
@@ -1522,7 +1570,7 @@ def _get(client, url, token, params, accept, max_bytes, truncate):
                 "GET",
                 url,
                 params=params,
-                timeout=15.0,
+                timeout=timeout,
                 follow_redirects=False,
                 headers={
                     "Accept": accept,
@@ -1543,7 +1591,7 @@ def _get(client, url, token, params, accept, max_bytes, truncate):
                 delay = GET_RETRY_DELAY_SECONDS * (attempt + 1)
                 if retryable:
                     delay = _retry_delay(response.headers, delay, rate_limited)
-                    if attempt + 1 < GET_MAX_ATTEMPTS and delay <= GET_MAX_RETRY_WAIT_SECONDS:
+                    if attempt + 1 < attempts and delay <= GET_MAX_RETRY_WAIT_SECONDS:
                         response.close()
                         _retry_wait(delay)
                         continue
@@ -1563,7 +1611,7 @@ def _get(client, url, token, params, accept, max_bytes, truncate):
                     raise PluginRuntimeError("GITHUB_RESPONSE_TOO_LARGE")
             return response.status_code, bytes(body), False
         except httpx.TransportError:
-            if attempt + 1 == GET_MAX_ATTEMPTS:
+            if attempt + 1 == attempts:
                 raise
             _retry_wait(GET_RETRY_DELAY_SECONDS * (attempt + 1))
     raise AssertionError("unreachable")
