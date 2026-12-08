@@ -27,7 +27,7 @@
               <p style="margin:0 0 28px;font-size:15px;color:#6b7280;line-height:1.6;overflow-wrap:anywhere;">
                 {% block intro %}{% endblock %}
               </p>
-              <p style="margin:0 0 28px;text-align:center;">
+              {% block interaction %}<p style="margin:0 0 28px;text-align:center;">
                 <a href="{{ action_url }}" style="display:inline-block;border-radius:8px;background-color:#2440c5;padding:12px 24px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">{% block action %}{% endblock %}</a>
               </p>
               <p style="margin:0 0 8px;font-size:13px;color:#6b7280;line-height:1.6;">
@@ -35,7 +35,7 @@
               </p>
               <p style="margin:0 0 24px;font-size:12px;line-height:1.6;word-break:break-all;">
                 <a href="{{ action_url }}" style="color:#2440c5;">{{ action_url }}</a>
-              </p>
+              </p>{% endblock %}
               <p style="margin:0;font-size:13px;color:#854d0e;line-height:1.6;">
                 {% block notice %}{% endblock %}
               </p>
