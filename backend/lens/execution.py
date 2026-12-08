@@ -19,6 +19,7 @@ from .models import (
     RunExecution,
     RunStep,
     RunTenantReservation,
+    Session,
 )
 from .node_access import nodes_available_to_tenant
 from .protected_run_delivery import (
@@ -378,6 +379,7 @@ def _lensnode_dispatch(state):
                 lease = lock_live_preprocessing_lease(locked)
                 if lease is None:
                     raise RunAdmissionSuperseded
+            chatgpt_read_only = locked.session.source == Session.Source.CHATGPT
             execution = create_run_execution_snapshot(
                 run,
                 answer_language=resolve_run_answer_language(
@@ -385,16 +387,25 @@ def _lensnode_dispatch(state):
                     run.input_message.content,
                     run.retry_of_run,
                 ),
+                chatgpt_read_only=chatgpt_read_only,
             )
-            execution.loaded_plugins = build_loaded_plugins(assistant)
-            execution.loaded_skills = build_loaded_skills(assistant)
-            execution.loaded_skills.extend(
-                build_loaded_plugin_skills(
-                    assistant,
-                    loaded_plugins=execution.loaded_plugins,
+            if chatgpt_read_only:
+                if (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is not True:
+                    raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
+                execution.loaded_plugins = []
+                execution.loaded_skills = []
+                execution.loaded_mcps = []
+                execution.save(update_fields=["loaded_skills", "loaded_plugins", "loaded_mcps"])
+            else:
+                execution.loaded_plugins = build_loaded_plugins(assistant)
+                execution.loaded_skills = build_loaded_skills(assistant)
+                execution.loaded_skills.extend(
+                    build_loaded_plugin_skills(
+                        assistant,
+                        loaded_plugins=execution.loaded_plugins,
+                    )
                 )
-            )
-            execution.save(update_fields=["loaded_skills", "loaded_plugins"])
+                execution.save(update_fields=["loaded_skills", "loaded_plugins"])
             run.execution = execution
             run.lensnode = locked.lensnode
             validate_run_dispatch(run)

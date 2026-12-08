@@ -1275,7 +1275,12 @@ def create_execution_run(
     ):
         raise AssistantNotRunnableError
     session.assistant = assistant
-    run_source = run_source or session.source or Run.Source.USER
+    chatgpt_read_only = session.source == Session.Source.CHATGPT
+    if chatgpt_read_only and (
+        assistant.routing_mode != Assistant.Mode.DIRECT or attachment_uuids or parent_run
+    ):
+        raise AssistantNotRunnableError
+    run_source = Run.Source.USER if chatgpt_read_only else run_source or session.source or Run.Source.USER
 
     explicit_routing_assistant_uuids = (
         routing_assistant_uuids
@@ -1315,7 +1320,8 @@ def create_execution_run(
         requested_attachment_uuids,
     )
     use_acp = (
-        assistant.use_acp
+        not chatgpt_read_only
+        and assistant.use_acp
         and assistant.can_use_acp
         and parent_run is None
         and run_source == Run.Source.USER
@@ -1333,6 +1339,8 @@ def create_execution_run(
         tenant_id=session.tenant_id,
         require_acp=use_acp,
     )
+    if chatgpt_read_only and not supports_chatgpt_read_only(lensnode):
+        raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
     if not nodes_available_to_tenant(session.tenant_id).filter(pk=lensnode.pk).exists():
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
     if (
@@ -1412,6 +1420,7 @@ def create_execution_run(
         deep_thinking=deep_thinking,
         routing_assistant_uuids=routing_assistant_uuids,
         routing_assistant_explicit=(explicit_routing_assistant_uuids is not None),
+        chatgpt_read_only=chatgpt_read_only,
     )
     if explicit_routing_assistant_uuids:
         _set_routing_execution_question(
@@ -2535,7 +2544,11 @@ def validate_run_dispatch(run):
         execution.task == "general_chat"
         and run.session.routing_mode != Session.RoutingMode.SMART
     ):
-        if not runtime_skills and not execution.loaded_plugins:
+        is_chatgpt = (
+            run.session.source == Session.Source.CHATGPT
+            and (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is True
+        )
+        if not is_chatgpt and not runtime_skills and not execution.loaded_plugins:
             raise LensNodeDispatchError("GENERAL_CHAT_SKILL_REQUIRED")
     else:
         available = available_dir_paths(lensnode)
@@ -2685,6 +2698,7 @@ def create_run_execution_snapshot(
     routing_assistant_explicit=False,
     agent_rounds=None,
     deep_thinking=None,
+    chatgpt_read_only=False,
 ):
     """Create or return the per-run LensNode execution snapshot."""
 
@@ -2715,7 +2729,8 @@ def create_run_execution_snapshot(
         routing_assistant_explicit,
     )
     if (
-        assistant.use_acp
+        not chatgpt_read_only
+        and assistant.use_acp
         and assistant.can_use_acp
         and run.parent_run_id is None
         and run.source == Run.Source.USER
@@ -2729,8 +2744,17 @@ def create_run_execution_snapshot(
     runtime_snapshot["reasoning_effort_requested"] = "high" if runtime_snapshot["deep_thinking"] else "low"
     runtime_snapshot["max_agent_turns"] = max_turns
     runtime_snapshot["tool_budget"] = tool_budget_for_assistant(assistant) or {"max_calls": 0}
-    loaded_plugins = build_loaded_plugins(assistant)
-    loaded_skills = build_loaded_skills(assistant)
+    if chatgpt_read_only:
+        runtime_snapshot["chatgpt_read_only_v1"] = True
+        runtime_snapshot["subagents"] = []
+        runtime_snapshot["tool_budget"] = {
+            "max_calls": min(runtime_snapshot["tool_budget"]["max_calls"] or 20, 20)
+        }
+        runtime_snapshot["max_agent_turns"] = min(max_turns or 15, 15)
+        token_limit = min(max_tokens or 20000, 20000)
+        token_budget = {"profile": "standard", "max_tokens": token_limit, "final_reserve_tokens": token_limit // 5}
+    loaded_plugins = [] if chatgpt_read_only else build_loaded_plugins(assistant)
+    loaded_skills = [] if chatgpt_read_only else build_loaded_skills(assistant)
     loaded_skills.extend(
         build_loaded_plugin_skills(
             assistant,
@@ -2743,7 +2767,7 @@ def create_run_execution_snapshot(
             "lensnode": run.lensnode,
             "task": execution_task_for_capability(assistant.capability),
             "loaded_skills": loaded_skills,
-            "loaded_mcps": build_loaded_mcps(assistant),
+            "loaded_mcps": [] if chatgpt_read_only else build_loaded_mcps(assistant),
             "loaded_plugins": loaded_plugins,
             "agent_rounds": agent_rounds,
             "run_timeout_s": run_timeout_for_rounds(agent_rounds),
@@ -3385,6 +3409,11 @@ def _run_storage_identity(run):
     return {}
 
 
+def supports_chatgpt_read_only(lensnode):
+    """Require an explicitly compatible LensNode before dispatching connector work."""
+    return isinstance(lensnode.labels, dict) and lensnode.labels.get("chatgpt_read_only_v1") is True
+
+
 def dispatch_run_to_lensnode(
     run,
     rewritten_question,
@@ -3417,7 +3446,14 @@ def dispatch_run_to_lensnode(
         raise LensNodeDispatchError("INVALID_RUN_DISPATCH_ID")
     execution = run.execution
     runtime_snapshot = dict(execution.runtime_snapshot or {})
+    chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
+    if use_acp and chatgpt_read_only:
+        raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
+    if chatgpt_read_only and not LensNode.objects.filter(
+        pk=run.lensnode_id, labels__chatgpt_read_only_v1=True,
+    ).exists():
+        raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
     if use_acp and (not run.session.assistant.can_use_acp or not supports_acp_runtime(run.lensnode)):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if use_acp and resume:
@@ -3568,6 +3604,7 @@ def dispatch_run_to_lensnode(
                 "task": execution.task,
                 **({"use_acp": True} if use_acp else {}),
                 "features": features_payload,
+                **({"chatgpt_read_only_v1": True} if chatgpt_read_only else {}),
                 "question": rewritten_question,
                 "image_data_urls": image_data_urls,
                 "answer_language": answer_language,
