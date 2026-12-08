@@ -51,8 +51,11 @@ def validate_policy(value):
     if mode != JOIN_TENANT:
         return {"mode": mode}
 
-    domains = value.get("allowed_domains")
-    if not isinstance(domains, list) or not 1 <= len(domains) <= 100:
+    allow_all_domains = value.get("allow_all_domains", False)
+    if not isinstance(allow_all_domains, bool):
+        raise ValidationError(_("The allow-all-domains option must be a boolean."))
+    domains = value.get("allowed_domains", [])
+    if not isinstance(domains, list) or len(domains) > 100 or (not domains and not allow_all_domains):
         raise ValidationError(_("Enter between 1 and 100 allowed email domains."))
     domains = list(dict.fromkeys(normalize_domain(domain) for domain in domains))
     try:
@@ -61,7 +64,10 @@ def validate_policy(value):
         raise ValidationError(_("Choose an active tenant.")) from None
     if not Tenant.objects.filter(pk=tenant_id, status=Tenant.Status.ACTIVE).exists():
         raise ValidationError(_("Choose an active tenant."))
-    return {"mode": mode, "tenant_uuid": str(tenant_id), "allowed_domains": domains}
+    policy = {"mode": mode, "tenant_uuid": str(tenant_id), "allowed_domains": domains}
+    if allow_all_domains:
+        policy["allow_all_domains"] = True
+    return policy
 
 
 def get_registration_policy():
@@ -86,7 +92,7 @@ def enrollment_tenant(email, *, lock=False):
         except (IndexError, ValidationError, ValueError):
             raise RegistrationUnavailable() from None
         domains = policy.get("allowed_domains")
-        if isinstance(domains, list) and domain in domains:
+        if policy.get("allow_all_domains") is True or (isinstance(domains, list) and domain in domains):
             tenants = Tenant.objects
             if lock:
                 tenants = tenants.select_for_update()

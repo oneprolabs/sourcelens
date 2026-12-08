@@ -1,8 +1,7 @@
 <template>
-  <form
+  <section
     class="settings-group-card space-y-4 border border-line p-4"
     aria-labelledby="registration-policy-title"
-    @submit.prevent="save"
   >
     <div>
       <h3
@@ -20,7 +19,7 @@
         v-model="mode"
         :label="t('platformRegistration.strategy')"
         :help="t(`platformRegistration.explanation.${mode}`)"
-        :disabled="saving"
+        :disabled="disabled"
       >
         <option v-for="option in modes" :key="option" :value="option">
           {{ t(`platformRegistration.mode.${option}`) }}
@@ -30,7 +29,7 @@
         <BaseSelect
           v-model="tenantUuid"
           :label="t('platformRegistration.tenant')"
-          :disabled="saving || tenantsLoading || tenantsError"
+          :disabled="disabled || tenantsLoading || tenantsError"
           :help="
             tenantMissing ? t('platformRegistration.tenantMissing') : undefined
           "
@@ -56,7 +55,24 @@
             t('common.tryAgain')
           }}</BaseButton>
         </div>
-        <div class="space-y-1.5">
+        <div class="space-y-1">
+          <label
+            class="flex min-h-11 items-center gap-2 text-sm font-medium text-theme"
+          >
+            <input
+              v-model="allowAllDomains"
+              :disabled="disabled"
+              type="checkbox"
+              aria-describedby="registration-all-domains-help"
+              class="h-4 w-4 shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
+            />
+            {{ t('platformRegistration.allowAllDomains') }}
+          </label>
+          <p id="registration-all-domains-help" class="text-sm text-ink-500">
+            {{ t('platformRegistration.allowAllDomainsHelp') }}
+          </p>
+        </div>
+        <div v-if="!allowAllDomains" class="space-y-1.5">
           <label
             for="registration-domains"
             class="block text-sm font-medium text-theme"
@@ -66,7 +82,7 @@
           <textarea
             id="registration-domains"
             v-model="domainsText"
-            :disabled="saving"
+            :disabled="disabled"
             aria-describedby="registration-domains-help"
             class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-900"
             placeholder="example.org"
@@ -79,44 +95,44 @@
         </div>
       </template>
     </div>
-    <p v-if="saveError" class="text-sm text-danger-700" role="alert">
-      {{ t(`platformRegistration.${saveError}`) }}
-    </p>
-    <BaseButton
-      type="submit"
-      size="sm"
-      :disabled="!canSave || saving"
-      :loading="saving"
+    <p
+      v-if="hasChanges && !canSave && !tenantsLoading && !tenantsError"
+      class="text-sm text-danger-700"
+      role="status"
     >
-      {{ t('platformRegistration.save') }}
-    </BaseButton>
-  </form>
+      {{
+        t(
+          allowAllDomains
+            ? 'platformRegistration.chooseTenant'
+            : 'platformRegistration.incomplete'
+        )
+      }}
+    </p>
+  </section>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { updateGlobalSetting } from '@/api/lens'
 import { getPlatformTenants } from '@/api/platform'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { useToast } from '@/composables/useToast'
 
-const props = defineProps({ value: { type: Object, default: null } })
-const emit = defineEmits(['saved'])
+const props = defineProps({
+  value: { type: Object, default: null },
+  disabled: Boolean
+})
 const { t } = useI18n()
-const { showSuccess } = useToast()
 const modes = ['invite_only', 'create_tenant', 'join_tenant']
 const mode = ref('invite_only')
 const tenantUuid = ref('')
 const domainsText = ref('')
+const allowAllDomains = ref(false)
 const tenants = ref([])
 const tenantsLoading = ref(false)
 const tenantsLoaded = ref(false)
 const tenantsError = ref(false)
-const saving = ref(false)
-const saveError = ref(null)
 
 const domains = computed(() => [
   ...new Set(
@@ -137,7 +153,12 @@ const payload = computed(() =>
     ? {
         mode: mode.value,
         tenant_uuid: tenantUuid.value,
-        allowed_domains: domains.value
+        ...(allowAllDomains.value
+          ? {
+              allow_all_domains: true,
+              allowed_domains: props.value?.allowed_domains ?? []
+            }
+          : { allowed_domains: domains.value })
       }
     : { mode: mode.value }
 )
@@ -147,8 +168,10 @@ const hasChanges = computed(() => {
     payload.value.mode !== (previous?.mode || 'invite_only') ||
     (mode.value === 'join_tenant' &&
       (tenantUuid.value !== previous?.tenant_uuid ||
-        domains.value.join(',') !==
-          (previous?.allowed_domains ?? []).join(',')))
+        allowAllDomains.value !== (previous?.allow_all_domains === true) ||
+        (!allowAllDomains.value &&
+          domains.value.join(',') !==
+            (previous?.allowed_domains ?? []).join(','))))
   )
 })
 const canSave = computed(
@@ -156,24 +179,23 @@ const canSave = computed(
     hasChanges.value &&
     (mode.value !== 'join_tenant' ||
       (activeTenant.value &&
-        domains.value.length > 0 &&
-        domains.value.length <= 100))
+        (allowAllDomains.value ||
+          (domains.value.length > 0 && domains.value.length <= 100))))
 )
 
-watch(
-  () => props.value,
-  (value) => {
-    mode.value = modes.includes(value?.mode) ? value.mode : 'invite_only'
-    tenantUuid.value = value?.tenant_uuid ?? ''
-    domainsText.value = (value?.allowed_domains ?? []).join('\n')
-  },
-  { immediate: true }
-)
+function reset() {
+  const value = props.value
+  mode.value = modes.includes(value?.mode) ? value.mode : 'invite_only'
+  tenantUuid.value = value?.tenant_uuid ?? ''
+  domainsText.value = (value?.allowed_domains ?? []).join('\n')
+  allowAllDomains.value = value?.allow_all_domains === true
+}
+
+watch(() => props.value, reset, { immediate: true })
 
 watch(
   mode,
   (value) => {
-    saveError.value = null
     if (value === 'join_tenant' && !tenantsLoaded.value) void loadTenants()
   },
   { immediate: true }
@@ -194,20 +216,5 @@ async function loadTenants() {
   }
 }
 
-async function save() {
-  if (!canSave.value || saving.value) return
-  saving.value = true
-  saveError.value = null
-  try {
-    const setting = await updateGlobalSetting('auth.registration_policy', {
-      value: payload.value
-    })
-    emit('saved', setting)
-    showSuccess(t('platformRegistration.saved'))
-  } catch (error) {
-    saveError.value = error?.response?.status === 400 ? 'invalid' : 'saveFailed'
-  } finally {
-    saving.value = false
-  }
-}
+defineExpose({ hasChanges, canSave, payload, reset })
 </script>

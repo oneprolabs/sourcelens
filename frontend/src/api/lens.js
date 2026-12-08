@@ -1233,6 +1233,11 @@ export async function updateGlobalSetting(key, payload) {
   return unwrapResponse(response)
 }
 
+export async function updateGlobalSettings(settings) {
+  const response = await api.patch('/lens/admin/global-settings/', { settings })
+  return unwrapResponse(response)
+}
+
 export async function getSystemHealth() {
   const response = await api.get('/lens/admin/global-settings/system-health/')
   return unwrapList(unwrapResponse(response))

@@ -11,18 +11,18 @@
     "explanation": {
       "invite_only": "Los nuevos usuarios se incorporan al aceptar una invitación.",
       "create_tenant": "Cada usuario nuevo obtiene una organización privada y se convierte en su primer administrador.",
-      "join_tenant": "Los usuarios con un correo verificado de un dominio permitido se incorporan como miembros."
+      "join_tenant": "Quienes cumplan las reglas de dominio pueden verificar su correo e incorporarse como miembros."
     },
     "tenant": "Organización de destino",
     "chooseTenant": "Selecciona una organización activa",
     "tenantMissing": "La organización guardada ya no está activa. Selecciona otra.",
     "tenantsFailed": "No se pudieron cargar las organizaciones activas.",
+    "allowAllDomains": "Permitir todos los dominios de correo",
+    "allowAllDomainsHelp": "Al activar esta opción, cualquier persona puede verificar su correo, incluso uno personal, y unirse a la organización seleccionada como miembro. Desactívala para volver a usar la lista de dominios permitidos.",
     "domains": "Dominios de correo permitidos",
     "domainsHelp": "Indica los dominios de la organización, separados por comas o saltos de línea. Añade los subdominios por separado.",
-    "save": "Guardar política de registro",
-    "saved": "Se guardó la política de registro.",
-    "invalid": "Selecciona una organización activa e introduce dominios válidos sin comodines.",
-    "saveFailed": "No se pudo guardar la política de registro."
+    "incomplete": "Selecciona una organización activa e introduce entre 1 y 100 dominios de correo permitidos antes de guardar.",
+    "invalid": "Selecciona una organización activa e introduce dominios válidos sin comodines."
   },
   "invitations": {
     "revoke": "Revocar invitación",

@@ -1,6 +1,8 @@
 """Global setting CRUD and system-health scheduling views."""
 
-from rest_framework import status
+from django.db import transaction
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -11,7 +13,8 @@ from lens.periodic_tasks import (
     GLOBAL_PERIODIC_TASKS,
     sync_global_periodic_task,
 )
-from lens.serializers import GlobalSettingSerializer
+from lens.serializers import GlobalSettingBatchSerializer, GlobalSettingSerializer
+
 from .base import BaseAdminViewSet
 
 
@@ -38,7 +41,7 @@ class GlobalSettingViewSet(BaseAdminViewSet):
 
     def _record_change(self, setting):
         """Audit the setting key while keeping all configuration values private."""
-        record_audit(
+        return record_audit(
             action="global_setting.update",
             request=self.request,
             actor=self.request.user,
@@ -89,6 +92,39 @@ class GlobalSettingViewSet(BaseAdminViewSet):
         self._sync_runtime_schedule(setting)
         self._record_change(setting)
         return Response(self.get_serializer(setting).data)
+
+    @extend_schema(request=GlobalSettingBatchSerializer, responses=GlobalSettingSerializer(many=True))
+    @transaction.atomic
+    def batch_update(self, request, *args, **kwargs):
+        """Validate the batch, then apply settings and their database side effects together."""
+        batch = GlobalSettingBatchSerializer(data=request.data)
+        batch.is_valid(raise_exception=True)
+        items = batch.validated_data["settings"]
+        keys = [item["key"] for item in items]
+        existing = {
+            setting.key: setting
+            for setting in self.queryset.select_for_update().filter(pk__in=keys).order_by("pk")
+        }
+        pending = []
+        errors = {}
+        for item in items:
+            instance = existing.get(item["key"])
+            serializer = self.get_serializer(instance, data=item, partial=instance is not None)
+            if serializer.is_valid():
+                pending.append(serializer)
+            else:
+                errors[item["key"]] = serializer.errors
+        if errors:
+            raise serializers.ValidationError({"settings": errors})
+
+        saved = []
+        for serializer in pending:
+            setting = serializer.save()
+            self._sync_runtime_schedule(setting)
+            if self._record_change(setting) is None:
+                raise RuntimeError("Could not audit the global settings batch.")
+            saved.append(setting)
+        return Response(self.get_serializer(saved, many=True).data)
 
     def _sync_runtime_schedule(self, setting):
         """Propagate interval settings to celery beat rows."""

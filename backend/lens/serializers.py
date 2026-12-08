@@ -4621,6 +4621,26 @@ class GlobalSettingSerializer(serializers.ModelSerializer):
         read_only_fields = ["updated_at"]
 
 
+class GlobalSettingBatchItemSerializer(serializers.Serializer):
+    """One changed setting in an atomic update."""
+
+    key = serializers.CharField(max_length=190)
+    value = serializers.JSONField()
+    description = serializers.CharField(max_length=255, allow_blank=True, required=False)
+
+
+class GlobalSettingBatchSerializer(serializers.Serializer):
+    """Bound the batch and reject ambiguous repeated keys."""
+
+    settings = GlobalSettingBatchItemSerializer(many=True, allow_empty=False, max_length=50)
+
+    def validate_settings(self, settings):
+        """Require each setting key to occur once."""
+        if len({item["key"] for item in settings}) != len(settings):
+            raise serializers.ValidationError("Each setting key must appear only once.")
+        return settings
+
+
 class MessageAttachmentSerializer(serializers.ModelSerializer):
     """Read serializer for a question image attachment."""
 
