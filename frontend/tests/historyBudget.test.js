@@ -52,6 +52,7 @@ test('settings save validates all fields before sending and keeps budget as an o
   const context = vm.createContext({
     saving: ref(false),
     registrationForm: ref(null),
+    registrationPolicyKey: 'auth.registration_policy',
     registrationInvalid: ref(false),
     isNodeSettings: ref(false),
     formError: ref(''),
@@ -73,8 +74,10 @@ test('settings save validates all fields before sending and keeps budget as an o
     lensConfigurationErrorMessage,
     showError: () => {},
     showSuccess: () => {},
-    updateGlobalSetting: async (key, payload) =>
-      requests.push({ key, payload }),
+    updateGlobalSettings: async (settings) => {
+      requests.push(settings)
+      return settings
+    },
     updateSavedSetting: () => {},
     load: async () => {}
   })
@@ -89,9 +92,9 @@ test('settings save validates all fields before sending and keeps budget as an o
   assert.equal(context.saving.value, false)
   budget.pairs = 19
   await context.saveSettings(saveEvent)
-  assert.equal(requests.length, 2)
-  assert.equal(requests[1].key, 'lens.history_budget')
-  assert.deepEqual(requests[1].payload.value, budget)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0][1].key, 'lens.history_budget')
+  assert.deepEqual(requests[0][1].value, budget)
   budget.pairs = 18
   assert.equal(context.initialSettings.value['lens.history_budget'].pairs, 19)
 })
@@ -141,13 +144,8 @@ test('settings loading ignores stale responses and retries after a failure', asy
   assert.equal(context.loadError.value, false)
 })
 
-function saveFixture({ registration = null, registrationError = null } = {}) {
+function saveFixture({ registration = null } = {}) {
   const key = 'retention.run_days'
-  let settle
-  const promise = new Promise((resolve, reject) => {
-    settle = { resolve, reject }
-  })
-  const request = { promise, ...settle }
   const saving = vueRef(false)
   const document = { body: {} }
   const button = {
@@ -166,6 +164,7 @@ function saveFixture({ registration = null, registrationError = null } = {}) {
       document.activeElement = document.body
   })
   const calls = []
+  const requests = []
   const saved = []
   const registrationPolicyKey = 'auth.registration_policy'
   const context = vm.createContext({
@@ -181,20 +180,18 @@ function saveFixture({ registration = null, registrationError = null } = {}) {
     settingDefinitions: vueRef([{ key, type: 'number', description: 'days' }]),
     settingsForm: vueRef({ [key]: 91 }),
     initialSettings: vueRef({ [key]: 90 }),
-    t: (key, params) => (params ? `${key}: ${params.reason}` : key),
+    t: (key) => key,
     lensConfigurationErrorMessage,
     showError: () => {},
     showSuccess: () => {},
     load: async () =>
       assert.fail('Saving global settings must preserve the mounted drafts'),
     updateSavedSetting: (setting) => saved.push(setting),
-    updateGlobalSetting: (...args) => {
-      calls.push(args)
-      if (args[0] === registrationPolicyKey) {
-        if (registrationError) return Promise.reject(registrationError)
-        return Promise.resolve({ key: args[0], value: args[1].value })
-      }
-      return request.promise
+    updateGlobalSettings: (settings) => {
+      calls.push(JSON.parse(JSON.stringify(settings)))
+      return new Promise((resolve, reject) =>
+        requests.push({ resolve, reject })
+      )
     }
   })
   const start = source.indexOf('async function saveSettings(')
@@ -209,61 +206,81 @@ function saveFixture({ registration = null, registrationError = null } = {}) {
     event.currentTarget = null
     return pending
   }
-  return { key, request, document, button, save, context, calls, saved }
+  return { key, requests, document, button, save, context, calls, saved }
 }
 
-test('the settings save waits for regular writes before sending the registration draft', async () => {
+test('one Save submits the regular and registration drafts together', async () => {
   const policy = {
     mode: 'join_tenant',
     tenant_uuid: 'demo',
     allowed_domains: ['example.invalid']
   }
   const registration = { hasChanges: true, canSave: true, payload: policy }
-  const { key, request, save, context, calls, saved } = saveFixture({
+  const { key, requests, save, context, calls, saved } = saveFixture({
     registration
   })
   const pending = save()
-  assert.deepEqual(
-    calls.map(([key]) => key),
-    [key]
-  )
-  request.resolve({ key, value: 91 })
+  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0], [
+    { key, value: 91, description: 'days' },
+    { key: 'auth.registration_policy', value: policy }
+  ])
+  assert.equal(context.initialSettings.value[key], 90)
+  assert.deepEqual(saved, [])
+  requests[0].resolve(calls[0])
   await pending
-  assert.deepEqual(
-    calls.map(([key]) => key),
-    [key, 'auth.registration_policy']
-  )
+  assert.equal(context.initialSettings.value[key], 91)
   assert.deepEqual(saved[1].value, policy)
   assert.equal(context.formError.value, null)
 })
 
-test('a rejected registration write leaves its draft intact and marks successful regular writes saved', async () => {
+test('a failed batch preserves both drafts and retries both changes', async () => {
   const policy = {
     mode: 'join_tenant',
     tenant_uuid: 'demo',
-    allowed_domains: ['example.invalid']
+    allow_all_domains: true,
+    allowed_domains: []
   }
   const registration = { hasChanges: true, canSave: true, payload: policy }
-  const registrationError = { response: { status: 400 } }
-  const { key, request, save, context, calls, saved } = saveFixture({
-    registration,
-    registrationError
-  })
-  const pending = save()
-  request.resolve({ key, value: 91 })
-  await pending
-  assert.equal(context.initialSettings.value[key], 91)
-  assert.deepEqual(saved, [{ key, value: 91 }])
-  assert.deepEqual(context.registrationForm.value.payload, policy)
-  assert.equal(
-    context.formError.value(),
-    'platformRegistration.partialSave: platformRegistration.invalid'
-  )
-  await save()
-  assert.deepEqual(
-    calls.map(([key]) => key),
-    [key, 'auth.registration_policy', 'auth.registration_policy']
-  )
+  const errors = [
+    {
+      error: {
+        response: {
+          status: 400,
+          data: {
+            data: {
+              settings: { 'auth.registration_policy': { value: ['Invalid'] } }
+            }
+          }
+        }
+      },
+      message: 'platformRegistration.invalid'
+    },
+    {
+      error: { response: { status: 500 } },
+      message: 'lensAdmin.messages.saveFailed'
+    }
+  ]
+  for (const { error, message } of errors) {
+    const { key, requests, save, context, calls, saved } = saveFixture({
+      registration
+    })
+    const pending = save()
+    requests[0].reject(error)
+    await pending
+    assert.equal(context.initialSettings.value[key], 90)
+    assert.equal(context.settingsForm.value[key], 91)
+    assert.deepEqual(context.registrationForm.value.payload, policy)
+    assert.deepEqual(saved, [])
+    assert.equal(context.formError.value(), message)
+    const retry = save()
+    assert.equal(calls.length, 2)
+    assert.deepEqual(calls[1], calls[0])
+    requests[1].resolve(calls[1])
+    await retry
+    assert.equal(context.initialSettings.value[key], 91)
+    assert.deepEqual(saved[1].value, policy)
+  }
 })
 
 test('an incomplete registration draft blocks the settings save before any writes', async () => {
@@ -275,15 +292,16 @@ test('an incomplete registration draft blocks the settings save before any write
 })
 
 test('a failed save re-enables and refocuses Save while preserving the unsaved draft', async () => {
-  const { key, request, document, button, save, context, calls } = saveFixture()
+  const { key, requests, document, button, save, context, calls } =
+    saveFixture()
   const pending = save()
   await nextTick()
   assert.equal(document.activeElement, document.body)
   assert.equal(button.disabled, true)
   assert.equal(calls.length, 1)
-  assert.equal(calls[0][1].value, 91)
+  assert.equal(calls[0][0].value, 91)
 
-  request.reject(new Error('Temporarily unavailable'))
+  requests[0].reject(new Error('Temporarily unavailable'))
   await pending
 
   assert.equal(context.formError.value(), 'lensAdmin.messages.saveFailed')
@@ -294,15 +312,15 @@ test('a failed save re-enables and refocuses Save while preserving the unsaved d
 
 test('saving does not steal focus after the user moves or after a successful save', async () => {
   for (const mode of ['moved', 'success', 'unmounted', 'not-focused']) {
-    const { request, document, button, save } = saveFixture()
+    const { requests, calls, document, button, save } = saveFixture()
     if (mode === 'not-focused') document.activeElement = document.body
     const pending = save()
     await nextTick()
     const nextFocus = mode === 'moved' ? {} : document.body
     document.activeElement = nextFocus
     if (mode === 'unmounted') button.isConnected = false
-    if (mode === 'success') request.resolve()
-    else request.reject(new Error('Temporarily unavailable'))
+    if (mode === 'success') requests[0].resolve(calls[0])
+    else requests[0].reject(new Error('Temporarily unavailable'))
     await pending
     assert.equal(document.activeElement, nextFocus)
   }

@@ -22,9 +22,7 @@
     "domains": "Allowed email domains",
     "domainsHelp": "Enter organization-owned domains, separated by lines or commas. Subdomains must be listed separately.",
     "incomplete": "Select an active tenant and enter 1 to 100 allowed email domains before saving.",
-    "partialSave": "Regular settings were saved, but the registration policy was not. {reason}",
-    "invalid": "Choose an active tenant and enter valid email domains without wildcards.",
-    "saveFailed": "Could not save the registration policy."
+    "invalid": "Choose an active tenant and enter valid email domains without wildcards."
   },
   "invitations": {
     "revoke": "Revoke invitation",

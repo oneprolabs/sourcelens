@@ -337,7 +337,7 @@ import RegistrationPolicySettings from '@/admin/pages/Platform/RegistrationPolic
 import {
   getSystemHealth,
   listGlobalSettings,
-  updateGlobalSetting,
+  updateGlobalSettings,
   updateSystemTaskEnabled
 } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
@@ -888,60 +888,51 @@ async function saveSettings(event) {
     if (formError.value) return
   }
 
+  const changes = settingDefinitions.value
+    .filter(
+      ({ key }) =>
+        JSON.stringify(settingsForm.value[key]) !==
+        JSON.stringify(initialSettings.value[key])
+    )
+    .map(({ key, type, description }) => ({
+      key,
+      value:
+        type === 'number'
+          ? Number(settingsForm.value[key])
+          : type === 'select'
+            ? settingsForm.value[key] || defaultSettings[key]
+            : settingsForm.value[key] || '',
+      description
+    }))
+  if (policy) changes.push({ key: registrationPolicyKey, value: policy })
+  if (!changes.length) return
+
   saving.value = true
-  let savedRegularSetting = false
-  let savingRegistration = false
   try {
-    for (const setting of settingDefinitions.value) {
-      if (
-        JSON.stringify(settingsForm.value[setting.key]) ===
-        JSON.stringify(initialSettings.value[setting.key])
-      )
-        continue
-      const value =
-        setting.type === 'number'
-          ? Number(settingsForm.value[setting.key])
-          : setting.type === 'select'
-            ? settingsForm.value[setting.key] || defaultSettings[setting.key]
-            : settingsForm.value[setting.key] || ''
-      const payload = {
-        key: setting.key,
-        value,
-        description: setting.description
+    const saved = await updateGlobalSettings(changes)
+    for (const setting of saved) {
+      const { key, value } = setting
+      updateSavedSetting(setting)
+      if (key !== registrationPolicyKey) {
+        settingsForm.value[key] = value
+        initialSettings.value[key] =
+          key === 'lens.history_budget' ? { ...value } : value
       }
-      const saved = await updateGlobalSetting(setting.key, payload)
-      updateSavedSetting(saved)
-      settingsForm.value[setting.key] = value
-      initialSettings.value[setting.key] =
-        setting.type === 'history_budget' ? { ...value } : value
-      savedRegularSetting = true
-    }
-    if (policy) {
-      savingRegistration = true
-      updateSavedSetting(
-        await updateGlobalSetting(registrationPolicyKey, { value: policy })
-      )
     }
     showSuccess(t('lensAdmin.messages.saveSuccess'))
     if (isNodeSettings.value) await load()
     return
   } catch (error) {
-    if (savingRegistration) {
-      const key = error?.response?.status === 400 ? 'invalid' : 'saveFailed'
-      formError.value = () => {
-        const reason = t(`platformRegistration.${key}`)
-        return savedRegularSetting
-          ? t('platformRegistration.partialSave', { reason })
-          : reason
-      }
-    } else {
-      const key = lensConfigurationErrorMessage(
-        error,
-        (key) => key,
-        'lensAdmin.messages.saveFailed'
-      )
-      formError.value = () => t(key)
-    }
+    const details = error?.response?.data
+    const settingErrors = (details?.data ?? details)?.settings
+    const key = settingErrors?.[registrationPolicyKey]
+      ? 'platformRegistration.invalid'
+      : lensConfigurationErrorMessage(
+          error,
+          (key) => key,
+          'lensAdmin.messages.saveFailed'
+        )
+    formError.value = () => t(key)
   } finally {
     saving.value = false
   }
