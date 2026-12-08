@@ -107,6 +107,7 @@ def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_pat
         assert "FIRST = 39" in payload["messages"][-1]["content"]
         return {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 11}}
 
+    events = []
     result = complete_with_sources(
         {"messages": [{"role": "user", "content": "How much?"}], "tools": [{"function": {"name": "shell_command"}}]},
         model,
@@ -115,9 +116,20 @@ def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_pat
         {},
         max_turns=2,
         max_tools=2,
-        notify=lambda _: None,
+        notify=lambda event, **detail: events.append((event, detail)),
     )
     assert result == {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 20}}
+
+    assert [event for event, _ in events] == [
+        "model.started", "model.completed", "tool.started", "tool.completed", "model.started", "model.completed"
+    ]
+    starts = [detail["call_id"] for event, detail in events if event.endswith(".started")]
+    assert len(set(starts)) == 3
+    assert [detail["call_id"] for event, detail in events if event.endswith(".completed")] == starts
+    assert [detail["usage"] for event, detail in events if event == "model.completed"] == [
+        {"total_tokens": 9}, {"total_tokens": 11}
+    ]
+    assert "FIRST = 39" not in repr(events)
 
 
 def test_acp_read_pages_past_the_old_byte_limit_and_distinguishes_eof(tmp_path):
@@ -185,7 +197,7 @@ def test_unexpected_model_tool_never_reaches_agent():
             {},
             max_turns=2,
             max_tools=1,
-            notify=lambda _: None,
+            notify=lambda *_args, **_detail: None,
         )
 
 
@@ -195,3 +207,36 @@ def test_source_references_render_relative_and_preserve_external_links(tmp_path)
     assert normalize_source_references(answer, workspace, {"repo"}) == (
         "`repo/code.py:12` and `repo/helper.py:8`, [docs](https://example.org)"
     )
+
+
+def test_acp_records_failed_reads_and_gateway_calls(tmp_path):
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    events = []
+    responses = iter([{
+        "message": {"tool_calls": [{
+            "id": "read",
+            "function": {"name": "read_source_file", "arguments": '{"path":"repo/missing.py"}'},
+        }]},
+    }])
+
+    def model(payload):
+        response = next(responses, None)
+        if response is None:
+            assert "error" in json.loads(payload["messages"][-1]["content"])
+            raise ValueError("private gateway error")
+        return response
+
+    with pytest.raises(ValueError, match="private gateway error"):
+        complete_with_sources(
+            {"messages": []}, model, workspace, threading.Event(), {},
+            max_turns=2, max_tools=1,
+            notify=lambda event, **detail: events.append((event, detail)),
+        )
+
+    assert [event for event, _ in events] == [
+        "model.started", "model.completed", "tool.started", "tool.failed", "model.started", "model.failed",
+    ]
+    assert events[2][1]["call_id"] == events[3][1]["call_id"]
+    assert events[4][1]["call_id"] == events[5][1]["call_id"]
+    assert "private gateway error" not in repr(events)
+    assert "missing.py" not in repr(events)
