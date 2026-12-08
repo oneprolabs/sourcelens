@@ -150,10 +150,10 @@
                     <th class="table-head">
                       {{ t('management.platformTenant') }}
                     </th>
-                    <th class="table-head">
+                    <th class="table-head tenant-stats-pair">
                       {{ t('management.statsActiveMembers') }}
                     </th>
-                    <th class="table-head">
+                    <th class="table-head tenant-stats-pair">
                       {{ t('management.statsAssistantsData') }}
                     </th>
                     <template
@@ -161,7 +161,7 @@
                       :key="column.key"
                     >
                       <th
-                        class="table-head"
+                        class="table-head tenant-stats-number-heading"
                         :aria-sort="
                           sortKey === column.key
                             ? sortDir === 'asc'
@@ -184,7 +184,10 @@
                           >
                         </button>
                       </th>
-                      <th v-if="column.key === 'tokens'" class="table-head">
+                      <th
+                        v-if="column.key === 'tokens'"
+                        class="table-head tenant-stats-number-heading"
+                      >
                         {{ t('management.statsCost') }}
                       </th>
                     </template>
@@ -229,13 +232,13 @@
                     </td>
                     <td
                       :data-label="t('management.statsActiveMembers')"
-                      class="tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
+                      class="tenant-stats-pair tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
                     >
                       {{ row.active_member_count }} / {{ row.member_count }}
                     </td>
                     <td
                       :data-label="t('management.statsAssistantsData')"
-                      class="tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
+                      class="tenant-stats-pair tenant-stats-secondary px-4 py-3 font-mono text-sm text-ink-700"
                     >
                       {{ row.assistant_count }} / {{ row.datasource_count }}
                     </td>
@@ -1105,9 +1108,9 @@ onMounted(fetchStats)
   white-space: normal;
 }
 .tenant-sort {
-  display: block;
+  display: inline-block;
   max-width: 100%;
-  text-align: left;
+  text-align: inherit;
 }
 .tenant-sort span {
   margin-inline-start: 4px;
@@ -1147,6 +1150,13 @@ onMounted(fetchStats)
   }
   .tenant-stats-data th:not(:first-child, :last-child) {
     padding-inline: 4px;
+  }
+  .tenant-stats-data .tenant-stats-pair {
+    text-align: center;
+  }
+  .tenant-stats-data th.tenant-stats-number-heading {
+    padding-inline-end: 8px;
+    text-align: right;
   }
   .tenant-stats-action :deep(.row-action-menu) {
     vertical-align: middle;

@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: Aligned column headers with their values in the desktop platform tenant statistics table.
+zh-CN: 修复桌面端平台租户统计表格的列标题与数据对齐问题。
