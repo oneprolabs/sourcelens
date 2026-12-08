@@ -112,6 +112,6 @@ def load_active_chat_model(model_ref, tenant):
     return (
         model_queryset(tenant)
         .filter(uuid=ref, model_type="llm", is_active=True)
-        .only("id", "config", "updated_at")
+        .only("id", "provider", "config", "updated_at")
         .first()
     )
