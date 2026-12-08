@@ -6,6 +6,8 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from time import monotonic
+from uuid import uuid4
 
 from .acp_poc.bridge import MAX_MODEL_CALLS, serve_gateway
 from .acp_poc.client import ask
@@ -63,15 +65,31 @@ def complete_with_sources(payload, call_model, sources, cancel_event, usage, *, 
             request["tools"] = SOURCE_TOOLS
         else:
             request.pop("tools", None)
-        notify("model")
-        response = call_model(request)
+        call_id = f"acp-model:{uuid4()}"
+        started_at = monotonic()
+        notify("model.started", call_id=call_id)
+        try:
+            response = call_model(request)
+            message = response["message"]
+            response_usage = response.get("usage") or {}
+            call_usage = {
+                name: value
+                for name in TEXT_KEYS
+                if type(value := response_usage.get(name)) is int and value > 0
+            }
+        except Exception:
+            notify("model.failed", call_id=call_id, duration_ms=int((monotonic() - started_at) * 1000))
+            raise
+        notify(
+            "model.completed",
+            call_id=call_id,
+            duration_ms=int((monotonic() - started_at) * 1000),
+            usage=call_usage,
+        )
         if cancel_event.is_set():
             raise ValueError("ACP run cancelled")
-        for name in TEXT_KEYS:
-            value = (response.get("usage") or {}).get(name)
-            if type(value) is int and value > 0:
-                usage[name] = usage.get(name, 0) + value
-        message = response["message"]
+        for name, value in call_usage.items():
+            usage[name] = usage.get(name, 0) + value
         calls = message.get("tool_calls") or []
         if not calls:
             return {"message": {"content": message["content"]}, "usage": usage.copy()}
@@ -86,8 +104,17 @@ def complete_with_sources(payload, call_model, sources, cancel_event, usage, *, 
             if cancel_event.is_set():
                 raise ValueError("ACP run cancelled")
             function = call["function"]
-            notify(function["name"])
-            content = sources.call(function["name"], function["arguments"])
+            tool = function["name"]
+            tool_call_id = f"acp-tool:{uuid4()}"
+            started_at = monotonic()
+            notify("tool.started", call_id=tool_call_id, name=tool)
+            outcome = "tool.failed"
+            try:
+                content = sources.call(tool, function["arguments"])
+                if "error" not in json.loads(content):
+                    outcome = "tool.completed"
+            finally:
+                notify(outcome, call_id=tool_call_id, name=tool, duration_ms=int((monotonic() - started_at) * 1000))
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
     raise ValueError("ACP model turn limit reached")
 
@@ -121,9 +148,10 @@ class LensACPRuntime:
         reasoning_effort = "high" if command.get("deep_thinking") else "low"
         model = getattr(self.config, "acp_codex_model", "gpt-5.5")
 
-        def notify(step):
+        def notify(step, **detail):
             loop.call_soon_threadsafe(on_activity)
-            loop.call_soon_threadsafe(emit_progress, f"ACP: {step}", {"agent_event": f"acp.{step}"})
+            event = step if "." in step else f"acp.{step}"
+            loop.call_soon_threadsafe(emit_progress, f"ACP: {step}", {"agent_event": event, **detail})
 
         def observe(status, *_args):
             status_codes.append(status)
