@@ -33,7 +33,7 @@ class AgentDeliverableTests(TestCase):
         storage_settings.enable()
         self.addCleanup(storage_settings.disable)
         self.user = get_user_model().objects.create_user(username="agent-file-owner")
-        self.assistant = Assistant.objects.create(name="Files", slug="agent-files")
+        self.assistant = Assistant.objects.create(name="Files", slug="agent-files", owner_user=self.user)
         self.session = Session.objects.create(assistant=self.assistant, user=self.user)
         question = Message.objects.create(session=self.session, role="user", sequence=1, content="Report")
         self.message = Message.objects.create(session=self.session, role="assistant", sequence=2, content="Ready")
