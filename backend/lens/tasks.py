@@ -3762,8 +3762,8 @@ def check_lensnode_disconnect_grace_period(lensnode_uuid, disconnected_at_iso):
         if node is None or node.status == LensNode.Status.ONLINE or not is_same_episode():
             return
         logger.warning(
-            "LensNode %s still disconnected after the grace period; marking "
-            "its RUNNING/STREAMING runs as awaiting resume",
+            "LensNode %s still disconnected after the grace period; reconciling "
+            "its RUNNING/STREAMING runs",
             lensnode_uuid,
         )
         mark_active_runs_awaiting_resume(lensnode_uuid)
@@ -3788,7 +3788,7 @@ def confirm_reconcile_orphan(
     expected_connection_id=None,
     expected_last_activity_at=None,
 ):
-    """Park a run only if it's still non-terminal after the confirm window.
+    """Handle a missing Run only if it is still non-terminal after the confirm window.
 
     Scheduled (with a countdown) by
     lens.services.schedule_reconcile_orphan_confirmation when a reconnecting
@@ -3807,6 +3807,7 @@ def confirm_reconcile_orphan(
         return
     now = timezone.now()
     from .services import (
+        fail_interrupted_acp_run,
         get_reconcile_confirm_grace_seconds,
         get_run_resume_deadline,
     )
@@ -3840,6 +3841,8 @@ def confirm_reconcile_orphan(
         if execution is None or str(execution.dispatch_id or "") != str(expected_dispatch_id or ""):
             return
         now = timezone.now()
+        if fail_interrupted_acp_run(run, execution, now):
+            return
         resume_by = get_run_resume_deadline(run, now=now)
         updates = {"status": Run.Status.RUNNING, "resume_by": resume_by, "updated_at": now}
         if resume_by <= now:

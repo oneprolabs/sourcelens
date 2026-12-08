@@ -923,6 +923,8 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_supports_document_attachments(self, assistant):
         """Return whether an Assistant can execute with Run documents."""
+        if assistant.use_acp:
+            return False
 
         request = self.context.get("request")
         tenant = get_user_tenant(getattr(request, "user", None))
@@ -958,6 +960,8 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the Assistant accepts image input."""
+        if assistant.use_acp:
+            return False
 
         capability = self._vision_capability(assistant)
         return bool(
@@ -1043,6 +1047,8 @@ class AssistantSerializer(serializers.ModelSerializer):
     kind = serializers.CharField(required=False, write_only=True)
     selected_task = serializers.CharField(required=False, write_only=True)
 
+    use_acp = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = Assistant
         fields = [
@@ -1068,6 +1074,7 @@ class AssistantSerializer(serializers.ModelSerializer):
             "decision_analyses",
             "agent_rounds",
             "deep_thinking",
+            "use_acp",
             "token_budget_profile",
             "max_concurrency",
             "settings",
@@ -1164,6 +1171,8 @@ class AssistantSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the current assistant can accept image input."""
+        if assistant.use_acp:
+            return False
 
         capability = resolve_model_capability(assistant.multimodal_model_ref)
         return bool(
@@ -1350,6 +1359,14 @@ class AssistantSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"capability": "capability is not available on LensNode"}
             )
+
+        if getattr(self.instance, "use_acp", False) and (
+            attrs.get("visibility", self.instance.visibility) != Assistant.Visibility.PRIVATE
+            or capability != Assistant.Capability.CODE_ANALYSIS
+            or routing_mode != Assistant.RoutingMode.DIRECT
+            or not attrs.get("agent_model_ref", self.instance.agent_model_ref)
+        ):
+            raise serializers.ValidationError({"use_acp": "Turn off ACP before changing this assistant configuration."})
 
         if not requires_workspace:
             if mode_behavior.requires_skill:
@@ -4619,6 +4636,26 @@ class GlobalSettingSerializer(serializers.ModelSerializer):
         model = GlobalSetting
         fields = ["key", "value", "description", "updated_at"]
         read_only_fields = ["updated_at"]
+
+
+class GlobalSettingBatchItemSerializer(serializers.Serializer):
+    """One changed setting in an atomic update."""
+
+    key = serializers.CharField(max_length=190)
+    value = serializers.JSONField()
+    description = serializers.CharField(max_length=255, allow_blank=True, required=False)
+
+
+class GlobalSettingBatchSerializer(serializers.Serializer):
+    """Bound the batch and reject ambiguous repeated keys."""
+
+    settings = GlobalSettingBatchItemSerializer(many=True, allow_empty=False, max_length=50)
+
+    def validate_settings(self, settings):
+        """Require each setting key to occur once."""
+        if len({item["key"] for item in settings}) != len(settings):
+            raise serializers.ValidationError("Each setting key must appear only once.")
+        return settings
 
 
 class MessageAttachmentSerializer(serializers.ModelSerializer):

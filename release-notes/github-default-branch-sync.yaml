@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: GitHub knowledge bases can synchronize using the repository's default branch when no branch is selected.
+zh-CN: 接入 GitHub 知识库时，即使未手动选择分支，也可以按仓库的默认分支同步。
+es: Las bases de conocimiento de GitHub pueden sincronizar la rama predeterminada del repositorio si no se elige otra.

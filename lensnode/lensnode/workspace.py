@@ -467,17 +467,22 @@ def _is_sidecar_artifact(path_value):
     )
 
 
+def is_retrieval_path_allowed(root, path, scope, policy):
+    """Apply the retrieval policy to both an artifact and its original document."""
+
+    if not is_path_allowed(root, path, scope, policy):
+        return False
+    if not _is_sidecar_artifact(path):
+        return True
+    source = converted_source_path(path)
+    return source is not None and is_path_allowed(root, source, scope, policy)
+
+
 def _path_allowed_in_dirs(path_value, dirs, policy):
     """Return whether a tool result remains allowed by its selected root."""
 
     path = Path(path_value)
-    for root, scope in dirs:
-        if not is_path_allowed(root, path, scope, policy):
-            continue
-        source = converted_source_path(path)
-        if source is None or is_path_allowed(root, source, scope, policy):
-            return True
-    return False
+    return any(is_retrieval_path_allowed(root, path, scope, policy) for root, scope in dirs)
 
 
 def _source_matches_scope(root, source, scope, glob=""):

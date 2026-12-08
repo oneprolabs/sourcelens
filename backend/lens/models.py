@@ -359,6 +359,7 @@ class Assistant(TimestampedUUIDModel):
     decision_gates = models.JSONField(default=dict, blank=True)
     decision_analyses = models.JSONField(default=dict, blank=True)
     deep_thinking = models.BooleanField(default=False)
+    use_acp = models.BooleanField(default=False, db_default=False)
     agent_rounds = models.CharField(
         max_length=16,
         choices=AgentRounds.choices,
@@ -380,6 +381,18 @@ class Assistant(TimestampedUUIDModel):
     )
 
     class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(use_acp=False)
+                | Q(
+                    visibility="private",
+                    capability="code_analysis",
+                    routing_mode="direct",
+                    is_system=False,
+                ),
+                name="lens_assistant_acp_private_code",
+            ),
+        ]
         indexes = [
             models.Index(
                 fields=["lensnode"],
@@ -454,6 +467,16 @@ class Assistant(TimestampedUUIDModel):
         if not update_fields or routing_fields.intersection(update_fields):
             _refresh_assistant_routing_description(self)
         return result
+
+    @property
+    def can_use_acp(self):
+        """Restrict the ACP choice to private direct code assistants."""
+        return (
+            not self.is_system
+            and self.visibility == self.Visibility.PRIVATE
+            and self.routing_mode == self.RoutingMode.DIRECT
+            and self.capability == self.Capability.CODE_ANALYSIS
+        )
 
     def is_accessible_by(self, user):
         """Return True when the user may view/use this assistant."""

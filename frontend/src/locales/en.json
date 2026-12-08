@@ -137,6 +137,11 @@
     "yourAddress": "Your AI Email"
   },
   "lensNodeErrors": {
+    "acpUnavailable": "This assistant needs an ACP-enabled node. Ask your administrator to check the node or turn off ACP.",
+    "acpFailed": "ACP could not finish the code analysis. Try again or ask your administrator to check the runtime.",
+    "acpAttachmentsUnsupported": "ACP code analysis accepts text questions only.",
+    "acpModelRequired": "Select a conversation model for this ACP assistant.",
+    "acpResumeUnsupported": "This ACP run cannot be resumed. Send the question again.",
     "assistantArchived": "This assistant is archived and cannot run new requests.",
     "required": "No execution node is configured for this operation.",
     "offline": "The service that handles this request is temporarily unavailable. Try again later. If the problem persists, contact an administrator.",

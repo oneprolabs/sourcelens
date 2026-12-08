@@ -1,0 +1,4 @@
+type: fix
+audience: user
+en: Assistant list pagination keeps the original HTTPS address when SourceLens is behind a configured reverse proxy.
+zh-CN: 配置受信反向代理后，助手列表的分页链接会保留原始 HTTPS 地址。

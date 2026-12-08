@@ -280,6 +280,11 @@ urlpatterns = [
         name="lens-admin-run-diagnostic-turns",
     ),
     path(
+        "admin/global-settings/",
+        GlobalSettingViewSet.as_view({"get": "list", "post": "create", "patch": "batch_update"}),
+        name="lens-admin-global-settings-list",
+    ),
+    path(
         "admin/global-settings/system-health/",
         GlobalSettingViewSet.as_view(
             {

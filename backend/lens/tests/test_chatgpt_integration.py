@@ -13,7 +13,12 @@ from django.utils import timezone
 from lens.chatgpt.oauth import digest
 from lens.execution import _lensnode_dispatch
 from lens.models import Assistant, ChatGPTGrant, ChatGPTInvocation, LensNode, Message, Run, RunExecution, Session
-from lens.services import create_run_execution_snapshot
+from lens.services import (
+    LensNodeDispatchError,
+    create_execution_run,
+    create_run_execution_snapshot,
+    dispatch_run_to_lensnode,
+)
 from rest_framework_simplejwt.tokens import RefreshToken
 
 ORIGIN = "https://connector.example.test"
@@ -135,6 +140,33 @@ class ChatGPTProtocolTests(TestCase):
         self.assertEqual(execution.loaded_plugins, [])
         self.assertEqual(execution.loaded_skills, [])
         self.assertEqual(execution.loaded_mcps, [])
+
+    def test_chatgpt_uses_its_read_only_runtime_for_an_acp_assistant(self):
+        """An ACP opt-in for web chat must not change the connector's runtime."""
+        user = get_user_model().objects.create_user(username="acp-connector-member")
+        node = LensNode.objects.create(
+            name="Read-only connector node",
+            status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            labels={"chatgpt_read_only_v1": True},
+        )
+        assistant = Assistant.objects.create(
+            slug="acp-connector",
+            lensnode=node,
+            capability=Assistant.Capability.CODE_ANALYSIS,
+            use_acp=True,
+        )
+        session = Session.objects.create(assistant=assistant, user=user, source=Session.Source.CHATGPT)
+
+        run = create_execution_run(session, "Question", enqueue=False)
+
+        execution = run.execution
+        self.assertIs(execution.runtime_snapshot["chatgpt_read_only_v1"], True)
+        self.assertNotIn("use_acp", execution.runtime_snapshot)
+        execution.runtime_snapshot["use_acp"] = True
+        execution.save(update_fields=["runtime_snapshot"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
+            dispatch_run_to_lensnode(run, "Question")
 
     def test_chatgpt_execution_budget_respects_lower_assistant_limits(self):
         """Connector ceilings cap higher budgets without replacing lower ones."""

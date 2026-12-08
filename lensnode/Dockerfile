@@ -124,3 +124,16 @@ RUN set -eux; \
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["lensnode"]
+
+# The optional ACP image carries the pinned adapter; regular LensNode images do not.
+FROM node:22-bookworm-slim AS acp-dependencies
+WORKDIR /opt/acp
+RUN npm install --omit=dev --no-audit --no-fund --save-exact \
+        @agentclientprotocol/codex-acp@2.13.0 @openai/codex@0.172.0
+
+FROM runtime AS acp
+COPY --from=acp-dependencies /usr/local/bin/node /usr/local/bin/node
+COPY --from=acp-dependencies /opt/acp /opt/acp
+ENV LENSNODE_ACP_AGENT_PATH=/opt/acp/node_modules/.bin/codex-acp
+
+FROM runtime AS default

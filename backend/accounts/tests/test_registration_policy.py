@@ -80,6 +80,50 @@ class RegistrationPolicyTests(TestCase):
         self.assertFalse(user.is_superuser)
         self.assertEqual(Tenant.objects.count(), count)
 
+    def test_all_domains_requires_verified_email_and_assigns_only_member(self):
+        """Explicitly allow verified mailboxes outside the saved allowlist."""
+        response = self.configure({**self.policy, "allow_all_domains": True})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIs(response.data["value"]["allow_all_domains"], True)
+        self.assertEqual(response.data["value"]["allowed_domains"], ["example.org"])
+        self.assertEqual(self.client.get(self.public_url).data, {"mode": "join_tenant"})
+
+        email = "outside@independent.example.net"
+        response = self.client.post("/api/v1/auth/login/verify-code", {"email": email, "code": "123456"}, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(User.objects.filter(email=email).exists())
+
+        count = Tenant.objects.count()
+        self.assertEqual(self.verify(email).status_code, 200)
+        user = User.objects.get(email=email)
+        self.assertEqual(user.membership.tenant_id, self.tenant.pk)
+        self.assertEqual(user.membership.role, TenantMembership.Role.MEMBER)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(Tenant.objects.count(), count)
+
+        response = self.configure({**self.policy, "allow_all_domains": False})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(self.verify("another@independent.example.net").status_code, 403)
+        self.assertEqual(self.verify("allowlisted@example.org").status_code, 200)
+        self.assertEqual(self.verify(email).status_code, 200)
+
+    def test_all_domains_allows_an_empty_allowlist_but_requires_an_active_target(self):
+        """Allow a new open policy without a prior allowlist, while enforcing tenant status."""
+        policy = {**self.policy, "allowed_domains": [], "allow_all_domains": True}
+        response = self.configure(policy)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["value"], policy)
+        Tenant.objects.filter(pk=self.tenant.pk).update(status=Tenant.Status.SUSPENDED)
+        self.assertEqual(self.configure(policy).status_code, 400)
+        self.assertEqual(self.verify("new@external.example.net").status_code, 403)
+
+    def test_all_domains_requires_an_explicit_boolean(self):
+        """Reject truthy substitutes instead of widening admission."""
+        for value in ("true", 1, None):
+            with self.subTest(value=value):
+                self.assertEqual(self.configure({**self.policy, "allow_all_domains": value}).status_code, 400)
+        self.assertFalse(GlobalSetting.objects.filter(key=self.key).exists())
+
     def test_suspended_target_rejects_admission_after_code_issuance(self):
         self.assertEqual(self.configure(self.policy).status_code, 200)
         email = "not-admitted@example.org"
@@ -103,7 +147,7 @@ class RegistrationPolicyTests(TestCase):
         tenant_admin = User.objects.create_user(username="registration-tenant-admin")
         TenantMembership.objects.create(tenant=self.tenant, user=tenant_admin, role=TenantMembership.Role.TENANT_ADMIN)
         self.admin.force_authenticate(tenant_admin)
-        self.assertEqual(self.configure(self.policy).status_code, 403)
+        self.assertEqual(self.configure({**self.policy, "allow_all_domains": True}).status_code, 403)
         self.assertFalse(GlobalSetting.objects.filter(key=self.key).exists())
 
     def test_old_registration_link_cannot_bypass_updated_policy(self):
@@ -131,12 +175,12 @@ class RegistrationPolicyTests(TestCase):
         self.assertFalse(get_adapter(request).is_open_for_signup(request))
         provider = CustomSocialAccountAdapter(request)
         social = SocialLogin(
-            user=User(email="oauth-policy@example.org"),
+            user=User(email="oauth-policy@example.net"),
             account=SocialAccount(provider="google", uid="policy-test"),
-            email_addresses=[EmailAddress(email="oauth-policy@example.org", verified=True, primary=True)],
+            email_addresses=[EmailAddress(email="oauth-policy@example.net", verified=True, primary=True)],
         )
         self.assertFalse(provider.is_open_for_signup(request, social))
-        self.assertEqual(self.configure(self.policy).status_code, 200)
+        self.assertEqual(self.configure({**self.policy, "allow_all_domains": True}).status_code, 200)
         social.email_addresses[0].verified = False
         with self.assertRaises(SignupClosedException):
             provider.save_user(request, social)

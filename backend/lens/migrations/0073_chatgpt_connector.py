@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("accounts", "0010_preserve_existing_registration"),
-        ("lens", "0071_ensure_datasource_history_index"),
+        ("lens", "0072_assistant_use_acp"),
     ]
 
     operations = [

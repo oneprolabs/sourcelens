@@ -126,6 +126,7 @@ celerybeat.pid
 /.active_color
 /.rollback_version
 /docker/nginx/conf.d/upstream.conf
+/docker/nginx/conf.d/trusted-proxy-peers/
 
 # Environments
 .env

@@ -1,6 +1,5 @@
 """Let a tenant member close their own account after mailbox confirmation."""
 
-from django.core.mail import send_mail
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -9,7 +8,7 @@ from rest_framework.views import APIView
 from accounts.authentication import AgentRestrictedJWTAuthentication
 from accounts.services import otp, turnstile
 from accounts.services.account_closure import check_account_closure, close_account
-from accounts.services.email import get_email_delivery_options
+from accounts.services.email import send_account_closure_code_email
 
 
 class AccountClosureCodeInput(serializers.Serializer):
@@ -33,25 +32,9 @@ class AccountClosureCodeView(APIView):
             return Response({"error_code": "RATE_LIMITED"}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
         code = otp.generate_code()
-        subject, body = {
-            "zh-CN": (
-                "SourceLens 账号注销验证码",
-                f"你的账号注销验证码是 {code}。如果不是你本人操作，请忽略此邮件。",
-            ),
-            "es": (
-                "Código para cerrar tu cuenta de SourceLens",
-                f"Tu código es {code}. Si no lo solicitaste, ignora este mensaje.",
-            ),
-        }.get(
-            getattr(getattr(request.user, "profile", None), "language", "en-US"),
-            (
-                "SourceLens account closure code",
-                f"Your account closure code is {code}. Ignore this email if you did not request it.",
-            ),
-        )
-        sender, connection = get_email_delivery_options()
+        language = getattr(getattr(request.user, "profile", None), "language", "en-US")
         try:
-            delivered = send_mail(subject, body, sender, [email], connection=connection)
+            delivered = send_account_closure_code_email(email, code, language)
         except OSError:
             delivered = 0
         if delivered != 1:
