@@ -182,7 +182,7 @@ def call_and_track_with_fallback(*, on_retry=None, **kwargs):
     raise RuntimeError("Non-streaming model call unexpectedly yielded output")
 
 
-def _tracked_attempts(*, on_retry=None, **kwargs):
+def _tracked_attempts(*, on_retry=None, run_output_ceiling=None, **kwargs):
     """Try the primary and its bounded fallback list once each."""
 
     from agentcore_metering.adapters.django import LLMTracker
@@ -193,6 +193,7 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
         ProviderBudget,
         provider_budget_scope,
     )
+    from .model_output_limit import resolve_output_tokens
     from .model_scope import authorized_model_ref, model_call_scope, runtime_model_tenant
 
     state = kwargs.get("state") or {}
@@ -303,10 +304,18 @@ def _tracked_attempts(*, on_retry=None, **kwargs):
         }
         try:
             authorized_model_ref(selected, credential_tenant)
+            attempt_kwargs = {**kwargs, "model_uuid": selected, "state": attempt_state}
+            if run_output_ceiling is not None:
+                model = primary_model if attempt == 0 else load_active_chat_model(selected, credential_tenant)
+                if model is None:
+                    raise ValueError("Model configuration is unavailable in this scope.")
+                attempt_kwargs["max_tokens"] = resolve_output_tokens(
+                    model, kwargs.get("max_tokens"), run_output_ceiling
+                )
             if budget is not None:
                 budget.limits({})
             with model_call_scope(tenant), provider_budget_scope(budget):
-                result = LLMTracker.call_and_track(**{**kwargs, "model_uuid": selected, "state": attempt_state})
+                result = LLMTracker.call_and_track(**attempt_kwargs)
             if not kwargs.get("stream"):
                 finish_probe(recovered=True)
                 return result

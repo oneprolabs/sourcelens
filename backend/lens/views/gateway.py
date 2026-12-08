@@ -261,6 +261,12 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                     f"00-{run.uuid.hex}-"
                     f"{trace_context['parent_observation_id']}-01"
                 )
+        max_tokens = request.data.get("max_tokens")
+        if max_tokens:
+            try:
+                max_tokens = min(max(int(max_tokens), 1), MAX_PROVIDER_REQUEST_TOKENS)
+            except (TypeError, ValueError, OverflowError):
+                return Response({"detail": "max_tokens must be an integer."}, status=400)
         final_synthesis = bool(request.data.get("runtime_final_synthesis"))
         budget_lock = self._acquire_parent_budget_lock(
             run, allow_overage=final_synthesis
@@ -281,22 +287,11 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
-        effective_max_tokens = request.data.get("max_tokens")
-        if final_synthesis and budget_lock == "final_overage":
-            effective_max_tokens = min(
-                int(effective_max_tokens or 4096), 4096
-            )
-        elif isinstance(budget_lock, tuple) and budget_lock[4] > 0:
-            remaining_tokens = budget_lock[4]
-            effective_max_tokens = min(
-                int(effective_max_tokens or remaining_tokens),
-                remaining_tokens,
-            )
-        if effective_max_tokens:
-            effective_max_tokens = min(
-                max(int(effective_max_tokens), 1),
-                MAX_PROVIDER_REQUEST_TOKENS,
-            )
+        run_output_ceiling = MAX_PROVIDER_REQUEST_TOKENS if run is not None else None
+        if budget_lock == "final_overage":
+            run_output_ceiling = 4096
+        elif isinstance(budget_lock, tuple):
+            run_output_ceiling = min(budget_lock[4], MAX_PROVIDER_REQUEST_TOKENS)
         if request.data.get("stream"):
             return self._stream_response(
                 lensnode,
@@ -305,7 +300,8 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                 tracker_state,
                 request.data,
                 budget_lock,
-                effective_max_tokens,
+                max_tokens,
+                run_output_ceiling,
             )
 
         try:
@@ -317,7 +313,8 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                 tools=request.data.get("tools"),
                 tool_choice=request.data.get("tool_choice"),
                 temperature=request.data.get("temperature"),
-                max_tokens=effective_max_tokens,
+                max_tokens=max_tokens,
+                run_output_ceiling=run_output_ceiling,
                 reasoning_effort=request.data.get("reasoning_effort"),
                 return_message=bool(request.data.get("return_message")),
             )
@@ -450,7 +447,8 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
         tracker_state,
         payload,
         budget_lock=None,
-        effective_max_tokens=None,
+        max_tokens=None,
+        run_output_ceiling=None,
     ):
         """Stream a metered LLM call as SSE chunks.
 
@@ -498,7 +496,8 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                         tools=payload.get("tools"),
                         tool_choice=payload.get("tool_choice"),
                         temperature=payload.get("temperature"),
-                        max_tokens=effective_max_tokens,
+                        max_tokens=max_tokens,
+                        run_output_ceiling=run_output_ceiling,
                         reasoning_effort=payload.get("reasoning_effort"),
                     )
                     while not stopped.is_set():
