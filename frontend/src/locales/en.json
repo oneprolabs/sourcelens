@@ -2531,7 +2531,7 @@
       "importFormat": "Import format",
       "importText": "Import content",
       "importHint": "Paste JSONL (one object per line) or CSV with input, expected_answer, expected_sources, expected_facts, tags.",
-      "importPlaceholder": "{\"input\":\"...\",\"expected_sources\":[\"report.md\"]}",
+      "importPlaceholder": "{example}",
       "importFailed": "Import rejected. Fix these rows and retry:",
       "importLine": "Line {line}",
       "importEmpty": "Paste content or choose a file first.",

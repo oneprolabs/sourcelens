@@ -34,8 +34,14 @@ def evaluation_node_capacity(node):
     return max(int(node.evaluation_concurrency_limit or 0) - active, 0)
 
 
-def evaluation_candidate_nodes(assistant=None, *, tenant_id=None):
+def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=None):
     """Return online candidates from the configured pool without cross-pool fallback."""
+
+    acp_enabled = assistant is not None and assistant.use_acp and assistant.can_use_acp
+    if require_acp is None:
+        require_acp = acp_enabled
+    if require_acp and not acp_enabled:
+        return []
 
     pool = evaluation_execution_pool()
     online = LensNode.objects.filter(
@@ -45,16 +51,18 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None):
         token_revoked=False,
     )
     online = nodes_available_to_tenant(tenant_id, online)
+    if require_acp:
+        online = online.filter(labels__acp_code_qa_v1=True)
     if pool == LensNode.Pool.DEFAULT and assistant is not None and assistant.lensnode_id:
         bound = online.filter(pk=assistant.lensnode_id).first()
         return [bound] if bound is not None else []
     if assistant is not None and pool == LensNode.Pool.DEFAULT:
-        from lens.services import _compatible_execution_lensnodes
+        from lens.services import _compatible_execution_lensnodes, supports_acp_runtime
 
         return [
             node
             for node in _compatible_execution_lensnodes(assistant, run_source=Run.Source.USER, tenant_id=tenant_id)
-            if node.pool == pool
+            if node.pool == pool and (not require_acp or supports_acp_runtime(node))
         ]
     if assistant is not None:
         from lens.services import _bound_datasource_lensnode_ids
@@ -86,12 +94,12 @@ def select_evaluation_lensnode():
     )[0]
 
 
-def destination_nodes_with_capacity(assistant, *, tenant_id=None):
+def destination_nodes_with_capacity(assistant, *, tenant_id=None, require_acp=None):
     """Return candidate nodes with capacity, drained and sorted for dispatch."""
 
     available = [
         node
-        for node in evaluation_candidate_nodes(assistant, tenant_id=tenant_id)
+        for node in evaluation_candidate_nodes(assistant, tenant_id=tenant_id, require_acp=require_acp)
         if evaluation_node_capacity(node) > 0
     ]
     return sorted(

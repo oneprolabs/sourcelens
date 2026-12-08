@@ -84,6 +84,7 @@ def _assistant_snapshot(assistant):
         "slug": assistant.slug,
         "capability": assistant.capability,
         "routing_mode": assistant.routing_mode,
+        "use_acp": assistant.use_acp and assistant.can_use_acp,
         "deep_thinking": assistant.deep_thinking,
         "agent_rounds": assistant.agent_rounds,
         "token_budget_profile": assistant.token_budget_profile,
@@ -195,6 +196,12 @@ def _metric_configs_from_snapshot(evaluation_run):
     return metrics_snapshot(resolve_metric_configs(_metric_rows()))
 
 
+def _batch_uses_acp(evaluation_run):
+    """Keep batches created before evaluation ACP on their original runtime."""
+
+    return (evaluation_run.config_snapshot or {}).get("assistant", {}).get("use_acp") is True
+
+
 def _select_node(evaluation_run):
     """Return the next dispatch node and a waiting reason when none is free.
 
@@ -202,9 +209,10 @@ def _select_node(evaluation_run):
     """
 
     assistant = evaluation_run.dataset.assistant
-    if not evaluation_candidate_nodes(assistant, tenant_id=evaluation_run.tenant_id):
+    selection = {"tenant_id": evaluation_run.tenant_id, "require_acp": _batch_uses_acp(evaluation_run)}
+    if not evaluation_candidate_nodes(assistant, **selection):
         return None, WAITING_NO_NODE
-    available = destination_nodes_with_capacity(assistant, tenant_id=evaluation_run.tenant_id)
+    available = destination_nodes_with_capacity(assistant, **selection)
     if not available:
         return None, WAITING_NODE_BUSY
     remembered = (evaluation_run.config_snapshot or {}).get("lensnode_uuid")
@@ -364,6 +372,7 @@ def _case_session(evaluation_run, case):
     )
 
 
+@transaction.atomic
 def ensure_case_run(evaluation_run, case, node=None):
     """Return the case Run, creating it once per batch and case."""
 
@@ -384,6 +393,7 @@ def ensure_case_run(evaluation_run, case, node=None):
         enqueue=False,
         run_source=Run.Source.EVALUATION,
         evaluation_lensnode=node,
+        evaluation_use_acp=_batch_uses_acp(evaluation_run),
     )
 
 
