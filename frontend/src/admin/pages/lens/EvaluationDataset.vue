@@ -701,7 +701,7 @@
               ? 'evaluation-import-error'
               : 'evaluation-import-hint'
           "
-          :placeholder="t('evaluation.cases.importPlaceholder')"
+          :placeholder="t('evaluation.cases.importPlaceholder', { example: importExample })"
         />
         <p
           v-if="!importErrors.length"
@@ -983,6 +983,7 @@ const deletingBulk = ref(false)
 
 const importOpen = ref(false)
 const importText = ref('')
+const importExample = JSON.stringify({ input: '...', expected_sources: ['report.md'] })
 const importFormat = ref('jsonl')
 const importFile = ref(null)
 const importIssues = ref([])

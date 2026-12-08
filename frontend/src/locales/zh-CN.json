@@ -2531,7 +2531,7 @@
       "importFormat": "导入格式",
       "importText": "导入内容",
       "importHint": "粘贴 JSONL（每行一个对象）或 CSV，列包含 input、expected_answer、expected_sources、expected_facts、tags。",
-      "importPlaceholder": "{\"input\":\"...\",\"expected_sources\":[\"report.md\"]}",
+      "importPlaceholder": "{example}",
       "importFailed": "导入被拒绝，请修正以下行后重试：",
       "importLine": "第 {line} 行",
       "importEmpty": "请先粘贴内容或选择文件。",
