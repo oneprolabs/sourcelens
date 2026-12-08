@@ -204,7 +204,7 @@ class SessionViewSet(BaseAuthenticatedViewSet):
     serializer_class = SessionSerializer
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = super().get_queryset().exclude(source=Session.Source.CHATGPT)
         assistant_slug = self.request.query_params.get("assistant_slug")
         if assistant_slug:
             queryset = queryset.filter(assistant__slug=assistant_slug)
