@@ -13,6 +13,13 @@ current access; session and Run references resolve only within the current grant
 A session reference must be passed explicitly to continue a conversation.
 The integration does not expose output files or tool traces.
 
+`get_run_result` returns up to 12,000 characters of answer text per call.
+If `answer_truncated` is true, call it again with the same `run_reference`
+and pass `next_offset` as `offset`. Append each answer segment until
+`answer_truncated` is false. Offsets count Unicode characters in the answer
+after inline source markers are removed. Citation metadata is returned only
+when the assistant's current citation display setting is enabled.
+
 ## Enable in a deployment
 
 Apply the Django migrations and deploy the matching API, Celery worker,

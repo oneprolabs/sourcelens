@@ -16,6 +16,8 @@ from lens.services import LensNodeDispatchError, create_execution_run
 
 from .oauth import SCOPE
 
+ANSWER_PAGE_SIZE = 12000
+
 
 def eligible_assistants(membership):
     """Limit the connector to opted-in, directly runnable tenant assistants."""
@@ -99,7 +101,10 @@ def _ask(grant, values):
 
 
 def _result(grant, values):
-    if set(values) != {"run_reference"}:
+    if "run_reference" not in values or values.keys() - {"run_reference", "offset"}:
+        raise ValueError
+    offset = values.get("offset", 0)
+    if type(offset) is not int or offset < 0:
         raise ValueError
     invocation = (
         grant.invocations.select_related("run__session__assistant", "run__output_message")
@@ -115,10 +120,18 @@ def _result(grant, values):
     run = invocation.run
     result = {"status": run.status}
     if run.status == Run.Status.DONE and run.output_message_id:
-        result["answer"] = strip_source_markers(run.output_message.content)[:12000]
+        answer = strip_source_markers(run.output_message.content)
+        if offset > len(answer):
+            raise ValueError
+        end = offset + ANSWER_PAGE_SIZE
+        result["answer"] = answer[offset:end]
+        result["answer_truncated"] = end < len(answer)
+        if result["answer_truncated"]:
+            result["next_offset"] = end
+        citations = public_run_citations(run.citations) if run.session.assistant.show_citations else []
         result["citations"] = [
             {key: citation[key] for key in ("path", "start_line", "end_line") if key in citation}
-            for citation in public_run_citations(run.citations)[:20]
+            for citation in citations[:20]
         ]
     return result
 
@@ -169,8 +182,12 @@ TOOLS = {
     "get_run_result": (
         _descriptor(
             "get_run_result",
-            "Read the latest status or answer of a previously submitted Run.",
-            {"run_reference": UUID_SCHEMA},
+            "Read the latest status or answer of a previously submitted Run. If answer_truncated is true, "
+            "call again with the same run_reference and offset=next_offset before presenting the full answer.",
+            {
+                "run_reference": UUID_SCHEMA,
+                "offset": {"type": "integer", "minimum": 0, "description": "Use next_offset from the prior result."},
+            },
             ["run_reference"],
         ),
         _result,

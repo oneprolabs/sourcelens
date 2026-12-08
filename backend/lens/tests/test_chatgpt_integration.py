@@ -2,14 +2,17 @@
 
 import base64
 import hashlib
+from datetime import timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from accounts.models import Tenant, TenantMembership
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from django.utils import timezone
+from lens.chatgpt.oauth import digest
 from lens.execution import _lensnode_dispatch
-from lens.models import Assistant, ChatGPTInvocation, LensNode, Message, Run, RunExecution, Session
+from lens.models import Assistant, ChatGPTGrant, ChatGPTInvocation, LensNode, Message, Run, RunExecution, Session
 from lens.services import create_run_execution_snapshot
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -231,9 +234,6 @@ class ChatGPTProtocolTests(TestCase):
         run = Run.objects.create(
             session=session, tenant=tenant, input_message=question, output_message=answer, status=Run.Status.DONE
         )
-        from lens.chatgpt.oauth import digest
-        from lens.models import ChatGPTGrant
-
         grant = ChatGPTGrant.objects.get(access_digest=digest(first["access_token"]))
         ChatGPTInvocation.objects.create(grant=grant, run=run)
         arguments = {"run_reference": str(run.uuid)}
@@ -253,3 +253,85 @@ class ChatGPTProtocolTests(TestCase):
         member.auth_version += 1
         member.save(update_fields=["auth_version"])
         self.assertEqual(tool(second["access_token"], "list_assistants", {}).status_code, 401)
+
+    def _completed_result(self, answer):
+        """Return a callable for an authenticated MCP result lookup."""
+        tenant = Tenant.objects.create(name="Results", slug="results")
+        user = get_user_model().objects.create_user(username="result-member")
+        member = TenantMembership.objects.create(tenant=tenant, user=user)
+        node = LensNode.objects.create(name="Result node", labels={"chatgpt_read_only_v1": True})
+        assistant = Assistant.objects.create(name="Results", slug="results", tenant=tenant, owner_user=user, lensnode=node)
+        session = Session.objects.create(user=user, tenant=tenant, assistant=assistant, source=Session.Source.CHATGPT)
+        question = Message.objects.create(session=session, sequence=1, role="user", content="Question")
+        message = Message.objects.create(session=session, sequence=2, role="assistant", content=answer)
+        run = Run.objects.create(
+            session=session, tenant=tenant, input_message=question, output_message=message, status=Run.Status.DONE,
+            citations=[{
+                "id": "handbook",
+                "path": "policy/handbook.md",
+                "start_line": 2,
+                "end_line": 4,
+                "source": "One\nTwo\nThree",
+                "revision": "test",
+                "supports": "Fixture evidence",
+            }],
+        )
+        access_token = "a" * 43
+        expires = timezone.now() + timedelta(minutes=10)
+        grant = ChatGPTGrant.objects.create(
+            membership=member, membership_version=member.auth_version,
+            client_id="example", resource=RESOURCE, assistants=[str(assistant.uuid)],
+            access_digest=digest(access_token), refresh_digest=digest("refresh"),
+            access_expires_at=expires, expires_at=expires,
+        )
+        ChatGPTInvocation.objects.create(grant=grant, run=run)
+
+        def result(**arguments):
+            with self.settings(CHATGPT_ASSISTANTS=(str(assistant.uuid),)):
+                response = self.client.post(
+                    "/api/mcp/assistants",
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "get_run_result",
+                            "arguments": {"run_reference": str(run.uuid), **arguments},
+                        },
+                    },
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION=f"Bearer {access_token}",
+                )
+            self.assertEqual(response.status_code, 200)
+            return response.json()["result"]
+
+        return assistant, result
+
+    def test_long_answers_offer_complete_continuation(self):
+        """Clients can reconstruct a long answer after citation markers are removed."""
+        expected = "甲" * 11999 + "🙂" + "乙" * 12000 + "End"
+        _, result = self._completed_result("甲 [[source:policy/handbook.md]]" + expected[1:])
+        first = result()["structuredContent"]
+        self.assertIs(first.get("answer_truncated"), True)
+        self.assertEqual(first["next_offset"], 12000)
+        second = result(offset=first["next_offset"])["structuredContent"]
+        self.assertIs(second["answer_truncated"], True)
+        third = result(offset=second["next_offset"])["structuredContent"]
+        self.assertIs(third["answer_truncated"], False)
+        self.assertNotIn("next_offset", third)
+        self.assertEqual(first["answer"] + second["answer"] + third["answer"], expected)
+        for offset in (-1, True, 1.5, "12000", len(expected) + 1):
+            with self.subTest(offset=offset):
+                self.assertTrue(result(offset=offset)["isError"])
+
+    def test_results_respect_current_citation_visibility(self):
+        """Changing visibility also hides citations on already completed runs."""
+        assistant, result = self._completed_result("Result [[source:policy/handbook.md]]")
+        visible = result()["structuredContent"]
+        self.assertEqual(visible["citations"], [{"path": "policy/handbook.md", "start_line": 2, "end_line": 4}])
+        assistant.settings = {"features": {"citations": False}}
+        assistant.save(update_fields=["settings"])
+        hidden = result()
+        self.assertEqual(hidden["structuredContent"]["answer"], "Result")
+        self.assertEqual(hidden["structuredContent"]["citations"], [])
+        self.assertNotIn("policy/handbook.md", hidden["content"][0]["text"])
