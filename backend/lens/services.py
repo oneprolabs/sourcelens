@@ -2671,9 +2671,12 @@ def create_run_execution_snapshot(
     if chatgpt_read_only:
         runtime_snapshot["chatgpt_read_only_v1"] = True
         runtime_snapshot["subagents"] = []
-        runtime_snapshot["tool_budget"] = {"max_calls": 20}
-        runtime_snapshot["max_agent_turns"] = 15
-        token_budget = {"profile": "standard", "max_tokens": 20000, "final_reserve_tokens": 4000}
+        runtime_snapshot["tool_budget"] = {
+            "max_calls": min(runtime_snapshot["tool_budget"]["max_calls"] or 20, 20)
+        }
+        runtime_snapshot["max_agent_turns"] = min(max_turns or 15, 15)
+        token_limit = min(max_tokens or 20000, 20000)
+        token_budget = {"profile": "standard", "max_tokens": token_limit, "final_reserve_tokens": token_limit // 5}
     loaded_plugins = [] if chatgpt_read_only else build_loaded_plugins(assistant)
     loaded_skills = [] if chatgpt_read_only else build_loaded_skills(assistant)
     loaded_skills.extend(

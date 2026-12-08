@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from lens.execution import _lensnode_dispatch
 from lens.models import Assistant, ChatGPTInvocation, LensNode, Message, Run, RunExecution, Session
+from lens.services import create_run_execution_snapshot
 from rest_framework_simplejwt.tokens import RefreshToken
 
 ORIGIN = "https://connector.example.test"
@@ -131,6 +132,42 @@ class ChatGPTProtocolTests(TestCase):
         self.assertEqual(execution.loaded_plugins, [])
         self.assertEqual(execution.loaded_skills, [])
         self.assertEqual(execution.loaded_mcps, [])
+
+    def test_chatgpt_execution_budget_respects_lower_assistant_limits(self):
+        """Connector ceilings cap higher budgets without replacing lower ones."""
+        user = get_user_model().objects.create_user(username="budget-member")
+        node = LensNode.objects.create(name="Budget node")
+        for configured, expected in (
+            ((5000, 5, 3), (5000, 5, 3)),
+            ((50000, 50, 30), (20000, 15, 20)),
+            ((0, 0, 0), (20000, 15, 20)),
+        ):
+            with self.subTest(configured=configured):
+                tokens, turns, calls = configured
+                assistant = Assistant.objects.create(
+                    name="Budget",
+                    slug=f"budget-{tokens}",
+                    lensnode=node,
+                    settings={
+                        "execution_budget": {"max_tokens": tokens, "max_agent_turns": turns},
+                        "tool_budget": {"max_calls": calls},
+                    },
+                )
+                session = Session.objects.create(assistant=assistant, user=user, source=Session.Source.CHATGPT)
+                message = Message.objects.create(session=session, sequence=1, role=Message.Role.USER, content="Question")
+                run = Run.objects.create(session=session, lensnode=node, input_message=message)
+                execution = create_run_execution_snapshot(run, chatgpt_read_only=True)
+
+                self.assertEqual(
+                    (
+                        execution.token_budget_max_tokens,
+                        execution.runtime_snapshot["max_agent_turns"],
+                        execution.runtime_snapshot["tool_budget"]["max_calls"],
+                    ),
+                    expected,
+                )
+                self.assertEqual(execution.token_budget_final_reserve_tokens, expected[0] // 5)
+                self.assertEqual(execution.token_budget_profile, "standard")
 
     def _exercise_grants(self, user, member, tenant, assistant):
         challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")

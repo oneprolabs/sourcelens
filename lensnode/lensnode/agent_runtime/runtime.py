@@ -1337,6 +1337,16 @@ class LensDeepAgentRuntime:
         extensions = getattr(state, "agent_extensions", AgentExtensions())
         implicit_route = self._is_smart_collaboration(state.command) or not state.runtime_mode.execution_gates
         if implicit_route and not extensions.extensions:
+            if state.command.get("chatgpt_read_only_v1") is True:
+                state.evidence_requirement = "none"
+                state.required_capabilities = []
+                state.capability_middleware = CapabilityBoundaryMiddleware(
+                    emit_event=state.emit_agent_event,
+                    required_capabilities=[],
+                    allowed_tools=CHATGPT_READ_ONLY_TOOLS,
+                    on_state_change=state.persist_execution_state,
+                    max_tool_calls=getattr(state, "tool_call_budget", 20) or 20,
+                )
             if self._is_smart_collaboration(state.command):
                 state.route_decision = {"route": "plan_execute"}
             return None
