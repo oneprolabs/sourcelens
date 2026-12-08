@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: "New ACP evaluation reports show actual model calls, source-tool calls, and token usage. Existing reports are unchanged."
+zh-CN: "新的 ACP 评估报告会显示实际的模型调用次数、源码工具调用次数和 Token 用量。已有报告不变。"
+es: "Los nuevos informes de evaluación con ACP muestran las llamadas al modelo y a las herramientas de código fuente, así como el uso real de tokens. Los informes existentes no cambian."
