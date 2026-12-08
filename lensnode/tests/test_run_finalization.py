@@ -8,6 +8,7 @@ import pytest
 from langchain.agents import create_agent
 from langchain_core.messages import AIMessage, ToolMessage
 
+from lensnode.agent_runtime.capabilities import CapabilityBoundaryMiddleware
 from lensnode.agent_runtime.decision_policy import build_decision_policy
 from lensnode.agent_runtime.evidence_gate import EvidenceGateMiddleware
 from lensnode.agent_runtime.execution import _run_agent_with_turn_limit
@@ -77,6 +78,22 @@ def test_deep_mode_without_reviewer_reports_unavailable_instead_of_verified():
     assert result.outcome == "completed"
     assert result.termination_detail["assessment"]["review"] == "inconclusive"
     assert "review_unavailable" in result.termination_detail["warnings"]
+
+
+def test_general_chat_withholds_source_claim_without_a_successful_read():
+    state = run_state()
+    state.command.update(task="general_chat", deep_thinking=False)
+    state.required_capabilities = ["workspace"]
+    state.capability_middleware = CapabilityBoundaryMiddleware(required_capabilities=["workspace"])
+
+    result = finalize_run(
+        state, "The PDF says the document number is INVENTED-872.", truncated=False, termination_reason=None
+    )
+
+    assert result.outcome == "partial"
+    assert result.termination_detail["reason"] == "evidence_unavailable"
+    assert "could not verify" in result.answer.lower()
+    assert "INVENTED-872" not in result.answer
 
 
 def test_normal_mode_does_not_report_truncated_review_material_as_an_attempted_review(monkeypatch):

@@ -60,7 +60,18 @@ def finalize_run(state, answer, *, truncated, termination_reason):
         decision_gates=verdicts,
         answer_review_enabled=state.command.get("deep_thinking") is not False,
     )
-    if outcome == "blocked":
+    if (
+        state.command.get("task") == "general_chat"
+        and state.evidence_requirement == "tool_result"
+        and state.required_capabilities == ["workspace"]
+        and "workspace" not in getattr(state.capability_middleware, "successful_capabilities", ())
+    ):
+        answer = _pick_text(
+            "未能从已绑定的资料中核实答案。请检查所选资料后重试。",
+            "I could not verify the answer from the bound sources. Check the selected sources and try again.",
+            _command_answer_language(state.command),
+        )
+    elif outcome == "blocked":
         answer = _unverified_execution_answer(
             state.question, detail, answer_language=_command_answer_language(state.command)
         )
