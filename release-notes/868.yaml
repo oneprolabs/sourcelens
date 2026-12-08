@@ -1,0 +1,4 @@
+type: feature
+audience: admin
+en: Administrators can enable a ChatGPT connection so tenant members can ask approved SourceLens assistants questions and see source citations.
+zh-CN: 管理员可启用 ChatGPT 集成，让租户成员向获准的 SourceLens 助手提问并查看来源引用。

@@ -305,6 +305,13 @@ def register_periodic_tasks():
         queue="lens-v2",
     )
 
+    TASK_REGISTRY.add(
+        name="lens-chatgpt-expired-authorizations",
+        task="lens.cleanup_chatgpt_authorizations",
+        schedule=3600,
+        queue="lens",
+    )
+
     for task_type, meta in GLOBAL_PERIODIC_TASKS.items():
         schedule = _get_global_setting_int(
             meta["setting_key"],

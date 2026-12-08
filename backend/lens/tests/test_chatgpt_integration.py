@@ -1,0 +1,369 @@
+"""Exercise the connector's discovery and server-side authorization boundaries."""
+
+import base64
+import hashlib
+from datetime import timedelta
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+from accounts.models import Tenant, TenantMembership
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from lens.chatgpt.oauth import digest
+from lens.execution import _lensnode_dispatch
+from lens.models import Assistant, ChatGPTGrant, ChatGPTInvocation, LensNode, Message, Run, RunExecution, Session
+from lens.services import (
+    LensNodeDispatchError,
+    create_execution_run,
+    create_run_execution_snapshot,
+    dispatch_run_to_lensnode,
+)
+from rest_framework_simplejwt.tokens import RefreshToken
+
+ORIGIN = "https://connector.example.test"
+CALLBACK = "https://chatgpt.com/connector/oauth/test"
+RESOURCE = f"{ORIGIN}/api/mcp/assistants"
+VERIFIER = "x" * 43
+
+
+@override_settings(
+    CHATGPT_ORIGIN=ORIGIN,
+    CHATGPT_CLIENT_ID="example",
+    CHATGPT_CLIENT_SECRET="fixture-secret",
+    CHATGPT_REDIRECT_URI=CALLBACK,
+)
+class ChatGPTProtocolTests(TestCase):
+    """Test that anonymous clients cannot use tools or obtain credentials."""
+
+    def test_discovery_and_authentication(self):
+        metadata = self.client.get("/.well-known/oauth-protected-resource/api/mcp/assistants")
+        self.assertEqual(metadata.json()["resource"], RESOURCE)
+        self.assertEqual(metadata.json()["authorization_servers"], [ORIGIN])
+        issuer = self.client.get("/.well-known/oauth-authorization-server").json()
+        for field, route in {
+            "authorization_endpoint": "authorize",
+            "token_endpoint": "token",
+            "revocation_endpoint": "revoke",
+        }.items():
+            self.assertEqual(issuer[field], f"{ORIGIN}/api/oauth/{route}")
+        unauthorized = self.client.post(
+            "/api/mcp/assistants",
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            content_type="application/json",
+        )
+        self.assertEqual(unauthorized.status_code, 401)
+        self.assertIn(
+            f'resource_metadata="{ORIGIN}/.well-known/oauth-protected-resource/api/mcp/assistants"',
+            unauthorized.headers["WWW-Authenticate"],
+        )
+        self.assertEqual(self.client.post("/api/chatgpt/mcp").status_code, 404)
+
+    def test_only_the_registered_redirect_and_resource_are_valid(self):
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
+        params = {
+            "response_type": "code",
+            "client_id": "example",
+            "redirect_uri": CALLBACK,
+            "scope": "assistants:use",
+            "state": "test-state",
+            "resource": RESOURCE,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
+        authorize = "/api/oauth/authorize"
+        for invalid in (
+            {"redirect_uri": "https://invalid.example/other"},
+            {"resource": "https://other.example"},
+            {"resource": f"{ORIGIN}/api/chatgpt/mcp"},
+        ):
+            result = self.client.get(authorize, {**params, **invalid})
+            self.assertEqual(result.status_code, 400)
+            self.assertNotIn("Location", result.headers)
+        with patch("lens.chatgpt.oauth.AUTHORIZATIONS_PER_IP_PER_MINUTE", 1):
+            valid = self.client.get(authorize, params, HTTP_X_REAL_IP="192.0.2.1")
+            throttled = self.client.get(authorize, params, HTTP_X_REAL_IP="192.0.2.1")
+            separate = self.client.get(authorize, params, HTTP_X_REAL_IP="192.0.2.2")
+        self.assertEqual(throttled.status_code, 429)
+        self.assertEqual(separate.status_code, 302)
+        self.assertEqual(valid.status_code, 302)
+        location = urlsplit(valid.headers["Location"])
+        self.assertEqual(location.path, "/chatgpt/connect")
+        self.assertEqual(list(parse_qs(location.query)), ["request"])
+
+    def test_code_and_refresh_rotation_and_revocation(self):
+        tenant = Tenant.objects.create(name="Example", slug="example")
+        user = get_user_model().objects.create_user(username="member")
+        member = TenantMembership.objects.create(tenant=tenant, user=user)
+        node = LensNode.objects.create(name="Node", labels={"chatgpt_read_only_v1": True})
+        assistant = Assistant.objects.create(
+            name="Example", slug="example", tenant=tenant, owner_user=user, lensnode=node
+        )
+        outside = Tenant.objects.create(name="Other", slug="other")
+        other = Assistant.objects.create(
+            name="Other",
+            slug="other",
+            tenant=outside,
+            lensnode=node,
+            visibility=Assistant.Visibility.PUBLIC,
+        )
+        with self.settings(CHATGPT_ASSISTANTS=(str(assistant.uuid), str(other.uuid)), CACHE_BACKEND="locmem"):
+            self._exercise_grants(user, member, tenant, assistant)
+
+    def test_worker_preserves_the_read_only_execution_snapshot(self):
+        """A read-only run must never reload grants for plugins or skills."""
+        user = get_user_model().objects.create_user(username="dispatch-member")
+        node = LensNode.objects.create(
+            name="Dispatch node",
+            status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            labels={"chatgpt_read_only_v1": True},
+            tasks=[{"name": "general_chat"}],
+        )
+        assistant = Assistant.objects.create(name="Dispatch", slug="dispatch", lensnode=node)
+        session = Session.objects.create(assistant=assistant, user=user, source=Session.Source.CHATGPT)
+        message = Message.objects.create(session=session, sequence=1, role=Message.Role.USER, content="Question")
+        run = Run.objects.create(session=session, lensnode=node, input_message=message, status=Run.Status.RUNNING)
+        execution = RunExecution.objects.create(
+            run=run, lensnode=node, task="general_chat", runtime_snapshot={"chatgpt_read_only_v1": True}
+        )
+
+        with (
+            patch("lens.execution.build_loaded_plugins", return_value=[{"name": "private-plugin"}]),
+            patch("lens.execution.build_loaded_skills", return_value=[{"name": "private-skill"}]),
+            patch("lens.execution.dispatch_run_to_lensnode") as dispatch,
+        ):
+            _lensnode_dispatch({"run": run})
+
+        dispatch.assert_called_once()
+        execution.refresh_from_db()
+        self.assertEqual(execution.loaded_plugins, [])
+        self.assertEqual(execution.loaded_skills, [])
+        self.assertEqual(execution.loaded_mcps, [])
+
+    def test_chatgpt_uses_its_read_only_runtime_for_an_acp_assistant(self):
+        """An ACP opt-in for web chat must not change the connector's runtime."""
+        user = get_user_model().objects.create_user(username="acp-connector-member")
+        node = LensNode.objects.create(
+            name="Read-only connector node",
+            status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            labels={"chatgpt_read_only_v1": True},
+        )
+        assistant = Assistant.objects.create(
+            slug="acp-connector",
+            lensnode=node,
+            capability=Assistant.Capability.CODE_ANALYSIS,
+            use_acp=True,
+        )
+        session = Session.objects.create(assistant=assistant, user=user, source=Session.Source.CHATGPT)
+
+        run = create_execution_run(session, "Question", enqueue=False)
+
+        execution = run.execution
+        self.assertIs(execution.runtime_snapshot["chatgpt_read_only_v1"], True)
+        self.assertNotIn("use_acp", execution.runtime_snapshot)
+        execution.runtime_snapshot["use_acp"] = True
+        execution.save(update_fields=["runtime_snapshot"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
+            dispatch_run_to_lensnode(run, "Question")
+
+    def test_chatgpt_execution_budget_respects_lower_assistant_limits(self):
+        """Connector ceilings cap higher budgets without replacing lower ones."""
+        user = get_user_model().objects.create_user(username="budget-member")
+        node = LensNode.objects.create(name="Budget node")
+        for configured, expected in (
+            ((5000, 5, 3), (5000, 5, 3)),
+            ((50000, 50, 30), (20000, 15, 20)),
+            ((0, 0, 0), (20000, 15, 20)),
+        ):
+            with self.subTest(configured=configured):
+                tokens, turns, calls = configured
+                assistant = Assistant.objects.create(
+                    name="Budget",
+                    slug=f"budget-{tokens}",
+                    lensnode=node,
+                    settings={
+                        "execution_budget": {"max_tokens": tokens, "max_agent_turns": turns},
+                        "tool_budget": {"max_calls": calls},
+                    },
+                )
+                session = Session.objects.create(assistant=assistant, user=user, source=Session.Source.CHATGPT)
+                message = Message.objects.create(session=session, sequence=1, role=Message.Role.USER, content="Question")
+                run = Run.objects.create(session=session, lensnode=node, input_message=message)
+                execution = create_run_execution_snapshot(run, chatgpt_read_only=True)
+
+                self.assertEqual(
+                    (
+                        execution.token_budget_max_tokens,
+                        execution.runtime_snapshot["max_agent_turns"],
+                        execution.runtime_snapshot["tool_budget"]["max_calls"],
+                    ),
+                    expected,
+                )
+                self.assertEqual(execution.token_budget_final_reserve_tokens, expected[0] // 5)
+                self.assertEqual(execution.token_budget_profile, "standard")
+
+    def _exercise_grants(self, user, member, tenant, assistant):
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
+        login = str(RefreshToken.for_user(user).access_token)
+
+        def post(path, fields):
+            return self.client.post(
+                f"/api/oauth/{path}", urlencode(fields), content_type="application/x-www-form-urlencoded"
+            )
+
+        def connect():
+            pending = self.client.get(
+                "/api/oauth/authorize",
+                {
+                    "response_type": "code",
+                    "client_id": "example",
+                    "redirect_uri": CALLBACK,
+                    "scope": "assistants:use",
+                    "state": "test-state",
+                    "resource": RESOURCE,
+                    "code_challenge": challenge,
+                    "code_challenge_method": "S256",
+                },
+            )
+            request_id = parse_qs(urlsplit(pending.headers["Location"]).query)["request"][0]
+            consent = f"/api/oauth/consent/{request_id}"
+            self.assertEqual(self.client.post(consent).status_code, 401)
+            approved = self.client.post(consent, HTTP_AUTHORIZATION=f"Bearer {login}")
+            code = parse_qs(urlsplit(approved.json()["return_url"]).query)["code"][0]
+            auth = {"client_id": "example", "client_secret": "fixture-secret"}
+            fields = {**auth, "grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK}
+            self.assertEqual(post("token", {**fields, "code_verifier": "z" * 43}).status_code, 400)
+            tokens = post("token", {**fields, "code_verifier": VERIFIER}).json()
+            self.assertEqual(post("token", {**fields, "code_verifier": VERIFIER}).status_code, 400)
+            return tokens
+
+        def tool(access, name, arguments):
+            return self.client.post(
+                "/api/mcp/assistants",
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": name, "arguments": arguments},
+                },
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {access}",
+            )
+
+        first, second = connect(), connect()
+        eligible = tool(first["access_token"], "list_assistants", {}).json()
+        self.assertEqual(
+            eligible["result"]["structuredContent"]["assistants"],
+            [
+                {"id": str(assistant.uuid), "name": assistant.name},
+            ],
+        )
+        session = Session.objects.create(user=user, tenant=tenant, assistant=assistant, source=Session.Source.CHATGPT)
+        question = Message.objects.create(session=session, sequence=1, role="user", content="Question")
+        answer = Message.objects.create(session=session, sequence=2, role="assistant", content="Result [[source:a]]")
+        run = Run.objects.create(
+            session=session, tenant=tenant, input_message=question, output_message=answer, status=Run.Status.DONE
+        )
+        grant = ChatGPTGrant.objects.get(access_digest=digest(first["access_token"]))
+        ChatGPTInvocation.objects.create(grant=grant, run=run)
+        arguments = {"run_reference": str(run.uuid)}
+        self.assertEqual(
+            tool(first["access_token"], "get_run_result", arguments).json()["result"]["structuredContent"]["answer"],
+            "Result",
+        )
+        self.assertTrue(tool(second["access_token"], "get_run_result", arguments).json()["result"]["isError"])
+
+        auth = {"client_id": "example", "client_secret": "fixture-secret"}
+        fields = {**auth, "grant_type": "refresh_token", "refresh_token": first["refresh_token"]}
+        rotated = post("token", fields).json()
+        self.assertEqual(post("token", fields).status_code, 400)
+        self.assertEqual(tool(first["access_token"], "list_assistants", {}).status_code, 401)
+        self.assertEqual(post("revoke", {**auth, "token": rotated["refresh_token"]}).status_code, 200)
+        self.assertEqual(tool(rotated["access_token"], "list_assistants", {}).status_code, 401)
+        member.auth_version += 1
+        member.save(update_fields=["auth_version"])
+        self.assertEqual(tool(second["access_token"], "list_assistants", {}).status_code, 401)
+
+    def _completed_result(self, answer):
+        """Return a callable for an authenticated MCP result lookup."""
+        tenant = Tenant.objects.create(name="Results", slug="results")
+        user = get_user_model().objects.create_user(username="result-member")
+        member = TenantMembership.objects.create(tenant=tenant, user=user)
+        node = LensNode.objects.create(name="Result node", labels={"chatgpt_read_only_v1": True})
+        assistant = Assistant.objects.create(name="Results", slug="results", tenant=tenant, owner_user=user, lensnode=node)
+        session = Session.objects.create(user=user, tenant=tenant, assistant=assistant, source=Session.Source.CHATGPT)
+        question = Message.objects.create(session=session, sequence=1, role="user", content="Question")
+        message = Message.objects.create(session=session, sequence=2, role="assistant", content=answer)
+        run = Run.objects.create(
+            session=session, tenant=tenant, input_message=question, output_message=message, status=Run.Status.DONE,
+            citations=[{
+                "id": "handbook",
+                "path": "policy/handbook.md",
+                "start_line": 2,
+                "end_line": 4,
+                "source": "One\nTwo\nThree",
+                "revision": "test",
+                "supports": "Fixture evidence",
+            }],
+        )
+        access_token = "a" * 43
+        expires = timezone.now() + timedelta(minutes=10)
+        grant = ChatGPTGrant.objects.create(
+            membership=member, membership_version=member.auth_version,
+            client_id="example", resource=RESOURCE, assistants=[str(assistant.uuid)],
+            access_digest=digest(access_token), refresh_digest=digest("refresh"),
+            access_expires_at=expires, expires_at=expires,
+        )
+        ChatGPTInvocation.objects.create(grant=grant, run=run)
+
+        def result(**arguments):
+            with self.settings(CHATGPT_ASSISTANTS=(str(assistant.uuid),)):
+                response = self.client.post(
+                    "/api/mcp/assistants",
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "get_run_result",
+                            "arguments": {"run_reference": str(run.uuid), **arguments},
+                        },
+                    },
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION=f"Bearer {access_token}",
+                )
+            self.assertEqual(response.status_code, 200)
+            return response.json()["result"]
+
+        return assistant, result
+
+    def test_long_answers_offer_complete_continuation(self):
+        """Clients can reconstruct a long answer after citation markers are removed."""
+        expected = "甲" * 11999 + "🙂" + "乙" * 12000 + "End"
+        _, result = self._completed_result("甲 [[source:policy/handbook.md]]" + expected[1:])
+        first = result()["structuredContent"]
+        self.assertIs(first.get("answer_truncated"), True)
+        self.assertEqual(first["next_offset"], 12000)
+        second = result(offset=first["next_offset"])["structuredContent"]
+        self.assertIs(second["answer_truncated"], True)
+        third = result(offset=second["next_offset"])["structuredContent"]
+        self.assertIs(third["answer_truncated"], False)
+        self.assertNotIn("next_offset", third)
+        self.assertEqual(first["answer"] + second["answer"] + third["answer"], expected)
+        for offset in (-1, True, 1.5, "12000", len(expected) + 1):
+            with self.subTest(offset=offset):
+                self.assertTrue(result(offset=offset)["isError"])
+
+    def test_results_respect_current_citation_visibility(self):
+        """Changing visibility also hides citations on already completed runs."""
+        assistant, result = self._completed_result("Result [[source:policy/handbook.md]]")
+        visible = result()["structuredContent"]
+        self.assertEqual(visible["citations"], [{"path": "policy/handbook.md", "start_line": 2, "end_line": 4}])
+        assistant.settings = {"features": {"citations": False}}
+        assistant.save(update_fields=["settings"])
+        hidden = result()
+        self.assertEqual(hidden["structuredContent"]["answer"], "Result")
+        self.assertEqual(hidden["structuredContent"]["citations"], [])
+        self.assertNotIn("policy/handbook.md", hidden["content"][0]["text"])

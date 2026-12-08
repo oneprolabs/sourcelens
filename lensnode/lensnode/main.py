@@ -2801,6 +2801,7 @@ class LensNodeClient:
                         "run_admission_checkpoint_v1": True,
                         "run_checkpoint_ttl_hours": checkpoint_ttl_hours(),
                         "tenant_storage_v1": True,
+                        "chatgpt_read_only_v1": True,
                     },
                 },
                 ensure_ascii=False,

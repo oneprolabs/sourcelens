@@ -27,7 +27,9 @@ class CapabilityBoundaryMiddleware(AgentMiddleware):
         max_tool_calls=0,
         execution_reasoning_effort=None,
         review_state=None,
+        allowed_tools=None,
     ):
+        self.allowed_tools = None if allowed_tools is None else frozenset(allowed_tools)
         self.emit_event = emit_event
         self.required_capabilities = set(required_capabilities or [])
         self.require_initial_plan = require_initial_plan
@@ -711,6 +713,8 @@ class CapabilityBoundaryMiddleware(AgentMiddleware):
         for tool in tools:
             tool_name = getattr(tool, "name", None)
             capability = self._capability_for_tool(tool)
+            if self.allowed_tools is not None and tool_name not in self.allowed_tools:
+                continue
             if tool_name in self.blocked_tools:
                 continue
             if capability in self.blocked_capabilities:
@@ -745,6 +749,8 @@ class CapabilityBoundaryMiddleware(AgentMiddleware):
 
     def _is_blocked(self, request):
         tool_name = self._tool_name(request)
+        if self.allowed_tools is not None and tool_name not in self.allowed_tools:
+            return True
         capability = self._evidence_capability_for_tool(
             request.tool,
             tool_name,
