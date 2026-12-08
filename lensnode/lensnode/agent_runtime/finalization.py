@@ -49,6 +49,12 @@ def finalize_run(state, answer, *, truncated, termination_reason):
     verdicts = _post_run_decision_gates(state, answer)
     if state.cancel_event is not None and state.cancel_event.is_set():
         raise RunCancelledError("Run was cancelled during final acceptance.")
+    workspace_evidence_missing = (
+        state.command.get("task") == "general_chat"
+        and state.evidence_requirement == "tool_result"
+        and "workspace" in (state.required_capabilities or ())
+        and "workspace" not in getattr(state.capability_middleware, "successful_capabilities", ())
+    )
     outcome, detail = _finalize_runtime_outcome(
         capability_middleware=state.capability_middleware,
         evidence_requirement=state.evidence_requirement,
@@ -59,13 +65,9 @@ def finalize_run(state, answer, *, truncated, termination_reason):
         runtime_evidence=state.runtime_evidence,
         decision_gates=verdicts,
         answer_review_enabled=state.command.get("deep_thinking") is not False,
+        workspace_evidence_missing=workspace_evidence_missing,
     )
-    if (
-        state.command.get("task") == "general_chat"
-        and state.evidence_requirement == "tool_result"
-        and state.required_capabilities == ["workspace"]
-        and "workspace" not in getattr(state.capability_middleware, "successful_capabilities", ())
-    ):
+    if workspace_evidence_missing:
         answer = _pick_text(
             "未能从已绑定的资料中核实答案。请检查所选资料后重试。",
             "I could not verify the answer from the bound sources. Check the selected sources and try again.",
