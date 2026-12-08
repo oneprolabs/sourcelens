@@ -12,6 +12,7 @@ import httpx
 from .responses import gateway_payload, response_events
 
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 MAX_MODEL_CALLS = 16
 
 
@@ -40,9 +41,17 @@ def serve_gateway(
                 if calls >= MAX_MODEL_CALLS:
                     raise ValueError("ACP model call limit reached")
                 calls += 1
-            result = upstream.post(url, json=payload, headers={"Authorization": f"Bearer {node_token}"})
-            result.raise_for_status()
-            return result.json()
+            headers = {"Authorization": f"Bearer {node_token}", "Accept-Encoding": "identity"}
+            with upstream.stream("POST", url, json=payload, headers=headers) as result:
+                result.raise_for_status()
+                if result.headers.get("Content-Encoding", "identity").lower() != "identity":
+                    raise ValueError("Unsupported LensNode gateway response encoding")
+                body = bytearray()
+                for chunk in result.iter_raw():
+                    if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
+                        raise ValueError("LensNode gateway response is too large")
+                    body.extend(chunk)
+                return json.loads(body)
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_args):

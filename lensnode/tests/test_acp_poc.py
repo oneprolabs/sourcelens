@@ -1,11 +1,16 @@
 """Behavior tests for the isolated ACP PoC."""
 
 import asyncio
+import gzip
 import json
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import httpx
 import pytest
 
+from lensnode.acp_poc import bridge
 from lensnode.acp_poc.client import ask
 from lensnode.acp_poc.responses import gateway_payload, response_events
 
@@ -70,13 +75,6 @@ def test_gateway_rejects_unhandled_responses_state():
 
 
 def test_bridge_forwards_to_pinned_gateway_and_handles_tool_results():
-    import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-    import httpx
-
-    from lensnode.acp_poc.bridge import serve_gateway
-
     requests = []
 
     class Gateway(BaseHTTPRequestHandler):
@@ -105,7 +103,7 @@ def test_bridge_forwards_to_pinned_gateway_and_handles_tool_results():
         worker.start()
         try:
             gateway_url = f"http://127.0.0.1:{server.server_port}/gateway"
-            with serve_gateway(gateway_url, "node-only", "pinned-model", "pinned-run", "catalog") as (base, key):
+            with bridge.serve_gateway(gateway_url, "node-only", "pinned-model", "pinned-run", "catalog") as (base, key):
                 untrusted = {"input": "Question", "model_ref": "wrong", "run_uuid": "wrong", "stream": True}
                 assert client.post(f"{base}/responses", json=untrusted).status_code == 401
                 result = client.post(f"{base}/responses", json=untrusted, headers={"Authorization": f"Bearer {key}"})
@@ -125,6 +123,48 @@ def test_bridge_forwards_to_pinned_gateway_and_handles_tool_results():
                     },
                 )
             ]
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+@pytest.mark.parametrize(
+    ("encoding", "excess", "status"),
+    [("identity", 0, 200), ("identity", 1, 502), ("gzip", 0, 502)],
+)
+def test_bridge_bounds_upstream_responses(monkeypatch, encoding, excess, status):
+    body = json.dumps({"message": {"content": "Synthetic answer"}}).encode()
+    monkeypatch.setattr(bridge, "MAX_RESPONSE_BYTES", len(body) - excess)
+    upstream_body = gzip.compress(body) if encoding == "gzip" else body
+    accepted_encodings = []
+
+    class Gateway(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            accepted_encodings.append(self.headers.get("Accept-Encoding"))
+            self.send_response(200)
+            if encoding == "gzip":
+                self.send_header("Content-Encoding", encoding)
+            self.end_headers()
+            self.wfile.write(upstream_body)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Gateway) as server, httpx.Client(trust_env=False) as client:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            gateway_url = f"http://127.0.0.1:{server.server_port}/gateway"
+            with bridge.serve_gateway(gateway_url, "node-only", "model", "run", "catalog") as (base, key):
+                result = client.post(
+                    f"{base}/responses", json={"input": "Question"}, headers={"Authorization": f"Bearer {key}"}
+                )
+            assert result.status_code == status
+            assert accepted_encodings == ["identity"]
+            if status == 200:
+                assert "Synthetic answer" in result.text
+            else:
+                assert result.json() == {"error": {"message": "Unsupported LensNode gateway response"}}
         finally:
             server.shutdown()
             worker.join()
