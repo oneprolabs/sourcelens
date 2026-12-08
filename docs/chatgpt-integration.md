@@ -78,7 +78,9 @@ Disabling a member or removing assistant access also stops subsequent calls.
 Turn off the connector by removing its configured client on all API replicas;
 revoke existing grant rows before reusing the same client configuration if
 those grants should stay disconnected. Keep the database migration applied
-during rollback because its changes are additive.
+during rollback because its changes are additive. Disable the
+`lens-chatgpt-expired-authorizations` periodic task before restoring workers
+that predate the connector. Re-enable the task when compatible workers return.
 
 The initial verification used an isolated stack on the preview host and a
 deterministic test model. ChatGPT completed the normal SourceLens sign-in and
