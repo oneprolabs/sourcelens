@@ -36,15 +36,24 @@ async function createContext(listLensNodes, component = 'PlatformTenants.vue') {
 
 test('tenant summary distinguishes node load failure from an empty list and can retry', async () => {
   let calls = 0
+  let finish
   const context = await createContext(async () => {
     calls += 1
     if (calls === 1) throw new Error('unavailable')
-    return []
+    return new Promise((resolve) => {
+      finish = resolve
+    })
   }, 'TenantSummaryDrawer.vue')
   await vm.runInContext('fetchSharedNodes()', context)
   assert.equal(vm.runInContext('nodesError.value', context), true)
   assert.equal(vm.runInContext('nodesLoading.value', context), false)
-  await vm.runInContext('fetchSharedNodes()', context)
+  const retry = vm.runInContext('fetchSharedNodes(true)', context)
+  assert.equal(vm.runInContext('nodesLoading.value', context), true)
+  assert.equal(vm.runInContext('nodesError.value', context), true)
+  await vm.runInContext('fetchSharedNodes(true)', context)
+  assert.equal(calls, 2)
+  finish([])
+  await retry
   assert.equal(vm.runInContext('nodesError.value', context), false)
   assert.equal(vm.runInContext('sharedNodes.value.length', context), 0)
   assert.equal(calls, 2)

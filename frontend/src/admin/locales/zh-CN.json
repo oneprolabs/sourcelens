@@ -766,7 +766,7 @@
     "tenantStatus": "状态",
     "tenantSharedNodes": "已批准的共享节点",
     "tenantVisibleNodes": "可见节点",
-    "tenantSharedNodesHint": "该租户可使用以下已批准的共享节点。",
+    "tenantDetails": "租户信息",
     "tenantSharedNodesLoadFailed": "加载共享节点失败",
     "tenantViewSummary": "查看汇总",
     "tenantSummary": "汇总",
