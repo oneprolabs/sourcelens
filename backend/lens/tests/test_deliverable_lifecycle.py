@@ -45,7 +45,11 @@ class DeliverableLifecycleTests(TestCase):
             auth_token_hash=hash_lensnode_token(self.node_token),
         )
         self.assistant = Assistant.objects.create(
-            name="Reviewer", slug="deliverable-reviewer", lensnode=self.node, selected_task="knowledge_qa"
+            name="Reviewer",
+            slug="deliverable-reviewer",
+            lensnode=self.node,
+            selected_task="knowledge_qa",
+            owner_user=self.user,
         )
         self.session = Session.objects.create(assistant=self.assistant, user=self.user)
         self.run = create_execution_run(session=self.session, question="Generate a report", enqueue=False)
