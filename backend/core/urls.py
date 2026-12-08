@@ -108,6 +108,7 @@ urlpatterns = [
     # Includes authentication endpoints provided by custom accounts.urls
     path('', include('accounts.urls')),
 
+    path('', include('lens.chatgpt.urls')),
     # Task management routes (agentcore-task)
     path('api/v1/tasks/', include('core.task_urls')),
 

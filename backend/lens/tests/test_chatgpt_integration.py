@@ -28,7 +28,6 @@ VERIFIER = "x" * 43
 
 
 @override_settings(
-    ROOT_URLCONF="lens.chatgpt.urls",
     CHATGPT_ORIGIN=ORIGIN,
     CHATGPT_CLIENT_ID="example",
     CHATGPT_CLIENT_SECRET="fixture-secret",
