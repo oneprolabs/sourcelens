@@ -3831,6 +3831,8 @@
       "editTitle": "编辑助手"
     },
     "assistantRuntime": {
+      "acp": "使用 ACP",
+      "acpHelp": "通过 Codex 做只读代码问答。需要启用 ACP 的节点，并明确选择对话模型。",
       "model": "模型",
       "defaultModel": "跟随租户默认模型",
       "thinking": "默认思考模式",

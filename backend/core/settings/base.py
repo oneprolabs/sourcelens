@@ -49,6 +49,7 @@ LENS_PLUGIN_ROOTS = list(dict.fromkeys([
 
 # Release version stamped into the backend image by the build pipeline.
 APP_VERSION = os.getenv("APP_VERSION", "")
+LENS_ACP_OPT_IN_DEFAULT = os.getenv("LENS_ACP_OPT_IN_DEFAULT", "1") == "1"
 
 # Environment variables are loaded via docker-compose env_file configuration
 # All settings use os.getenv() to read from environment variables

@@ -3831,6 +3831,8 @@
       "editTitle": "Edit Assistant"
     },
     "assistantRuntime": {
+      "acp": "Use ACP",
+      "acpHelp": "Read-only code Q&A through Codex. Requires an ACP-enabled node and an explicit conversation model.",
       "model": "Model",
       "defaultModel": "Use tenant default",
       "thinking": "Default thinking mode",

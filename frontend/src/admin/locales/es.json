@@ -3831,6 +3831,8 @@
       "editTitle": "Editar Asistente"
     },
     "assistantRuntime": {
+      "acp": "Usar ACP",
+      "acpHelp": "Consulta de código de solo lectura con Codex. Requiere un nodo con ACP y un modelo de conversación seleccionado.",
       "model": "Modelo",
       "defaultModel": "Usar el predeterminado del espacio",
       "thinking": "Modo de razonamiento predeterminado",

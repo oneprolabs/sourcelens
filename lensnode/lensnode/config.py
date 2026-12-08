@@ -38,6 +38,8 @@ class LensNodeConfig:
     mcp_tool_timeout_s: int = 60
     mcp_defer_threshold: int = 12
     mcp_stdio_allowlist: tuple[str, ...] = ("codegraph",)
+    acp_agent_path: str = ""
+    acp_codex_model: str = "gpt-5.5"
     mcp_enable_codegraph: bool = True
     codegraph_command: str = "codegraph"
     codegraph_init_timeout_s: int = 300
@@ -221,6 +223,8 @@ def load_config():
             os.getenv("LENSNODE_CODEGRAPH_INIT_TIMEOUT_S", "300")
         ),
         node_options=_node_options(),
+        acp_agent_path=os.getenv("LENSNODE_ACP_AGENT_PATH", "/opt/acp/node_modules/.bin/codex-acp"),
+        acp_codex_model=os.getenv("LENSNODE_ACP_CODEX_MODEL", "gpt-5.5"),
         reasoning_effort=os.getenv("LENSNODE_REASONING_EFFORT") or None,
         planning_reasoning_effort=(
             os.getenv(
