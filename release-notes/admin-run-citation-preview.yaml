@@ -1,0 +1,7 @@
+type: fix
+audience: admin
+en: >-
+  Q&A history previews no longer display raw citation markers. Answers and
+  source references remain available in run details and chat.
+zh-CN: >-
+  问答历史摘要不再显示原始引用标记，运行详情和对话中仍可查看回答与来源引用。
