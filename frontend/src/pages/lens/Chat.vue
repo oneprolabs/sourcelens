@@ -2909,6 +2909,7 @@ const shareAnswer = ref('')
 const shareQuestion = ref('')
 const shareExisting = ref(null)
 const sharesByRun = ref({})
+let shareStateRequest = null
 const shareRevision = ref(0)
 const mySharesOpen = ref(false)
 const sharesFromRoute = computed(
@@ -4420,6 +4421,8 @@ async function bootstrap({ retry = false } = {}) {
   clarificationSubmitting.value = new Set()
   clarificationErrors.value = {}
   mySharesOpen.value = false
+  sharesByRun.value = {}
+  shareStateRequest = null
   showArchivedSessions.value =
     route.query.archived === 'true' && !historyOpen.value
   resetStreamState()
@@ -4462,8 +4465,6 @@ async function bootstrap({ retry = false } = {}) {
     if (isSmartCollaborationRoute.value) {
       selectedAssistantUuid.value = ''
       routingScopeDraft.value = []
-      await loadMyShareState(generation)
-      if (generation !== bootstrapGeneration) return
       await loadSessions('', { focusComposer: !retry })
       if (generation !== bootstrapGeneration) return
       booted.value = true
@@ -4491,8 +4492,6 @@ async function bootstrap({ retry = false } = {}) {
       (current.mode || current.routing_mode) === 'smart'
         ? (current.collaboration_members || []).map((member) => member.uuid)
         : []
-    await loadMyShareState(generation)
-    if (generation !== bootstrapGeneration) return
     await loadSessions('', { focusComposer: !retry })
     if (generation !== bootstrapGeneration) return
     archivedAssistantName.value = null
@@ -4530,6 +4529,22 @@ watch(booted, async (ready) => {
     scrollRef.value?.focus()
   }
 })
+
+watch(
+  [booted, showMyShares],
+  ([ready, showingShares]) => {
+    if (
+      ready &&
+      userStore.isAuthenticated &&
+      hasAssistant.value &&
+      !showingShares &&
+      !historyOpen.value
+    ) {
+      void ensureMyShareState()
+    }
+  },
+  { flush: 'post' }
+)
 
 function requireLogin() {
   showLoginModal.value = true
@@ -4599,18 +4614,29 @@ function onLoginSuccess() {
   showLoginModal.value = false
 }
 
-async function loadMyShareState(generation) {
-  try {
-    const shares = await listMyShares()
-    if (generation !== bootstrapGeneration) return
-    sharesByRun.value = Object.fromEntries(
-      shares
-        .filter((share) => share.run_uuid)
-        .map((share) => [share.run_uuid, share])
-    )
-  } catch {
-    if (generation === bootstrapGeneration) sharesByRun.value = {}
-  }
+function ensureMyShareState() {
+  if (shareStateRequest) return shareStateRequest
+  const generation = bootstrapGeneration
+  const revision = shareRevision.value
+  shareStateRequest = (async () => {
+    try {
+      const shares = await listMyShares()
+      if (generation !== bootstrapGeneration) return
+      if (revision !== shareRevision.value) {
+        shareStateRequest = null
+        return
+      }
+      sharesByRun.value = Object.fromEntries(
+        shares
+          .filter((share) => share.run_uuid)
+          .map((share) => [share.run_uuid, share])
+      )
+    } catch {
+      // A failed share lookup must not affect the conversation.
+      if (generation === bootstrapGeneration) shareStateRequest = null
+    }
+  })()
+  return shareStateRequest
 }
 
 async function loadSessions(
@@ -6098,13 +6124,25 @@ function nativeSharePayload(share) {
 }
 
 async function openShare(message, sourceMessages = messages.value) {
-  shareRunUuid.value = message.run || ''
-  shareExisting.value = sharesByRun.value[shareRunUuid.value] || null
+  const runUuid = message.run || ''
+  const knownShare = sharesByRun.value[runUuid]
+  if (runUuid && !knownShare) {
+    const generation = sessionLoadGeneration
+    await ensureMyShareState()
+    if (generation !== sessionLoadGeneration) return
+  }
+
+  shareRunUuid.value = runUuid
+  shareExisting.value = sharesByRun.value[runUuid] || null
   shareAnswer.value = message.content || ''
   shareQuestion.value =
     precedingUserMessage(sourceMessages, message)?.content || ''
 
-  if (isMobile.value && shareExisting.value && supportsNativeShare()) {
+  // Native share requires the user activation from the original click.
+  if (
+    knownShare &&
+    isMobile.value && shareExisting.value && supportsNativeShare()
+  ) {
     const result = await shareWithNative(
       nativeSharePayload(shareExisting.value)
     )
