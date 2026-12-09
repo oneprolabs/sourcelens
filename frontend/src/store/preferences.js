@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { detectTimezone, detectLanguage } from '@/utils/timezone'
-import i18n, { normalizeUiLanguage } from '@/i18n'
+import i18n, { loadUiLanguage, normalizeUiLanguage } from '@/i18n'
 import { toDocumentLang } from '@/utils/documentLang'
 import {
   getNextThemeBoundary,
@@ -15,6 +15,7 @@ const THEME_MODE_KEY = 'userThemeMode'
 const UNREAD_STORAGE_KEY = 'sourcelens.answerCompletion.unreadSessions'
 
 const themeControllers = new WeakMap()
+const pendingLanguageChanges = new WeakMap()
 
 const getStorage = () => {
   try {
@@ -173,12 +174,18 @@ export const usePreferencesStore = defineStore('preferences', {
   },
 
   actions: {
-    async setLanguage(language) {
+    async setLanguage(language, { persist = true } = {}) {
       const normalizedLanguage = normalizeUiLanguage(language)
+      const change = Symbol()
+      pendingLanguageChanges.set(this, change)
+      await loadUiLanguage(normalizedLanguage)
+      if (pendingLanguageChanges.get(this) !== change) return
       this.language = normalizedLanguage
       i18n.global.locale.value = normalizedLanguage
       document.documentElement.lang = toDocumentLang(normalizedLanguage)
-      localStorage.setItem('userLanguage', normalizedLanguage)
+      if (persist) {
+        localStorage.setItem('userLanguage', normalizedLanguage)
+      }
     },
 
     setTimezone(timezone) {
@@ -248,13 +255,7 @@ export const usePreferencesStore = defineStore('preferences', {
       const normalizedThemeMode = normalizeThemeMode(savedThemeMode)
 
       if (savedLanguage) {
-        const normalizedLanguage = normalizeUiLanguage(savedLanguage)
-        this.language = normalizedLanguage
-        i18n.global.locale.value = normalizedLanguage
-        document.documentElement.lang = toDocumentLang(normalizedLanguage)
-        if (savedLanguage !== normalizedLanguage) {
-          localStorage.setItem('userLanguage', normalizedLanguage)
-        }
+        this.language = i18n.global.locale.value
       }
 
       if (savedTimezone) {
@@ -278,7 +279,9 @@ export const usePreferencesStore = defineStore('preferences', {
 
     loadFromBackend(preferences) {
       if (preferences.language && !localStorage.getItem('userLanguage')) {
-        this.setLanguage(preferences.language)
+        void this.setLanguage(preferences.language).catch((error) => {
+          console.warn('Unable to load the profile UI language', error)
+        })
       }
 
       if (preferences.scene) {
@@ -290,15 +293,11 @@ export const usePreferencesStore = defineStore('preferences', {
     },
 
     reset() {
-      const normalizedLanguage = normalizeUiLanguage(this.detectedLanguage)
-      this.language = normalizedLanguage
       this.timezone = this.detectedTimezone
       this.answerCompletionIndicator = true
       this.showCitations = true
       this.nativeBrowserNotifications = false
       this.themeMode = 'system'
-      i18n.global.locale.value = normalizedLanguage
-      document.documentElement.lang = toDocumentLang(normalizedLanguage)
       localStorage.removeItem('userLanguage')
       localStorage.removeItem('userTimezone')
       localStorage.removeItem(COMPLETION_INDICATOR_KEY)
@@ -308,6 +307,11 @@ export const usePreferencesStore = defineStore('preferences', {
       localStorage.removeItem(UNREAD_STORAGE_KEY)
       clearThemeBoundary(this)
       this.applyTheme()
+      return this.setLanguage(this.detectedLanguage, { persist: false }).catch(
+        (error) => {
+          console.warn('Unable to load the detected UI language', error)
+        }
+      )
     }
   }
 })

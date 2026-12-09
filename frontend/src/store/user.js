@@ -41,7 +41,10 @@ export const useUserStore = defineStore('user', () => {
   const loadUserPreferences = async () => {
     const { language, timezone } = user.value?.profile || {}
     if (language && !localStorage.getItem('userLanguage')) {
-      await preferencesStore.setLanguage(language)
+      await preferencesStore.setLanguage(language).catch((error) => {
+        // Loading a translation must not turn a valid login into an auth failure.
+        console.warn('Unable to load the profile UI language', error)
+      })
     }
     if (timezone) {
       try {
