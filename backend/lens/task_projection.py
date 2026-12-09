@@ -1,6 +1,15 @@
 """Tenant-safe task progress shared by datasource list and detail reads."""
 
 from agentcore_task.adapters.django.serializers import TaskExecutionListSerializer
+from rest_framework import serializers
+
+UPLOAD_NODE_FAILURE_CODES = {
+    "LENSNODE_NOT_APPROVED",
+    "LENSNODE_OFFLINE",
+    "LENSNODE_REQUIRED",
+    "LENSNODE_TOKEN_REVOKED",
+    "LENSNODE_UNAVAILABLE",
+}
 
 PROGRESS_FIELDS = {
     "datasource_uuid",
@@ -30,6 +39,17 @@ PROGRESS_FIELDS = {
 
 class DataSourceTaskSerializer(TaskExecutionListSerializer):
     """Restrict requested operational progress to a server-side allowlist."""
+
+    error = serializers.SerializerMethodField()
+
+    class Meta(TaskExecutionListSerializer.Meta):
+        fields = (*TaskExecutionListSerializer.Meta.fields, "error")
+
+    def get_error(self, obj):
+        """Return a known upload node failure code without diagnostic details."""
+        if obj.module != "lens_datasource_upload" or obj.status != "FAILURE":
+            return None
+        return obj.error if obj.error in UPLOAD_NODE_FAILURE_CODES else None
 
     def get_metadata(self, obj):
         """Always enforce the server-side metadata projection."""
