@@ -677,6 +677,17 @@
       "agentActivity": "Agent 活动",
       "runtime": {
         "planTitle": "执行计划",
+        "toolProgress": {
+          "active": "正在执行：{activities}",
+          "processing": "正在处理结果…",
+          "separator": "、",
+          "read_files": "读取文件",
+          "github": "采集 GitHub 数据",
+          "gitlab": "采集 GitLab 数据",
+          "jira": "采集 Jira 数据",
+          "review_evidence": "读取采集结果",
+          "run_skill_script": "运行技能脚本"
+        },
         "stageTitle": "任务进度",
         "planProgress": "已完成 {completed}/{total}",
         "planProgressCurrent": "已完成 {completed}/{total} · 当前：{currentTitle}",

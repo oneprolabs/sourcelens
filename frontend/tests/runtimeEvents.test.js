@@ -13,6 +13,7 @@ import {
   formatDocumentProgressText,
   formatActivityProgressText,
   formatPlanDuration,
+  formatToolProgressText,
   getMessageTimestamp,
   isActiveProgressAncestor,
   normalizePlanSteps,
@@ -31,6 +32,59 @@ import {
   workflowProgressSource
 } from '../src/pages/lens/runtimeEvents.js'
 import { createStreamTextBuffer } from '../src/pages/lens/streamBuffer.js'
+
+test('live and restored progress follows running tools while the plan is stale', () => {
+  const planEvent = {
+    visibility: 'user',
+    event_type: 'plan.updated',
+    payload: {
+      revision: 1,
+      steps: [{ id: 'read', title: 'Read references', status: 'in_progress' }]
+    }
+  }
+  const tool = (key, kind, status) => ({
+    visibility: 'user',
+    event_type: 'tool.progress',
+    payload: { id: key.repeat(32), kind, status }
+  })
+  const t = (key, args) => {
+    const label = key.split('.').at(-1)
+    if (label === 'active') return args.activities
+    if (label === 'separator') return ', '
+    return label
+  }
+  const steps = [
+    planEvent,
+    tool('a', 'read_files', 'in_progress'),
+    tool('a', 'read_files', 'completed'),
+    tool('b', 'github', 'in_progress'),
+    tool('c', 'gitlab', 'in_progress'),
+    tool('b', 'github', 'failed'),
+    tool('d', 'github', 'in_progress')
+  ]
+  const progress = (state) => selectLiveProgressText({
+    toolProgressText: formatToolProgressText(state, t),
+    planProgressText: 'Read references'
+  })
+  const states = steps.map((_, index) =>
+    runtimeStateFor({ status: 'streaming', steps: steps.slice(0, index + 1) })
+  )
+  assert.deepEqual(states.map(progress), [
+    'Read references', 'read_files', 'processing',
+    'github', 'github, gitlab', 'gitlab', 'gitlab, github'
+  ])
+  const state = states.at(-1)
+  assert.equal(planStepDisplayStatus(state.plan[0], state.plan, {
+    active: true,
+    observedTools: Boolean(state.activeTools)
+  }), 'pending')
+  assert.equal(selectLiveProgressText({
+    toolProgressText: formatToolProgressText(state, t),
+    finalAnswerProgressText: 'Writing final answer'
+  }), 'gitlab, github')
+  const settled = runtimeStateFor({ status: 'done', outcome: 'completed', steps })
+  assert.deepEqual(settled.activeTools, {})
+})
 
 test('answer review status remains separate from execution completion across history and sync', () => {
   for (const review of [

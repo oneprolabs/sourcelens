@@ -1734,7 +1734,8 @@
                   v-if="
                     isRunActive &&
                     (liveStructuredProgress.items.length ||
-                      delegatedTaskGroups(runtimeState).length)
+                      delegatedTaskGroups(runtimeState).length ||
+                      runtimeState.activeTools)
                   "
                   :open="liveProgressExpanded"
                   class="runtime-progress-card runtime-progress-live"
@@ -2754,6 +2755,7 @@ import {
   formatDocumentProgressText,
   formatDuration,
   formatPlanDuration,
+  formatToolProgressText,
   getMessageTimestamp,
   isActiveProgressAncestor,
   planStepDisplayStatus,
@@ -3668,6 +3670,7 @@ function progressStepIndex(index) {
 }
 
 function progressStepDuration(state, item, status) {
+  if (state?.activeTools) return ''
   const timing = state?.planTimings?.[item?.id]
   if (!timing?.startedAt) return ''
   let finishedAt = timing.endedAt || 0
@@ -3849,7 +3852,10 @@ const liveStructuredProgress = computed(() =>
 )
 
 function livePlanStatus(item, items) {
-  return planStepDisplayStatus(item, items, { active: isRunActive.value })
+  return planStepDisplayStatus(item, items, {
+    active: isRunActive.value,
+    observedTools: Boolean(runtimeState.value.activeTools)
+  })
 }
 
 function nodeActivities(state, nodeId) {
@@ -3958,6 +3964,7 @@ const liveProgressText = computed(() => {
   return selectLiveProgressText({
     finalAnswerProgressText: liveFinalAnswerProgressText.value,
     documentProgressText: liveDocumentProgressText.value,
+    toolProgressText: formatToolProgressText(runtimeState.value, t),
     structuredProgressText: liveStructuredProgressText.value,
     planProgressText: livePlanProgressText.value,
     stageProgressText: runtimeState.value.route

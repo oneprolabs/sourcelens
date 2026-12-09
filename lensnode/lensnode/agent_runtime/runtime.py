@@ -1619,6 +1619,7 @@ class LensDeepAgentRuntime:
                 state.emit_trace_observation,
                 state.root_observation_id,
                 state.trajectory,
+                emit_progress=state.emit_user_event,
             )
             if state.root_observation_id or state.trajectory is not None
             else None

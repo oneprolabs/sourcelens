@@ -1,0 +1,7 @@
+type: fix
+audience: user
+en: >-
+  Chat shows when file reads and data collection are actually running, so
+  a plan step does not look stuck while the assistant is waiting on data.
+zh-CN: >-
+  聊天进度随文件读取和数据采集的实际状态更新，避免等待数据时仍显示在读取文件。

@@ -677,6 +677,17 @@
       "agentActivity": "Actividad del agente",
       "runtime": {
         "planTitle": "Plan",
+        "toolProgress": {
+          "active": "En curso: {activities}",
+          "processing": "Procesando resultados…",
+          "separator": ", ",
+          "read_files": "Lectura de archivos",
+          "github": "Recopilación de datos de GitHub",
+          "gitlab": "Recopilación de datos de GitLab",
+          "jira": "Recopilación de datos de Jira",
+          "review_evidence": "Lectura de los datos recopilados",
+          "run_skill_script": "Ejecución de un script de habilidad"
+        },
         "stageTitle": "Progreso de la Tarea",
         "planProgress": "Completado {completed}/{total}",
         "planProgressCurrent": "Completado {completed}/{total} · Actual: {currentTitle}",

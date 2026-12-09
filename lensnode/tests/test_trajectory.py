@@ -72,6 +72,36 @@ def test_successful_tool_data_with_an_error_field_is_not_a_failure(content):
     assert frames[-1]["events"][0]["event_type"] == "tool.completed"
 
 
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_public_tool_progress_tracks_execution_without_exposing_tool_data(asynchronous):
+    updates = []
+    middleware = TraceObservationMiddleware(None, None, emit_progress=lambda *event: updates.append(event))
+    request = SimpleNamespace(
+        tool=SimpleNamespace(
+            name="github_activity_summary",
+            metadata={"plugin_key": "github", "plugin_metadata": {"durable_evidence": True}},
+        ),
+        tool_call={"id": "internal-call-id", "args": {"repositories": ["private-repo"]}},
+    )
+
+    def handle(_request):
+        event, payload = updates[0]
+        assert event == "tool.progress"
+        assert payload == {"id": payload["id"], "kind": "github", "status": "in_progress"}
+        assert payload["id"] != "internal-call-id"
+        return ToolMessage(content='{"ok":false,"error":"provider detail"}', tool_call_id="internal-call-id")
+
+    async def handle_async(request):
+        return handle(request)
+
+    if asynchronous:
+        asyncio.run(middleware.awrap_tool_call(request, handle_async))
+    else:
+        middleware.wrap_tool_call(request, handle)
+
+    assert updates[1:] == [("tool.progress", {**updates[0][1], "status": "failed"})]
+
+
 def test_call_state_transition_is_atomic_with_started_event():
     frames = []
     trajectory = RunTrajectory("run-atomic", frames.append)
