@@ -565,7 +565,9 @@
       "followUps": {
         "detail": "Cuéntame más sobre «{topic}»",
         "details": "¿Cuáles son los detalles clave o los límites de «{topic}»?",
-        "sources": "¿Qué fuentes respaldan estas conclusiones?"
+        "sources": "¿Qué fuentes respaldan estas conclusiones?",
+        "expand": "Más sugerencias de seguimiento",
+        "collapse": "Ocultar sugerencias adicionales"
       },
       "attachFile": "Subir imagen o documento",
       "attachmentUploading": "Subiendo",

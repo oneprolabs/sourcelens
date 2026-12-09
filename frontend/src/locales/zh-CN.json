@@ -565,7 +565,9 @@
       "followUps": {
         "detail": "请详细说明「{topic}」",
         "details": "「{topic}」还有哪些关键细节或边界？",
-        "sources": "这些结论分别来自哪些来源？"
+        "sources": "这些结论分别来自哪些来源？",
+        "expand": "更多追问建议",
+        "collapse": "收起追问建议"
       },
       "attachFile": "上传图片或文档",
       "attachmentUploading": "上传中",

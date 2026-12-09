@@ -2188,16 +2188,35 @@
             <div
               v-if="followUpSuggestions.length"
               class="follow-up-suggestions"
+              :class="{
+                'follow-up-suggestions-compact': compactFollowUps,
+                'follow-up-suggestions-expanded': compactFollowUps && followUpsExpanded
+              }"
               data-testid="follow-up-suggestions"
             >
               <button
-                v-for="suggestion in followUpSuggestions"
+                v-for="(suggestion, index) in visibleFollowUpSuggestions"
                 :key="suggestion"
                 type="button"
                 class="follow-up-chip"
+                :class="{ 'follow-up-chip-extra': index > 0 }"
+                :title="suggestion"
                 @click="applyPromptSuggestion(suggestion)"
               >
-                {{ suggestion }}
+                <span>{{ suggestion }}</span>
+              </button>
+              <button
+                v-if="compactFollowUps && followUpSuggestions.length > 1"
+                type="button"
+                class="follow-up-chip follow-up-toggle"
+                :aria-expanded="followUpsExpanded"
+                :aria-label="
+                  t(followUpsExpanded ? 'lens.chat.followUps.collapse' : 'lens.chat.followUps.expand')
+                "
+                @click="followUpsExpanded = !followUpsExpanded"
+              >
+                <ChevronUp v-if="followUpsExpanded" :size="16" aria-hidden="true" />
+                <ChevronDown v-else :size="16" aria-hidden="true" />
               </button>
             </div>
             <div class="composer-shell relative">
@@ -2553,6 +2572,7 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  ChevronDown,
   ChevronRight,
   ChevronUp,
   MessagesSquare,
@@ -3994,6 +4014,7 @@ const isEmptyConversation = computed(
 )
 
 function applyPromptSuggestion(suggestion) {
+  followUpsExpanded.value = false
   question.value = suggestion
   nextTick(() => {
     autoResizeTextarea()
@@ -4046,6 +4067,19 @@ watch(isRunActive, (active) => {
 })
 
 const { isMobile } = useIsMobile(821)
+const { isMobile: compactFollowUps } = useIsMobile(640)
+const followUpsExpanded = ref(false)
+const visibleFollowUpSuggestions = computed(() =>
+  compactFollowUps.value && !followUpsExpanded.value
+    ? followUpSuggestions.value.slice(0, 1)
+    : followUpSuggestions.value
+)
+watch(
+  [selectedSessionUuid, () => lastFollowUpMessage.value?.uuid, compactFollowUps],
+  () => {
+    followUpsExpanded.value = false
+  }
+)
 
 function updateComposerClearance(scroll, composer) {
   if (!scroll) return
@@ -7392,6 +7426,35 @@ onBeforeUnmount(() => {
   @apply inline-flex h-[30px] items-center rounded-full border
     border-[#e4e4e7] bg-surface px-3 text-left text-[12.5px] text-[#3f3f46]
     transition-colors;
+}
+
+.follow-up-suggestions-compact {
+  @apply grid grid-cols-[minmax(0,1fr)_auto];
+}
+
+.follow-up-suggestions-compact .follow-up-chip {
+  @apply h-11 min-w-0;
+}
+
+.follow-up-suggestions-compact:not(.follow-up-suggestions-expanded)
+  .follow-up-chip span {
+  @apply truncate;
+}
+
+.follow-up-suggestions-expanded .follow-up-chip:not(.follow-up-toggle) {
+  @apply h-auto min-h-11 py-2;
+}
+
+.follow-up-suggestions-expanded .follow-up-chip span {
+  @apply min-w-0 break-words;
+}
+
+.follow-up-suggestions-compact .follow-up-chip-extra {
+  @apply col-span-2;
+}
+
+.follow-up-toggle {
+  @apply col-start-2 row-start-1 w-11 justify-center px-0;
 }
 
 .follow-up-chip:hover,

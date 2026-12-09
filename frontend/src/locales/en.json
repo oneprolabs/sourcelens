@@ -565,7 +565,9 @@
       "followUps": {
         "detail": "Tell me more about “{topic}”",
         "details": "What are the key details or caveats of “{topic}”?",
-        "sources": "Which sources support these conclusions?"
+        "sources": "Which sources support these conclusions?",
+        "expand": "More follow-up suggestions",
+        "collapse": "Collapse follow-up suggestions"
       },
       "attachFile": "Upload image or document",
       "attachmentUploading": "Uploading",
