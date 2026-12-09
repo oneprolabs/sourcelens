@@ -171,6 +171,21 @@ class RunProjectionTests(TransactionTestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["results"], [])
 
+    def test_history_preview_strips_source_markers_before_truncating(self):
+        """Keep the displayed answer free of citation syntax, including at the preview limit."""
+        self.client.force_authenticate(self.admin)
+        answer = self.run.output_message
+        answer.content = f"{'A' * 215} [[source: fixture/report.md:1-2]] followed by the rest of the answer."
+        answer.save(update_fields=["content"])
+
+        response = self.client.get("/api/lens/admin/runs/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["results"][0]["answer_preview"],
+            f"{'A' * 215} followed by the rest of the answer."[:240],
+        )
+
     def test_api_key_does_not_inherit_creator_configuration_access(self):
         """Machine credentials stay on the usage projection even when created by an admin."""
         run = self.make_run(self.admin, self.tenant, self.assistant)
