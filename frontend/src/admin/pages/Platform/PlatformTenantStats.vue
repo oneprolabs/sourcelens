@@ -4,7 +4,7 @@
       <section class="tenant-stats-surface">
         <div class="admin-page-heading tenant-stats-heading">
           <div class="admin-heading-copy">
-            <h1>
+            <h1 ref="pageHeading" tabindex="-1">
               {{ t('management.platformStatsTitle') }}
               <span
                 v-if="!loading && !error && rows.length"
@@ -65,7 +65,14 @@
                   <span>{{ amount.toFixed(2) }}</span>
                 </span>
               </p>
-              <p v-else class="tenant-stats-kpi-value">
+              <p
+                v-else
+                class="tenant-stats-kpi-value"
+                :class="{
+                  'tenant-stats-kpi-count':
+                    card.key === 'runs' || card.key === 'tokens'
+                }"
+              >
                 {{ card.value }}
               </p>
             </article>
@@ -73,14 +80,31 @@
 
           <div v-if="highFailureRows.length" class="tenant-stats-warning">
             <AlertTriangle :size="16" aria-hidden="true" />
-            <span>
-              {{
-                t('management.platformStatsHighFailure', {
-                  count: highFailureRows.length,
-                  tenants: highFailureNames
-                })
-              }}
-            </span>
+            <i18n-t
+              keypath="management.platformStatsHighFailure"
+              scope="global"
+              tag="p"
+            >
+              <template #heading>
+                <strong>{{
+                  t(
+                    'management.platformStatsHighFailureHeading',
+                    highFailureRows.length
+                  )
+                }}</strong>
+              </template>
+              <template #tenants>
+                {{ highFailureNames
+                }}<template v-if="moreHighFailureTenants">
+                  {{
+                    t(
+                      'management.platformStatsHighFailureMore',
+                      moreHighFailureTenants
+                    )
+                  }}
+                </template>
+              </template>
+            </i18n-t>
           </div>
 
           <div class="admin-list-panel tenant-stats-list">
@@ -263,9 +287,12 @@
                     <td
                       :data-label="t('management.statsFailRate')"
                       class="px-4 py-3 text-right font-mono text-sm"
-                      :class="failureClass(row)"
+                      :class="[
+                        failureClass(row),
+                        { 'tenant-stats-failure-empty': !row.run_count }
+                      ]"
                     >
-                      {{ row.run_count ? `${row.fail_rate}%` : '—' }}
+                      {{ formatFailureRate(row) }}
                     </td>
                     <td
                       :data-label="t('management.statsP95')"
@@ -359,8 +386,23 @@
               </table>
               <div v-else class="tenant-stats-empty">
                 <span class="tenant-stats-empty-icon">
-                  <Search v-if="rows.length" :size="22" aria-hidden="true" />
-                  <ChartColumn v-else :size="22" aria-hidden="true" />
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <template v-if="rows.length">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m20 20-3.5-3.5" />
+                    </template>
+                    <path v-else d="M5 20V10M12 20V4M19 20v-7" />
+                  </svg>
                 </span>
                 <h2>
                   {{
@@ -371,7 +413,14 @@
                     )
                   }}
                 </h2>
-                <p>
+                <p v-if="rows.length && searchTerm">
+                  {{
+                    t('management.platformStatsNoSearchResults', {
+                      keyword: searchTerm
+                    })
+                  }}
+                </p>
+                <p v-else>
                   {{
                     t(
                       rows.length
@@ -382,8 +431,8 @@
                 </p>
                 <BaseButton
                   v-if="rows.length"
-                  class="tenant-stats-clear-filters"
-                  variant="ghost"
+                  class="tenant-stats-empty-action tenant-stats-clear-filters"
+                  variant="outline"
                   size="sm"
                   @click="clearFilters"
                   >{{ t('management.platformStatsClearFilters') }}</BaseButton
@@ -392,13 +441,14 @@
             </div>
             <PaginationBar
               v-if="visibleRows.length"
+              class="admin-pagination-touch-layout tenant-stats-pagination"
               prototype
+              numbered
               :current-page="page"
               :page-size="pageSize"
               :total="filteredRows.length"
+              @update:current-page="setPage"
               @update:page-size="setPageSize"
-              @prev="page--"
-              @next="page++"
             />
           </div>
 
@@ -477,7 +527,6 @@
 <script setup>
 import {
   AlertTriangle,
-  ChartColumn,
   Coins,
   Download,
   Layers,
@@ -504,14 +553,18 @@ import { sumTenantCosts } from './tenantStatsCosts'
 import { useEnterTenant } from './useEnterTenant'
 import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { enterTenant, startingTenantId } = useEnterTenant()
 
+const HIGH_FAILURE_THRESHOLD = 5
+const HIGH_FAILURE_NAME_LIMIT = 3
 const rows = ref([])
 const loading = ref(false)
 const error = ref('')
 const search = ref('')
+const searchTerm = computed(() => search.value.trim())
 const searchInput = ref(null)
+const pageHeading = ref(null)
 const statusFilter = ref('')
 const sortKey = ref('run_count')
 const sortDir = ref('desc')
@@ -658,15 +711,17 @@ const cards = computed(() => {
   ]
 })
 
-const highFailureRows = computed(() =>
-  rows.value.filter((row) => row.run_count > 0 && row.fail_rate >= 5)
-)
+const highFailureRows = computed(() => rows.value.filter(hasHighFailureRate))
 
 const highFailureNames = computed(() =>
-  highFailureRows.value
-    .slice(0, 3)
-    .map((row) => row.name)
-    .join('、')
+  new Intl.ListFormat(locale.value).format(
+    highFailureRows.value
+      .slice(0, HIGH_FAILURE_NAME_LIMIT)
+      .map((row) => row.name)
+  )
+)
+const moreHighFailureTenants = computed(() =>
+  Math.max(0, highFailureRows.value.length - HIGH_FAILURE_NAME_LIMIT)
 )
 
 const segments = computed(() => [
@@ -689,7 +744,7 @@ const segments = computed(() => [
 ])
 
 const filteredRows = computed(() => {
-  const keyword = search.value.trim().toLowerCase()
+  const keyword = searchTerm.value.toLowerCase()
   const filtered = rows.value.filter((row) => {
     if (statusFilter.value && row.status !== statusFilter.value) return false
     if (!keyword) return true
@@ -699,9 +754,11 @@ const filteredRows = computed(() => {
     )
   })
   const multiplier = sortDir.value === 'asc' ? 1 : -1
+  const key = sortKey.value
+  const sortValue = key === 'fail_rate' ? failureRateValue : (row) => row[key]
   return [...filtered].sort((left, right) => {
-    const leftValue = left[sortKey.value] ?? -1
-    const rightValue = right[sortKey.value] ?? -1
+    const leftValue = sortValue(left) ?? -1
+    const rightValue = sortValue(right) ?? -1
     if (leftValue === rightValue) return left.name.localeCompare(right.name)
     return leftValue > rightValue ? multiplier : -multiplier
   })
@@ -729,19 +786,67 @@ function clearFilters() {
   statusFilter.value = ''
 }
 
-function setPageSize(value) {
+async function setPage(value) {
+  const focused = document.activeElement
+  const nav = focused?.closest('.tenant-stats-pagination .admin-page-nav')
+  page.value = value
+  if (!nav) return
+
+  await nextTick()
+  if (
+    focused.disabled &&
+    [focused, document.body].includes(document.activeElement)
+  ) {
+    nav.querySelector('[aria-current="page"]')?.focus()
+  } else if (focused === document.activeElement) {
+    focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+
+async function setPageSize(value) {
+  const focused = document.activeElement
   pageSize.value = value
   page.value = 1
+  await nextTick()
+  if (
+    focused === document.activeElement &&
+    focused?.matches('.tenant-stats-pagination [role="combobox"]')
+  ) {
+    focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 }
 
 function tenantInitial(row) {
   return (row.name || row.slug || 'T').trim().charAt(0).toUpperCase()
 }
 
+function hasHighFailureRate(row) {
+  return (
+    row.run_count > 0 &&
+    row.failed_count * 100 >= row.run_count * HIGH_FAILURE_THRESHOLD
+  )
+}
+
+function failureRateValue(row) {
+  if (row.fail_rate !== HIGH_FAILURE_THRESHOLD || !row.run_count)
+    return row.fail_rate
+  const exactRate = (row.failed_count * 100) / row.run_count
+  return exactRate < HIGH_FAILURE_THRESHOLD ? exactRate : row.fail_rate
+}
+
 function failureClass(row) {
-  if (row.run_count && row.fail_rate >= 5)
-    return 'font-semibold text-danger-700'
+  if (hasHighFailureRate(row)) return 'font-semibold text-danger-700'
   return 'text-ink-700'
+}
+
+function formatFailureRate(row) {
+  if (!row.run_count) return '—'
+  const rate = failureRateValue(row)
+  if (rate === row.fail_rate) return `${rate}%`
+  const rounded = Number(rate.toFixed(2))
+  return rounded < HIGH_FAILURE_THRESHOLD
+    ? `${rounded}%`
+    : `<${HIGH_FAILURE_THRESHOLD}%`
 }
 
 function formatNumber(value) {
@@ -873,14 +978,17 @@ onMounted(fetchStats)
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+  container-type: inline-size;
 }
 .tenant-stats-kpi {
+  --tenant-stats-kpi-value-size: 26px;
+  --tenant-stats-kpi-multi-size: 24px;
   min-width: 0;
-  min-height: 88px;
-  padding: 18px 20px;
+  padding: 18px clamp(8px, calc(3cqi - 6px), 20px);
   border: 1px solid var(--sl-border-default);
   border-radius: 16px;
   background: var(--sl-bg-surface);
+  container-type: inline-size;
 }
 .tenant-stats-kpi-label {
   display: flex;
@@ -902,16 +1010,23 @@ onMounted(fetchStats)
   margin-top: 8px;
   overflow-wrap: anywhere;
   color: var(--sl-text-primary);
-  font-size: 26px;
+  font-size: var(--tenant-stats-kpi-value-size);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1;
 }
+.tenant-stats-kpi-count,
+.tenant-stats-kpi-costs {
+  font-size: clamp(16px, 18cqi, var(--tenant-stats-kpi-value-size));
+}
 .tenant-stats-kpi-costs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 3px 8px;
+}
+.tenant-stats-kpi-costs:has(> span + span) {
+  font-size: clamp(16px, 13cqi, var(--tenant-stats-kpi-multi-size));
 }
 .tenant-stats-kpi-cost {
   display: inline-flex;
@@ -924,8 +1039,105 @@ onMounted(fetchStats)
   min-width: 0;
 }
 .tenant-stats-kpi-currency {
-  font-size: 0.5em;
+  font-size: max(10px, 0.5em);
   letter-spacing: 0;
+}
+@media (min-width: 821px) {
+  @container (width < 96px) {
+    .tenant-stats-kpi-costs:has(> span:nth-child(2):last-child) {
+      line-height: 1.2;
+    }
+  }
+}
+.tenant-stats-metrics {
+  --tenant-metric-ready: #1fa56f;
+  --tenant-metric-pending: #d4503f;
+}
+:global(:root[data-theme='dark'] .tenant-stats-metrics) {
+  --tenant-metric-ready: #49d39a;
+  --tenant-metric-pending: #f2806f;
+}
+.tenant-stats-metrics .admin-metric-status {
+  display: inline-flex;
+  max-width: 100%;
+  color: var(--sl-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+.tenant-stats-metrics .admin-metric-status::before {
+  background: var(--tenant-metric-ready);
+}
+.tenant-stats-metrics .admin-metric-status.is-pending::before {
+  background: var(--tenant-metric-pending);
+}
+@media (max-width: 820px) {
+  .tenant-stats-metrics .admin-metric-status {
+    font-size: 12px;
+  }
+}
+.tenant-stats-list {
+  container: tenant-stats / inline-size;
+}
+.tenant-stats-list .tenant-stats-pagination {
+  padding-block: 9px;
+}
+.tenant-stats-pagination :deep(.admin-page-button:focus) {
+  display: inline-flex;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .tenant-stats-list .tenant-stats-pagination {
+    padding-block: 4px;
+  }
+  .tenant-stats-pagination :deep(.admin-page-button),
+  .tenant-stats-pagination :deep([role='combobox']) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  @container tenant-stats (width <= 580px) {
+    .tenant-stats-pagination :deep(.admin-page-distant:not(:focus)),
+    .tenant-stats-pagination :deep(.admin-page-ellipsis) {
+      display: none;
+    }
+  }
+}
+@media (max-width: 820px) {
+  .tenant-stats-list .tenant-stats-pagination {
+    padding-block: 2px;
+  }
+}
+@container tenant-stats (width <= 580px) {
+  .tenant-stats-pagination {
+    gap: 4px 8px;
+  }
+  .tenant-stats-pagination :deep(.admin-page-size-full) {
+    display: none;
+  }
+  .tenant-stats-pagination :deep(.admin-page-size-compact) {
+    display: inline;
+  }
+  .tenant-stats-pagination :deep([role='combobox']) {
+    padding-inline: 5px 16px;
+  }
+  .tenant-stats-pagination :deep([role='combobox'] > svg) {
+    inset-inline-end: 3px;
+    width: 12px;
+    height: 12px;
+  }
+}
+@container tenant-stats (width <= 400px) {
+  .tenant-stats-pagination
+    :deep(
+      .admin-page-button:not(:first-child, :last-child, [aria-current], :focus)
+    ) {
+    display: none;
+  }
+}
+@container tenant-stats (width <= 330px) {
+  .tenant-stats-pagination {
+    column-gap: 4px;
+    padding-inline: 10px;
+  }
 }
 .tenant-stats-list .admin-status-tabs {
   gap: 2px;
@@ -954,22 +1166,22 @@ onMounted(fetchStats)
   padding: 0;
 }
 .tenant-stats-warning {
-  padding: 10px 14px;
-  border: 1px solid #f2c5bd;
-  border-radius: 14px;
-  background: #fdeeea;
-  color: #c84b3a;
-  font-size: 12.5px;
-}
-.tenant-stats-warning {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  border-color: rgba(212, 80, 63, 0.22);
-  border-radius: 18px;
+  padding: 10px 14px;
+  border: 1px solid rgba(212, 80, 63, 0.22);
+  border-radius: 14px;
   background: #fdeceb;
   color: #d4503f;
+  font-size: 12.5px;
   line-height: 1.55;
+}
+.tenant-stats-warning p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #a73729;
 }
 .tenant-stats-warning svg {
   flex: none;
@@ -981,9 +1193,6 @@ onMounted(fetchStats)
   align-items: center;
   gap: 11px;
   padding: 56px 20px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 8px;
-  background: var(--sl-bg-surface);
   text-align: center;
 }
 .tenant-stats-empty-icon {
@@ -991,8 +1200,8 @@ onMounted(fetchStats)
   width: 44px;
   height: 44px;
   place-items: center;
-  border-radius: 12px;
-  background: var(--sl-bg-hover);
+  border-radius: 22px;
+  background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-subtle);
 }
 .tenant-stats-load-error {
@@ -1008,25 +1217,37 @@ onMounted(fetchStats)
   color: var(--sl-text-primary);
   font-size: 15px;
   font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
 }
 .tenant-stats-empty p {
   max-width: 46ch;
   color: var(--sl-text-muted);
   font-size: 12.5px;
   line-height: 1.65;
+  overflow-wrap: anywhere;
 }
-.tenant-stats-empty {
-  border: 0;
-  border-radius: 0;
+.tenant-stats-empty-action {
+  height: 36px;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 0 18px;
+  line-height: 1;
+  letter-spacing: normal;
 }
 .tenant-stats-clear-filters {
-  margin-top: 4px;
-  padding-right: 18px;
-  padding-left: 18px;
+  border-color: var(--sl-border-strong);
+  background: var(--sl-bg-surface);
+  color: var(--sl-text-secondary);
 }
-@media (min-width: 768px) {
-  .tenant-stats-clear-filters {
-    height: 36px;
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .tenant-stats-empty-action {
+    position: relative;
+  }
+  .tenant-stats-empty-action::after {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
   }
 }
 :global(:root[data-theme='dark'] .tenant-stats-warning),
@@ -1038,11 +1259,21 @@ onMounted(fetchStats)
 :global(:root[data-theme='dark'] .tenant-stats-warning) {
   border-color: rgba(242, 128, 111, 0.22);
 }
+:global(:root[data-theme='dark'] .tenant-stats-warning p) {
+  color: inherit;
+}
 .tenant-stats-table-wrap {
   overflow-x: auto;
 }
 .tenant-stats-mobile-details {
   display: none;
+}
+.tenant-stats-data tbody td[data-label] {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  line-height: 1.4;
+}
+.tenant-stats-data tbody td[data-label]:not(.text-danger-700) {
+  color: var(--sl-text-muted);
 }
 .tenant-stats-avatar {
   display: grid;
@@ -1060,6 +1291,8 @@ onMounted(fetchStats)
 .tenant-stats-tenant-link {
   display: block;
   max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .tenant-stats-tenant-link:hover {
   color: var(--sl-brand-strong);
@@ -1079,6 +1312,7 @@ onMounted(fetchStats)
 .tenant-stats-status::before {
   width: 7px;
   height: 7px;
+  flex: none;
   border-radius: 50%;
   background: #18a76b;
   content: '';
@@ -1119,7 +1353,6 @@ onMounted(fetchStats)
 @media (min-width: 821px) {
   .tenant-stats-list {
     --tenant-stats-action-width: calc(var(--sl-dropdown-height) + 18px);
-    container-type: inline-size;
   }
   .tenant-stats-table-wrap {
     scroll-padding-inline: 224px calc(var(--tenant-stats-action-width) + 4px);
@@ -1184,21 +1417,16 @@ onMounted(fetchStats)
     background: var(--sl-bg-hover);
   }
   .tenant-stats-avatar {
-    border-radius: 10px;
     font-size: 15px;
     font-weight: 700;
   }
   .tenant-stats-tenant-link {
     font-weight: 600;
     line-height: 1.3;
-    white-space: normal;
   }
   .tenant-stats-status {
     margin-top: 3px;
     line-height: 1.2;
-  }
-  .tenant-stats-status::before {
-    flex: none;
   }
   @container (width < 1080px) {
     .tenant-stats-data :is(th:first-child, td:first-child) {
@@ -1226,14 +1454,6 @@ onMounted(fetchStats)
     }
   }
 }
-@media (min-width: 821px) and (max-width: 1023px) {
-  .tenant-stats-kpi {
-    padding-inline: 10px;
-  }
-  .tenant-stats-kpi-costs {
-    font-size: 24px;
-  }
-}
 @media (max-width: 820px), (pointer: coarse) {
   .tenant-stats-list .admin-toolbar-search,
   .tenant-stats-list .admin-status-tabs button,
@@ -1252,11 +1472,10 @@ onMounted(fetchStats)
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .tenant-stats-kpi {
+    --tenant-stats-kpi-value-size: 21px;
+    --tenant-stats-kpi-multi-size: 18px;
     padding: 12px;
-    min-height: 71px;
-  }
-  .tenant-stats-kpi-value {
-    font-size: 21px;
+    border-radius: 18px;
   }
   .tenant-stats-list .admin-status-tabs {
     flex-wrap: wrap;
@@ -1278,27 +1497,59 @@ onMounted(fetchStats)
   .tenant-stats-list thead {
     display: none;
   }
-  .tenant-stats-list tbody tr {
+  .tenant-stats-list .tenant-stats-data tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--sl-border-soft);
+    padding: 12px 14px 5px;
+    border-top: 0;
+    border-bottom: 1px solid var(--sl-border-default);
   }
   .tenant-stats-list tbody td,
   .tenant-stats-list tbody td:first-child,
   .tenant-stats-list tbody td:last-child {
     height: auto;
-    padding: 4px 0;
+    padding: 3px 0;
     border: 0;
     grid-column: 1 / -1;
     text-align: left;
   }
+  .tenant-stats-list tbody td[data-label]:not(.tenant-stats-secondary) {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    overflow-wrap: anywhere;
+    font-size: 11.5px;
+  }
+  .tenant-stats-list tbody td[data-label].tenant-stats-failure-empty {
+    font: 400 12px/1.4 var(--admin-font-family);
+  }
   .tenant-stats-list td[data-label]::before {
-    display: inline-block;
-    width: 76px;
+    flex: 0 0 76px;
     color: var(--sl-text-subtle);
     content: attr(data-label);
-    font-family: inherit;
+    font: 500 11px/1.5 var(--admin-font-family);
+  }
+  .tenant-stats-list tbody td.tenant-stats-identity {
+    padding-bottom: 6px;
+  }
+  .tenant-stats-identity > div {
+    gap: 10px;
+  }
+  .tenant-stats-avatar {
+    flex-basis: 30px;
+    height: 30px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .tenant-stats-tenant-link {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .tenant-stats-status {
+    margin-top: 2px;
+    font-weight: 500;
+    line-height: 1.05;
   }
   .tenant-stats-list tbody td.tenant-stats-secondary {
     display: none;
@@ -1306,10 +1557,11 @@ onMounted(fetchStats)
   .tenant-stats-list tbody td.tenant-stats-mobile-details {
     display: block;
     grid-row: 4;
+    padding-block: 0;
   }
   .tenant-stats-mobile-details summary {
     min-height: 44px;
-    margin-right: 44px;
+    margin-inline-end: 44px;
     padding: 10px 0;
     color: var(--sl-brand-strong);
     cursor: pointer;
@@ -1332,8 +1584,21 @@ onMounted(fetchStats)
     grid-column: 2;
     grid-row: 4;
     align-self: start;
-    padding-top: 4px;
+    padding-block: 0;
     text-align: right;
+  }
+  /* Align the glyph with the prototype's 28px button inside the 44px target. */
+  .tenant-stats-action :deep(.row-action-trigger svg) {
+    position: relative;
+    inset-block-start: -2px;
+    inset-inline-start: 8px;
+    inline-size: 15px;
+    block-size: 15px;
+    rotate: 90deg;
+    stroke-width: 1.8px;
+  }
+  .tenant-stats-action :deep(.row-action-trigger circle) {
+    r: 1.2px;
   }
 }
 @media (max-width: 480px) {
