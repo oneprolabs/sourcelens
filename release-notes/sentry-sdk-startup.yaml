@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: Prevent Sentry SDK 3 from breaking application startup while retaining existing error monitoring settings.
+zh-CN: Prevent Sentry SDK 3 from breaking application startup while retaining existing error monitoring settings.

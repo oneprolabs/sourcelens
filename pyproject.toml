@@ -25,7 +25,7 @@ dependencies = [
     "django_celery_results",
     "flower==2.0.1",
     "redis",
-    "sentry-sdk>=1.40.0",  # Error tracking and performance monitoring
+    "sentry-sdk>=1.40.0,<3",  # SDK 3 changes profiling and data collection options
     "gunicorn==20.1.0",
     "django-allauth>=0.57.0",
     "cryptography>=42.0.0",
