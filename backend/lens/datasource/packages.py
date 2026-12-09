@@ -3,6 +3,7 @@
 import os
 import tempfile
 import zipfile
+from pathlib import Path
 
 from .storage_paths import DatasourceMediaPaths
 

@@ -1711,7 +1711,9 @@ class Message(models.Model):
 def message_attachment_upload_to(instance, filename):
     """Return the storage path for a message image attachment."""
 
-    return f"lens/attachments/{instance.uuid}/{filename}"
+    path = f"lens/attachments/{instance.uuid}/{filename}"
+    tenant = instance.session.tenant_id
+    return f"tenants/{tenant}/{path}" if tenant else path
 
 
 class MessageAttachment(TimestampedUUIDModel):
@@ -1751,7 +1753,7 @@ class MessageAttachment(TimestampedUUIDModel):
         choices=Kind.choices,
         default=Kind.IMAGE,
     )
-    file = models.ImageField(upload_to=message_attachment_upload_to)
+    file = models.ImageField(upload_to=message_attachment_upload_to, max_length=500)
     original_name = models.CharField(max_length=255, blank=True, default="")
     mime_type = models.CharField(max_length=80, blank=True, default="")
     byte_size = models.PositiveIntegerField(default=0)
@@ -2502,7 +2504,12 @@ def deliverable_storage():
 def shared_qa_file_upload_to(instance, filename):
     """Return an isolated storage path for one shared file snapshot."""
 
-    return f"shared-qa/{instance.share.uuid}/{instance.kind}/{filename}"
+    share = instance.share
+    tenant = share.run.tenant_id if share.run_id else (share.assistant.tenant_id if share.assistant_id else None)
+    if share.assistant_id and share.assistant.tenant_id != tenant:
+        raise ValueError("Shared file ownership mismatch")
+    path = f"shared-qa/{share.uuid}/{instance.kind}/{filename}"
+    return f"tenants/{tenant}/{path}" if tenant else path
 
 
 def run_output_file_upload_to(instance, filename):
@@ -2512,7 +2519,11 @@ def run_output_file_upload_to(instance, filename):
     together and gives session-scoped cleanup a natural unit.
     """
 
-    return f"{instance.assistant.uuid}/{instance.session.uuid}/{filename}"
+    tenant = instance.session.tenant_id
+    if instance.tenant_id != tenant or instance.assistant.tenant_id != tenant:
+        raise ValueError("Run output ownership mismatch")
+    path = f"{instance.assistant.uuid}/{instance.session.uuid}/{filename}"
+    return f"tenants/{tenant}/{path}" if tenant else path
 
 
 class RunOutputFile(TimestampedUUIDModel):
@@ -2557,6 +2568,7 @@ class RunOutputFile(TimestampedUUIDModel):
     file = models.FileField(
         storage=deliverable_storage,
         upload_to=run_output_file_upload_to,
+        max_length=500,
     )
     filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=120, blank=True, default="")
@@ -2595,6 +2607,7 @@ class SharedQAFile(TimestampedUUIDModel):
     file = models.FileField(
         storage=deliverable_storage,
         upload_to=shared_qa_file_upload_to,
+        max_length=500,
     )
     filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=120, blank=True, default="")
