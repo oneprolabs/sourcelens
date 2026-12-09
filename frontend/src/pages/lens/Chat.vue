@@ -7391,7 +7391,7 @@ onBeforeUnmount(() => {
 }
 
 .message-time.user {
-  @apply absolute right-0 top-full m-0 text-right;
+  @apply mt-1.5 text-right;
 }
 
 .message-markdown {
