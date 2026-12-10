@@ -59,11 +59,34 @@ router.afterEach((to) => {
 })
 
 async function mountApp() {
-  await initializeUiLanguage()
+  const languageReady = initializeUiLanguage()
+  app.use(router)
+  await languageReady
   preferencesStore.loadFromLocalStorage()
   document.documentElement.lang = toDocumentLang(i18n.global.locale.value)
-  app.use(router)
   app.mount('#app')
+  void router
+    .isReady()
+    .then(loadOptionalFonts)
+    .catch(() => {})
+}
+
+function loadOptionalFonts() {
+  // System fonts paint the first screen. In particular, avoid the large
+  // remote CJK stylesheet: fallback stacks already support Chinese text.
+  const stylesheet = document.createElement('link')
+  stylesheet.rel = 'stylesheet'
+  stylesheet.media = 'print'
+  stylesheet.href =
+    'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap'
+  stylesheet.addEventListener(
+    'load',
+    () => {
+      stylesheet.media = 'all'
+    },
+    { once: true }
+  )
+  document.head.appendChild(stylesheet)
 }
 
 void mountApp()
