@@ -562,6 +562,50 @@ class LensServiceTests(TransactionTestCase):
         self.assertEqual(delegated.session.assistant, child)
         self.assertEqual(delegated.lensnode, child_node)
 
+    @patch("lens.services.async_to_sync")
+    @patch("lens.services.get_channel_layer")
+    def test_delegated_code_assistant_keeps_its_acp_runtime(self, get_channel_layer, mock_async_to_sync):
+        """Smart collaboration must dispatch an ACP-enabled child as ACP."""
+        from lens.models import AssistantAccess
+
+        self.session.routing_mode = Session.RoutingMode.SMART
+        self.session.save(update_fields=["routing_mode"])
+        child_node = LensNode.objects.create(
+            name="ACP child node", status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            tasks=[{"name": "code_analysis"}], labels={"acp_code_qa_v1": True},
+        )
+        child = Assistant.objects.create(
+            name="ACP child", slug="acp-child", lensnode=child_node,
+            capability=Assistant.Capability.CODE_ANALYSIS,
+            visibility=Assistant.Visibility.PRIVATE, use_acp=True, agent_model_ref=uuid4(),
+        )
+        AssistantAccess.objects.create(assistant=child, user=self.user)
+        self.session.allowed_assistant_uuids = [str(child.uuid)]
+        self.session.save(update_fields=["allowed_assistant_uuids"])
+        parent = create_execution_run(session=self.session, question="Coordinate", enqueue=False)
+        parent.status = Run.Status.RUNNING
+        parent.save(update_fields=["status"])
+        snapshot = dict(parent.execution.runtime_snapshot)
+        snapshot["subagents"] = [{"uuid": str(child.uuid)}]
+        parent.execution.runtime_snapshot = snapshot
+        parent.execution.save(update_fields=["runtime_snapshot"])
+
+        child_node.labels = {}
+        child_node.save(update_fields=["labels"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
+            create_delegated_run(parent, child.uuid, "Analyze", delegation_key="acp-unavailable")
+        child_node.labels = {"acp_code_qa_v1": True}
+        child_node.save(update_fields=["labels"])
+        delegated = create_delegated_run(parent, child.uuid, "Analyze", delegation_key="acp-child")
+
+        self.assertEqual(delegated.lensnode, child_node)
+        self.assertIs(delegated.execution.runtime_snapshot.get("use_acp"), True)
+        dispatch_run_to_lensnode(delegated, "Analyze")
+        payload = mock_async_to_sync.return_value.call_args.args[1]["payload"]
+        self.assertIs(payload["use_acp"], True)
+        self.assertEqual(payload["parent_run_uuid"], str(parent.uuid))
+
     def test_delegated_attempts_share_one_logical_retry_chain(self):
         self.session.routing_mode = Session.RoutingMode.SMART
         self.session.save(update_fields=["routing_mode"])

@@ -1324,7 +1324,6 @@ def create_execution_run(
         not chatgpt_read_only
         and assistant.use_acp
         and assistant.can_use_acp
-        and parent_run is None
         and run_source == Run.Source.USER
         and session.routing_mode == Session.RoutingMode.DIRECT
     )
@@ -2746,7 +2745,6 @@ def create_run_execution_snapshot(
         not chatgpt_read_only
         and assistant.use_acp
         and assistant.can_use_acp
-        and run.parent_run_id is None
         and (run.source == Run.Source.USER or (run.source == Run.Source.EVALUATION and evaluation_use_acp))
         and run.session.routing_mode == Session.RoutingMode.DIRECT
     ):
