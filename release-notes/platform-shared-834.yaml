@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: "Kept administrative row menus inside the visible viewport and preserved keyboard focus at pagination boundaries."
+zh-CN: "让管理台行操作菜单保持在可见区域内，并在分页边界保留键盘焦点。"

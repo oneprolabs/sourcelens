@@ -7,6 +7,14 @@ const STAGE_STATUSES = new Set([
   'skipped'
 ])
 const ACTIVITY_STATUSES = new Set(['in_progress', 'completed', 'failed'])
+const TOOL_PROGRESS_KINDS = new Set([
+  'read_files',
+  'github',
+  'gitlab',
+  'jira',
+  'review_evidence',
+  'run_skill_script'
+])
 const DOCUMENT_PROGRESS_STAGES = new Set([
   'downloading',
   'extracting_text',
@@ -210,6 +218,7 @@ export function createRuntimeState() {
     phase: null,
     documentProgress: null,
     documentProgressRevision: 0,
+    activeTools: null,
     plan: [],
     planRevision: 0,
     // Wall-clock window per plan step, recorded while the live stream runs.
@@ -584,7 +593,13 @@ function closeRuntimeProgress(state, status) {
     if (item.status === 'pending') return { ...item, status: 'skipped' }
     return item
   })
-  return { ...state, activities, stages, plan }
+  return {
+    ...state,
+    activeTools: state.activeTools === null ? null : {},
+    activities,
+    stages,
+    plan
+  }
 }
 
 export function activitiesForNode(state, nodeId) {
@@ -785,11 +800,16 @@ export function summarizePlanProgress(steps, { terminal = false } = {}) {
   }
 }
 
-export function planStepDisplayStatus(step, steps, { active = false } = {}) {
+export function planStepDisplayStatus(
+  step,
+  steps,
+  { active = false, observedTools = false } = {}
+) {
   if (!active) return step?.status
   if (['completed', 'failed', 'skipped'].includes(step?.status)) {
     return step.status
   }
+  if (observedTools) return 'pending'
   if (!Array.isArray(steps) || steps.length === 0) return step?.status
   const current =
     steps.find((item) => item.status === 'in_progress') ||
@@ -821,6 +841,7 @@ export function summarizeStageProgress(stages, { terminal = false } = {}) {
 export function selectLiveProgressText({
   finalAnswerProgressText,
   documentProgressText,
+  toolProgressText,
   structuredProgressText,
   planProgressText,
   stageProgressText,
@@ -830,6 +851,7 @@ export function selectLiveProgressText({
   fallbackText
 }) {
   return (
+    toolProgressText ||
     finalAnswerProgressText ||
     documentProgressText ||
     structuredProgressText ||
@@ -840,6 +862,20 @@ export function selectLiveProgressText({
     activityMessage ||
     fallbackText
   )
+}
+
+export function formatToolProgressText(state, translate) {
+  if (!state?.activeTools) return ''
+  const kinds = [...new Set(Object.values(state.activeTools))]
+  if (kinds.length === 0) {
+    return state.phase === 'answering'
+      ? ''
+      : translate('lens.chat.runtime.toolProgress.processing')
+  }
+  const activities = kinds
+    .map((kind) => translate(`lens.chat.runtime.toolProgress.${kind}`))
+    .join(translate('lens.chat.runtime.toolProgress.separator'))
+  return translate('lens.chat.runtime.toolProgress.active', { activities })
 }
 
 function workflowNodeStatus(items) {
@@ -1117,6 +1153,24 @@ export function applyRuntimeEvent(state, event, observedAt = null) {
         imageTotal: Math.max(Number(payload.image_total || 0), 0)
       }
     }
+  }
+  if (event.event_type === 'tool.progress') {
+    const { id, kind, status } = payload
+    if (
+      typeof id !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(id) ||
+      !TOOL_PROGRESS_KINDS.has(kind) ||
+      !ACTIVITY_STATUSES.has(status)
+    ) {
+      return current
+    }
+    const activeTools = { ...current.activeTools }
+    if (status === 'in_progress') {
+      activeTools[id] = kind
+    } else {
+      delete activeTools[id]
+    }
+    return { ...current, activeTools }
   }
   if (event.event_type === 'plan.updated') {
     const revision = Math.max(Number(payload.revision || 0), 0)

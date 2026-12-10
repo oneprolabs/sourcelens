@@ -155,8 +155,8 @@ from ..runtime_resources import (
 )
 
 LOGGER = logging.getLogger("lensnode")
-CHATGPT_SOURCE_TOOLS = frozenset({"search_workspace", "find_files", "read_workspace_file"})
-CHATGPT_READ_ONLY_TOOLS = CHATGPT_SOURCE_TOOLS | {"ls", "read_file", "glob", "grep", "write_todos"}
+SCOPED_SOURCE_TOOLS = frozenset({"search_workspace", "find_files", "read_workspace_file"})
+CHATGPT_READ_ONLY_TOOLS = SCOPED_SOURCE_TOOLS | {"ls", "read_file", "glob", "grep", "write_todos"}
 
 
 def _model_decision_policy():
@@ -1282,10 +1282,10 @@ class LensDeepAgentRuntime:
         state.route_decision = None
 
     def _build_runtime_tools(self, state):
-        """Use scoped source tools for ChatGPT, including general chat."""
+        """Expose scoped retrieval for bound General Chat sources and ChatGPT."""
         chatgpt_read_only = state.command.get("chatgpt_read_only_v1") is True
         if state.runtime_mode.general_chat and not chatgpt_read_only:
-            return build_general_chat_tools(
+            tools = build_general_chat_tools(
                 state.command,
                 state.resources,
                 self.config,
@@ -1294,6 +1294,16 @@ class LensDeepAgentRuntime:
                 on_runtime_evidence=lambda _state: state.persist_execution_state(),
                 http_client=self.http_client,
             )
+            if state.command.get("datasource_snapshots") and state.command.get("target_dirs"):
+                source_tools = build_agent_tools(
+                    state.command,
+                    emit_event=state.emit_agent_event,
+                    source_recorder=state.consulted_sources,
+                    evidence_reranker=state.decision_ranker,
+                    record_searches=False,
+                )
+                tools.extend(tool for tool in source_tools if tool.name in SCOPED_SOURCE_TOOLS)
+            return tools
         tools = build_agent_tools(
             state.command,
             state.resources,
@@ -1303,7 +1313,7 @@ class LensDeepAgentRuntime:
             evidence_reranker=state.decision_ranker,
         )
         if chatgpt_read_only:
-            return [tool for tool in tools if tool.name in CHATGPT_SOURCE_TOOLS]
+            return [tool for tool in tools if tool.name in SCOPED_SOURCE_TOOLS]
         return tools
 
     def _apply_execution_extensions(self, state, decision):
@@ -1609,6 +1619,7 @@ class LensDeepAgentRuntime:
                 state.emit_trace_observation,
                 state.root_observation_id,
                 state.trajectory,
+                emit_progress=state.emit_user_event,
             )
             if state.root_observation_id or state.trajectory is not None
             else None

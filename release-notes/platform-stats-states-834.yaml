@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: "Improved platform statistics loading and recovery and formatted on-screen metrics in the selected language."
+zh-CN: "改善平台统计的加载和重试，并按所选语言显示指标数值。"

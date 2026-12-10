@@ -28,6 +28,7 @@ from .workspace import (
     glob_files,
     is_path_allowed,
     is_path_excluded,
+    is_retrieval_path_allowed,
     read_workspace_window,
     retrieval_path,
 )
@@ -141,6 +142,8 @@ def build_agent_tools(
     emit_event=None,
     source_recorder=None,
     evidence_reranker=None,
+    *,
+    record_searches=True,
 ):
     """Build read-only tools scoped to the selected workspace dirs."""
 
@@ -277,7 +280,7 @@ def build_agent_tools(
         matches = result.get("matches") or []
         files = result.get("files") or []
         counts = result.get("counts") or []
-        if source_recorder is not None and matches:
+        if source_recorder is not None and record_searches and matches:
             try:
                 source_recorder.record_search(query, matches)
             except Exception:
@@ -386,13 +389,16 @@ def build_agent_tools(
         )
         visible_path = str(citation_path(resolved))
         window["path"] = visible_path
-        if source_recorder is not None and not window.get("error"):
+        source = _unnumbered_source(window)
+        if not window.get("error") and source.strip():
+            window["ok"] = True
+        if source_recorder is not None and window.get("ok"):
             try:
                 source_recorder.record_read(
                     visible_path,
                     window.get("start_line"),
                     window.get("end_line"),
-                    _unnumbered_source(window),
+                    source,
                 )
             except Exception:
                 LOGGER.exception("Failed to record consulted read sources")
@@ -2021,7 +2027,10 @@ def build_general_chat_tools(
         directory, for example "scripts/report.sh", "scripts/tool.py" or
         "bin/linux-amd64/glab". Prefer one call that batches the work over
         many per-record calls. Per-run call and raw-output byte budgets
-        apply. Analyze saved stdout_ref results instead of rerunning a
+        apply. The selected Skill's bound environment is injected into the
+        script, but is not available to general shell commands. An empty shell
+        environment does not mean the Skill configuration is missing.
+        Analyze saved stdout_ref results instead of rerunning a
         script whose output was externalized.
         For final files, scripts may read SOURCELENS_DELIVERABLE_DIR or receive
         {{SOURCELENS_DELIVERABLE_DIR}}/filename in args. The host resolves that
@@ -3300,7 +3309,7 @@ def _resolve_allowed_path(path, target_dirs, policy=None):
             continue
         scope = target_scope(item)
         resolved = retrieval_path(candidate)
-        if is_path_allowed(root, resolved, scope, policy or {}):
+        if is_retrieval_path_allowed(root, resolved, scope, policy or {}):
             return resolved
     return None
 
@@ -3371,7 +3380,7 @@ def _allowed_candidate(candidate, root, scope, policy):
         resolved = retrieval_path(candidate.resolve())
     except OSError:
         return None
-    if not is_path_allowed(root, resolved, scope, policy or {}):
+    if not is_retrieval_path_allowed(root, resolved, scope, policy or {}):
         return None
     return str(citation_path(resolved))
 

@@ -1260,6 +1260,7 @@ def create_execution_run(
     request_source=None,
     run_source=None,
     evaluation_lensnode=None,
+    evaluation_use_acp=False,
 ):
     """Create a queued run for LensNode execution."""
 
@@ -1327,6 +1328,15 @@ def create_execution_run(
         and run_source == Run.Source.USER
         and session.routing_mode == Session.RoutingMode.DIRECT
     )
+    if run_source == Run.Source.EVALUATION and evaluation_use_acp:
+        if (
+            not assistant.use_acp
+            or not assistant.can_use_acp
+            or parent_run is not None
+            or session.routing_mode != Session.RoutingMode.DIRECT
+        ):
+            raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
+        use_acp = True
     if use_acp and selected_context:
         raise LensNodeDispatchError("ACP_ATTACHMENTS_UNSUPPORTED")
     requires_document_attachments = any(
@@ -1339,6 +1349,8 @@ def create_execution_run(
         tenant_id=session.tenant_id,
         require_acp=use_acp,
     )
+    if use_acp and not supports_acp_runtime(lensnode):
+        raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not supports_chatgpt_read_only(lensnode):
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
     if not nodes_available_to_tenant(session.tenant_id).filter(pk=lensnode.pk).exists():
@@ -1421,6 +1433,7 @@ def create_execution_run(
         routing_assistant_uuids=routing_assistant_uuids,
         routing_assistant_explicit=(explicit_routing_assistant_uuids is not None),
         chatgpt_read_only=chatgpt_read_only,
+        evaluation_use_acp=use_acp and run_source == Run.Source.EVALUATION,
     )
     if explicit_routing_assistant_uuids:
         _set_routing_execution_question(
@@ -1554,7 +1567,7 @@ def select_execution_lensnode(
             evaluation_node_capacity,
         )
 
-        candidates = evaluation_candidate_nodes(assistant, tenant_id=tenant_id)
+        candidates = evaluation_candidate_nodes(assistant, tenant_id=tenant_id, require_acp=require_acp)
         if not candidates:
             raise LensNodeDispatchError(
                 "LENSNODE_EVALUATION_NODE_UNAVAILABLE"
@@ -2699,6 +2712,7 @@ def create_run_execution_snapshot(
     agent_rounds=None,
     deep_thinking=None,
     chatgpt_read_only=False,
+    evaluation_use_acp=False,
 ):
     """Create or return the per-run LensNode execution snapshot."""
 
@@ -2733,7 +2747,7 @@ def create_run_execution_snapshot(
         and assistant.use_acp
         and assistant.can_use_acp
         and run.parent_run_id is None
-        and run.source == Run.Source.USER
+        and (run.source == Run.Source.USER or (run.source == Run.Source.EVALUATION and evaluation_use_acp))
         and run.session.routing_mode == Session.RoutingMode.DIRECT
     ):
         runtime_snapshot["use_acp"] = True

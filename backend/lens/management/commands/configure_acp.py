@@ -4,7 +4,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from lens.acp_rollout import lock_acp_opt_in
-from lens.models import Assistant, Run, RunExecution
+from lens.models import Assistant, EvaluationRun, Run, RunExecution
 
 
 class Command(BaseCommand):
@@ -33,5 +33,10 @@ class Command(BaseCommand):
                 ],
             ).exists():
                 raise CommandError("Wait for ACP runs to finish or cancel them before rolling back.")
+            if EvaluationRun.objects.filter(
+                config_snapshot__assistant__use_acp=True,
+                status__in=[EvaluationRun.Status.QUEUED, EvaluationRun.Status.RUNNING, EvaluationRun.Status.PAUSED],
+            ).exists():
+                raise CommandError("Cancel unfinished ACP evaluation batches before rolling back.")
         setting.value = action == "enable"
         setting.save(update_fields=["value", "updated_at"])

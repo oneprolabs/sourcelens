@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: Keep data source tasks in their final state when a delayed progress update arrives.
+zh-CN: 修复迟到的进度回报把已结束的数据源任务改回运行中的问题。

@@ -1,0 +1,4 @@
+type: improvement
+audience: admin
+en: Tenant summaries show active administrator emails one per table row.
+zh-CN: 租户摘要以表格逐行显示活跃管理员邮箱。

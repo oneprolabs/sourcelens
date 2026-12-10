@@ -159,6 +159,7 @@ const props = defineProps({
     default: ''
   },
   confirmation: Boolean,
+  initialFocusSelector: String,
   fitVisualViewport: Boolean,
   descriptionId: {
     type: String,
@@ -313,7 +314,12 @@ function activateDialog() {
     syncVisualViewport()
   }
   nextTick(() => {
-    ;(getFocusableElements()[0] || dialogRef.value)?.focus()
+    if (!dialogActive || !isTopDialog(dialogToken)) return
+    const elements = getFocusableElements()
+    const first = props.initialFocusSelector
+      ? elements.find((element) => element.matches(props.initialFocusSelector))
+      : null
+    ;(first || elements[0] || dialogRef.value)?.focus()
   })
 }
 

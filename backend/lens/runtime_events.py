@@ -1,5 +1,6 @@
 """Sanitize LensNode runtime events before exposing them to end users."""
 
+import re
 from datetime import datetime
 
 PUBLIC_EVENT_TYPES = {
@@ -12,6 +13,7 @@ PUBLIC_EVENT_TYPES = {
     "plan.updated",
     "route.selected",
     "stage.updated",
+    "tool.progress",
 }
 
 ROUTE_VALUES = {
@@ -48,6 +50,9 @@ PUBLIC_PHASES = {
 }
 
 PUBLIC_PLAN_STATUSES = {"pending", "in_progress", "completed"}
+
+PUBLIC_TOOL_PROGRESS_KINDS = {"read_files", "github", "gitlab", "jira", "review_evidence", "run_skill_script"}
+PUBLIC_TOOL_PROGRESS_STATUSES = {"in_progress", "completed", "failed"}
 
 PUBLIC_STAGE_STATUSES = {
     "pending",
@@ -555,6 +560,18 @@ def _sanitize_payload(event_type, payload):
     if event_type == "phase.changed":
         phase = payload.get("phase")
         return {"phase": phase} if phase in PUBLIC_PHASES else {}
+    if event_type == "tool.progress":
+        activity_id = payload.get("id")
+        kind = _text(payload.get("kind"), 64)
+        status = _text(payload.get("status"), 32)
+        if (
+            not isinstance(activity_id, str)
+            or not re.fullmatch(r"[a-f0-9]{32}", activity_id)
+            or kind not in PUBLIC_TOOL_PROGRESS_KINDS
+            or status not in PUBLIC_TOOL_PROGRESS_STATUSES
+        ):
+            return {}
+        return {"id": activity_id, "kind": kind, "status": status}
     if event_type == "document.progress":
         stage = payload.get("stage")
         if stage not in PUBLIC_DOCUMENT_PROGRESS_STAGES:
@@ -656,6 +673,9 @@ def sanitize_runtime_event(item):
         item.get("visibility") == "user"
         and event_type in PUBLIC_EVENT_TYPES
     ):
+        payload = _sanitize_payload(event_type, item.get("payload"))
+        if event_type == "tool.progress" and not payload:
+            return None
         activity = (
             "completed"
             if event_type == "phase.changed"
@@ -667,7 +687,7 @@ def sanitize_runtime_event(item):
             "activity": activity,
             "event_type": event_type,
             "visibility": "user",
-            "payload": _sanitize_payload(event_type, item.get("payload")),
+            "payload": payload,
         }
         observed_at = item.get("_plan_observed_at")
         if event_type == "plan.updated" and isinstance(observed_at, str) and len(observed_at) <= 40:

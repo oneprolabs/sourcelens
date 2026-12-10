@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 from importlib import import_module
 from pathlib import Path
+from threading import Event
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -14,9 +15,9 @@ from channels.testing import WebsocketCommunicator
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import close_old_connections
+from django.db import close_old_connections, connection, transaction
 from django.core.management import call_command
-from django.test import TransactionTestCase, override_settings
+from django.test import TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 
@@ -5384,6 +5385,69 @@ class LensServiceTests(TransactionTestCase):
             task.metadata["sync_summary"]["details"]["changed"][0]["path"],
             "README.md",
         )
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_late_datasource_progress_cannot_overwrite_a_concurrent_terminal_callback(self):
+        for callback_status, expected_status in (
+            ("success", "SUCCESS"),
+            ("failed", "FAILURE"),
+            ("cancelled", "REVOKED"),
+        ):
+            with self.subTest(terminal_status=callback_status):
+                task = TaskExecution.objects.create(
+                    task_id=f"concurrent-sync-{callback_status}",
+                    task_name="datasource_sync:Repo Cache",
+                    module="lens_datasource",
+                    status="STARTED",
+                    metadata={
+                        "datasource_uuid": str(self.datasource.uuid),
+                        "lensnode_connection_id": "old-connection",
+                    },
+                )
+                progress_reached_task = Event()
+
+                def observe_progress_write(execute, sql, params, many, context):
+                    if TaskExecution._meta.db_table in sql and (
+                        sql.startswith("UPDATE") or "FOR UPDATE" in sql
+                    ):
+                        progress_reached_task.set()
+                    return execute(sql, params, many, context)
+
+                def report_old_progress():
+                    try:
+                        with connection.execute_wrapper(observe_progress_write):
+                            LensNodeConsumer._record_datasource_sync_event(
+                                task.task_id,
+                                {
+                                    "step": "conversion_progress",
+                                    "progress_current": 356,
+                                    "progress_total": 637,
+                                },
+                                "old-connection",
+                            )
+                    finally:
+                        connection.close()
+
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    with transaction.atomic():
+                        terminal = complete_datasource_sync_task(
+                            task.task_id,
+                            {"status": callback_status, "synced": 1, "failed": 0},
+                        )
+                        progress = executor.submit(report_old_progress)
+                        self.assertTrue(
+                            progress_reached_task.wait(timeout=5),
+                            "Progress did not reach the task before the terminal commit",
+                        )
+                    progress.result(timeout=5)
+
+                task.refresh_from_db()
+                self.assertEqual(task.status, expected_status)
+                self.assertEqual(task.finished_at, terminal.finished_at)
+                self.assertIsNotNone(task.finished_at)
+                self.assertEqual(task.result, terminal.result)
+                self.assertEqual(task.error, terminal.error)
+                self.assertEqual(task.metadata, terminal.metadata)
 
     def test_datasource_sync_event_updates_realtime_sync_details(self):
         TaskExecution.objects.create(

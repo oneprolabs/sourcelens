@@ -21,12 +21,18 @@ class TaskExecutionDatasourceIndexMigrationTests(TransactionTestCase):
             connection.settings_dict["TEST"] = {**connection.settings_dict["TEST"], "NAME": None}
             executor = MigrationExecutor(connection)
             latest = executor.loader.graph.leaf_nodes()
-            before = [("lens", "0070_multitenancy")] + [key for key in latest if key[0] != "lens"]
+            # Accounts 0010 depends on the Lens index migration, so both apps must start before it.
+            before = [("lens", "0070_multitenancy"), ("accounts", "0009_multitenancy")] + [
+                key for key in latest if key[0] not in {"lens", "accounts"}
+            ]
             executor.migrate(before)
             with connection.cursor() as cursor:
-                cursor.execute("DROP INDEX IF EXISTS agentcore_ds_uuid_created_idx")
+                cursor.execute("SELECT to_regclass('agentcore_ds_uuid_created_idx')")
+                self.assertIsNone(cursor.fetchone()[0], "Index already exists before the upgrade")
 
-            MigrationExecutor(connection).migrate(latest)
+            executor = MigrationExecutor(connection)
+            self.assertNotIn(("lens", "0071_ensure_datasource_history_index"), executor.loader.applied_migrations)
+            executor.migrate(latest)
 
             with connection.cursor() as cursor:
                 cursor.execute(

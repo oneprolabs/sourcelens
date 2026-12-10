@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: "Evaluation imports report the line with an invalid JSONL configuration or malformed CSV quoting without saving partial cases."
+zh-CN: "评估导入会指出 JSONL 配置格式错误或 CSV 引号错误的行号，并且不会保存部分用例。"
+es: "La importación de evaluaciones indica la línea con una configuración JSONL inválida o con comillas CSV mal formadas, sin guardar casos parciales."

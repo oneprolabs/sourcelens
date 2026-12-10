@@ -1,11 +1,7 @@
 import { createI18n } from 'vue-i18n'
 
 import en from '../locales/en.json'
-import es from '../locales/es.json'
-import zhCN from '../locales/zh-CN.json'
 import adminEn from '../admin/locales/en.json'
-import adminEs from '../admin/locales/es.json'
-import adminZhCN from '../admin/locales/zh-CN.json'
 import tableActionMessages from '../locales/tableActions'
 
 export const SUPPORTED_UI_LANGUAGES = ['en', 'zh-CN', 'es']
@@ -42,25 +38,63 @@ const getStoredLanguage = () => {
   return normalized
 }
 
-// Create Vue i18n instance
+const localeLoaders = {
+  'zh-CN': () =>
+    Promise.all([
+      import('../locales/zh-CN.json'),
+      import('../admin/locales/zh-CN.json')
+    ]),
+  es: () =>
+    Promise.all([
+      import('../locales/es.json'),
+      import('../admin/locales/es.json')
+    ])
+}
+const pendingLocales = new Map()
+
 const i18n = createI18n({
   legacy: false,
-  locale: getStoredLanguage(),
+  locale: 'en',
   fallbackLocale: 'en',
   messages: {
     en: deepMergeMessages(
       deepMergeMessages(en, adminEn),
       tableActionMessages.en
-    ),
-    'zh-CN': deepMergeMessages(
-      deepMergeMessages(zhCN, adminZhCN),
-      tableActionMessages['zh-CN']
-    ),
-    es: deepMergeMessages(
-      deepMergeMessages(es, adminEs),
-      tableActionMessages.es
     )
   }
 })
+
+export async function loadUiLanguage(language) {
+  const locale = normalizeUiLanguage(language)
+  if (i18n.global.availableLocales.includes(locale)) return
+  if (!pendingLocales.has(locale)) {
+    pendingLocales.set(
+      locale,
+      localeLoaders[locale]()
+        .then(([app, admin]) => {
+          i18n.global.setLocaleMessage(
+            locale,
+            deepMergeMessages(
+              deepMergeMessages(app.default, admin.default),
+              tableActionMessages[locale]
+            )
+          )
+        })
+        .finally(() => pendingLocales.delete(locale))
+    )
+  }
+  await pendingLocales.get(locale)
+}
+
+export async function initializeUiLanguage() {
+  const locale = getStoredLanguage()
+  try {
+    await loadUiLanguage(locale)
+    i18n.global.locale.value = locale
+  } catch (error) {
+    // Keep the app usable in English if a locale chunk is unavailable.
+    console.warn('Unable to load the saved UI language', error)
+  }
+}
 
 export default i18n

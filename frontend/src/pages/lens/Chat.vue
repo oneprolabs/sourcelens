@@ -422,6 +422,7 @@
     <BaseModal
       :show="!isAnonymous && sessionSearchOpen"
       :title="t('lens.chat.searchSessions')"
+      initial-focus-selector="input[type=search]"
       @close="closeSessionSearch"
     >
       <input
@@ -433,27 +434,54 @@
         :aria-label="t('lens.chat.searchSessions')"
       />
       <div class="mt-3 max-h-[50vh] space-y-1 overflow-y-auto">
-        <button
-          v-for="session in searchedSessions"
-          :key="session.uuid"
-          type="button"
-          class="session-search-result"
-          @click="selectSearchedSession(session)"
+        <p
+          v-if="sessionSearchStatus === 'loading'"
+          class="session-list-empty"
+          role="status"
         >
-          <span class="truncate">
-            {{ session.title || t('lens.chat.untitledSession') }}
-          </span>
-          <span class="session-search-result-state">
-            {{
-              session.archived
-                ? t('lens.chat.archivedSessions')
-                : t('lens.chat.sessions')
-            }}
-          </span>
-        </button>
-        <p v-if="!searchedSessions.length" class="session-list-empty">
+          {{ t('common.loading') }}
+        </p>
+        <div
+          v-else-if="sessionSearchStatus === 'error'"
+          class="session-list-empty"
+        >
+          <p role="status">{{ t('lens.chat.searchSessionsFailed') }}</p>
+          <BaseButton
+            size="sm"
+            variant="outline"
+            class="mt-2"
+            @click="retrySessionSearch"
+          >
+            {{ t('lens.chat.retryAction') }}
+          </BaseButton>
+        </div>
+        <p
+          v-else-if="!searchedSessions.length"
+          class="session-list-empty"
+          role="status"
+        >
           {{ t('lens.chat.noSearchResults') }}
         </p>
+        <template v-else>
+          <button
+            v-for="session in searchedSessions"
+            :key="session.uuid"
+            type="button"
+            class="session-search-result"
+            @click="selectSearchedSession(session)"
+          >
+            <span class="truncate">
+              {{ session.title || t('lens.chat.untitledSession') }}
+            </span>
+            <span class="session-search-result-state">
+              {{
+                session.archived
+                  ? t('lens.chat.archivedSessions')
+                  : t('lens.chat.sessions')
+              }}
+            </span>
+          </button>
+        </template>
       </div>
     </BaseModal>
 
@@ -544,19 +572,6 @@
             {{ assistantName }}
           </span>
         </div>
-        <button
-          v-if="
-            !isAnonymous && !historyOpen && !showMyShares && selectedSession
-          "
-          type="button"
-          class="sidebar-collapse-btn"
-          :disabled="isSessionShareDisabled(selectedSession)"
-          :aria-label="t('common.share')"
-          :title="t('common.share')"
-          @click="openSessionShare(selectedSession)"
-        >
-          <Share2 :size="19" :stroke-width="2" aria-hidden="true" />
-        </button>
         <router-link
           v-if="assistantSlug && !isAnonymous && !historyOpen && !showMyShares"
           :to="{
@@ -656,18 +671,6 @@
             <MessagesSquare :size="15" :stroke-width="2" aria-hidden="true" />
             <span>{{ t('lens.qa.publicListLink') }}</span>
           </router-link>
-          <button
-            v-if="!isAnonymous && selectedSession"
-            type="button"
-            class="chat-header-link chat-header-link-share"
-            :disabled="isSessionShareDisabled(selectedSession)"
-            :aria-label="t('common.share')"
-            :title="t('common.share')"
-            @click="openSessionShare(selectedSession)"
-          >
-            <Share2 :size="13" :stroke-width="2" aria-hidden="true" />
-            <span>{{ t('common.share') }}</span>
-          </button>
           <router-link
             v-if="assistantSlug && !isAnonymous"
             :to="{
@@ -1398,11 +1401,7 @@
                       :key="file.uuid"
                       class="deliverable-card"
                     >
-                      <button
-                        type="button"
-                        class="deliverable-open"
-                        @click="handleCardClick(file)"
-                      >
+                      <div class="deliverable-file">
                         <span class="deliverable-thumb">
                           <FileText :size="17" />
                         </span>
@@ -1414,7 +1413,7 @@
                             fileTypeLabel(file)
                           }}</span>
                         </span>
-                      </button>
+                      </div>
                       <span class="deliverable-actions">
                         <button
                           v-if="isPreviewable(file)"
@@ -1529,6 +1528,12 @@
                       />
                     </svg>
                   </button>
+                  <RowActionMenu
+                    v-if="isMobile && message.content"
+                    class="message-more-actions"
+                    :actions="answerMoreActions(message)"
+                    @select="handleAnswerMoreAction(message, $event)"
+                  />
                   <template v-if="!isMobile">
                     <button
                       v-if="message.content"
@@ -1706,7 +1711,8 @@
                   v-if="
                     isRunActive &&
                     (liveStructuredProgress.items.length ||
-                      delegatedTaskGroups(runtimeState).length)
+                      delegatedTaskGroups(runtimeState).length ||
+                      runtimeState.activeTools)
                   "
                   :open="liveProgressExpanded"
                   class="runtime-progress-card runtime-progress-live"
@@ -2188,16 +2194,35 @@
             <div
               v-if="followUpSuggestions.length"
               class="follow-up-suggestions"
+              :class="{
+                'follow-up-suggestions-compact': compactFollowUps,
+                'follow-up-suggestions-expanded': compactFollowUps && followUpsExpanded
+              }"
               data-testid="follow-up-suggestions"
             >
               <button
-                v-for="suggestion in followUpSuggestions"
+                v-for="(suggestion, index) in visibleFollowUpSuggestions"
                 :key="suggestion"
                 type="button"
                 class="follow-up-chip"
+                :class="{ 'follow-up-chip-extra': index > 0 }"
+                :title="suggestion"
                 @click="applyPromptSuggestion(suggestion)"
               >
-                {{ suggestion }}
+                <span>{{ suggestion }}</span>
+              </button>
+              <button
+                v-if="compactFollowUps && followUpSuggestions.length > 1"
+                type="button"
+                class="follow-up-chip follow-up-toggle"
+                :aria-expanded="followUpsExpanded"
+                :aria-label="
+                  t(followUpsExpanded ? 'lens.chat.followUps.collapse' : 'lens.chat.followUps.expand')
+                "
+                @click="followUpsExpanded = !followUpsExpanded"
+              >
+                <ChevronUp v-if="followUpsExpanded" :size="16" aria-hidden="true" />
+                <ChevronDown v-else :size="16" aria-hidden="true" />
               </button>
             </div>
             <div class="composer-shell relative">
@@ -2553,6 +2578,7 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  ChevronDown,
   ChevronRight,
   ChevronUp,
   MessagesSquare,
@@ -2667,6 +2693,13 @@ import {
   promptSuggestionKeys
 } from '@/pages/lens/chatPromptSuggestions'
 import { buildFollowUpSuggestions } from '@/pages/lens/chatFollowUps'
+import {
+  chatDraftKey,
+  chatDraftOwner,
+  clearSentChatDraft,
+  readChatDraft,
+  writeChatDraft
+} from '@/pages/lens/chatDraft'
 import { resolveChatViewport } from '@/pages/lens/chatViewport'
 import { createStreamTextBuffer } from '@/pages/lens/streamBuffer'
 import { recoverRunStream } from '@/pages/lens/chatRunStream'
@@ -2699,6 +2732,7 @@ import {
   formatDocumentProgressText,
   formatDuration,
   formatPlanDuration,
+  formatToolProgressText,
   getMessageTimestamp,
   isActiveProgressAncestor,
   planStepDisplayStatus,
@@ -2798,7 +2832,20 @@ const messageError = ref(false)
 const feedbackUpdatingRuns = ref(new Set())
 const selectedAssistantUuid = ref('')
 const selectedSessionUuid = ref('')
-const question = ref('')
+const draftOwner = computed(() =>
+  userStore.isAuthenticated
+    ? chatDraftOwner(userStore.user, userStore.delegation)
+    : null
+)
+const composerText = ref('')
+let activeDraftKey = null
+const question = computed({
+  get: () => composerText.value,
+  set: (text) => {
+    composerText.value = text
+    writeChatDraft(activeDraftKey, text)
+  }
+})
 const deepThinking = ref(null)
 const attachments = ref([])
 const fileInput = ref(null)
@@ -2845,6 +2892,8 @@ const sessionSearchOpen = ref(false)
 const sessionSearchQuery = ref('')
 const sessionSearchInput = ref(null)
 const sessionSearchResults = ref([])
+const sessionSearchStatus = ref('loading')
+let sessionSearchGeneration = 0
 const searchedSessions = computed(() => {
   const query = sessionSearchQuery.value.trim().toLocaleLowerCase()
   if (!query) return sessionSearchResults.value
@@ -2857,6 +2906,7 @@ const deletingSession = ref(false)
 const renamingSessionUuid = ref('')
 const renameDraft = ref('')
 const composerRef = ref(null)
+watch(composerRef, autoResizeTextarea, { flush: 'post' })
 const scrollRef = ref(null)
 const composerWrapRef = ref(null)
 const mobileViewportStyle = ref({})
@@ -2909,6 +2959,7 @@ const shareAnswer = ref('')
 const shareQuestion = ref('')
 const shareExisting = ref(null)
 const sharesByRun = ref({})
+let shareStateRequest = null
 const shareRevision = ref(0)
 const mySharesOpen = ref(false)
 const sharesFromRoute = computed(
@@ -2984,6 +3035,20 @@ const selectedSessionArchived = computed(
 function rememberChat(sessionUuid = '') {
   if (isSmartCollaborationRoute.value || isAnonymous.value) return
   saveRecentChat(userStore.user, selectedAssistant.value?.slug, sessionUuid)
+}
+
+function draftKeyForSession(sessionUuid) {
+  const assistant = isSmartCollaborationRoute.value
+    ? 'smart'
+    : selectedAssistantUuid.value
+  return chatDraftKey(draftOwner.value, assistant, sessionUuid)
+}
+
+function activateDraft(key) {
+  if (activeDraftKey === key && key) return
+  activeDraftKey = key
+  composerText.value = readChatDraft(key)
+  nextTick(() => autoResizeTextarea(composerRef.value))
 }
 
 const routingCandidates = computed(() => {
@@ -3582,6 +3647,7 @@ function progressStepIndex(index) {
 }
 
 function progressStepDuration(state, item, status) {
+  if (state?.activeTools) return ''
   const timing = state?.planTimings?.[item?.id]
   if (!timing?.startedAt) return ''
   let finishedAt = timing.endedAt || 0
@@ -3763,7 +3829,10 @@ const liveStructuredProgress = computed(() =>
 )
 
 function livePlanStatus(item, items) {
-  return planStepDisplayStatus(item, items, { active: isRunActive.value })
+  return planStepDisplayStatus(item, items, {
+    active: isRunActive.value,
+    observedTools: Boolean(runtimeState.value.activeTools)
+  })
 }
 
 function nodeActivities(state, nodeId) {
@@ -3872,6 +3941,7 @@ const liveProgressText = computed(() => {
   return selectLiveProgressText({
     finalAnswerProgressText: liveFinalAnswerProgressText.value,
     documentProgressText: liveDocumentProgressText.value,
+    toolProgressText: formatToolProgressText(runtimeState.value, t),
     structuredProgressText: liveStructuredProgressText.value,
     planProgressText: livePlanProgressText.value,
     stageProgressText: runtimeState.value.route
@@ -3993,6 +4063,7 @@ const isEmptyConversation = computed(
 )
 
 function applyPromptSuggestion(suggestion) {
+  followUpsExpanded.value = false
   question.value = suggestion
   nextTick(() => {
     autoResizeTextarea()
@@ -4045,6 +4116,19 @@ watch(isRunActive, (active) => {
 })
 
 const { isMobile } = useIsMobile(821)
+const { isMobile: compactFollowUps } = useIsMobile(640)
+const followUpsExpanded = ref(false)
+const visibleFollowUpSuggestions = computed(() =>
+  compactFollowUps.value && !followUpsExpanded.value
+    ? followUpSuggestions.value.slice(0, 1)
+    : followUpSuggestions.value
+)
+watch(
+  [selectedSessionUuid, () => lastFollowUpMessage.value?.uuid, compactFollowUps],
+  () => {
+    followUpsExpanded.value = false
+  }
+)
 
 function updateComposerClearance(scroll, composer) {
   if (!scroll) return
@@ -4403,6 +4487,7 @@ async function bootstrap({ retry = false } = {}) {
   }
   sessionListGeneration += 1
   sessionLoadGeneration += 1
+  closeSessionSearch()
   // Reset transient chat state up front so the previous assistant's draft,
   // active-run/stream state, or messages cannot leak across an assistant
   // switch (this runs on every slug change, before the async session load
@@ -4410,7 +4495,7 @@ async function bootstrap({ retry = false } = {}) {
   // session load below throws, an empty uuid would leave the composer
   // permanently disabled. A stale submit during the brief load window is
   // instead guarded inside submit() by binding to the session it started in.
-  question.value = ''
+  activateDraft(null)
   mentionedAssistantUuids.value = []
   currentRun.value = null
   runStatusResolvingSessionUuid.value = ''
@@ -4420,6 +4505,8 @@ async function bootstrap({ retry = false } = {}) {
   clarificationSubmitting.value = new Set()
   clarificationErrors.value = {}
   mySharesOpen.value = false
+  sharesByRun.value = {}
+  shareStateRequest = null
   showArchivedSessions.value =
     route.query.archived === 'true' && !historyOpen.value
   resetStreamState()
@@ -4462,8 +4549,6 @@ async function bootstrap({ retry = false } = {}) {
     if (isSmartCollaborationRoute.value) {
       selectedAssistantUuid.value = ''
       routingScopeDraft.value = []
-      await loadMyShareState(generation)
-      if (generation !== bootstrapGeneration) return
       await loadSessions('', { focusComposer: !retry })
       if (generation !== bootstrapGeneration) return
       booted.value = true
@@ -4491,8 +4576,6 @@ async function bootstrap({ retry = false } = {}) {
       (current.mode || current.routing_mode) === 'smart'
         ? (current.collaboration_members || []).map((member) => member.uuid)
         : []
-    await loadMyShareState(generation)
-    if (generation !== bootstrapGeneration) return
     await loadSessions('', { focusComposer: !retry })
     if (generation !== bootstrapGeneration) return
     archivedAssistantName.value = null
@@ -4530,6 +4613,22 @@ watch(booted, async (ready) => {
     scrollRef.value?.focus()
   }
 })
+
+watch(
+  [booted, showMyShares],
+  ([ready, showingShares]) => {
+    if (
+      ready &&
+      userStore.isAuthenticated &&
+      hasAssistant.value &&
+      !showingShares &&
+      !historyOpen.value
+    ) {
+      void ensureMyShareState()
+    }
+  },
+  { flush: 'post' }
+)
 
 function requireLogin() {
   showLoginModal.value = true
@@ -4599,18 +4698,29 @@ function onLoginSuccess() {
   showLoginModal.value = false
 }
 
-async function loadMyShareState(generation) {
-  try {
-    const shares = await listMyShares()
-    if (generation !== bootstrapGeneration) return
-    sharesByRun.value = Object.fromEntries(
-      shares
-        .filter((share) => share.run_uuid)
-        .map((share) => [share.run_uuid, share])
-    )
-  } catch {
-    if (generation === bootstrapGeneration) sharesByRun.value = {}
-  }
+function ensureMyShareState() {
+  if (shareStateRequest) return shareStateRequest
+  const generation = bootstrapGeneration
+  const revision = shareRevision.value
+  shareStateRequest = (async () => {
+    try {
+      const shares = await listMyShares()
+      if (generation !== bootstrapGeneration) return
+      if (revision !== shareRevision.value) {
+        shareStateRequest = null
+        return
+      }
+      sharesByRun.value = Object.fromEntries(
+        shares
+          .filter((share) => share.run_uuid)
+          .map((share) => [share.run_uuid, share])
+      )
+    } catch {
+      // A failed share lookup must not affect the conversation.
+      if (generation === bootstrapGeneration) shareStateRequest = null
+    }
+  })()
+  return shareStateRequest
 }
 
 async function loadSessions(
@@ -4706,9 +4816,15 @@ async function loadSessions(
   if (focusComposer) await nextTick(() => composerRef.value?.focus())
 }
 
-async function openSessionSearch() {
+function openSessionSearch() {
   sessionSearchOpen.value = true
   sessionSearchQuery.value = ''
+  void loadSessionSearch()
+}
+
+async function loadSessionSearch() {
+  const generation = ++sessionSearchGeneration
+  sessionSearchStatus.value = 'loading'
   const slug = selectedAssistant.value?.slug || ''
   try {
     const routingMode = isSmartCollaborationConversation.value ? 'smart' : ''
@@ -4716,22 +4832,31 @@ async function openSessionSearch() {
       listSessions(slug, { routingMode }),
       listSessions(slug, { archived: true, routingMode })
     ])
+    if (generation !== sessionSearchGeneration) return
     sessionSearchResults.value = [
       ...recent.map((session) => ({ ...session, archived: false })),
       ...archived.map((session) => ({ ...session, archived: true }))
     ]
+    sessionSearchStatus.value = 'ready'
   } catch {
-    sessionSearchResults.value = []
+    if (generation === sessionSearchGeneration) {
+      sessionSearchStatus.value = 'error'
+    }
   }
-  await nextTick(() => sessionSearchInput.value?.focus())
+}
+
+function retrySessionSearch() {
+  sessionSearchInput.value?.focus()
+  void loadSessionSearch()
 }
 
 function closeSessionSearch() {
   sessionSearchOpen.value = false
+  sessionSearchGeneration += 1
 }
 
 async function selectSearchedSession(session) {
-  sessionSearchOpen.value = false
+  closeSessionSearch()
   if (showArchivedSessions.value !== session.archived) {
     showArchivedSessions.value = session.archived
     sessions.value = sessionSearchResults.value.filter(
@@ -4792,10 +4917,7 @@ async function createNewSession(
     return null
   }
 
-  if (
-    preserveDraft &&
-    (loadGeneration !== sessionLoadGeneration || path !== route.path)
-  ) {
+  if (loadGeneration !== sessionLoadGeneration || path !== route.path) {
     return null
   }
 
@@ -4810,15 +4932,20 @@ async function createNewSession(
     sessions.value = [session, ...sessions.value]
   }
   sortManagedSessions()
+  const previousDraftKey = activeDraftKey
+  const previousText = question.value
   selectedSessionUuid.value = session.uuid
+  activateDraft(draftKeyForSession(session.uuid))
+  if (preserveDraft) {
+    question.value = previousText
+    writeChatDraft(previousDraftKey, '')
+  }
   rememberChat(session.uuid)
   if (isSmartCollaborationConversation.value) {
     routingScopeDraft.value = [...(session.allowed_assistant_uuids || [])]
   }
   if (!preserveDraft) {
-    question.value = ''
     mentionedAssistantUuids.value = []
-    if (composerRef.value) composerRef.value.style.height = 'auto'
     clearAttachments()
   }
   retryDraft.value = null
@@ -4853,7 +4980,7 @@ function clearSessionSelection(updateRoute = true) {
   rememberChat()
   messages.value = []
   currentRun.value = null
-  question.value = ''
+  activateDraft(draftKeyForSession(''))
   mentionedAssistantUuids.value = []
   retryDraft.value = null
   clarificationAnswers.value = {}
@@ -5301,6 +5428,9 @@ async function selectSession(session, updateRoute = true) {
   messageError.value = false
   if (sessionChanged) {
     messages.value = []
+    activateDraft(null)
+    mentionedAssistantUuids.value = []
+    retryDraft.value = null
   }
   let loadedMessages
   try {
@@ -5327,12 +5457,7 @@ async function selectSession(session, updateRoute = true) {
   // Session history is ready for display. An active run's SSE can stay open
   // for minutes, so it must not keep the whole chat behind the page loader.
   booted.value = true
-  if (sessionChanged) {
-    question.value = ''
-    mentionedAssistantUuids.value = []
-    retryDraft.value = null
-    if (composerRef.value) composerRef.value.style.height = 'auto'
-  }
+  activateDraft(draftKeyForSession(session.uuid))
   if (updateRoute) {
     router.replace({
       path: route.path,
@@ -5380,10 +5505,13 @@ function retrySelectedSession() {
 // mid-answer), re-attach the SSE stream so the live thinking panel and
 // streamed answer resume, then finalize like a normal run.
 async function maybeResumeActiveRun(sessionUuid, isCurrentLoad) {
-  // the latest message carrying a run uuid (the user message of the most
-  // recent turn) tells us whether that turn is still in progress
-  const withRun = [...messages.value].reverse().find((m) => m.run)
-  if (!withRun) {
+  const withRun = [...messages.value].reverse().find((message) => message.run)
+  // Only a successful answer in this exact history snapshot can skip
+  // reconciliation. A newer turn or an older server must still resolve its run.
+  if (
+    !withRun ||
+    (withRun.role === 'assistant' && withRun.run_status === 'done')
+  ) {
     runStatusResolvingSessionUuid.value = ''
     return
   }
@@ -5674,22 +5802,20 @@ async function submit() {
     try {
       const session = await createNewSession(
         false,
-        routingScopeAssistantUuids.value
+        routingScopeAssistantUuids.value,
+        { preserveDraft: true }
       )
-      if (!session) {
-        question.value = draftTextAtSubmit
-        return
-      }
+      if (!session) return
     } finally {
       sessionCreationInProgress.value = false
     }
-    question.value = draftTextAtSubmit
   }
   // Bind this submit to the session it started in. If the user switches
   // assistant/session mid-flight, the stream is aborted on purpose — that is
   // not a failure, so we must not restore the draft, alarm the user, or write
   // into the now-current assistant's state.
   const sessionAtSubmit = selectedSessionUuid.value
+  const draftKeyAtSubmit = activeDraftKey
   const viewGeneration = ++sessionLoadGeneration
   const isCurrentView = () =>
     viewGeneration === sessionLoadGeneration &&
@@ -5719,7 +5845,7 @@ async function submit() {
     submissionText,
     mentionAssistantsAtSubmit
   )
-  question.value = ''
+  if (question.value === draftTextAtSubmit) composerText.value = ''
   mentionedAssistantUuids.value = []
   // Snapshot ready attachments, clear the composer strip, and keep the object
   // URLs alive for the optimistic bubble until the server reload replaces it.
@@ -5791,6 +5917,14 @@ async function submit() {
     const run = await createRun(sessionAtSubmit, preparedSubmission.payload)
     submittedRunUuid = run.uuid
     if (
+      clearSentChatDraft(draftKeyAtSubmit, draftTextAtSubmit) &&
+      activeDraftKey === draftKeyAtSubmit &&
+      question.value === draftTextAtSubmit
+    ) {
+      composerText.value = ''
+      nextTick(() => autoResizeTextarea(composerRef.value))
+    }
+    if (
       pendingRunSubmission.value?.idempotencyKey ===
       preparedSubmission.submission.idempotencyKey
     ) {
@@ -5842,10 +5976,13 @@ async function submit() {
     }
     if (!isCurrentView()) return
     messages.value = messages.value.filter((m) => m.uuid !== '__optimistic__')
-    question.value = draftTextAtSubmit
-    deepThinking.value = deepThinkingAtSubmit
-    mentionedAssistantUuids.value = mentionUuidsAtSubmit
-    retryDraft.value = retryDraftAtSubmit
+    if (!question.value) {
+      question.value = draftTextAtSubmit
+      deepThinking.value = deepThinkingAtSubmit
+      mentionedAssistantUuids.value = mentionUuidsAtSubmit
+      retryDraft.value = retryDraftAtSubmit
+      nextTick(() => autoResizeTextarea(composerRef.value))
+    }
     // Only a 4xx response proves that the Run transaction rejected the
     // request. Network and server failures are ambiguous: the attachments may
     // already be bound to a committed Run and cannot be reused by a retry.
@@ -6032,11 +6169,30 @@ function closeCodeCitation() {
   citationSourceError.value = ''
 }
 
-function handleCardClick(file) {
-  if (isPreviewable(file)) {
-    openPreview(file)
-  } else {
-    downloadOutputFile(file)
+function answerMoreActions(message) {
+  const actions = [
+    { key: 'pdf', label: t('lens.qa.exportPdf'), icon: Download }
+  ]
+  if (!isAnonymous.value && message.run) {
+    for (const [key, label, icon] of [
+      ['positive', 'feedbackHelpful', ThumbsUp],
+      ['negative', 'feedbackUnhelpful', ThumbsDown]
+    ]) {
+      actions.push({
+        key,
+        label: t(`lens.chat.${label}`),
+        icon: message.feedback === key ? Check : icon,
+        disabled: isFeedbackUpdating(message.run)
+      })
+    }
+  }
+  return actions
+}
+
+function handleAnswerMoreAction(message, action) {
+  if (action === 'pdf') void exportQa(message)
+  if (action === 'positive' || action === 'negative') {
+    void setFeedback(message, action)
   }
 }
 
@@ -6098,13 +6254,25 @@ function nativeSharePayload(share) {
 }
 
 async function openShare(message, sourceMessages = messages.value) {
-  shareRunUuid.value = message.run || ''
-  shareExisting.value = sharesByRun.value[shareRunUuid.value] || null
+  const runUuid = message.run || ''
+  const knownShare = sharesByRun.value[runUuid]
+  if (runUuid && !knownShare) {
+    const generation = sessionLoadGeneration
+    await ensureMyShareState()
+    if (generation !== sessionLoadGeneration) return
+  }
+
+  shareRunUuid.value = runUuid
+  shareExisting.value = sharesByRun.value[runUuid] || null
   shareAnswer.value = message.content || ''
   shareQuestion.value =
     precedingUserMessage(sourceMessages, message)?.content || ''
 
-  if (isMobile.value && shareExisting.value && supportsNativeShare()) {
+  // Native share requires the user activation from the original click.
+  if (
+    knownShare &&
+    isMobile.value && shareExisting.value && supportsNativeShare()
+  ) {
     const result = await shareWithNative(
       nativeSharePayload(shareExisting.value)
     )
@@ -6250,9 +6418,11 @@ function closeDeleteSession() {
 async function doDeleteSession() {
   const session = deleteSessionTarget.value
   if (!session || deletingSession.value) return
+  const deletedDraftKey = draftKeyForSession(session.uuid)
   deletingSession.value = true
   try {
     await deleteSession(session.uuid)
+    writeChatDraft(deletedDraftKey, '')
     sessions.value = sessions.value.filter((s) => s.uuid !== session.uuid)
     if (clearUnreadSession(window.localStorage, session.uuid)) {
       refreshUnreadSessions()
@@ -6316,13 +6486,7 @@ watch(
   { immediate: true }
 )
 
-watch(
-  () => userStore.isAuthenticated,
-  (isAuthenticated, wasAuthenticated) => {
-    if (isAuthenticated === wasAuthenticated) return
-    bootstrap()
-  }
-)
+watch([() => userStore.isAuthenticated, draftOwner], () => bootstrap())
 
 function syncOnlineStatus() {
   isOffline.value = !navigator.onLine
@@ -6346,7 +6510,9 @@ onMounted(async () => {
   // Hydration changes isAuthenticated, which triggers the authentication
   // watcher and bootstraps the page once the user state is ready.
   if (!userStore.user && localStorage.getItem('access_token')) {
-    await userStore.checkAuthStatus()
+    // Use the same in-flight session check as the app shell.
+    const authenticated = await userStore.checkAuth().catch(() => null)
+    if (authenticated === false && scrollRef.value) void bootstrap()
   }
 })
 
@@ -6354,6 +6520,7 @@ onBeforeUnmount(() => {
   bootstrapGeneration += 1
   sessionLoadGeneration += 1
   sessionListGeneration += 1
+  sessionSearchGeneration += 1
   window.removeEventListener('storage', handleCompletionStorage)
   window.removeEventListener('keydown', handleSessionNavigationKey)
   window.removeEventListener('focus', handleCompletionVisibility)
@@ -7232,7 +7399,7 @@ onBeforeUnmount(() => {
 }
 
 .message-time.user {
-  @apply absolute right-0 top-full m-0 text-right;
+  @apply mt-1.5 text-right;
 }
 
 .message-markdown {
@@ -7354,6 +7521,35 @@ onBeforeUnmount(() => {
   @apply inline-flex h-[30px] items-center rounded-full border
     border-[#e4e4e7] bg-surface px-3 text-left text-[12.5px] text-[#3f3f46]
     transition-colors;
+}
+
+.follow-up-suggestions-compact {
+  @apply grid grid-cols-[minmax(0,1fr)_auto];
+}
+
+.follow-up-suggestions-compact .follow-up-chip {
+  @apply h-11 min-w-0;
+}
+
+.follow-up-suggestions-compact:not(.follow-up-suggestions-expanded)
+  .follow-up-chip span {
+  @apply truncate;
+}
+
+.follow-up-suggestions-expanded .follow-up-chip:not(.follow-up-toggle) {
+  @apply h-auto min-h-11 py-2;
+}
+
+.follow-up-suggestions-expanded .follow-up-chip span {
+  @apply min-w-0 break-words;
+}
+
+.follow-up-suggestions-compact .follow-up-chip-extra {
+  @apply col-span-2;
+}
+
+.follow-up-toggle {
+  @apply col-start-2 row-start-1 w-11 justify-center px-0;
 }
 
 .follow-up-chip:hover,
@@ -9160,7 +9356,7 @@ onBeforeUnmount(() => {
   @apply border-primary-300 shadow-soft;
 }
 
-.deliverable-open {
+.deliverable-file {
   @apply flex min-w-0 flex-1 items-center gap-3 text-left;
 }
 

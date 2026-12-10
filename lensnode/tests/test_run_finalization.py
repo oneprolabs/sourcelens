@@ -8,6 +8,7 @@ import pytest
 from langchain.agents import create_agent
 from langchain_core.messages import AIMessage, ToolMessage
 
+from lensnode.agent_runtime.capabilities import CapabilityBoundaryMiddleware
 from lensnode.agent_runtime.decision_policy import build_decision_policy
 from lensnode.agent_runtime.evidence_gate import EvidenceGateMiddleware
 from lensnode.agent_runtime.execution import _run_agent_with_turn_limit
@@ -77,6 +78,58 @@ def test_deep_mode_without_reviewer_reports_unavailable_instead_of_verified():
     assert result.outcome == "completed"
     assert result.termination_detail["assessment"]["review"] == "inconclusive"
     assert "review_unavailable" in result.termination_detail["warnings"]
+
+
+def test_general_chat_withholds_source_claim_without_a_successful_read():
+    state = run_state()
+    state.command.update(task="general_chat", deep_thinking=False)
+    state.required_capabilities = ["workspace"]
+    state.capability_middleware = CapabilityBoundaryMiddleware(required_capabilities=["workspace"])
+
+    result = finalize_run(
+        state, "The PDF says the document number is INVENTED-872.", truncated=False, termination_reason=None
+    )
+
+    assert result.outcome == "partial"
+    assert result.termination_detail["reason"] == "evidence_unavailable"
+    assert "could not verify" in result.answer.lower()
+    assert "INVENTED-872" not in result.answer
+
+
+@pytest.mark.parametrize(("needs_workspace", "reads_document"), [(True, False), (True, True), (False, False)])
+def test_general_chat_skill_result_does_not_replace_required_document_evidence(needs_workspace, reads_document):
+    """Exercise the normal tool middleware with synthetic skill and source results."""
+
+    state = run_state()
+    state.command.update(task="general_chat", deep_thinking=False)
+    state.required_capabilities = ["skill", "workspace"] if needs_workspace else ["skill"]
+    middleware = CapabilityBoundaryMiddleware(required_capabilities=state.required_capabilities)
+    state.capability_middleware = middleware
+    results = [("call_skill_api", '{"ok":true,"status":"approved"}')]
+    if reads_document:
+        results.append(("read_workspace_file", r'{"ok":true,"content":"1\tQA-872-40937"}'))
+    elif needs_workspace:
+        results.append(("find_files", '{"files":[]}'))
+
+    for name, content in results:
+        request = SimpleNamespace(tool=SimpleNamespace(name=name), tool_call={"id": name, "name": name})
+        middleware.wrap_tool_call(request, lambda _: ToolMessage(content=content, tool_call_id=name))
+
+    answer = "The permit is approved."
+    if needs_workspace:
+        answer += " The PDF lists the number QA-872-40937."
+    result = finalize_run(state, answer, truncated=False, termination_reason=None)
+
+    if needs_workspace and not reads_document:
+        assert result.outcome == "partial"
+        assert result.termination_detail["reason"] == "evidence_unavailable"
+        assert result.termination_detail["capability"] == "workspace"
+        assert result.termination_detail["assessment"]["execution"] == "partial"
+        assert "could not verify" in result.answer
+        assert "QA-872-40937" not in result.answer
+    else:
+        assert result.outcome == "completed"
+        assert result.answer == answer
 
 
 def test_normal_mode_does_not_report_truncated_review_material_as_an_attempted_review(monkeypatch):

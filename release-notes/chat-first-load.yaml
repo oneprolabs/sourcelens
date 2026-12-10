@@ -1,0 +1,8 @@
+type: improvement
+audience: user
+en: >-
+  Conversations open faster on slow connections. The first screen no longer
+  waits for custom fonts, account settings or syntax highlighting for answers
+  without code.
+zh-CN: >-
+  慢网下打开会话更快。首屏不再等待网络字体、账号设置，或普通回答用不到的代码高亮资源。

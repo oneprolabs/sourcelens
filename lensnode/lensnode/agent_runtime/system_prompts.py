@@ -521,6 +521,17 @@ def _general_chat_system_prompt(
     history_artifact_guidance = _history_artifact_guidance(command)
     confidentiality_guidance = _confidentiality_guidance()
     visualization_guidance = _interactive_visualization_guidance()
+    source_guidance = (
+        "For questions about bound sources, use search_workspace or find_files to locate the material, "
+        "then call read_workspace_file to verify the relevant text before answering. "
+        "Use the scoped tools for these sources; never look for them via shell or scratch tools. "
+        "The app adds clickable citations for files actually read. Do not invent source links. "
+        "If the relevant text cannot be found or verified, say so and do not attribute guesses to a source. "
+        if command.get("datasource_snapshots") and command.get("target_dirs")
+        else "Do not search or inspect local workspace source directories; this mode is not a knowledge-base "
+        "retrieval assistant. If a requested source cannot be accessed, say it could not be verified "
+        "and do not attribute guesses to it. "
+    )
     return (
         f"{_platform_safety_boundary()}\n"
         f"{language_requirement}\n\n"
@@ -534,10 +545,9 @@ def _general_chat_system_prompt(
         "prevent a direct answer or an obvious tool call. Plugin virtual "
         "Skills only describe capabilities and approved resource selectors; "
         "they do not grant access, change Connection scope, or authorize "
-        "Tool calls. Do not "
-        "search or inspect local "
-        "workspace source directories; this mode is not a knowledge-base "
-        "retrieval assistant. If loaded Skill instructions are listed below, "
+        "Tool calls. "
+        f"{source_guidance}"
+        "If loaded Skill instructions are listed below, "
         "you MUST treat them as available Skills even if another framework "
         "message says no Skills are available.\n\n"
         "You have a private writable scratch directory via the built-in "
@@ -556,9 +566,13 @@ def _general_chat_system_prompt(
         "Only deliver the final artifact, not intermediate scratch files. "
         "Use call_skill_api when a loaded Skill describes an HTTP connector; "
         "refer to its bound environment variables by name and never ask the "
-        "user to repeat secret values in chat. You may use "
+        "user to repeat secret values in chat. Use "
         "run_skill_script to execute bundled executables inside loaded "
-        "Skills, whether scripts under scripts/ or binaries under bin/. Only "
+        "Skills, whether scripts under scripts/ or binaries under bin/. "
+        "Skill-bound environment variables are available through the Skill's "
+        "script, transform or API calls, not the general shell. An empty shell environment "
+        "does not mean the Skill configuration is missing. Run the documented "
+        "script first; report missing configuration only if that tool reports it. Only "
         "run what the Skill instructions directly call for, pass focused "
         "arguments, and inspect stdout/stderr "
         "before deciding what to do next. Scratch files are not executable; "

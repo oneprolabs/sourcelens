@@ -1,0 +1,4 @@
+type: fix
+audience: user
+en: Fixed report skills incorrectly claiming their configured connections are missing.
+zh-CN: 修复报告技能错误提示已配置的连接缺失。

@@ -12,6 +12,13 @@ from langchain_core.messages import ToolMessage
 from ..logging_utils import utc_now
 
 
+_BUILTIN_PROGRESS_KINDS = {
+    "read_file": "read_files",
+    "read_tool_evidence": "review_evidence",
+    "run_skill_script": "run_skill_script",
+}
+
+
 def _normalize_tool_result(result, tool_name):
     """Preserve operation failures hidden by successful tool dispatch."""
 
@@ -37,16 +44,18 @@ class TraceObservationMiddleware(AgentMiddleware):
         emit_observation,
         root_observation_id,
         trajectory=None,
+        emit_progress=None,
     ):
         self.emit_observation = emit_observation
         self.root_observation_id = root_observation_id
         self.trajectory = trajectory
+        self.emit_progress = emit_progress
         self._started_at = {}
 
     def wrap_tool_call(self, request, handler):
         """Wrap one synchronous tool call in a trace observation."""
 
-        observation_id, trajectory_id = self._start(request)
+        observation_id, trajectory_id, kind = self._start(request)
         try:
             with (
                 self.trajectory.tool_call_scope(trajectory_id)
@@ -56,7 +65,7 @@ class TraceObservationMiddleware(AgentMiddleware):
                 result = handler(request)
                 result = _normalize_tool_result(result, getattr(getattr(request, "tool", None), "name", ""))
         except Exception as exc:
-            self._finish(observation_id, trajectory_id, "failed", error=exc)
+            self._finish(observation_id, trajectory_id, kind, "failed", error=exc)
             raise
         status = (
             "failed"
@@ -66,6 +75,7 @@ class TraceObservationMiddleware(AgentMiddleware):
         self._finish(
             observation_id,
             trajectory_id,
+            kind,
             status,
             result=result,
         )
@@ -74,7 +84,7 @@ class TraceObservationMiddleware(AgentMiddleware):
     async def awrap_tool_call(self, request, handler):
         """Wrap one asynchronous tool call in a trace observation."""
 
-        observation_id, trajectory_id = self._start(request)
+        observation_id, trajectory_id, kind = self._start(request)
         try:
             with (
                 self.trajectory.tool_call_scope(trajectory_id)
@@ -84,7 +94,7 @@ class TraceObservationMiddleware(AgentMiddleware):
                 result = await handler(request)
                 result = _normalize_tool_result(result, getattr(getattr(request, "tool", None), "name", ""))
         except Exception as exc:
-            self._finish(observation_id, trajectory_id, "failed", error=exc)
+            self._finish(observation_id, trajectory_id, kind, "failed", error=exc)
             raise
         status = (
             "failed"
@@ -94,6 +104,7 @@ class TraceObservationMiddleware(AgentMiddleware):
         self._finish(
             observation_id,
             trajectory_id,
+            kind,
             status,
             result=result,
         )
@@ -126,12 +137,18 @@ class TraceObservationMiddleware(AgentMiddleware):
                 {"arguments": tool_call.get("args") or {}},
                 call_id=trajectory_id,
             )
-        return observation_id, trajectory_id
+        kind = _BUILTIN_PROGRESS_KINDS.get(raw_name)
+        metadata = getattr(tool, "metadata", None) or {}
+        if not kind and (metadata.get("plugin_metadata") or {}).get("durable_evidence") is True:
+            kind = metadata.get("plugin_key")
+        self._progress(observation_id, kind, "in_progress")
+        return observation_id, trajectory_id, kind
 
     def _finish(
         self,
         observation_id,
         trajectory_id,
+        kind,
         status,
         *,
         result=None,
@@ -139,6 +156,7 @@ class TraceObservationMiddleware(AgentMiddleware):
     ):
         """Emit an end event without tool output or exception text."""
 
+        self._progress(observation_id, kind, "completed" if status == "done" else "failed")
         event = {
             "action": "end",
             "id": observation_id,
@@ -181,6 +199,12 @@ class TraceObservationMiddleware(AgentMiddleware):
                 trajectory_status,
                 payload,
             )
+
+    def _progress(self, observation_id, kind, status):
+        """Publish allowlisted activity without raw tool inputs or results."""
+
+        if kind and self.emit_progress is not None:
+            self.emit_progress("tool.progress", {"id": observation_id, "kind": kind, "status": status})
 
 
 def observation_timestamp():

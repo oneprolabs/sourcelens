@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { createServer } from 'vite'
 import { createI18n } from 'vue-i18n'
 
 import { toDocumentLang } from '../src/utils/documentLang.js'
@@ -29,11 +30,39 @@ test('Spanish is registered as a supported UI language', () => {
   )
 
   assert.match(i18n, /SUPPORTED_UI_LANGUAGES = \['en', 'zh-CN', 'es'\]/)
-  assert.match(i18n, /import es from '..\/locales\/es\.json'/)
-  assert.match(i18n, /import adminEs from '..\/admin\/locales\/es\.json'/)
   assert.match(languages, /es: '🇪🇸'/)
   assert.match(notificationChannels, /<option value="es">/)
   assert.match(notificationChannels, /channels\.languageEs/)
+})
+
+test('loads only requested translations and retains the English fallback', async () => {
+  const vite = await createServer({
+    appType: 'custom',
+    root: new URL('../', import.meta.url).pathname,
+    logLevel: 'silent',
+    server: { middlewareMode: true }
+  })
+  try {
+    const { default: i18n, loadUiLanguage } =
+      await vite.ssrLoadModule('/src/i18n/index.js')
+    assert.deepEqual(i18n.global.availableLocales, ['en'])
+
+    await Promise.all([loadUiLanguage('es'), loadUiLanguage('es')])
+    assert.deepEqual(i18n.global.availableLocales, ['en', 'es'])
+    i18n.global.locale.value = 'es'
+    assert.equal(i18n.global.t('common.save'), 'Guardar')
+    assert.equal(
+      i18n.global.t('lensRuns.title'),
+      'Historial de preguntas y respuestas'
+    )
+
+    await loadUiLanguage('zh-CN')
+    i18n.global.locale.value = 'zh-CN'
+    assert.equal(i18n.global.t('lens.chat.followUps.expand'), '更多追问建议')
+    assert.equal(i18n.global.t('common.save', {}, { locale: 'en' }), 'Save')
+  } finally {
+    await vite.close()
+  }
 })
 
 test('Spanish locale files cover every English message key', () => {

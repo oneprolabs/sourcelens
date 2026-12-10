@@ -19,40 +19,6 @@
     @keydown.esc="closeOnEscape"
   >
     <button
-      v-if="!isCollapsed"
-      class="dock-guide"
-      type="button"
-      @click="openGuide"
-    >
-      <strong>
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"
-          />
-        </svg>
-        {{ t('lens.dock.guide') }}
-      </strong>
-      <i18n-t keypath="lens.dock.guideSummary" tag="small" scope="global">
-        <template #mention
-          ><b>{{ t('lens.dock.mention') }}</b></template
-        >
-        <template #thinking
-          ><b>{{ t('lens.chat.deepThinking') }}</b></template
-        >
-      </i18n-t>
-    </button>
-
-    <button
       ref="trigger"
       class="dock-trigger sl-dropdown-trigger"
       :class="{ 'sl-dropdown-icon-trigger': isCollapsed }"
@@ -186,6 +152,14 @@
       </button>
       <button
         type="button"
+        class="dock-link sl-dropdown-item sl-dropdown-list-item"
+        @click="openGuide"
+      >
+        <CircleHelp :size="18" aria-hidden="true" />
+        <span>{{ t('lens.dock.guide') }}</span>
+      </button>
+      <button
+        type="button"
         class="dock-link dock-logout sl-dropdown-item sl-dropdown-list-item"
         @click="handleLogout"
       >
@@ -228,6 +202,11 @@
         </dd>
       </div>
     </dl>
+    <template #footer>
+      <BaseButton variant="outline" @click="guideOpen = false">
+        {{ t('common.close') }}
+      </BaseButton>
+    </template>
   </BaseModal>
 </template>
 
@@ -236,8 +215,9 @@ import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { onClickOutside, useElementSize } from '@vueuse/core'
-import { Ellipsis, LogIn, Shield } from '@lucide/vue'
+import { CircleHelp, Ellipsis, LogIn, Shield } from '@lucide/vue'
 
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useUiStore } from '@/store/ui'
 import { useUserStore } from '@/store/user'
@@ -325,6 +305,7 @@ function closeOnEscape(event) {
 }
 
 function openGuide() {
+  trigger.value?.focus()
   dockMenuOpen.value = false
   guideOpen.value = true
 }
@@ -378,37 +359,6 @@ async function handleLogout() {
     sans-serif;
 }
 
-.dock-guide {
-  @apply flex flex-col gap-1.5 text-left;
-  margin: 0 10px 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--dock-line, #e8e8ec);
-  border-radius: 18px;
-  background: var(--dock-surface, #fff);
-  box-shadow:
-    0 2px 6px rgb(23 24 28 / 4%),
-    0 8px 22px rgb(23 24 28 / 4%);
-}
-.dock-guide:hover {
-  border-color: var(--sl-border-strong);
-}
-.dock-guide strong {
-  @apply flex items-center gap-2;
-  font-size: 13.5px;
-  line-height: 1.2;
-}
-.dock-guide strong svg {
-  flex: none;
-}
-.dock-guide small {
-  color: var(--dock-secondary, #6b6e77);
-  font-size: 12px;
-  line-height: 1.4;
-}
-.dock-guide b {
-  color: var(--dock-ink, #17181c);
-}
-
 .dock-trigger {
   @apply flex w-full min-w-0 items-center gap-[9px] px-1.5 text-left transition-colors;
   margin-block: max(
@@ -445,7 +395,7 @@ async function handleLogout() {
 }
 .dock-subtitle {
   color: var(--dock-muted, #676a75);
-  font-size: 10.5px;
+  font-size: 13px;
   line-height: 1.4;
 }
 .dock-more {
@@ -532,17 +482,6 @@ async function handleLogout() {
 @container chat-sidebar (max-height: 420px) {
   .dock-menu {
     --dock-menu-offset: calc(var(--dock-trigger-slot) + 8px);
-  }
-}
-
-@container chat-sidebar (max-height: 300px) {
-  .dock-guide {
-    min-height: 44px;
-    justify-content: center;
-  }
-
-  .dock-guide small {
-    display: none;
   }
 }
 

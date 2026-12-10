@@ -1,0 +1,9 @@
+type: fix
+audience: user
+en: >-
+  Chat model requests use the selected model's output settings and supported
+  limits while respecting the remaining Run budget. Text and image questions
+  no longer send the whole Run budget as the default output length.
+zh-CN: >-
+  聊天模型请求按所选模型的输出设置、支持上限和运行剩余预算限制单次输出。
+  文字和图片提问不再把整轮运行预算当作默认输出长度。

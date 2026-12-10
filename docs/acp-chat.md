@@ -35,6 +35,14 @@ Other coding agents can reuse the ACP v1 text client. The normal chat integratio
 currently supports Codex; another adapter must separately connect to the Run
 gateway and enforce the same source and tool boundaries before being enabled.
 
+## Assistant evaluation
+
+New evaluation batches freeze the assistant's runtime when launched. ACP cases
+run on an ACP-capable node within the configured evaluation pool and keep that
+runtime on retry. If ACP is turned off on the assistant or no suitable node is
+available, pending ACP cases wait for a compatible configuration. They never
+switch to Deep Agents. Batches created before ACP evaluation keep Deep Agents.
+
 ## Blue/green deployment and rollback
 
 On the blue/green stack, new ACP opt-ins start disabled. Once the release is
@@ -47,6 +55,7 @@ scripts/sourcelensctl.sh enable-acp
 Before rolling back, run `docker exec sourcelens-api-COLOR python manage.py
 configure_acp pause` on the active color to block new opt-ins. Turn off ACP
 on every assistant, and let all submitted ACP Runs finish or cancel them.
+Cancel any unfinished ACP evaluation batches.
 If an archived assistant has ACP enabled, restore it, turn off ACP, then
 archive it again. Run `scripts/sourcelensctl.sh rollback`. It
 checks the shared database before switching traffic and refuses to proceed if

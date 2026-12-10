@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: "Evaluation imports open correctly for JSONL and CSV. New batches use ACP when the assistant has it enabled and the evaluation pool has a compatible LensNode."
+zh-CN: "评估页面可正常导入 JSONL 和 CSV。助手启用 ACP 且评估池有兼容的 LensNode 时，新批次会使用 ACP。"
+es: "La importación de evaluaciones admite JSONL y CSV. Los lotes nuevos usan ACP si el asistente lo tiene activado y el grupo de evaluación tiene un LensNode compatible."
