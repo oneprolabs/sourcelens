@@ -357,6 +357,39 @@ def test_github_read_file_uses_snapshot_lease_and_bounded_result():
     assert "github-secret" not in json.dumps(result)
 
 
+def test_acp_bridge_invokes_github_tool_with_snapshot_lease(tmp_path):
+    import threading
+
+    from lensnode.acp_poc.workspace_tools import SourceWorkspace
+    from lensnode.acp_runtime import complete_with_sources
+
+    client = GitHubRuntimeClient()
+    registered = build_plugin_tools(_command("github_read_file"), _config(), client)
+    source = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    calls = []
+
+    def model(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return {"message": {"tool_calls": [{"id": "model-call", "function": {
+                "name": "github_read_file", "arguments": json.dumps({
+                    "repository": "owner/repository", "path": "README.md", "ref": "main",
+                }),
+            }}]}}
+        result = json.loads(request["messages"][-1]["content"])
+        assert result["content"] == "# SourceLens\n"
+        assert "github-secret" not in repr(request)
+        return {"message": {"content": "Found it"}}
+
+    answer = complete_with_sources(
+        {"messages": []}, model, source, threading.Event(), {},
+        max_turns=2, max_tools=1, notify=lambda *_args, **_kwargs: None, additional_tools=registered,
+    )
+    assert answer["message"]["content"] == "Found it"
+    assert any("plugin-runtime/tool-snapshots/" in item[1] for item in client.requests)
+    assert any("plugin-runtime/leases/" in item[1] for item in client.requests)
+
+
 def test_github_search_code_returns_only_bounded_safe_fields():
     client = GitHubRuntimeClient()
     tool = build_plugin_tools(

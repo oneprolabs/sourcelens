@@ -1,6 +1,7 @@
 """Run private code-analysis chats through an ACP agent with mediated source reads."""
 
 import asyncio
+import inspect
 import json
 import os
 import re
@@ -8,6 +9,9 @@ import tempfile
 from pathlib import Path
 from time import monotonic
 from uuid import uuid4
+
+from langchain.tools import ToolRuntime
+from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from .acp_poc.bridge import MAX_MODEL_CALLS, serve_gateway
 from .acp_poc.client import ask
@@ -53,16 +57,23 @@ def acp_runtime_available(config):
     return agent.is_absolute() and agent.is_file() and os.access(agent, os.X_OK)
 
 
-def complete_with_sources(payload, call_model, sources, cancel_event, usage, *, max_turns, max_tools, notify):
+def complete_with_sources(
+    payload, call_model, sources, cancel_event, usage, *, max_turns, max_tools, notify, additional_tools=(),
+):
     """Handle approved source tools here; never forward native tool calls to Codex."""
     messages = [*payload["messages"], {"role": "system", "content": SOURCE_GUIDANCE}]
     calls_remaining = max_tools
+    source_tools = {tool["function"]["name"] for tool in SOURCE_TOOLS}
+    registered = {tool.name: tool for tool in additional_tools}
+    if len(registered) != len(additional_tools) or source_tools.intersection(registered):
+        raise ValueError("ACP tool name conflict")
+    definitions = [*SOURCE_TOOLS, *(convert_to_openai_tool(tool) for tool in additional_tools)]
     for index in range(max_turns):
         if cancel_event.is_set():
             raise ValueError("ACP run cancelled")
         request = {**payload, "messages": messages}
         if index + 1 < max_turns and calls_remaining:
-            request["tools"] = SOURCE_TOOLS
+            request["tools"] = definitions
         else:
             request.pop("tools", None)
         call_id = f"acp-model:{uuid4()}"
@@ -95,8 +106,7 @@ def complete_with_sources(payload, call_model, sources, cancel_event, usage, *, 
             return {"message": {"content": message["content"]}, "usage": usage.copy()}
         if "tools" not in request or len(calls) > calls_remaining:
             raise ValueError("ACP source tool budget reached")
-        source_tools = {tool["function"]["name"] for tool in SOURCE_TOOLS}
-        if any(call["function"]["name"] not in source_tools for call in calls):
+        if any(call["function"]["name"] not in source_tools | registered.keys() for call in calls):
             raise ValueError("Unexpected ACP source tool")
         calls_remaining -= len(calls)
         messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": calls})
@@ -110,8 +120,32 @@ def complete_with_sources(payload, call_model, sources, cancel_event, usage, *, 
             notify("tool.started", call_id=tool_call_id, name=tool)
             outcome = "tool.failed"
             try:
-                content = sources.call(tool, function["arguments"])
-                if "error" not in json.loads(content):
+                if tool in source_tools:
+                    content = sources.call(tool, function["arguments"])
+                else:
+                    try:
+                        arguments = json.loads(function["arguments"])
+                        if not isinstance(arguments, dict):
+                            raise ValueError("Invalid ACP tool arguments")
+                        selected = registered[tool]
+                        function_impl = getattr(selected, "func", None)
+                        parameters = inspect.signature(function_impl).parameters if function_impl else {}
+                        if "runtime" in parameters and parameters["runtime"].annotation is ToolRuntime:
+                            if "runtime" in arguments:
+                                raise ValueError("Runtime is host controlled")
+                            arguments["runtime"] = ToolRuntime(
+                                state={}, context=None, config={}, stream_writer=lambda _: None,
+                                tool_call_id=tool_call_id, store=None, tools=list(additional_tools),
+                            )
+                        result = selected.invoke(arguments)
+                        content = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+                    except Exception:
+                        content = json.dumps({"error": "TOOL_CALL_FAILED"})
+                try:
+                    decoded = json.loads(content)
+                except (TypeError, ValueError):
+                    decoded = None
+                if not isinstance(decoded, dict) or not decoded.get("error"):
                     outcome = "tool.completed"
             finally:
                 notify(outcome, call_id=tool_call_id, name=tool, duration_ms=int((monotonic() - started_at) * 1000))

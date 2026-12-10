@@ -201,6 +201,123 @@ def test_unexpected_model_tool_never_reaches_agent():
         )
 
 
+def test_acp_bridge_executes_only_registered_tool_with_validated_arguments(tmp_path):
+    from langchain_core.tools import tool
+
+    @tool
+    def lookup_record(record_id: int) -> str:
+        """Read one record."""
+        return json.dumps({"id": record_id})
+
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    requests = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            assert "lookup_record" in [item["function"]["name"] for item in request["tools"]]
+            return {"message": {"tool_calls": [{"id": "1", "function": {
+                "name": "lookup_record", "arguments": '{"record_id": 12}',
+            }}]}}
+        assert json.loads(request["messages"][-1]["content"]) == {"id": 12}
+        return {"message": {"content": "done"}}
+
+    result = complete_with_sources(
+        {"messages": []}, model, workspace, threading.Event(), {},
+        max_turns=2, max_tools=1, notify=lambda *_args, **_kwargs: None,
+        additional_tools=[lookup_record],
+    )
+    assert result["message"]["content"] == "done"
+
+
+def test_acp_bridge_does_not_call_unregistered_tools():
+    from langchain_core.tools import tool
+
+    invoked = []
+
+    @tool
+    def permitted() -> str:
+        """The only permitted operation."""
+        invoked.append(True)
+        return "ok"
+
+    with pytest.raises(ValueError, match="Unexpected ACP source tool"):
+        complete_with_sources(
+            {"messages": []},
+            lambda _: {"message": {"tool_calls": [{"function": {"name": "shell_command"}}]}},
+            None, threading.Event(), {}, max_turns=2, max_tools=1,
+            notify=lambda *_args, **_kwargs: None, additional_tools=[permitted],
+        )
+    assert not invoked
+
+
+def test_acp_bridge_rejects_invalid_tool_arguments_without_leaking_errors(tmp_path):
+    from langchain_core.tools import tool
+
+    invoked = []
+
+    @tool
+    def lookup_record(record_id: int) -> str:
+        """Read one record."""
+        invoked.append(record_id)
+        return "ok"
+
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    calls = 0
+
+    def model(request):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"message": {"tool_calls": [{"id": "1", "function": {
+                "name": "lookup_record", "arguments": '{"record_id":"private-value"}',
+            }}]}}
+        assert "private-value" not in request["messages"][-1]["content"]
+        assert json.loads(request["messages"][-1]["content"])["error"] == "TOOL_CALL_FAILED"
+        return {"message": {"content": "failed"}}
+
+    complete_with_sources(
+        {"messages": []}, model, workspace, threading.Event(), {},
+        max_turns=2, max_tools=1, notify=lambda *_args, **_kwargs: None,
+        additional_tools=[lookup_record],
+    )
+    assert not invoked
+
+
+def test_acp_bridge_provides_a_host_owned_plugin_call_identity(tmp_path):
+    from langchain.tools import ToolRuntime, tool
+
+    seen = []
+
+    def invoke(runtime: ToolRuntime, **arguments) -> str:
+        seen.append((runtime.tool_call_id, arguments))
+        return json.dumps({"ok": True})
+
+    operation = tool(
+        "authorized_lookup", description="Look up an item.",
+        args_schema={"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+    )(invoke)
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    requests = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return {"message": {"tool_calls": [{"id": "model-id", "function": {
+                "name": "authorized_lookup", "arguments": '{"name":"example"}',
+            }}]}}
+        return {"message": {"content": "done"}}
+
+    complete_with_sources(
+        {"messages": []}, model, workspace, threading.Event(), {},
+        max_turns=2, max_tools=1, notify=lambda *_args, **_kwargs: None,
+        additional_tools=[operation],
+    )
+    assert len(seen) == 1
+    assert seen[0][0].startswith("acp-tool:")
+    assert seen[0][1] == {"name": "example"}
+
+
 def test_source_references_render_relative_and_preserve_external_links(tmp_path):
     workspace = tmp_path / "empty-workspace"
     answer = f"[code.py]({workspace}/repo/code.py:12) and [helper](repo/helper.py:8), [docs](https://example.org)"
