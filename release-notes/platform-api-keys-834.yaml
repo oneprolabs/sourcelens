@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: "Kept API key counts scoped to the selected tenant and creator while searching or filtering the list."
+zh-CN: "搜索或筛选 API Key 时，保持汇总数量按所选租户和创建者统计。"
