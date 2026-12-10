@@ -14,9 +14,8 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { marked } from 'marked'
-import hljs from 'highlight.js/lib/common'
+import { computed, shallowRef, watch } from 'vue'
+import { Marked, Renderer } from 'marked'
 import { useI18n } from 'vue-i18n'
 import { copyToClipboard } from '@/utils/clipboard'
 import { sanitizeHtml, escapeHtml } from '@/utils/sanitize'
@@ -56,7 +55,7 @@ const mindmapState = new WeakMap()
 // highlighting runs in a custom code renderer instead. Emitting the
 // `hljs` class lets the global highlight.js theme style the block (dark
 // background + token colors) even when the language is unknown.
-const renderer = new marked.Renderer()
+const renderer = new Renderer()
 renderer.code = ({ text, lang }) => {
   const declaredLanguage = typeof lang === 'string' ? lang.trim() : ''
   if (declaredLanguage.toLowerCase() === 'mindmap') {
@@ -86,7 +85,8 @@ renderer.code = ({ text, lang }) => {
 // While streaming, skip highlighting entirely: it re-runs on every flush
 // over the growing answer and is the most expensive part of the render.
 function highlightCode(text, declaredLanguage) {
-  if (!props.enableHighlight || props.streaming) {
+  const hljs = highlighter.value
+  if (!hljs || !props.enableHighlight || props.streaming) {
     return {
       body: escapeHtml(text),
       label: declaredLanguage,
@@ -138,14 +138,11 @@ renderer.link = function link({ href, title, text, tokens }) {
   )
 }
 
-marked.setOptions({
-  renderer,
-  breaks: true,
-  gfm: true
-})
+const markdownParser = new Marked({ renderer, breaks: true, gfm: true })
+const highlighter = shallowRef(null)
 
-const renderedContent = computed(() => {
-  if (!props.content) return ''
+const markdownTokens = computed(() => {
+  if (!props.content) return null
 
   try {
     let markdown = props.content.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
@@ -229,7 +226,41 @@ const renderedContent = computed(() => {
       }
     )
 
-    const html = marked.parse(markdown)
+    return markdownParser.lexer(markdown)
+  } catch {
+    return null
+  }
+})
+
+const needsHighlight = computed(() => {
+  if (!props.enableHighlight || props.streaming || !markdownTokens.value) {
+    return false
+  }
+  let hasLanguage = false
+  markdownParser.walkTokens(markdownTokens.value, (token) => {
+    const language = token.type === 'code' && token.lang?.trim().toLowerCase()
+    if (language && language !== 'mindmap') hasLanguage = true
+  })
+  return hasLanguage
+})
+
+watch(
+  needsHighlight,
+  async (needed) => {
+    if (!needed || highlighter.value) return
+    try {
+      highlighter.value = (await import('highlight.js/lib/common')).default
+    } catch {
+      // Plain escaped code remains readable if the grammar chunk fails to load.
+    }
+  },
+  { immediate: true }
+)
+
+const renderedContent = computed(() => {
+  if (!markdownTokens.value) return escapeHtml(props.content)
+  try {
+    const html = markdownParser.parser(markdownTokens.value)
 
     // Also process img tags in the HTML output (in case marked already converted them)
     // Always convert to local HTTP service URLs
