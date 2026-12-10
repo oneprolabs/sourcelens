@@ -8,6 +8,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -953,6 +954,7 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         )
 
     @staticmethod
+    @transaction.atomic
     def _record_datasource_sync_event(
         task_id,
         content,
@@ -962,21 +964,18 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         from agentcore_task.adapters.django.models import TaskExecution
         from agentcore_task.constants import TaskStatus
 
-        task = TaskExecution.objects.filter(task_id=task_id).first()
-        if task and task.status in TaskStatus.get_completed_statuses():
+        # Hold the task row through the progress write so a concurrent terminal
+        # callback cannot commit between the status check and the update.
+        task = TaskExecution.objects.select_for_update().filter(task_id=task_id).first()
+        if task is None or task.status in TaskStatus.get_completed_statuses():
             return
-        metadata = dict(task.metadata or {}) if task else {}
+        metadata = dict(task.metadata or {})
         owner_connection_id = metadata.get("lensnode_connection_id") or ""
-        if (
-            task
-            and connection_id
-            and owner_connection_id
-            and owner_connection_id != connection_id
-        ):
+        if connection_id and owner_connection_id and owner_connection_id != connection_id:
             return
         progress_task_status = TaskStatus.STARTED
         queue_metadata = {}
-        if task and content.get("step") == "queue":
+        if content.get("step") == "queue":
             event_status = content.get("status")
             if event_status == "queued":
                 progress_task_status = TaskStatus.PENDING
