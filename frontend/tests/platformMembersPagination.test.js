@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
-import { compile, computed, createSSRApp, ref } from 'vue'
+import { compile, computed, createSSRApp, nextTick, ref } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 
 test('changing page size reloads the first page with the selected size', async () => {
@@ -83,7 +83,7 @@ test('older member requests cannot replace a newer filter result or error state'
   assert.equal(vm.runInContext('rows.value[0].id', context), 2)
 })
 
-test('failed member requests retain the error through retry and block delegation', async () => {
+test('member retry deduplicates requests and returns focus after recovery', async () => {
   const source = await readFile(
     new URL('../src/admin/pages/Platform/PlatformMembers.vue', import.meta.url),
     'utf8'
@@ -94,9 +94,16 @@ test('failed member requests retain the error through retry and block delegation
     .replace(/^import[\s\S]*?from ['"][^'"]+['"]\n/gm, '')
   const pending = []
   const entered = []
+  const retryButton = {}
+  const document = { activeElement: retryButton, body: {} }
+  const searchField = { focus: () => (document.activeElement = searchField) }
   const context = vm.createContext({
     computed,
+    nextTick,
     ref,
+    document,
+    retryButton,
+    searchFieldStub: searchField,
     useI18n: () => ({ t: (key) => key }),
     useRouter: () => ({}),
     useEnterTenant: () => ({ enterTenant: (id) => entered.push(id) }),
@@ -108,7 +115,10 @@ test('failed member requests retain the error through retry and block delegation
       )
   })
   vm.runInContext(script, context)
-  vm.runInContext("rows.value = [{ id: 1 }]; search.value = 'query'", context)
+  vm.runInContext(
+    "hasLoaded.value = true; rows.value = [{ id: 1 }]; search.value = 'query'",
+    context
+  )
   const first = vm.runInContext('fetchMembers()', context)
   vm.runInContext("enterCurrentTenant('tenant')", context)
   pending[0].reject(new Error('unavailable'))
@@ -119,7 +129,11 @@ test('failed member requests retain the error through retry and block delegation
     vm.runInContext('error.value', context),
     'management.platformMembersLoadFailed'
   )
-  const retry = vm.runInContext('fetchMembers()', context)
+  vm.runInContext('searchField.value = searchFieldStub', context)
+  const retry = vm.runInContext('fetchMembers(retryButton)', context)
+  const duplicate = vm.runInContext('fetchMembers(retryButton)', context)
+  assert.equal(pending.length, 2)
+  await duplicate
   assert.equal(pending[1].params.search, 'query')
   assert.equal(
     vm.runInContext('error.value', context),
@@ -127,8 +141,10 @@ test('failed member requests retain the error through retry and block delegation
   )
   pending[1].resolve({ results: [{ id: 2 }], count: 1 })
   await retry
+  await nextTick()
   assert.equal(vm.runInContext('rows.value[0].id', context), 2)
   assert.equal(vm.runInContext('error.value', context), '')
+  assert.equal(document.activeElement, searchField)
   vm.runInContext("enterCurrentTenant('tenant')", context)
   assert.deepEqual(entered, ['tenant'])
 })
@@ -165,7 +181,7 @@ test('heading keeps the global member count when filters return no rows', async 
     context
   )
   const heading = source.slice(
-    source.indexOf('<h1>'),
+    source.indexOf('<h1'),
     source.indexOf('</h1>') + 5
   )
   const render = compile(heading)

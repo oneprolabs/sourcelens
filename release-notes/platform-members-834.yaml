@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: "Improved the platform member directory and made ownership details and API key navigation easier to use."
+zh-CN: "改善平台成员目录、数据归属详情及 API Key 跳转。"
