@@ -4723,6 +4723,9 @@ class MessageSerializer(serializers.ModelSerializer):
     """Session message serializer."""
 
     run = serializers.UUIDField(source="run.uuid", read_only=True)
+    run_status = serializers.CharField(
+        source="run.status", read_only=True, allow_null=True
+    )
     thinking = serializers.SerializerMethodField()
     completed_at = serializers.SerializerMethodField()
     feedback = serializers.SerializerMethodField()
@@ -4740,6 +4743,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "content",
             "sequence",
             "run",
+            "run_status",
             "thinking",
             "completed_at",
             "feedback",
@@ -4756,6 +4760,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "content",
             "sequence",
             "run",
+            "run_status",
             "thinking",
             "completed_at",
             "feedback",

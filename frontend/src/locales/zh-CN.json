@@ -565,7 +565,9 @@
       "followUps": {
         "detail": "请详细说明「{topic}」",
         "details": "「{topic}」还有哪些关键细节或边界？",
-        "sources": "这些结论分别来自哪些来源？"
+        "sources": "这些结论分别来自哪些来源？",
+        "expand": "更多追问建议",
+        "collapse": "收起追问建议"
       },
       "attachFile": "上传图片或文档",
       "attachmentUploading": "上传中",
@@ -649,6 +651,7 @@
       "previewLoading": "正在加载预览…",
       "previewFailed": "预览失败，请改用下载。",
       "htmlPreviewRestricted": "此预览已禁用脚本和外部网络请求。",
+      "htmlPreviewKeyboardHint": "使用键盘阅读时，可选择「查看源代码」。",
       "enterFullscreen": "进入全屏",
       "exitFullscreen": "退出全屏",
       "runInline": "同步执行",
@@ -674,6 +677,17 @@
       "agentActivity": "Agent 活动",
       "runtime": {
         "planTitle": "执行计划",
+        "toolProgress": {
+          "active": "正在执行：{activities}",
+          "processing": "正在处理结果…",
+          "separator": "、",
+          "read_files": "读取文件",
+          "github": "采集 GitHub 数据",
+          "gitlab": "采集 GitLab 数据",
+          "jira": "采集 Jira 数据",
+          "review_evidence": "读取采集结果",
+          "run_skill_script": "运行技能脚本"
+        },
         "stageTitle": "任务进度",
         "planProgress": "已完成 {completed}/{total}",
         "planProgressCurrent": "已完成 {completed}/{total} · 当前：{currentTitle}",
@@ -810,6 +824,7 @@
       "searchSessions": "搜索会话",
       "searchSessionsPlaceholder": "搜索会话标题",
       "noSearchResults": "没有找到匹配的会话",
+      "searchSessionsFailed": "暂时无法加载会话，请重试。",
       "progress": {
         "plan": "执行计划",
         "planRunning": "正在执行计划",

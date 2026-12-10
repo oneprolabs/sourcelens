@@ -5312,13 +5312,18 @@ class LensApiTests(TestCase):
         session, run, output = self._make_output_file()
         finished_at = timezone.now()
         run.finished_at = finished_at
-        run.save(update_fields=["finished_at"])
+        run.status = Run.Status.DONE
+        run.save(update_fields=["finished_at", "status"])
+        # Finalization links the persisted answer back to the successful Run.
+        run.output_message.run = run
+        run.output_message.save(update_fields=["run"])
 
         response = self.client.get(f"/api/lens/sessions/{session.uuid}/messages/")
 
         self.assertEqual(response.status_code, 200)
         question = next(m for m in response.data if m["role"] == "user")
         answer = next(m for m in response.data if m["role"] == "assistant")
+        self.assertEqual(answer["run_status"], Run.Status.DONE)
         self.assertIsNone(question["completed_at"])
         self.assertEqual(
             answer["completed_at"],

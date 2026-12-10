@@ -565,7 +565,9 @@
       "followUps": {
         "detail": "Tell me more about “{topic}”",
         "details": "What are the key details or caveats of “{topic}”?",
-        "sources": "Which sources support these conclusions?"
+        "sources": "Which sources support these conclusions?",
+        "expand": "More follow-up suggestions",
+        "collapse": "Collapse follow-up suggestions"
       },
       "attachFile": "Upload image or document",
       "attachmentUploading": "Uploading",
@@ -649,6 +651,7 @@
       "previewLoading": "Loading preview…",
       "previewFailed": "Preview failed, please download instead.",
       "htmlPreviewRestricted": "Scripts and external network requests are disabled in this preview.",
+      "htmlPreviewKeyboardHint": "To read the source with the keyboard, choose View source.",
       "enterFullscreen": "Enter fullscreen",
       "exitFullscreen": "Exit fullscreen",
       "runInline": "Run inline",
@@ -674,6 +677,17 @@
       "agentActivity": "Agent activity",
       "runtime": {
         "planTitle": "Plan",
+        "toolProgress": {
+          "active": "In progress: {activities}",
+          "processing": "Processing results…",
+          "separator": ", ",
+          "read_files": "Reading files",
+          "github": "Collecting GitHub data",
+          "gitlab": "Collecting GitLab data",
+          "jira": "Collecting Jira data",
+          "review_evidence": "Reading collected data",
+          "run_skill_script": "Running a skill script"
+        },
         "stageTitle": "Task progress",
         "planProgress": "Completed {completed}/{total}",
         "planProgressCurrent": "Completed {completed}/{total} · Current: {currentTitle}",
@@ -810,6 +824,7 @@
       "searchSessions": "Search conversations",
       "searchSessionsPlaceholder": "Search conversation titles",
       "noSearchResults": "No conversations match your search",
+      "searchSessionsFailed": "Could not load conversations. Please try again.",
       "progress": {
         "plan": "Execution plan",
         "planRunning": "Running the plan",

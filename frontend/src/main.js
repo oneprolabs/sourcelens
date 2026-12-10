@@ -3,7 +3,7 @@ import { createPinia } from 'pinia'
 import * as Sentry from '@sentry/vue'
 import App from './App.vue'
 import router from './router'
-import i18n from './i18n'
+import i18n, { initializeUiLanguage } from './i18n'
 import { toDocumentLang } from './utils/documentLang'
 import { usePreferencesStore } from './store/preferences'
 import { requiresLightManagementTheme } from './utils/theme'
@@ -45,15 +45,12 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 }
 
 app.use(pinia)
-app.use(router)
 app.use(i18n)
 
 const preferencesStore = usePreferencesStore()
 preferencesStore.setThemeOverride(
   requiresLightManagementTheme(window.location.pathname) ? 'light' : null
 )
-preferencesStore.loadFromLocalStorage()
-document.documentElement.lang = toDocumentLang(i18n.global.locale.value)
 
 router.afterEach((to) => {
   preferencesStore.setThemeOverride(
@@ -61,4 +58,12 @@ router.afterEach((to) => {
   )
 })
 
-app.mount('#app')
+async function mountApp() {
+  await initializeUiLanguage()
+  preferencesStore.loadFromLocalStorage()
+  document.documentElement.lang = toDocumentLang(i18n.global.locale.value)
+  app.use(router)
+  app.mount('#app')
+}
+
+void mountApp()

@@ -153,6 +153,7 @@ const props = defineProps({
     default: ''
   },
   confirmation: Boolean,
+  initialFocusSelector: String,
   descriptionId: {
     type: String,
     default: undefined
@@ -264,7 +265,12 @@ function activateDialog() {
   registerDialog(dialogToken)
   window.addEventListener('keydown', handleKeydown)
   nextTick(() => {
-    ;(getFocusableElements()[0] || dialogRef.value)?.focus()
+    if (!dialogActive || !isTopDialog(dialogToken)) return
+    const elements = getFocusableElements()
+    const first = props.initialFocusSelector
+      ? elements.find((element) => element.matches(props.initialFocusSelector))
+      : null
+    ;(first || elements[0] || dialogRef.value)?.focus()
   })
 }
 

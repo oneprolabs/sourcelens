@@ -47,7 +47,11 @@ test('preview moves focus inside, traps Tab, and restores its opener', async () 
     isTopDialog: () => true
   })
   vm.runInContext(script, context)
-  context.panel = { querySelectorAll: () => [first, last], focus() {} }
+  context.panel = {
+    querySelectorAll: () => [first, last],
+    contains: (element) => [close, first, last].includes(element),
+    focus() {}
+  }
   context.close = close
   vm.runInContext(
     'previewPanel.value = panel; closeButton.value = close; activateDialog()',
@@ -71,6 +75,10 @@ test('preview moves focus inside, traps Tab, and restores its opener', async () 
 
   document.activeElement = first
   context.event = { key: 'Tab', shiftKey: true, preventDefault() {} }
+  vm.runInContext('onKeydown(event)', context)
+  assert.equal(document.activeElement, last)
+
+  document.activeElement = opener
   vm.runInContext('onKeydown(event)', context)
   assert.equal(document.activeElement, last)
   vm.runInContext('deactivateDialog()', context)

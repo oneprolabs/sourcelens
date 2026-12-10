@@ -13,11 +13,12 @@ export function useTenantLogo(version = ref(0)) {
   }
 
   watch(
-    () => [
-      userStore.userInfo?.id,
-      userStore.delegation?.delegation_id,
-      userStore.delegation?.tenant?.uuid || userStore.userInfo?.tenant?.uuid,
-      version.value
+    [
+      () => userStore.userInfo?.id,
+      () => userStore.delegation?.delegation_id,
+      () =>
+        userStore.delegation?.tenant?.uuid || userStore.userInfo?.tenant?.uuid,
+      version
     ],
     async ([userId, , tenantId]) => {
       const request = ++generation

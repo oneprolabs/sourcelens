@@ -362,6 +362,9 @@ function onKeydown(event) {
     if (!first) {
       event.preventDefault()
       previewPanel.value?.focus()
+    } else if (!previewPanel.value.contains(document.activeElement)) {
+      event.preventDefault()
+      ;(event.shiftKey ? last : first).focus()
     } else if (event.shiftKey && document.activeElement === first) {
       event.preventDefault()
       last.focus()
@@ -531,13 +534,27 @@ onUnmounted(() => {
 
         <div
           class="preview-body"
-          :tabindex="kind === 'docx' && !loading && !failed ? 0 : undefined"
+          :class="{ 'preview-body--html': kind === 'html' && !showSource }"
+          :tabindex="
+            (kind === 'docx' || (kind === 'html' && showSource)) &&
+            !loading &&
+            !failed
+              ? 0
+              : undefined
+          "
+          :role="kind === 'html' && showSource ? 'region' : undefined"
+          :aria-label="
+            kind === 'html' && showSource
+              ? t('lens.chat.viewSource')
+              : undefined
+          "
         >
           <div
             v-if="kind === 'html' && !showSource"
             class="preview-security-note"
           >
             {{ t('lens.chat.htmlPreviewRestricted') }}
+            {{ t('lens.chat.htmlPreviewKeyboardHint') }}
           </div>
           <div
             v-if="kind === 'pptx'"
@@ -616,6 +633,7 @@ onUnmounted(() => {
             :srcdoc="htmlPreviewDocument"
             :title="file.filename"
             class="preview-frame"
+            tabindex="-1"
             sandbox=""
           ></iframe>
 
@@ -927,6 +945,20 @@ html[data-theme='dark'] .preview-backdrop--drawer {
 .preview-panel--drawer .preview-frame {
   flex: 1;
   min-height: 200px;
+}
+/* The report gets the remaining space below its security notice. */
+.preview-body.preview-body--html {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.preview-body--html > .preview-security-note {
+  flex: none;
+}
+.preview-body.preview-body--html > .preview-frame {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
 }
 .preview-panel--drawer .preview-security-note {
   flex: none;
