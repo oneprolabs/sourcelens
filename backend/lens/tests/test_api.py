@@ -5314,6 +5314,9 @@ class LensApiTests(TestCase):
         run.finished_at = finished_at
         run.status = Run.Status.DONE
         run.save(update_fields=["finished_at", "status"])
+        # Finalization links the persisted answer back to the successful Run.
+        run.output_message.run = run
+        run.output_message.save(update_fields=["run"])
 
         response = self.client.get(f"/api/lens/sessions/{session.uuid}/messages/")
 
