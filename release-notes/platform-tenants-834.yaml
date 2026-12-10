@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: "Improved tenant directory pagination, summary recovery, and suspension confirmation on small screens."
+zh-CN: "改善租户目录分页、摘要重试和小屏幕停用确认。"

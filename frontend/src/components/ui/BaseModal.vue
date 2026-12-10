@@ -12,13 +12,18 @@
         v-if="show"
         ref="dialogRef"
         class="fixed inset-0 z-[70] overflow-y-auto"
-        :class="{ 'modal-confirmation': confirmation }"
+        :class="{
+          'modal-confirmation': confirmation,
+          'modal-fit-viewport': viewportBounds
+        }"
+        :style="viewportBounds"
         :role="confirmation ? 'alertdialog' : 'dialog'"
         aria-modal="true"
         :aria-label="title"
         :aria-describedby="descriptionId"
         :tabindex="confirmation ? -1 : undefined"
         @click="handleBackdropClick"
+        @focusin="revealFocusedControl"
       >
         <div
           class="modal-position flex min-h-full items-center justify-center p-4"
@@ -38,6 +43,7 @@
           >
             <div
               v-if="show"
+              ref="panelRef"
               tabindex="-1"
               data-modal-panel
               class="relative transform overflow-hidden rounded-lg bg-surface text-left shadow-xl transition-all w-full max-h-[90vh] sm:max-h-[90vh] flex flex-col my-4 sm:my-8"
@@ -81,7 +87,7 @@
 
               <!-- Scrollable Content -->
               <div
-                class="flex-1 overflow-y-auto -webkit-overflow-scrolling-touch min-h-0"
+                class="modal-scroll-content flex-1 overflow-y-auto -webkit-overflow-scrolling-touch min-h-0"
               >
                 <div class="modal-body bg-surface px-4 py-4 sm:px-6 sm:py-4">
                   <template v-if="confirmation">
@@ -154,6 +160,7 @@ const props = defineProps({
   },
   confirmation: Boolean,
   initialFocusSelector: String,
+  fitVisualViewport: Boolean,
   descriptionId: {
     type: String,
     default: undefined
@@ -181,6 +188,8 @@ const props = defineProps({
 
 const emit = defineEmits(['close'])
 const dialogRef = ref(null)
+const panelRef = ref(null)
+const viewportBounds = ref(null)
 
 const focusableSelector = [
   'a[href]',
@@ -193,6 +202,7 @@ const focusableSelector = [
 
 let previousFocus = null
 let dialogActive = false
+let visualViewport = null
 const dialogToken = Symbol('base-modal')
 
 const iconClasses = computed(() => {
@@ -257,6 +267,39 @@ function handleKeydown(event) {
   }
 }
 
+function revealFocusedControl() {
+  const panel = panelRef.value
+  const control = document.activeElement
+  if (!viewportBounds.value || !panel || !panel.contains(control)) return
+
+  const visible = panel.getBoundingClientRect()
+  const focused = control.getBoundingClientRect()
+  if (focused.top < visible.top + 4) {
+    panel.scrollTop += focused.top - visible.top - 4
+  } else if (focused.bottom > visible.bottom - 4) {
+    panel.scrollTop += focused.bottom - visible.bottom + 4
+  }
+}
+
+function syncVisualViewport() {
+  const { offsetLeft, offsetTop, width, height } = visualViewport
+  const constrained =
+    offsetLeft > 1 ||
+    offsetTop > 1 ||
+    width < document.documentElement.clientWidth - 1 ||
+    height < document.documentElement.clientHeight - 1
+
+  viewportBounds.value = constrained
+    ? {
+        left: `${offsetLeft}px`,
+        top: `${offsetTop}px`,
+        width: `${width}px`,
+        height: `${height}px`
+      }
+    : null
+  if (constrained) nextTick(revealFocusedControl)
+}
+
 function activateDialog() {
   if (dialogActive) return
   dialogActive = true
@@ -264,6 +307,12 @@ function activateDialog() {
   acquireBodyScrollLock()
   registerDialog(dialogToken)
   window.addEventListener('keydown', handleKeydown)
+  if (props.fitVisualViewport && window.visualViewport) {
+    visualViewport = window.visualViewport
+    visualViewport.addEventListener('resize', syncVisualViewport)
+    visualViewport.addEventListener('scroll', syncVisualViewport)
+    syncVisualViewport()
+  }
   nextTick(() => {
     if (!dialogActive || !isTopDialog(dialogToken)) return
     const elements = getFocusableElements()
@@ -278,6 +327,12 @@ function deactivateDialog() {
   if (!dialogActive) return
   dialogActive = false
   window.removeEventListener('keydown', handleKeydown)
+  if (visualViewport) {
+    visualViewport.removeEventListener('resize', syncVisualViewport)
+    visualViewport.removeEventListener('scroll', syncVisualViewport)
+    visualViewport = null
+    viewportBounds.value = null
+  }
   unregisterDialog(dialogToken)
   releaseBodyScrollLock()
   const focusTarget = previousFocus
@@ -306,6 +361,27 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.modal-fit-viewport {
+  inset: auto;
+  overflow: hidden;
+}
+.modal-fit-viewport .modal-position {
+  min-height: 0;
+  height: 100%;
+  padding-block: 0;
+}
+.modal-fit-viewport [data-modal-panel] {
+  max-height: 100%;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+  transition-property: opacity, transform;
+}
+.modal-fit-viewport .modal-scroll-content {
+  flex: none;
+  overflow: visible;
+}
 .modal-confirmation {
   --confirmation-warning: #c27a0a;
   --confirmation-warning-bg: #fff4de;

@@ -9,10 +9,23 @@
     panel-class="platform-summary-drawer tenant-summary-drawer"
     @close="emit('close')"
   >
-    <BaseLoading v-if="summaryLoading" />
-    <div v-else-if="summaryError" class="tenant-summary-error" role="alert">
-      {{ t('management.platformTenantsLoadFailed') }}
-      <button type="button" class="tenant-retry" @click="emit('retry')">
+    <BaseLoading v-if="summaryLoading && !summaryError" />
+    <div v-else-if="summaryError" class="tenant-drawer-error">
+      <p role="alert">{{ t('management.platformTenantsLoadFailed') }}</p>
+      <button
+        ref="summaryRetry"
+        type="button"
+        class="tenant-retry"
+        :aria-disabled="summaryLoading"
+        :aria-busy="summaryLoading"
+        @click="!summaryLoading && emit('retry')"
+      >
+        <component
+          :is="summaryLoading ? LoaderCircle : RotateCw"
+          :size="14"
+          :class="{ 'motion-safe:animate-spin': summaryLoading }"
+          aria-hidden="true"
+        />
         {{ t('common.tryAgain') }}
       </button>
     </div>
@@ -21,7 +34,9 @@
         <LockKeyhole :size="16" aria-hidden="true" />
         {{ t('management.delegationHint') }}
       </p>
-      <h3>{{ t('management.tenantSummary') }}</h3>
+      <h3 ref="summaryHeading" class="tenant-retry-target" tabindex="-1">
+        {{ t('management.tenantSummary') }}
+      </h3>
       <dl>
         <div>
           <dt>{{ t('management.groupMembers') }}</dt>
@@ -40,9 +55,13 @@
           <dd>{{ formatNumber(tenant.run_count_7d) }}</dd>
         </div>
         <div>
-          <dt>{{ t('management.tenantSharedNodes') }}</dt>
+          <dt>{{ t('management.tenantVisibleNodes') }}</dt>
           <dd>
-            {{ nodesLoading || nodesError ? '—' : sharedNodes.length }}
+            {{
+              nodesLoading || nodesError
+                ? '—'
+                : formatNumber(sharedNodes.length)
+            }}
           </dd>
         </div>
         <div>
@@ -54,10 +73,6 @@
                 : '—'
             }}
           </dd>
-        </div>
-        <div>
-          <dt>{{ t('management.tenantCreatedAt') }}</dt>
-          <dd>{{ formatDate(tenant.created_at) }}</dd>
         </div>
       </dl>
       <section class="tenant-administrators">
@@ -82,29 +97,48 @@
         </p>
       </section>
       <section class="tenant-shared-nodes">
-        <h3>{{ t('management.tenantSharedNodes') }}</h3>
-        <p class="tenant-shared-nodes-hint">
-          {{ t('management.tenantSharedNodesHint') }}
-        </p>
-        <BaseLoading v-if="nodesLoading" />
-        <p
-          v-else-if="nodesError"
-          class="tenant-shared-nodes-message"
-          role="alert"
-        >
-          {{ t('management.tenantSharedNodesLoadFailed') }}
-          <button type="button" class="tenant-retry" @click="fetchSharedNodes">
+        <h3 ref="nodesHeading" class="tenant-retry-target" tabindex="-1">
+          {{ t('management.tenantSharedNodes') }}
+        </h3>
+        <BaseLoading v-if="nodesLoading && !nodesError" />
+        <div v-else-if="nodesError" class="tenant-drawer-error">
+          <p role="alert">{{ t('management.tenantSharedNodesLoadFailed') }}</p>
+          <button
+            ref="nodesRetry"
+            type="button"
+            class="tenant-retry"
+            :aria-disabled="nodesLoading"
+            :aria-busy="nodesLoading"
+            @click="fetchSharedNodes(true)"
+          >
+            <component
+              :is="nodesLoading ? LoaderCircle : RotateCw"
+              :size="14"
+              :class="{ 'motion-safe:animate-spin': nodesLoading }"
+              aria-hidden="true"
+            />
             {{ t('common.tryAgain') }}
           </button>
-        </p>
+        </div>
         <p v-else-if="!sharedNodes.length" class="tenant-shared-nodes-message">
-          {{ t('common.noData') }}
+          {{ t('tenantSetup.nodeSelection.empty') }}
         </p>
         <ul v-else class="tenant-shared-nodes-list">
           <li v-for="node in sharedNodes" :key="node.uuid">
-            <span class="tenant-node-icon"
-              ><Shield :size="16" aria-hidden="true" /></span
-            ><strong>{{ node.name }}</strong>
+            <span class="tenant-node-icon">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z" />
+              </svg>
+            </span>
+            <strong>{{ node.name }}</strong>
             <span
               class="tenant-node-status"
               :class="
@@ -117,6 +151,15 @@
             </span>
           </li>
         </ul>
+      </section>
+      <section class="tenant-details">
+        <h3>{{ t('management.tenantDetails') }}</h3>
+        <dl>
+          <div>
+            <dt>{{ t('management.tenantCreatedAt') }}</dt>
+            <dd>{{ formatDate(tenant.created_at) }}</dd>
+          </div>
+        </dl>
       </section>
     </div>
     <template #footer>
@@ -142,8 +185,8 @@
 </template>
 
 <script setup>
-import { LockKeyhole, Shield } from '@lucide/vue'
-import { ref, watch } from 'vue'
+import { LoaderCircle, LockKeyhole, RotateCw, Shield } from '@lucide/vue'
+import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { tenantStatusLabel } from '@/admin/utils/tenantStatus'
 
@@ -164,16 +207,24 @@ const { t, locale } = useI18n()
 const sharedNodes = ref([])
 const nodesLoading = ref(false)
 const nodesError = ref(false)
+const summaryHeading = ref(null)
+const summaryRetry = ref(null)
+const nodesHeading = ref(null)
+const nodesRetry = ref(null)
 let nodeRequest = 0
 
-async function fetchSharedNodes() {
+async function fetchSharedNodes(retry = false) {
+  if (retry && nodesLoading.value) return
   const request = ++nodeRequest
   nodesLoading.value = true
-  nodesError.value = false
+  if (!retry) nodesError.value = false
   try {
     const data = await listLensNodes({ tenant_uuid: props.tenant?.uuid })
     if (!Array.isArray(data)) throw new Error('Invalid node list')
-    if (request === nodeRequest) sharedNodes.value = data
+    if (request === nodeRequest) {
+      sharedNodes.value = data
+      nodesError.value = false
+    }
   } catch {
     if (request === nodeRequest) nodesError.value = true
   } finally {
@@ -188,6 +239,26 @@ watch(
     else nodeRequest++
   }
 )
+
+function focusRecoveredSection(button, heading) {
+  const owner = button?.ownerDocument
+  const tenantId = props.tenant?.uuid
+  if (!tenantId || !owner || owner.activeElement !== button) return
+  nextTick(() => {
+    if (props.tenant?.uuid === tenantId && owner.activeElement === owner.body)
+      heading.value?.focus()
+  })
+}
+
+watch(
+  () => props.summaryError,
+  (failed) => {
+    if (!failed) focusRecoveredSection(summaryRetry.value, summaryHeading)
+  }
+)
+watch(nodesError, (failed) => {
+  if (!failed) focusRecoveredSection(nodesRetry.value, nodesHeading)
+})
 
 function publicNodeStatus(status) {
   return ['online', 'offline', 'unresponsive', 'draining'].includes(status)
@@ -213,13 +284,43 @@ function formatNumber(value) {
 </script>
 
 <style scoped>
-.tenant-retry {
-  margin-left: 8px;
-  color: var(--sl-brand-strong);
-}
-.tenant-summary-error {
+.tenant-drawer-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   color: var(--sl-text-muted);
   font-size: 13px;
+}
+.tenant-retry {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 14px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 8px;
+  color: var(--sl-text-primary);
+  font-weight: 500;
+  line-height: 1.25;
+}
+.tenant-retry:not([aria-disabled='true']):hover {
+  background: var(--sl-bg-hover);
+}
+.tenant-retry[aria-disabled='true'] {
+  cursor: wait;
+}
+.tenant-retry:focus-visible,
+.tenant-retry-target:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
+  .tenant-retry {
+    min-height: 44px;
+  }
 }
 .tenant-delegation-hint {
   display: flex;
@@ -262,7 +363,7 @@ function formatNumber(value) {
   content: '';
 }
 .tenant-summary dl {
-  margin: 24px 0 14px;
+  margin: 24px 0 0;
 }
 .tenant-summary dl > div {
   display: grid;
@@ -286,9 +387,20 @@ function formatNumber(value) {
   font-size: 12.5px;
   line-height: 1.5;
 }
-.tenant-administrators,
-.tenant-shared-nodes {
+.tenant-administrators {
   margin-top: 16px;
+}
+.tenant-shared-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 30px;
+}
+.tenant-details {
+  margin-top: 16px;
+}
+.tenant-details dl {
+  margin-top: 10px;
 }
 .tenant-administrators table {
   width: 100%;
@@ -308,17 +420,15 @@ function formatNumber(value) {
   font-weight: 500;
 }
 .tenant-administrators-empty,
-.tenant-shared-nodes-hint,
 .tenant-shared-nodes-message {
-  margin: 10px 0;
   color: var(--sl-text-muted);
   font-size: 12px;
+  line-height: 1.4;
 }
 .tenant-shared-nodes-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 12px;
 }
 .tenant-shared-nodes-list li {
   display: flex;
@@ -341,6 +451,10 @@ function formatNumber(value) {
   border-radius: 10px;
   background: rgb(var(--sl-bg-selected-rgb));
   color: var(--sl-text-muted);
+}
+.tenant-node-icon svg {
+  width: 17px;
+  height: 17px;
 }
 .tenant-shared-nodes-list strong {
   min-width: 0;
@@ -392,6 +506,22 @@ function formatNumber(value) {
 @media (max-width: 820px) {
   .tenant-summary dl > div {
     grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .tenant-node-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .tenant-node-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .tenant-shared-nodes-list strong {
+    font-size: 13px;
+  }
+  .tenant-node-status {
+    min-height: 20px;
+    padding-inline: 9px;
+    font-size: 11px;
   }
 }
 </style>
