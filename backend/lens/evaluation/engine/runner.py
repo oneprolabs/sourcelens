@@ -52,7 +52,9 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=No
     )
     online = nodes_available_to_tenant(tenant_id, online)
     if require_acp:
-        online = online.filter(labels__acp_code_qa_v1=True)
+        from lens.services import acp_node_capability
+
+        online = online.filter(**{f"labels__{acp_node_capability(assistant.capability)}": True})
     if pool == LensNode.Pool.DEFAULT and assistant is not None and assistant.lensnode_id:
         bound = online.filter(pk=assistant.lensnode_id).first()
         return [bound] if bound is not None else []
@@ -62,7 +64,7 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=No
         return [
             node
             for node in _compatible_execution_lensnodes(assistant, run_source=Run.Source.USER, tenant_id=tenant_id)
-            if node.pool == pool and (not require_acp or supports_acp_runtime(node))
+            if node.pool == pool and (not require_acp or supports_acp_runtime(node, assistant.capability))
         ]
     if assistant is not None:
         from lens.services import _bound_datasource_lensnode_ids

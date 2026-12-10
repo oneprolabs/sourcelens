@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: "Private direct general-chat assistants can opt into ACP and use their bound Skills and supported plugins on compatible nodes."
+zh-CN: "私有直连通用聊天助手可以选择 ACP，并在兼容节点上使用已绑定的技能和受支持的插件。"
+es: "Los asistentes privados de chat directo pueden elegir ACP y usar sus habilidades y complementos compatibles en nodos compatibles."

@@ -48,6 +48,19 @@ class EvaluationACPTests(TestCase):
         self.node.save(update_fields=["pool"])
         self.assertEqual(_select_node(batch)[0], self.node)
 
+    def test_general_chat_evaluation_waits_for_general_chat_acp_node(self):
+        GlobalSetting.objects.create(key="evaluation.execution_pool", value="evaluation")
+        self.assistant.capability = Assistant.Capability.GENERAL_CHAT
+        self.assistant.save(update_fields=["capability"])
+        self.node.pool = "evaluation"
+        self.node.save(update_fields=["pool"])
+
+        batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
+        self.assertIsNone(_select_node(batch)[0])
+        self.node.labels["acp_general_chat_v1"] = True
+        self.node.save(update_fields=["labels"])
+        self.assertEqual(_select_node(batch)[0], self.node)
+
     def test_batch_does_not_switch_runtime_when_assistant_is_edited(self):
         acp_batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
         Assistant.objects.filter(pk=self.assistant.pk).update(use_acp=False)

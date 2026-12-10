@@ -611,7 +611,7 @@ class LensServiceTests(TransactionTestCase):
     def test_acp_general_chat_never_silently_drops_bound_mcp(self, get_channel_layer, mock_async_to_sync):
         """An unsupported MCP binding fails before a command reaches the node."""
         self.lensnode.tasks = [{"name": "general_chat"}]
-        self.lensnode.labels = {"acp_code_qa_v1": True}
+        self.lensnode.labels = {"acp_general_chat_v1": True}
         self.lensnode.save(update_fields=["tasks", "labels"])
         self.assistant.visibility = Assistant.Visibility.PRIVATE
         self.assistant.capability = Assistant.Capability.GENERAL_CHAT
