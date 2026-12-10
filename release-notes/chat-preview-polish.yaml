@@ -1,0 +1,17 @@
+type: fix
+audience: user
+en: >-
+  Saved chats open without waiting for shares or reloading completed answers, and
+  only the needed translations load. Unsent text survives a refresh or chat
+  switch. Search accepts typing immediately and lets you retry failed requests.
+  Mobile chat keeps one follow-up visible and puts PDF export and feedback in
+  More. Report previews scroll in one place and support keyboard dismissal.
+  Timestamps have more room, account status is easier to read, and the guide
+  opens from the account menu. Progress reflects active file reads and data
+  collection.
+zh-CN: >-
+  历史会话无需等待分享列表或重复加载已完成的回答，界面仅加载所需语言。
+  刷新或切换会话后保留文字草稿；会话搜索可立即输入，失败可重试。
+  窄屏默认展示一条追问，PDF 导出与反馈移入「更多」。
+  HTML 预览只滚动报告正文，支持键盘关闭。加大时间戳间距和账号状态字号，
+  新手指引移入账号菜单。执行进度按实际文件读取和数据采集更新。

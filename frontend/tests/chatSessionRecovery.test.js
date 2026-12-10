@@ -204,6 +204,35 @@ test('a delayed final history response cannot overwrite a newer visit to the sam
   assert.equal(context.currentRun.value.uuid, 'run-new')
 })
 
+test('a completed answer in history does not fetch run details or reload messages', async () => {
+  const answer = { role: 'assistant', run: 'run-a', run_status: 'done', content: 'Answer' }
+  const context = chatContext({
+    messages: ref([{ role: 'user', run: 'run-a' }, answer]),
+    runStatusResolvingSessionUuid: ref('a'),
+    getRun: async () => assert.fail('must not fetch a known completed run'),
+    listMessages: async () => assert.fail('must keep the loaded messages')
+  })
+  await context.maybeResumeActiveRun('a', () => true)
+  assert.equal(context.runStatusResolvingSessionUuid.value, '')
+  assert.equal(context.messages.value[1], answer)
+})
+
+test('an older completed answer does not suppress recovery of a newer run', async () => {
+  const context = chatContext({
+    messages: ref([
+      { role: 'assistant', run: 'run-a', run_status: 'done' },
+      { role: 'user', run: 'run-b', run_status: 'awaiting_user_input' }
+    ]),
+    getRun: async (uuid) => {
+      assert.equal(uuid, 'run-b')
+      return { uuid, status: 'awaiting_user_input' }
+    },
+    listMessages: async () => [{ role: 'assistant', run: 'run-b' }]
+  })
+  await context.maybeResumeActiveRun('a', () => true)
+  assert.equal(context.currentRun.value.status, 'awaiting_user_input')
+})
+
 test('an active history placeholder remains visible as live progress before SSE sync', async () => {
   const streaming = deferred()
   const thinking = {

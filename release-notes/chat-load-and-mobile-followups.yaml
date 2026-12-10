@@ -1,9 +1,0 @@
-type: fix
-audience: user
-en: >-
-  Open saved conversations without waiting for the share list, download only the
-  translations needed for the current language and English fallback, and show one
-  follow-up suggestion by default on narrow screens.
-zh-CN: >-
-  打开历史会话无需等待分享列表，仅下载当前语言和英语回退所需的翻译，
-  窄屏默认只显示一条追问建议，其余可展开。

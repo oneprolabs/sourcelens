@@ -29,7 +29,6 @@ export const useUserStore = defineStore('user', () => {
   const token = ref(localStorage.getItem('access_token'))
   const loading = ref(false)
   const error = ref(null)
-  let pendingAuthCheck = Promise.resolve()
   let pendingSessionCheck = null
 
   // Getters
@@ -146,7 +145,6 @@ export const useUserStore = defineStore('user', () => {
     user.value = null
     token.value = null
     delegation.value = null
-    pendingAuthCheck = Promise.resolve()
     localStorage.removeItem('access_token')
     localStorage.removeItem('refresh_token')
     sessionStorage.removeItem('tenant_delegation')
@@ -181,9 +179,6 @@ export const useUserStore = defineStore('user', () => {
 
     if (!pendingSessionCheck) {
       pendingSessionCheck = (async () => {
-        await pendingAuthCheck
-        if (user.value) return true
-
         try {
           const response = await authApi.getProfile()
           user.value = response.data.data || response.data
@@ -206,42 +201,6 @@ export const useUserStore = defineStore('user', () => {
     }
 
     return pendingSessionCheck
-  }
-
-  const checkAuthStatus = async () => {
-    if (user.value) {
-      return user.value
-    }
-
-    if (pendingSessionCheck) {
-      await pendingSessionCheck.catch(() => false)
-      if (user.value) return user.value
-    }
-
-    await pendingAuthCheck
-    if (user.value) {
-      return user.value
-    }
-
-    pendingAuthCheck = (async () => {
-      try {
-        const response = await authApi.getProfile()
-        const data = response.data.data || response.data
-        user.value = data
-        if (!token.value && localStorage.getItem('access_token')) {
-          token.value = localStorage.getItem('access_token')
-        }
-        await loadUserPreferences()
-        return data
-      } catch (err) {
-        if (err?.response?.status !== 502 && err?.code !== 'ERR_BAD_RESPONSE') {
-          console.error('Check auth status failed:', err)
-        }
-        return null
-      }
-    })()
-
-    return pendingAuthCheck
   }
 
   const updateProfile = async (profileData) => {
@@ -310,7 +269,6 @@ export const useUserStore = defineStore('user', () => {
     logout,
     clearAuthState,
     checkAuth,
-    checkAuthStatus,
     updateProfile,
     updateLanguage,
     setDelegation,

@@ -1,7 +1,0 @@
-type: fix
-audience: user
-en: >-
-  Give message timestamps their own space below user messages so the next
-  answer does not crowd them.
-zh-CN: >-
-  为用户消息下方的时间戳留出独立空间，避免下一条回答压住时间。

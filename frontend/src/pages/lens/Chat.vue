@@ -572,19 +572,6 @@
             {{ assistantName }}
           </span>
         </div>
-        <button
-          v-if="
-            !isAnonymous && !historyOpen && !showMyShares && selectedSession
-          "
-          type="button"
-          class="sidebar-collapse-btn"
-          :disabled="isSessionShareDisabled(selectedSession)"
-          :aria-label="t('common.share')"
-          :title="t('common.share')"
-          @click="openSessionShare(selectedSession)"
-        >
-          <Share2 :size="19" :stroke-width="2" aria-hidden="true" />
-        </button>
         <router-link
           v-if="assistantSlug && !isAnonymous && !historyOpen && !showMyShares"
           :to="{
@@ -684,18 +671,6 @@
             <MessagesSquare :size="15" :stroke-width="2" aria-hidden="true" />
             <span>{{ t('lens.qa.publicListLink') }}</span>
           </router-link>
-          <button
-            v-if="!isAnonymous && selectedSession"
-            type="button"
-            class="chat-header-link chat-header-link-share"
-            :disabled="isSessionShareDisabled(selectedSession)"
-            :aria-label="t('common.share')"
-            :title="t('common.share')"
-            @click="openSessionShare(selectedSession)"
-          >
-            <Share2 :size="13" :stroke-width="2" aria-hidden="true" />
-            <span>{{ t('common.share') }}</span>
-          </button>
           <router-link
             v-if="assistantSlug && !isAnonymous"
             :to="{
@@ -1426,11 +1401,7 @@
                       :key="file.uuid"
                       class="deliverable-card"
                     >
-                      <button
-                        type="button"
-                        class="deliverable-open"
-                        @click="handleCardClick(file)"
-                      >
+                      <div class="deliverable-file">
                         <span class="deliverable-thumb">
                           <FileText :size="17" />
                         </span>
@@ -1442,7 +1413,7 @@
                             fileTypeLabel(file)
                           }}</span>
                         </span>
-                      </button>
+                      </div>
                       <span class="deliverable-actions">
                         <button
                           v-if="isPreviewable(file)"
@@ -1557,6 +1528,12 @@
                       />
                     </svg>
                   </button>
+                  <RowActionMenu
+                    v-if="isMobile && message.content"
+                    class="message-more-actions"
+                    :actions="answerMoreActions(message)"
+                    @select="handleAnswerMoreAction(message, $event)"
+                  />
                   <template v-if="!isMobile">
                     <button
                       v-if="message.content"
@@ -5528,10 +5505,13 @@ function retrySelectedSession() {
 // mid-answer), re-attach the SSE stream so the live thinking panel and
 // streamed answer resume, then finalize like a normal run.
 async function maybeResumeActiveRun(sessionUuid, isCurrentLoad) {
-  // the latest message carrying a run uuid (the user message of the most
-  // recent turn) tells us whether that turn is still in progress
-  const withRun = [...messages.value].reverse().find((m) => m.run)
-  if (!withRun) {
+  const withRun = [...messages.value].reverse().find((message) => message.run)
+  // Only a successful answer in this exact history snapshot can skip
+  // reconciliation. A newer turn or an older server must still resolve its run.
+  if (
+    !withRun ||
+    (withRun.role === 'assistant' && withRun.run_status === 'done')
+  ) {
     runStatusResolvingSessionUuid.value = ''
     return
   }
@@ -6189,11 +6169,30 @@ function closeCodeCitation() {
   citationSourceError.value = ''
 }
 
-function handleCardClick(file) {
-  if (isPreviewable(file)) {
-    openPreview(file)
-  } else {
-    downloadOutputFile(file)
+function answerMoreActions(message) {
+  const actions = [
+    { key: 'pdf', label: t('lens.qa.exportPdf'), icon: Download }
+  ]
+  if (!isAnonymous.value && message.run) {
+    for (const [key, label, icon] of [
+      ['positive', 'feedbackHelpful', ThumbsUp],
+      ['negative', 'feedbackUnhelpful', ThumbsDown]
+    ]) {
+      actions.push({
+        key,
+        label: t(`lens.chat.${label}`),
+        icon: message.feedback === key ? Check : icon,
+        disabled: isFeedbackUpdating(message.run)
+      })
+    }
+  }
+  return actions
+}
+
+function handleAnswerMoreAction(message, action) {
+  if (action === 'pdf') void exportQa(message)
+  if (action === 'positive' || action === 'negative') {
+    void setFeedback(message, action)
   }
 }
 
@@ -6511,7 +6510,9 @@ onMounted(async () => {
   // Hydration changes isAuthenticated, which triggers the authentication
   // watcher and bootstraps the page once the user state is ready.
   if (!userStore.user && localStorage.getItem('access_token')) {
-    await userStore.checkAuthStatus()
+    // Use the same in-flight session check as the app shell.
+    const authenticated = await userStore.checkAuth().catch(() => null)
+    if (authenticated === false && scrollRef.value) void bootstrap()
   }
 })
 
@@ -9355,7 +9356,7 @@ onBeforeUnmount(() => {
   @apply border-primary-300 shadow-soft;
 }
 
-.deliverable-open {
+.deliverable-file {
   @apply flex min-w-0 flex-1 items-center gap-3 text-left;
 }
 
