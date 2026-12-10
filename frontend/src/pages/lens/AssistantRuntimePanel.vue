@@ -196,7 +196,7 @@ const changes = computed(() =>
 const showAcp = computed(
   () =>
     props.assistant.visibility === 'private' &&
-    props.assistant.capability === 'code_analysis' &&
+    ['code_analysis', 'general_chat'].includes(props.assistant.capability) &&
     (props.assistant.mode || props.assistant.routing_mode || 'direct') ===
       'direct'
 )

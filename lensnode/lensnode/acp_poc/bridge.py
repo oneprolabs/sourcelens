@@ -28,6 +28,7 @@ def serve_gateway(
     complete=None,
     verify=True,
     timeout=90,
+    max_model_calls=MAX_MODEL_CALLS,
 ):
     """Expose only Responses on loopback; never pass the node token to the agent."""
     key = secrets.token_urlsafe(32)
@@ -38,7 +39,7 @@ def serve_gateway(
         def call_model(payload):
             nonlocal calls
             with call_lock:
-                if calls >= MAX_MODEL_CALLS:
+                if calls >= max_model_calls:
                     raise ValueError("ACP model call limit reached")
                 calls += 1
             headers = {"Authorization": f"Bearer {node_token}", "Accept-Encoding": "identity"}

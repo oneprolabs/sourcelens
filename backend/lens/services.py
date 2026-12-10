@@ -3460,6 +3460,9 @@ def dispatch_run_to_lensnode(
     runtime_snapshot = dict(execution.runtime_snapshot or {})
     chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
+    acp_resources = use_acp and execution.task == "general_chat"
+    if acp_resources and execution.loaded_mcps:
+        raise LensNodeDispatchError("ACP_MCP_UNSUPPORTED")
     if use_acp and chatgpt_read_only:
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not LensNode.objects.filter(
@@ -3644,11 +3647,11 @@ def dispatch_run_to_lensnode(
                     runtime_snapshot.get("routing_assistant_explicit")
                 ),
                 "subagents": _runtime_subagents(runtime_snapshot.get("subagents", [])),
-                "loaded_skills": [] if use_acp else resolve_loaded_skill_environment(
+                "loaded_skills": [] if use_acp and not acp_resources else resolve_loaded_skill_environment(
                     execution.loaded_skills
                 ),
                 "loaded_mcps": [] if use_acp else resolve_loaded_mcp_environment(execution.loaded_mcps),
-                "loaded_plugins": [] if use_acp else execution.loaded_plugins,
+                "loaded_plugins": [] if use_acp and not acp_resources else execution.loaded_plugins,
                 "decision_gates": decision_gates,
                 "decision_analyses": decision_analyses,
                 "decision_model": runtime_snapshot.get("decision_model") or {},

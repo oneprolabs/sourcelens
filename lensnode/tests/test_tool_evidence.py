@@ -70,6 +70,60 @@ def test_exact_concurrent_requests_and_resume_reuse_one_authorized_snapshot(tmp_
     assert restored.completion_checks("Ready") == []
 
 
+def test_acp_retries_final_answer_until_real_saved_evidence_is_read(tmp_path):
+    import threading
+    from langchain.tools import tool
+    from lensnode.acp_poc.workspace_tools import SourceWorkspace
+    from lensnode.acp_runtime import complete_with_sources, validate_acp_candidate
+    from lensnode.agent_runtime.capabilities import CapabilityBoundaryMiddleware
+
+    _, extensions, _, _, invoke = setup_source(tmp_path)
+
+    @tool
+    def jira_activity_summary() -> str:
+        """Get saved Jira activity."""
+        return invoke("jira_activity_summary", {}, SimpleNamespace(tool_call_id="source"))
+
+    jira_activity_summary.metadata = {"capability_family": "plugin"}
+
+    class Collector:
+        def collect(self):
+            return []
+
+        def invalidate(self):
+            pass
+
+    collector = Collector()
+    capabilities = CapabilityBoundaryMiddleware()
+    turns = []
+
+    def model(request):
+        turns.append(request)
+        if len(turns) == 1:
+            return {"message": {"tool_calls": [{"id": "source", "function": {
+                "name": "jira_activity_summary", "arguments": "{}",
+            }}]}}
+        if len(turns) == 2:
+            return {"message": {"content": "Ready"}}
+        if len(turns) == 3:
+            assert "read_tool_evidence" in request["messages"][-1]["content"]
+            return {"message": {"tool_calls": [{"id": "read", "function": {
+                "name": "read_tool_evidence", "arguments": "{}",
+            }}]}}
+        return {"message": {"content": "Report ready"}}
+
+    answer = complete_with_sources(
+        {"messages": []}, model, SourceWorkspace({"target_dirs": []}), threading.Event(), {},
+        max_turns=5, max_tools=3, notify=lambda *_args, **_kwargs: None,
+        additional_tools=[jira_activity_summary, *extensions.tools], capabilities=capabilities,
+        validate_candidate=lambda text: validate_acp_candidate(
+            text, extensions, collector, capabilities, ("plugin:jira_activity_summary",), {}, None, "report",
+        ),
+    )
+    assert answer["message"]["content"] == "Report ready"
+    assert extensions.completion_checks("Report ready") == []
+
+
 @pytest.mark.parametrize("change", ["connection", "run", "arguments"])
 def test_snapshots_do_not_cross_binding_run_or_arguments(tmp_path, change):
     _, _, _, calls, invoke = setup_source(tmp_path)

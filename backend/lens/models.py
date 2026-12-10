@@ -386,7 +386,7 @@ class Assistant(TimestampedUUIDModel):
                 condition=Q(use_acp=False)
                 | Q(
                     visibility="private",
-                    capability="code_analysis",
+                    capability__in=["code_analysis", "general_chat"],
                     routing_mode="direct",
                     is_system=False,
                 ),
@@ -470,12 +470,12 @@ class Assistant(TimestampedUUIDModel):
 
     @property
     def can_use_acp(self):
-        """Restrict the ACP choice to private direct code assistants."""
+        """Restrict ACP to private direct code and general-chat assistants."""
         return (
             not self.is_system
             and self.visibility == self.Visibility.PRIVATE
             and self.routing_mode == self.RoutingMode.DIRECT
-            and self.capability == self.Capability.CODE_ANALYSIS
+            and self.capability in {self.Capability.CODE_ANALYSIS, self.Capability.GENERAL_CHAT}
         )
 
     def is_accessible_by(self, user):
