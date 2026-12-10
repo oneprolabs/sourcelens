@@ -64,6 +64,8 @@ function chatContext(overrides = {}) {
     },
     clearAttachments() {},
     rememberChat() {},
+    activateDraft() {},
+    draftKeyForSession: (uuid) => uuid,
     scrollToBottom() {},
     clearUnreadSession() {},
     refreshUnreadSessions() {},

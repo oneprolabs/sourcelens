@@ -1,0 +1,9 @@
+type: fix
+audience: user
+en: >-
+  Keep unsent chat text when changing conversations or refreshing the tab.
+  Type immediately in conversation search and retry failed searches without
+  clearing the query. Keep keyboard focus in HTML report previews.
+zh-CN: >-
+  切换会话或刷新标签页后保留未发送的消息。会话搜索打开即可输入，
+  加载失败后可保留关键词重试。修复 HTML 报告预览的键盘焦点。

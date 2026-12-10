@@ -651,6 +651,7 @@
       "previewLoading": "Loading preview…",
       "previewFailed": "Preview failed, please download instead.",
       "htmlPreviewRestricted": "Scripts and external network requests are disabled in this preview.",
+      "htmlPreviewKeyboardHint": "To read the source with the keyboard, choose View source.",
       "enterFullscreen": "Enter fullscreen",
       "exitFullscreen": "Exit fullscreen",
       "runInline": "Run inline",
@@ -812,6 +813,7 @@
       "searchSessions": "Search conversations",
       "searchSessionsPlaceholder": "Search conversation titles",
       "noSearchResults": "No conversations match your search",
+      "searchSessionsFailed": "Could not load conversations. Please try again.",
       "progress": {
         "plan": "Execution plan",
         "planRunning": "Running the plan",

@@ -422,6 +422,7 @@
     <BaseModal
       :show="!isAnonymous && sessionSearchOpen"
       :title="t('lens.chat.searchSessions')"
+      initial-focus-selector="input[type=search]"
       @close="closeSessionSearch"
     >
       <input
@@ -433,27 +434,54 @@
         :aria-label="t('lens.chat.searchSessions')"
       />
       <div class="mt-3 max-h-[50vh] space-y-1 overflow-y-auto">
-        <button
-          v-for="session in searchedSessions"
-          :key="session.uuid"
-          type="button"
-          class="session-search-result"
-          @click="selectSearchedSession(session)"
+        <p
+          v-if="sessionSearchStatus === 'loading'"
+          class="session-list-empty"
+          role="status"
         >
-          <span class="truncate">
-            {{ session.title || t('lens.chat.untitledSession') }}
-          </span>
-          <span class="session-search-result-state">
-            {{
-              session.archived
-                ? t('lens.chat.archivedSessions')
-                : t('lens.chat.sessions')
-            }}
-          </span>
-        </button>
-        <p v-if="!searchedSessions.length" class="session-list-empty">
+          {{ t('common.loading') }}
+        </p>
+        <div
+          v-else-if="sessionSearchStatus === 'error'"
+          class="session-list-empty"
+        >
+          <p role="status">{{ t('lens.chat.searchSessionsFailed') }}</p>
+          <BaseButton
+            size="sm"
+            variant="outline"
+            class="mt-2"
+            @click="retrySessionSearch"
+          >
+            {{ t('lens.chat.retryAction') }}
+          </BaseButton>
+        </div>
+        <p
+          v-else-if="!searchedSessions.length"
+          class="session-list-empty"
+          role="status"
+        >
           {{ t('lens.chat.noSearchResults') }}
         </p>
+        <template v-else>
+          <button
+            v-for="session in searchedSessions"
+            :key="session.uuid"
+            type="button"
+            class="session-search-result"
+            @click="selectSearchedSession(session)"
+          >
+            <span class="truncate">
+              {{ session.title || t('lens.chat.untitledSession') }}
+            </span>
+            <span class="session-search-result-state">
+              {{
+                session.archived
+                  ? t('lens.chat.archivedSessions')
+                  : t('lens.chat.sessions')
+              }}
+            </span>
+          </button>
+        </template>
       </div>
     </BaseModal>
 
@@ -2687,6 +2715,13 @@ import {
   promptSuggestionKeys
 } from '@/pages/lens/chatPromptSuggestions'
 import { buildFollowUpSuggestions } from '@/pages/lens/chatFollowUps'
+import {
+  chatDraftKey,
+  chatDraftOwner,
+  clearSentChatDraft,
+  readChatDraft,
+  writeChatDraft
+} from '@/pages/lens/chatDraft'
 import { resolveChatViewport } from '@/pages/lens/chatViewport'
 import { createStreamTextBuffer } from '@/pages/lens/streamBuffer'
 import { recoverRunStream } from '@/pages/lens/chatRunStream'
@@ -2818,7 +2853,20 @@ const messageError = ref(false)
 const feedbackUpdatingRuns = ref(new Set())
 const selectedAssistantUuid = ref('')
 const selectedSessionUuid = ref('')
-const question = ref('')
+const draftOwner = computed(() =>
+  userStore.isAuthenticated
+    ? chatDraftOwner(userStore.user, userStore.delegation)
+    : null
+)
+const composerText = ref('')
+let activeDraftKey = null
+const question = computed({
+  get: () => composerText.value,
+  set: (text) => {
+    composerText.value = text
+    writeChatDraft(activeDraftKey, text)
+  }
+})
 const deepThinking = ref(null)
 const attachments = ref([])
 const fileInput = ref(null)
@@ -2865,6 +2913,8 @@ const sessionSearchOpen = ref(false)
 const sessionSearchQuery = ref('')
 const sessionSearchInput = ref(null)
 const sessionSearchResults = ref([])
+const sessionSearchStatus = ref('loading')
+let sessionSearchGeneration = 0
 const searchedSessions = computed(() => {
   const query = sessionSearchQuery.value.trim().toLocaleLowerCase()
   if (!query) return sessionSearchResults.value
@@ -2877,6 +2927,7 @@ const deletingSession = ref(false)
 const renamingSessionUuid = ref('')
 const renameDraft = ref('')
 const composerRef = ref(null)
+watch(composerRef, autoResizeTextarea, { flush: 'post' })
 const scrollRef = ref(null)
 const composerWrapRef = ref(null)
 const mobileViewportStyle = ref({})
@@ -3005,6 +3056,20 @@ const selectedSessionArchived = computed(
 function rememberChat(sessionUuid = '') {
   if (isSmartCollaborationRoute.value || isAnonymous.value) return
   saveRecentChat(userStore.user, selectedAssistant.value?.slug, sessionUuid)
+}
+
+function draftKeyForSession(sessionUuid) {
+  const assistant = isSmartCollaborationRoute.value
+    ? 'smart'
+    : selectedAssistantUuid.value
+  return chatDraftKey(draftOwner.value, assistant, sessionUuid)
+}
+
+function activateDraft(key) {
+  if (activeDraftKey === key && key) return
+  activeDraftKey = key
+  composerText.value = readChatDraft(key)
+  nextTick(() => autoResizeTextarea(composerRef.value))
 }
 
 const routingCandidates = computed(() => {
@@ -4438,6 +4503,7 @@ async function bootstrap({ retry = false } = {}) {
   }
   sessionListGeneration += 1
   sessionLoadGeneration += 1
+  closeSessionSearch()
   // Reset transient chat state up front so the previous assistant's draft,
   // active-run/stream state, or messages cannot leak across an assistant
   // switch (this runs on every slug change, before the async session load
@@ -4445,7 +4511,7 @@ async function bootstrap({ retry = false } = {}) {
   // session load below throws, an empty uuid would leave the composer
   // permanently disabled. A stale submit during the brief load window is
   // instead guarded inside submit() by binding to the session it started in.
-  question.value = ''
+  activateDraft(null)
   mentionedAssistantUuids.value = []
   currentRun.value = null
   runStatusResolvingSessionUuid.value = ''
@@ -4766,9 +4832,15 @@ async function loadSessions(
   if (focusComposer) await nextTick(() => composerRef.value?.focus())
 }
 
-async function openSessionSearch() {
+function openSessionSearch() {
   sessionSearchOpen.value = true
   sessionSearchQuery.value = ''
+  void loadSessionSearch()
+}
+
+async function loadSessionSearch() {
+  const generation = ++sessionSearchGeneration
+  sessionSearchStatus.value = 'loading'
   const slug = selectedAssistant.value?.slug || ''
   try {
     const routingMode = isSmartCollaborationConversation.value ? 'smart' : ''
@@ -4776,22 +4848,31 @@ async function openSessionSearch() {
       listSessions(slug, { routingMode }),
       listSessions(slug, { archived: true, routingMode })
     ])
+    if (generation !== sessionSearchGeneration) return
     sessionSearchResults.value = [
       ...recent.map((session) => ({ ...session, archived: false })),
       ...archived.map((session) => ({ ...session, archived: true }))
     ]
+    sessionSearchStatus.value = 'ready'
   } catch {
-    sessionSearchResults.value = []
+    if (generation === sessionSearchGeneration) {
+      sessionSearchStatus.value = 'error'
+    }
   }
-  await nextTick(() => sessionSearchInput.value?.focus())
+}
+
+function retrySessionSearch() {
+  sessionSearchInput.value?.focus()
+  void loadSessionSearch()
 }
 
 function closeSessionSearch() {
   sessionSearchOpen.value = false
+  sessionSearchGeneration += 1
 }
 
 async function selectSearchedSession(session) {
-  sessionSearchOpen.value = false
+  closeSessionSearch()
   if (showArchivedSessions.value !== session.archived) {
     showArchivedSessions.value = session.archived
     sessions.value = sessionSearchResults.value.filter(
@@ -4852,10 +4933,7 @@ async function createNewSession(
     return null
   }
 
-  if (
-    preserveDraft &&
-    (loadGeneration !== sessionLoadGeneration || path !== route.path)
-  ) {
+  if (loadGeneration !== sessionLoadGeneration || path !== route.path) {
     return null
   }
 
@@ -4870,15 +4948,20 @@ async function createNewSession(
     sessions.value = [session, ...sessions.value]
   }
   sortManagedSessions()
+  const previousDraftKey = activeDraftKey
+  const previousText = question.value
   selectedSessionUuid.value = session.uuid
+  activateDraft(draftKeyForSession(session.uuid))
+  if (preserveDraft) {
+    question.value = previousText
+    writeChatDraft(previousDraftKey, '')
+  }
   rememberChat(session.uuid)
   if (isSmartCollaborationConversation.value) {
     routingScopeDraft.value = [...(session.allowed_assistant_uuids || [])]
   }
   if (!preserveDraft) {
-    question.value = ''
     mentionedAssistantUuids.value = []
-    if (composerRef.value) composerRef.value.style.height = 'auto'
     clearAttachments()
   }
   retryDraft.value = null
@@ -4913,7 +4996,7 @@ function clearSessionSelection(updateRoute = true) {
   rememberChat()
   messages.value = []
   currentRun.value = null
-  question.value = ''
+  activateDraft(draftKeyForSession(''))
   mentionedAssistantUuids.value = []
   retryDraft.value = null
   clarificationAnswers.value = {}
@@ -5361,6 +5444,9 @@ async function selectSession(session, updateRoute = true) {
   messageError.value = false
   if (sessionChanged) {
     messages.value = []
+    activateDraft(null)
+    mentionedAssistantUuids.value = []
+    retryDraft.value = null
   }
   let loadedMessages
   try {
@@ -5387,12 +5473,7 @@ async function selectSession(session, updateRoute = true) {
   // Session history is ready for display. An active run's SSE can stay open
   // for minutes, so it must not keep the whole chat behind the page loader.
   booted.value = true
-  if (sessionChanged) {
-    question.value = ''
-    mentionedAssistantUuids.value = []
-    retryDraft.value = null
-    if (composerRef.value) composerRef.value.style.height = 'auto'
-  }
+  activateDraft(draftKeyForSession(session.uuid))
   if (updateRoute) {
     router.replace({
       path: route.path,
@@ -5734,22 +5815,20 @@ async function submit() {
     try {
       const session = await createNewSession(
         false,
-        routingScopeAssistantUuids.value
+        routingScopeAssistantUuids.value,
+        { preserveDraft: true }
       )
-      if (!session) {
-        question.value = draftTextAtSubmit
-        return
-      }
+      if (!session) return
     } finally {
       sessionCreationInProgress.value = false
     }
-    question.value = draftTextAtSubmit
   }
   // Bind this submit to the session it started in. If the user switches
   // assistant/session mid-flight, the stream is aborted on purpose — that is
   // not a failure, so we must not restore the draft, alarm the user, or write
   // into the now-current assistant's state.
   const sessionAtSubmit = selectedSessionUuid.value
+  const draftKeyAtSubmit = activeDraftKey
   const viewGeneration = ++sessionLoadGeneration
   const isCurrentView = () =>
     viewGeneration === sessionLoadGeneration &&
@@ -5779,7 +5858,7 @@ async function submit() {
     submissionText,
     mentionAssistantsAtSubmit
   )
-  question.value = ''
+  if (question.value === draftTextAtSubmit) composerText.value = ''
   mentionedAssistantUuids.value = []
   // Snapshot ready attachments, clear the composer strip, and keep the object
   // URLs alive for the optimistic bubble until the server reload replaces it.
@@ -5851,6 +5930,14 @@ async function submit() {
     const run = await createRun(sessionAtSubmit, preparedSubmission.payload)
     submittedRunUuid = run.uuid
     if (
+      clearSentChatDraft(draftKeyAtSubmit, draftTextAtSubmit) &&
+      activeDraftKey === draftKeyAtSubmit &&
+      question.value === draftTextAtSubmit
+    ) {
+      composerText.value = ''
+      nextTick(() => autoResizeTextarea(composerRef.value))
+    }
+    if (
       pendingRunSubmission.value?.idempotencyKey ===
       preparedSubmission.submission.idempotencyKey
     ) {
@@ -5902,10 +5989,13 @@ async function submit() {
     }
     if (!isCurrentView()) return
     messages.value = messages.value.filter((m) => m.uuid !== '__optimistic__')
-    question.value = draftTextAtSubmit
-    deepThinking.value = deepThinkingAtSubmit
-    mentionedAssistantUuids.value = mentionUuidsAtSubmit
-    retryDraft.value = retryDraftAtSubmit
+    if (!question.value) {
+      question.value = draftTextAtSubmit
+      deepThinking.value = deepThinkingAtSubmit
+      mentionedAssistantUuids.value = mentionUuidsAtSubmit
+      retryDraft.value = retryDraftAtSubmit
+      nextTick(() => autoResizeTextarea(composerRef.value))
+    }
     // Only a 4xx response proves that the Run transaction rejected the
     // request. Network and server failures are ambiguous: the attachments may
     // already be bound to a committed Run and cannot be reused by a retry.
@@ -6322,9 +6412,11 @@ function closeDeleteSession() {
 async function doDeleteSession() {
   const session = deleteSessionTarget.value
   if (!session || deletingSession.value) return
+  const deletedDraftKey = draftKeyForSession(session.uuid)
   deletingSession.value = true
   try {
     await deleteSession(session.uuid)
+    writeChatDraft(deletedDraftKey, '')
     sessions.value = sessions.value.filter((s) => s.uuid !== session.uuid)
     if (clearUnreadSession(window.localStorage, session.uuid)) {
       refreshUnreadSessions()
@@ -6388,13 +6480,7 @@ watch(
   { immediate: true }
 )
 
-watch(
-  () => userStore.isAuthenticated,
-  (isAuthenticated, wasAuthenticated) => {
-    if (isAuthenticated === wasAuthenticated) return
-    bootstrap()
-  }
-)
+watch([() => userStore.isAuthenticated, draftOwner], () => bootstrap())
 
 function syncOnlineStatus() {
   isOffline.value = !navigator.onLine
@@ -6426,6 +6512,7 @@ onBeforeUnmount(() => {
   bootstrapGeneration += 1
   sessionLoadGeneration += 1
   sessionListGeneration += 1
+  sessionSearchGeneration += 1
   window.removeEventListener('storage', handleCompletionStorage)
   window.removeEventListener('keydown', handleSessionNavigationKey)
   window.removeEventListener('focus', handleCompletionVisibility)

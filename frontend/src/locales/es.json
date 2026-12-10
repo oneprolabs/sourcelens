@@ -651,6 +651,7 @@
       "previewLoading": "Cargando vista previa…",
       "previewFailed": "Vista previa fallida, por favor descargue en su lugar.",
       "htmlPreviewRestricted": "Los scripts y las solicitudes de red externas están desactivados en esta vista previa.",
+      "htmlPreviewKeyboardHint": "Para leer el código con el teclado, selecciona Ver código fuente.",
       "enterFullscreen": "Entrar en pantalla completa",
       "exitFullscreen": "Salir de pantalla completa",
       "runInline": "Ejecutar en línea",
@@ -812,6 +813,7 @@
       "searchSessions": "Buscar conversaciones",
       "searchSessionsPlaceholder": "Buscar títulos de conversaciones",
       "noSearchResults": "No hay conversaciones que coincidan",
+      "searchSessionsFailed": "No se pudieron cargar las conversaciones. Vuelve a intentarlo.",
       "progress": {
         "plan": "Plan de ejecución",
         "planRunning": "Ejecutando el plan",
