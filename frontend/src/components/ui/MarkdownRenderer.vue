@@ -19,6 +19,7 @@ import { Marked, Renderer } from 'marked'
 import { useI18n } from 'vue-i18n'
 import { copyToClipboard } from '@/utils/clipboard'
 import { sanitizeHtml, escapeHtml } from '@/utils/sanitize'
+import { resolveDeliverableLink } from '@/utils/deliverableLinks'
 import { linkifyReferences } from '@/utils/inlineReferences'
 import { renderMindmap } from '@/utils/mindmap'
 
@@ -35,13 +36,17 @@ const props = defineProps({
     type: Array,
     default: () => []
   },
+  deliverables: {
+    type: Array,
+    default: null
+  },
   streaming: {
     type: Boolean,
     default: false
   }
 })
 
-const emit = defineEmits(['reference-click'])
+const emit = defineEmits(['reference-click', 'deliverable-click'])
 
 const { t } = useI18n()
 const copyResetTimers = new WeakMap()
@@ -131,6 +136,16 @@ renderer.table = (token) => {
 // window.opener. (sanitizeHtml already allows target/rel attributes.)
 renderer.link = function link({ href, title, text, tokens }) {
   const inner = tokens && tokens.length ? this.parser.parseInline(tokens) : text
+  if (props.deliverables) {
+    const file = resolveDeliverableLink(href, props.deliverables)
+    if (file === null) return inner
+    if (file) {
+      return (
+        '<button type="button" class="markdown-deliverable" ' +
+        `data-markdown-deliverable="${escapeHtml(file.uuid)}">${inner}</button>`
+      )
+    }
+  }
   const titleAttr = title ? ` title="${title}"` : ''
   return (
     `<a href="${href}"${titleAttr} target="_blank" ` +
@@ -336,6 +351,15 @@ const renderedContent = computed(() => {
 })
 
 async function handleMarkdownClick(event) {
+  const output = event.target.closest('button[data-markdown-deliverable]')
+  if (output && props.deliverables) {
+    const file = props.deliverables.find(
+      (item) => item.uuid === output.dataset.markdownDeliverable
+    )
+    if (file?.url) emit('deliverable-click', file)
+    return
+  }
+
   const reference = event.target.closest('[data-inline-citation-id]')
   if (reference) {
     emit('reference-click', reference.dataset.inlineCitationId)
@@ -1179,8 +1203,14 @@ function setMindmapZoom(mindmap, zoom, focusX, focusY) {
   }
 }
 
-.markdown-content :deep(a) {
+.markdown-content :deep(a),
+.markdown-content :deep(.markdown-deliverable) {
   @apply text-primary-600 hover:text-primary-700 underline;
+}
+
+.markdown-content :deep(.markdown-deliverable) {
+  @apply text-left;
+  overflow-wrap: anywhere;
 }
 
 .markdown-content :deep(.inline-citation) {
