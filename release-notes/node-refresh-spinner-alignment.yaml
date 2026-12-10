@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: Centered the loading spinner in the platform console's node refresh button.
+zh-CN: 修复平台控制台节点页面刷新按钮的加载图标偏移。

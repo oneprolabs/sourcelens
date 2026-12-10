@@ -1148,7 +1148,7 @@ onUnmounted(() => {
   flex: none;
   padding: 0;
 }
-.lensnode-heading-refresh > svg {
+.lensnode-heading-refresh :deep(> svg) {
   margin: 0;
 }
 .lensnode-health-alert {
