@@ -2027,7 +2027,10 @@ def build_general_chat_tools(
         directory, for example "scripts/report.sh", "scripts/tool.py" or
         "bin/linux-amd64/glab". Prefer one call that batches the work over
         many per-record calls. Per-run call and raw-output byte budgets
-        apply. Analyze saved stdout_ref results instead of rerunning a
+        apply. The selected Skill's bound environment is injected into the
+        script, but is not available to general shell commands. An empty shell
+        environment does not mean the Skill configuration is missing.
+        Analyze saved stdout_ref results instead of rerunning a
         script whose output was externalized.
         For final files, scripts may read SOURCELENS_DELIVERABLE_DIR or receive
         {{SOURCELENS_DELIVERABLE_DIR}}/filename in args. The host resolves that
