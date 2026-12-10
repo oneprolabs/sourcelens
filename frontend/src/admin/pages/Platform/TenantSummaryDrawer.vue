@@ -24,10 +24,6 @@
       <h3>{{ t('management.tenantSummary') }}</h3>
       <dl>
         <div>
-          <dt>{{ t('management.tenantAdministrators') }}</dt>
-          <dd>{{ tenantAdminEmails(tenant) || '—' }}</dd>
-        </div>
-        <div>
           <dt>{{ t('management.groupMembers') }}</dt>
           <dd>{{ formatNumber(tenant.member_count) }}</dd>
         </div>
@@ -64,6 +60,27 @@
           <dd>{{ formatDate(tenant.created_at) }}</dd>
         </div>
       </dl>
+      <section class="tenant-administrators">
+        <h3>{{ t('management.tenantAdministrators') }}</h3>
+        <table
+          v-if="tenant.admin_emails?.length"
+          :aria-label="t('management.tenantAdministrators')"
+        >
+          <thead>
+            <tr>
+              <th scope="col">{{ t('auth.email') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="email in tenant.admin_emails" :key="email">
+              <td>{{ email }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="tenant-administrators-empty">
+          {{ t('common.noData') }}
+        </p>
+      </section>
       <section class="tenant-shared-nodes">
         <h3>{{ t('management.tenantSharedNodes') }}</h3>
         <p class="tenant-shared-nodes-hint">
@@ -172,10 +189,6 @@ watch(
   }
 )
 
-function tenantAdminEmails(tenant) {
-  return (tenant.admin_emails || []).join(', ')
-}
-
 function publicNodeStatus(status) {
   return ['online', 'offline', 'unresponsive', 'draining'].includes(status)
     ? status
@@ -273,9 +286,28 @@ function formatNumber(value) {
   font-size: 12.5px;
   line-height: 1.5;
 }
+.tenant-administrators,
 .tenant-shared-nodes {
   margin-top: 16px;
 }
+.tenant-administrators table {
+  width: 100%;
+  margin-top: 10px;
+  table-layout: fixed;
+  text-align: start;
+  font-size: 12.5px;
+}
+.tenant-administrators :is(th, td) {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--sl-border-soft);
+  overflow-wrap: anywhere;
+}
+.tenant-administrators th {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+  font-weight: 500;
+}
+.tenant-administrators-empty,
 .tenant-shared-nodes-hint,
 .tenant-shared-nodes-message {
   margin: 10px 0;
