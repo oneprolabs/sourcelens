@@ -7,7 +7,7 @@ import os
 import signal
 
 
-async def ask(command, workspace, question, env, emit, *, timeout=120):
+async def ask(command, workspace, question, env, emit, *, timeout=120, instruction=None):
     """Run one text prompt, returning only the selected session's assistant output."""
     process = await asyncio.create_subprocess_exec(
         *command,
@@ -70,8 +70,9 @@ async def ask(command, workspace, question, env, emit, *, timeout=120):
                     {
                         "type": "text",
                         "text": (
-                            "Answer using read-only repository inspection. "
-                            "Cite relative file paths and line numbers.\n\n" + question
+                            (instruction if instruction is not None else
+                             "Answer using read-only repository inspection. Cite relative file paths and line numbers.")
+                            + "\n\n" + question
                         ),
                     }
                 ],

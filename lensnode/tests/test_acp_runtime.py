@@ -201,6 +201,259 @@ def test_unexpected_model_tool_never_reaches_agent():
         )
 
 
+def test_acp_bridge_executes_only_registered_tool_with_validated_arguments(tmp_path):
+    from langchain_core.tools import tool
+
+    @tool
+    def lookup_record(record_id: int) -> str:
+        """Read one record."""
+        return json.dumps({"id": record_id})
+
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    requests = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            assert "lookup_record" in [item["function"]["name"] for item in request["tools"]]
+            return {"message": {"tool_calls": [{"id": "1", "function": {
+                "name": "lookup_record", "arguments": '{"record_id": 12}',
+            }}]}}
+        assert json.loads(request["messages"][-1]["content"]) == {"id": 12}
+        return {"message": {"content": "done"}}
+
+    result = complete_with_sources(
+        {"messages": []}, model, workspace, threading.Event(), {},
+        max_turns=2, max_tools=1, notify=lambda *_args, **_kwargs: None,
+        additional_tools=[lookup_record],
+    )
+    assert result["message"]["content"] == "done"
+
+
+def test_acp_bridge_does_not_call_unregistered_tools():
+    from langchain_core.tools import tool
+
+    invoked = []
+
+    @tool
+    def permitted() -> str:
+        """The only permitted operation."""
+        invoked.append(True)
+        return "ok"
+
+    with pytest.raises(ValueError, match="Unexpected ACP source tool"):
+        complete_with_sources(
+            {"messages": []},
+            lambda _: {"message": {"tool_calls": [{"function": {"name": "shell_command"}}]}},
+            None, threading.Event(), {}, max_turns=2, max_tools=1,
+            notify=lambda *_args, **_kwargs: None, additional_tools=[permitted],
+        )
+    assert not invoked
+
+
+def test_acp_bridge_rejects_invalid_tool_arguments_without_leaking_errors(tmp_path):
+    from langchain_core.tools import tool
+
+    invoked = []
+
+    @tool
+    def lookup_record(record_id: int) -> str:
+        """Read one record."""
+        invoked.append(record_id)
+        return "ok"
+
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    calls = 0
+
+    def model(request):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"message": {"tool_calls": [{"id": "1", "function": {
+                "name": "lookup_record", "arguments": '{"record_id":"private-value"}',
+            }}]}}
+        assert "private-value" not in request["messages"][-1]["content"]
+        assert json.loads(request["messages"][-1]["content"])["error"] == "TOOL_CALL_FAILED"
+        return {"message": {"content": "failed"}}
+
+    complete_with_sources(
+        {"messages": []}, model, workspace, threading.Event(), {},
+        max_turns=2, max_tools=1, notify=lambda *_args, **_kwargs: None,
+        additional_tools=[lookup_record],
+    )
+    assert not invoked
+
+
+def test_acp_bridge_provides_a_host_owned_plugin_call_identity(tmp_path):
+    from langchain.tools import ToolRuntime, tool
+
+    seen = []
+
+    def invoke(runtime: ToolRuntime, **arguments) -> str:
+        seen.append((runtime.tool_call_id, arguments))
+        return json.dumps({"ok": True})
+
+    operation = tool(
+        "authorized_lookup", description="Look up an item.",
+        args_schema={"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+    )(invoke)
+    workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    requests = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return {"message": {"tool_calls": [{"id": "model-id", "function": {
+                "name": "authorized_lookup", "arguments": '{"name":"example"}',
+            }}]}}
+        return {"message": {"content": "done"}}
+
+    complete_with_sources(
+        {"messages": []}, model, workspace, threading.Event(), {},
+        max_turns=2, max_tools=1, notify=lambda *_args, **_kwargs: None,
+        additional_tools=[operation],
+    )
+    assert len(seen) == 1
+    assert seen[0][0].startswith("acp-tool:")
+    assert seen[0][1] == {"name": "example"}
+
+
+def test_acp_bridge_executes_bound_skill_script(tmp_path):
+    from lensnode.agent_tools import build_general_chat_tools
+    from lensnode.runtime_resources import RuntimeResources
+
+    skill_dir = tmp_path / "skills" / "report"
+    script = skill_dir / "scripts" / "report.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text('#!/bin/sh\nprintf "%s" "$REPORT_VALUE"\n')
+    script.chmod(0o755)
+    resources = RuntimeResources(
+        root=tmp_path, skill_paths=[str(skill_dir)], context_skill_contents=[],
+        skill_environments={"report": {"REPORT_VALUE": "skill-only-value"}},
+        mcp_config_path=tmp_path / "mcp.json",
+    )
+    skill_tools = build_general_chat_tools({}, resources)
+    source = SourceWorkspace({"target_dirs": []})
+    requests = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return {"message": {"tool_calls": [{"id": "script", "function": {
+                "name": "run_skill_script", "arguments": json.dumps({
+                    "skill": "report", "script": "scripts/report.sh",
+                }),
+            }}]}}
+        result = json.loads(request["messages"][-1]["content"])
+        assert result["ok"] is True
+        assert result["stdout"] == "skill-only-value"
+        return {"message": {"content": "done"}}
+
+    complete_with_sources(
+        {"messages": []}, model, source, threading.Event(), {}, max_turns=2, max_tools=1,
+        notify=lambda *_args, **_kwargs: None, additional_tools=skill_tools,
+    )
+
+
+def test_acp_resource_tools_enforce_plugin_execution_policy(tmp_path):
+    from langchain_core.tools import tool
+    from lensnode.acp_runtime import prepare_acp_tools
+    from lensnode.plugin_agent import AgentExecutionPolicy, AgentExtension, AgentExtensions
+    from lensnode.runtime_resources import RuntimeResources
+    from types import SimpleNamespace
+
+    @tool
+    def approved_lookup() -> str:
+        """Return authorized data."""
+        return "ok"
+
+    class Restricted(AgentExtension):
+        def execution_policy(self, route, tools):
+            return AgentExecutionPolicy(route, allowed_tool_names=frozenset({"approved_lookup"}))
+
+    resources = RuntimeResources(
+        root=tmp_path, skill_paths=[], context_skill_contents=[], skill_environments={}, mcp_config_path=tmp_path / "mcp",
+    )
+    tools, _, _ = prepare_acp_tools(
+        {}, resources, SimpleNamespace(), None, None, lambda *_args: None,
+        extensions=AgentExtensions([Restricted()]), plugin_tools=[approved_lookup],
+    )
+    assert [item.name for item in tools] == ["approved_lookup"]
+
+
+def test_acp_bridge_applies_policy_to_source_tools(tmp_path):
+    source = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
+    with pytest.raises(ValueError, match="Unexpected ACP source tool"):
+        complete_with_sources(
+            {"messages": []},
+            lambda request: {"message": {"tool_calls": [{"function": {"name": "read_source_file"}}]}},
+            source, threading.Event(), {}, max_turns=2, max_tools=1, notify=lambda *_args, **_kwargs: None,
+            allowed_source_tools=set(),
+        )
+
+
+def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path):
+    import asyncio
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from lensnode import acp_runtime
+    from lensnode.runtime_resources import RuntimeResources
+
+    script = tmp_path / "skills" / "report" / "scripts" / "run.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text('#!/bin/sh\nprintf "%s" "$REPORT_VALUE"\n')
+    script.chmod(0o755)
+    resources = RuntimeResources(
+        root=tmp_path, skill_paths=[str(script.parent.parent)], context_skill_contents=["Use report skill."],
+        skill_environments={"report": {"REPORT_VALUE": "report-data"}}, mcp_config_path=tmp_path / "mcp.json",
+    )
+    config = SimpleNamespace(
+        acp_agent_path="/bin/true", workspace_path=str(tmp_path), tool_budget_max_calls=8,
+        ai_gateway_url="http://gateway", token="private", request_timeout_s=20, deliverable_max_bytes=10000,
+    )
+    monkeypatch.setattr(acp_runtime, "prepare_runtime_resources", lambda *_args, **_kwargs: resources)
+    monkeypatch.setattr(acp_runtime, "acp_runtime_available", lambda *_args: True)
+    monkeypatch.setattr(acp_runtime, "cleanup_runtime_resources", lambda *_args: None)
+    monkeypatch.setattr(acp_runtime, "create_config_ssl_context", lambda *_args: True)
+    bridge_state = {}
+
+    @contextmanager
+    def bridge(*_args, complete, observe, **_kwargs):
+        bridge_state.update(complete=complete, observe=observe)
+        yield "http://localhost/v1", "temporary"
+
+    async def fake_ask(_command, _workspace, prompt, _env, _emit, **kwargs):
+        assert kwargs["instruction"].startswith("Complete the request")
+        assert "Make a report" in prompt
+        calls = []
+
+        def model(request):
+            calls.append(request)
+            assert "private" not in repr(request)
+            if len(calls) == 1:
+                assert "Use report skill" in request["messages"][-1]["content"]
+                return {"message": {"tool_calls": [{"id": "script", "function": {
+                    "name": "run_skill_script", "arguments": '{"skill":"report","script":"scripts/run.sh"}',
+                }}]}}
+            assert json.loads(request["messages"][-1]["content"])["stdout"] == "report-data"
+            return {"message": {"content": "Report done"}}
+
+        result = bridge_state["complete"]({"messages": []}, model)
+        bridge_state["observe"](200)
+        return result["message"]["content"]
+
+    monkeypatch.setattr(acp_runtime, "serve_gateway", bridge)
+    monkeypatch.setattr(acp_runtime, "ask", fake_ask)
+    output = []
+    command = {"acp_resources_v2": True, "task": "general_chat", "question": "Make a report",
+               "run_uuid": "run-1", "agent_model_ref": "model", "target_dirs": []}
+    result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
+        command, lambda *_args: None, output.append, lambda: None, threading.Event(),
+    ))
+    assert result["answer"] == "Report done"
+    assert output == ["Report done"]
+
+
 def test_source_references_render_relative_and_preserve_external_links(tmp_path):
     workspace = tmp_path / "empty-workspace"
     answer = f"[code.py]({workspace}/repo/code.py:12) and [helper](repo/helper.py:8), [docs](https://example.org)"

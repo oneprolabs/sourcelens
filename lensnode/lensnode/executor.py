@@ -377,7 +377,9 @@ class LensNodeExecutor:
         use_acp = command.get("use_acp") is True
         agent = self.agent
         if use_acp:
-            agent = LensACPRuntime(config)
+            agent = LensACPRuntime(
+                config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
+            )
         elif config is not self.agent.config:
             agent = LensDeepAgentRuntime(
                 config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,

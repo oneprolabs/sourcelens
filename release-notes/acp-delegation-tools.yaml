@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: "Delegated code assistants preserve their selected ACP runtime instead of switching execution engines."
+zh-CN: "协作中的代码助手会沿用已选的 ACP 运行时，不再切换执行引擎。"
+es: "Los asistentes de código delegados conservan el entorno ACP seleccionado en lugar de cambiar de motor."
