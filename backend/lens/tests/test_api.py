@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import json
@@ -3445,6 +3446,64 @@ class LensApiTests(TestCase):
             str(self.lensnode.uuid),
         )
 
+    def test_lensnode_ai_gateway_limits_output_separately_from_run_budget(self):
+        from litellm import ModelResponse, model_cost
+        from PIL import Image
+
+        token = "dev-lensnode-token"
+        self.lensnode.auth_token_hash = hash_lensnode_token(token)
+        self.lensnode.save(update_fields=["auth_token_hash"])
+        completion = ModelResponse(choices=[{"message": {"role": "assistant", "content": "Blue."}}])
+        model_specs = {"synthetic-vision-131k": 131072, "synthetic-vision-8k": 8192}
+        declarations = {
+            f"openai/{model}": {"max_input_tokens": 1000000, "max_output_tokens": limit}
+            for model, limit in model_specs.items()
+        }
+        image = io.BytesIO()
+        Image.new("RGB", (72, 57), "blue").save(image, "PNG")
+        image_url = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()
+        image_content = [
+            {"type": "text", "text": "Describe this image."},
+            {"type": "image_url", "image_url": {"url": image_url}},
+        ]
+        cases = (
+            ("synthetic-vision-131k", 4096, 200000, None, 4096),
+            ("synthetic-vision-131k", 4096, 200000, 150000, 131072),
+            ("synthetic-vision-131k", 4096, 200000, 1024, 1024),
+            ("synthetic-vision-8k", 4096, 200000, 150000, 8192),
+            ("synthetic-vision-8k", 4096, 6000, 150000, 6000),
+            ("synthetic-vision-8k", 16000, 200000, None, 8192),
+            ("synthetic-unknown", 4096, 200000, None, 4096),
+            ("synthetic-unknown", 4096, 200000, 150000, 4096),
+            ("synthetic-unknown", None, 3000, None, 3000),
+        )
+
+        with patch.dict(model_cost, declarations), patch("litellm.completion", return_value=completion) as provider:
+            for index, (model, default, budget, requested, expected) in enumerate(cases):
+                with self.subTest(model=model, default=default, budget=budget, requested=requested):
+                    self.assistant.settings = {"execution_budget": {"max_tokens": budget}}
+                    self.assistant.save(update_fields=["settings"])
+                    config = self.own_model(uuid.uuid4())
+                    config.config = {"model": model, "api_key": "synthetic", "max_tokens": default}
+                    config.save(update_fields=["config"])
+                    run = self.model_run(config.uuid)
+                    content = image_content if index == 0 else "What color is a clear daytime sky?"
+                    payload = {
+                        "model_ref": str(config.uuid),
+                        "run_uuid": str(run.uuid),
+                        "messages": [{"role": "user", "content": content}],
+                    }
+                    if requested is not None:
+                        payload["max_tokens"] = requested
+                    response = APIClient().post(
+                        "/api/lens/lensnode/ai-gateway/", payload, format="json", HTTP_AUTHORIZATION=f"Bearer {token}"
+                    )
+
+                    self.assertEqual(response.status_code, 200, response.data)
+                    self.assertEqual(response.data["content"], "Blue.")
+                    self.assertEqual(provider.call_args.kwargs["max_tokens"], expected)
+                    self.assertEqual(provider.call_args.kwargs["messages"][-1]["content"], content)
+
     def test_lensnode_ai_gateway_fails_over_after_transient_provider_error(
         self,
     ):
@@ -3455,7 +3514,7 @@ class LensApiTests(TestCase):
             scope=LLMConfig.Scope.GLOBAL,
             model_type=LLMConfig.MODEL_TYPE_LLM,
             provider="deepseek",
-            config={"model": "deepseek-v4"},
+            config={"model": "deepseek-v4", "max_tokens": 8192},
             is_active=True,
             is_default=True,
         )
@@ -3463,7 +3522,7 @@ class LensApiTests(TestCase):
             scope=LLMConfig.Scope.GLOBAL,
             model_type=LLMConfig.MODEL_TYPE_LLM,
             provider="qwen",
-            config={"model": "qwen-plus"},
+            config={"model": "qwen-plus", "max_tokens": 1024},
             is_active=True,
         )
         self.own_model(primary.uuid)
@@ -3478,7 +3537,7 @@ class LensApiTests(TestCase):
             status_code = 503
 
         def call_and_track(**kwargs):
-            calls.append(kwargs["model_uuid"])
+            calls.append((kwargs["model_uuid"], kwargs["max_tokens"]))
             if len(calls) == 1:
                 raise ProviderBusyError("service is too busy")
             return "ok", {"total_tokens": 1}
@@ -3500,7 +3559,7 @@ class LensApiTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["content"], "ok")
-        self.assertEqual(calls, [str(primary.uuid), str(fallback.uuid)])
+        self.assertEqual(calls, [(str(primary.uuid), 8192), (str(fallback.uuid), 1024)])
 
     def test_lensnode_ai_gateway_reports_reasoning_length_truncation(self):
         token = "dev-lensnode-token"
@@ -3565,14 +3624,16 @@ class LensApiTests(TestCase):
             }
 
         # Protocol-only thread coverage cannot see TestCase's uncommitted fixtures.
-        with patch(
-            "agentcore_metering.adapters.django.LLMTracker.call_and_track",
-            return_value=tracked_stream(),
-        ), patch("lens.model_scope.authorized_model_ref", side_effect=lambda ref, tenant: str(ref)):
+        model = self.own_model("016d5cf7-2245-4015-b242-d6323e795b58")
+        with (
+            patch("agentcore_metering.adapters.django.LLMTracker.call_and_track", return_value=tracked_stream()),
+            patch("lens.model_scope.authorized_model_ref", return_value=str(model.uuid)),
+            patch("lens.model_circuit.load_active_chat_model", return_value=model),
+        ):
             response = client.post(
                 "/api/lens/lensnode/ai-gateway/",
                 {
-                    "model_ref": "016d5cf7-2245-4015-b242-d6323e795b58",
+                    "model_ref": str(model.uuid),
                     "run_uuid": str(run.uuid),
                     "messages": [{"role": "user", "content": "plan"}],
                     "stream": True,
@@ -4190,6 +4251,7 @@ class LensApiTests(TestCase):
             email="citation-reader@example.com",
             password="pass12345",
         )
+        AssistantAccess.objects.create(assistant=self.assistant, user=owner)
         session, run = self._make_cited_run(owner)
         client = APIClient()
         client.force_authenticate(owner)
@@ -5250,13 +5312,18 @@ class LensApiTests(TestCase):
         session, run, output = self._make_output_file()
         finished_at = timezone.now()
         run.finished_at = finished_at
-        run.save(update_fields=["finished_at"])
+        run.status = Run.Status.DONE
+        run.save(update_fields=["finished_at", "status"])
+        # Finalization links the persisted answer back to the successful Run.
+        run.output_message.run = run
+        run.output_message.save(update_fields=["run"])
 
         response = self.client.get(f"/api/lens/sessions/{session.uuid}/messages/")
 
         self.assertEqual(response.status_code, 200)
         question = next(m for m in response.data if m["role"] == "user")
         answer = next(m for m in response.data if m["role"] == "assistant")
+        self.assertEqual(answer["run_status"], Run.Status.DONE)
         self.assertIsNone(question["completed_at"])
         self.assertEqual(
             answer["completed_at"],
@@ -7681,6 +7748,46 @@ class LensApiTests(TestCase):
         self.assertEqual(detail.status_code, 200, detail.data)
         self.assertEqual(history.data["results"][0]["metadata"], detail.data["metadata"])
         self.assertEqual(detail.data["metadata"], {"progress_message_code": "datasource_upload_duplicate"})
+
+    def test_datasource_upload_history_exposes_only_known_node_failure_codes(self):
+        """Show actionable node errors without returning internal diagnostics."""
+        from accounts.models import Tenant, TenantMembership
+
+        tenant = Tenant.objects.create(name="Upload tenant", slug="upload-history-tenant")
+        TenantMembership.objects.create(user=self.user, tenant=tenant, role="tenant_admin")
+        self.user.profile.platform_role = ""
+        self.user.profile.save(update_fields=["platform_role"])
+        self.datasource.tenant = tenant
+        self.datasource.save(update_fields=["tenant"])
+
+        path = f"/api/lens/admin/datasources/{self.datasource.uuid}/sync-tasks/"
+        params = {"task_type": "lens_datasource_upload", "metadata_fields": "filename"}
+        tasks = [
+            TaskExecution.objects.create(
+                task_id=f"datasource-history-{index}",
+                task_name="Upload a file",
+                module="lens_datasource_upload",
+                status="FAILURE",
+                metadata={
+                    "datasource_uuid": str(self.datasource.uuid),
+                    "filename": "report.md",
+                },
+                error=error,
+            )
+            for index, error in enumerate(("LENSNODE_REQUIRED", "LENSNODE_REQUIRED: internal diagnostic"))
+        ]
+
+        with CaptureQueriesContext(connection) as queries:
+            history = self.client.get(path, params)
+
+        self.assertEqual(history.status_code, 200, history.data)
+        self.assertLessEqual(len(queries), 4)
+        rows = {row["id"]: row for row in history.data["results"]}
+        for task, expected in zip(tasks, ("LENSNODE_REQUIRED", None), strict=True):
+            detail = self.client.get(f"{path}{task.pk}/", params)
+            self.assertEqual(detail.status_code, 200, detail.data)
+            self.assertEqual(rows[task.pk]["error"], expected)
+            self.assertEqual(detail.data["error"], expected)
 
     @patch("lens.views.datasources.list_datasource_files")
     def test_datasource_files_returns_manifest_catalog(self, list_files):

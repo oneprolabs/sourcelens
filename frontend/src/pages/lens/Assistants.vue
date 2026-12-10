@@ -661,11 +661,28 @@
       :decision-catalog="decisionCatalog"
       :datasource-options="datasourceOptions"
       :form-resources-loading="formResourcesLoading"
+      :can-create-resources="canCreateResources"
+      :resource-catalogs="resourceCatalogs"
+      :resource-editor-kind="resourceEditor?.kind"
+      :resource-editor-open="resourceEditorOpen"
+      :resource-handoff="resourceHandoff"
+      :resource-pending-kinds="Object.keys(pendingResources)"
+      @create-resource="openResourceEditor"
+      @refresh-resource="retryResourceCatalog"
+      @model-settings-opened="refreshModelsOnReturn = true"
       :saving="saving"
       :continue-label="continueLabel"
       :form-error="formError"
       @close="!saving && closeDrawer()"
       @save="save"
+    />
+
+    <component
+      :is="resourceEditor.component"
+      v-if="resourceEditor?.component"
+      embedded
+      from-assistant
+      v-on="resourceEditor.listeners"
     />
 
     <ConfirmDeleteModal
@@ -729,7 +746,15 @@ import {
   Server,
   UsersRound
 } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import apiClient from '@/api/index'
@@ -742,6 +767,7 @@ import {
   archiveAssistant,
   createAssistant,
   getAssistant,
+  getDataSource,
   getPluginIcon,
   getPluginManifest,
   listAssistants,
@@ -769,6 +795,7 @@ import AssistantSummaryCard from './AssistantSummaryCard.vue'
 import ListResultState from './components/ListResultState.vue'
 
 import { useUserStore } from '@/store/user'
+import { isPlatformAdmin } from '@/utils/platformAccess'
 import { createLatestRequestRunner } from './assistantAccessSelectors'
 import {
   assistantManagementIssue,
@@ -804,6 +831,14 @@ const { showSuccess, showError } = useToast()
 
 const userStore = useUserStore()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
+const canCreateResources = computed(
+  () =>
+    mode.value === 'create' &&
+    !readonly.value &&
+    (Boolean(userStore.delegation) ||
+      (userStore.userInfo?.tenant_role === 'tenant_admin' &&
+        !isPlatformAdmin(userStore.userInfo)))
+)
 const attentionOnly = ref(false)
 const enablementFilter = ref('')
 const enablementBatch = ref([])
@@ -868,11 +903,30 @@ const pluginManifests = ref({})
 const pluginIconUrls = ref({})
 const globalSettings = ref([])
 const llmConfigOptions = ref([])
+const modelRefreshRequests = createLatestRequestRunner()
+let refreshModelsOnReturn = false
 const decisionCatalog = ref({ decisions: [] })
 const datasourceOptions = ref([])
 const collaborationAssistants = ref([])
 const formResourcesLoading = ref(false)
+const resourceEditor = shallowRef(null)
+const resourceEditorOpen = ref(false)
+const resourceHandoff = shallowRef(null)
+const pendingResources = shallowRef({})
+const resourceCatalogs = ref({})
+const resourceEditors = {
+  skills: () => import('./Skills.vue'),
+  mcp: () => import('./Mcp.vue'),
+  knowledge: () => import('./DataSources.vue')
+}
+const resourceRequests = Object.fromEntries(
+  Object.keys(resourceEditors).map((kind) => [
+    kind,
+    createLatestRequestRunner()
+  ])
+)
 let formResourcesPromise = null
+let formResourcesLoaded = false
 let globalSettingsPromise = null
 
 const activeColumns = computed(() => [
@@ -1365,79 +1419,228 @@ async function loadFormResources() {
     await formResourcesPromise
     return
   }
-  if (
-    lensnodes.value.length ||
-    skills.value.length ||
-    mcps.value.length ||
-    pluginConnections.value.length
-  ) {
-    return
-  }
-
   formResourcesLoading.value = true
-  formResourcesPromise = Promise.all([
-    listLensNodes(),
-    listAssistants({ managed: true }),
-    listDataSources({ page_size: 1000 }),
-    listSkills({ compact: true, usable: true }),
-    listEnvironmentVariableSets(),
-    listMcpServers({ usable: true }),
-    listConnections({ status: 'active' }),
-    listPlugins(),
-    llmAdminApi
-      .getLLMConfigAll({ scope: 'global', model_type: 'all' })
-      .catch(() => []),
-    apiClient
-      .get('/lens/admin/decision-catalog/')
-      .then((response) => response.data?.data || response.data)
-  ])
-    .then(
-      ([
-        lensnodeRows,
-        collaborationRows,
-        datasourceRows,
-        skillRows,
-        environmentVariableSetRows,
-        mcpRows,
-        connectionRows,
-        installedPlugins,
-        llmRows,
-        decisionRows
-      ]) => {
-        lensnodes.value = normalizeList(lensnodeRows)
-        collaborationAssistants.value = normalizeList(collaborationRows)
-        skills.value = normalizeList(skillRows)
-        environmentVariableSets.value = normalizeList(
-          environmentVariableSetRows
-        )
-        mcps.value = normalizeList(mcpRows)
-        pluginConnections.value = normalizeList(connectionRows)
-        llmConfigOptions.value = normalizeList(llmRows)
-        decisionCatalog.value = decisionRows
-        const plugins = normalizeList(installedPlugins)
-        return Promise.all([
-          Promise.all(
-            normalizeList(datasourceRows).map(async (source) => ({
-              ...source,
-              items: await listDataSourceItems(source.uuid)
-            }))
-          ).then((sources) => {
-            datasourceOptions.value = sources
-          }),
-          Promise.all(plugins.map((plugin) => getPluginManifest(plugin.key))),
-          loadPluginIcons(plugins)
-        ]).then(([, manifests]) => {
-          pluginManifests.value = Object.fromEntries(
-            manifests.map((manifest) => [manifest.key, manifest])
+  const catalogs = Promise.all(
+    Object.keys(resourceEditors).map((kind) => refreshResourceCatalog(kind))
+  )
+  const setup = formResourcesLoaded
+    ? Promise.resolve()
+    : Promise.all([
+        listLensNodes(),
+        listAssistants({ managed: true }),
+        listEnvironmentVariableSets(),
+        listConnections({ status: 'active' }),
+        listPlugins(),
+        llmAdminApi
+          .getLLMConfigAll({ scope: 'global', model_type: 'all' })
+          .catch(() => []),
+        apiClient
+          .get('/lens/admin/decision-catalog/')
+          .then((response) => response.data?.data || response.data)
+      ]).then(
+        ([
+          lensnodeRows,
+          collaborationRows,
+          environmentVariableSetRows,
+          connectionRows,
+          installedPlugins,
+          llmRows,
+          decisionRows
+        ]) => {
+          lensnodes.value = normalizeList(lensnodeRows)
+          collaborationAssistants.value = normalizeList(collaborationRows)
+          environmentVariableSets.value = normalizeList(
+            environmentVariableSetRows
           )
-        })
-      }
-    )
+          pluginConnections.value = normalizeList(connectionRows)
+          llmConfigOptions.value = normalizeList(llmRows)
+          decisionCatalog.value = decisionRows
+          const plugins = normalizeList(installedPlugins)
+          return Promise.all([
+            Promise.all(plugins.map((plugin) => getPluginManifest(plugin.key))),
+            loadPluginIcons(plugins)
+          ]).then(([manifests]) => {
+            formResourcesLoaded = true
+            pluginManifests.value = Object.fromEntries(
+              manifests.map((manifest) => [manifest.key, manifest])
+            )
+          })
+        }
+      )
+  formResourcesPromise = Promise.allSettled([setup, catalogs])
+    .then(([result]) => {
+      if (result.status === 'rejected') throw result.reason
+    })
     .finally(() => {
       formResourcesPromise = null
       formResourcesLoading.value = false
     })
   await formResourcesPromise
+}
+
+async function refreshModelsAfterSettings() {
+  if (!showDrawer.value || !refreshModelsOnReturn) return
+  refreshModelsOnReturn = false
+  const draft = form.value
+  const result = await modelRefreshRequests.run(async () => {
+    await formResourcesPromise?.catch(() => {})
+    return llmAdminApi.getLLMConfigAll({
+      scope: 'global',
+      model_type: 'all'
+    })
+  })
+  if (!result.current || !showDrawer.value || form.value !== draft) return
+  if (result.error) refreshModelsOnReturn = true
+  else llmConfigOptions.value = normalizeList(result.value)
+}
+
+async function loadResourceCatalog(kind, ids) {
+  if (kind === 'knowledge') {
+    const sources = normalizeList(await listDataSources({ page_size: 1000 }))
+    const listed = new Set(sources.map(({ uuid }) => uuid))
+    const missing = [...new Set(ids)].filter((uuid) => !listed.has(uuid))
+    const extra = await Promise.all(
+      missing.map((uuid) =>
+        getDataSource(uuid).catch((error) => {
+          if (error?.response?.status === 404) return null
+          throw error
+        })
+      )
+    )
+    const rows = await Promise.all(
+      [...sources, ...extra.filter(Boolean)].map(async (source) => ({
+        ...source,
+        items:
+          source.status === 'active'
+            ? await listDataSourceItems(source.uuid)
+            : []
+      }))
+    )
+    return { rows, hasEntries: rows.length > 0 }
+  }
+
+  const isSkill = kind === 'skills'
+  const list = isSkill ? listSkills : listMcpServers
+  const params = isSkill ? { compact: true } : {}
+  const rows = normalizeList(await list({ ...params, usable: true }))
+  const hasEntries =
+    rows.length > 0 || normalizeList(await list(params)).length > 0
+  return { rows, hasEntries }
+}
+
+async function refreshResourceCatalog(kind, ids = []) {
+  const previous = resourceCatalogs.value[kind]
+  resourceCatalogs.value[kind] = { ...previous, status: 'loading' }
+  const result = await resourceRequests[kind].run(() =>
+    loadResourceCatalog(kind, ids)
+  )
+  if (!result.current) return false
+  if (result.error) {
+    resourceCatalogs.value[kind] = {
+      ...previous,
+      status: [401, 403].includes(result.error?.response?.status)
+        ? 'forbidden'
+        : 'error'
+    }
+    return false
+  }
+  const { rows, hasEntries } = result.value
+  const target = { knowledge: datasourceOptions, skills, mcp: mcps }[kind]
+  target.value = rows
+  resourceCatalogs.value[kind] = { status: 'ready', hasEntries }
+  return true
+}
+
+function resetResourceFlow() {
+  resourceEditor.value = null
+  resourceEditorOpen.value = false
+  pendingResources.value = {}
+  resourceHandoff.value = null
+}
+
+async function openResourceEditor(kind) {
+  if (
+    !canCreateResources.value ||
+    !showDrawer.value ||
+    form.value.mode === 'smart' ||
+    saving.value ||
+    resourceEditor.value ||
+    resourceCatalogs.value[kind]?.status !== 'ready' ||
+    pendingResources.value[kind] ||
+    !Object.hasOwn(resourceEditors, kind)
+  )
+    return
+  const entry = { kind }
+  const current = () => resourceEditor.value?.listeners === entry.listeners
+  function close() {
+    if (!current()) return
+    resourceEditorOpen.value = false
+    resourceEditor.value = null
+    resourceHandoff.value = { kind, ids: [] }
+  }
+  entry.listeners = {
+    opened: () => {
+      if (current()) resourceEditorOpen.value = true
+    },
+    close,
+    'open-failed': () => {
+      if (!current()) return
+      close()
+      showError(t('lensAdmin.messages.loadFailed'))
+    },
+    saved: ({ createdUuids = [] } = {}) => {
+      if (!current()) return
+      close()
+      pendingResources.value = {
+        ...pendingResources.value,
+        [kind]: {
+          ids: createdUuids,
+          draft: form.value,
+          capability: form.value.capability
+        }
+      }
+      void retryResourceCatalog(kind)
+    }
+  }
+  resourceEditor.value = entry
+  try {
+    const { default: component } = await resourceEditors[kind]()
+    if (current()) resourceEditor.value = { ...entry, component }
+  } catch {
+    entry.listeners['open-failed']()
+  }
+}
+
+async function retryResourceCatalog(kind) {
+  const pending = pendingResources.value[kind]
+  if (resourceCatalogs.value[kind]?.status === 'loading') return
+  const ids = pending?.ids || []
+  const relevantIds =
+    kind === 'knowledge'
+      ? [
+          ...ids,
+          ...(form.value.datasource_bindings || []).map(
+            ({ datasource_uuid }) => datasource_uuid
+          )
+        ]
+      : ids
+  if (!(await refreshResourceCatalog(kind, relevantIds))) return
+  if (
+    !pending ||
+    pendingResources.value[kind] !== pending ||
+    form.value !== pending.draft
+  )
+    return
+  const remaining = { ...pendingResources.value }
+  delete remaining[kind]
+  pendingResources.value = remaining
+  if (
+    showDrawer.value &&
+    canCreateResources.value &&
+    pending.capability === form.value.capability
+  ) {
+    resourceHandoff.value = { kind, ids: pending.ids }
+  }
 }
 
 async function loadPluginIcons(plugins) {
@@ -1473,6 +1676,7 @@ function switchArchiveView(archived) {
 }
 
 async function startCreate() {
+  resetResourceFlow()
   detailAssistant.value = null
   mode.value = 'create'
   editorInitialStep.value = 'basic'
@@ -1491,6 +1695,7 @@ async function startEdit(row) {
 }
 
 function openAssistantEditor(assistant, step = 'basic') {
+  resetResourceFlow()
   mode.value = 'edit'
   editorInitialStep.value = step
   formError.value = ''
@@ -1611,6 +1816,7 @@ async function confirmDiscardDrawer() {
 }
 
 function discardDrawer() {
+  resetResourceFlow()
   discardConfirmOpen.value = false
   showDrawer.value = false
   form.value = {}
@@ -1977,13 +2183,19 @@ async function restore(row) {
 }
 
 watch(showDrawer, (visible, previous) => {
+  if (!visible) refreshModelsOnReturn = false
   if (props.embedded && previous && !visible) emit('close')
 })
 onMounted(async () => {
+  window.addEventListener('focus', refreshModelsAfterSettings)
   await load()
   if (props.embedded) await startCreate()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshModelsAfterSettings)
+  modelRefreshRequests.invalidate()
+  Object.values(resourceRequests).forEach((requests) => requests.invalidate())
+  resetResourceFlow()
   listRequests.invalidate()
   detailRequests.invalidate()
   revokePluginIconUrls()

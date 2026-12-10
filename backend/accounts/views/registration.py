@@ -8,6 +8,7 @@ token validation, and registration completion.
 import logging
 
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
 from drf_spectacular.types import OpenApiTypes
@@ -18,6 +19,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
+
+from accounts.services.registration_policy import RegistrationUnavailable
 
 from ..models import Profile
 from ..serializers import (
@@ -147,6 +150,8 @@ class SendRegistrationEmailView(APIView):
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR
                 )
 
+        except RegistrationUnavailable:
+            raise
         except Exception as e:
             error_type = type(e).__name__
             error_message = str(e)
@@ -319,6 +324,7 @@ class CompleteRegistrationView(APIView):
         request=CompleteRegistrationSerializer,
         responses={200: AuthTokenResponseSerializer}
     )
+    @transaction.atomic
     def post(self, request):
         """
         Complete user registration.
@@ -369,13 +375,8 @@ class CompleteRegistrationView(APIView):
         )
 
         try:
-            profile = Profile.objects.select_related('user').get(
-                registration_token=token,
-                registration_completed=False,
-                user__is_active=True,
-                user__membership__isnull=True,
-            )
-        except Profile.DoesNotExist:
+            profile = RegistrationService.lock_pending_registration(token)
+        except (User.DoesNotExist, Profile.DoesNotExist):
             username = safe_request_data.get('virtual_email_username', 'N/A')
             logger.warning(
                 f"Registration completion failed: Invalid token - "
@@ -474,23 +475,12 @@ class CompleteRegistrationView(APIView):
         )
 
         try:
-            old_user = profile.user
-            old_profile = profile
-
-            old_profile.registration_token = None
-            old_profile.registration_token_expires = None
-            old_profile.save()
-
-            old_profile.delete()
-            old_user.delete()
-
-            user = RegistrationService.create_user_with_config(
-                email=email,
+            user = RegistrationService.complete_pending_registration(
+                profile=profile,
                 password=password,
                 username=username,
-                scene=scene,
                 language=language,
-                timezone_str=timezone_str
+                timezone_str=timezone_str,
             )
 
             refresh = RefreshToken.for_user(user)
@@ -521,6 +511,8 @@ class CompleteRegistrationView(APIView):
                 status=status.HTTP_200_OK
             )
 
+        except RegistrationUnavailable:
+            raise
         except Exception as e:
             error_type = type(e).__name__
             error_message = str(e)

@@ -220,12 +220,13 @@ def prepare_runtime_resources(
             mcp_config = _materialize_mcp(mcp_root, mcp)
         if mcp_config is not None:
             mcp_configs.append(mcp_config)
-    mcp_configs = collect_mcp_servers(
-        config,
-        mcp_configs,
-        emit_event=emit_event,
-        command=command,
-    )
+    if command.get("chatgpt_read_only_v1") is not True:
+        mcp_configs = collect_mcp_servers(
+            config,
+            mcp_configs,
+            emit_event=emit_event,
+            command=command,
+        )
 
     mcp_config_path = mcp_root / "mcp.json"
     _write_private_json(

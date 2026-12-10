@@ -1554,7 +1554,7 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
         datasource = self.get_object()
         task = get_object_or_404(
             TaskExecution.objects.select_related("created_by").defer(
-                "task_args", "task_kwargs", "result", "error", "traceback"
+                "task_args", "task_kwargs", "result", "traceback"
             ),
             pk=execution_id,
             module__in=DATASOURCE_TASK_TYPES,
@@ -1602,6 +1602,7 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
                 "started_at",
                 "finished_at",
                 "metadata",
+                "error",
                 "created_by_id",
                 "created_by__id",
                 "created_by__username",

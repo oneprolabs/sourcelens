@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: "The knowledge library shows tenant-wide counts by source and guides administrators through connecting a provider and validating repository access."
+zh-CN: "知识库按来源显示当前租户的接入总数，并引导管理员连接服务和验证仓库访问权限。"
+es: "La biblioteca de conocimiento muestra los totales del inquilino por origen y guía a los administradores para conectar un proveedor y validar el acceso a los repositorios."

@@ -1,4 +1,29 @@
 {
+  "platformRegistration": {
+    "title": "注册策略",
+    "description": "选择新用户加入平台的方式。已有成员关系和邀请不受影响。",
+    "strategy": "注册方式",
+    "mode": {
+      "invite_only": "仅邀请注册",
+      "create_tenant": "创建独立租户",
+      "join_tenant": "加入指定租户"
+    },
+    "explanation": {
+      "invite_only": "新用户通过接受邀请加入对应租户。",
+      "create_tenant": "为每位新用户创建独立租户，并将其设为首任管理员。",
+      "join_tenant": "符合域名规则的用户验证邮箱后，以普通成员身份加入。"
+    },
+    "tenant": "目标租户",
+    "chooseTenant": "请选择启用的租户",
+    "tenantMissing": "原目标租户已不可用，请重新选择。",
+    "tenantsFailed": "无法加载启用的租户。",
+    "allowAllDomains": "允许所有邮箱域名",
+    "allowAllDomainsHelp": "开启后，任何通过验证的邮箱（包括个人邮箱）均可注册并以普通成员身份加入所选租户。关闭后恢复使用域名白名单。",
+    "domains": "允许的邮箱域名",
+    "domainsHelp": "请填写组织拥有的域名，用换行或逗号分隔。子域名需单独添加。",
+    "incomplete": "请选择启用的租户，并填写 1 至 100 个允许的邮箱域名后再保存。",
+    "invalid": "请选择启用的租户，并填写有效的邮箱域名。域名不能使用通配符。"
+  },
   "invitations": {
     "revoke": "撤销邀请",
     "title": "邀请成员",
@@ -2431,6 +2456,21 @@
   },
   "lensAdmin": {
     "creation": {
+      "addResource": {
+        "skills": "新建并添加 Skill",
+        "mcp": "新建并添加 MCP 服务",
+        "knowledge": "新建并添加知识库"
+      },
+      "resourceRetention": "保存后，资源会留在当前租户，可供再次使用。取消创建助手也会保留这些资源。",
+      "resourceEmpty": "当前还没有可添加的资源。",
+      "resourceIneligible": "已有资源，但当前不能添加。请启用资源或查看配置要求。",
+      "resourcePermission": "请联系租户管理员创建或启用资源。",
+      "resourceLoadFailed": "资源列表加载失败。",
+      "resourceSavedRefreshFailed": "资源已保存。请重试加载列表，将它添加到此助手。",
+      "resourceSavedIneligible": "资源已保存，但部分或全部暂时无法添加。请在资源列表中查看状态。",
+      "resourceNeedsSetup": "Skill 已添加，请在「工具」中完成配置。",
+      "resourceAdded": "资源已添加到此助手，可随时取消勾选。",
+      "resourceSearchEmpty": "没有符合搜索条件的知识库。",
       "chooseTypeTitle": "先选择要创建的助手类型",
       "chooseTypeDescription": "不同类型需要的配置不一样，选好类型后，只会引导你完成这个类型用得到的步骤。想快一点，可以直接“一键创建”：只填必要信息，其余用推荐默认值。",
       "chooseTypeFooter": "选择类型后开始配置",
@@ -3797,6 +3837,8 @@
       "editTitle": "编辑助手"
     },
     "assistantRuntime": {
+      "acp": "使用 ACP",
+      "acpHelp": "通过 Codex 做只读代码问答。需要启用 ACP 的节点，并明确选择对话模型。",
       "model": "模型",
       "defaultModel": "跟随租户默认模型",
       "thinking": "默认思考模式",
@@ -4022,7 +4064,7 @@
         "not_directory": "目标路径已存在，但不是目录。",
         "empty": "目录为空，可以使用。",
         "merge": "目录已存在，同步时可能会合并现有文件。",
-        "not_git_repo": "目录非空，且不是 Git 仓库。",
+        "not_git_repo": "目录非空，且不是 Git 仓库。请使用空目录，或请 LensNode 管理员核实归属、备份并移走现有目录，再重试此数据源。",
         "remote_mismatch": "已有 Git 仓库的远程地址与当前仓库 URL 不一致。",
         "git_update": "已有 Git 仓库可以更新。",
         "datasource_path_in_use": "该目录已被其他数据源使用，请选择另一个目录，避免源数据和增量记录冲突。",
@@ -4248,7 +4290,7 @@
       "smartAgentModelHint": "必填 — 智能协作协调器使用该模型进行任务分派与汇总。",
       "multimodalModelHint": "可选 — 用于视觉或图像相关任务。",
       "noVisionModel": "当前没有配置支持图片输入的模型。",
-      "configureVisionModel": "配置视觉模型",
+      "configureVisionModel": "配置视觉模型（在新标签页打开）",
       "maxConcurrencyHint": "该 Assistant 同时运行的最大任务数，超出后自动排队。",
       "step2Title": "执行配置",
       "step2Desc": "先选择类型，再完成对应的执行节点、目录与检索配置",
@@ -4360,7 +4402,7 @@
       "noDecisionModel": "不配置（沿用原有链路）",
       "decisionAutomatic": "自动（按助手能力启用）",
       "decisionModelHint": "可选。配置后使用独立模型执行证据校验和候选排序；不配置时沿用原有处理链路。",
-      "configureDecisionModel": "配置决策模型"
+      "configureDecisionModel": "配置决策模型（在新标签页打开）"
     },
     "thinkingModes": {
       "normal": "常规思考",
@@ -4504,6 +4546,7 @@
       },
       "summaryTitle": "知识库：让助手读懂你的资料",
       "summaryHint": "一个知识库对应一份资料来源，同步后助手即可带引用回答",
+      "summaryUnavailable": "暂时无法读取知识库统计。",
       "count": "{count} 个知识库",
       "views": "知识库视图",
       "mine": "我的知识库",

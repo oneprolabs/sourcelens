@@ -359,6 +359,7 @@ class Assistant(TimestampedUUIDModel):
     decision_gates = models.JSONField(default=dict, blank=True)
     decision_analyses = models.JSONField(default=dict, blank=True)
     deep_thinking = models.BooleanField(default=False)
+    use_acp = models.BooleanField(default=False, db_default=False)
     agent_rounds = models.CharField(
         max_length=16,
         choices=AgentRounds.choices,
@@ -380,6 +381,18 @@ class Assistant(TimestampedUUIDModel):
     )
 
     class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(use_acp=False)
+                | Q(
+                    visibility="private",
+                    capability="code_analysis",
+                    routing_mode="direct",
+                    is_system=False,
+                ),
+                name="lens_assistant_acp_private_code",
+            ),
+        ]
         indexes = [
             models.Index(
                 fields=["lensnode"],
@@ -454,6 +467,16 @@ class Assistant(TimestampedUUIDModel):
         if not update_fields or routing_fields.intersection(update_fields):
             _refresh_assistant_routing_description(self)
         return result
+
+    @property
+    def can_use_acp(self):
+        """Restrict the ACP choice to private direct code assistants."""
+        return (
+            not self.is_system
+            and self.visibility == self.Visibility.PRIVATE
+            and self.routing_mode == self.RoutingMode.DIRECT
+            and self.capability == self.Capability.CODE_ANALYSIS
+        )
 
     def is_accessible_by(self, user):
         """Return True when the user may view/use this assistant."""
@@ -1502,6 +1525,7 @@ class Session(TimestampedUUIDModel):
 
     class Source(models.TextChoices):
         USER = "user", "User"
+        CHATGPT = "chatgpt", "ChatGPT"
         EVALUATION = "evaluation", "Evaluation"
 
     class RoutingMode(models.TextChoices):
@@ -1687,7 +1711,9 @@ class Message(models.Model):
 def message_attachment_upload_to(instance, filename):
     """Return the storage path for a message image attachment."""
 
-    return f"lens/attachments/{instance.uuid}/{filename}"
+    path = f"lens/attachments/{instance.uuid}/{filename}"
+    tenant = instance.session.tenant_id
+    return f"tenants/{tenant}/{path}" if tenant else path
 
 
 class MessageAttachment(TimestampedUUIDModel):
@@ -1727,7 +1753,7 @@ class MessageAttachment(TimestampedUUIDModel):
         choices=Kind.choices,
         default=Kind.IMAGE,
     )
-    file = models.ImageField(upload_to=message_attachment_upload_to)
+    file = models.ImageField(upload_to=message_attachment_upload_to, max_length=500)
     original_name = models.CharField(max_length=255, blank=True, default="")
     mime_type = models.CharField(max_length=80, blank=True, default="")
     byte_size = models.PositiveIntegerField(default=0)
@@ -2478,7 +2504,12 @@ def deliverable_storage():
 def shared_qa_file_upload_to(instance, filename):
     """Return an isolated storage path for one shared file snapshot."""
 
-    return f"shared-qa/{instance.share.uuid}/{instance.kind}/{filename}"
+    share = instance.share
+    tenant = share.run.tenant_id if share.run_id else (share.assistant.tenant_id if share.assistant_id else None)
+    if share.assistant_id and share.assistant.tenant_id != tenant:
+        raise ValueError("Shared file ownership mismatch")
+    path = f"shared-qa/{share.uuid}/{instance.kind}/{filename}"
+    return f"tenants/{tenant}/{path}" if tenant else path
 
 
 def run_output_file_upload_to(instance, filename):
@@ -2488,7 +2519,11 @@ def run_output_file_upload_to(instance, filename):
     together and gives session-scoped cleanup a natural unit.
     """
 
-    return f"{instance.assistant.uuid}/{instance.session.uuid}/{filename}"
+    tenant = instance.session.tenant_id
+    if instance.tenant_id != tenant or instance.assistant.tenant_id != tenant:
+        raise ValueError("Run output ownership mismatch")
+    path = f"{instance.assistant.uuid}/{instance.session.uuid}/{filename}"
+    return f"tenants/{tenant}/{path}" if tenant else path
 
 
 class RunOutputFile(TimestampedUUIDModel):
@@ -2533,6 +2568,7 @@ class RunOutputFile(TimestampedUUIDModel):
     file = models.FileField(
         storage=deliverable_storage,
         upload_to=run_output_file_upload_to,
+        max_length=500,
     )
     filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=120, blank=True, default="")
@@ -2571,6 +2607,7 @@ class SharedQAFile(TimestampedUUIDModel):
     file = models.FileField(
         storage=deliverable_storage,
         upload_to=shared_qa_file_upload_to,
+        max_length=500,
     )
     filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=120, blank=True, default="")
@@ -2907,3 +2944,40 @@ class NotificationRecordScope(models.Model):
         "agentcore_notifier.NotificationRecord", on_delete=models.CASCADE, related_name="ownership"
     )
     tenant = models.ForeignKey("accounts.Tenant", null=True, blank=True, on_delete=models.PROTECT)
+
+
+class ChatGPTAuthorization(TimestampedUUIDModel):
+    """Short-lived consent request and one-time authorization code."""
+
+    client_id = models.CharField(max_length=160)
+    redirect_uri = models.URLField(max_length=512)
+    resource = models.URLField(max_length=512)
+    state = models.CharField(max_length=512)
+    challenge = models.CharField(max_length=43)
+    expires_at = models.DateTimeField(db_index=True)
+    code_digest = models.CharField(max_length=64, null=True, unique=True)
+    membership = models.ForeignKey("accounts.TenantMembership", null=True, on_delete=models.CASCADE)
+    membership_version = models.PositiveBigIntegerField(null=True)
+    assistants = models.JSONField(default=list)
+
+
+class ChatGPTGrant(TimestampedUUIDModel):
+    """Durable, revocable OAuth grant isolated from SourceLens login credentials."""
+
+    membership = models.ForeignKey("accounts.TenantMembership", on_delete=models.CASCADE)
+    membership_version = models.PositiveBigIntegerField()
+    client_id = models.CharField(max_length=160)
+    resource = models.URLField(max_length=512)
+    assistants = models.JSONField(default=list)
+    access_digest = models.CharField(max_length=64, unique=True)
+    refresh_digest = models.CharField(max_length=64, unique=True)
+    access_expires_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(null=True)
+
+
+class ChatGPTInvocation(models.Model):
+    """Associate connector-created work with the grant that started it."""
+
+    grant = models.ForeignKey(ChatGPTGrant, on_delete=models.CASCADE, related_name="invocations")
+    run = models.OneToOneField(Run, on_delete=models.CASCADE, related_name="chatgpt_invocation")

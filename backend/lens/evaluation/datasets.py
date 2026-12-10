@@ -53,9 +53,11 @@ def _parse_json_object(value, field, line):
         return {}
     if isinstance(value, dict):
         return value
+    if not isinstance(value, str):
+        raise ValueError(f"{field}: expected a JSON object")
     try:
         parsed = json.loads(value)
-    except ValueError as exc:
+    except json.JSONDecodeError as exc:
         raise ValueError(f"{field}: invalid JSON ({exc.msg})") from exc
     if not isinstance(parsed, dict):
         raise ValueError(f"{field}: expected a JSON object")
@@ -80,6 +82,29 @@ def _normalize_row(row, line):
     }
 
 
+def _parse_csv_rows(text, rows, errors):
+    """Collect CSV rows with the physical start line of each record."""
+    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    line = 1
+    row_count = 0
+    try:
+        headers = next(reader, [])
+        line = reader.line_num + 1
+        for values in reader:
+            if values:
+                row_count += 1
+                if row_count > MAX_IMPORT_ROWS:
+                    errors.append({"line": line, "error": f"超过 {MAX_IMPORT_ROWS} 行上限"})
+                    break
+                try:
+                    rows.append(_normalize_row(dict(zip(headers, values)), line))
+                except ValueError as exc:
+                    errors.append({"line": line, "error": str(exc)})
+            line = reader.line_num + 1
+    except csv.Error as exc:
+        errors.append({"line": line, "error": f"invalid CSV ({exc})"})
+
+
 def parse_import_payload(payload, filename=""):
     """Return normalized case rows and line-numbered validation errors."""
 
@@ -92,15 +117,7 @@ def parse_import_payload(payload, filename=""):
     rows = []
     errors = []
     if is_csv:
-        reader = csv.DictReader(io.StringIO(text))
-        for index, row in enumerate(reader, start=2):
-            if index - 1 > MAX_IMPORT_ROWS:
-                errors.append({"line": index, "error": f"超过 {MAX_IMPORT_ROWS} 行上限"})
-                break
-            try:
-                rows.append(_normalize_row(row, index))
-            except ValueError as exc:
-                errors.append({"line": index, "error": str(exc)})
+        _parse_csv_rows(text, rows, errors)
     else:
         for index, raw in enumerate(text.splitlines(), start=1):
             if index > MAX_IMPORT_ROWS:

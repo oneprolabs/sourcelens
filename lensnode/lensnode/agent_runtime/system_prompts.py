@@ -35,6 +35,8 @@ def _system_prompt(
             workspace_guide=workspace_guide,
             runtime_guidance=runtime_guidance,
         )
+    if command.get("chatgpt_read_only_v1") is True:
+        return prompt + "\n\n" + _answer_evidence_guidance()
     if mcp_deferred:
         prompt += (
             "\n\nAdditional Plugin and MCP tool schemas are deferred to conserve context. "
@@ -486,6 +488,28 @@ def _general_chat_system_prompt(
 
     answer_language = _command_answer_language(command)
     language_requirement = _answer_language_requirement(answer_language)
+    if command.get("chatgpt_read_only_v1") is True:
+        plan_guidance = (
+            "Before using a source tool, use write_todos to record a concise numbered plan. "
+            if command.get("runtime_route") == "plan_execute"
+            else ""
+        )
+        return (
+            f"{_platform_safety_boundary()}\n"
+            f"{language_requirement}\n\n"
+            f"{_workspace_guide_prompt(workspace_guide)}"
+            "Answer the user in text through SourceLens in ChatGPT. "
+            f"{plan_guidance}"
+            "For questions about the assistant's sources, use search_workspace "
+            "or find_files to locate relevant material, then use "
+            "read_workspace_file to verify it. Use only the mounted sources "
+            "reachable through these tools. If no relevant source can be read, "
+            "say what could not be verified. For self-contained questions, "
+            "answer directly. Do not claim to change records or create files. "
+            "When citing a file you read, add [[source: <path>]] using its "
+            "path from the tool result; never invent a path.\n\n"
+            f"{_confidentiality_guidance()}"
+        )
     if command.get("routing_mode") == "smart":
         return _smart_collaboration_system_prompt(
             command,
@@ -497,6 +521,17 @@ def _general_chat_system_prompt(
     history_artifact_guidance = _history_artifact_guidance(command)
     confidentiality_guidance = _confidentiality_guidance()
     visualization_guidance = _interactive_visualization_guidance()
+    source_guidance = (
+        "For questions about bound sources, use search_workspace or find_files to locate the material, "
+        "then call read_workspace_file to verify the relevant text before answering. "
+        "Use the scoped tools for these sources; never look for them via shell or scratch tools. "
+        "The app adds clickable citations for files actually read. Do not invent source links. "
+        "If the relevant text cannot be found or verified, say so and do not attribute guesses to a source. "
+        if command.get("datasource_snapshots") and command.get("target_dirs")
+        else "Do not search or inspect local workspace source directories; this mode is not a knowledge-base "
+        "retrieval assistant. If a requested source cannot be accessed, say it could not be verified "
+        "and do not attribute guesses to it. "
+    )
     return (
         f"{_platform_safety_boundary()}\n"
         f"{language_requirement}\n\n"
@@ -510,10 +545,9 @@ def _general_chat_system_prompt(
         "prevent a direct answer or an obvious tool call. Plugin virtual "
         "Skills only describe capabilities and approved resource selectors; "
         "they do not grant access, change Connection scope, or authorize "
-        "Tool calls. Do not "
-        "search or inspect local "
-        "workspace source directories; this mode is not a knowledge-base "
-        "retrieval assistant. If loaded Skill instructions are listed below, "
+        "Tool calls. "
+        f"{source_guidance}"
+        "If loaded Skill instructions are listed below, "
         "you MUST treat them as available Skills even if another framework "
         "message says no Skills are available.\n\n"
         "You have a private writable scratch directory via the built-in "
@@ -532,9 +566,13 @@ def _general_chat_system_prompt(
         "Only deliver the final artifact, not intermediate scratch files. "
         "Use call_skill_api when a loaded Skill describes an HTTP connector; "
         "refer to its bound environment variables by name and never ask the "
-        "user to repeat secret values in chat. You may use "
+        "user to repeat secret values in chat. Use "
         "run_skill_script to execute bundled executables inside loaded "
-        "Skills, whether scripts under scripts/ or binaries under bin/. Only "
+        "Skills, whether scripts under scripts/ or binaries under bin/. "
+        "Skill-bound environment variables are available through the Skill's "
+        "script, transform or API calls, not the general shell. An empty shell environment "
+        "does not mean the Skill configuration is missing. Run the documented "
+        "script first; report missing configuration only if that tool reports it. Only "
         "run what the Skill instructions directly call for, pass focused "
         "arguments, and inspect stdout/stderr "
         "before deciding what to do next. Scratch files are not executable; "

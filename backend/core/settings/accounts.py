@@ -57,6 +57,7 @@ SOCIALACCOUNT_PROVIDERS = {
 
 # Custom adapter for business logic (user creation, profile setup)
 SOCIALACCOUNT_ADAPTER = 'accounts.adapters.CustomSocialAccountAdapter'
+ACCOUNT_ADAPTER = 'accounts.adapters.CustomAccountAdapter'
 
 # Basic account settings
 SOCIALACCOUNT_AUTO_SIGNUP = True
@@ -153,6 +154,12 @@ PASSWORD_RESET_TIMEOUT = int(
 # ============================
 
 # Lifetime of a login verification code (seconds).
+_login_code_allowed_emails = os.environ.get("LOGIN_CODE_ALLOWED_EMAILS")
+LOGIN_CODE_ALLOWED_EMAILS = (
+    frozenset(email.strip().lower() for email in _login_code_allowed_emails.split(",") if email.strip())
+    if _login_code_allowed_emails is not None else None
+)
+
 OTP_CODE_TTL_SECONDS = int(os.getenv('OTP_CODE_TTL_SECONDS', '300'))
 
 # Maximum verify attempts before a code is invalidated.

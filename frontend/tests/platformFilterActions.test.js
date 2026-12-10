@@ -139,6 +139,7 @@ for (const [file, filters] of [
       searchInput: '',
       search: '',
       loading: false,
+      hasLoaded: true,
       error: '',
       hasLoaded: true,
       totalCount: 1,

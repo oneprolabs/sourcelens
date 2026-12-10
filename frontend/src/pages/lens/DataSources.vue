@@ -27,8 +27,15 @@
           <h2>{{ t('lensAdmin.knowledgeList.summaryTitle') }}</h2>
           <p>{{ t('lensAdmin.knowledgeList.summaryHint') }}</p>
         </div>
+        <p
+          v-if="summaryUnavailable && !knowledgeSummary"
+          class="catalog-capability-counts knowledge-summary-counts"
+          role="status"
+        >
+          {{ t('lensAdmin.knowledgeList.summaryUnavailable') }}
+        </p>
         <div
-          v-if="knowledgeTotal !== null"
+          v-else-if="knowledgeTotal !== null"
           class="catalog-capability-counts knowledge-summary-counts"
         >
           <span>
@@ -770,7 +777,8 @@
 
       <DataSourceFormDrawer
         :show="showDrawer"
-        :embedded="embedded"
+        :embedded="embedded && !fromAssistant"
+        :from-assistant="fromAssistant"
         :mode="mode"
         :form="form"
         :config="datasourceConfig"
@@ -1016,10 +1024,18 @@ import { useShortDateTime } from './useShortDateTime'
 
 const props = defineProps({
   embedded: Boolean,
+  fromAssistant: Boolean,
   continueLabel: { type: String, default: '' },
   skipLabel: { type: String, default: '' }
 })
-const emit = defineEmits(['saved', 'close', 'skip', 'connection-saved'])
+const emit = defineEmits([
+  'saved',
+  'close',
+  'skip',
+  'connection-saved',
+  'opened',
+  'open-failed'
+])
 const ConnectionEditor = defineAsyncComponent(() => import('./Connections.vue'))
 const connectionEditorOpen = ref(false)
 
@@ -1049,6 +1065,7 @@ const bulkActions = [
 const loading = ref(false)
 const loadError = ref(false)
 const saving = ref(false)
+let createdUuids = []
 const mode = ref('create')
 const form = ref({})
 const formError = ref('')
@@ -1077,6 +1094,14 @@ let knowledgeViewInitialized = false
 const totalDataSources = ref(0)
 const knowledgeSummary = ref(null)
 const knowledgeCountId = useId()
+const summaryUnavailable = ref(false)
+const knowledgeScope = computed(() =>
+  JSON.stringify([
+    userStore.userInfo?.id,
+    userStore.userInfo?.tenant?.uuid,
+    userStore.delegation?.delegation_id
+  ])
+)
 const failedOnly = ref(false)
 const currentPage = ref(1)
 const pageSize = ref(20)
@@ -1141,11 +1166,7 @@ const knowledgeFiltersActive = computed(
     pluginFilter.value !== 'all' ||
     failedOnly.value
 )
-const knowledgeTotal = computed(
-  () =>
-    knowledgeSummary.value?.total ??
-    (knowledgeFiltersActive.value ? null : totalDataSources.value)
-)
+const knowledgeTotal = computed(() => knowledgeSummary.value?.total ?? null)
 
 const currentPluginManifest = computed(
   () => pluginManifests.value[form.value.plugin_key] || null
@@ -1861,16 +1882,48 @@ function dataSourceCardSource(row) {
 }
 
 let loadRequestId = 0
+let summaryRequest = null
+
+function isPageRequestCurrent(requestId, scope) {
+  return (
+    pageActive && requestId === loadRequestId && scope === knowledgeScope.value
+  )
+}
+
+async function refreshKnowledgeSummary(requestId, scope, syncChanged = false) {
+  if (!syncChanged && summaryRequest?.requestId === requestId) return
+  const previous = summaryRequest
+  const request = { requestId, controller: new AbortController() }
+  summaryRequest = request
+  previous?.controller.abort()
+  const isCurrent = () =>
+    summaryRequest === request && isPageRequestCurrent(requestId, scope)
+  try {
+    const summary = await getDataSourceSummary({
+      signal: request.controller.signal
+    })
+    if (!isCurrent()) return
+    knowledgeSummary.value = summary
+    summaryUnavailable.value = false
+  } catch {
+    if (isCurrent()) summaryUnavailable.value = true
+  } finally {
+    if (isCurrent()) updateDynamicRefresh()
+    if (summaryRequest === request) summaryRequest = null
+  }
+}
+
 async function load() {
   const requestId = ++loadRequestId
+  const scope = knowledgeScope.value
   selectedSourceIds.value = []
   stopDynamicRefresh()
   loading.value = true
   formError.value = ''
+  void refreshKnowledgeSummary(requestId, scope)
   try {
     const [
       dataSourceRows,
-      summary,
       lensnodeRows,
       credentialRows,
       connectionRows,
@@ -1878,7 +1931,6 @@ async function load() {
       llmConfigRows
     ] = await Promise.all([
       listDataSources(datasourceListParams()),
-      getDataSourceSummary().catch(() => null),
       listLensNodes(),
       listCredentials(),
       listConnections(),
@@ -1889,14 +1941,13 @@ async function load() {
     const manifests = await Promise.all(
       nextPlugins.map((plugin) => getPluginManifest(plugin.key))
     )
-    if (requestId !== loadRequestId || !pageActive) return
+    if (!isPageRequestCurrent(requestId, scope)) return
     const icons = await loadPluginIcons(nextPlugins)
-    if (requestId !== loadRequestId || !pageActive) {
+    if (!isPageRequestCurrent(requestId, scope)) {
       Object.values(icons).forEach((url) => url && URL.revokeObjectURL(url))
       return
     }
     applyDataSourceRows(dataSourceRows, { selectFallback: true })
-    knowledgeSummary.value = summary
     lensnodes.value = normalizeList(lensnodeRows)
     credentials.value = normalizeList(credentialRows)
     connections.value = normalizeList(connectionRows)
@@ -1909,17 +1960,17 @@ async function load() {
     llmConfigOptions.value = normalizeList(llmConfigRows)
     if (!knowledgeViewInitialized) {
       knowledgeView.value =
-        knowledgeTotal.value || knowledgeFiltersActive.value
+        totalDataSources.value || knowledgeFiltersActive.value
           ? 'mine'
           : 'catalog'
       knowledgeViewInitialized = true
     }
     loadError.value = false
   } catch {
-    if (requestId !== loadRequestId || !pageActive) return
+    if (!isPageRequestCurrent(requestId, scope)) return
     loadError.value = true
   } finally {
-    if (requestId === loadRequestId && pageActive) {
+    if (isPageRequestCurrent(requestId, scope)) {
       loading.value = false
       updateDynamicRefresh()
     }
@@ -1975,14 +2026,25 @@ async function refreshDataSourceRows() {
     return
   }
   const requestId = loadRequestId
+  const scope = knowledgeScope.value
+  if (!hasRunningDataSourceSync()) {
+    void refreshKnowledgeSummary(requestId, scope)
+    dynamicRefreshDelay.value = nextSyncStatusRefreshDelay(
+      dynamicRefreshDelay.value,
+      false
+    )
+    updateDynamicRefresh()
+    return
+  }
+  let changed = false
   dynamicRefreshInFlight.value = true
   try {
     const statuses = await listDataSourceSyncStatuses(
       dataSources.value.map((row) => row.uuid)
     )
-    if (requestId !== loadRequestId || !pageActive) return
+    if (!isPageRequestCurrent(requestId, scope)) return
     const snapshot = JSON.stringify(statuses)
-    const changed = snapshot !== dynamicRefreshSnapshot.value
+    changed = snapshot !== dynamicRefreshSnapshot.value
     dynamicRefreshSnapshot.value = snapshot
     dynamicRefreshDelay.value = nextSyncStatusRefreshDelay(
       dynamicRefreshDelay.value,
@@ -2000,7 +2062,7 @@ async function refreshDataSourceRows() {
           page: 1,
           page_size: 1
         })
-        if (requestId !== loadRequestId || !pageActive) return
+        if (!isPageRequestCurrent(requestId, scope)) return
         if (typeof firstPage.count === 'number') {
           currentPage.value = Math.min(
             currentPage.value,
@@ -2015,13 +2077,8 @@ async function refreshDataSourceRows() {
     selectedDataSource.value =
       dataSources.value.find((row) => row.uuid === selectedUuid) ||
       selectedDataSource.value
-    if (changed) {
-      const summary = await getDataSourceSummary().catch(() => null)
-      if (requestId === loadRequestId && pageActive)
-        knowledgeSummary.value = summary
-    }
   } catch {
-    if (requestId !== loadRequestId || !pageActive) return
+    if (!isPageRequestCurrent(requestId, scope)) return
     dynamicRefreshDelay.value = nextSyncStatusRefreshDelay(
       dynamicRefreshDelay.value,
       false
@@ -2029,6 +2086,12 @@ async function refreshDataSourceRows() {
     // Silent refresh should not interrupt the datasource management workflow.
   } finally {
     dynamicRefreshInFlight.value = false
+    if (
+      isPageRequestCurrent(requestId, scope) &&
+      (changed || summaryUnavailable.value)
+    ) {
+      void refreshKnowledgeSummary(requestId, scope, changed)
+    }
     updateDynamicRefresh()
   }
 }
@@ -2083,7 +2146,7 @@ function shouldRefreshDataSources() {
     !loading.value &&
     !loadError.value &&
     isCurrentDataSourcePage() &&
-    hasRunningDataSourceSync()
+    (hasRunningDataSourceSync() || summaryUnavailable.value)
   )
 }
 
@@ -2109,6 +2172,7 @@ function startSource(plugin) {
 }
 
 function startCreate(preselectedSource = '') {
+  createdUuids = []
   feishuValidation.reset()
   showDatasourceDetailDrawer.value = false
   mode.value = 'create'
@@ -2156,6 +2220,7 @@ async function startEdit(row) {
 }
 
 function closeDrawer() {
+  createdUuids = []
   feishuValidation.reset()
   datasourceConnectionRequestId++
   testingDatasourceConnection.value = false
@@ -2217,7 +2282,9 @@ function defaultForm(preselectedSource) {
   const setupSource = defaultPluginKey ? `plugin:${defaultPluginKey}` : 'gitlab'
   const seed = {
     name: '',
-    source_type: preselectedSource || (props.embedded ? setupSource : ''),
+    source_type:
+      preselectedSource ||
+      (props.embedded && !props.fromAssistant ? setupSource : ''),
     lensnode_uuid: '',
     workspace_relative_path: '',
     target_path: '',
@@ -2507,6 +2574,7 @@ async function save(advance = false) {
       }
       for (const payload of payloads) {
         const created = await createDataSource(payload)
+        if (created.uuid) createdUuids.push(created.uuid)
         if (isFileUpload) {
           uuid = created.uuid
           form.value.uuid = uuid
@@ -2532,9 +2600,9 @@ async function save(advance = false) {
       }
     }
     showSuccess(t('lensAdmin.messages.saveSuccess'))
-    if (props.embedded) emit('saved', { advance })
+    if (props.embedded) emit('saved', { advance, createdUuids })
     closeDrawer()
-    await load()
+    if (!props.fromAssistant) await load()
   } catch (error) {
     const plugin = form.value.plugin_key
     showSaveError(() => {
@@ -3651,9 +3719,29 @@ watch([showDrawer, saving], ([visible, busy], [previous, wasBusy]) => {
   if (props.embedded && !visible && !busy && (previous || wasBusy))
     emit('close')
 })
+
+watch(knowledgeScope, () => {
+  knowledgeSummary.value = null
+  summaryUnavailable.value = false
+  knowledgeViewInitialized = false
+  currentPage.value = 1
+  selectedDataSource.value = null
+  showDatasourceDetailDrawer.value = false
+  completedTaskByUuid.value = {}
+  watchedTaskIds.clear()
+  void load()
+})
+
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   await load()
+  if (!pageActive) return
+  if (props.fromAssistant) {
+    if (loadError.value) return emit('open-failed')
+    startCreate()
+    emit('opened')
+    return
+  }
   if (route.query.create === '1' && isCurrentDataSourcePage()) {
     await router.replace({
       path: route.path,
@@ -3674,6 +3762,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   pageActive = false
   loadRequestId++
+  summaryRequest?.controller.abort()
   feishuValidation.reset()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   stopDynamicRefresh()

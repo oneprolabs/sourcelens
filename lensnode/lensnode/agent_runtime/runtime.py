@@ -155,6 +155,8 @@ from ..runtime_resources import (
 )
 
 LOGGER = logging.getLogger("lensnode")
+SCOPED_SOURCE_TOOLS = frozenset({"search_workspace", "find_files", "read_workspace_file"})
+CHATGPT_READ_ONLY_TOOLS = SCOPED_SOURCE_TOOLS | {"ls", "read_file", "glob", "grep", "write_todos"}
 
 
 def _model_decision_policy():
@@ -1164,27 +1166,7 @@ class LensDeepAgentRuntime:
             run_uuid=state.run_uuid,
             attempt=_decision_attempt(state),
         )
-        if state.runtime_mode.general_chat:
-            state.tools = build_general_chat_tools(
-                state.command,
-                state.resources,
-                self.config,
-                emit_event=state.emit_agent_event,
-                runtime_evidence=state.runtime_evidence,
-                on_runtime_evidence=lambda _state: (
-                    state.persist_execution_state()
-                ),
-                http_client=self.http_client,
-            )
-        else:
-            state.tools = build_agent_tools(
-                state.command,
-                state.resources,
-                self.config,
-                emit_event=state.emit_agent_event,
-                source_recorder=state.consulted_sources,
-                evidence_reranker=state.decision_ranker,
-            )
+        state.tools = self._build_runtime_tools(state)
         state.agent_extensions = prepare_agent_extensions(
             state.command,
             getattr(self.config, "workspace_path", state.resources.root),
@@ -1299,6 +1281,41 @@ class LensDeepAgentRuntime:
         state.required_capabilities = []
         state.route_decision = None
 
+    def _build_runtime_tools(self, state):
+        """Expose scoped retrieval for bound General Chat sources and ChatGPT."""
+        chatgpt_read_only = state.command.get("chatgpt_read_only_v1") is True
+        if state.runtime_mode.general_chat and not chatgpt_read_only:
+            tools = build_general_chat_tools(
+                state.command,
+                state.resources,
+                self.config,
+                emit_event=state.emit_agent_event,
+                runtime_evidence=state.runtime_evidence,
+                on_runtime_evidence=lambda _state: state.persist_execution_state(),
+                http_client=self.http_client,
+            )
+            if state.command.get("datasource_snapshots") and state.command.get("target_dirs"):
+                source_tools = build_agent_tools(
+                    state.command,
+                    emit_event=state.emit_agent_event,
+                    source_recorder=state.consulted_sources,
+                    evidence_reranker=state.decision_ranker,
+                    record_searches=False,
+                )
+                tools.extend(tool for tool in source_tools if tool.name in SCOPED_SOURCE_TOOLS)
+            return tools
+        tools = build_agent_tools(
+            state.command,
+            state.resources,
+            self.config,
+            emit_event=state.emit_agent_event,
+            source_recorder=state.consulted_sources,
+            evidence_reranker=state.decision_ranker,
+        )
+        if chatgpt_read_only:
+            return [tool for tool in tools if tool.name in SCOPED_SOURCE_TOOLS]
+        return tools
+
     def _apply_execution_extensions(self, state, decision):
         """Apply the same Plugin protocol constraints in every runtime mode."""
 
@@ -1330,6 +1347,16 @@ class LensDeepAgentRuntime:
         extensions = getattr(state, "agent_extensions", AgentExtensions())
         implicit_route = self._is_smart_collaboration(state.command) or not state.runtime_mode.execution_gates
         if implicit_route and not extensions.extensions:
+            if state.command.get("chatgpt_read_only_v1") is True:
+                state.evidence_requirement = "none"
+                state.required_capabilities = []
+                state.capability_middleware = CapabilityBoundaryMiddleware(
+                    emit_event=state.emit_agent_event,
+                    required_capabilities=[],
+                    allowed_tools=CHATGPT_READ_ONLY_TOOLS,
+                    on_state_change=state.persist_execution_state,
+                    max_tool_calls=getattr(state, "tool_call_budget", 20) or 20,
+                )
             if self._is_smart_collaboration(state.command):
                 state.route_decision = {"route": "plan_execute"}
             return None
@@ -1379,6 +1406,13 @@ class LensDeepAgentRuntime:
                 has_bound_skills=bool(state.resources.skill_paths),
                 image_data_urls=state.command.get("image_data_urls"),
             )
+        if (
+            state.command.get("chatgpt_read_only_v1") is True
+            and state.command.get("target_dirs")
+            and state.route_decision["route"] == "direct_answer"
+        ):
+            # Preserve classifier requirements while keeping sources available to the answer loop.
+            state.route_decision = {**state.route_decision, "route": "direct_execute"}
         state.route_decision = self._apply_execution_extensions(state, state.route_decision)
         if not route_was_resumed and state.checkpoint_ready:
             save_resume_metadata(
@@ -1541,6 +1575,10 @@ class LensDeepAgentRuntime:
         state.capability_middleware = CapabilityBoundaryMiddleware(
             emit_event=state.emit_agent_event,
             required_capabilities=state.required_capabilities,
+            allowed_tools=(
+                CHATGPT_READ_ONLY_TOOLS
+                if state.command.get("chatgpt_read_only_v1") is True else None
+            ),
             require_initial_plan=(
                 state.route_decision["route"] == "plan_execute" and state.runtime_mode.general_chat
             ),
@@ -1581,15 +1619,18 @@ class LensDeepAgentRuntime:
                 state.emit_trace_observation,
                 state.root_observation_id,
                 state.trajectory,
+                emit_progress=state.emit_user_event,
             )
             if state.root_observation_id or state.trajectory is not None
             else None
         )
-        use_subagents = self._subagents_enabled(state)
+        chatgpt_read_only = state.command.get("chatgpt_read_only_v1") is True
+        use_subagents = not chatgpt_read_only and self._subagents_enabled(state)
         dynamic_subagents = self._build_configured_subagents(state) if use_subagents else []
-        backend = _build_execution_backend(
-            self.config,
-            state.resources.root,
+        backend = (
+            FilesystemBackend(root_dir=str(state.resources.root), virtual_mode=True)
+            if chatgpt_read_only
+            else _build_execution_backend(self.config, state.resources.root)
         )
         state.kwargs = {
             "model": state.model,

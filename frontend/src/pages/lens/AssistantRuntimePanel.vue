@@ -47,6 +47,22 @@
             {{ t('lensAdmin.assistantRuntime.deep') }}
           </option>
         </BaseSelect>
+        <label v-if="showAcp">
+          <span>{{ t('lensAdmin.assistantRuntime.acp') }}</span>
+          <span>
+            <input
+              v-model="draft.use_acp"
+              type="checkbox"
+              role="switch"
+              :aria-label="t('lensAdmin.assistantRuntime.acp')"
+              :disabled="locked"
+              :aria-describedby="`${formId}-acp-help`"
+            />
+            <small :id="`${formId}-acp-help`">
+              {{ t('lensAdmin.assistantRuntime.acpHelp') }}
+            </small>
+          </span>
+        </label>
         <label v-for="field in budgetFields" :key="field">
           <span>{{ t(`lensAdmin.assistantRuntime.${field}`) }}</span>
           <input
@@ -177,6 +193,13 @@ const changes = computed(() =>
     )
   )
 )
+const showAcp = computed(
+  () =>
+    props.assistant.visibility === 'private' &&
+    props.assistant.capability === 'code_analysis' &&
+    (props.assistant.mode || props.assistant.routing_mode || 'direct') ===
+      'direct'
+)
 const dirty = computed(() => Object.keys(changes.value).length > 0)
 const canSave = computed(
   () => !locked.value && Boolean(baselineVersion.value) && dirty.value
@@ -193,6 +216,7 @@ function reset(assistant) {
   baseline.value = {
     agent_model_ref: assistant.agent_model_ref || '',
     deep_thinking: assistant.deep_thinking ? 'deep' : 'standard',
+    use_acp: assistant.use_acp === true,
     ...Object.fromEntries(
       budgetFields.map((key) => [
         key,

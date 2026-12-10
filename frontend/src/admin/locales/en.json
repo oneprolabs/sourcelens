@@ -1,4 +1,29 @@
 {
+  "platformRegistration": {
+    "title": "Registration policy",
+    "description": "Choose how new users join the platform. Existing memberships and invitations stay in place.",
+    "strategy": "Registration strategy",
+    "mode": {
+      "invite_only": "Invitation only",
+      "create_tenant": "Create a new tenant",
+      "join_tenant": "Join an existing tenant"
+    },
+    "explanation": {
+      "invite_only": "New users join by accepting an invitation.",
+      "create_tenant": "Each new user gets a private tenant and becomes its first administrator.",
+      "join_tenant": "People who meet the domain rules can verify their email and join as members."
+    },
+    "tenant": "Destination tenant",
+    "chooseTenant": "Select an active tenant",
+    "tenantMissing": "The saved tenant is no longer active. Select another tenant.",
+    "tenantsFailed": "Could not load active tenants.",
+    "allowAllDomains": "Allow all email domains",
+    "allowAllDomainsHelp": "When enabled, people can verify any email address, including a personal address, and join the selected tenant as members. Turn this off to use the domain allowlist again.",
+    "domains": "Allowed email domains",
+    "domainsHelp": "Enter organization-owned domains, separated by lines or commas. Subdomains must be listed separately.",
+    "incomplete": "Select an active tenant and enter 1 to 100 allowed email domains before saving.",
+    "invalid": "Choose an active tenant and enter valid email domains without wildcards."
+  },
   "invitations": {
     "revoke": "Revoke invitation",
     "title": "Invite member",
@@ -2431,6 +2456,21 @@
   },
   "lensAdmin": {
     "creation": {
+      "addResource": {
+        "skills": "Create and add Skill",
+        "mcp": "Create and add MCP server",
+        "knowledge": "Create and add knowledge base"
+      },
+      "resourceRetention": "Saved resources stay in this organization and can be reused, even if you cancel assistant creation.",
+      "resourceEmpty": "No resources have been created here yet.",
+      "resourceIneligible": "Resources exist, but none can be added here. Enable a resource or check its requirements.",
+      "resourcePermission": "Contact your organization administrator to create or enable resources.",
+      "resourceLoadFailed": "Could not load resources.",
+      "resourceSavedRefreshFailed": "The resource was saved. Retry loading the list to add it to this assistant.",
+      "resourceSavedIneligible": "Saved, but one or more resources cannot be added. Check their status in the resource list.",
+      "resourceNeedsSetup": "Skill added. Finish configuring it in Tools.",
+      "resourceAdded": "Resource added to this assistant. You can deselect it at any time.",
+      "resourceSearchEmpty": "No knowledge bases match your search.",
       "chooseTypeTitle": "Choose the assistant type",
       "chooseTypeDescription": "Each type shows only the configuration steps it needs. Use quick creation to fill in the essentials and keep the recommended defaults.",
       "chooseTypeFooter": "Choose a type to begin",
@@ -3797,6 +3837,8 @@
       "editTitle": "Edit Assistant"
     },
     "assistantRuntime": {
+      "acp": "Use ACP",
+      "acpHelp": "Read-only code Q&A through Codex. Requires an ACP-enabled node and an explicit conversation model.",
       "model": "Model",
       "defaultModel": "Use tenant default",
       "thinking": "Default thinking mode",
@@ -4022,7 +4064,7 @@
         "not_directory": "Target path exists but is not a directory.",
         "empty": "Directory is empty and can be used.",
         "merge": "Directory exists; files may be merged by sync.",
-        "not_git_repo": "Directory is not empty and is not a Git repo.",
+        "not_git_repo": "Directory is not empty and is not a Git repo. Use an empty target directory, or ask the LensNode administrator to verify ownership, back up and move the existing directory, then retry this data source.",
         "remote_mismatch": "Existing Git remote does not match repo URL.",
         "git_update": "Existing Git repository can be updated.",
         "datasource_path_in_use": "This directory is already used by another datasource. Choose a different directory to avoid source data and incremental manifest conflicts.",
@@ -4248,7 +4290,7 @@
       "smartAgentModelHint": "Required — the Smart coordinator uses this model to route and synthesize work.",
       "multimodalModelHint": "Optional — for vision or image-aware tasks.",
       "noVisionModel": "No model supporting image input is currently configured.",
-      "configureVisionModel": "Configure a vision model",
+      "configureVisionModel": "Configure a vision model (opens in a new tab)",
       "maxConcurrencyHint": "Maximum simultaneous runs for this assistant. Extra requests queue automatically.",
       "step2Title": "Execution",
       "step2Desc": "Choose the type first, then configure its node, directories, and retrieval policy",
@@ -4360,7 +4402,7 @@
       "noDecisionModel": "None (keep the existing flow)",
       "decisionAutomatic": "Automatic (based on assistant capability)",
       "decisionModelHint": "Optional. Configure a dedicated model for evidence checks and candidate ranking, or leave it unset to keep the existing processing flow.",
-      "configureDecisionModel": "Configure a decision model"
+      "configureDecisionModel": "Configure a decision model (opens in a new tab)"
     },
     "thinkingModes": {
       "normal": "Normal thinking",
@@ -4504,6 +4546,7 @@
       },
       "summaryTitle": "Knowledge bases: give assistants your context",
       "summaryHint": "Each knowledge base connects a source so assistants can answer with citations",
+      "summaryUnavailable": "Could not load knowledge base counts.",
       "count": "{count} knowledge bases",
       "views": "Knowledge views",
       "mine": "My knowledge bases",

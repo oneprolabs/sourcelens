@@ -5,11 +5,13 @@ import vm from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import * as vue from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import * as access from '../src/pages/lens/assistantAccessSelectors.js'
 import * as environment from '../src/pages/lens/assistantEnvironment.js'
 import * as skills from '../src/pages/lens/assistantSkills.js'
 import { toggleBinding } from '../src/pages/lens/assistantDatasources.js'
+import { datasourceAvailabilityStatus } from '../src/pages/lens/datasourceHelpers.js'
 import { formatLLMConfigLabel } from '../src/pages/lens/adminHelpers.js'
 import { splitList } from '../src/pages/lens/adminHelpers.js'
 import { buildWorkspaceGuidePayload } from '../src/pages/lens/assistantWorkspaceGuide.js'
@@ -106,6 +108,7 @@ async function drawer(
     ...environment,
     ...skills,
     toggleBinding,
+    datasourceAvailabilityStatus,
     formatLLMConfigLabel,
     onBeforeUnmount() {},
     defineProps: () => props,
@@ -116,7 +119,11 @@ async function drawer(
     useI18n: () => ({ t: (key) => key, te: () => true }),
     useUserStore: () => userStore,
     EMPTY_VALUE: '',
-    document: { addEventListener() {}, removeEventListener() {} },
+    document: {
+      addEventListener() {},
+      removeEventListener() {},
+      querySelectorAll: () => []
+    },
     generateUUID: () => 'generated-id',
     listAssistantAccessSubjects,
     setTimeout,
@@ -158,7 +165,15 @@ async function drawer(
     app.component('BaseDrawer', slotComponent('main'))
     app.component('BaseButton', slotComponent('button'))
     app.component('BaseSelect', slotComponent('select'))
-    app.component('RouterLink', slotComponent('a'))
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: ['/', '/management/llm/config'].map((path) => ({
+        path,
+        component: slotComponent('div')
+      }))
+    })
+    app.use(router)
+    await router.push('/')
     for (const name of names.filter((name) => /^[A-Z]/.test(name))) {
       if (!['BaseDrawer', 'BaseButton', 'BaseSelect'].includes(name)) {
         app.component(name, state[name] || slotComponent('span'))
@@ -172,6 +187,25 @@ async function drawer(
     )
   return { props, events, run, render, payload, userStore }
 }
+
+test('model setup links open separately so the assistant draft remains in place', async () => {
+  const { props, run, render } = await drawer()
+  Object.assign(props.form, {
+    name: 'Assistant draft',
+    description: 'Keep this while configuring models',
+    capability: 'general_chat'
+  })
+  run('typePickerOpen.value = false')
+  const html = await render()
+  for (const label of ['configureVisionModel', 'configureDecisionModel']) {
+    const link = html.match(
+      new RegExp(`<a[^>]+>lensAdmin\\.wizard\\.${label}</a>`)
+    )?.[0]
+    assert.ok(link, `Expected a model setup link for ${label}`)
+    assert.match(link, /href="\/management\/llm\/config"/)
+    assert.match(link, /target="_blank"/)
+  }
+})
 
 test('delegated editing omits member assignments from the saved configuration', async () => {
   const { props, run, render, payload } = await drawer(
@@ -653,4 +687,125 @@ test('authorization offers tenant visibility and preserves it in the saved paylo
   assert.match(html, /lensAdmin.visibility.tenant/)
   assert.equal(payload().visibility, 'tenant')
   assert.deepEqual(payload().access_grants, [])
+})
+
+test('created Skills preserve the draft, bind only the returned eligible ID and open Tools when setup is needed', async () => {
+  const { props, run } = await drawer({
+    skills: [
+      { uuid: 'existing', enabled: true, definition: {} },
+      { uuid: 'unrelated', enabled: true, definition: {} },
+      { uuid: 'disabled', enabled: false, definition: {} },
+      {
+        uuid: 'created',
+        enabled: true,
+        definition: { environment: [{ name: 'TOKEN', required: true }] }
+      }
+    ]
+  })
+  run("selectAssistantType('general_chat', true)")
+  props.form.name = 'Keep this draft'
+  props.form.skill_uuids = ['existing']
+  props.resourceHandoff = {
+    kind: 'skills',
+    ids: ['disabled', 'created', 'created']
+  }
+  await vue.nextTick()
+  assert.equal(props.form.name, 'Keep this draft')
+  assert.equal(props.form.agent_model_ref, 'model')
+  assert.deepEqual(Array.from(props.form.skill_uuids), ['existing', 'created'])
+  assert.equal(run('activeStepKey.value'), 'tools')
+  assert.equal(run('quickCreate.value'), false)
+  assert.equal(run("toolCatalogOpen('skills')"), true)
+})
+
+test('knowledge handoff respects eligibility and binds only active child items in the full wizard', async () => {
+  const { props, run } = await drawer({
+    datasourceOptions: [
+      { uuid: 'unrelated', status: 'active' },
+      { uuid: 'disabled', status: 'disabled' },
+      {
+        uuid: 'created',
+        status: 'active',
+        source_type: 'gitlab',
+        items: [
+          { uuid: 'active', status: 'active' },
+          { uuid: 'inactive', status: 'disabled' }
+        ]
+      }
+    ]
+  })
+  run("selectAssistantType('knowledge_qa', false); wizardStep.value = 2")
+  props.resourceHandoff = { kind: 'knowledge', ids: ['created', 'disabled'] }
+  await vue.nextTick()
+  assert.equal(run('activeStepKey.value'), 'execution')
+  assert.deepEqual(JSON.parse(JSON.stringify(props.form.datasource_bindings)), [
+    {
+      datasource_uuid: 'created',
+      item_uuid: 'active',
+      mount_name: 'ds_created_active',
+      required: true
+    }
+  ])
+})
+
+test('a failed catalog refresh is retryable and a late response cannot select resources in a new draft', async () => {
+  const page = await readFile(
+    new URL('../src/pages/lens/Assistants.vue', import.meta.url),
+    'utf8'
+  )
+  const draft = { capability: 'knowledge_qa', datasource_bindings: [] }
+  let finishRefresh
+  const requests = []
+  const state = {
+    form: vue.ref(draft),
+    pendingResources: vue.shallowRef({
+      knowledge: {
+        draft: null,
+        capability: 'knowledge_qa',
+        ids: ['created']
+      }
+    }),
+    resourceCatalogs: vue.ref({ knowledge: { status: 'ready' } }),
+    resourceHandoff: vue.shallowRef(null),
+    showDrawer: vue.ref(true),
+    canCreateResources: vue.ref(true),
+    refreshResourceCatalog: async (kind, ids) => {
+      requests.push([kind, Array.from(ids)])
+      if (requests.length === 1) return false
+      if (requests.length === 3) {
+        await new Promise((resolve) => {
+          finishRefresh = resolve
+        })
+      }
+      return true
+    }
+  }
+  const pending = state.pendingResources.value.knowledge
+  pending.draft = state.form.value
+  const context = vm.createContext(state)
+  vm.runInContext(
+    page.match(/async function retryResourceCatalog\([^]*?\n}/)[0],
+    context
+  )
+  const retry = () =>
+    vm.runInContext("retryResourceCatalog('knowledge')", context)
+  await retry()
+  assert.equal(state.pendingResources.value.knowledge, pending)
+  assert.equal(state.resourceHandoff.value, null)
+
+  await retry()
+  assert.deepEqual(requests, [
+    ['knowledge', ['created']],
+    ['knowledge', ['created']]
+  ])
+  assert.deepEqual(Array.from(state.resourceHandoff.value.ids), ['created'])
+  assert.equal(state.pendingResources.value.knowledge, undefined)
+
+  state.resourceHandoff.value = null
+  state.pendingResources.value = { knowledge: pending }
+  const outstanding = retry()
+  state.form.value = { capability: 'knowledge_qa' }
+  finishRefresh()
+  await outstanding
+  assert.equal(state.resourceHandoff.value, null)
 })

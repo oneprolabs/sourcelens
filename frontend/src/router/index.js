@@ -20,6 +20,12 @@ const routes = [
     meta: { requiresGuest: true }
   },
   {
+    path: '/chatgpt/connect',
+    name: 'ChatGPTConnect',
+    component: () => import('@/pages/ChatGPTConnect.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/auth/oauth/error',
     redirect: { name: 'Login', query: { oauthFailed: '1' } }
   },

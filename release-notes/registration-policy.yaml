@@ -1,0 +1,5 @@
+type: feature
+audience: user
+en: Platform administrators can require invitations, allow users to create a tenant, or admit verified email domains to a designated tenant as members.
+zh-CN: 平台管理员可设置仅邀请注册、允许用户创建独立租户，或让指定邮箱域名的用户验证后以普通成员身份加入指定租户。
+es: Los administradores de plataforma pueden exigir invitaciones, permitir la creación de organizaciones o admitir como miembros a usuarios de dominios de correo autorizados.

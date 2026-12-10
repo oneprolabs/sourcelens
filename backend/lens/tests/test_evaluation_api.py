@@ -159,7 +159,9 @@ class EvaluationApiTests(TestCase):
         dataset = self._create_dataset()
         url = f"/api/lens/admin/evaluation/datasets/{dataset['uuid']}/import/"
         text = (
-            "input,expected_sources,tags\n" "Question one,report.md|budget.csv,smoke\n" "Question two,report.md,smoke\n"
+            "input,expected_sources,tags\n"
+            "Question one,report.md|budget.csv,smoke\n"
+            '"Question two, with\na second line",report.md,smoke\n'
         )
 
         response = self.client.post(
@@ -173,6 +175,35 @@ class EvaluationApiTests(TestCase):
         case = EvaluationCase.objects.get(input="Question one")
         self.assertEqual(case.expected_sources, ["report.md", "budget.csv"])
         self.assertEqual(case.tags, ["smoke"])
+        self.assertTrue(EvaluationCase.objects.filter(input="Question two, with\na second line").exists())
+
+    def test_jsonl_import_reports_non_object_config_on_its_line(self):
+        dataset = self._create_dataset()
+        url = f"/api/lens/admin/evaluation/datasets/{dataset['uuid']}/import/"
+        self.client.raise_request_exception = False
+        text = '{"input":"Valid question"}\n{"input":"Second question","config":true}'
+
+        response = self.client.post(url, {"text": text, "filename": "cases.jsonl"}, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["data"]["errors"],
+            [{"line": 2, "error": "config: expected a JSON object"}],
+        )
+        self.assertFalse(EvaluationCase.objects.exists())
+
+    def test_csv_import_rejects_unclosed_quote_without_creating_cases(self):
+        dataset = self._create_dataset()
+        url = f"/api/lens/admin/evaluation/datasets/{dataset['uuid']}/import/"
+        text = 'input,expected_answer\n"Valid\nquestion",Yes\n\nSecond question,"Unclosed\nThird question,No\n'
+
+        response = self.client.post(url, {"text": text, "filename": "cases.csv"}, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        errors = response.json()["data"]["errors"]
+        self.assertEqual(errors[0]["line"], 5)
+        self.assertIn("invalid CSV", errors[0]["error"])
+        self.assertFalse(EvaluationCase.objects.exists())
 
     def test_batch_launch_creates_runs_and_reports(self):
         dataset = self._create_dataset()

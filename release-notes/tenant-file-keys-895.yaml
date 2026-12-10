@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: Allow longer tenant-scoped attachment and deliverable file paths and fix datasource version archive generation.
+zh-CN: Allow longer tenant-scoped attachment and deliverable file paths and fix datasource version archive generation.

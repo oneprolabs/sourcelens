@@ -4,6 +4,7 @@ from urllib import parse
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -20,6 +21,7 @@ from accounts.authentication import (
     tenant_api_key_selected_assistants,
 )
 from accounts.delegation import is_delegated_request
+from accounts.services.registration_policy import POLICY_KEY, validate_policy
 
 from .alert_serializers import AlertEventSerializer as AlertEventSerializer
 from .alert_serializers import AlertRuleSerializer as AlertRuleSerializer
@@ -921,6 +923,8 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_supports_document_attachments(self, assistant):
         """Return whether an Assistant can execute with Run documents."""
+        if assistant.use_acp:
+            return False
 
         request = self.context.get("request")
         tenant = get_user_tenant(getattr(request, "user", None))
@@ -956,6 +960,8 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the Assistant accepts image input."""
+        if assistant.use_acp:
+            return False
 
         capability = self._vision_capability(assistant)
         return bool(
@@ -1041,6 +1047,8 @@ class AssistantSerializer(serializers.ModelSerializer):
     kind = serializers.CharField(required=False, write_only=True)
     selected_task = serializers.CharField(required=False, write_only=True)
 
+    use_acp = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = Assistant
         fields = [
@@ -1066,6 +1074,7 @@ class AssistantSerializer(serializers.ModelSerializer):
             "decision_analyses",
             "agent_rounds",
             "deep_thinking",
+            "use_acp",
             "token_budget_profile",
             "max_concurrency",
             "settings",
@@ -1162,6 +1171,8 @@ class AssistantSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the current assistant can accept image input."""
+        if assistant.use_acp:
+            return False
 
         capability = resolve_model_capability(assistant.multimodal_model_ref)
         return bool(
@@ -1348,6 +1359,14 @@ class AssistantSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"capability": "capability is not available on LensNode"}
             )
+
+        if getattr(self.instance, "use_acp", False) and (
+            attrs.get("visibility", self.instance.visibility) != Assistant.Visibility.PRIVATE
+            or capability != Assistant.Capability.CODE_ANALYSIS
+            or routing_mode != Assistant.RoutingMode.DIRECT
+            or not attrs.get("agent_model_ref", self.instance.agent_model_ref)
+        ):
+            raise serializers.ValidationError({"use_acp": "Turn off ACP before changing this assistant configuration."})
 
         if not requires_workspace:
             if mode_behavior.requires_skill:
@@ -4541,6 +4560,12 @@ class GlobalSettingSerializer(serializers.ModelSerializer):
         key = attrs.get("key", getattr(self.instance, "key", ""))
         value = attrs.get("value", getattr(self.instance, "value", {}))
 
+        if key == POLICY_KEY:
+            try:
+                attrs["value"] = validate_policy(value)
+            except DjangoValidationError as error:
+                raise serializers.ValidationError({"value": error.messages}) from error
+
         positive_integer_keys = {
             "lens.datasource_upload.max_bytes": "max_bytes",
             "lens.datasource_upload.max_extracted_bytes": "max_extracted_bytes",
@@ -4613,6 +4638,26 @@ class GlobalSettingSerializer(serializers.ModelSerializer):
         read_only_fields = ["updated_at"]
 
 
+class GlobalSettingBatchItemSerializer(serializers.Serializer):
+    """One changed setting in an atomic update."""
+
+    key = serializers.CharField(max_length=190)
+    value = serializers.JSONField()
+    description = serializers.CharField(max_length=255, allow_blank=True, required=False)
+
+
+class GlobalSettingBatchSerializer(serializers.Serializer):
+    """Bound the batch and reject ambiguous repeated keys."""
+
+    settings = GlobalSettingBatchItemSerializer(many=True, allow_empty=False, max_length=50)
+
+    def validate_settings(self, settings):
+        """Require each setting key to occur once."""
+        if len({item["key"] for item in settings}) != len(settings):
+            raise serializers.ValidationError("Each setting key must appear only once.")
+        return settings
+
+
 class MessageAttachmentSerializer(serializers.ModelSerializer):
     """Read serializer for a question image attachment."""
 
@@ -4678,6 +4723,9 @@ class MessageSerializer(serializers.ModelSerializer):
     """Session message serializer."""
 
     run = serializers.UUIDField(source="run.uuid", read_only=True)
+    run_status = serializers.CharField(
+        source="run.status", read_only=True, allow_null=True
+    )
     thinking = serializers.SerializerMethodField()
     completed_at = serializers.SerializerMethodField()
     feedback = serializers.SerializerMethodField()
@@ -4695,6 +4743,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "content",
             "sequence",
             "run",
+            "run_status",
             "thinking",
             "completed_at",
             "feedback",
@@ -4711,6 +4760,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "content",
             "sequence",
             "run",
+            "run_status",
             "thinking",
             "completed_at",
             "feedback",

@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
+from accounts.models import Tenant, TenantMembership
 from lens.lensnode_auth import issue_lensnode_token
 from lens.models import Connection, DataSource, LensNode, SecretMaterial, SecretVersion
 from lens.plugins.providers import DatasourceProviderError, get_datasource_provider
@@ -340,8 +341,16 @@ class GitHubAnonymousConnectionTests(TestCase):
         self.assertEqual(datasource.status, "disabled")
 
     def test_mcp_adapter_accepts_anonymous_connection_but_rejects_empty_stored_secret(self):
+        tenant = Tenant.objects.create(name="GitHub catalog", slug="github-catalog")
+        admin = get_user_model().objects.create_user(username="public-catalog-admin")
+        TenantMembership.objects.create(user=admin, tenant=tenant, role=TenantMembership.Role.TENANT_ADMIN)
+        self.client.force_authenticate(admin)
         connection = Connection.objects.create(
-            name="Public", plugin_key="github", endpoint="https://github.com", allowed_scope={"repositories": ["*"]}
+            tenant=tenant,
+            name="Public",
+            plugin_key="github",
+            endpoint="https://github.com",
+            allowed_scope={"repositories": ["*"]},
         )
         payload = {
             "name": "Public repository tools",

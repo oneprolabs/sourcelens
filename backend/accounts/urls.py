@@ -10,6 +10,7 @@ from dj_rest_auth.views import (
     PasswordChangeView,
 )
 
+from accounts.views.account_closure import AccountClosureCodeView, AccountClosureView
 from accounts.views.member_usage import TenantMemberUsageView
 from accounts.views.platform import PlatformTenantBulkStatusView, PlatformTenantInvitationView
 from accounts.views.member_bulk import TenantMemberBulkView
@@ -18,8 +19,9 @@ from accounts.views.tenant_groups import TenantGroupDeletionView
 from accounts.views.member_unlock import TenantMemberUnlockView
 from accounts.views.member_password_reset import TenantMemberPasswordResetView
 from accounts.views.bulk_invitations import BulkInvitationPreviewView, BulkInvitationView
+from accounts.views.login_otp import RegistrationPolicyView
 from accounts.services import turnstile
-from accounts.serializers_login import PasswordLoginSerializer
+from accounts.serializers_login import ActiveUserTokenRefreshSerializer, PasswordLoginSerializer
 from accounts.views.tenant_overview import TenantOverviewView
 from accounts.views.tenant_invitations import (
     AcceptTenantInvitationView,
@@ -301,7 +303,7 @@ urlpatterns = [
     # JWT token refresh (no auth required; uses refresh token in body)
     path(
         'api/v1/auth/token/refresh',
-        TokenRefreshView.as_view(),
+        TokenRefreshView.as_view(serializer_class=ActiveUserTokenRefreshSerializer),
         name='token_refresh'
     ),
     # Revocable credentials for external agent clients (Codex / Claude)
@@ -329,6 +331,8 @@ urlpatterns = [
         CustomUserDetailsView.as_view(),
         name='rest_user_details'
     ),
+    path("api/v1/auth/user/close/send-code", AccountClosureCodeView.as_view(), name="account_closure_code"),
+    path("api/v1/auth/user/close", AccountClosureView.as_view(), name="account_closure"),
     # Request password reset (custom implementation)
     path(
         'api/v1/auth/password/reset',
@@ -353,6 +357,11 @@ urlpatterns = [
         name='rest_password_change'
     ),
     # Custom registration endpoints
+    path(
+        'api/v1/auth/registration-policy',
+        RegistrationPolicyView.as_view(),
+        name='registration_policy'
+    ),
     path(
         'api/v1/auth/register/send-email',
         SendRegistrationEmailView.as_view(),

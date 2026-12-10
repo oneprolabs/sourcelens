@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="engineering-report-template" content="people-v1">
+<title>$title</title>
+<style>
+  :root {
+    --bg:#F4F6F8; --surface:#FFFFFF; --ink:#16202B; --ink-soft:#4B5766;
+    --ink-faint:#7C8896; --border:#DCE1E7; --accent:#2E6E86;
+    --accent-soft:#E4EEF1; --success:#2E7D4F; --success-soft:#E4F2E9;
+    --warn:#B4711E; --warn-soft:#FBEEDD; --flag:#B0472F; --flag-soft:#FBEAE5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#121821; --surface:#1A222C; --ink:#E7ECF1; --ink-soft:#ABB6C2;
+      --ink-faint:#78838F; --border:#2C3742; --accent:#74BBD0;
+      --accent-soft:#1E323A; --success:#74CB98; --success-soft:#1C3226;
+      --warn:#E4A75C; --warn-soft:#392C19; --flag:#E68C77; --flag-soft:#392019;
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",
+      "Noto Sans SC",sans-serif; line-height:1.55; }
+  .app { max-width:1320px; margin:0 auto; padding:24px 20px 48px; }
+  input[name="filter"] { position:absolute; opacity:0; pointer-events:none; }
+  .filters label { display:inline-block; padding:6px 12px; margin:0 6px 6px 0;
+    border:1px solid var(--border); border-radius:999px; font-size:13px;
+    cursor:pointer; color:var(--ink-soft); }
+  .board { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));
+    gap:16px; }
+  .card { background:var(--surface); border:1px solid var(--border);
+    border-left:4px solid var(--ink-faint); border-radius:10px; padding:16px 18px; overflow-wrap:anywhere; }
+  .card.status-ok { border-left-color:var(--success); }
+  .card.status-idle { border-left-color:var(--warn); }
+  .sec-label { font-size:11px; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--ink-faint); font-weight:700; margin:10px 0 4px; }
+  .sec ol { margin:0; padding-left:20px; } .sec li { font-size:13px; color:var(--ink-soft); }
+  .risk p { color:var(--warn); font-size:13px; }
+  .person { display:contents; }
+  .board:has(.person-filter:checked) .person-filter:not(:checked) + .card { display:none; }
+  #f-all:checked ~ .filters label[for="f-all"] { background:var(--accent-soft); color:var(--ink); }
+  #f-all:focus-visible ~ .filters label[for="f-all"],
+  .person-filter:focus-visible + .card { outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>$title</h1>
+  <p>$coverage</p>
+  <input type="radio" name="filter" id="f-all" checked>
+  <nav class="filters" aria-label="按人员筛选">
+    <label for="f-all">全部</label>
+    $labels
+  </nav>
+  <main class="board">
+    $cards
+  </main>
+</div>
+</body>
+</html>

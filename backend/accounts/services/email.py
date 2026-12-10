@@ -8,7 +8,7 @@ supporting multiple languages with proper internationalization.
 import logging
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
+from django.core.mail import EmailMultiAlternatives, send_mail
 from django.template.loader import render_to_string
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
@@ -62,6 +62,54 @@ def get_email_delivery_options():
         else settings.DEFAULT_FROM_EMAIL
     )
     return from_email, None
+
+
+def send_account_closure_code_email(email, code, language):
+    """Send the localized closure code and return the transport's delivery count."""
+    email_language, subject, intro, text_code, notice = {
+        "zh-CN": (
+            "zh-CN",
+            "SourceLens 账号注销验证码",
+            "请输入以下验证码以注销你的账号。",
+            f"你的账号注销验证码是 {code}。",
+            "如果不是你本人操作，请忽略此邮件。",
+        ),
+        "es": (
+            "es",
+            "Código para cerrar tu cuenta de SourceLens",
+            "Introduce el siguiente código para cerrar tu cuenta.",
+            f"Tu código es {code}. ",
+            "Si no lo solicitaste, ignora este mensaje.",
+        ),
+    }.get(
+        language,
+        (
+            "en",
+            "SourceLens account closure code",
+            "Enter the code below to close your account.",
+            f"Your account closure code is {code}. ",
+            "Ignore this email if you did not request it.",
+        ),
+    )
+    sender, connection = get_email_delivery_options()
+    html = render_to_string(
+        "emails/account_closure_code.html",
+        {
+            "email_language": email_language,
+            "subject": subject,
+            "introduction": intro,
+            "code": code,
+            "security_notice": notice,
+        },
+    )
+    return send_mail(
+        subject,
+        text_code + notice,
+        sender,
+        [email],
+        connection=connection,
+        html_message=html,
+    )
 
 
 class RegistrationEmailService:

@@ -28,7 +28,7 @@ from accounts.permissions import HasRequiredFeature, HasRunEvaluationsAccess
 from accounts.services.api_key_lifecycle import CanManageTenantApiKeys
 from lens.assistant_management import assistant_configuration_scope
 from lens.attachments import get_session_image_attachments
-from lens.citations import public_run_citations, sanitize_planned_evidence
+from lens.citations import public_run_citations, sanitize_planned_evidence, strip_source_markers
 from lens.document_attachments import (
     document_attachment_response,
     get_run_document_attachments,
@@ -64,6 +64,7 @@ from lens.services import (
     cancel_descendant_runs,
     cancel_run_on_lensnode,
     create_execution_run,
+    execution_uses_acp,
     release_undispatched_run_reservations,
     resume_awaiting_run,
     supports_run_admission_checkpoint,
@@ -619,6 +620,7 @@ def _admin_run_row(run, request=None):
             RunExecution.Status.DISPATCHED,
         ] or (
             execution.status == RunExecution.Status.RUNNING
+            and not execution_uses_acp(execution)
             and supports_run_checkpoint_resume(run.lensnode)
             and (
                 not supports_run_admission_checkpoint(run.lensnode)
@@ -1497,7 +1499,7 @@ class AdminRunListView(APIView):
             row["monitor_suspected_stalled"] = run._monitor_suspected_stalled
             output = run.output_message
             row["answer_preview"] = (
-                " ".join(output.content.split())[:240]
+                " ".join(strip_source_markers(output.content).split())[:240]
                 if output and output.session_id == run.session_id and output.role == "assistant"
                 else ""
             )

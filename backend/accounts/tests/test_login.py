@@ -9,7 +9,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APIRequestFactory
 
-from accounts.views.login_otp import SendLoginCodeView
+from accounts.views.login_otp import SendLoginCodeView, VerifyLoginCodeView
 
 
 class EmailCodeDeliveryTests(SimpleTestCase):
@@ -33,6 +33,24 @@ class EmailCodeDeliveryTests(SimpleTestCase):
         self.assertEqual(response.data["error_code"], "DELIVERY_FAILED")
         store_code.assert_not_called()
 
+    @override_settings(LOGIN_CODE_ALLOWED_EMAILS={"delivery@example.com"})
+    @patch("accounts.views.login_otp.otp.verify_code", return_value=(False, "invalid"))
+    @patch("accounts.views.login_otp.OtpLoginEmailService.send_login_code_email", return_value=True)
+    def test_other_email_cannot_send_or_verify_codes(self, send_email, verify_code):
+        for view, endpoint, payload in (
+            (SendLoginCodeView, "send-code", {}),
+            (VerifyLoginCodeView, "verify-code", {"code": "123456"}),
+        ):
+            with self.subTest(endpoint=endpoint):
+                request = APIRequestFactory().post(
+                    f"/api/v1/auth/login/{endpoint}", {"email": "other@example.com", **payload}, format="json"
+                )
+                response = view.as_view()(request)
+                self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        send_email.assert_not_called()
+        verify_code.assert_not_called()
+
+    @override_settings(LOGIN_CODE_ALLOWED_EMAILS={"delivery@example.com"})
     @patch("accounts.views.login_otp.OtpLoginEmailService.send_login_code_email", return_value=True)
     @patch("accounts.views.login_otp.otp.store_code")
     @patch("accounts.views.login_otp.otp.can_send", return_value=(True, ""))

@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: "Knowledge library totals recover automatically after a temporary error and keep showing the last successful counts for the current tenant."
+zh-CN: "知识库汇总暂时失败时保留当前租户上次成功读取的计数，并自动重试。"
+es: "Los totales de la biblioteca se recuperan automáticamente tras un error temporal y mantienen los últimos recuentos del inquilino actual."

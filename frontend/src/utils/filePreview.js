@@ -1,7 +1,7 @@
 // Helpers for deciding whether a delivered file can be previewed in the
 // browser and, if so, how it should be rendered.
 
-import api from '@/api'
+import { fetchAuthenticatedFile } from '@/utils/authenticatedFile'
 
 export const PREVIEW_MAX_BYTES = 5 * 1024 * 1024
 
@@ -49,11 +49,8 @@ export function extensionOf(filename) {
 /**
  * Fetch a delivered file's bytes through the authenticated API as a Blob.
  */
-export async function fetchDeliverableBlob(file) {
-  // api client baseURL already ends with /api; drop the leading prefix.
-  const path = (file?.url || '').replace(/^\/api/, '')
-  const response = await api.get(path, { responseType: 'blob' })
-  return response.data
+export function fetchDeliverableBlob(file) {
+  return fetchAuthenticatedFile(file?.url || '')
 }
 
 /**

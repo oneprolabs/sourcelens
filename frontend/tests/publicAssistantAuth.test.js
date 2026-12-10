@@ -11,6 +11,6 @@ const chatSource = fs.readFileSync(chatPath, 'utf8')
 test('reloads assistant access when authentication state changes', () => {
   assert.match(
     chatSource,
-    /watch\(\s*\(\) => userStore\.isAuthenticated,[\s\S]*?bootstrap\(\)/
+    /watch\(\s*\[\(\) => userStore\.isAuthenticated, draftOwner\],\s*\(\) => bootstrap\(\)/
   )
 })

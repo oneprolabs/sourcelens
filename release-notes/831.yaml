@@ -1,5 +1,5 @@
 type: improvement
 audience: admin
-en: "The platform tenant, statistics, member, and API key screens have clearer layouts and easier-to-use filters on smaller screens."
-zh-CN: "平台后台的租户、统计、成员和 API 密钥页面布局更清晰，小屏筛选更方便。"
-es: "Las pantallas de inquilinos, estadísticas, miembros y claves API de la plataforma tienen diseños más claros y filtros más fáciles de usar en pantallas pequeñas."
+en: "Platform administrators can create the first tenant from the empty tenant statistics page."
+zh-CN: "平台管理员可在租户统计的空页面上创建首个租户。"
+es: "Los administradores de la plataforma pueden crear el primer inquilino desde la página vacía de estadísticas."

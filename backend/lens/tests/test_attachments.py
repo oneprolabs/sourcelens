@@ -1,14 +1,14 @@
 import io
 import tempfile
 import uuid
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from PIL import Image
-from rest_framework.test import APIClient
+from rest_framework.request import Request
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from agentcore_metering.adapters.django.models import LLMConfig, LLMUsage
 from lens.attachments import (
@@ -78,7 +78,9 @@ class AttachmentServiceTests(TestCase):
     def admin_request(self):
         """Inspect legacy unowned runs with explicit configuration authority."""
         admin = User.objects.create_user(username="attachment-admin", is_staff=True)
-        return SimpleNamespace(user=admin, auth=None)
+        request = APIRequestFactory().get("/api/lens/admin/runs/")
+        force_authenticate(request, user=admin)
+        return Request(request)
 
     def test_store_downscales_and_strips_metadata(self):
         attachment = store_message_attachment(

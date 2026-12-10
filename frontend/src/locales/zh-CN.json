@@ -137,6 +137,11 @@
     "yourAddress": "您的AI智能邮箱"
   },
   "lensNodeErrors": {
+    "acpUnavailable": "此助手需要启用 ACP 的节点。请让管理员检查节点或关闭 ACP。",
+    "acpFailed": "ACP 未能完成代码分析。请重试，或让管理员检查运行时。",
+    "acpAttachmentsUnsupported": "ACP 代码分析只接受纯文本问题。",
+    "acpModelRequired": "请为此 ACP 助手选择对话模型。",
+    "acpResumeUnsupported": "这次 ACP 运行无法恢复，请重新发送问题。",
     "assistantArchived": "当前助手已归档，无法处理新的请求。",
     "required": "当前操作未配置执行节点。",
     "offline": "处理请求的服务暂时不可用。请稍后重试；若问题持续，请联系管理员。",
@@ -560,7 +565,9 @@
       "followUps": {
         "detail": "请详细说明「{topic}」",
         "details": "「{topic}」还有哪些关键细节或边界？",
-        "sources": "这些结论分别来自哪些来源？"
+        "sources": "这些结论分别来自哪些来源？",
+        "expand": "更多追问建议",
+        "collapse": "收起追问建议"
       },
       "attachFile": "上传图片或文档",
       "attachmentUploading": "上传中",
@@ -622,7 +629,6 @@
       "guestMeta": "公开 · {slug} · 访客",
       "guestBanner": "你正在以访客身份浏览公开助手。登录后可提问、保存会话并查看历史。",
       "loginRequired": "登录后即可开始探索。",
-      "assistantUnavailable": "此助手不可用或你没有访问权限，请联系管理员。",
       "assistantPausedTitle": "该助手已被管理员停用",
       "assistantPausedDescription": "，历史对话仍可查看，但无法继续提问。",
       "assistantNotFound": "请先登录，即可开始探索。",
@@ -645,6 +651,7 @@
       "previewLoading": "正在加载预览…",
       "previewFailed": "预览失败，请改用下载。",
       "htmlPreviewRestricted": "此预览已禁用脚本和外部网络请求。",
+      "htmlPreviewKeyboardHint": "使用键盘阅读时，可选择「查看源代码」。",
       "enterFullscreen": "进入全屏",
       "exitFullscreen": "退出全屏",
       "runInline": "同步执行",
@@ -670,6 +677,17 @@
       "agentActivity": "Agent 活动",
       "runtime": {
         "planTitle": "执行计划",
+        "toolProgress": {
+          "active": "正在执行：{activities}",
+          "processing": "正在处理结果…",
+          "separator": "、",
+          "read_files": "读取文件",
+          "github": "采集 GitHub 数据",
+          "gitlab": "采集 GitLab 数据",
+          "jira": "采集 Jira 数据",
+          "review_evidence": "读取采集结果",
+          "run_skill_script": "运行技能脚本"
+        },
         "stageTitle": "任务进度",
         "planProgress": "已完成 {completed}/{total}",
         "planProgressCurrent": "已完成 {completed}/{total} · 当前：{currentTitle}",
@@ -806,6 +824,7 @@
       "searchSessions": "搜索会话",
       "searchSessionsPlaceholder": "搜索会话标题",
       "noSearchResults": "没有找到匹配的会话",
+      "searchSessionsFailed": "暂时无法加载会话，请重试。",
       "progress": {
         "plan": "执行计划",
         "planRunning": "正在执行计划",
@@ -828,6 +847,15 @@
     }
   },
   "auth": {
+    "registration": {
+      "title": "注册账号",
+      "description": "验证邮箱后，系统会为你创建独立租户，你将成为该租户的管理员。已有账号则直接登录。",
+      "joinDescription": "验证工作邮箱后，你将以普通成员身份加入组织。已有账号将直接登录。",
+      "inviteOnly": "新账号须通过邀请开通。",
+      "unavailable": "此邮箱暂不能注册，请联系管理员。",
+      "back": "返回登录",
+      "verify": "验证并继续"
+    },
     "welcomeBack": "欢迎回来",
     "sessionExpiredTitle": "登录已过期",
     "sessionExpiredDetail": "，请重新登录。你正在查看的页面已保存，登录后会自动回到那里。",
@@ -1006,6 +1034,15 @@
     }
   },
   "settings": {
+    "accountClosure": {
+      "title": "注销账号",
+      "description": "注销后，你将无法再登录，个人凭据将失效。租户及其数据会保留。",
+      "send": "发送注销验证码",
+      "confirm": "确认永久注销",
+      "codeLabel": "输入已发送至 {email} 的注销验证码",
+      "lastAdmin": "你是最后一位管理员。请先在「成员」中将另一位有效成员设为管理员，再注销账号。",
+      "failed": "暂时无法发送验证码或注销账号，请重试。"
+    },
     "title": "设置",
     "emailAddress": "AI邮箱地址",
     "yourEmailAddress": "您的AI智能邮箱",
@@ -2512,7 +2549,7 @@
       "importFormat": "导入格式",
       "importText": "导入内容",
       "importHint": "粘贴 JSONL（每行一个对象）或 CSV，列包含 input、expected_answer、expected_sources、expected_facts、tags。",
-      "importPlaceholder": "{\"input\":\"...\",\"expected_sources\":[\"report.md\"]}",
+      "importPlaceholder": "{example}",
       "importFailed": "导入被拒绝，请修正以下行后重试：",
       "importLine": "第 {line} 行",
       "importEmpty": "请先粘贴内容或选择文件。",

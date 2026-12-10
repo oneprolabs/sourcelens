@@ -3,7 +3,7 @@ import { createPinia } from 'pinia'
 import * as Sentry from '@sentry/vue'
 import App from './App.vue'
 import router from './router'
-import i18n from './i18n'
+import i18n, { initializeUiLanguage } from './i18n'
 import { toDocumentLang } from './utils/documentLang'
 import { usePreferencesStore } from './store/preferences'
 import { requiresLightManagementTheme } from './utils/theme'
@@ -45,15 +45,12 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 }
 
 app.use(pinia)
-app.use(router)
 app.use(i18n)
 
 const preferencesStore = usePreferencesStore()
 preferencesStore.setThemeOverride(
   requiresLightManagementTheme(window.location.pathname) ? 'light' : null
 )
-preferencesStore.loadFromLocalStorage()
-document.documentElement.lang = toDocumentLang(i18n.global.locale.value)
 
 router.afterEach((to) => {
   preferencesStore.setThemeOverride(
@@ -61,4 +58,35 @@ router.afterEach((to) => {
   )
 })
 
-app.mount('#app')
+async function mountApp() {
+  const languageReady = initializeUiLanguage()
+  app.use(router)
+  await languageReady
+  preferencesStore.loadFromLocalStorage()
+  document.documentElement.lang = toDocumentLang(i18n.global.locale.value)
+  app.mount('#app')
+  void router
+    .isReady()
+    .then(loadOptionalFonts)
+    .catch(() => {})
+}
+
+function loadOptionalFonts() {
+  // System fonts paint the first screen. In particular, avoid the large
+  // remote CJK stylesheet: fallback stacks already support Chinese text.
+  const stylesheet = document.createElement('link')
+  stylesheet.rel = 'stylesheet'
+  stylesheet.media = 'print'
+  stylesheet.href =
+    'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap'
+  stylesheet.addEventListener(
+    'load',
+    () => {
+      stylesheet.media = 'all'
+    },
+    { once: true }
+  )
+  document.head.appendChild(stylesheet)
+}
+
+void mountApp()

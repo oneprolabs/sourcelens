@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from accounts.models import TenantMembership
 from accounts.services.member_management import CanManageTenantMembers
-from lens.models import Run, SharedQA
+from lens.models import Run, Session, SharedQA
 from lens.public_share import scope_shares_for_moderation
 from lens.run_access import scope_run_queryset
 
@@ -48,7 +48,7 @@ class TenantMemberUsageView(APIView):
             Run.objects.filter(
                 session__user_id=user_id,
                 source=Run.Source.USER,
-                session__source="user",
+                session__source__in=(Session.Source.USER, Session.Source.CHATGPT),
                 parent_run__isnull=True,
                 retry_of_run__isnull=True,
                 created_at__lte=now,

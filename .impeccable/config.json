@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/src/components/lens/FilePreviewModal.vue"
+        ],
+        "createdAt": "2026-12-10T01:10:00.973Z",
+        "reason": "Codex: the declaration styles a DOCX blockquote, not a card; git blame attributes it to a8cd2d2bc, before this HTML keyboard fix."
+      }
+    ]
+  }
+}

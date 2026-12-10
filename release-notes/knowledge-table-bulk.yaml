@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: "The knowledge library table keeps row actions accessible and makes bulk selection and pagination easier to use on smaller screens."
+zh-CN: "知识库表格中的行操作更容易找到，小屏上的批量选择和分页也更易操作。"
+es: "La tabla de la biblioteca de conocimiento mantiene accesibles las acciones de cada fila y facilita la selección masiva y la paginación en pantallas pequeñas."

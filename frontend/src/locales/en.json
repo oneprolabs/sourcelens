@@ -137,6 +137,11 @@
     "yourAddress": "Your AI Email"
   },
   "lensNodeErrors": {
+    "acpUnavailable": "This assistant needs an ACP-enabled node. Ask your administrator to check the node or turn off ACP.",
+    "acpFailed": "ACP could not finish the code analysis. Try again or ask your administrator to check the runtime.",
+    "acpAttachmentsUnsupported": "ACP code analysis accepts text questions only.",
+    "acpModelRequired": "Select a conversation model for this ACP assistant.",
+    "acpResumeUnsupported": "This ACP run cannot be resumed. Send the question again.",
     "assistantArchived": "This assistant is archived and cannot run new requests.",
     "required": "No execution node is configured for this operation.",
     "offline": "The service that handles this request is temporarily unavailable. Try again later. If the problem persists, contact an administrator.",
@@ -560,7 +565,9 @@
       "followUps": {
         "detail": "Tell me more about “{topic}”",
         "details": "What are the key details or caveats of “{topic}”?",
-        "sources": "Which sources support these conclusions?"
+        "sources": "Which sources support these conclusions?",
+        "expand": "More follow-up suggestions",
+        "collapse": "Collapse follow-up suggestions"
       },
       "attachFile": "Upload image or document",
       "attachmentUploading": "Uploading",
@@ -622,7 +629,6 @@
       "guestMeta": "Public · {slug} · Guest",
       "guestBanner": "You’re viewing a public assistant as a guest. Sign in to ask questions, save conversations, and see your history.",
       "loginRequired": "Sign in to start exploring.",
-      "assistantUnavailable": "This assistant is unavailable or you do not have access. Please contact your administrator.",
       "assistantPausedTitle": "Assistant disabled by an admin",
       "assistantPausedDescription": ". You can read past chats, but you can’t ask new questions.",
       "assistantNotFound": "Sign in to start exploring.",
@@ -645,6 +651,7 @@
       "previewLoading": "Loading preview…",
       "previewFailed": "Preview failed, please download instead.",
       "htmlPreviewRestricted": "Scripts and external network requests are disabled in this preview.",
+      "htmlPreviewKeyboardHint": "To read the source with the keyboard, choose View source.",
       "enterFullscreen": "Enter fullscreen",
       "exitFullscreen": "Exit fullscreen",
       "runInline": "Run inline",
@@ -670,6 +677,17 @@
       "agentActivity": "Agent activity",
       "runtime": {
         "planTitle": "Plan",
+        "toolProgress": {
+          "active": "In progress: {activities}",
+          "processing": "Processing results…",
+          "separator": ", ",
+          "read_files": "Reading files",
+          "github": "Collecting GitHub data",
+          "gitlab": "Collecting GitLab data",
+          "jira": "Collecting Jira data",
+          "review_evidence": "Reading collected data",
+          "run_skill_script": "Running a skill script"
+        },
         "stageTitle": "Task progress",
         "planProgress": "Completed {completed}/{total}",
         "planProgressCurrent": "Completed {completed}/{total} · Current: {currentTitle}",
@@ -806,6 +824,7 @@
       "searchSessions": "Search conversations",
       "searchSessionsPlaceholder": "Search conversation titles",
       "noSearchResults": "No conversations match your search",
+      "searchSessionsFailed": "Could not load conversations. Please try again.",
       "progress": {
         "plan": "Execution plan",
         "planRunning": "Running the plan",
@@ -828,6 +847,15 @@
     }
   },
   "auth": {
+    "registration": {
+      "title": "Create an account",
+      "description": "Verify your email to create your own organization and become its administrator. If you already have an account, you’ll sign in to it.",
+      "joinDescription": "Verify your work email to join your organization as a member. If you already have an account, you’ll sign in to it.",
+      "inviteOnly": "New accounts require an invitation.",
+      "unavailable": "Registration is not available for this email. Contact your administrator.",
+      "back": "Back to sign in",
+      "verify": "Verify and continue"
+    },
     "welcomeBack": "Welcome back",
     "sessionExpiredTitle": "Your session has expired",
     "sessionExpiredDetail": ". Sign in again to return to the page you were viewing.",
@@ -1006,6 +1034,15 @@
     }
   },
   "settings": {
+    "accountClosure": {
+      "title": "Close account",
+      "description": "Closing your account permanently disables your sign-in and credentials. Your organization and its data are kept.",
+      "send": "Email me a closure code",
+      "confirm": "Permanently close account",
+      "codeLabel": "Closure code sent to {email}",
+      "lastAdmin": "You are the last administrator. In Members, make another active member an administrator before closing your account.",
+      "failed": "Could not close your account or send a confirmation code. Please try again."
+    },
     "title": "Settings",
     "emailAddress": "AI Email Address",
     "yourEmailAddress": "Your AI Email",
@@ -2512,7 +2549,7 @@
       "importFormat": "Import format",
       "importText": "Import content",
       "importHint": "Paste JSONL (one object per line) or CSV with input, expected_answer, expected_sources, expected_facts, tags.",
-      "importPlaceholder": "{\"input\":\"...\",\"expected_sources\":[\"report.md\"]}",
+      "importPlaceholder": "{example}",
       "importFailed": "Import rejected. Fix these rows and retry:",
       "importLine": "Line {line}",
       "importEmpty": "Paste content or choose a file first.",

@@ -137,6 +137,11 @@
     "yourAddress": "Su correo electrónico de IA"
   },
   "lensNodeErrors": {
+    "acpUnavailable": "Este asistente necesita un nodo con ACP. Pide al administrador que revise el nodo o desactive ACP.",
+    "acpFailed": "ACP no pudo terminar el análisis de código. Vuelve a intentarlo o pide al administrador que revise el entorno.",
+    "acpAttachmentsUnsupported": "El análisis de código con ACP solo acepta preguntas de texto.",
+    "acpModelRequired": "Selecciona un modelo de conversación para este asistente ACP.",
+    "acpResumeUnsupported": "No se puede reanudar esta ejecución de ACP. Vuelve a enviar la pregunta.",
     "assistantArchived": "Este asistente está archivado y no puede ejecutar nuevas solicitudes.",
     "required": "Ningún nodo de ejecución está configurado para esta operación.",
     "offline": "El servicio que procesa esta solicitud no está disponible temporalmente. Reintente más tarde. Si el problema continúa, contacte con un administrador.",
@@ -560,7 +565,9 @@
       "followUps": {
         "detail": "Cuéntame más sobre «{topic}»",
         "details": "¿Cuáles son los detalles clave o los límites de «{topic}»?",
-        "sources": "¿Qué fuentes respaldan estas conclusiones?"
+        "sources": "¿Qué fuentes respaldan estas conclusiones?",
+        "expand": "Más sugerencias de seguimiento",
+        "collapse": "Ocultar sugerencias adicionales"
       },
       "attachFile": "Subir imagen o documento",
       "attachmentUploading": "Subiendo",
@@ -622,7 +629,6 @@
       "guestMeta": "Público · {slug} · Invitado",
       "guestBanner": "Estás viendo un asistente público como invitado. Inicia sesión para hacer preguntas, guardar conversaciones y consultar tu historial.",
       "loginRequired": "Inicia sesión para empezar a explorar.",
-      "assistantUnavailable": "Este asistente no está disponible o no tienes acceso. Contacta con tu administrador.",
       "assistantPausedTitle": "Asistente deshabilitado por un administrador",
       "assistantPausedDescription": ". Puedes leer el historial, pero no enviar preguntas.",
       "assistantNotFound": "Inicia sesión para empezar a explorar.",
@@ -645,6 +651,7 @@
       "previewLoading": "Cargando vista previa…",
       "previewFailed": "Vista previa fallida, por favor descargue en su lugar.",
       "htmlPreviewRestricted": "Los scripts y las solicitudes de red externas están desactivados en esta vista previa.",
+      "htmlPreviewKeyboardHint": "Para leer el código con el teclado, selecciona Ver código fuente.",
       "enterFullscreen": "Entrar en pantalla completa",
       "exitFullscreen": "Salir de pantalla completa",
       "runInline": "Ejecutar en línea",
@@ -670,6 +677,17 @@
       "agentActivity": "Actividad del agente",
       "runtime": {
         "planTitle": "Plan",
+        "toolProgress": {
+          "active": "En curso: {activities}",
+          "processing": "Procesando resultados…",
+          "separator": ", ",
+          "read_files": "Lectura de archivos",
+          "github": "Recopilación de datos de GitHub",
+          "gitlab": "Recopilación de datos de GitLab",
+          "jira": "Recopilación de datos de Jira",
+          "review_evidence": "Lectura de los datos recopilados",
+          "run_skill_script": "Ejecución de un script de habilidad"
+        },
         "stageTitle": "Progreso de la Tarea",
         "planProgress": "Completado {completed}/{total}",
         "planProgressCurrent": "Completado {completed}/{total} · Actual: {currentTitle}",
@@ -806,6 +824,7 @@
       "searchSessions": "Buscar conversaciones",
       "searchSessionsPlaceholder": "Buscar títulos de conversaciones",
       "noSearchResults": "No hay conversaciones que coincidan",
+      "searchSessionsFailed": "No se pudieron cargar las conversaciones. Vuelve a intentarlo.",
       "progress": {
         "plan": "Plan de ejecución",
         "planRunning": "Ejecutando el plan",
@@ -828,6 +847,15 @@
     }
   },
   "auth": {
+    "registration": {
+      "title": "Crear una cuenta",
+      "description": "Verifica tu correo para crear tu propia organización y administrarla. Si ya tienes una cuenta, iniciarás sesión en ella.",
+      "joinDescription": "Verifica tu correo de trabajo para unirte a tu organización como miembro. Si ya tienes una cuenta, iniciarás sesión en ella.",
+      "inviteOnly": "Las cuentas nuevas requieren una invitación.",
+      "unavailable": "No puedes registrarte con este correo. Contacta con tu administrador.",
+      "back": "Volver al inicio de sesión",
+      "verify": "Verificar y continuar"
+    },
     "welcomeBack": "Te damos la bienvenida de nuevo",
     "sessionExpiredTitle": "Tu sesión ha caducado",
     "sessionExpiredDetail": ". Inicia sesión de nuevo para volver a la página que estabas viendo.",
@@ -1006,6 +1034,15 @@
     }
   },
   "settings": {
+    "accountClosure": {
+      "title": "Cerrar cuenta",
+      "description": "El cierre desactiva permanentemente el acceso a tu cuenta y tus credenciales. Tu organización y sus datos se conservan.",
+      "send": "Enviar código de cierre",
+      "confirm": "Cerrar cuenta permanentemente",
+      "codeLabel": "Código de cierre enviado a {email}",
+      "lastAdmin": "Eres la última persona administradora. En Miembros, asigna el rol de administrador a otro miembro activo antes de cerrar tu cuenta.",
+      "failed": "No se pudo enviar el código ni cerrar tu cuenta. Inténtalo de nuevo."
+    },
     "title": "Configuraciones",
     "emailAddress": "Dirección de correo electrónico de IA",
     "yourEmailAddress": "Su correo electrónico de IA",
@@ -2512,7 +2549,7 @@
       "importFormat": "Formato de importación",
       "importText": "Contenido de importación",
       "importHint": "Pega JSONL (un objeto por línea) o CSV con input, expected_answer, expected_sources, expected_facts, tags.",
-      "importPlaceholder": "Ejemplo: {\"input\":\"...\",\"expected_sources\":[\"report.md\"]}",
+      "importPlaceholder": "Ejemplo: {example}",
       "importFailed": "Importación rechazada. Corrige estas filas y reintenta:",
       "importLine": "Línea {line}",
       "importEmpty": "Pega contenido o elige un archivo primero.",

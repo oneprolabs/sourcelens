@@ -855,3 +855,23 @@ msgstr "校验失败"
 
 #~ msgid "Please check if all required fields are filled correctly"
 #~ msgstr "请检查所有必填字段是否填写正确"
+
+#: accounts/services/registration_policy.py
+msgid "Registration is not available for this email. Contact your administrator."
+msgstr "此邮箱暂不能注册，请联系管理员。"
+
+#: accounts/services/registration_policy.py
+msgid "Enter a valid email domain."
+msgstr "请输入有效的邮箱域名。"
+
+#: accounts/services/registration_policy.py
+msgid "Choose a registration strategy."
+msgstr "请选择注册方式。"
+
+#: accounts/services/registration_policy.py
+msgid "Enter between 1 and 100 allowed email domains."
+msgstr "请输入 1 到 100 个允许的邮箱域名。"
+
+#: accounts/services/registration_policy.py
+msgid "Choose an active tenant."
+msgstr "请选择启用的租户。"

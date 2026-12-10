@@ -62,3 +62,23 @@ msgstr "No se pudo procesar la solicitud de registro"
 #: accounts/views/registration.py
 msgid "Failed to complete registration"
 msgstr "No se pudo completar el registro"
+
+#: accounts/services/registration_policy.py
+msgid "Registration is not available for this email. Contact your administrator."
+msgstr "No puedes registrarte con este correo. Contacta con tu administrador."
+
+#: accounts/services/registration_policy.py
+msgid "Enter a valid email domain."
+msgstr "Introduce un dominio de correo válido."
+
+#: accounts/services/registration_policy.py
+msgid "Choose a registration strategy."
+msgstr "Elige un método de registro."
+
+#: accounts/services/registration_policy.py
+msgid "Enter between 1 and 100 allowed email domains."
+msgstr "Introduce de 1 a 100 dominios de correo permitidos."
+
+#: accounts/services/registration_policy.py
+msgid "Choose an active tenant."
+msgstr "Selecciona una organización activa."

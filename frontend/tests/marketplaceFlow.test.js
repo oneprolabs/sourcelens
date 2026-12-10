@@ -379,7 +379,7 @@ for (const file of ['Skills.vue', 'Mcp.vue']) {
     const state = {
       ...vue,
       props: { embedded: true },
-      emit: (event) => events.push(event),
+      emit: (event, payload) => events.push({ event, payload }),
       saving: vue.ref(false),
       formError: vue.ref(''),
       showModal: vue.ref(true),
@@ -398,9 +398,10 @@ for (const file of ['Skills.vue', 'Mcp.vue']) {
       lensConfigurationErrorMessage,
       skillErrorMessage: (error) => error.message,
       buildPayload: () => ({ name: 'kept draft' }),
-      saveByMode: async () => {
+      [file === 'Skills.vue' ? 'createSkill' : 'createMcpServer']: async () => {
         if (++attempt === 1) throw new Error('rejected')
         await pending.promise
+        return { uuid: 'created-resource' }
       },
       load: () => assert.fail('Embedded saves must let the market refresh')
     }
@@ -423,7 +424,10 @@ for (const file of ['Skills.vue', 'Mcp.vue']) {
     assert.equal(events.length, 0)
     pending.resolve()
     await saving
-    assert.deepEqual(events, ['saved'])
+    assert.equal(events[0].event, 'saved')
+    assert.deepEqual(Array.from(events[0].payload.createdUuids), [
+      'created-resource'
+    ])
     assert.equal(state.showModal.value, false)
     assert.equal(state.saving.value, false)
     assert.deepEqual(Object.keys(state.form.value), [])

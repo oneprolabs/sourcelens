@@ -1,0 +1,4 @@
+type: fix
+audience: admin
+en: "Improved platform statistics filtering, mobile cards, and pagination, and prevented false warnings from rounded failure rates."
+zh-CN: "改善平台统计筛选、移动端卡片和分页，避免因失败率四舍五入产生误报警。"

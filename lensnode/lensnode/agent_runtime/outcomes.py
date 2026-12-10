@@ -56,6 +56,7 @@ def _finalize_runtime_outcome(
     runtime_evidence=None,
     decision_gates=None,
     answer_review_enabled=True,
+    workspace_evidence_missing=False,
 ):
     """Keep execution, source coverage and answer support independently observable."""
 
@@ -68,6 +69,9 @@ def _finalize_runtime_outcome(
         execution_gate_enabled=execution_gate_enabled,
         runtime_evidence=runtime_evidence,
     )
+    if workspace_evidence_missing and (outcome == "completed" or detail.get("reason") == "evidence_unavailable"):
+        outcome = "partial"
+        detail.update(_evidence_termination_detail("tool_result", "workspace"))
     if (
         outcome == "completed"
         and evidence_requirement == "artifact"

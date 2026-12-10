@@ -10,6 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Tenant, TenantMembership
+from lens.assistant_usage import assistant_question_runs
 from lens.models import Assistant, LLMUsageScope, Message, Run, Session, SharedQA
 
 
@@ -58,6 +59,18 @@ class MemberUsageTests(TestCase):
         self.assertEqual(self.client.get(f"/api/v1/tenant/members/{self.other.pk}/usage").status_code, 404)
         self.client.force_authenticate(self.member)
         self.assertEqual(self.client.get(f"/api/v1/tenant/members/{self.admin.pk}/usage").status_code, 403)
+
+    def test_chatgpt_questions_contribute_to_member_and_assistant_usage(self):
+        """Count the distinct connector session source as a user question."""
+        session = Session.objects.create(
+            tenant=self.tenant, user=self.member, assistant=self.assistant, source=Session.Source.CHATGPT,
+        )
+        question = Message.objects.create(session=session, role=Message.Role.USER, content="Question", sequence=1)
+        run = Run.objects.create(tenant=self.tenant, session=session, input_message=question)
+        response = self.client.get(f"/api/v1/tenant/members/{self.member.pk}/usage")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["questions_30d"], 2)
+        self.assertTrue(assistant_question_runs(self.tenant, [self.assistant.pk]).filter(pk=run.pk).exists())
 
     def test_revoked_authority_and_api_key_claim_are_rejected(self):
         """The endpoint rechecks current authority, including during a concurrent revocation."""

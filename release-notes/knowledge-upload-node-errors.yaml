@@ -1,0 +1,7 @@
+type: fix
+audience: user
+en: >-
+  Knowledge base upload history now explains when an execution node is
+  missing or unavailable so administrators can fix the setup before retrying.
+zh-CN: >-
+  知识库上传记录会说明执行节点未配置或不可用，管理员可以先检查节点再重试。

@@ -74,7 +74,7 @@ test('Smart Collaboration starts with an empty searchable routing scope', async 
   )
   assert.match(
     source,
-    /await createNewSession\(\s*false,\s*routingScopeAssistantUuids\.value\s*\)/
+    /await createNewSession\(\s*false,\s*routingScopeAssistantUuids\.value,\s*\{ preserveDraft: true \}\s*\)/
   )
   assert.match(picker, /participatingAssistantsTitle/)
   assert.match(picker, /routing-scope-entry/)

@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: "Platform tenant statistics use the same time window for question activity, tokens, and costs."
+zh-CN: "平台租户统计的提问、Token 和费用使用同一时间窗口。"
+es: "Las estadísticas de inquilinos usan el mismo intervalo para preguntas, tokens y costes."

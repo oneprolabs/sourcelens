@@ -278,6 +278,8 @@ def bulk_visibility(request, tenant, *, assistants, visibility, access_grants=No
         existing = {
             ("user", item.user_id) if item.user_id else ("group", item.group_id) for item in row.access_grants.all()
         }
+        if row.use_acp and visibility != Assistant.Visibility.PRIVATE:
+            raise ValidationError({"visibility": "Turn off ACP before changing visibility."})
         if row.visibility != visibility or (replace_grants and existing != grants):
             changed.append(row)
     now = timezone.now()

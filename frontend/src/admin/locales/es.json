@@ -1,4 +1,29 @@
 {
+  "platformRegistration": {
+    "title": "Política de registro",
+    "description": "Elige cómo se incorporan los nuevos usuarios. Las afiliaciones y las invitaciones existentes se conservan.",
+    "strategy": "Método de registro",
+    "mode": {
+      "invite_only": "Solo por invitación",
+      "create_tenant": "Crear una organización",
+      "join_tenant": "Unirse a una organización"
+    },
+    "explanation": {
+      "invite_only": "Los nuevos usuarios se incorporan al aceptar una invitación.",
+      "create_tenant": "Cada usuario nuevo obtiene una organización privada y se convierte en su primer administrador.",
+      "join_tenant": "Quienes cumplan las reglas de dominio pueden verificar su correo e incorporarse como miembros."
+    },
+    "tenant": "Organización de destino",
+    "chooseTenant": "Selecciona una organización activa",
+    "tenantMissing": "La organización guardada ya no está activa. Selecciona otra.",
+    "tenantsFailed": "No se pudieron cargar las organizaciones activas.",
+    "allowAllDomains": "Permitir todos los dominios de correo",
+    "allowAllDomainsHelp": "Al activar esta opción, cualquier persona puede verificar su correo, incluso uno personal, y unirse a la organización seleccionada como miembro. Desactívala para volver a usar la lista de dominios permitidos.",
+    "domains": "Dominios de correo permitidos",
+    "domainsHelp": "Indica los dominios de la organización, separados por comas o saltos de línea. Añade los subdominios por separado.",
+    "incomplete": "Selecciona una organización activa e introduce entre 1 y 100 dominios de correo permitidos antes de guardar.",
+    "invalid": "Selecciona una organización activa e introduce dominios válidos sin comodines."
+  },
   "invitations": {
     "revoke": "Revocar invitación",
     "title": "Invitar miembro",
@@ -2431,6 +2456,21 @@
   },
   "lensAdmin": {
     "creation": {
+      "addResource": {
+        "skills": "Crear y añadir Skill",
+        "mcp": "Crear y añadir servidor MCP",
+        "knowledge": "Crear y añadir base de conocimiento"
+      },
+      "resourceRetention": "Los recursos guardados seguirán disponibles en esta organización aunque canceles la creación del asistente.",
+      "resourceEmpty": "Todavía no se han creado recursos aquí.",
+      "resourceIneligible": "Hay recursos, pero ninguno se puede añadir aquí. Habilita uno o revisa sus requisitos.",
+      "resourcePermission": "Pide al administrador de la organización que cree o habilite recursos.",
+      "resourceLoadFailed": "No se pudo cargar la lista de recursos.",
+      "resourceSavedRefreshFailed": "El recurso se ha guardado. Vuelve a cargar la lista para añadirlo al asistente.",
+      "resourceSavedIneligible": "Los recursos se han guardado, pero al menos uno no se puede añadir. Consulta su estado en la lista.",
+      "resourceNeedsSetup": "Skill añadida. Completa su configuración en Herramientas.",
+      "resourceAdded": "Recurso añadido al asistente. Puedes desmarcarlo en cualquier momento.",
+      "resourceSearchEmpty": "Ninguna base de conocimiento coincide con tu búsqueda.",
       "chooseTypeTitle": "Selecciona el tipo de asistente",
       "chooseTypeDescription": "Cada tipo muestra solo los pasos que necesita. La creación rápida usa la información esencial y los valores predeterminados recomendados.",
       "chooseTypeFooter": "Selecciona un tipo para comenzar",
@@ -3797,6 +3837,8 @@
       "editTitle": "Editar Asistente"
     },
     "assistantRuntime": {
+      "acp": "Usar ACP",
+      "acpHelp": "Consulta de código de solo lectura con Codex. Requiere un nodo con ACP y un modelo de conversación seleccionado.",
       "model": "Modelo",
       "defaultModel": "Usar el predeterminado del espacio",
       "thinking": "Modo de razonamiento predeterminado",
@@ -4022,7 +4064,7 @@
         "not_directory": "La ruta de destino existe pero no es un directorio.",
         "empty": "El directorio está vacío y puede usarse.",
         "merge": "El directorio existe; los archivos pueden fusionarse mediante la sincronización.",
-        "not_git_repo": "El directorio no está vacío y no es un repositorio Git.",
+        "not_git_repo": "El directorio no está vacío y no es un repositorio Git. Usa un directorio vacío o pide al administrador de LensNode que confirme de quién es el directorio actual, haga una copia de seguridad y lo mueva. Después, vuelve a sincronizar esta fuente.",
         "remote_mismatch": "El remoto Git existente no coincide con la URL del repositorio.",
         "git_update": "El repositorio Git existente se puede actualizar.",
         "datasource_path_in_use": "Este directorio ya es utilizado por otra fuente de datos. Elija un directorio diferente para evitar conflictos de datos de origen y manifiestos incrementales.",
@@ -4248,7 +4290,7 @@
       "smartAgentModelHint": "Obligatorio: el coordinador inteligente usa este modelo para enrutar y sintetizar el trabajo.",
       "multimodalModelHint": "Opcional — para tareas con visión o reconocimiento de imágenes.",
       "noVisionModel": "Ningún modelo compatible con entrada de imagen está configurado actualmente.",
-      "configureVisionModel": "Configurar un modelo de visión",
+      "configureVisionModel": "Configurar un modelo de visión (se abre en una pestaña nueva)",
       "maxConcurrencyHint": "Número máximo de ejecuciones simultáneas para este asistente. Las solicitudes adicionales se ponen en cola automáticamente.",
       "step2Title": "Ejecución",
       "step2Desc": "Primero selecciona el tipo; después configura su nodo, directorios y política de recuperación",
@@ -4360,7 +4402,7 @@
       "noDecisionModel": "Ninguno (mantener el flujo existente)",
       "decisionAutomatic": "Automático (según la capacidad del asistente)",
       "decisionModelHint": "Opcional. Configure un modelo dedicado para comprobar evidencias y ordenar candidatos, o déjelo sin configurar para mantener el flujo existente.",
-      "configureDecisionModel": "Configurar un modelo de decisión"
+      "configureDecisionModel": "Configurar un modelo de decisión (se abre en una pestaña nueva)"
     },
     "thinkingModes": {
       "normal": "Pensamiento normal",
@@ -4504,6 +4546,7 @@
       },
       "summaryTitle": "Bases de conocimiento: da contexto a tus asistentes",
       "summaryHint": "Cada base conecta una fuente para responder con citas",
+      "summaryUnavailable": "No se pudieron cargar los recuentos de las bases de conocimiento.",
       "count": "{count} bases de conocimiento",
       "views": "Vistas de conocimiento",
       "mine": "Mis bases",

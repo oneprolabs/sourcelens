@@ -28,7 +28,7 @@
       </button>
     </div>
     <div
-      v-if="props.pageLayout && mode === 'code' && codeError"
+      v-if="props.pageLayout && emailMode && codeError"
       class="auth-login-error"
       role="alert"
     >
@@ -36,7 +36,7 @@
       <span>{{ codeError }}</span>
     </div>
     <div
-      v-if="props.pageLayout && mode !== 'forgot'"
+      v-if="props.pageLayout && mode !== 'forgot' && mode !== 'register'"
       class="auth-mode-tabs"
       role="group"
       :aria-label="t('auth.pageTabs.label')"
@@ -58,8 +58,19 @@
         {{ t('auth.pageTabs.code') }}
       </button>
     </div>
+    <p v-if="mode === 'register'" class="text-sm text-theme-muted">
+      {{
+        t(
+          registrationMode === 'join_tenant'
+            ? 'auth.registration.joinDescription'
+            : 'auth.registration.description'
+        )
+      }}
+    </p>
     <EmailCodeLogin
-      v-if="mode === 'code'"
+      v-if="emailMode"
+      :key="mode"
+      :registration="mode === 'register'"
       v-model:email="formData.email"
       :page-layout="props.pageLayout"
       @error="codeError = $event"
@@ -157,7 +168,15 @@
         <button type="button" @click="setMode('forgot')">
           {{ passwordText.forgot.link }}
         </button>
-        <span>{{ t('auth.contactAdministrator') }}</span>
+        <button v-if="publicSignup" type="button" @click="setMode('register')">
+          {{ t('auth.registration.title') }}
+        </button>
+        <span
+          v-else-if="registrationMode === 'invite_only'"
+          class="text-theme-muted"
+        >
+          {{ t('auth.registration.inviteOnly') }}
+        </span>
       </div>
     </form>
 
@@ -167,6 +186,29 @@
       :page-layout="props.pageLayout"
       @back="setMode('password')"
     />
+
+    <div v-if="props.pageLayout && emailMode" class="auth-page-footer">
+      <button
+        v-if="mode === 'register'"
+        type="button"
+        @click="setMode('password')"
+      >
+        {{ t('auth.registration.back') }}
+      </button>
+      <button
+        v-else-if="publicSignup"
+        type="button"
+        @click="setMode('register')"
+      >
+        {{ t('auth.registration.title') }}
+      </button>
+      <span
+        v-else-if="registrationMode === 'invite_only'"
+        class="text-theme-muted"
+      >
+        {{ t('auth.registration.inviteOnly') }}
+      </span>
+    </div>
 
     <button
       v-if="!props.pageLayout && mode !== 'forgot'"
@@ -197,13 +239,21 @@ import { getPasswordManagementText } from '@/locales/passwordManagement'
 import { getVerificationErrorMessage } from '@/utils/verificationError'
 
 const emit = defineEmits(['success', 'mode-change'])
-const props = defineProps({ pageLayout: { type: Boolean, default: false } })
+const props = defineProps({
+  pageLayout: { type: Boolean, default: false },
+  registrationMode: { type: String, default: null }
+})
 
 const { t, locale } = useI18n()
 const userStore = useUserStore()
 const passwordText = computed(() => getPasswordManagementText(locale.value))
 
+const publicSignup = computed(() =>
+  ['create_tenant', 'join_tenant'].includes(props.registrationMode)
+)
+
 const mode = ref('password')
+const emailMode = computed(() => ['code', 'register'].includes(mode.value))
 const passwordVisible = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')

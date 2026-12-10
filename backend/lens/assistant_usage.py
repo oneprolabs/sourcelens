@@ -8,7 +8,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import serializers
 
-from lens.models import Run
+from lens.models import Run, Session
 
 
 class DailyAssistantQuestionsSerializer(serializers.Serializer):
@@ -40,7 +40,7 @@ def assistant_question_runs(tenant, assistant_ids):
     return Run.objects.filter(
         tenant=tenant,
         session__tenant=tenant,
-        session__source="user",
+        session__source__in=(Session.Source.USER, Session.Source.CHATGPT),
         session__assistant_id__in=assistant_ids,
         source=Run.Source.USER,
         parent_run__isnull=True,

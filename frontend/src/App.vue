@@ -7,6 +7,7 @@
     </ErrorBoundary>
     <Teleport to="body">
       <UserSettingsModal
+        v-if="settingsRequested"
         :show="uiStore.settingsOpen"
         @close="uiStore.closeSettings()"
       />
@@ -17,7 +18,13 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, watch } from 'vue'
+import {
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch
+} from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useSessionActivity } from '@/composables/useSessionActivity'
@@ -27,18 +34,29 @@ import { usePreferencesStore } from '@/store/preferences'
 import ErrorBoundary from '@/components/ui/ErrorBoundary.vue'
 import ActivityNotificationStack from '@/components/ui/ActivityNotificationStack.vue'
 import Toast from '@/components/ui/Toast.vue'
-import UserSettingsModal from '@/components/settings/UserSettingsModal.vue'
 import {
   readUnreadSessions,
   UNREAD_STORAGE_KEY
 } from '@/utils/answerCompletionNotifications'
 import { stopRunCompletionTracking } from '@/utils/runCompletionTracking'
 
+const UserSettingsModal = defineAsyncComponent(
+  () => import('@/components/settings/UserSettingsModal.vue')
+)
+
 const userStore = useUserStore()
 const router = useRouter()
 const uiStore = useUiStore()
 const preferencesStore = usePreferencesStore()
 const sessionActivity = useSessionActivity()
+const settingsRequested = ref(false)
+watch(
+  () => uiStore.settingsOpen,
+  (open) => {
+    if (open) settingsRequested.value = true
+  },
+  { immediate: true }
+)
 
 function refreshUnreadSessions() {
   sessionActivity.setUnreadSessions(readUnreadSessions(window.localStorage))

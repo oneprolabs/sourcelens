@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: "Knowledge base cards show clearer sync progress and retry actions. The list distinguishes loading, errors, an empty library, and filters with no matches."
+zh-CN: "知识库卡片更清楚地展示同步进度和重试操作；列表区分加载、失败、空知识库和筛选无结果。"
+es: "Las tarjetas de bases de conocimiento muestran el progreso y los reintentos de sincronización con mayor claridad. La lista distingue la carga, los errores, la biblioteca vacía y los filtros sin resultados."
