@@ -392,6 +392,213 @@ def test_acp_bridge_applies_policy_to_source_tools(tmp_path):
         )
 
 
+def test_acp_tool_budget_is_shared_between_model_requests(tmp_path):
+    source = SourceWorkspace({"target_dirs": []})
+    budget = {"remaining": 1, "lock": threading.Lock()}
+    requests = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return {"message": {"tool_calls": [{"id": "1", "function": {
+                "name": "list_source_files", "arguments": '{}',
+            }}]}}
+        return {"message": {"content": "done"}}
+
+    for _ in range(2):
+        complete_with_sources(
+            {"messages": []}, model, source, threading.Event(), {}, max_turns=2, max_tools=1,
+            notify=lambda *_args, **_kwargs: None, tool_budget=budget,
+        )
+    assert "tools" in requests[0]
+    assert "tools" not in requests[1]
+    assert "tools" not in requests[2]
+
+
+def test_acp_unlimited_tool_budget_does_not_stop_after_default_limit(tmp_path):
+    source = SourceWorkspace({"target_dirs": []})
+    budget = {"remaining": None, "lock": threading.Lock()}
+    calls = 0
+
+    def model(request):
+        nonlocal calls
+        calls += 1
+        if calls <= 65:
+            return {"message": {"tool_calls": [{"id": str(calls), "function": {
+                "name": "list_source_files", "arguments": "{}",
+            }}]}}
+        return {"message": {"content": "done"}}
+
+    result = complete_with_sources(
+        {"messages": []}, model, source, threading.Event(), {}, max_turns=66, max_tools=None,
+        notify=lambda *_args, **_kwargs: None, tool_budget=budget,
+    )
+    assert result["message"]["content"] == "done"
+    assert budget["remaining"] is None
+
+
+def test_acp_skill_read_is_limited_to_bound_regular_files(tmp_path):
+    from types import SimpleNamespace
+    from lensnode.acp_runtime import prepare_acp_tools
+    from lensnode.plugin_agent import AgentExtensions
+    from lensnode.runtime_resources import RuntimeResources
+
+    skill = tmp_path / "skills" / "report"
+    skill.mkdir(parents=True)
+    (skill / "guide.md").write_text("bound guide")
+    secret = tmp_path / "secret"
+    secret.write_text("secret value")
+    (skill / "link.md").symlink_to(secret)
+    resources = RuntimeResources(
+        root=tmp_path, skill_paths=["skills/report"], context_skill_contents=[], skill_environments={},
+        mcp_config_path=tmp_path / "mcp",
+    )
+    tools, _, _ = prepare_acp_tools(
+        {}, resources, SimpleNamespace(), None, None, lambda *_args: None,
+        extensions=AgentExtensions(), plugin_tools=[],
+    )
+    read = next(item for item in tools if item.name == "read_skill_file")
+    assert "bound guide" in read.invoke({"path": "report/guide.md"})
+    assert "bound guide" in read.invoke({"path": "/skills/report/guide.md"})
+    assert "bound guide" in read.invoke({"path": "skills/report/guide.md"})
+    for path in ("report/link.md", "report/../../secret", "other/guide.md"):
+        assert "error" in json.loads(read.invoke({"path": path}))
+
+
+def test_acp_candidate_rejects_unread_or_incomplete_required_sources():
+    from types import SimpleNamespace
+    from lensnode.acp_runtime import validate_acp_candidate
+    from lensnode.plugin_agent import AgentExtension, AgentExtensions
+
+    class Evidence(AgentExtension):
+        def completion_checks(self, answer):
+            return [{"code": "tool_evidence_unread", "recovery": "Read the saved evidence."}]
+
+    class Collector:
+        def collect(self):
+            return []
+
+        def invalidate(self):
+            pass
+
+    capabilities = SimpleNamespace(successful_evidence=[{
+        "source": "plugin:github_activity_summary", "request_sha256": "a", "coverage_complete": False,
+    }])
+    issues = validate_acp_candidate(
+        "Report ready", AgentExtensions([Evidence()]), Collector(), capabilities,
+        ("plugin:github_activity_summary",), {}, None, "report",
+    )
+    assert {issue["code"] for issue in issues} == {"tool_evidence_unread"}
+
+
+def test_acp_candidate_rejects_missing_artifact_and_unsupported_answer():
+    from types import SimpleNamespace
+    from lensnode.acp_runtime import validate_acp_candidate
+    from lensnode.plugin_agent import AgentExtensions
+
+    class Collector:
+        invalidated = False
+
+        def collect(self):
+            return []
+
+        def invalidate(self):
+            self.invalidated = True
+
+    class Policy:
+        def has_evidence_gates(self):
+            return True
+
+        def post_run_checks(self, question, answer, evidence):
+            return {"answer_supported": "unsupported"}
+
+    collector = Collector()
+    issues = validate_acp_candidate(
+        "Ready", AgentExtensions(), collector, SimpleNamespace(successful_evidence=[]), (),
+        {"artifact_required": True, "_deliverables": {}}, Policy(), "report",
+    )
+    assert {issue["code"] for issue in issues} == {"evidence_unavailable", "answer_unsupported"}
+    assert collector.invalidated
+
+
+def test_acp_candidate_marks_incomplete_plugin_evidence_partial():
+    from types import SimpleNamespace
+    from lensnode.acp_runtime import assess_acp_coverage, validate_acp_candidate
+    from lensnode.plugin_agent import AgentExtension, AgentExtensions
+
+    class PartialSource(AgentExtension):
+        def evidence(self):
+            return {"evidence_completeness": "incomplete"}
+
+    class Collector:
+        def collect(self):
+            return []
+
+        def invalidate(self):
+            pass
+
+    evidence = {}
+    capabilities = SimpleNamespace(successful_evidence=[])
+    issues = validate_acp_candidate(
+        "Ready", AgentExtensions([PartialSource()]), Collector(), capabilities,
+        (), evidence, None, "report",
+    )
+    assert issues == []
+    outcome, detail = assess_acp_coverage(capabilities, (), evidence)
+    assert outcome == "partial"
+    assert detail["reason"] == "source_coverage_incomplete"
+
+
+def test_acp_rejected_candidate_withdraws_real_staged_attachment(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from lensnode.acp_runtime import validate_acp_candidate
+    from lensnode.agent_runtime.deliverable import AutomaticDeliverables
+    from lensnode.plugin_agent import AgentExtension, AgentExtensions
+
+    command = {}
+    resources = SimpleNamespace(root=tmp_path)
+    config = SimpleNamespace(deliverable_max_bytes=10000)
+
+    def make_stager(command, _resources, _config, _emit):
+        def stage(path):
+            command["_deliverables"][path] = "upload-id"
+            return '{"ok":true}'
+        return stage
+
+    monkeypatch.setattr("lensnode.agent_tools._build_deliverable_stager", make_stager)
+    collector = AutomaticDeliverables(command, resources, config)
+    (tmp_path / "deliverables" / "report.html").write_text("<html>report</html>")
+
+    class Unread(AgentExtension):
+        def completion_checks(self, answer):
+            return [{"code": "tool_evidence_unread"}]
+
+    issues = validate_acp_candidate(
+        "Ready", AgentExtensions([Unread()]), collector, SimpleNamespace(successful_evidence=[]),
+        (), {}, None, "report",
+    )
+    assert issues[0]["code"] == "tool_evidence_unread"
+    assert command["_deliverables"] == {}
+    assert collector.collect()[0]["code"] == "artifact_delivery_failed"
+
+
+def test_acp_model_can_correct_candidate_after_evidence_check(tmp_path):
+    workspace = SourceWorkspace({"target_dirs": []})
+    messages = []
+
+    def model(request):
+        messages.append(list(request["messages"]))
+        return {"message": {"content": "first" if len(messages) == 1 else "corrected"}}
+
+    result = complete_with_sources(
+        {"messages": []}, model, workspace, threading.Event(), {}, max_turns=3, max_tools=1,
+        notify=lambda *_args, **_kwargs: None,
+        validate_candidate=lambda answer: ([{"recovery": "Read the saved evidence."}] if answer == "first" else []),
+    )
+    assert result["message"]["content"] == "corrected"
+    assert "Read the saved evidence." in messages[-1][-1]["content"]
+
+
 def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path):
     import asyncio
     from contextlib import contextmanager
@@ -403,8 +610,9 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path):
     script.parent.mkdir(parents=True)
     script.write_text('#!/bin/sh\nprintf "%s" "$REPORT_VALUE"\n')
     script.chmod(0o755)
+    (script.parent.parent / "OUTPUT_FORMAT.md").write_text("report format")
     resources = RuntimeResources(
-        root=tmp_path, skill_paths=[str(script.parent.parent)], context_skill_contents=["Use report skill."],
+        root=tmp_path, skill_paths=["skills/report"], context_skill_contents=["Use report skill."],
         skill_environments={"report": {"REPORT_VALUE": "report-data"}}, mcp_config_path=tmp_path / "mcp.json",
     )
     config = SimpleNamespace(
@@ -425,6 +633,7 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path):
     async def fake_ask(_command, _workspace, prompt, _env, _emit, **kwargs):
         assert kwargs["instruction"].startswith("Complete the request")
         assert "Make a report" in prompt
+        assert (tmp_path / "deliverables").is_dir()
         calls = []
 
         def model(request):
@@ -432,6 +641,11 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path):
             assert "private" not in repr(request)
             if len(calls) == 1:
                 assert "Use report skill" in request["messages"][-1]["content"]
+                return {"message": {"tool_calls": [{"id": "read", "function": {
+                    "name": "read_skill_file", "arguments": '{"path":"report/OUTPUT_FORMAT.md"}',
+                }}]}}
+            if len(calls) == 2:
+                assert "report format" in request["messages"][-1]["content"]
                 return {"message": {"tool_calls": [{"id": "script", "function": {
                     "name": "run_skill_script", "arguments": '{"skill":"report","script":"scripts/run.sh"}',
                 }}]}}
@@ -445,7 +659,7 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path):
     monkeypatch.setattr(acp_runtime, "serve_gateway", bridge)
     monkeypatch.setattr(acp_runtime, "ask", fake_ask)
     output = []
-    command = {"acp_resources_v2": True, "task": "general_chat", "question": "Make a report",
+    command = {"task": "general_chat", "question": "Make a report",
                "run_uuid": "run-1", "agent_model_ref": "model", "target_dirs": []}
     result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
         command, lambda *_args: None, output.append, lambda: None, threading.Event(),
@@ -493,3 +707,21 @@ def test_acp_records_failed_reads_and_gateway_calls(tmp_path):
     assert events[4][1]["call_id"] == events[5][1]["call_id"]
     assert "private gateway error" not in repr(events)
     assert "missing.py" not in repr(events)
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("请生成 2026-12-09 的研发人员工作日报，使用 GitHub、GitLab 和 Jira 数据，生成可预览和下载的 HTML 报告", True),
+    ("Generate an HTML report from these sources", True),
+    ("Read the report file and summarize it", False),
+    ("读取报告文件并总结内容", False),
+])
+def test_acp_explicit_artifact_request(question, expected):
+    from lensnode.acp_runtime import requires_artifact
+
+    assert requires_artifact(question, {}) is expected
+
+
+def test_acp_routed_artifact_request():
+    from lensnode.acp_runtime import requires_artifact
+
+    assert requires_artifact("revise this", {"evidence_requirement": "artifact"})

@@ -26,7 +26,7 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
         assistant = self.instance
         if attrs.get("use_acp", assistant.use_acp):
             if not assistant.can_use_acp:
-                raise serializers.ValidationError({"use_acp": "ACP requires a private code analysis assistant."})
+                raise serializers.ValidationError({"use_acp": "ACP requires a private direct code or chat assistant."})
             if not attrs.get("agent_model_ref", assistant.agent_model_ref):
                 raise serializers.ValidationError({"agent_model_ref": "Select a conversation model for ACP."})
         return attrs

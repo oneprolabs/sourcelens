@@ -29,6 +29,22 @@ class AssistantACPTests(TestCase):
         assistant = Assistant(capability=Assistant.Capability.CODE_ANALYSIS)
         self.assertFalse(assistant.use_acp)
 
+    def test_private_general_chat_uses_acp_node_capability(self):
+        node = LensNode.objects.create(
+            name="ACP node", labels={"acp_code_qa_v1": True},
+        )
+        assistant = Assistant(
+            visibility=Assistant.Visibility.PRIVATE,
+            capability=Assistant.Capability.GENERAL_CHAT, use_acp=True, lensnode=node,
+        )
+        self.assertTrue(assistant.can_use_acp)
+        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
+            select_execution_lensnode(assistant)
+
+        node.labels["acp_general_chat_v1"] = True
+        node.save(update_fields=["labels"])
+        self.assertEqual(select_execution_lensnode(assistant), node)
+
     def test_bound_acp_assistant_cannot_fall_back_to_legacy_node(self):
         node = LensNode.objects.create(name="Legacy ACP test node")
         assistant = Assistant(capability=Assistant.Capability.CODE_ANALYSIS, use_acp=True, lensnode=node)

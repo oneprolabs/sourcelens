@@ -1348,7 +1348,7 @@ def create_execution_run(
         tenant_id=session.tenant_id,
         require_acp=use_acp,
     )
-    if use_acp and not supports_acp_runtime(lensnode):
+    if use_acp and not supports_acp_runtime(lensnode, assistant.capability):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not supports_chatgpt_read_only(lensnode):
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
@@ -1589,7 +1589,7 @@ def select_execution_lensnode(
     if assistant.lensnode_id:
         if not nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists():
             raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-        if require_acp and not supports_acp_runtime(assistant.lensnode):
+        if require_acp and not supports_acp_runtime(assistant.lensnode, assistant.capability):
             raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
         return assistant.lensnode
 
@@ -1600,7 +1600,7 @@ def select_execution_lensnode(
         tenant_id=tenant_id,
     )
     if require_acp:
-        candidates = [node for node in candidates if supports_acp_runtime(node)]
+        candidates = [node for node in candidates if supports_acp_runtime(node, assistant.capability)]
         if not candidates:
             raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if not candidates:
@@ -1852,10 +1852,15 @@ def _schedule_answer_run_enqueue(run, expected_document_count):
         transaction.on_commit(partial(_enqueue_answer_run, run.uuid, expected_document_count))
 
 
-def supports_acp_runtime(lensnode):
-    """Require positive support from the last LensNode hello."""
+def acp_node_capability(task):
+    """Keep general chat off nodes that only support ACP code analysis."""
+    return "acp_general_chat_v1" if task == "general_chat" else "acp_code_qa_v1"
+
+
+def supports_acp_runtime(lensnode, task):
+    """Require positive support for the Run task from the last LensNode hello."""
     labels = lensnode.labels if lensnode else {}
-    return isinstance(labels, dict) and labels.get("acp_code_qa_v1") is True
+    return isinstance(labels, dict) and labels.get(acp_node_capability(task)) is True
 
 
 def supports_document_attachments(lensnode):
@@ -3460,13 +3465,18 @@ def dispatch_run_to_lensnode(
     runtime_snapshot = dict(execution.runtime_snapshot or {})
     chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
+    acp_resources = use_acp and execution.task == "general_chat"
+    if acp_resources and execution.loaded_mcps:
+        raise LensNodeDispatchError("ACP_MCP_UNSUPPORTED")
     if use_acp and chatgpt_read_only:
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not LensNode.objects.filter(
         pk=run.lensnode_id, labels__chatgpt_read_only_v1=True,
     ).exists():
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-    if use_acp and (not run.session.assistant.can_use_acp or not supports_acp_runtime(run.lensnode)):
+    if use_acp and (
+        not run.session.assistant.can_use_acp or not supports_acp_runtime(run.lensnode, execution.task)
+    ):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if use_acp and resume:
         raise LensNodeDispatchError("ACP_RESUME_UNSUPPORTED")
@@ -3644,11 +3654,11 @@ def dispatch_run_to_lensnode(
                     runtime_snapshot.get("routing_assistant_explicit")
                 ),
                 "subagents": _runtime_subagents(runtime_snapshot.get("subagents", [])),
-                "loaded_skills": [] if use_acp else resolve_loaded_skill_environment(
+                "loaded_skills": [] if use_acp and not acp_resources else resolve_loaded_skill_environment(
                     execution.loaded_skills
                 ),
                 "loaded_mcps": [] if use_acp else resolve_loaded_mcp_environment(execution.loaded_mcps),
-                "loaded_plugins": [] if use_acp else execution.loaded_plugins,
+                "loaded_plugins": [] if use_acp and not acp_resources else execution.loaded_plugins,
                 "decision_gates": decision_gates,
                 "decision_analyses": decision_analyses,
                 "decision_model": runtime_snapshot.get("decision_model") or {},

@@ -1362,7 +1362,7 @@ class AssistantSerializer(serializers.ModelSerializer):
 
         if getattr(self.instance, "use_acp", False) and (
             attrs.get("visibility", self.instance.visibility) != Assistant.Visibility.PRIVATE
-            or capability != Assistant.Capability.CODE_ANALYSIS
+            or capability not in {Assistant.Capability.CODE_ANALYSIS, Assistant.Capability.GENERAL_CHAT}
             or routing_mode != Assistant.RoutingMode.DIRECT
             or not attrs.get("agent_model_ref", self.instance.agent_model_ref)
         ):

@@ -58,6 +58,28 @@ def test_hello_reports_the_same_workspace_identity_as_the_connection(tmp_path):
     asyncio.run(exercise())
 
 
+def test_hello_reports_acp_capability_only_for_available_adapter(tmp_path):
+    async def exercise():
+        client = _make_client()
+        client.config.workspace_path = str(tmp_path)
+        client.config.acp_agent_path = str(tmp_path / "codex-acp")
+        client.websocket = FakeWebSocket()
+        await client._send_hello()
+        labels = json.loads(client.websocket.sent[-1])["labels"]
+        assert labels["acp_code_qa_v1"] is False
+
+        adapter = tmp_path / "codex-acp"
+        adapter.write_text("#!/bin/sh\nexit 0\n")
+        adapter.chmod(0o755)
+        await client._send_hello()
+        labels = json.loads(client.websocket.sent[-1])["labels"]
+        assert labels["acp_code_qa_v1"] is True
+        client.gateway_http_client.close()
+        client.plugin_http_pool.close()
+
+    asyncio.run(exercise())
+
+
 class FakeWebSocket:
     """Records sent frames; optionally fails the send at a given index."""
 

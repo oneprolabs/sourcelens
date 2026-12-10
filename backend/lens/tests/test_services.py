@@ -606,6 +606,25 @@ class LensServiceTests(TransactionTestCase):
         self.assertIs(payload["use_acp"], True)
         self.assertEqual(payload["parent_run_uuid"], str(parent.uuid))
 
+    @patch("lens.services.async_to_sync")
+    @patch("lens.services.get_channel_layer")
+    def test_acp_general_chat_never_silently_drops_bound_mcp(self, get_channel_layer, mock_async_to_sync):
+        """An unsupported MCP binding fails before a command reaches the node."""
+        self.lensnode.tasks = [{"name": "general_chat"}]
+        self.lensnode.labels = {"acp_general_chat_v1": True}
+        self.lensnode.save(update_fields=["tasks", "labels"])
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.capability = Assistant.Capability.GENERAL_CHAT
+        self.assistant.use_acp = True
+        self.assistant.save(update_fields=["visibility", "capability", "use_acp"])
+        run = create_execution_run(session=self.session, question="Summarize", enqueue=False)
+        run.execution.loaded_mcps = [{"mcp_name": "bound"}]
+        run.execution.save(update_fields=["loaded_mcps"])
+
+        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_MCP_UNSUPPORTED"):
+            dispatch_run_to_lensnode(run, "Summarize")
+        mock_async_to_sync.assert_not_called()
+
     def test_delegated_attempts_share_one_logical_retry_chain(self):
         self.session.routing_mode = Session.RoutingMode.SMART
         self.session.save(update_fields=["routing_mode"])

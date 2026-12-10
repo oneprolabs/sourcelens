@@ -2766,6 +2766,7 @@ class LensNodeClient:
         active_datasource_operations = self._reported_active_datasource_operations()
         checkpoint_resume_ready = self._checkpoint_resume_available()
         workspace_id = self._workspace_identity()
+        acp_available = acp_runtime_available(self.config)
         await self.websocket.send(
             json.dumps(
                 {
@@ -2794,7 +2795,8 @@ class LensNodeClient:
                             ),
                         ),
                         "run_document_attachments": True,
-                        "acp_code_qa_v1": acp_runtime_available(self.config),
+                        "acp_code_qa_v1": acp_available,
+                        "acp_general_chat_v1": acp_available,
                         "session_datasource_download_v1": True,
                         "health_probe_v1": True,
                         "run_checkpoint_resume": checkpoint_resume_ready,
