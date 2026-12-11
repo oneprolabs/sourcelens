@@ -74,6 +74,9 @@ def lock_live_preprocessing_lease(run):
     return lease
 
 
+RUN_QUEUE_TIMEOUT = timedelta(minutes=10)
+
+
 def expire_preprocessing_run(run, now, *, error="LENS_RUN_TIMEOUT"):
     """Fail an undispatched Run whose original execution budget is exhausted."""
 
@@ -89,6 +92,31 @@ def expire_preprocessing_run(run, now, *, error="LENS_RUN_TIMEOUT"):
     fail_running_steps_for_runs([run.pk])
     release_undispatched_run_reservations(run)
     transaction.on_commit(partial(schedule_run_alert_evaluation, run.uuid), robust=True)
+
+
+@transaction.atomic
+def expire_queued_run(run_id, now=None):
+    """Fail a never-started Run if its queue deadline has elapsed."""
+
+    now = now or timezone.now()
+    run = Run.objects.select_for_update(of=("self",)).filter(pk=run_id).first()
+    if not run or run.status != Run.Status.QUEUED or run.started_at is not None:
+        return False
+    if run.created_at > now - RUN_QUEUE_TIMEOUT:
+        return False
+    expire_preprocessing_run(run, now, error="LENSNODE_QUEUE_TIMEOUT")
+    ProtectedRunEnqueue.objects.filter(run=run).delete()
+    return True
+
+
+def expire_stale_queued_runs():
+    """Fail expired queued Runs even when their delivery messages are lost."""
+
+    now = timezone.now()
+    ids = Run.objects.filter(
+        status=Run.Status.QUEUED, started_at__isnull=True, created_at__lte=now - RUN_QUEUE_TIMEOUT
+    ).values_list("pk", flat=True)
+    return sum(expire_queued_run(run_id, now) for run_id in ids.iterator())
 
 
 @transaction.atomic

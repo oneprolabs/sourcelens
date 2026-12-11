@@ -1227,6 +1227,7 @@ class DataSourceViewSet(BaseAuthenticatedViewSet):
                     "upload_version": previous + 1,
                     "is_latest_version": True,
                     "upload_dispatch_pending": True,
+                    "queue_started_at": timezone.now().isoformat(),
                 }
             )
             task.metadata = metadata

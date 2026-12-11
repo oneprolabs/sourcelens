@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
+import threading
 from contextlib import contextmanager
 from datetime import timedelta
 from importlib import import_module
@@ -133,6 +134,33 @@ TEST_CHANNEL_LAYERS = {
 
 @override_settings(CACHES=TEST_CACHES, CHANNEL_LAYERS=TEST_CHANNEL_LAYERS)
 class LensServiceTests(TransactionTestCase):
+    def test_queued_answer_expired_before_dispatch_is_failed(self):
+        from lens.execution import execute_answer_run
+
+        run = create_execution_run(session=self.session, question="Question", enqueue=False)
+        Run.objects.filter(pk=run.pk).update(created_at=timezone.now() - timedelta(minutes=11))
+        with patch("lens.execution._build_execution_graph") as graph:
+            execute_answer_run(run)
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.FAILED)
+        self.assertEqual(run.error, "LENSNODE_QUEUE_TIMEOUT")
+        self.assertIsNotNone(run.finished_at)
+        self.assertEqual(run.execution.status, "failed")
+        graph.assert_not_called()
+
+    def test_queue_sweeper_expires_only_never_started_runs(self):
+        from lens.protected_run_delivery import expire_stale_queued_runs
+
+        old = create_execution_run(session=self.session, question="Old", enqueue=False)
+        resumed = create_execution_run(session=self.session, question="Resumed", enqueue=False)
+        Run.objects.filter(pk__in=[old.pk, resumed.pk]).update(created_at=timezone.now() - timedelta(minutes=11))
+        Run.objects.filter(pk=resumed.pk).update(started_at=timezone.now() - timedelta(minutes=5))
+        expire_stale_queued_runs()
+        old.refresh_from_db()
+        resumed.refresh_from_db()
+        self.assertEqual(old.status, Run.Status.FAILED)
+        self.assertEqual(resumed.status, Run.Status.QUEUED)
+
     @patch("lens.services.nodes_available_to_tenant")
     @patch("lens.services._publish_lensnode_message")
     def test_run_storage_scope_is_pinned_across_resume(self, publish, available_nodes):
@@ -5271,6 +5299,97 @@ class LensServiceTests(TransactionTestCase):
             lensnode=self.lensnode,
         )
 
+    def test_source_sync_discards_message_that_waited_over_ten_minutes(self):
+        task = register_datasource_sync_task(self.datasource, "expired-sync", "manual")
+        TaskExecution.objects.filter(pk=task.pk).update(created_at=timezone.now() - timedelta(minutes=11))
+
+        with patch("lens.tasks.dispatch_datasource_sync_async") as dispatch:
+            dispatch.return_value = "unexpected-request"
+            source_sync_task(str(self.datasource.uuid), "manual", task.task_id)
+
+        task.refresh_from_db()
+        self.assertEqual(task.status, "FAILURE")
+        self.assertEqual(task.error, "DATASOURCE_QUEUE_TIMEOUT")
+        self.assertIsNotNone(task.finished_at)
+        dispatch.assert_not_called()
+
+    def test_source_sync_expires_if_deadline_passes_during_admission(self):
+        task = register_datasource_sync_task(self.datasource, "admission-expiry", "manual")
+
+        def expire_during_admission(*args):
+            TaskExecution.objects.filter(pk=task.pk).update(created_at=timezone.now() - timedelta(minutes=11))
+            return True
+
+        with patch("lens.tasks._datasource_capacity_available", side_effect=expire_during_admission), patch(
+            "lens.tasks.dispatch_datasource_sync_async"
+        ) as dispatch:
+            source_sync_task(str(self.datasource.uuid), "manual", task.task_id)
+        task.refresh_from_db()
+        self.assertEqual(task.status, "FAILURE")
+        self.assertEqual(task.error, "DATASOURCE_QUEUE_TIMEOUT")
+        dispatch.assert_not_called()
+
+    def test_scheduled_sync_expires_from_published_timestamp(self):
+        published = (timezone.now() - timedelta(minutes=11)).isoformat()
+        with patch("lens.tasks.dispatch_datasource_sync_async") as dispatch:
+            source_sync_task.apply(
+                args=[str(self.datasource.uuid)],
+                headers={"sourcelens_queue_started_at": published},
+                throw=True,
+            )
+        task = TaskExecution.objects.get(module="lens_datasource")
+        self.assertEqual(task.status, "FAILURE")
+        self.assertEqual(task.error, "DATASOURCE_QUEUE_TIMEOUT")
+        dispatch.assert_not_called()
+
+    def test_scheduled_sync_publication_records_queue_time(self):
+        from celery.signals import before_task_publish
+        from django.utils.dateparse import parse_datetime
+
+        headers = {}
+        before_task_publish.send(sender="lens.source_sync", headers=headers)
+        self.assertIsNotNone(parse_datetime(headers["sourcelens_queue_started_at"]))
+
+    def test_expired_upload_is_not_dispatched(self):
+        task = register_datasource_upload_task(self.datasource, "expired-upload", "report.pdf")
+        TaskExecution.objects.filter(pk=task.pk).update(created_at=timezone.now() - timedelta(minutes=11))
+        with patch("lens.tasks.dispatch_datasource_upload_begin") as dispatch:
+            datasource_upload_task(str(self.datasource.uuid), "storage", "report.pdf", task_id=task.task_id)
+        task.refresh_from_db()
+        self.assertEqual(task.status, "FAILURE")
+        self.assertEqual(task.error, "DATASOURCE_QUEUE_TIMEOUT")
+        dispatch.assert_not_called()
+
+    def test_chunked_upload_deadline_begins_after_upload_completion(self):
+        task = register_datasource_upload_task(
+            self.datasource, "slow-upload", "report.pdf", metadata={
+                "storage_name": "datasource-uploads/x/report.pdf",
+                "chunked_session": True,
+                "upload_dispatch_pending": True,
+                "queue_started_at": timezone.now().isoformat(),
+            },
+        )
+        TaskExecution.objects.filter(pk=task.pk).update(created_at=timezone.now() - timedelta(hours=1))
+        with patch("lens.tasks.datasource_upload_task.apply_async") as publish:
+            dispatch_pending_uploads()
+        task.refresh_from_db()
+        self.assertEqual(task.status, "PENDING")
+        publish.assert_called_once()
+
+    def test_published_chunked_upload_expires_before_worker_consumes_it(self):
+        from lens.tasks import _stale_queued_datasource_task_ids
+
+        task = register_datasource_upload_task(
+            self.datasource, "published-upload", "report.pdf", metadata={
+                "chunked_session": True,
+                "upload_dispatch_pending": False,
+                "upload_enqueued": True,
+                "queue_started_at": (timezone.now() - timedelta(minutes=11)).isoformat(),
+            },
+        )
+        TaskExecution.objects.filter(pk=task.pk).update(created_at=timezone.now() - timedelta(minutes=11))
+        self.assertIn(task.pk, _stale_queued_datasource_task_ids(timezone.now()))
+
     def test_datasource_sync_task_metadata_includes_conversion_policy(self):
         self.datasource.sync_policy = {
             "interval_seconds": 3600,
@@ -6594,7 +6713,7 @@ class LensServiceTests(TransactionTestCase):
             (timezone.now() - timedelta(minutes=1)).isoformat(),
         )
 
-    def test_cleanup_keeps_queued_task_with_live_heartbeat(self):
+    def test_cleanup_expires_queued_task_even_with_live_heartbeat(self):
         task = register_datasource_upload_task(
             self.datasource,
             "long-queued-upload",
@@ -6607,20 +6726,72 @@ class LensServiceTests(TransactionTestCase):
                 "admission_state": "QUEUED",
                 "queue_state": "QUEUED",
                 "queue_heartbeat_at": (
-                    timezone.now() - timedelta(minutes=10)
+                    timezone.now() - timedelta(seconds=1)
                 ).isoformat(),
             }
         )
         task.metadata = metadata
-        task.created_at = timezone.now() - timedelta(hours=3)
+        task.created_at = timezone.now() - timedelta(minutes=11)
         task.save(update_fields=["metadata", "created_at"])
 
         with patch("lens.tasks.datasource_upload_task.apply_async") as requeue:
             cleanup_stale_datasource_sync_tasks()
 
         task.refresh_from_db()
-        self.assertEqual(task.status, "PENDING")
-        requeue.assert_called_once()
+        self.assertEqual(task.status, "FAILURE")
+        self.assertEqual(task.error, "DATASOURCE_QUEUE_TIMEOUT")
+        self.assertIsNotNone(task.finished_at)
+        requeue.assert_not_called()
+
+    def test_requeue_does_not_overwrite_concurrent_dispatch_state(self):
+        from lens.tasks import _mark_datasource_task_dispatched, _requeue_stale_queued_datasource_tasks
+
+        task = register_datasource_upload_task(
+            self.datasource, "concurrent-upload", "report.zip",
+            metadata={"storage_name": "datasource-uploads/x/report.zip", "filename": "report.zip"},
+        )
+        _queue_datasource_task(task.task_id, "waiting")
+        task.refresh_from_db()
+        metadata = dict(task.metadata)
+        metadata["queue_heartbeat_at"] = (timezone.now() - timedelta(minutes=1)).isoformat()
+        task.metadata = metadata
+        task.save(update_fields=["metadata"])
+        publishing = threading.Event()
+        release_publish = threading.Event()
+        dispatch_started = threading.Event()
+
+        def publish(*args, **kwargs):
+            publishing.set()
+            if not release_publish.wait(5):
+                raise RuntimeError("dispatch did not reach the lock")
+
+        def requeue():
+            close_old_connections()
+            try:
+                return _requeue_stale_queued_datasource_tasks(timezone.now())
+            finally:
+                close_old_connections()
+
+        def dispatch():
+            close_old_connections()
+            try:
+                dispatch_started.set()
+                _mark_datasource_task_dispatched(task.task_id)
+            finally:
+                close_old_connections()
+
+        with patch("lens.tasks.datasource_upload_task.apply_async", side_effect=publish):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                retry = executor.submit(requeue)
+                self.assertTrue(publishing.wait(5))
+                admitted = executor.submit(dispatch)
+                self.assertTrue(dispatch_started.wait(5))
+                release_publish.set()
+                self.assertEqual(retry.result(timeout=10), 1)
+                admitted.result(timeout=10)
+        task.refresh_from_db()
+        self.assertEqual(task.metadata["queue_state"], "DISPATCHED")
+        self.assertEqual(task.metadata["admission_state"], "DISPATCHED")
 
     def test_cleanup_revokes_abandoned_chunked_upload(self):
         task = register_datasource_upload_task(
@@ -6683,6 +6854,7 @@ class LensServiceTests(TransactionTestCase):
                 "storage_name": "datasource-uploads/x/report.pdf",
                 "chunked_session": True,
                 "upload_dispatch_pending": True,
+                "queue_started_at": timezone.now().isoformat(),
             },
         )
 
@@ -6715,6 +6887,7 @@ class LensServiceTests(TransactionTestCase):
                 "storage_name": "datasource-uploads/x/report.pdf",
                 "chunked_session": True,
                 "upload_dispatch_pending": True,
+                "queue_started_at": timezone.now().isoformat(),
             },
         )
         TaskExecution.objects.filter(pk=task.pk).update(
@@ -6766,7 +6939,7 @@ class LensServiceTests(TransactionTestCase):
         self.assertEqual(task.status, "FAILURE")
         self.assertEqual(task.error, "DATASOURCE_QUEUE_TIMEOUT")
         requeue.assert_not_called()
-        cancel.assert_called_once_with(self.lensnode, "dead-queued-upload")
+        cancel.assert_not_called()
 
     def test_cleanup_fails_queued_task_for_missing_datasource(self):
         task = register_datasource_upload_task(

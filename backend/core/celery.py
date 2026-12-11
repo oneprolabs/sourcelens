@@ -3,9 +3,10 @@ import os
 import signal
 import threading
 import time
+from datetime import datetime, timezone
 
 from celery import Celery
-from celery.signals import worker_process_init, worker_shutting_down
+from celery.signals import before_task_publish, worker_process_init, worker_shutting_down
 
 # Configure logging for the application
 logging.basicConfig(level=logging.INFO)
@@ -22,6 +23,14 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings")
 # of tasks with the project.
 logger.debug("Creating Celery application instance with name: core")
 app = Celery("core")
+
+
+@before_task_publish.connect(sender="lens.source_sync")
+def stamp_datasource_queue_time(headers=None, **kwargs):
+    """Preserve the publication time of scheduled datasource messages."""
+
+    if headers is not None:
+        headers.setdefault("sourcelens_queue_started_at", datetime.now(timezone.utc).isoformat())
 
 # Load Celery configuration from Django's settings file.
 # The 'namespace="CELERY"' option restricts loading to settings that

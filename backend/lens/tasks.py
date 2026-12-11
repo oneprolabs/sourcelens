@@ -148,7 +148,7 @@ SESSION_TITLE_TASK_EXPIRY_SECONDS = 900
 SESSION_TITLE_TASK_NAME = "lens.generate_session_title.v2"
 DATASOURCE_CANCELLING_STATUS = "CANCELLING"
 DATASOURCE_QUEUE_HEARTBEAT_SECONDS = 30
-DATASOURCE_QUEUE_TIMEOUT_SECONDS = 30 * 60
+DATASOURCE_QUEUE_TIMEOUT_SECONDS = 10 * 60
 DATASOURCE_QUEUE_PRIORITIES = {
     "manual": 100,
     "initial": 80,
@@ -287,8 +287,9 @@ def execute_answer_run_v2(task, run_uuid, expected_document_count=None, delivery
 def dispatch_pending_protected_runs():
     """Replay durable protected deliveries when their producer did not publish."""
 
-    from .protected_run_delivery import dispatch_due_protected_run_deliveries
+    from .protected_run_delivery import dispatch_due_protected_run_deliveries, expire_stale_queued_runs
 
+    expire_stale_queued_runs()
     return dispatch_due_protected_run_deliveries()
 
 
@@ -770,14 +771,7 @@ def _refresh_datasource_lock(datasource_uuid, token, ttl_s):
 
 
 def _queue_datasource_task(task_id, message):
-    """Keep a datasource task pending while it waits for node capacity.
-
-    The heartbeat lets the periodic sweeper re-dispatch the task if the single
-    in-flight retry message is ever lost (worker restart, broker expiry), so
-    the wait never depends on one delicate self-scheduled message. The wait is
-    bounded by the queue timeout the sweeper enforces, so a task is never
-    dropped just because many others are already waiting.
-    """
+    """Keep a datasource task pending while it waits for node capacity."""
 
     from agentcore_task.adapters.django import TaskTracker
     from agentcore_task.constants import TaskStatus
@@ -898,81 +892,82 @@ def _requeue_stale_queued_datasource_tasks(now):
         ),
     )
     requeued = 0
-    for task in tasks:
-        metadata = dict(task.metadata or {})
-        heartbeat = _parse_iso_datetime(metadata.get("queue_heartbeat_at"))
-        if heartbeat is None:
-            heartbeat = task.created_at
-        if heartbeat is not None and heartbeat > cutoff:
-            continue
-        next_retry = _parse_iso_datetime(metadata.get("queue_next_retry_at"))
-        if next_retry is not None and next_retry > now:
-            continue
-        datasource_uuid = str(metadata.get("datasource_uuid") or "")
-        datasource = (
-            DataSource.objects.filter(uuid=datasource_uuid).first()
-            if datasource_uuid
-            else None
-        )
-        if datasource is None or datasource.status == DataSource.Status.DISABLED:
-            _fail_queued_datasource_task(
-                task,
-                (
-                    "DATASOURCE_NOT_FOUND"
-                    if datasource is None
-                    else "DATASOURCE_DISABLED"
-                ),
+    for candidate in tasks:
+        with transaction.atomic():
+            task = TaskExecution.objects.select_for_update().filter(
+                pk=candidate.pk, status=TaskStatus.PENDING, metadata__admission_state=DATASOURCE_QUEUED
+            ).first()
+            if task is None or _expire_queued_datasource_task(task.task_id, now):
+                continue
+            metadata = dict(task.metadata or {})
+            heartbeat = _parse_iso_datetime(metadata.get("queue_heartbeat_at"))
+            if heartbeat is None:
+                heartbeat = task.created_at
+            if heartbeat is not None and heartbeat > cutoff:
+                continue
+            next_retry = _parse_iso_datetime(metadata.get("queue_next_retry_at"))
+            if next_retry is not None and next_retry > now:
+                continue
+            datasource_uuid = str(metadata.get("datasource_uuid") or "")
+            datasource = (
+                DataSource.objects.filter(uuid=datasource_uuid).first()
+                if datasource_uuid
+                else None
             )
-            continue
-        if not _requeue_datasource_task(task):
-            continue
-        attempts = int(metadata.get("queue_retry_attempts") or 0) + 1
-        backoff = DATASOURCE_QUEUE_BACKOFF_SECONDS[
-            min(attempts - 1, len(DATASOURCE_QUEUE_BACKOFF_SECONDS) - 1)
-        ]
-        metadata["queue_heartbeat_at"] = now.isoformat()
-        metadata["queue_retry_attempts"] = attempts
-        metadata["queue_next_retry_at"] = (
-            now + timedelta(seconds=backoff)
-        ).isoformat()
-        task.metadata = metadata
-        task.save(update_fields=["metadata"])
-        requeued += 1
+            if datasource is None or datasource.status == DataSource.Status.DISABLED:
+                _fail_queued_datasource_task(
+                    task,
+                    (
+                        "DATASOURCE_NOT_FOUND"
+                        if datasource is None
+                        else "DATASOURCE_DISABLED"
+                    ),
+                )
+                continue
+            if not _requeue_datasource_task(task):
+                continue
+            attempts = int(metadata.get("queue_retry_attempts") or 0) + 1
+            backoff = DATASOURCE_QUEUE_BACKOFF_SECONDS[
+                min(attempts - 1, len(DATASOURCE_QUEUE_BACKOFF_SECONDS) - 1)
+            ]
+            metadata["queue_heartbeat_at"] = now.isoformat()
+            metadata["queue_retry_attempts"] = attempts
+            metadata["queue_next_retry_at"] = (
+                now + timedelta(seconds=backoff)
+            ).isoformat()
+            task.metadata = metadata
+            task.save(update_fields=["metadata"])
+            requeued += 1
     return requeued
 
 
 def _stale_queued_datasource_task_ids(now):
-    """Return queued tasks whose retry heartbeat has stopped advancing.
-
-    A queued task stays alive as long as the periodic sweeper keeps
-    re-dispatching it; each successful re-dispatch refreshes
-    ``queue_heartbeat_at``. Only tasks whose heartbeat has been silent for
-    longer than the queue timeout plus the longest retry backoff are treated
-    as dead, so a large backlog that is still making progress is never
-    dropped for merely waiting.
-    """
+    """Return queued tasks that have passed their queue deadline."""
 
     from agentcore_task.adapters.django.models import TaskExecution
     from agentcore_task.constants import TaskStatus
 
-    threshold = DATASOURCE_QUEUE_TIMEOUT_SECONDS + max(
-        DATASOURCE_QUEUE_BACKOFF_SECONDS
-    )
-    cutoff = now - timedelta(seconds=threshold)
+    cutoff = now - timedelta(seconds=DATASOURCE_QUEUE_TIMEOUT_SECONDS)
     stale_ids = []
     queued = TaskExecution.objects.filter(
         module__in=DATASOURCE_OPERATION_MODULES,
         status=TaskStatus.PENDING,
-        metadata__admission_state=DATASOURCE_QUEUED,
         created_at__lt=cutoff,
+    ).filter(
+        Q(metadata__admission_state=DATASOURCE_QUEUED)
+        | Q(metadata__queue_state="QUEUED")
+        | Q(metadata__celery_task_id__isnull=False, metadata__admission_state__isnull=True,
+            metadata__queue_state__isnull=True)
+        | Q(module="lens_datasource_upload", metadata__chunked_session__isnull=True,
+            metadata__admission_state__isnull=True, metadata__queue_state__isnull=True)
+        | Q(metadata__chunked_session=True, metadata__upload_dispatch_pending=True)
+        | Q(metadata__chunked_session=True, metadata__upload_enqueued=True,
+            metadata__admission_state__isnull=True, metadata__queue_state__isnull=True)
     ).only("pk", "created_at", "metadata")
     for task in queued:
-        heartbeat = _parse_iso_datetime(
-            (task.metadata or {}).get("queue_heartbeat_at")
-        )
-        if heartbeat is None:
-            heartbeat = task.created_at
-        if heartbeat is not None and heartbeat < cutoff:
+        metadata = task.metadata or {}
+        queued_at = _datasource_queue_started_at(task, metadata)
+        if queued_at is not None and queued_at <= cutoff:
             stale_ids.append(task.pk)
     return stale_ids
 
@@ -996,6 +991,55 @@ def _fail_queued_datasource_task(task, error):
     task.error = error
     task.metadata = metadata
     task.save(update_fields=["status", "finished_at", "error", "metadata"])
+
+
+def _datasource_queue_started_at(task, metadata):
+    """Return when dispatch became eligible, excluding unfinished uploads."""
+
+    queued_at = _parse_iso_datetime(metadata.get("queue_started_at"))
+    if metadata.get("chunked_session"):
+        if not (metadata.get("upload_dispatch_pending") or metadata.get("upload_enqueued")
+                or metadata.get(DATASOURCE_ADMISSION_STATE) == DATASOURCE_QUEUED):
+            return None
+        return queued_at or _parse_iso_datetime(metadata.get("queue_heartbeat_at")) or task.created_at
+    return queued_at or task.created_at
+
+
+@transaction.atomic
+def _expire_queued_datasource_task(task_id, now=None):
+    """Fail an expired task while serializing against other state changes."""
+
+    from agentcore_task.adapters.django.models import TaskExecution
+    from agentcore_task.constants import TaskStatus
+
+    task = TaskExecution.objects.select_for_update().filter(task_id=task_id).first()
+    if task is None or task.status != TaskStatus.PENDING:
+        return False
+    metadata = task.metadata or {}
+    if metadata.get(DATASOURCE_ADMISSION_STATE) == DATASOURCE_ADMITTED or metadata.get("queue_state") == "DISPATCHED":
+        return False
+    queued_at = _datasource_queue_started_at(task, metadata)
+    if queued_at is None or queued_at > (now or timezone.now()) - timedelta(seconds=DATASOURCE_QUEUE_TIMEOUT_SECONDS):
+        return False
+    _fail_queued_datasource_task(task, "DATASOURCE_QUEUE_TIMEOUT")
+    _release_datasource_capacity(task)
+    release_datasource_lock(metadata.get("datasource_uuid"), token=metadata.get("lock_token") or task.task_id)
+    try:
+        datasource_uuid = uuid.UUID(str(metadata.get("datasource_uuid") or ""))
+    except ValueError:
+        datasource_uuid = None
+    datasource = DataSource.objects.filter(uuid=datasource_uuid).first() if datasource_uuid else None
+    if datasource and task.module == "lens_datasource":
+        record = _get_or_create_source_sync_record(datasource)
+        record.last_status = ScheduledTask.Status.FAILED
+        record.last_error = "DATASOURCE_QUEUE_TIMEOUT"
+        record.last_run_at = timezone.now()
+        record.save(update_fields=["last_status", "last_error", "last_run_at"])
+    elif datasource and task.module == "lens_datasource_conversion":
+        datasource.last_conversion_status = TaskStatus.FAILURE
+        datasource.last_conversion_at = timezone.now()
+        datasource.save(update_fields=["last_conversion_status", "last_conversion_at", "updated_at"])
+    return True
 
 
 def _is_global_task_enabled(task_type, default=True):
@@ -1109,19 +1153,24 @@ def source_sync_task(self, datasource_uuid, trigger="scheduled", task_id=None):
                 except (TypeError, ValueError):
                     failure_retry_attempts = 0
 
+        queue_metadata = {"failure_retry_attempts": failure_retry_attempts}
+        if new_scheduled_sync:
+            published_at = (self.request.headers or {}).get("sourcelens_queue_started_at")
+            if _parse_iso_datetime(published_at) is not None:
+                queue_metadata["queue_started_at"] = published_at
         task_execution = register_datasource_sync_task(
             datasource,
             task_id,
             trigger,
-            metadata={
-                "failure_retry_attempts": failure_retry_attempts,
-            },
+            metadata=queue_metadata,
         )
         if task_execution.task_id != task_id:
             return 0
         if task_execution.status in TaskStatus.get_completed_statuses():
             return 0
         if task_execution.status == DATASOURCE_CANCELLING_STATUS:
+            return 0
+        if _expire_queued_datasource_task(task_id):
             return 0
         now = timezone.now()
         record.last_status = ScheduledTask.Status.RUNNING
@@ -1178,6 +1227,8 @@ def source_sync_task(self, datasource_uuid, trigger="scheduled", task_id=None):
                     task_id,
                     get_datasource_sync_timeout_s(),
                 )
+                return 0
+            if _expire_queued_datasource_task(task_id):
                 return 0
             _mark_datasource_task_dispatched(task_id)
         except SourceSyncBusy as exc:
@@ -1325,6 +1376,8 @@ def _dispatch_datasource_conversion_task(datasource, task_pk, task_id, conversio
     task_execution = TaskExecution.objects.select_for_update().get(pk=task_pk)
     if task_execution.status in TaskStatus.get_completed_statuses():
         return 0
+    if _expire_queued_datasource_task(task_id):
+        return 0
     if task_execution.status == DATASOURCE_CANCELLING_STATUS:
         return 0
     if datasource.lensnode is None:
@@ -1406,6 +1459,8 @@ def _dispatch_datasource_conversion_task(datasource, task_pk, task_id, conversio
                 task_id,
                 get_datasource_sync_timeout_s(),
             )
+            return 0
+        if _expire_queued_datasource_task(task_id):
             return 0
         _mark_datasource_task_dispatched(task_id)
         _append_datasource_task_step(
@@ -1710,61 +1765,65 @@ def datasource_upload_task(
 
     task_id = task_id or self.request.id
     with transaction.atomic():
-        task = TaskExecution.objects.select_for_update().get(task_id=task_id)
-    if task.status in TaskStatus.get_completed_statuses():
-        _delete_upload_storage(task.metadata)
-        return 0
-    task_metadata = dict(task.metadata or {})
-    datasource = (
-        DataSource.objects.select_related("lensnode")
-        .filter(uuid=datasource_uuid)
-        .first()
-    )
-    if datasource is None:
-        TaskTracker.update_task_status(
-            task_id,
-            TaskStatus.FAILURE,
-            error="DATASOURCE_NOT_FOUND",
-        )
-        _delete_upload_storage(task_metadata)
-        return 0
-    try:
-        execution_node = resolve_datasource_lensnode(datasource)
-    except DataSourceDispatchError as exc:
-        TaskTracker.update_task_status(
-            task_id,
-            TaskStatus.FAILURE,
-            error=str(exc) or "LENSNODE_REQUIRED",
-        )
-        _delete_upload_storage(task_metadata)
-        return 0
-    _bind_datasource_execution_node(datasource, execution_node)
-    try:
-        lock_key = f"lens:datasource-sync:{datasource.uuid}"
-        if cache.get(lock_key) != task_id:
-            acquire_datasource_lock(
-                datasource.uuid,
-                token=task_id,
-                ttl_s=get_datasource_upload_timeout_s(),
-            )
-    except SourceSyncBusy as exc:
-        if not _queue_datasource_task(task_id, str(exc)):
-            release_datasource_lock(datasource.uuid, token=task_id)
-        return 0
-    if not _datasource_capacity_available(execution_node, task_id):
-        if not _queue_datasource_task(
-            task_id,
-            "Waiting for LensNode datasource sync capacity.",
-        ):
-            release_datasource_lock(datasource.uuid, token=task_id)
+        if _expire_queued_datasource_task(task_id):
             return 0
-        _refresh_datasource_lock(
-            datasource.uuid,
-            task_id,
-            get_datasource_upload_timeout_s(),
+        task = TaskExecution.objects.select_for_update().get(task_id=task_id)
+        if task.status in TaskStatus.get_completed_statuses():
+            _delete_upload_storage(task.metadata)
+            return 0
+        task_metadata = dict(task.metadata or {})
+        datasource = (
+            DataSource.objects.select_related("lensnode")
+            .filter(uuid=datasource_uuid)
+            .first()
         )
-        return 0
-    _mark_datasource_task_dispatched(task_id)
+        if datasource is None:
+            TaskTracker.update_task_status(
+                task_id,
+                TaskStatus.FAILURE,
+                error="DATASOURCE_NOT_FOUND",
+            )
+            _delete_upload_storage(task_metadata)
+            return 0
+        try:
+            execution_node = resolve_datasource_lensnode(datasource)
+        except DataSourceDispatchError as exc:
+            TaskTracker.update_task_status(
+                task_id,
+                TaskStatus.FAILURE,
+                error=str(exc) or "LENSNODE_REQUIRED",
+            )
+            _delete_upload_storage(task_metadata)
+            return 0
+        _bind_datasource_execution_node(datasource, execution_node)
+        try:
+            lock_key = f"lens:datasource-sync:{datasource.uuid}"
+            if cache.get(lock_key) != task_id:
+                acquire_datasource_lock(
+                    datasource.uuid,
+                    token=task_id,
+                    ttl_s=get_datasource_upload_timeout_s(),
+                )
+        except SourceSyncBusy as exc:
+            if not _queue_datasource_task(task_id, str(exc)):
+                release_datasource_lock(datasource.uuid, token=task_id)
+            return 0
+        if not _datasource_capacity_available(execution_node, task_id):
+            if not _queue_datasource_task(
+                task_id,
+                "Waiting for LensNode datasource sync capacity.",
+            ):
+                release_datasource_lock(datasource.uuid, token=task_id)
+                return 0
+            _refresh_datasource_lock(
+                datasource.uuid,
+                task_id,
+                get_datasource_upload_timeout_s(),
+            )
+            return 0
+        if _expire_queued_datasource_task(task_id):
+            return 0
+        _mark_datasource_task_dispatched(task_id)
 
     total_bytes = int(task_metadata.get("byte_size") or 0)
     sha256 = str(task_metadata.get("sha256") or "")
@@ -2174,6 +2233,8 @@ def _dispatch_upload_task(task_id, datasource_uuid, storage_name, filename):
         if metadata.get("upload_enqueued"):
             return False
         if not metadata.get("upload_dispatch_pending"):
+            return False
+        if _expire_queued_datasource_task(task_id):
             return False
         datasource_upload_task.apply_async(
             args=[datasource_uuid, storage_name, filename],
@@ -3292,6 +3353,7 @@ def cleanup_stale_datasource_sync_tasks(startup=False):
         status for status in running_statuses if status != TaskStatus.PENDING
     ]
 
+    queue_timeout_ids = set(_stale_queued_datasource_task_ids(now))
     stale = TaskExecution.objects.filter(
         module__in=[
             "lens_datasource",
@@ -3317,7 +3379,7 @@ def cleanup_stale_datasource_sync_tasks(startup=False):
             status__in=executing_statuses,
             started_at__lt=upload_cutoff,
         )
-        | Q(pk__in=_stale_queued_datasource_task_ids(now))
+        | Q(pk__in=queue_timeout_ids)
     )
 
     failed_count = 0
@@ -3327,10 +3389,10 @@ def cleanup_stale_datasource_sync_tasks(startup=False):
         datasource = DataSource.objects.filter(uuid=datasource_uuid).first()
         is_conversion = task.module == "lens_datasource_conversion"
         is_upload = task.module == "lens_datasource_upload"
-        queued_timeout = (
-            task.status in (TaskStatus.PENDING, *LEGACY_DATASOURCE_ACTIVE_STATUSES)
-            and metadata.get(DATASOURCE_ADMISSION_STATE) == DATASOURCE_QUEUED
-        )
+        queued_timeout = task.pk in queue_timeout_ids
+        if queued_timeout:
+            failed_count += int(_expire_queued_datasource_task(task.task_id, now))
+            continue
         error = (
             "DATASOURCE_QUEUE_TIMEOUT"
             if queued_timeout
@@ -4124,6 +4186,9 @@ def lensnode_health_task():
                 else:
                     unresponsive += 1
 
+    from .protected_run_delivery import expire_stale_queued_runs
+
+    expire_stale_queued_runs()
     datasource_sync_metrics = cleanup_stale_datasource_sync_tasks()
 
     record.last_status = ScheduledTask.Status.SUCCESS
