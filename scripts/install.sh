@@ -133,15 +133,12 @@ cd "$DEPLOY_PATH"
 # truncating when the file already exists), so two installs starting at the same
 # instant can't both pass a `[ -f ]` check and proceed — a real TOCTOU race
 # given the CI concurrency group isn't the only caller (manual runs, ops
-# commands). After MAX_WAIT we take the lock over anyway (a crashed run may have
-# left a stale file).
+# commands). Never take over a lock without verifying its owner externally.
 LOCK_FILE="${DEPLOY_LOCK_FILE:-/tmp/sourcelens-install.lock}"
 MAX_WAIT=300; WAITED=0
 while ! (set -o noclobber; echo "$$ $(date)" > "$LOCK_FILE") 2>/dev/null; do
     if [ "$WAITED" -ge "$MAX_WAIT" ]; then
-        log "Lock $LOCK_FILE still held after ${MAX_WAIT}s — taking it over"
-        echo "$$ $(date)" > "$LOCK_FILE"
-        break
+        die "Lock $LOCK_FILE still held after ${MAX_WAIT}s; verify its owner before removing a stale lock"
     fi
     log "Another install is running (lock: $LOCK_FILE), waiting... (${WAITED}s)"
     sleep 5; WAITED=$((WAITED + 5))
@@ -268,6 +265,7 @@ bootstrap_runtime_state
 # shellcheck source=./lib/deploy-common.sh
 source "$DEPLOY_PATH/scripts/lib/deploy-common.sh"
 
+check_memory_gate before-infrastructure
 log "Ensuring postgresql/redis are up..."
 docker compose up -d postgresql redis
 
@@ -331,6 +329,7 @@ sync_images() {
 }
 
 # --- Sync images for the deploy color -----------------------------------
+check_memory_gate before-image-sync
 sync_images "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
 
 # --- Bring up the deploy color (its startup runs migrate/collectstatic) --
@@ -339,6 +338,7 @@ if [ "$FIRST_INSTALL" != "true" ]; then
     log "the outgoing color keeps serving traffic against the post-migration schema"
     log "for a short window until it's retired below."
 fi
+check_memory_gate before-new-slot
 log "Starting sourcelens-api-${DEPLOY_COLOR} / sourcelens-ui-${DEPLOY_COLOR}..."
 docker compose --profile "$DEPLOY_COLOR" up -d \
     "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
@@ -355,6 +355,7 @@ if ! wait_for_healthy "sourcelens-api-${DEPLOY_COLOR}"; then
     die "sourcelens-api-${DEPLOY_COLOR} never became healthy; deploy aborted, nothing switched, $CURRENT_COLOR stays live"
 fi
 log "sourcelens-api-${DEPLOY_COLOR} is healthy"
+check_memory_gate before-runtime-roll
 
 # --- Roll non-blue/green consumers before exposing the new producer ------
 # The new worker accepts tasks from the outgoing API while the new LensNode
@@ -365,6 +366,7 @@ log "sourcelens-api-${DEPLOY_COLOR} is healthy"
 log "Rolling backend-worker / backend-scheduler / lensnode to ${IMAGE_TAG}..."
 sync_images backend-worker backend-scheduler lensnode
 docker compose up -d backend-worker backend-scheduler lensnode
+check_memory_gate before-traffic-switch
 
 # Always ensure nginx is actually running before doing anything that touches it.
 # `switch_traffic` does `docker exec sourcelens-nginx ...`, which fails outright
