@@ -187,7 +187,7 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
     def test_first_delivery_expires_if_node_does_not_recover(self):
         intent = self.queue_for_preprocessing()
         LensNode.objects.filter(pk=self.node.pk).update(status=LensNode.Status.UNRESPONSIVE)
-        Run.objects.filter(pk=self.run.pk).update(created_at=timezone.now() - timezone.timedelta(minutes=6))
+        Run.objects.filter(pk=self.run.pk).update(created_at=timezone.now() - timezone.timedelta(minutes=11))
 
         execute_answer_run_v2.apply(
             args=[str(self.run.uuid)], kwargs={"delivery_id": str(intent.pk)}, throw=True,

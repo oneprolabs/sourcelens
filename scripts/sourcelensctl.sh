@@ -16,6 +16,7 @@
 #   ./scripts/sourcelensctl.sh recreate runtime  # reread .env and recreate all
 #   ./scripts/sourcelensctl.sh enable-acp        # allow assistant opt-ins after retiring the previous color
 #   ./scripts/sourcelensctl.sh rollback          # flip traffic back to the other color, no pull/build/migrate
+#   ./scripts/sourcelensctl.sh rollback-full     # also restore worker and scheduler images
 set -euo pipefail
 
 DEPLOY_PATH="${DEPLOY_PATH:-$(pwd)}"
@@ -30,12 +31,10 @@ acquire_deploy_lock() {
     local lock_file="${DEPLOY_LOCK_FILE:-/tmp/sourcelens-install.lock}"
     local max_wait=300 waited=0
     # Atomic acquire via noclobber (see install.sh for why a `[ -f ]` check is a
-    # TOCTOU race); take over a stale lock after max_wait.
+    # TOCTOU race); never assume a lock is stale based on elapsed time alone.
     while ! (set -o noclobber; echo "$$ $(date)" > "$lock_file") 2>/dev/null; do
         if [ "$waited" -ge "$max_wait" ]; then
-            log "Lock $lock_file still held after ${max_wait}s — taking it over"
-            echo "$$ $(date)" > "$lock_file"
-            break
+            die "Lock $lock_file still held after ${max_wait}s; verify its owner before removing a stale lock"
         fi
         log "install.sh (or another ops command) is running, waiting... (${waited}s)"
         sleep 5; waited=$((waited + 5))
@@ -132,7 +131,7 @@ cmd_enable_acp() {
 
 cmd_rollback() {
     acquire_deploy_lock
-    local active target rollback_version from_version
+    local active target rollback_version from_version images image full="${1:-false}"
     active="$(current_color)"
     target="$(other_color "$active")"
 
@@ -151,6 +150,17 @@ cmd_rollback() {
     fi
     export APP_VERSION="$rollback_version"
 
+    if [ "$full" = true ]; then
+        images="$(docker compose --profile "$target" config --images \
+            "sourcelens-api-${target}" "sourcelens-ui-${target}" backend-worker backend-scheduler)" \
+            || die "Cannot determine rollback images"
+        [ -n "$images" ] || die "Cannot determine rollback images"
+        while IFS= read -r image; do
+            [ -n "$image" ] || continue
+            docker image inspect "$image" >/dev/null 2>&1 || die "rollback image is not available locally: $image"
+        done <<< "$images"
+    fi
+
     # Remember the version we're rolling back FROM so a subsequent rollback can
     # return to it (read now, while the active color is still up).
     from_version="$(color_image_version "$active")"
@@ -158,6 +168,7 @@ cmd_rollback() {
     # Use the current release's code and shared database, even if its API is
     # down. Older releases cannot opt into ACP and have no command to run.
     [ -n "$from_version" ] || die "Cannot verify ACP rollback safety without the active API image version."
+    check_memory_gate before-rollback-check
     if ! APP_VERSION="$from_version" docker compose --profile "$active" run --rm --no-deps --pull never -T \
         --entrypoint python "sourcelens-api-${active}" manage.py shell -c '
 from django.core.management import call_command
@@ -172,7 +183,8 @@ if hasattr(Assistant, "use_acp"):
     log "(no pull, no build, no migration — this only works if"
     log "sourcelens-api-${target}'s image ${rollback_version} is still present locally)"
 
-    if ! docker compose --profile "$target" up -d \
+    check_memory_gate before-rollback-slot
+    if ! docker compose --profile "$target" up -d --pull never \
         "sourcelens-api-${target}" "sourcelens-ui-${target}"; then
         die "Could not start sourcelens-api-${target}/sourcelens-ui-${target}. If that color's image ${rollback_version} was pruned, rollback isn't possible this way — redeploy the target version instead: ./scripts/install.sh <tag>"
     fi
@@ -184,6 +196,7 @@ if hasattr(Assistant, "use_acp"):
         die "sourcelens-api-${target} never became healthy; rollback aborted, ${active} stays live"
     fi
 
+    check_memory_gate before-rollback-switch
     switch_traffic "$active" "$target"
     echo "$target" > "$DEPLOY_PATH/.active_color"
     if [ -n "$from_version" ]; then
@@ -191,6 +204,14 @@ if hasattr(Assistant, "use_acp"):
     fi
 
     log "Rolled back: active color is now ${target} (version ${rollback_version})."
+    if [ "$full" = true ]; then
+        log "Restoring worker and scheduler to ${rollback_version}; traffic is already on ${target}."
+        check_memory_gate before-rollback-runtime
+        if ! docker compose up -d --force-recreate --no-deps --pull never backend-worker backend-scheduler; then
+            die "API/UI rolled back, but worker/scheduler restoration failed; inspect and recover them explicitly"
+        fi
+        log "Worker and scheduler restoration requested; verify their health and image versions."
+    fi
     log "${active} was left running (not stopped) so you can inspect its logs."
     log "Once you've confirmed ${target} is good, retire it yourself:"
     log "  docker compose --profile ${active} stop sourcelens-api-${active} sourcelens-ui-${active}"
@@ -204,5 +225,6 @@ case "${1:-}" in
     recreate) cmd_recreate "${2:-}" ;;
     enable-acp) cmd_enable_acp ;;
     rollback) cmd_rollback ;;
-    *) die "Usage: $0 {status|restart-workers|restart|recreate|enable-acp|rollback}" ;;
+    rollback-full) cmd_rollback true ;;
+    *) die "Usage: $0 {status|restart-workers|restart|recreate|enable-acp|rollback|rollback-full}" ;;
 esac

@@ -1,0 +1,7 @@
+type: fix
+audience: user
+en: >-
+  Questions and data source tasks that remain queued for ten minutes now fail
+  with a retained record instead of starting late.
+zh-CN: >-
+  问答和数据源任务排队达到十分钟后会标记为失败并保留记录，不再延迟执行。

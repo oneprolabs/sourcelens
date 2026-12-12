@@ -25,7 +25,9 @@ from .node_access import nodes_available_to_tenant
 from .protected_run_delivery import (
     PREPROCESSING_LEASE,
     REDELIVERY_INTERVAL,
+    RUN_QUEUE_TIMEOUT,
     expire_preprocessing_run,
+    expire_queued_run,
     keep_preprocessing_lease,
     lock_live_preprocessing_lease,
 )
@@ -52,7 +54,7 @@ from .services import (
 logger = logging.getLogger(__name__)
 
 
-FIRST_DISPATCH_NODE_WAIT = timedelta(minutes=5)
+FIRST_DISPATCH_NODE_WAIT = RUN_QUEUE_TIMEOUT
 
 
 def _defer_first_dispatch(run, expected_document_count, delivery_id, *, admission_id=None):
@@ -125,6 +127,9 @@ def _admit_queued_run(run, *, delivery_id=None):
             .get(pk=run.pk)
         )
         if locked.status != Run.Status.QUEUED or locked.lensnode_id != run.lensnode_id:
+            return locked, False
+        if expire_queued_run(locked.pk):
+            locked.refresh_from_db()
             return locked, False
         intent = None
         now = timezone.now()
@@ -493,6 +498,9 @@ def execute_answer_run(
 
     run.refresh_from_db(fields=["status"])
     if run.status != Run.Status.QUEUED:
+        return run
+    if expire_queued_run(run.pk):
+        run.refresh_from_db()
         return run
     assistant = run.session.assistant
     max_concurrency = assistant.max_concurrency

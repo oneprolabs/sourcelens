@@ -19,6 +19,23 @@ GRACE_HEALTH_INTERVAL="${GRACE_HEALTH_INTERVAL:-3}"
 # recreate a color from the right image version.
 VERSION_LABEL="com.oneprolabs.sourcelens.version"
 
+# Optional point-in-time resource gate. A passing sample does not reserve memory.
+check_memory_gate() {
+    local stage="$1" available pressure
+    [ -n "${DEPLOY_MIN_AVAILABLE_MIB:-}" ] || return 0
+    [[ "$DEPLOY_MIN_AVAILABLE_MIB" =~ ^[0-9]+$ ]] || die "Invalid DEPLOY_MIN_AVAILABLE_MIB"
+    [[ "${DEPLOY_MAX_PSI_FULL_AVG10:-}" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "Invalid DEPLOY_MAX_PSI_FULL_AVG10"
+    available="$(awk '$1 == "MemAvailable:" && $2 ~ /^[0-9]+$/ {print $2; found=1} END {if (!found) exit 1}' "${DEPLOY_MEMINFO_PATH:-/proc/meminfo}")" \
+        || die "memory gate: cannot read available memory at $stage"
+    pressure="$(awk '$1 == "full" {for (i=2;i<=NF;i++) if ($i ~ /^avg10=[0-9]+([.][0-9]+)?$/) {split($i,a,"="); print a[2]; found=1}} END {if (!found) exit 1}' "${DEPLOY_PSI_PATH:-/proc/pressure/memory}")" \
+        || die "memory gate: cannot read memory pressure at $stage"
+    log "memory gate $stage: available=$((available / 1024)) MiB, full avg10=$pressure"
+    if [ "$available" -lt "$((DEPLOY_MIN_AVAILABLE_MIB * 1024))" ] || \
+        ! awk -v value="$pressure" -v limit="$DEPLOY_MAX_PSI_FULL_AVG10" 'BEGIN {exit !(value <= limit)}'; then
+        die "memory gate failed at $stage; inspect the running services before proceeding"
+    fi
+}
+
 # Read the release version stamped on a color's running API container, or empty
 # if the container/label is absent.
 color_image_version() {
