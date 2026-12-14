@@ -230,6 +230,7 @@ def _jira_project_activity(
             seen.add(item["key"])
             new_count += 1
             if any(_in_window(item.get(field), since, until) for field in ("updated", "created", "resolution_date")):
+                item["url"] = f"{endpoint}/browse/{quote(item['key'], safe='')}"
                 items.append(item)
         fetched += len(raw_items)
         if raw_items and not new_count:

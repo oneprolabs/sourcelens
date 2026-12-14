@@ -1,5 +1,6 @@
 """Terminal outcome policy for LensNode agent runs."""
 
+from ..activity_summary import ACTIVITY_SOURCE_TOOLS
 from .capability_protocol import CAPABILITY_FAMILIES
 from .evidence_gate import _review_status
 from .prompts import (
@@ -153,6 +154,23 @@ def _execution_outcome(
         return "partial", {**limit_trigger, **_evidence_termination_detail("artifact")}
     if runtime_evidence.get("convergence_exhausted"):
         return "partial", {"reason": "evidence_convergence_limit", "error_type": "execution_limit"}
+    missing = set()
+    tool_results = runtime_evidence.get("plugin_evidence", {}).get("tool-results", {})
+    if isinstance(tool_results, dict) and tool_results.get("view") == "activity_summary":
+        missing.update(
+            f"plugin:{source['tool']}"
+            for source in tool_results["sources"]
+            if source["coverage"]["complete"] is not True
+        )
+        activity_tools = {f"plugin:{tool}" for tool in ACTIVITY_SOURCE_TOOLS.values()}
+        failed = set(getattr(capability_middleware, "failed_sources", ()))
+        recovered = set(getattr(capability_middleware, "recovered_sources", ()))
+        missing.update(activity_tools & (failed - recovered))
+        failures = getattr(capability_middleware, "failure_records", {}) or {}
+        missing.update(
+            detail["source"] for detail in failures.values()
+            if detail.get("source") in activity_tools and detail.get("scope") in {"warning", "unresolved"}
+        )
     required_sources = set(runtime_evidence.get("required_sources") or [])
     if required_sources:
         evidence = getattr(capability_middleware, "successful_evidence", []) or []
@@ -163,14 +181,14 @@ def _execution_outcome(
         incomplete_sources = {
             item.get("source") for item in latest_requests.values() if item.get("coverage_complete") is False
         }
-        missing = sorted((required_sources - completed_sources) | (required_sources & incomplete_sources))
-        if missing:
-            return "partial", {
-                "reason": "source_coverage_incomplete",
-                "capability": "plugin",
-                "error_type": "verification",
-                "sources": missing,
-            }
+        missing.update((required_sources - completed_sources) | (required_sources & incomplete_sources))
+    if missing:
+        return "partial", {
+            "reason": "source_coverage_incomplete",
+            "capability": "plugin",
+            "error_type": "verification",
+            "sources": sorted(missing),
+        }
     if not execution_gate_enabled:
         if truncated:
             return "partial", {

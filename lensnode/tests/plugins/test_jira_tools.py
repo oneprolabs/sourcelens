@@ -354,6 +354,7 @@ def test_jira_activity_summary_uses_python_http_for_all_projects():
     assert ('updated >= "2026-09-01 08:00" ' 'AND updated < "2026-09-02 08:00"') in search_requests[0]["jql"]
     assert 'resolved >= "2026-09-01 08:00"' in search_requests[0]["jql"]
     assert result["items"][0]["key"] == "SL-488"
+    assert result["items"][0]["url"] == "https://company.atlassian.net/browse/SL-488"
     assert len(result["items"][0]["description"]) == 2000
     assert result["possibly_truncated"] is True
     assert result["errors"] == {"OPS": "JIRA_REQUEST_FAILED"}
