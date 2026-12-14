@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: Fixed an error that could prevent run diagnosis and follow-up questions from completing.
+zh-CN: 修复了可能导致运行诊断和追问无法完成的问题。
+es: Se corrigió un error que podía impedir que se completaran el diagnóstico y las preguntas de seguimiento de una ejecución.
