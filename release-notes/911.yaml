@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: "ACP reports no longer time out as idle while their connected sources keep responding."
+zh-CN: "ACP 报告在已连接的数据源持续响应时，不再被误判为空闲超时。"
+es: "Los informes de ACP ya no expiran por inactividad mientras sus fuentes conectadas siguen respondiendo."

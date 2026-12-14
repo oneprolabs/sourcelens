@@ -143,6 +143,7 @@ def test_bridge_bounds_upstream_responses(monkeypatch, encoding, excess, status)
             pass
 
         def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
             accepted_encodings.append(self.headers.get("Accept-Encoding"))
             self.send_response(200)
             if encoding == "gzip":

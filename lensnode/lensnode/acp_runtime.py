@@ -87,6 +87,7 @@ def acp_runtime_available(config):
 
 def prepare_acp_tools(
     command, resources, config, http_client, plugin_http_pool, emit_event, *, extensions=None, plugin_tools=None,
+    on_provider_response=None,
 ):
     """Build authorized resource tools and apply plugin execution constraints."""
     tools = build_general_chat_tools(command, resources, config, emit_event=emit_event, http_client=http_client)
@@ -121,7 +122,7 @@ def prepare_acp_tools(
     if plugin_tools is None:
         plugin_tools = build_plugin_tools(
             command, config, http_client, emit_event=emit_event,
-            plugin_http_pool=plugin_http_pool, agent_extensions=extensions,
+            plugin_http_pool=plugin_http_pool, agent_extensions=extensions, on_provider_response=on_provider_response,
         )
     tools = [*tools, *plugin_tools, *extensions.tools]
     extensions.validate_tool_names(tools)
@@ -362,12 +363,18 @@ class LensACPRuntime:
                 guidance = SOURCE_GUIDANCE
                 approved = []
                 if general_chat:
+                    def provider_progress():
+                        """Refresh idle tracking only for an active Run receiving a provider response."""
+                        if not cancel_event.is_set():
+                            loop.call_soon_threadsafe(on_activity)
+
                     evidence = {}
                     collector = AutomaticDeliverables(scoped_command, resources, self.config, evidence=evidence)
                     capabilities = CapabilityBoundaryMiddleware(required_capabilities=[])
                     tools, extensions, policy = await asyncio.to_thread(
                         prepare_acp_tools, scoped_command, resources, self.config, self.http_client,
                         self.plugin_http_pool, lambda event, detail: notify(event, **detail),
+                        on_provider_response=provider_progress,
                     )
                     fallback = _fallback_route_decision(
                         command["question"], resources.context_skill_contents, tools,
