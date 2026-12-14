@@ -7,7 +7,9 @@ import shutil
 import threading
 import uuid
 from pathlib import Path
+from typing import Literal
 
+from .activity_summary import ACTIVITY_SOURCE_TOOLS, build_activity_summary
 from .plugin_agent import AgentExtension
 from .plugin_package_loader import PluginPackageLoadError, load_runtime_contract
 
@@ -30,6 +32,7 @@ class ToolEvidenceStore:
         self.lock = threading.RLock()
         self.request_locks = {}
         self.entries = {}
+        self._activity_summary_cache = (None, None)
         for path in self.root.glob("*.json"):
             if path.is_symlink():
                 raise ValueError("Invalid tool evidence file")
@@ -172,6 +175,28 @@ class ToolEvidenceStore:
                 )
             )
 
+    def activity_summary(self, material, snapshot_sha256):
+        """Reuse the rollup only for an identical source snapshot."""
+        with self.lock:
+            digest, summary = self._activity_summary_cache
+            if digest != snapshot_sha256:
+                summary = build_activity_summary(material, snapshot_sha256)
+                self._activity_summary_cache = (snapshot_sha256, summary)
+            return summary
+
+    def reviewed_material(self):
+        """Prefer raw evidence when fully read; otherwise accept a fully read activity rollup."""
+        with self.lock:
+            material = self.material()
+            progress = self.read_progress(material)
+            if not progress["complete"]:
+                summary = self.activity_summary(material, progress["snapshot_sha256"])
+                if summary is not None:
+                    summary_progress = self.read_progress(summary)
+                    if summary_progress["complete"]:
+                        return summary, summary_progress
+            return material, progress
+
 
 def build_tool_evidence_reader(store):
     """Expose bounded pages of immutable, source-declared facts."""
@@ -179,7 +204,10 @@ def build_tool_evidence_reader(store):
     from langchain.tools import tool
 
     @tool
-    def read_tool_evidence(offset: int | None = None, limit: int = 50, record_ids: list[str] | None = None) -> str:
+    def read_tool_evidence(
+        offset: int | None = None, limit: int = 50, record_ids: list[str] | None = None,
+        view: Literal["records", "activity_summary"] = "records",
+    ) -> str:
         """Read saved source facts without issuing another remote request.
 
         Omit offset to continue from the first unread range. Follow next_page
@@ -188,6 +216,12 @@ def build_tool_evidence_reader(store):
         authorization binding, request arguments and coverage gaps. After
         compaction, use record_ids to recheck specific evidence_id values
         instead of rereading every page. Targeted reads preserve read progress.
+        For a Jira/GitLab/GitHub activity overview or counts, use
+        view="activity_summary" after all requested sources have returned.
+        It gives exact counts for the captured scope, account attribution, and
+        linked examples. Use the default view for item-level questions or when
+        the user requests every item. Use default-view record_ids to verify an
+        example. An incomplete source never becomes complete through a rollup.
         """
 
         with store.lock:
@@ -195,6 +229,14 @@ def build_tool_evidence_reader(store):
                 return _json({"ok": False, "error": "TOOL_EVIDENCE_REQUIRED"})
             material = store.material()
             progress = store.read_progress(material)
+            summary = view == "activity_summary"
+            if summary:
+                if record_ids is not None:
+                    return _json({"ok": False, "error": "TOOL_EVIDENCE_IDS_INVALID"})
+                material = store.activity_summary(material, progress["snapshot_sha256"])
+                if material is None:
+                    return _json({"ok": False, "error": "ACTIVITY_SUMMARY_UNAVAILABLE"})
+                progress = store.read_progress(material)
             if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
                 return _json({"ok": False, "error": "TOOL_EVIDENCE_PAGE_INVALID"})
             if record_ids is not None:
@@ -241,7 +283,14 @@ def build_tool_evidence_reader(store):
                         else None
                     ),
                 }
-                if start > 0 or len(_json(payload)) > MAX_EVIDENCE_PAGE_CHARS:
+                if summary:
+                    payload.update({
+                        "view": view, "activity_count": material["activity_count"],
+                        "provider_counts": material["provider_counts"],
+                    })
+                    if payload["next_page"]:
+                        payload["next_page"]["arguments"]["view"] = view
+                if not summary and (start > 0 or len(_json(payload)) > MAX_EVIDENCE_PAGE_CHARS):
                     payload["sources"] = [
                         {
                             "snapshot_id": source["snapshot_id"],
@@ -276,7 +325,12 @@ class ToolEvidenceExtension(AgentExtension):
         "follow next_page until read_progress.complete. A receipt is not the underlying source data. "
         "Coverage belongs to each source snapshot. Preserve evidence_id references and established findings "
         "in working notes. After compaction or correction, recheck missing facts with record_ids instead of "
-        "restarting all pages. An earlier read does not prove that a missing fact survived compaction."
+        "restarting all pages. An earlier read does not prove that a missing fact survived compaction. "
+        "For an activity overview or counts, batch independent Jira, GitLab and GitHub requests together. "
+        "After all requested sources return, use read_tool_evidence(view='activity_summary') and follow "
+        "its next_page only if present. Write the report using the totals and linked examples; fetch raw evidence "
+        "by ID only for claims that need additional detail. Report source gaps, keep unverified accounts separate, "
+        "and do not treat a current assignee as the actor. For item-level output, use record pages instead."
     )
 
     def __init__(self, context):
@@ -355,17 +409,18 @@ class ToolEvidenceExtension(AgentExtension):
                             "runtime_identity": getattr(executor, "_lens_runtime_identity", None),
                         },
                     )
-                return _json(
-                    {
-                        "ok": True,
-                        "evidence_saved": True,
-                        "tool": tool_key,
-                        "snapshot_id": self.store._key(*identity, arguments),
-                        "record_count": len(evidence["records"]),
-                        "_evidence": {"complete": evidence.get("complete") is True},
-                        "next_page": {"tool": "read_tool_evidence", "arguments": {}},
-                    }
-                )
+                receipt = {
+                    "ok": True,
+                    "evidence_saved": True,
+                    "tool": tool_key,
+                    "snapshot_id": self.store._key(*identity, arguments),
+                    "record_count": len(evidence["records"]),
+                    "_evidence": {"complete": evidence.get("complete") is True},
+                    "next_page": {"tool": "read_tool_evidence", "arguments": {}},
+                }
+                if ACTIVITY_SOURCE_TOOLS.get(identity[0]) == tool_key:
+                    receipt["summary_view"] = {"tool": "read_tool_evidence", "arguments": {"view": "activity_summary"}}
+                return _json(receipt)
 
         return invoke
 
@@ -374,14 +429,11 @@ class ToolEvidenceExtension(AgentExtension):
 
         if not self.store.has_evidence():
             return {}
-        material = self.store.material()
-        progress = self.store.read_progress(material)
+        material, progress = self.store.reviewed_material()
+        replacements = {"read_tool_evidence", *(source["tool"] for source in material["sources"])}
         return {
             "plugin_evidence": {"tool-results": {**material, "read_progress": progress}},
-            "review_replacements": {
-                name: "tool-results"
-                for name in {"read_tool_evidence", *(source["tool"] for source in material["sources"])}
-            },
+            "review_replacements": {name: "tool-results" for name in sorted(replacements)},
             "evidence_completeness": "complete" if material["complete"] else "incomplete",
             "review_completeness": "complete" if progress["complete"] else "incomplete",
         }
@@ -391,14 +443,17 @@ class ToolEvidenceExtension(AgentExtension):
 
         if not self.store.has_evidence():
             return []
-        progress = self.store.read_progress(self.store.material())
+        _, progress = self.store.reviewed_material()
         if progress["complete"]:
             return []
         return [
             {
                 "code": "tool_evidence_unread",
                 "message": "Source evidence has unread records.",
-                "recovery": "Call read_tool_evidence() and follow next_page until read_progress.complete, then "
-                "update affected output files and retry delivery.",
+                "recovery": (
+                    "For an activity overview or counts, use read_tool_evidence(view='activity_summary') "
+                    "when available; for item-level output, use read_tool_evidence(). Follow next_page until "
+                    "read_progress.complete, then update affected output files and retry delivery."
+                ),
             }
         ]

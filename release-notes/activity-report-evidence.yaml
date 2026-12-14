@@ -1,0 +1,9 @@
+type: improvement
+audience: user
+en: >-
+  Jira, GitLab, and GitHub activity overviews can use compact counts and linked examples
+  from saved evidence, reducing model calls for large reports. Source gaps remain visible,
+  and itemized reports can still read original records.
+zh-CN: >-
+  Jira、GitLab 和 GitHub 活动概览可直接使用已保存证据的精确统计和带引用的示例，
+  减少大报告的模型调用。来源覆盖缺口仍会标明，逐条报告仍可读取原始记录。

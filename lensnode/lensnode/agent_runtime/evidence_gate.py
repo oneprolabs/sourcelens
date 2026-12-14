@@ -249,12 +249,24 @@ class EvidenceGateMiddleware(AgentMiddleware):
         snapshots = (evidence or {}).get("plugin_evidence", {})
         replacements = (evidence or {}).get("review_replacements", {})
         artifacts = {item.get("path") for item in (evidence or {}).get("answer_artifacts", [])}
+
+        def replaced(item):
+            """A compact snapshot replaces its pages, but never a raw detail read."""
+
+            identity = replacements.get(item["tool"])
+            if identity not in snapshots:
+                return False
+            snapshot = snapshots[identity]
+            if isinstance(snapshot, dict) and snapshot.get("view") == "activity_summary":
+                return item["tool"] != "read_tool_evidence" or item.get("view") == "activity_summary"
+            return True
+
         message_evidence = [
             item for item in self._last_tool_evidence
             if not (
                 not item.get("incomplete") and not item.get("failed")
                 and (
-                    replacements.get(item["tool"]) in snapshots
+                    replaced(item)
                     or item.get("generated_path") in artifacts
                     or (item.get("generated_path") == "deliverables" and artifacts)
                 )
@@ -876,6 +888,9 @@ def _tool_evidence(state, limit=1200, retained=None):
         }
         if name == "execute" and getattr(message, "status", None) == "error":
             item["failed"] = True
+        if name == "read_tool_evidence" and operation is not None and operation[0] == name:
+            if json.loads(operation[1]).get("view") == "activity_summary":
+                item["view"] = "activity_summary"
         if name in {"read_file", "grep"} and operation is not None:
             arguments = json.loads(operation[1])
             path = posixpath.normpath("/" + str(arguments.get("file_path") or arguments.get("path") or "").lstrip("/"))
