@@ -178,6 +178,26 @@ def test_repeated_report_reads_still_exhaust_the_convergence_budget():
     assert gate.evidence["convergence_exhausted"]
 
 
+@pytest.mark.parametrize("complete", [True, False])
+def test_last_evidence_page_is_verified_before_exhausting_the_page_budget(complete):
+    """A final page can finish a large corpus at the cutoff."""
+    gate = EvidenceGateMiddleware(Policy(), "Report", evidence={}, max_evidence_pages=1)
+    for index in range(2):
+        done = index == 1 and complete
+        content = json.dumps({"read_progress": {
+            "snapshot_sha256": "source", "total_records": 601,
+            "next_offset": None if done else index + 1, "complete": done,
+        }})
+        _, _, state = tool_state("read_tool_evidence", {"offset": index}, content, str(index))
+        result = gate.before_model(state, None)
+    if complete:
+        assert not gate.evidence.get("convergence_exhausted")
+        assert "messages" in result
+    else:
+        assert result == {"jump_to": "end"}
+        assert gate.evidence["convergence_reason"] == "evidence_corpus_limit"
+
+
 def test_compacted_sources_survive_checkpoint_restoration():
     """Restoring review state retains sources omitted from summarized graph history."""
 

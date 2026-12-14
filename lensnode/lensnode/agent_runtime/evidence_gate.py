@@ -550,7 +550,11 @@ class EvidenceGateMiddleware(AgentMiddleware):
                 if not (isinstance(page, dict) and page.get("snapshot_sha256")):
                     continue
                 total_records = page.get("total_records")
-                infeasible = type(total_records) is int and total_records > MAX_EVIDENCE_RECORDS
+                infeasible = (
+                    page.get("complete") is not True
+                    and type(total_records) is int
+                    and total_records > MAX_EVIDENCE_RECORDS
+                )
                 if infeasible:
                     reads = int(self.review_state.get("evidence_page_reads") or 0) + 1
                     self.review_state["evidence_page_reads"] = reads
