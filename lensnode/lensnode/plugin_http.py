@@ -40,7 +40,7 @@ class PluginHttpClientPool:
         self._closed = False
         self._lock = threading.Lock()
 
-    def bind(self, plugin_key, connection_uuid, origins, post_paths=()):
+    def bind(self, plugin_key, connection_uuid, origins, post_paths=(), *, on_response=None):
         """Return a request facade restricted to declared HTTP origins."""
 
         plugin_key = str(plugin_key or "").strip()
@@ -62,6 +62,7 @@ class PluginHttpClientPool:
             connection_uuid,
             normalized,
             allowed_post_paths,
+            on_response,
         )
 
     def _client_for(self, plugin_key, connection_uuid, origin):
@@ -104,12 +105,13 @@ class PluginHttpClientPool:
 class PluginHttpClient:
     """Minimal streaming HTTP interface exposed to one Plugin Connection."""
 
-    def __init__(self, pool, plugin_key, connection_uuid, origins, post_paths):
+    def __init__(self, pool, plugin_key, connection_uuid, origins, post_paths, on_response=None):
         self._pool = pool
         self._plugin_key = plugin_key
         self._connection_uuid = connection_uuid
         self._origins = origins
         self._post_paths = post_paths
+        self._on_response = on_response
 
     @contextmanager
     def stream(self, method, url, **kwargs):
@@ -171,6 +173,8 @@ class PluginHttpClient:
             origin,
         )
         with client.stream(method, url, **kwargs) as response:
+            if self._on_response is not None and method in {"GET", "HEAD"}:
+                self._on_response()
             yield response
 
 

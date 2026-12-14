@@ -13,8 +13,9 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from lensnode import plugin_tools
-from lensnode.plugin_runtime import PluginRuntimeError
+from lensnode.plugin_http import PluginHttpClientPool
 from lensnode.plugin_package_loader import load_runtime_contract
+from lensnode.plugin_runtime import PluginRuntimeError
 from lensnode.plugin_tools import (
     PluginToolError,
     _execute_plugin_tool,
@@ -319,6 +320,42 @@ def test_plugin_tool_uses_connection_scoped_provider_http_client():
             (),
         )
     ]
+
+
+@pytest.mark.parametrize("status", [200, 403, None])
+def test_provider_activity_requires_a_response_and_is_scoped_to_the_run(status):
+    control_client = GitHubRuntimeClient()
+    activities = []
+
+    def send(request):
+        assert request.url.host == "api.github.com"
+        if status is None:
+            raise httpx.ConnectError("source is unreachable", request=request)
+        return httpx.Response(status, text="# SourceLens\n")
+
+    pool = PluginHttpClientPool(
+        timeout=30,
+        verify=True,
+        client_factory=lambda **options: httpx.Client(transport=httpx.MockTransport(send), **options),
+    )
+    try:
+        for run in ("first", "second"):
+            tool = build_plugin_tools(
+                _command("github_read_file"),
+                _config(),
+                control_client,
+                plugin_http_pool=pool,
+                on_provider_response=lambda run=run: activities.append(run),
+            )[0]
+            result = json.loads(tool.func(
+                repository="owner/repository",
+                path="README.md",
+                runtime=SimpleNamespace(tool_call_id=f"provider-http-{run}"),
+            ))
+            assert result["ok"] is (status == 200)
+        assert activities == (["first", "second"] if status is not None else [])
+    finally:
+        pool.close()
 
 
 def test_build_plugin_tools_rejects_unsupported_capability_family():

@@ -37,6 +37,8 @@ def build_plugin_tools(
     emit_event=None,
     plugin_http_pool=None,
     agent_extensions=None,
+    *,
+    on_provider_response=None,
 ):
     """Build tools from installed runtimes in frozen Plugin bindings."""
 
@@ -115,6 +117,7 @@ def build_plugin_tools(
                     result_cache_lock=result_cache_lock,
                     project_tool_result=_contract.project_tool_result,
                     runtime_identity=_contract.runtime_identity,
+                    on_provider_response=on_provider_response,
                 )
 
             executor._lens_runtime_identity = contract.runtime_identity
@@ -164,6 +167,7 @@ def _execute_plugin_tool(
     trace_call_id=None,
     project_tool_result=None,
     runtime_identity=None,
+    on_provider_response=None,
 ):
     """Authorize, lease, and execute one Tool without exposing secret."""
 
@@ -270,11 +274,13 @@ def _execute_plugin_tool(
                 if callable(http_post_paths)
                 else ()
             )
+            activity = {"on_response": on_provider_response} if on_provider_response is not None else {}
             provider_client = plugin_http_pool.bind(
                 plugin_key,
                 connection_uuid,
                 origins,
                 post_paths,
+                **activity,
             )
         result = handler(
             tool_key,
