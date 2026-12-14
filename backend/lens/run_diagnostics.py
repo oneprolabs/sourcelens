@@ -303,7 +303,7 @@ def execute_diagnostic(diagnostic_uuid):
             ),
             node_name="run_diagnostics",
             user_id=diagnostic.requested_by_id,
-            run_uuid=diagnostic.run_id,
+            run_uuid=diagnostic.run.uuid,
             platform_model=is_platform_model(diagnostic.model_ref),
         )
         _set_diagnostic_progress(diagnostic, "validating")
@@ -376,7 +376,7 @@ def execute_diagnostic_follow_up(turn_uuid):
             ),
             node_name="run_diagnostics_follow_up",
             user_id=turn.requested_by_id,
-            run_uuid=diagnostic.run_id,
+            run_uuid=diagnostic.run.uuid,
             platform_model=is_platform_model(diagnostic.model_ref),
         )
         result = _validate_follow_up_result(
