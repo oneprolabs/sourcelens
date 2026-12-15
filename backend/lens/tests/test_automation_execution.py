@@ -99,14 +99,18 @@ class AutomationExecutionTests(TransactionTestCase):
             close_old_connections()
             try:
                 barrier.wait()
-                self.fire()
+                dispatch_task(self.task.pk, self.now)
             finally:
                 close_old_connections()
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with (
+            patch("lens.protected_run_delivery.publish_protected_run_enqueue") as publish,
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
             jobs = [pool.submit(dispatch) for _ in range(2)]
             for job in jobs:
                 job.result(timeout=10)
+            publish.assert_called_once()
         self.assertIsNone(self.fire())
         record = self.task.executions.get()
         self.assertEqual(record.run.session.source, "automation")
