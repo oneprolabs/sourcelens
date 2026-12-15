@@ -69,6 +69,19 @@
           <Shield :size="18" aria-hidden="true" />
           <span>{{ t(managementLabel) }}</span>
         </router-link>
+        <button
+          v-if="
+            isPlatformAdmin(userStore.userInfo) &&
+            userStore.userInfo?.tenant_admin_access
+          "
+          type="button"
+          class="dock-link sl-dropdown-item sl-dropdown-list-item"
+          :disabled="enteringMyTenant"
+          @click="openMyTenant"
+        >
+          <Shield :size="18" aria-hidden="true" />
+          <span>{{ t('management.myTenant') }}</span>
+        </button>
         <hr />
       </template>
       <button
@@ -218,7 +231,9 @@ import { onClickOutside, useElementSize } from '@vueuse/core'
 import { CircleHelp, Ellipsis, LogIn, Shield } from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { endTenantDelegation } from '@/api/platform'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import { useToast } from '@/composables/useToast'
 import { useUiStore } from '@/store/ui'
 import { useUserStore } from '@/store/user'
 import {
@@ -236,10 +251,12 @@ const emit = defineEmits(['require-login', 'open-my-shares'])
 const { t } = useI18n()
 const router = useRouter()
 const userStore = useUserStore()
+const { showError } = useToast()
 const uiStore = useUiStore()
 const menuId = useId()
 
 const dockMenuOpen = ref(false)
+const enteringMyTenant = ref(false)
 const guideOpen = ref(false)
 const dockMenuRef = ref(null)
 const trigger = ref(null)
@@ -318,6 +335,35 @@ function openMyShares() {
 function openAdminConsole() {
   saveAdminReturnPath(router.currentRoute.value.fullPath)
   dockMenuOpen.value = false
+}
+
+async function openMyTenant() {
+  if (enteringMyTenant.value) return
+  enteringMyTenant.value = true
+  const userId = userStore.userInfo?.id
+  const delegationId = userStore.delegation?.delegation_id
+  try {
+    if (delegationId) {
+      try {
+        await endTenantDelegation(delegationId)
+      } catch {
+        showError(t('management.delegationFailed'))
+        return
+      }
+      if (
+        userStore.userInfo?.id !== userId ||
+        userStore.delegation?.delegation_id !== delegationId ||
+        !isPlatformAdmin(userStore.userInfo) ||
+        !userStore.userInfo?.tenant_admin_access
+      )
+        return
+      userStore.clearDelegation()
+    }
+    openAdminConsole()
+    await router.push('/management/overview')
+  } finally {
+    enteringMyTenant.value = false
+  }
 }
 
 function openSettings(tab) {

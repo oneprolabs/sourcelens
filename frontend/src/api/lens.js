@@ -42,6 +42,10 @@ export async function listAssistants(params = {}) {
   )
 }
 
+export async function getModelAvailability() {
+  return unwrapResponse(await api.get('/lens/model-availability/'))
+}
+
 export async function getPublicAssistant(slug) {
   const response = await api.get(`/lens/public/assistants/${slug}/`)
   return unwrapResponse(response)

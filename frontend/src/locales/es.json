@@ -200,6 +200,14 @@
     "assistantDisabled": "Este asistente está deshabilitado. Pide a un administrador que lo habilite y vuelve a intentarlo."
   },
   "lens": {
+    "modelSetup": {
+      "admin": "Este espacio no tiene un modelo de conversación disponible. Configure un modelo para empezar.",
+      "member": "Este espacio no tiene un modelo de conversación disponible. Pida al administrador del espacio que configure uno.",
+      "configure": "Configurar modelo",
+      "configureAssistant": "Configurar asistente",
+      "assistantAdmin": "Este asistente no tiene un modelo de conversación seleccionado. Elija un modelo activo en la configuración del asistente.",
+      "assistantMember": "Este asistente no tiene un modelo de conversación seleccionado. Pida al administrador del espacio que configure uno."
+    },
     "history": {
       "title": "Historial de conversaciones",
       "newChat": "Nuevo chat",
