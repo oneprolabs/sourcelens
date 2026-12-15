@@ -116,6 +116,20 @@ from .shares import _shared_qa_default_title, _unique_share_token
 logger = logging.getLogger(__name__)
 
 
+class ModelAvailabilityView(APIView):
+    """Expose only whether the current tenant has an active chat model."""
+
+    permission_classes = [permissions.IsAuthenticated, CanUseConversations]
+
+    def get(self, request):
+        """Resolve availability inside the caller's tenant without exposing models."""
+        from lens.model_scope import default_model_ref
+
+        tenant = get_user_tenant(request.user)
+        configured = bool(default_model_ref(tenant)) if tenant is not None else None
+        return Response({"model_configured": configured})
+
+
 def _share_require_login_choice(request, assistant):
     """Return the publisher's link-access choice for a new share.
 

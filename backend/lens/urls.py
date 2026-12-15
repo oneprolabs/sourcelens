@@ -63,6 +63,7 @@ from .views.evaluation import (
     EvaluationMetricViewSet,
     EvaluationRunViewSet,
 )
+from .views.sessions import ModelAvailabilityView
 
 router = DefaultRouter()
 router.register("assistants", AssistantViewSet, basename="lens-assistants")
@@ -155,6 +156,7 @@ router.register(
 )
 
 urlpatterns = [
+    path("model-availability/", ModelAvailabilityView.as_view(), name="lens-model-availability"),
     path(
         "admin/evaluation/access/",
         EvaluationAccessView.as_view(),

@@ -704,6 +704,10 @@
         @back="closePanel"
       />
       <template v-else>
+        <ModelSetupNotice
+          v-if="booted && !isAnonymous && !assistantError"
+          class="chat-model-setup"
+        />
         <div
           v-if="booted && selectedAssistant?.is_enabled === false"
           class="chat-assistant-disabled"
@@ -1658,6 +1662,19 @@
                   </div>
                   <div class="chat-run-failure-body">
                     <p>{{ runFailureNotice }}</p>
+                    <router-link
+                      v-if="
+                        modelSetupErrorKey(
+                          failedRunError,
+                          userStore.userInfo,
+                          userStore.delegation
+                        ) === 'lens.modelSetup.assistantAdmin'
+                      "
+                      to="/management/lens/assistants"
+                      class="chat-run-retry"
+                    >
+                      {{ t('lens.modelSetup.configureAssistant') }}
+                    </router-link>
                     <button
                       v-if="canCompose && canRetryLastQuestion()"
                       type="button"
@@ -2622,6 +2639,7 @@ import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import AssistantSwitcher from '@/components/lens/AssistantSwitcher.vue'
 import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'
+import ModelSetupNotice from '@/components/lens/ModelSetupNotice.vue'
 import UserDock from '@/components/lens/UserDock.vue'
 import MySharesPanel from '@/components/lens/MySharesPanel.vue'
 import SessionHistoryPanel from '@/components/lens/SessionHistoryPanel.vue'
@@ -2639,6 +2657,7 @@ import {
 } from '@/utils/filePreview'
 import { downloadQaPdf } from '@/utils/qaPdf'
 import { readApiErrorDetail } from '@/utils/api'
+import { modelSetupErrorKey } from '@/utils/modelSetup'
 import { copyToClipboard } from '@/utils/clipboard'
 import { stripSourceMarkers } from '@/utils/inlineReferences'
 import {
@@ -4084,6 +4103,12 @@ const showRetryHint = computed(() => {
 })
 
 function mapRunError(code) {
+  const modelKey = modelSetupErrorKey(
+    code,
+    userStore.userInfo,
+    userStore.delegation
+  )
+  if (modelKey) return t(modelKey)
   return runFailureMessage(code, t)
 }
 
@@ -4868,9 +4893,12 @@ async function selectSearchedSession(session) {
 
 function sessionCreateErrorMessage(error) {
   const message = readApiErrorDetail(error)
-  if (message.includes('SMART_COLLABORATION_MODEL_NOT_CONFIGURED')) {
-    return t('lens.chat.errorSmartCollaborationModelNotConfigured')
-  }
+  const modelKey = modelSetupErrorKey(
+    message,
+    userStore.userInfo,
+    userStore.delegation
+  )
+  if (modelKey) return t(modelKey)
   return t('lens.chat.sessionCreateFailed')
 }
 
@@ -6002,7 +6030,13 @@ async function submit() {
     if (oversizedAttachment && requestRejected && !attachmentMissing) {
       deleteAttachment(oversizedAttachment.uuid).catch(() => {})
     }
-    showError(() => chatSubmitFailureMessage(err, t))
+    const modelKey = modelSetupErrorKey(
+      readApiErrorDetail(err),
+      userStore.userInfo,
+      userStore.delegation
+    )
+    if (modelKey) showError(() => t(modelKey))
+    else showError(() => chatSubmitFailureMessage(err, t))
   } finally {
     if (!keepAttachments) {
       pendingAttachments.forEach(
@@ -7220,6 +7254,12 @@ onBeforeUnmount(() => {
   border-radius: 14px;
   font-size: 12.5px;
   line-height: 1.55;
+}
+
+.chat-model-setup {
+  flex-shrink: 0;
+  width: calc(100% - 40px);
+  margin: 10px auto 0;
 }
 
 .chat-guest-banner {

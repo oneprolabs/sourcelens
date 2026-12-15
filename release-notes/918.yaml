@@ -1,0 +1,5 @@
+type: improvement
+audience: user
+en: See role-specific guidance when a tenant has no chat model, choose assistants without internal identifiers, and open your own tenant directly when you also administer the platform.
+zh-CN: 租户未配置对话模型时按角色显示配置引导；助手选择器隐藏内部标识；同时管理平台和租户的用户可直接进入自己的租户。
+es: Consulta indicaciones según tu rol cuando el inquilino no tenga un modelo de chat, elige asistentes sin identificadores internos y accede directamente a tu inquilino si también administras la plataforma.

@@ -200,6 +200,14 @@
     "assistantDisabled": "助手已停用，请联系管理员启用后重试。"
   },
   "lens": {
+    "modelSetup": {
+      "admin": "当前租户尚未配置可用的对话模型，请先配置模型。",
+      "member": "当前租户尚未配置可用的对话模型，请联系租户管理员配置。",
+      "configure": "前往模型配置",
+      "configureAssistant": "前往助手配置",
+      "assistantAdmin": "当前助手尚未选择对话模型，请在助手配置中选择已启用的模型。",
+      "assistantMember": "当前助手尚未选择对话模型，请联系租户管理员配置。"
+    },
     "history": {
       "title": "会话历史",
       "newChat": "新对话",

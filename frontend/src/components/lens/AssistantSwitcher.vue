@@ -68,8 +68,8 @@
                 ? 'assistant-switcher-flyout-item-active'
                 : ''
             "
-            :title="assistant.name || assistant.slug"
-            :aria-label="assistant.name || assistant.slug"
+            :title="assistantDisplayName(assistant)"
+            :aria-label="assistantDisplayName(assistant)"
             :disabled="
               Boolean(switchingSlug) && switchingSlug !== assistant.slug
             "
@@ -82,7 +82,7 @@
               {{ assistantInitial(assistant) }}
             </span>
             <span class="min-w-0 flex-1 truncate text-left text-sm font-medium">
-              {{ assistant.name || assistant.slug }}
+              {{ assistantDisplayName(assistant) }}
             </span>
             <svg
               v-if="switchingSlug === assistant.slug"
@@ -141,15 +141,15 @@
             ? 'assistant-switcher-embedded-item-active'
             : ''
         "
-        :title="assistant.name || assistant.slug"
-        :aria-label="assistant.name || assistant.slug"
+        :title="assistantDisplayName(assistant)"
+        :aria-label="assistantDisplayName(assistant)"
         :disabled="Boolean(switchingSlug) && switchingSlug !== assistant.slug"
         @click="selectAssistant(assistant.slug)"
       >
         <span class="assistant-switcher-embedded-avatar">
           {{ assistantInitial(assistant) }}
         </span>
-        <span class="sr-only">{{ assistant.name || assistant.slug }}</span>
+        <span class="sr-only">{{ assistantDisplayName(assistant) }}</span>
         <svg
           v-if="assistant.slug === currentAssistantSlug"
           class="assistant-switcher-embedded-check"
@@ -188,8 +188,7 @@
     v-if="['floating', 'menu', 'header'].includes(mode) && isVisible"
     class="relative"
     :class="{
-      'assistant-switcher-header': mode === 'header',
-      'assistant-switcher-header-with-detail': mode === 'header' && headerDetail
+      'assistant-switcher-header': mode === 'header'
     }"
     ref="switcherRef"
     @keydown.esc="closeFromKeyboard"
@@ -225,9 +224,6 @@
               stroke-linejoin="round"
             />
           </svg>
-        </span>
-        <span v-if="headerDetail" class="assistant-switcher-header-detail">
-          {{ headerDetail }}
         </span>
       </span>
     </button>
@@ -406,9 +402,9 @@
               <span class="min-w-0 flex-1">
                 <span
                   class="assistant-switcher-item-name font-medium"
-                  :title="assistant.name || assistant.slug"
+                  :title="assistantDisplayName(assistant)"
                 >
-                  {{ assistant.name || assistant.slug }}
+                  {{ assistantDisplayName(assistant) }}
                 </span>
                 <span
                   v-if="assistant.description?.trim()"
@@ -428,28 +424,6 @@
               />
               <span
                 v-if="
-                  mode === 'header' &&
-                  ['public', 'tenant', 'private'].includes(assistant.visibility)
-                "
-                class="assistant-switcher-visibility"
-                :class="{
-                  'assistant-switcher-visibility-public':
-                    assistant.visibility === 'public'
-                }"
-                :title="
-                  t(
-                    `lensAdmin.assistantList.visibility.${assistant.visibility}`
-                  )
-                "
-              >
-                {{
-                  t(
-                    `lensAdmin.assistantList.visibility.${assistant.visibility}`
-                  )
-                }}
-              </span>
-              <span
-                v-else-if="
                   mode !== 'header' && assistant.slug === currentAssistantSlug
                 "
                 class="assistant-switcher-pill"
@@ -518,30 +492,20 @@ const currentAssistant = computed(() =>
 
 const currentAssistantLabel = computed(() => {
   if (isSmartCollaboration.value) return t('lens.chat.smartCollaboration')
-  return (
-    currentAssistant.value?.name ||
-    currentAssistant.value?.slug ||
-    t('settings.modal.assistantFallback')
-  )
+  return currentAssistant.value?.name || t('settings.modal.assistantFallback')
 })
 
-const headerDetail = computed(() => {
-  if (isSmartCollaboration.value || !currentAssistant.value?.slug) return ''
-  const { slug, visibility } = currentAssistant.value
-  if (!['public', 'tenant', 'private'].includes(visibility)) return slug
-  return `${t(`lensAdmin.assistantList.visibility.${visibility}`)} · ${slug}`
-})
 const currentAssistantDescription = computed(
   () => currentAssistant.value?.description?.trim() || ''
 )
-const headerAccessibleDescription = computed(() =>
-  [headerDetail.value, currentAssistantDescription.value]
-    .filter(Boolean)
-    .join('. ')
-)
+const headerAccessibleDescription = currentAssistantDescription
+
+function assistantDisplayName(assistant) {
+  return assistant?.name?.trim() || t('settings.modal.assistantFallback')
+}
 
 function assistantInitial(assistant) {
-  const label = (assistant?.name || assistant?.slug || '').trim()
+  const label = assistantDisplayName(assistant)
   return label.charAt(0).toUpperCase() || 'P'
 }
 

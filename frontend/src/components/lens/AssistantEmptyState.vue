@@ -30,6 +30,7 @@
         {{ t('lens.onboarding.title') }}
       </h1>
       <p class="onboarding-subtitle">{{ t('lens.onboarding.subtitle') }}</p>
+      <ModelSetupNotice class="model-setup" />
 
       <div class="steps">
         <button class="step" type="button" @click="goSources">
@@ -141,6 +142,7 @@
       <p class="onboarding-subtitle">
         {{ t('lens.onboarding.homeVisitorSubtitle') }}
       </p>
+      <ModelSetupNotice class="model-setup" />
       <div v-if="refreshable" class="empty-actions">
         <button
           ref="refreshButton"
@@ -217,6 +219,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ModelSetupNotice from '@/components/lens/ModelSetupNotice.vue'
 
 const props = defineProps({
   variant: {
@@ -289,6 +292,10 @@ function goChat() {
 
 .onboarding-card-wide {
   max-width: 720px;
+}
+
+.model-setup {
+  margin-top: 16px;
 }
 
 .onboarding-card-wide .badge-admin {

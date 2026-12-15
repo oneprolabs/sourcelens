@@ -200,6 +200,14 @@
     "assistantDisabled": "This assistant is disabled. Ask an administrator to enable it, then retry."
   },
   "lens": {
+    "modelSetup": {
+      "admin": "This tenant has no available chat model. Configure a model to get started.",
+      "member": "This tenant has no available chat model. Ask your tenant administrator to configure one.",
+      "configure": "Configure model",
+      "configureAssistant": "Configure assistant",
+      "assistantAdmin": "This assistant has no chat model selected. Choose an active model in the assistant settings.",
+      "assistantMember": "This assistant has no chat model selected. Ask your tenant administrator to configure one."
+    },
     "history": {
       "title": "Conversation history",
       "newChat": "New chat",
