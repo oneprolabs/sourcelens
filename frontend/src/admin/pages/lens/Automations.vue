@@ -192,36 +192,10 @@
                 <span class="admin-group-thumb" aria-hidden="true">
                   <CalendarClock :size="18" />
                 </span>
-                <span class="min-w-0">
-                  <strong class="block [overflow-wrap:anywhere]">{{
-                    row.name
-                  }}</strong>
-                  <span
-                    class="block text-xs text-theme-secondary [overflow-wrap:anywhere]"
-                  >
-                    {{ scheduleLabel(row.schedule) }}
-                  </span>
-                </span>
+                <strong class="min-w-0 [overflow-wrap:anywhere]">{{
+                  row.name
+                }}</strong>
               </button>
-              <label v-if="canWrite" class="automation-card-check">
-                <BaseCheckbox
-                  :model-value="picked.includes(row.uuid)"
-                  :aria-label="row.name"
-                  @update:model-value="toggleSelected(row.uuid, $event)"
-                />
-              </label>
-            </div>
-            <dl>
-              <div
-                v-for="[field, value] in cardFields(row)"
-                :key="field"
-                class="admin-group-card-meta"
-              >
-                <dt>{{ t(`automation.${field}`) }}</dt>
-                <dd class="min-w-0 [overflow-wrap:anywhere]">{{ value }}</dd>
-              </div>
-            </dl>
-            <div class="automation-card-actions">
               <button
                 v-if="canWrite"
                 type="button"
@@ -235,9 +209,28 @@
                 <span class="automation-switch-track" aria-hidden="true" />
                 {{ statusLabel(row) }}
               </button>
-              <span v-else class="text-theme-secondary">{{
+              <span v-else class="automation-card-status">{{
                 statusLabel(row)
               }}</span>
+            </div>
+            <dl>
+              <div
+                v-for="[field, value] in cardFields(row)"
+                :key="field"
+                class="admin-group-card-meta"
+              >
+                <dt>{{ t(`automation.${field}`) }}</dt>
+                <dd class="min-w-0 [overflow-wrap:anywhere]">{{ value }}</dd>
+              </div>
+            </dl>
+            <div class="automation-card-actions">
+              <label v-if="canWrite" class="automation-card-check">
+                <BaseCheckbox
+                  :model-value="picked.includes(row.uuid)"
+                  :aria-label="row.name"
+                  @update:model-value="toggleSelected(row.uuid, $event)"
+                />
+              </label>
               <button
                 v-if="row.latest_scheduled"
                 type="button"
@@ -622,8 +615,9 @@ function selectPage(checked) {
 function cardFields(row) {
   return [
     ['assistant', row.assistant?.name || '—'],
-    ['audience', audienceLabel(row)],
-    ['nextRun', taskTime(row, row.next_run_at)]
+    ['schedule', scheduleLabel(row.schedule)],
+    ['nextRun', taskTime(row, row.next_run_at)],
+    ['audience', audienceLabel(row)]
   ]
 }
 
@@ -937,6 +931,17 @@ onMounted(load)
     min-height: 2.75rem;
     font-size: 0.875rem;
   }
+  .automation-cards .automation-plan-switch,
+  .automation-card-status {
+    flex: none;
+    font-size: 0.8125rem;
+  }
+  .automation-card-status {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    color: var(--sl-text-secondary);
+  }
   .automation-select-page,
   .automation-card-check {
     display: flex;
@@ -954,7 +959,10 @@ onMounted(load)
     flex: none;
     justify-content: center;
     width: 2.75rem;
-    margin-inline-end: -0.5rem;
+    margin-inline: -0.5rem auto;
+  }
+  .automation-cards .admin-group-card-meta + .admin-group-card-meta {
+    padding-top: 0.25rem;
   }
   .automation-cards .admin-group-card-meta dt {
     width: 5.5rem;
@@ -962,10 +970,9 @@ onMounted(load)
   }
   .automation-card-actions {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.25rem 0.75rem;
+    justify-content: flex-end;
+    gap: 0.75rem;
     margin-top: 0.5rem;
     border-top: 1px solid var(--sl-border-soft);
     font-size: 0.8125rem;
