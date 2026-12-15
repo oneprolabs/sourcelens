@@ -2958,6 +2958,7 @@ class ChatGPTAuthorization(TimestampedUUIDModel):
     code_digest = models.CharField(max_length=64, null=True, unique=True)
     membership = models.ForeignKey("accounts.TenantMembership", null=True, on_delete=models.CASCADE)
     membership_version = models.PositiveBigIntegerField(null=True)
+    # Legacy snapshot retained for schema compatibility with earlier releases.
     assistants = models.JSONField(default=list)
 
 
@@ -2968,6 +2969,7 @@ class ChatGPTGrant(TimestampedUUIDModel):
     membership_version = models.PositiveBigIntegerField()
     client_id = models.CharField(max_length=160)
     resource = models.URLField(max_length=512)
+    # Legacy snapshot retained for schema compatibility with earlier releases.
     assistants = models.JSONField(default=list)
     access_digest = models.CharField(max_length=64, unique=True)
     refresh_digest = models.CharField(max_length=64, unique=True)

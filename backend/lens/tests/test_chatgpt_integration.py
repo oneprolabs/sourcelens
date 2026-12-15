@@ -12,7 +12,17 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from lens.chatgpt.oauth import digest
 from lens.execution import _lensnode_dispatch
-from lens.models import Assistant, ChatGPTGrant, ChatGPTInvocation, LensNode, Message, Run, RunExecution, Session
+from lens.models import (
+    Assistant,
+    AssistantAccess,
+    ChatGPTGrant,
+    ChatGPTInvocation,
+    LensNode,
+    Message,
+    Run,
+    RunExecution,
+    Session,
+)
 from lens.services import (
     LensNodeDispatchError,
     create_execution_run,
@@ -100,15 +110,143 @@ class ChatGPTProtocolTests(TestCase):
             name="Example", slug="example", tenant=tenant, owner_user=user, lensnode=node
         )
         outside = Tenant.objects.create(name="Other", slug="other")
-        other = Assistant.objects.create(
+        Assistant.objects.create(
             name="Other",
             slug="other",
             tenant=outside,
             lensnode=node,
             visibility=Assistant.Visibility.PUBLIC,
         )
-        with self.settings(CHATGPT_ASSISTANTS=(str(assistant.uuid), str(other.uuid)), CACHE_BACKEND="locmem"):
-            self._exercise_grants(user, member, tenant, assistant)
+        self._exercise_grants(user, member, tenant, assistant)
+
+    @override_settings(CHATGPT_ASSISTANTS=())
+    def test_grant_tracks_current_assistant_access(self):
+        """An account may connect before it can see an assistant and gain or lose access later."""
+        tenant = Tenant.objects.create(name="Live access", slug="live-access")
+        user = get_user_model().objects.create_user(username="live-member")
+        TenantMembership.objects.create(tenant=tenant, user=user)
+        node = LensNode.objects.create(
+            name="Live access node",
+            status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            labels={"chatgpt_read_only_v1": True},
+            tasks=[{"name": "knowledge_qa"}],
+        )
+        assistant = Assistant.objects.create(
+            name="Private available", slug="private-available", tenant=tenant, lensnode=node,
+            visibility=Assistant.Visibility.PRIVATE, capability=Assistant.Capability.KNOWLEDGE_QA,
+        )
+        foreign = Tenant.objects.create(name="Other workspace", slug="other-workspace")
+        foreign_assistant = Assistant.objects.create(
+            name="Foreign public", slug="foreign-public", tenant=foreign, lensnode=node,
+            visibility=Assistant.Visibility.PUBLIC,
+        )
+        Assistant.objects.create(
+            name="No read-only node", slug="no-read-only-node", tenant=tenant,
+            visibility=Assistant.Visibility.TENANT,
+        )
+        Assistant.objects.create(
+            name="Smart", slug="smart-fixture", tenant=tenant, lensnode=node,
+            visibility=Assistant.Visibility.TENANT, routing_mode=Assistant.Mode.SMART,
+        )
+        Assistant.objects.create(
+            name="Disabled", slug="disabled-fixture", tenant=tenant, lensnode=node,
+            visibility=Assistant.Visibility.TENANT, is_enabled=False,
+        )
+
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
+        pending = self.client.get(
+            "/api/oauth/authorize",
+            {
+                "response_type": "code", "client_id": "example", "redirect_uri": CALLBACK,
+                "scope": "assistants:use", "state": "live-permissions", "resource": RESOURCE,
+                "code_challenge": challenge, "code_challenge_method": "S256",
+            },
+            HTTP_X_REAL_IP="192.0.2.42",
+        )
+        self.assertEqual(pending.status_code, 302)
+        request_id = parse_qs(urlsplit(pending.headers["Location"]).query)["request"][0]
+        approved = self.client.post(
+            f"/api/oauth/consent/{request_id}",
+            HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(user).access_token}",
+        )
+        self.assertEqual(approved.status_code, 200)
+        code = parse_qs(urlsplit(approved.json()["return_url"]).query)["code"][0]
+        tokens = self.client.post(
+            "/api/oauth/token",
+            urlencode({
+                "client_id": "example", "client_secret": "fixture-secret", "grant_type": "authorization_code",
+                "code": code, "redirect_uri": CALLBACK, "code_verifier": VERIFIER,
+            }),
+            content_type="application/x-www-form-urlencoded",
+        )
+        self.assertEqual(tokens.status_code, 200)
+        access = tokens.json()["access_token"]
+
+        def tool(name, **arguments):
+            return self._call_tool(access, name, arguments)
+
+        self.assertEqual(tool("list_assistants")["structuredContent"]["assistants"], [])
+        question = {"assistant_id": str(assistant.uuid), "question": "What is the fixture answer?"}
+        self.assertTrue(tool("ask_assistant", **question)["isError"])
+        self.assertTrue(tool("ask_assistant", **{**question, "assistant_id": str(foreign_assistant.uuid)})["isError"])
+
+        access_row = AssistantAccess.objects.create(assistant=assistant, user=user)
+        self.assertEqual(
+            tool("list_assistants")["structuredContent"]["assistants"],
+            [{"id": str(assistant.uuid), "name": assistant.name}],
+        )
+        submitted = tool("ask_assistant", **question)["structuredContent"]
+        run = Run.objects.get(uuid=submitted["run_reference"])
+        Message.objects.filter(pk=run.output_message_id).update(content="Fixture")
+        Run.objects.filter(pk=run.pk).update(status=Run.Status.DONE)
+        lookup = {"run_reference": str(run.uuid)}
+        self.assertEqual(tool("get_run_result", **lookup)["structuredContent"]["answer"], "Fixture")
+
+        access_row.delete()
+        self.assertEqual(tool("list_assistants")["structuredContent"]["assistants"], [])
+        self.assertTrue(tool("ask_assistant", **question, session_reference=submitted["session_reference"])["isError"])
+        self.assertTrue(tool("get_run_result", **lookup)["isError"])
+
+    def test_list_assistants_can_continue_past_the_first_page(self):
+        """A large tenant can discover every compatible assistant."""
+        tenant = Tenant.objects.create(name="Large", slug="large")
+        user = get_user_model().objects.create_user(username="large-member")
+        member = TenantMembership.objects.create(tenant=tenant, user=user)
+        node = LensNode.objects.create(name="Large node", labels={"chatgpt_read_only_v1": True})
+        assistants = Assistant.objects.bulk_create([
+            Assistant(name=f"Assistant {i}", slug=f"large-{i}", tenant=tenant, owner_user=user, lensnode=node)
+            for i in range(101)
+        ])
+        access = "p" * 43
+        expires = timezone.now() + timedelta(minutes=10)
+        ChatGPTGrant.objects.create(
+            membership=member, membership_version=member.auth_version, client_id="example", resource=RESOURCE,
+            assistants=[], access_digest=digest(access), refresh_digest=digest("page-refresh"),
+            access_expires_at=expires, expires_at=expires,
+        )
+
+        first = self._call_tool(access, "list_assistants", {})["structuredContent"]
+        self.assertEqual(len(first["assistants"]), 100)
+        second = self._call_tool(access, "list_assistants", {"cursor": first["next_cursor"]})["structuredContent"]
+        self.assertEqual(len(second["assistants"]), 1)
+        self.assertNotIn("next_cursor", second)
+        self.assertCountEqual(
+            [row["id"] for row in first["assistants"] + second["assistants"]],
+            [str(assistant.uuid) for assistant in assistants],
+        )
+        self.assertTrue(self._call_tool(access, "list_assistants", {"cursor": "invalid"})["isError"])
+
+    def _call_tool(self, access, name, arguments):
+        """Call the public MCP tool endpoint with an OAuth access token."""
+        response = self.client.post(
+            "/api/mcp/assistants",
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {access}",
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.json()["result"]
 
     def test_worker_preserves_the_read_only_execution_snapshot(self):
         """A read-only run must never reload grants for plugins or skills."""
@@ -319,21 +457,20 @@ class ChatGPTProtocolTests(TestCase):
         ChatGPTInvocation.objects.create(grant=grant, run=run)
 
         def result(**arguments):
-            with self.settings(CHATGPT_ASSISTANTS=(str(assistant.uuid),)):
-                response = self.client.post(
-                    "/api/mcp/assistants",
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 1,
-                        "method": "tools/call",
-                        "params": {
-                            "name": "get_run_result",
-                            "arguments": {"run_reference": str(run.uuid), **arguments},
-                        },
+            response = self.client.post(
+                "/api/mcp/assistants",
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "get_run_result",
+                        "arguments": {"run_reference": str(run.uuid), **arguments},
                     },
-                    content_type="application/json",
-                    HTTP_AUTHORIZATION=f"Bearer {access_token}",
-                )
+                },
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {access_token}",
+            )
             self.assertEqual(response.status_code, 200)
             return response.json()["result"]
 

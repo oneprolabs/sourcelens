@@ -1,17 +1,23 @@
 # SourceLens ChatGPT integration
 
-The connector is disabled unless a public HTTPS origin, a registered OAuth client,
-and an explicit list of eligible assistant UUIDs are configured. SourceLens web
-sign-in authenticates the user; the consent page never receives the password.
-Only active members of the assistant's tenant can opt in. OAuth grants are bound
-to the member, OAuth client and MCP resource, and separate from ordinary API
-credentials. New work uses the existing assistant session and Run services.
+The connector is disabled unless a public HTTPS origin and a registered OAuth
+client are configured. SourceLens web sign-in authenticates the user; the
+consent page never receives the password. Only active tenant members can
+connect. OAuth grants are bound to the member, OAuth client and MCP resource,
+and are separate from ordinary API credentials. New work uses the existing
+assistant session and Run services.
 
 The initial connector offers `list_assistants`, `ask_assistant`, and
 `get_run_result`. It uses direct assistants and text only. Each call checks
-current access; session and Run references resolve only within the current grant.
+the user's current assistant permissions within their tenant. Users can connect
+with no available assistants and use them as soon as they gain access. Removing
+access hides the assistant and blocks both new requests and historical results.
+Session and Run references resolve only within the current grant.
 A session reference must be passed explicitly to continue a conversation.
 The integration does not expose output files or tool traces.
+
+`list_assistants` returns up to 100 assistants per page. Pass its `next_cursor`
+as `cursor` to fetch the next page until `next_cursor` is absent.
 
 `get_run_result` returns up to 12,000 characters of answer text per call.
 If `answer_truncated` is true, call it again with the same `run_reference`
@@ -36,7 +42,6 @@ Set these backend environment variables:
 | `CHATGPT_CLIENT_ID` | Registered OAuth client ID |
 | `CHATGPT_CLIENT_SECRET` | Random client secret stored with deployment secrets |
 | `CHATGPT_REDIRECT_URI` | Exact callback ChatGPT supplies; no wildcard |
-| `CHATGPT_ASSISTANTS` | Comma-separated UUIDs of assistants approved for this channel |
 
 The public MCP URL is `<origin>/api/mcp/assistants`. ChatGPT discovers OAuth at
 `/.well-known/oauth-protected-resource/api/mcp/assistants` and
@@ -49,14 +54,23 @@ plugin in ChatGPT, select OAuth, and provide the registered client credentials
 and `assistants:use` scope. ChatGPT sends the resource URL in the authorization
 request and uses PKCE S256 and `client_secret_post`.
 
-Allow only directly runnable assistants whose attached data sources are suitable
-for use in ChatGPT. Assign each listed assistant an explicit LensNode that reports
-the read-only capability; this connector does not use an automatically chosen
-node. The runtime preserves the assistant's model, instructions
+Eligible assistants are enabled, active, direct assistants in the member's
+tenant. They must have an explicit LensNode that reports the read-only
+capability; the connector does not choose a node automatically. SourceLens
+assistant permissions decide which of these assistants each user can use. The runtime preserves the assistant's model, instructions
 and scoped data sources. It ignores Skills, external MCP servers, plugins and
 subagents and restricts agent tools to reading the workspace and planning.
 An assistant that requires an external tool may give a more limited answer
 through ChatGPT.
+
+Existing OAuth grants continue to work without reauthorization and follow
+current permissions. The API ignores the old `CHATGPT_ASSISTANTS` setting and
+any saved assistant snapshots. Existing database fields are retained for
+compatibility with older API replicas. Keep the old setting in deployment
+configuration during the rollback window if rolling back to a release that
+still reads it; that release will enforce the old snapshots again. Grants
+created by the new release have no snapshot and need reauthorization after
+such a rollback.
 
 Keep the API behind a private reverse proxy that overwrites `X-Real-IP`;
 authorization attempts are limited per client IP using the shared cache.
@@ -67,6 +81,8 @@ Use a dedicated test tenant and synthetic data. Sign in from ChatGPT, grant
 consent, and use all three tools from one ChatGPT conversation. Record the
 completed Run UUID and check its execution snapshot and returned answer.
 Verify that another grant cannot read it, and that a revoked grant is refused.
+Add and remove access to a private test assistant and verify the same OAuth grant
+sees both changes. Check that it cannot list or start a foreign tenant assistant.
 Use the same test for staged upgrades of the worker and LensNode.
 Include a separate approved assistant with a synthetic data source and check
 that a known excerpt is returned with its citation. A plain chat reply cannot

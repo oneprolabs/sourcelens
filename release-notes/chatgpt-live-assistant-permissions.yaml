@@ -1,0 +1,5 @@
+type: improvement
+audience: user
+en: "The ChatGPT connector follows your current SourceLens permissions for compatible assistants. Changes to assistant access take effect without reconnecting."
+zh-CN: "ChatGPT 连接器按你在 SourceLens 中的当前权限提供兼容的助手。助手访问权限变更后无需重新连接。"
+es: "El conector de ChatGPT sigue tus permisos actuales de SourceLens para los asistentes compatibles. Los cambios de acceso se aplican sin volver a conectar."
