@@ -75,11 +75,15 @@ def test_general_chat_prompt_guides_chatgpt_to_the_mounted_sources():
 
 
 @pytest.mark.parametrize(
-    ("classified_route", "evidence", "expected_route"),
-    [("direct_answer", "none", "direct_execute"), ("plan_execute", "tool_result", "plan_execute")],
+    ("classified_route", "evidence", "automation", "expected_route"),
+    [
+        ("direct_answer", "none", False, "direct_execute"),
+        ("plan_execute", "tool_result", False, "plan_execute"),
+        ("direct_answer", "none", True, "direct_execute"),
+    ],
 )
-def test_chatgpt_routing_keeps_sources_and_evidence_requirements(monkeypatch, classified_route, evidence, expected_route):
-    """Mounted sources remain available without discarding question-specific evidence gates."""
+def test_read_only_routing_keeps_needed_tools(monkeypatch, classified_route, evidence, automation, expected_route):
+    """Source access and file delivery both need a tool loop in read-only mode."""
     monkeypatch.setattr("lensnode.agent_runtime.runtime.checkpoint_enabled", lambda: False)
     decision_policy = Mock()
     decision_policy.select_route.return_value = {
@@ -91,7 +95,8 @@ def test_chatgpt_routing_keeps_sources_and_evidence_requirements(monkeypatch, cl
         command={
             "task": "general_chat",
             "chatgpt_read_only_v1": True,
-            "target_dirs": [{"name": "handbook", "path": "/test/sources/handbook"}],
+            "automation_deliverables_v1": automation,
+            "target_dirs": [] if automation else [{"name": "handbook", "path": "/test/sources/handbook"}],
         },
         runtime_mode=SimpleNamespace(execution_gates=True, general_chat=True),
         question="What does the employee handbook say about vacations?",
@@ -115,3 +120,4 @@ def test_chatgpt_routing_keeps_sources_and_evidence_requirements(monkeypatch, cl
     assert state.command["runtime_route"] == expected_route
     assert state.evidence_requirement == evidence
     assert state.required_capabilities == (["workspace"] if evidence == "tool_result" else [])
+    assert ("save_automation_file" in state.capability_middleware.allowed_tools) is automation

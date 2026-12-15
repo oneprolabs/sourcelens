@@ -2,11 +2,15 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from accounts.models import Tenant, TenantApiKey
 from agentcore_metering.adapters.django.models import LLMConfig
+from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
@@ -27,8 +31,9 @@ from lens.models import (
     LLMConfigScope,
     ProtectedRunEnqueue,
     Run,
+    RunOutputFile,
 )
-from lens.services import LensNodeDispatchError
+from lens.services import LensNodeDispatchError, finish_lensnode_run
 from lens.tasks import automation_tick
 from rest_framework.test import APIClient
 
@@ -37,6 +42,18 @@ from .test_automation_tasks import ROOT, AutomationTaskTests
 
 class AutomationExecutionTests(TransactionTestCase):
     def setUp(self):
+        media = TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        self.enterContext(self.settings(
+            STORAGES={
+                **settings.STORAGES,
+                "deliverables": {
+                    "BACKEND": "django.core.files.storage.FileSystemStorage",
+                    "OPTIONS": {"location": media.name},
+                },
+            },
+            CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}},
+        ))
         self.tenant = Tenant.objects.create(name="Scheduled QA", slug="scheduled")
         self.other = Tenant.objects.create(name="Another tenant", slug="another")
         self.admin = AutomationTaskTests.user(self.tenant, "admin", "tenant_admin")
@@ -79,16 +96,65 @@ class AutomationExecutionTests(TransactionTestCase):
         with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
             return dispatch_task(self.task.pk, self.now)
 
-    def finish(self, occurrence, status=Run.Status.DONE, content="No exceptions found."):
-        run = occurrence.run
-        run.output_message.content = content
-        run.output_message.save(update_fields=["content"])
-        run.status = status
-        run.outcome = Run.Outcome.COMPLETED if status == Run.Status.DONE else Run.Outcome.BLOCKED
-        run.finished_at = timezone.now()
-        run.save(update_fields=["status", "outcome", "finished_at"])
+    def upload(self, occurrence, filename, body, *, staged=True):
+        response = APIClient().post(
+            "/api/lens/lensnode/deliverables/",
+            {
+                "run_uuid": str(occurrence.run.uuid),
+                "file": SimpleUploadedFile(filename, body),
+                "staged": str(staged).lower(),
+            },
+            format="multipart",
+            HTTP_AUTHORIZATION="Bearer slv2.test-only",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        return RunOutputFile.objects.get(uuid=response.json()["data"]["uuid"])
+
+    def finish(self, occurrence, status=Run.Status.DONE, content="No exceptions found.", files=()):
+        finish_lensnode_run(
+            occurrence.run.uuid,
+            status,
+            final_content=content,
+            deliverable_uuids=[str(file.uuid) for file in files],
+        )
         finalize_execution(occurrence.pk)
         occurrence.refresh_from_db()
+
+    def test_text_reply_does_not_publish_a_report(self):
+        occurrence = self.fire()
+        self.finish(occurrence, content="Done. See report.md.")
+        self.assertEqual(occurrence.status, AutomationExecution.Status.COMPLETED)
+        self.assertFalse(AutomationReport.objects.exists())
+
+    def test_staged_empty_and_unconfirmed_files_do_not_publish_a_report(self):
+        occurrence = self.fire()
+        self.upload(occurrence, "draft.md", b"Draft")
+        self.upload(occurrence, "unconfirmed.md", b"Unconfirmed upload", staged=False)
+        empty = self.upload(occurrence, "empty.md", b"")
+        missing = self.upload(occurrence, "missing.md", b"File removed before publication")
+        missing.file.storage.delete(missing.file.name)
+        self.finish(occurrence, files=[empty, missing])
+        self.assertEqual(occurrence.status, AutomationExecution.Status.COMPLETED)
+        self.assertFalse(AutomationReport.objects.exists())
+
+    def test_legacy_reply_based_report_is_not_visible(self):
+        occurrence = self.fire()
+        self.finish(occurrence)
+        report, _ = AutomationReport.objects.get_or_create(
+            execution=occurrence,
+            defaults={
+                "assistant": self.assistant,
+                "title": self.task.name,
+                "audience": self.task.audience,
+                "summary": "Legacy reply",
+                "markdown": "Legacy reply",
+            },
+        )
+        root = "/api/lens/reports/"
+        self.assertEqual(self.client.get(root).data["tasks"], [])
+        self.assertEqual(self.client.get(root).data["reports"], [])
+        self.assertEqual(self.client.get(f"{root}{report.uuid}/").status_code, 404)
+        self.assertEqual(self.client.get(f"{root}{report.uuid}/artifact/").status_code, 404)
 
     def test_scheduler_retries_and_concurrent_ticks_create_one_protected_run(self):
         if connection.vendor != "postgresql":
@@ -210,19 +276,33 @@ class AutomationExecutionTests(TransactionTestCase):
         self.task.audience = AutomationTask.Audience.GROUP
         self.task.save(update_fields=["audience"])
         scheduled = self.fire()
-        self.finish(scheduled, content="# Report\n\nEverything is normal. <img src=x> [label](javascript:example)")
+        body = b"# Actual report\n\nEverything is normal. <img src=x> [label](javascript:example)"
+        main = self.upload(scheduled, "actual.md", body)
+        binary = self.upload(scheduled, "appendix.pdf", b"%PDF-test content")
+        self.finish(scheduled, content="A status reply", files=[main, binary])
         report = AutomationReport.objects.get()
         root = "/api/lens/reports/"
         endpoints = [f"{root}{report.uuid}/", f"{root}{report.uuid}/artifact/"]
         self.client.force_authenticate(self.member)
         self.assertEqual(len(self.client.get(root).data["reports"]), 1)
-        self.assertEqual(self.client.get(endpoints[0]).status_code, 200)
+        detail = self.client.get(endpoints[0])
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn("Actual report", detail.data["summary"])
+        self.assertCountEqual([file["filename"] for file in detail.data["files"]], ["actual.md", "appendix.pdf"])
         artifact = self.client.get(endpoints[1])
         self.assertEqual(artifact.status_code, 200)
         self.assertIn("sandbox", artifact["Content-Security-Policy"])
+        self.assertContains(artifact, "Actual report")
+        self.assertNotContains(artifact, "A status reply")
         self.assertNotContains(artifact, "<img")
         self.assertNotContains(artifact, "href=")
-        self.assertEqual(self.client.get(endpoints[1], {"download": 1, "file_format": "md"}).status_code, 200)
+        for file, original in [(main, body), (binary, b"%PDF-test content")]:
+            response = self.client.get(
+                endpoints[1], {"file_format": "original", "file_uuid": file.uuid, "download": 1}
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(f'filename="{file.filename}"', response["Content-Disposition"])
+            self.assertEqual(b"".join(response.streaming_content), original)
         self.task.audience = AutomationTask.Audience.ASSISTANT
         self.task.save(update_fields=["audience"])
         self.member.groups.remove(group.auth_group)
@@ -233,9 +313,43 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(self.client.get(root).data["reports"], [])
         self.assertEqual(self.client.get(endpoints[1]).status_code, 404)
 
+    def test_calendar_only_offers_tasks_with_a_published_report(self):
+        root = "/api/lens/reports/"
+        occurrence = self.fire()
+        self.finish(occurrence, content=" \n ")
+        self.assertEqual(occurrence.reason, "AUTOMATION_NO_OUTPUT")
+        calendar = self.client.get(root)
+        self.assertEqual(calendar.status_code, 200)
+        self.assertEqual(calendar.data["tasks"], [])
+        self.assertEqual(calendar.data["reports"], [])
+        self.assertEqual(self.client.get(f"{ROOT}{self.task.uuid}/runs/").data["count"], 1)
+
+        AutomationTask.objects.create(
+            tenant=self.tenant,
+            assistant=self.assistant,
+            name="Not yet run",
+            instruction=self.task.instruction,
+            schedule=self.task.schedule,
+        )
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            scheduled = dispatch_task(self.task.pk, self.now + timedelta(days=1))
+        file = self.upload(scheduled, "checks.md", b"# Delivery checks\n\nAll deliveries were verified.")
+        self.finish(scheduled, content="", files=[file])
+        report = AutomationReport.objects.get(execution=scheduled)
+        date = scheduled.scheduled_at.astimezone(ZoneInfo(self.tenant.timezone)).date()
+        calendar = self.client.get(root, {"month": date.strftime("%Y-%m")})
+        self.assertEqual(calendar.data["tasks"], [{"uuid": self.task.uuid, "name": self.task.name}])
+        self.assertEqual([row["uuid"] for row in calendar.data["reports"]], [report.uuid])
+
+        next_month = date.replace(day=1) + timedelta(days=32)
+        later_calendar = self.client.get(root, {"month": next_month.strftime("%Y-%m")})
+        self.assertEqual(later_calendar.data["tasks"], calendar.data["tasks"])
+        self.assertEqual(later_calendar.data["reports"], [])
+
     def test_old_report_loses_assistant_access_even_if_current_range_is_group(self):
         scheduled = self.fire()
-        self.finish(scheduled)
+        file = self.upload(scheduled, "report.md", b"Completed report")
+        self.finish(scheduled, files=[file])
         report = AutomationReport.objects.get()
         group = AutomationTaskTests.group_for(self.tenant, "All staff")
         self.member.groups.add(group.auth_group)
@@ -252,16 +366,23 @@ class AutomationExecutionTests(TransactionTestCase):
         webhook = AutomationTaskTests.channel_for(self.tenant, "Webhook")
         self.task.channels.add(email, webhook)
         scheduled = self.fire()
-        self.finish(scheduled)
+        file = self.upload(scheduled, "report.md", b"Completed report")
+        self.finish(scheduled, files=[file])
         with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
             trial = start_trial(self.task)
-        self.finish(trial)
+        trial_file = self.upload(trial, "trial.md", b"Trial report")
+        self.finish(trial, files=[trial_file])
         self.assertNotEqual(trial.run.session_id, scheduled.run.session_id)
         self.assertEqual(
             self.client.get(f"{ROOT}{self.task.uuid}/").data["latest_scheduled"]["uuid"], str(scheduled.uuid)
         )
         self.assertFalse(AutomationReport.objects.filter(execution=trial).exists())
         self.assertFalse(trial.deliveries.exists())
+        response = self.client.get(
+            f"/api/lens/reports/{scheduled.report.uuid}/artifact/",
+            {"file_format": "original", "file_uuid": trial_file.uuid},
+        )
+        self.assertEqual(response.status_code, 404)
         sent, failed = [scheduled.deliveries.get(channel_uuid=row.uuid) for row in (email, webhook)]
         with patch("lens.automation_notifications._send", side_effect=[{"success": True}, {"success": False}]) as send:
             deliver_once(sent.pk)
@@ -285,7 +406,8 @@ class AutomationExecutionTests(TransactionTestCase):
         self.task.notify_rule = AutomationTask.NotificationRule.FAILURE
         self.task.save(update_fields=["notify_rule"])
         execution = self.fire()
-        self.finish(execution, status=Run.Status.FAILED, content="Partial result")
+        partial = self.upload(execution, "partial.md", b"Partial report")
+        self.finish(execution, status=Run.Status.FAILED, content="Partial result", files=[partial])
         self.assertFalse(AutomationReport.objects.exists())
         self.assertEqual(execution.deliveries.count(), 1)
         self.assertFalse(finalize_execution(execution.pk))

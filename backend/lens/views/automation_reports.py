@@ -1,15 +1,17 @@
 """Permission-checked calendar, report details and artifact responses."""
 
+from pathlib import PurePath
 from zoneinfo import ZoneInfo
 
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
-from ..automation_reports import REPORT_CSP, month_bounds, report_html, visible_reports
+from ..automation_reports import REPORT_CSP, can_preview, month_bounds, report_html, safe_markdown, visible_reports
 from ..models import AutomationReport, AutomationTask
 
 
@@ -18,10 +20,19 @@ class AutomationReportSerializer(serializers.ModelSerializer):
 
     task_uuid = serializers.UUIDField(source="execution.task.uuid", read_only=True)
     scheduled_at = serializers.DateTimeField(source="execution.scheduled_at", read_only=True)
+    files = serializers.SerializerMethodField()
+
+    def get_files(self, report):
+        """List original files without exposing their storage paths."""
+
+        return [
+            {"uuid": file.uuid, "filename": file.filename, "can_preview": can_preview(file)}
+            for file in report.files.all()
+        ]
 
     class Meta:
         model = AutomationReport
-        fields = ["uuid", "title", "task_uuid", "scheduled_at", "summary"]
+        fields = ["uuid", "title", "task_uuid", "scheduled_at", "summary", "files"]
 
 
 class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -90,19 +101,41 @@ class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet
 
     @action(detail=True, methods=["get"])
     def artifact(self, request, uuid=None):
-        """Serve sanitized HTML for preview or a safe Markdown/HTML attachment."""
+        """Serve the saved file as an attachment or render an inert preview."""
 
         report = self.get_object()
         file_format = request.query_params.get("file_format", "html")
-        download = request.query_params.get("download") == "1"
-        if file_format not in {"html", "md"}:
-            raise serializers.ValidationError({"file_format": "Use html or md."})
-        body = report_html(report.title, report.markdown) if file_format == "html" else report.markdown
-        response = HttpResponse(
-            body,
-            content_type="text/html; charset=utf-8" if file_format == "html" else "text/plain; charset=utf-8",
-        )
-        response["Content-Disposition"] = content_disposition_header(download, f"report-{report.uuid}.{file_format}")
+        if file_format not in {"html", "md", "original"}:
+            raise serializers.ValidationError({"file_format": "Use html, md or original."})
+        files = report.files.all()
+        file_uuid = request.query_params.get("file_uuid")
+        if file_uuid is not None:
+            file_uuid = serializers.UUIDField().run_validation(file_uuid)
+            files = files.filter(uuid=file_uuid)
+        file = next((file for file in files if file_format == "original" or can_preview(file)), None)
+        if file is None:
+            raise NotFound()
+        try:
+            stream = file.file.open("rb")
+        except FileNotFoundError as exc:
+            raise NotFound() from exc
+        if file_format == "original":
+            response = FileResponse(
+                stream, as_attachment=True, filename=file.filename, content_type="application/octet-stream"
+            )
+        else:
+            with stream:
+                content = stream.read().decode("utf-8", errors="replace")
+            if file_format == "md" and PurePath(file.filename).suffix.lower() not in {".md", ".markdown"}:
+                raise NotFound()
+            body = report_html(file.filename, content, file.filename) if file_format == "html" else safe_markdown(content)
+            response = HttpResponse(
+                body,
+                content_type="text/html; charset=utf-8" if file_format == "html" else "text/plain; charset=utf-8",
+            )
+            response["Content-Disposition"] = content_disposition_header(
+                request.query_params.get("download") == "1", f"report-{report.uuid}.{file_format}"
+            )
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         response["Content-Security-Policy"] = REPORT_CSP

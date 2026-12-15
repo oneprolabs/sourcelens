@@ -155,7 +155,7 @@ def _send(delivery):
     report = getattr(execution, "report", None)
     title = "SourceLens automation"
     body = "Scheduled automation completed." if success else "Scheduled automation failed."
-    if success and report:
+    if success and report and report.files.exists():
         link = _report_link(report)
         if link:
             body += f"\n{link}"

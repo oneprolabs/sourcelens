@@ -3063,6 +3063,7 @@ class AutomationReport(TimestampedUUIDModel):
     title = models.CharField(max_length=160)
     audience = models.CharField(max_length=16, choices=AutomationTask.Audience.choices)
     groups = models.ManyToManyField("accounts.TenantGroup", blank=True)
+    files = models.ManyToManyField(RunOutputFile, blank=True, related_name="automation_reports")
     summary = models.TextField()
     markdown = models.TextField()
 

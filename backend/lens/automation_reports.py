@@ -2,6 +2,7 @@
 
 import re
 from datetime import date, datetime, time
+from pathlib import PurePath
 from zoneinfo import ZoneInfo
 
 import bleach
@@ -10,7 +11,7 @@ from accounts.access import get_user_membership
 from accounts.models import TenantGroup
 from accounts.principals import ApiKeyPrincipal
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from django.utils.html import escape, strip_tags
 
@@ -43,6 +44,8 @@ REPORT_TAGS = [
     "td",
 ]
 REPORT_CSP = "default-src 'none'; sandbox; base-uri 'none'; form-action 'none'"
+PREVIEW_MAX_BYTES = 2 * 1024 * 1024
+PREVIEW_EXTENSIONS = {".md", ".markdown", ".html", ".htm", ".txt", ".csv", ".json"}
 
 
 def safe_markdown(content):
@@ -51,21 +54,26 @@ def safe_markdown(content):
     return re.sub(r"[<>\[\]]", lambda match: f"&#{ord(match[0])};", content)
 
 
-def report_html(title, content):
+def report_html(title, content, filename):
     """Render a standalone document with inert formatting only."""
 
-    body = bleach.clean(
-        markdown.markdown(content, extensions=["tables", "fenced_code"]),
-        tags=REPORT_TAGS,
-        attributes={},
-        protocols=[],
-        strip=True,
-    )
+    extension = PurePath(filename).suffix.lower()
+    if extension in {".md", ".markdown"}:
+        content = markdown.markdown(safe_markdown(content), extensions=["tables", "fenced_code"])
+    elif extension not in {".html", ".htm"}:
+        content = f"<pre>{escape(content)}</pre>"
+    body = bleach.clean(content, tags=REPORT_TAGS, attributes={}, protocols=[], strip=True)
     return (
         '<!doctype html><html><head><meta charset="utf-8">'
         f'<meta http-equiv="Content-Security-Policy" content="{REPORT_CSP}">'
         f"<title>{escape(title)}</title></head><body>{body}</body></html>"
     )
+
+
+def can_preview(file):
+    """Limit in-browser rendering to small files in supported text formats."""
+
+    return file.byte_size <= PREVIEW_MAX_BYTES and PurePath(file.filename).suffix.lower() in PREVIEW_EXTENSIONS
 
 
 def visible_reports(user):
@@ -77,7 +85,10 @@ def visible_reports(user):
     if not membership or membership.status != "active" or membership.tenant.status != "active":
         return AutomationReport.objects.none(), None
     tenant = membership.tenant
-    reports = AutomationReport.objects.filter(execution__task__tenant=tenant)
+    reports = AutomationReport.objects.filter(
+        Exists(AutomationReport.files.through.objects.filter(automationreport_id=OuterRef("pk"))),
+        execution__task__tenant=tenant,
+    )
     if membership.role != "tenant_admin":
         groups = TenantGroup.objects.filter(tenant=tenant, auth_group__user=user)
         assistants = Assistant.objects.visible_to(user).filter(
@@ -136,8 +147,21 @@ def finalize_execution(execution_id):
     )
     if not trusted:
         status, reason = AutomationExecution.Status.FAILED, "AUTOMATION_SCOPE_CHANGED"
-    content = run.output_message.content.strip() if run and run.output_message_id else ""
-    if status == AutomationExecution.Status.COMPLETED and not content:
+    files = []
+    if status == AutomationExecution.Status.COMPLETED and run.output_message_id:
+        files = [
+            file for file in run.output_files.filter(
+                message_id=run.output_message_id,
+                tenant_id=run.tenant_id,
+                session_id=run.session_id,
+                assistant_id=task.assistant_id,
+                byte_size__gt=0,
+            ).exclude(file="")
+            if file.file.storage.exists(file.file.name)
+        ]
+    if status == AutomationExecution.Status.COMPLETED and not files and not (
+        run.output_message_id and run.output_message.content.strip()
+    ):
         status, reason = AutomationExecution.Status.FAILED, "AUTOMATION_NO_OUTPUT"
     execution.status = status
     execution.reason = reason
@@ -145,16 +169,22 @@ def finalize_execution(execution_id):
     execution.save(update_fields=["status", "reason", "finished_at", "updated_at"])
     if execution.kind != AutomationExecution.Kind.SCHEDULED or not trusted:
         return True
-    report = None
-    if status == AutomationExecution.Status.COMPLETED:
+    if files:
+        summary = ""
+        preview = next((file for file in files if can_preview(file)), None)
+        if preview is not None:
+            with preview.file.open("rb") as stream:
+                excerpt = stream.read(4096).decode("utf-8", errors="replace")
+            summary = strip_tags(excerpt.split("\n\n", 1)[0]).strip()[:600]
         report = AutomationReport.objects.create(
             execution=execution,
             assistant=run.session.assistant,
             title=task.name,
             audience=task.audience,
-            summary=strip_tags(content.split("\n\n", 1)[0])[:600],
-            markdown=safe_markdown(content),
+            summary=summary,
+            markdown="",
         )
+        report.files.set(files)
         if task.audience == AutomationTask.Audience.GROUP:
             report.groups.set(task.groups.filter(tenant=task.tenant))
     create_deliveries(task, execution)

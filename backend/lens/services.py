@@ -3657,6 +3657,7 @@ def dispatch_run_to_lensnode(
                 **({"use_acp": True} if use_acp else {}),
                 "features": features_payload,
                 **({"chatgpt_read_only_v1": True} if chatgpt_read_only else {}),
+                **({"automation_deliverables_v1": True} if run.source == Run.Source.AUTOMATION else {}),
                 "question": rewritten_question,
                 "image_data_urls": image_data_urls,
                 "answer_language": answer_language,

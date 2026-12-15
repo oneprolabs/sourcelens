@@ -67,7 +67,12 @@ from .decision_policy import (
     build_decision_policy,
     build_decision_ranker,
 )
-from .deliverable import AppendWriteDeduplicationMiddleware, AutomaticDeliverables
+from .deliverable import (
+    AUTOMATION_FILE_TOOL,
+    AppendWriteDeduplicationMiddleware,
+    AutomaticDeliverables,
+    build_automation_file_tool,
+)
 from .direct_answer import (
     _answer_general_chat_directly,
     _contains_unfulfilled_action_promise,
@@ -157,6 +162,14 @@ from ..runtime_resources import (
 LOGGER = logging.getLogger("lensnode")
 SCOPED_SOURCE_TOOLS = frozenset({"search_workspace", "find_files", "read_workspace_file"})
 CHATGPT_READ_ONLY_TOOLS = SCOPED_SOURCE_TOOLS | {"ls", "read_file", "glob", "grep", "write_todos"}
+
+
+def _read_only_tools(command):
+    """Give automations one output tool without changing the ChatGPT allowlist."""
+
+    if command.get("automation_deliverables_v1") is True:
+        return CHATGPT_READ_ONLY_TOOLS | {AUTOMATION_FILE_TOOL}
+    return CHATGPT_READ_ONLY_TOOLS
 
 
 def _model_decision_policy():
@@ -1313,7 +1326,9 @@ class LensDeepAgentRuntime:
             evidence_reranker=state.decision_ranker,
         )
         if chatgpt_read_only:
-            return [tool for tool in tools if tool.name in SCOPED_SOURCE_TOOLS]
+            tools = [tool for tool in tools if tool.name in SCOPED_SOURCE_TOOLS]
+            if state.command.get("automation_deliverables_v1") is True:
+                tools.append(build_automation_file_tool(state.resources, self.config))
         return tools
 
     def _apply_execution_extensions(self, state, decision):
@@ -1353,7 +1368,7 @@ class LensDeepAgentRuntime:
                 state.capability_middleware = CapabilityBoundaryMiddleware(
                     emit_event=state.emit_agent_event,
                     required_capabilities=[],
-                    allowed_tools=CHATGPT_READ_ONLY_TOOLS,
+                    allowed_tools=_read_only_tools(state.command),
                     on_state_change=state.persist_execution_state,
                     max_tool_calls=getattr(state, "tool_call_budget", 20) or 20,
                 )
@@ -1408,10 +1423,10 @@ class LensDeepAgentRuntime:
             )
         if (
             state.command.get("chatgpt_read_only_v1") is True
-            and state.command.get("target_dirs")
+            and (state.command.get("target_dirs") or state.command.get("automation_deliverables_v1") is True)
             and state.route_decision["route"] == "direct_answer"
         ):
-            # Preserve classifier requirements while keeping sources available to the answer loop.
+            # Keep read-only source and automation output tools available to the answer loop.
             state.route_decision = {**state.route_decision, "route": "direct_execute"}
         state.route_decision = self._apply_execution_extensions(state, state.route_decision)
         if not route_was_resumed and state.checkpoint_ready:
@@ -1576,7 +1591,7 @@ class LensDeepAgentRuntime:
             emit_event=state.emit_agent_event,
             required_capabilities=state.required_capabilities,
             allowed_tools=(
-                CHATGPT_READ_ONLY_TOOLS
+                _read_only_tools(state.command)
                 if state.command.get("chatgpt_read_only_v1") is True else None
             ),
             require_initial_plan=(

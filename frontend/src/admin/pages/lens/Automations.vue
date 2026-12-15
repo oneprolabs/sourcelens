@@ -380,7 +380,9 @@
               :key="entry.uuid"
               class="space-y-1 px-4 py-3"
             >
-              <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <div
+                class="automation-history-meta flex flex-wrap items-center gap-x-4 gap-y-1"
+              >
                 <strong
                   >{{ t(`automation.runKinds.${entry.kind}`) }} ·
                   {{ runLabel(entry) }}</strong
@@ -994,9 +996,12 @@ onMounted(load)
   :global([data-drawer-panel].automation-panel) {
     max-width: none;
   }
-  :global(.automation-panel [data-drawer-header]),
+  :global(.automation-panel [data-drawer-header]) {
+    padding: 0.75rem 1rem;
+  }
   :global(.automation-panel [data-drawer-body]) {
-    padding: 0.75rem;
+    padding: clamp(1rem, 2.5svh, 1.5rem) 1rem
+      calc(1rem + env(safe-area-inset-bottom));
   }
   :global(.automation-panel [data-drawer-header] :is(h2, p)) {
     white-space: normal;
@@ -1006,13 +1011,17 @@ onMounted(load)
     @apply ml-1 grid size-11 place-items-center;
   }
   :global(.automation-panel [data-drawer-footer]) {
-    padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
   }
   :global(.automation-panel :is(button, .automation-run-link)) {
     min-height: 2.75rem;
   }
   .automation-tabs {
-    padding-inline: 0.75rem;
+    padding-inline: 1rem;
+  }
+  .automation-history-meta {
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
   }
   .automation-run-link {
     display: inline-flex;

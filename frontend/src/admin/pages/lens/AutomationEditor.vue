@@ -108,7 +108,9 @@
         <legend class="automation-legend">
           {{ t('automation.steps.schedule') }}
         </legend>
-        <label class="flex items-center gap-2 sm:col-span-2">
+        <label
+          class="automation-schedule-toggle flex items-center gap-2 sm:col-span-2"
+        >
           <input v-model="form.enabled" type="checkbox" />
           {{ t('automation.enableSchedule') }}
         </label>
@@ -563,11 +565,13 @@ onMounted(loadCatalog)
   .automation-control {
     @apply min-h-11 min-w-0 text-base;
   }
-  .automation-choices label {
+  .automation-choices label,
+  .automation-schedule-toggle {
     @apply min-h-11 cursor-pointer;
     overflow-wrap: anywhere;
   }
-  .automation-choices input {
+  .automation-choices input,
+  .automation-schedule-toggle input {
     @apply size-4 cursor-pointer;
   }
   .automation-channel-link {
@@ -579,6 +583,9 @@ onMounted(loadCatalog)
   .automation-editor-actions > button {
     max-width: 100%;
     white-space: normal;
+  }
+  .automation-editor-actions > button[type='submit'] {
+    flex: 1 0 auto;
   }
 }
 @media (max-width: 520px) {

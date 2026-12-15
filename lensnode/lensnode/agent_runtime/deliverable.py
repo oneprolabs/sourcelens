@@ -8,12 +8,49 @@ import uuid
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import ToolMessage
+from langchain_core.tools import tool
 
 from .evidence_material import DEFAULT_REVIEW_STATE_CHARS
 
 _APPEND_FILE_MANIFEST = ".sourcelens-append-chunks.json"
 DELIVERABLE_DIRECTORY = "deliverables"
 MAX_DELIVERABLE_FILES = 64
+AUTOMATION_FILE_TOOL = "save_automation_file"
+
+
+def build_automation_file_tool(resources, config):
+    """Allow a read-only automation to write only its own final text files."""
+
+    directory = resources.root.resolve() / DELIVERABLE_DIRECTORY
+
+    @tool(AUTOMATION_FILE_TOOL)
+    def save_automation_file(filename: str, content: str) -> dict:
+        """Save complete final Markdown, HTML, plain text, CSV, or JSON content as an automation deliverable."""
+
+        if (
+            filename.startswith(".")
+            or any(char in "/\\" or ord(char) < 32 for char in filename)
+            or len(filename.encode("utf-8")) > 255
+            or Path(filename).suffix.lower() not in {".md", ".html", ".txt", ".csv", ".json"}
+        ):
+            return {"ok": False, "error": "Use a plain filename ending in .md, .html, .txt, .csv or .json."}
+        data = content.encode("utf-8")
+        if not content.strip() or len(data) > config.deliverable_max_bytes:
+            return {"ok": False, "error": "The file must have content and fit the attachment size limit."}
+        path = directory / filename
+        try:
+            if directory.is_symlink() or path.is_symlink() or (path.exists() and not path.is_file()):
+                return {"ok": False, "error": "The requested output path is unavailable."}
+            directory.mkdir(exist_ok=True)
+            if not path.exists() and len(list(directory.iterdir())) >= MAX_DELIVERABLE_FILES:
+                return {"ok": False, "error": "The run has reached its deliverable file limit."}
+            path.write_bytes(data)
+        except (OSError, ValueError):
+            return {"ok": False, "error": "The file could not be saved."}
+        return {"ok": True, "filename": filename}
+
+    save_automation_file.metadata = {"capability_family": "artifact_delivery"}
+    return save_automation_file
 
 
 class AutomaticDeliverables:
