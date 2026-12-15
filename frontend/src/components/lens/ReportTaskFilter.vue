@@ -86,7 +86,7 @@
 
 <script setup>
 import { Check, Search } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -96,8 +96,8 @@ const props = defineProps({
   colors: { type: Map, required: true }
 })
 const selected = defineModel({ type: Array, required: true })
+const search = defineModel('search', { type: String, required: true })
 const { t } = useI18n()
-const search = ref('')
 const matches = computed(() =>
   props.tasks.filter(({ name }) =>
     name.toLocaleLowerCase().includes(search.value.toLocaleLowerCase())
@@ -225,6 +225,18 @@ function selectMatches(invert) {
 .report-task-input:focus-visible + .report-task-box {
   outline: 2px solid var(--sl-accent);
   outline-offset: 2px;
+}
+@media (max-width: 820px) {
+  .report-filter-search,
+  .report-filter-actions > button {
+    min-height: 2.75rem;
+  }
+  .report-filter-search input {
+    font-size: 1rem;
+  }
+  .report-filter-actions > button {
+    white-space: normal;
+  }
 }
 @media (forced-colors: active) {
   .report-task-box {

@@ -3,7 +3,7 @@
     class="reports-workspace bg-surface text-theme"
     :class="{ 'sidebar-collapsed': sidebarCollapsed }"
   >
-    <aside id="report-sidebar" class="report-sidebar">
+    <aside v-if="!isMobile" id="report-sidebar" class="report-sidebar">
       <div class="report-sidebar-header">
         <RouterLink :to="{ name: 'Dashboard' }" class="report-brand">
           <BrandLogo :variant="sidebarCollapsed ? 'mark' : 'wordmark'" />
@@ -13,6 +13,7 @@
       <ReportTaskFilter
         v-show="!sidebarCollapsed"
         v-model="selected"
+        v-model:search="taskSearch"
         :tasks="tasks"
         :colors="taskColors"
         class="report-task-filter"
@@ -21,6 +22,18 @@
     <main class="report-content">
       <header class="report-topbar">
         <button
+          v-if="isMobile"
+          type="button"
+          class="report-sidebar-toggle"
+          :aria-label="t('reportCalendar.tasks')"
+          :aria-expanded="mobileSidebarOpen"
+          aria-haspopup="dialog"
+          @click="mobileSidebarOpen = true"
+        >
+          <PanelLeftOpen :size="20" aria-hidden="true" />
+        </button>
+        <button
+          v-else
           type="button"
           class="report-sidebar-toggle"
           :aria-label="
@@ -36,6 +49,9 @@
             aria-hidden="true"
           />
         </button>
+        <h1 v-if="isMobile" class="text-base font-semibold">
+          {{ t('reportCalendar.title') }}
+        </h1>
       </header>
       <section
         class="report-calendar-view"
@@ -44,14 +60,20 @@
         <div class="calendar-layout">
           <header class="calendar-heading">
             <div>
-              <h1 class="text-2xl font-semibold">
+              <h1 v-if="!isMobile" class="text-2xl font-semibold">
                 {{ t('reportCalendar.title') }}
               </h1>
               <p class="mt-1 text-sm text-theme-secondary">
-                {{ t('reportCalendar.hint') }}
+                {{
+                  t(
+                    isMobile
+                      ? 'reportCalendar.mobileHint'
+                      : 'reportCalendar.hint'
+                  )
+                }}
               </p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="calendar-toolbar flex flex-wrap items-center gap-2">
               <BaseButton
                 variant="outline"
                 size="sm"
@@ -134,7 +156,9 @@
                         type="button"
                         class="calendar-date"
                         :aria-label="
-                          t('reportCalendar.openDay', { date: day.date })
+                          isMobile
+                            ? `${t('reportCalendar.openDay', { date: day.date })} · ${reportCount(byDate[day.date]?.length || 0)}`
+                            : t('reportCalendar.openDay', { date: day.date })
                         "
                         :aria-current="day.date === today ? 'date' : undefined"
                         aria-haspopup="dialog"
@@ -145,39 +169,47 @@
                           :datetime="day.date"
                           >{{ day.day }}</time
                         >
+                        <span
+                          v-if="isMobile && byDate[day.date]?.length"
+                          class="calendar-date-count"
+                          aria-hidden="true"
+                          >{{ byDate[day.date].length }}</span
+                        >
                       </button>
-                      <button
-                        v-for="report in (byDate[day.date] || []).slice(0, 2)"
-                        :key="report.uuid"
-                        type="button"
-                        class="calendar-entry"
-                        :style="{
-                          '--report-task-color': taskColors.get(
-                            report.task_uuid
-                          )
-                        }"
-                        :title="`${reportTime(report)} · ${report.title}`"
-                        aria-haspopup="dialog"
-                        @click="openReport(report.uuid, day.date)"
-                      >
-                        <time :datetime="report.scheduled_at">{{
-                          reportTime(report)
-                        }}</time>
-                        <span class="truncate">{{ report.title }}</span>
-                      </button>
-                      <button
-                        v-if="(byDate[day.date]?.length || 0) > 2"
-                        type="button"
-                        class="calendar-more"
-                        aria-haspopup="dialog"
-                        @click="openDay(day.date)"
-                      >
-                        {{
-                          t('reportCalendar.more', {
-                            count: byDate[day.date].length - 2
-                          })
-                        }}
-                      </button>
+                      <template v-if="!isMobile">
+                        <button
+                          v-for="report in (byDate[day.date] || []).slice(0, 2)"
+                          :key="report.uuid"
+                          type="button"
+                          class="calendar-entry"
+                          :style="{
+                            '--report-task-color': taskColors.get(
+                              report.task_uuid
+                            )
+                          }"
+                          :title="`${reportTime(report)} · ${report.title}`"
+                          aria-haspopup="dialog"
+                          @click="openReport(report.uuid, day.date)"
+                        >
+                          <time :datetime="report.scheduled_at">{{
+                            reportTime(report)
+                          }}</time>
+                          <span class="truncate">{{ report.title }}</span>
+                        </button>
+                        <button
+                          v-if="(byDate[day.date]?.length || 0) > 2"
+                          type="button"
+                          class="calendar-more"
+                          aria-haspopup="dialog"
+                          @click="openDay(day.date)"
+                        >
+                          {{
+                            t('reportCalendar.more', {
+                              count: byDate[day.date].length - 2
+                            })
+                          }}
+                        </button>
+                      </template>
                     </div>
                     <div v-else class="calendar-day calendar-day-adjacent">
                       <time
@@ -196,22 +228,44 @@
       </section>
     </main>
     <BaseDrawer
+      :show="isMobile && mobileSidebarOpen"
+      :title="t('reportCalendar.tasks')"
+      side="left"
+      panel-class="report-mobile-sidebar"
+      @close="mobileSidebarOpen = false"
+    >
+      <template #title>
+        <RouterLink :to="{ name: 'Dashboard' }" class="report-brand" autofocus>
+          <BrandLogo variant="wordmark" />
+        </RouterLink>
+      </template>
+      <WorkspaceMode reports />
+      <ReportTaskFilter
+        v-model="selected"
+        v-model:search="taskSearch"
+        :tasks="tasks"
+        :colors="taskColors"
+        class="mt-4"
+      />
+    </BaseDrawer>
+    <BaseDrawer
       :show="!!openDate || !!detailId"
       :title="
         t(detailId ? 'reportCalendar.details' : 'reportCalendar.dayReports')
       "
       :subtitle="
         openDate
-          ? `${openDate} · ${zoneLabel} · ${t('reportCalendar.reportCount', { count: byDate[openDate]?.length || 0 }, byDate[openDate]?.length || 0)}`
+          ? `${openDate} · ${zoneLabel} · ${reportCount(byDate[openDate]?.length || 0)}`
           : undefined
       "
       width="3xl"
+      panel-class="report-detail-drawer"
       @close="closeDrawer"
     >
       <template v-if="detailId">
         <BaseButton
           v-if="openDate"
-          class="mb-4"
+          class="report-back mb-4"
           ref="backButton"
           size="sm"
           variant="ghost"
@@ -260,6 +314,7 @@
               <p class="text-xs text-theme-secondary">HTML / Markdown</p>
             </div>
             <BaseButton
+              ref="previewButton"
               size="sm"
               variant="outline"
               :disabled="artifactBusy"
@@ -323,13 +378,13 @@
       :show="!!previewHtml"
       :title="t('reportCalendar.previewTitle', { title: detail?.title })"
       max-width="3xl"
-      @close="previewHtml = ''"
+      @close="closePreview"
     >
       <iframe
         v-if="previewHtml"
         :srcdoc="previewHtml"
         sandbox
-        class="h-[65vh] w-full bg-white"
+        class="report-preview h-[65vh] w-full bg-white"
         tabindex="-1"
         :title="t('reportCalendar.preview')"
       />
@@ -347,7 +402,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen
 } from '@lucide/vue'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -362,6 +417,7 @@ import WorkspaceMode from '@/components/lens/WorkspaceMode.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
 import {
   calendarDays,
   dateInZone,
@@ -381,7 +437,13 @@ const tasks = ref([])
 const taskColors = computed(() => reportTaskColors(tasks.value))
 const rows = ref([])
 const selected = ref([])
+const taskSearch = ref('')
 const sidebarCollapsed = ref(false)
+const { isMobile } = useIsMobile(821)
+const mobileSidebarOpen = ref(false)
+watch(isMobile, (mobile) => {
+  if (!mobile) mobileSidebarOpen.value = false
+})
 const openDate = ref('')
 const detailId = ref('')
 const detail = ref(null)
@@ -390,6 +452,7 @@ const backButton = ref(null)
 const detailError = ref(false)
 const artifactBusy = ref(false)
 const previewHtml = ref('')
+const previewButton = ref(null)
 const today = computed(() => dateInZone(Date.now(), zone.value))
 const zoneLabel = computed(() =>
   zone.value === 'Asia/Shanghai' ? t('reportCalendar.beijingTime') : zone.value
@@ -436,6 +499,10 @@ const monthCount = computed(() =>
     0
   )
 )
+
+function reportCount(count) {
+  return t('reportCalendar.reportCount', { count }, count)
+}
 
 function reportTime(report) {
   return new Intl.DateTimeFormat(locale.value, {
@@ -539,6 +606,12 @@ async function artifact(format, isDownload) {
 
 async function preview() {
   previewHtml.value = (await artifact('html', false)) || ''
+}
+
+async function closePreview() {
+  previewHtml.value = ''
+  await nextTick()
+  previewButton.value?.$el.focus()
 }
 
 function closeDownloadMenu(event) {
@@ -761,21 +834,6 @@ onMounted(() => {
   font-size: 0.6875rem;
   white-space: nowrap;
 }
-@media (max-width: 820px) {
-  .calendar-grid {
-    --calendar-day-height: 9rem;
-  }
-  .calendar-day {
-    padding: 0.2rem;
-  }
-  .calendar-entry {
-    display: block;
-  }
-  .calendar-entry > * {
-    display: block;
-  }
-}
-
 .day-report {
   display: flex;
   align-items: center;
@@ -827,28 +885,109 @@ onMounted(() => {
   min-width: 8rem;
   padding: 0.25rem;
 }
-@media (max-width: 720px) {
+@media (max-width: 820px) {
   .reports-workspace,
   .reports-workspace.sidebar-collapsed {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .report-sidebar-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .report-brand {
-    margin: 0;
-  }
-  .report-task-filter {
-    flex: none;
-    max-height: 11rem;
   }
   .report-topbar {
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+    border-bottom: 1px solid var(--sl-border-default);
+    background: var(--sl-bg-surface);
+  }
+  .report-sidebar-toggle {
+    @apply size-11 shrink-0;
+  }
+  :global([data-drawer-panel].report-mobile-sidebar) {
+    max-width: min(17.625rem, calc(100% - 2rem));
+    background: #f3f3f5;
+  }
+  :global([data-theme='dark'] .report-mobile-sidebar) {
+    background: #1b1c20;
+  }
+  :global(.report-mobile-sidebar [data-drawer-header]),
+  :global(.report-detail-drawer [data-drawer-header]) {
+    min-height: 3.5rem;
+    padding: 0.375rem 0.75rem;
+  }
+  :global(.report-mobile-sidebar [data-drawer-header] button),
+  :global(.report-detail-drawer [data-drawer-header] button) {
+    @apply grid size-11 place-items-center;
+  }
+  :global(.report-detail-drawer [data-drawer-header] p) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :global(.report-mobile-sidebar [data-drawer-body]),
+  :global(.report-detail-drawer [data-drawer-body]) {
+    padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+  }
+  .report-brand {
     height: 2.75rem;
+    margin: 0;
+  }
+  .calendar-heading {
+    gap: 0.75rem;
+  }
+  .calendar-toolbar button,
+  .calendar-layout [role='alert'] button,
+  .report-back,
+  .report-file button,
+  .download-label {
+    min-height: 2.75rem;
+  }
+  .calendar-navigation button {
+    min-width: 2.75rem;
+  }
+  .calendar-grid {
+    --calendar-day-height: 4rem;
+    min-width: 0;
+  }
+  .calendar-day {
+    align-items: center;
+    padding: 0;
+  }
+  .calendar-day-adjacent {
+    padding-top: 0.375rem;
+  }
+  .calendar-date {
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding-top: 0.375rem;
+  }
+  .calendar-day-number {
+    align-self: center;
+  }
+  .calendar-date-count {
+    min-width: 1.25rem;
+    padding: 0.1rem 0.25rem;
+    border-radius: 999px;
+    background: var(--sl-brand-soft);
+    color: var(--sl-brand-strong);
+    text-align: center;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .report-file > div:first-of-type {
+    flex-basis: calc(100% - 2rem);
+  }
+  .report-preview {
+    height: 60dvh;
+  }
+  :global([data-modal-panel]:has(.report-preview) .modal-close-btn) {
+    @apply size-11;
+  }
+  :global([data-modal-panel]:has(.report-preview) h3) {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 360px) {
+  .calendar-scroll {
+    margin-inline: -0.75rem;
   }
 }
 </style>

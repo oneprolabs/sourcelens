@@ -258,10 +258,12 @@
               name="channel_uuids"
               :value="channel.uuid"
             />
-            {{ channel.name
-            }}<span v-if="channel.unavailable">
-              · {{ t('automation.unavailable') }}</span
-            >
+            <span>
+              {{ channel.name
+              }}<template v-if="channel.unavailable">
+                · {{ t('automation.unavailable') }}
+              </template>
+            </span>
           </label>
           <p v-if="!channelChoices.length" class="text-sm text-theme-muted">
             {{ t('automation.noChannels') }}
@@ -271,7 +273,7 @@
               to="/management/notifier/channels"
               target="_blank"
               rel="noopener"
-              class="text-primary-600 hover:underline"
+              class="automation-channel-link text-primary-600 hover:underline"
             >
               {{ t('automation.manageChannels') }}
             </RouterLink>
@@ -312,7 +314,7 @@
           {{ t('automation.retry') }}
         </button>
       </p>
-      <div class="flex justify-end gap-2">
+      <div class="automation-editor-actions flex justify-end gap-2">
         <BaseButton variant="ghost" :disabled="saving" @click="cancel">{{
           t('common.cancel')
         }}</BaseButton>
@@ -557,11 +559,35 @@ onMounted(loadCatalog)
   background: var(--sl-brand-soft);
   color: var(--sl-brand-strong);
 }
+@media (max-width: 820px) {
+  .automation-control {
+    @apply min-h-11 min-w-0 text-base;
+  }
+  .automation-choices label {
+    @apply min-h-11 cursor-pointer;
+    overflow-wrap: anywhere;
+  }
+  .automation-choices input {
+    @apply size-4 cursor-pointer;
+  }
+  .automation-channel-link {
+    @apply inline-flex min-h-11 items-center;
+  }
+  .automation-editor-actions {
+    flex-wrap: wrap;
+  }
+  .automation-editor-actions > button {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
 @media (max-width: 520px) {
   .automation-create-step {
     flex-direction: column;
     gap: 0.25rem;
     text-align: center;
+    line-height: 1rem;
+    overflow-wrap: anywhere;
   }
 }
 </style>

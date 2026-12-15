@@ -27,6 +27,7 @@
     "matches": "Seleccionar todo e invertir se aplican a {count} tareas coincidentes",
     "noMatches": "No hay tareas coincidentes.",
     "hint": "Selecciona una fecha para ver sus informes o un informe para ver sus detalles.",
+    "mobileHint": "Toca una fecha para ver sus informes. El número indica cuántos hay.",
     "currentMonth": "Este mes",
     "monthCount": "{count} informe este mes | {count} informes este mes",
     "noReports": "Ningún informe coincide este mes",

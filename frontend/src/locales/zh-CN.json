@@ -27,6 +27,7 @@
     "matches": "全选和反选仅影响匹配的 {count} 项",
     "noMatches": "未找到匹配的任务。",
     "hint": "点击日期看当天列表，点击报告直接看详情。",
+    "mobileHint": "点击日期查看当天的报告，数字表示报告份数。",
     "currentMonth": "回到本月",
     "monthCount": "本月 {count} 份报告",
     "noReports": "本月没有符合筛选条件的报告",

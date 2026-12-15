@@ -28,6 +28,7 @@
         </label>
         <BaseSelect
           v-model="stateFilter"
+          class="automation-status-filter"
           :full-width="false"
           :aria-label="t('automation.status')"
           @change="search"
@@ -75,7 +76,7 @@
       >
         {{ t(searchTerm ? 'automation.noMatches' : 'automation.empty') }}
       </p>
-      <div v-else class="automation-table-wrap">
+      <div v-else-if="!isMobile" class="automation-table-wrap">
         <table class="automation-task-table">
           <thead>
             <tr>
@@ -86,9 +87,7 @@
                   :indeterminate="
                     picked.length > 0 && picked.length < rows.length
                   "
-                  @update:model-value="
-                    picked = $event ? rows.map((row) => row.uuid) : []
-                  "
+                  @update:model-value="selectPage"
                 />
               </th>
               <th v-for="field in columns" :key="field" scope="col">
@@ -167,6 +166,103 @@
           </tbody>
         </table>
       </div>
+      <div v-else class="admin-group-mobile-list automation-cards">
+        <label v-if="canWrite" class="automation-select-page">
+          <BaseCheckbox
+            :model-value="picked.length === rows.length"
+            :indeterminate="picked.length > 0 && picked.length < rows.length"
+            @update:model-value="selectPage"
+          />
+          {{ t('automation.selectPage') }}
+        </label>
+        <ul role="list">
+          <li
+            v-for="row in rows"
+            :key="row.uuid"
+            class="admin-group-card"
+            :class="{ 'automation-card-selected': picked.includes(row.uuid) }"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <button
+                type="button"
+                class="admin-group-card-heading automation-card-heading"
+                aria-haspopup="dialog"
+                @click="open('view', row)"
+              >
+                <span class="admin-group-thumb" aria-hidden="true">
+                  <CalendarClock :size="18" />
+                </span>
+                <span class="min-w-0">
+                  <strong class="block [overflow-wrap:anywhere]">{{
+                    row.name
+                  }}</strong>
+                  <span
+                    class="block text-xs text-theme-secondary [overflow-wrap:anywhere]"
+                  >
+                    {{ scheduleLabel(row.schedule) }}
+                  </span>
+                </span>
+              </button>
+              <label v-if="canWrite" class="automation-card-check">
+                <BaseCheckbox
+                  :model-value="picked.includes(row.uuid)"
+                  :aria-label="row.name"
+                  @update:model-value="toggleSelected(row.uuid, $event)"
+                />
+              </label>
+            </div>
+            <dl>
+              <div
+                v-for="[field, value] in cardFields(row)"
+                :key="field"
+                class="admin-group-card-meta"
+              >
+                <dt>{{ t(`automation.${field}`) }}</dt>
+                <dd class="min-w-0 [overflow-wrap:anywhere]">{{ value }}</dd>
+              </div>
+            </dl>
+            <div class="automation-card-actions">
+              <button
+                v-if="canWrite"
+                type="button"
+                role="switch"
+                class="automation-plan-switch"
+                :aria-label="t('automation.scheduleSwitch', { name: row.name })"
+                :aria-checked="row.enabled"
+                :disabled="busy"
+                @click="changeEnabled([row.uuid], !row.enabled)"
+              >
+                <span class="automation-switch-track" aria-hidden="true" />
+                {{ statusLabel(row) }}
+              </button>
+              <span v-else class="text-theme-secondary">{{
+                statusLabel(row)
+              }}</span>
+              <button
+                v-if="row.latest_scheduled"
+                type="button"
+                class="automation-latest-run"
+                aria-haspopup="dialog"
+                :aria-label="t('automation.openHistory', { name: row.name })"
+                @click="open('view', row, 'runs')"
+              >
+                <span
+                  class="automation-run-status"
+                  :data-status="row.latest_scheduled.state.status"
+                  >{{ runLabel(row.latest_scheduled) }}</span
+                >
+                <span class="automation-run-time tabular-nums">
+                  {{ taskTime(row, row.latest_scheduled.scheduled_at) }}
+                </span>
+                <ChevronRight :size="14" aria-hidden="true" />
+              </button>
+              <span v-else class="text-theme-muted">{{
+                t('automation.neverRun')
+              }}</span>
+            </div>
+          </li>
+        </ul>
+      </div>
       <PaginationBar
         v-if="!loading && !failed && rows.length"
         prototype
@@ -200,7 +296,7 @@
       </template>
       <template #tabs>
         <div
-          class="flex gap-5 border-b border-line px-6"
+          class="automation-tabs flex gap-5 border-b border-line px-6"
           role="group"
           :aria-label="t('automation.details')"
         >
@@ -310,7 +406,7 @@
               </p>
               <RouterLink
                 v-if="entry.run_uuid"
-                class="text-primary-600 underline"
+                class="automation-run-link text-primary-600 underline"
                 :to="{
                   name: 'LensRunObservation',
                   query: { run: entry.run_uuid }
@@ -373,7 +469,7 @@
 </template>
 
 <script setup>
-import { Plus, Search } from '@lucide/vue'
+import { CalendarClock, ChevronRight, Plus, Search } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -392,6 +488,7 @@ import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import TableBulkActions from '@/components/ui/TableBulkActions.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { useUserStore } from '@/store/user'
 
 import AutomationEditor from './AutomationEditor.vue'
@@ -399,6 +496,7 @@ import AutomationEditor from './AutomationEditor.vue'
 const { t, locale } = useI18n()
 const userStore = useUserStore()
 const canWrite = computed(() => userStore.delegation?.mode !== 'readonly')
+const { isMobile } = useIsMobile(821)
 const columns = [
   'name',
   'assistant',
@@ -515,6 +613,18 @@ function toggleSelected(uuid, checked) {
   picked.value = checked
     ? [...picked.value, uuid]
     : picked.value.filter((id) => id !== uuid)
+}
+
+function selectPage(checked) {
+  picked.value = checked ? rows.value.map((row) => row.uuid) : []
+}
+
+function cardFields(row) {
+  return [
+    ['assistant', row.assistant?.name || '—'],
+    ['audience', audienceLabel(row)],
+    ['nextRun', taskTime(row, row.next_run_at)]
+  ]
 }
 
 function goToPage(number) {
@@ -731,7 +841,7 @@ onMounted(load)
 .automation-audience-cell {
   min-width: 8rem;
 }
-.automation-task-table button.automation-plan-switch {
+.automation-plan-switch {
   display: inline-flex;
   min-height: 32px;
   align-items: center;
@@ -741,6 +851,7 @@ onMounted(load)
 }
 .automation-switch-track {
   position: relative;
+  flex: none;
   width: 24px;
   height: 14px;
   border-radius: 999px;
@@ -800,9 +911,113 @@ onMounted(load)
 :global(.automation-panel [data-drawer-footer]) {
   background: var(--sl-bg-surface);
 }
+@media (max-width: 820px) {
+  .admin-page-heading {
+    margin-bottom: 0.75rem;
+  }
+  .admin-page-heading > button,
+  .automation-search input,
+  .automation-list :deep(button),
+  .automation-list :deep(button[role='combobox']) {
+    min-height: 2.75rem;
+  }
+  .automation-search input {
+    font-size: 1rem;
+  }
+  .automation-cards {
+    border-top: 1px solid var(--sl-border-soft);
+  }
+  .automation-card-selected {
+    background: var(--sl-bg-hover);
+  }
+  .automation-card-heading {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    min-height: 2.75rem;
+    font-size: 0.875rem;
+  }
+  .automation-select-page,
+  .automation-card-check {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+  }
+  .automation-select-page {
+    padding-inline: 0.875rem;
+    border-bottom: 1px solid var(--sl-border-soft);
+    font-size: 0.8125rem;
+  }
+  .automation-card-check {
+    flex: none;
+    justify-content: center;
+    width: 2.75rem;
+    margin-inline-end: -0.5rem;
+  }
+  .automation-cards .admin-group-card-meta dt {
+    width: 5.5rem;
+    overflow-wrap: anywhere;
+  }
+  .automation-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    margin-top: 0.5rem;
+    border-top: 1px solid var(--sl-border-soft);
+    font-size: 0.8125rem;
+  }
+  .automation-card-actions .automation-latest-run {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.375rem;
+    text-align: end;
+  }
+  .automation-card-actions .automation-latest-run svg {
+    grid-area: 1 / 2 / span 2;
+    color: var(--sl-text-muted);
+  }
+  .automation-card-actions > span {
+    padding-block: 0.625rem;
+  }
+  :global([data-drawer-panel].automation-panel) {
+    max-width: none;
+  }
+  :global(.automation-panel [data-drawer-header]),
+  :global(.automation-panel [data-drawer-body]) {
+    padding: 0.75rem;
+  }
+  :global(.automation-panel [data-drawer-header] :is(h2, p)) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :global(.automation-panel [data-drawer-header] > button) {
+    @apply ml-1 grid size-11 place-items-center;
+  }
+  :global(.automation-panel [data-drawer-footer]) {
+    padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+  }
+  :global(.automation-panel :is(button, .automation-run-link)) {
+    min-height: 2.75rem;
+  }
+  .automation-tabs {
+    padding-inline: 0.75rem;
+  }
+  .automation-run-link {
+    display: inline-flex;
+    align-items: center;
+  }
+}
 @media (max-width: 520px) {
   .automation-list-toolbar .automation-search {
     flex: 1 1 100%;
+  }
+  .automation-status-filter {
+    width: 100%;
   }
 }
 </style>

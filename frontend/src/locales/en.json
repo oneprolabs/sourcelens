@@ -27,6 +27,7 @@
     "matches": "Select all and invert apply to {count} matching tasks",
     "noMatches": "No matching tasks.",
     "hint": "Select a date for its reports or select a report for details.",
+    "mobileHint": "Tap a date to see its reports. The badge shows how many.",
     "currentMonth": "This month",
     "monthCount": "{count} report this month | {count} reports this month",
     "noReports": "No reports match this month",
