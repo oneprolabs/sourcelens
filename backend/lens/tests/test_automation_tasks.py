@@ -150,6 +150,21 @@ class AutomationTaskTests(TestCase):
                 self.assertEqual(response.status_code, 400, response.data)
                 self.assertIn("schedule", response.data)
 
+    def test_clock_fields_reject_minute_digits_that_the_scheduler_cannot_parse(self):
+        fixed = {"frequency": "daily", "mode": "fixed", "time_zone": "UTC", "time": "09:30"}
+        hourly = {
+            "frequency": "daily",
+            "mode": "hourly",
+            "time_zone": "UTC",
+            "window_start": "09:30",
+            "window_end": "18:00",
+            "interval_hours": 2,
+        }
+        for schedule, field in ((fixed, "time"), (hourly, "window_start"), (hourly, "window_end")):
+            with self.subTest(field=field):
+                response = self.client.post(ROOT, self.payload(schedule={**schedule, field: "09:3４"}), format="json")
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertIn(field, response.data["schedule"])
 
     def test_hourly_schedule_is_normalized_and_patch_requires_complete_schedule(self):
         schedule = {

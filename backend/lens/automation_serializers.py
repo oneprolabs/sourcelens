@@ -10,6 +10,8 @@ from .automation import configure_schedule, project_execution
 from .models import Assistant, AutomationDelivery, AutomationExecution, AutomationTask, Run
 from .notification_scope import channel_queryset
 
+CLOCK_TIME_PATTERN = r"\A(?:[01][0-9]|2[0-3]):[0-5][0-9]\Z"
+
 
 def automation_references(tenant):
     """Return only the references an administrator can attach to a task."""
@@ -32,9 +34,9 @@ class AutomationScheduleSerializer(serializers.Serializer):
     mode = serializers.ChoiceField(choices=["fixed", "hourly"])
     time_zone = serializers.CharField(max_length=64)
     weekday = serializers.IntegerField(min_value=1, max_value=7, required=False)
-    time = serializers.RegexField(r"\A(?:[01][0-9]|2[0-3]):[0-5]\d\Z", required=False)
-    window_start = serializers.RegexField(r"\A(?:[01][0-9]|2[0-3]):[0-5]\d\Z", required=False)
-    window_end = serializers.RegexField(r"\A(?:[01][0-9]|2[0-3]):[0-5]\d\Z", required=False)
+    time = serializers.RegexField(CLOCK_TIME_PATTERN, required=False)
+    window_start = serializers.RegexField(CLOCK_TIME_PATTERN, required=False)
+    window_end = serializers.RegexField(CLOCK_TIME_PATTERN, required=False)
     interval_hours = serializers.IntegerField(min_value=1, max_value=24, required=False)
 
     def validate_time_zone(self, value):

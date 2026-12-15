@@ -256,6 +256,7 @@ const loading = ref(false)
 const error = ref(false)
 const zone = ref('UTC')
 const month = ref('')
+let requestedMonth
 const tasks = ref([])
 const rows = ref([])
 const selected = ref([])
@@ -309,7 +310,8 @@ function reportTime(report) {
   }).format(new Date(report.scheduled_at))
 }
 
-async function load(target) {
+async function load(target = requestedMonth) {
+  requestedMonth = target
   loading.value = true
   error.value = false
   try {
