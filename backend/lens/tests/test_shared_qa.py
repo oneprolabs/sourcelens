@@ -101,6 +101,30 @@ class SharedQAApiTests(TestCase):
         )
         self.run = self._make_done_run()
 
+    def test_chat_messages_include_only_the_viewers_share_metadata(self):
+        """Chat can show existing links without loading the publisher's share library."""
+        share = SharedQA.objects.create(
+            run=self.run, assistant=self.assistant, published_by=self.owner, token="chat-owner-link",
+            title="Existing link", question="Saved question", answer="Saved answer", require_login=False,
+        )
+        other_run = self._make_done_run()
+        SharedQA.objects.create(
+            run=other_run, assistant=self.assistant, published_by=self.other, token="other-user-link",
+        )
+        self.client.force_authenticate(self.owner)
+        url = f"/api/lens/sessions/{self.run.session.uuid}/messages/"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.data)
+        answer = next(row for row in _results(response.data) if row["role"] == "assistant")
+        self.assertEqual(answer["share"], {
+            "uuid": str(share.uuid), "run_uuid": str(self.run.uuid), "token": share.token,
+            "title": share.title, "require_login": False,
+        })
+        SharedQA.objects.filter(pk=share.pk).update(published_by=self.other)
+        response = self.client.get(url)
+        answer = next(row for row in _results(response.data) if row["role"] == "assistant")
+        self.assertIsNone(answer["share"])
+
     def _set_moderation_tenant(self):
         """Give moderation fixtures explicit tenant ownership and authority."""
 

@@ -22,6 +22,31 @@ export const useLensStore = defineStore('lens', () => {
   const loading = ref(false)
   const error = ref('')
 
+  let workspaceEntry = null
+
+  // Share a single authorized list with the route Home just selected.
+  function stageWorkspaceEntry(user, delegation, slug, assistants) {
+    const entry = { user, delegation, slug, assistants }
+    workspaceEntry = entry
+    return () => {
+      if (workspaceEntry === entry) workspaceEntry = null
+    }
+  }
+
+  function takeWorkspaceEntry(user, delegation, slug) {
+    const entry = workspaceEntry
+    workspaceEntry = null
+    if (
+      entry &&
+      entry.user === user &&
+      entry.delegation === delegation &&
+      entry.slug === slug
+    ) {
+      return entry.assistants
+    }
+    return null
+  }
+
   const activeAssistants = computed(() =>
     assistants.value.filter(
       (assistant) =>
@@ -96,6 +121,8 @@ export const useLensStore = defineStore('lens', () => {
     globalSettings,
     loading,
     loadAdminResources,
+    stageWorkspaceEntry,
+    takeWorkspaceEntry,
     loadAssistants,
     lensnodes,
     mcps,

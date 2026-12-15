@@ -42,6 +42,10 @@ export async function listAssistants(params = {}) {
   )
 }
 
+export function listWorkspaceAssistants() {
+  return listAssistants({ view: 'workspace', include_disabled: true })
+}
+
 export async function getModelAvailability() {
   return unwrapResponse(await api.get('/lens/model-availability/'))
 }
