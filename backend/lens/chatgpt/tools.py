@@ -2,7 +2,6 @@
 
 from uuid import UUID
 
-from django.conf import settings
 from django.utils import timezone
 from lens.assistant_lifecycle import (
     AssistantNotRunnableError,
@@ -16,19 +15,13 @@ from lens.services import LensNodeDispatchError, create_execution_run
 
 from .oauth import SCOPE
 
+ASSISTANT_PAGE_SIZE = 100
 ANSWER_PAGE_SIZE = 12000
 
 
 def eligible_assistants(membership):
-    """Limit the connector to opted-in, directly runnable tenant assistants."""
-    ids = []
-    for value in settings.CHATGPT_ASSISTANTS:
-        try:
-            ids.append(UUID(value))
-        except ValueError:
-            continue
+    """Return the user's current tenant assistants that support read-only runs."""
     return Assistant.objects.visible_to(membership.user).filter(
-        uuid__in=ids,
         tenant_id=membership.tenant_id,
         is_system=False,
         is_enabled=True,
@@ -45,14 +38,19 @@ def _uuid(value):
 
 
 def _assistant(grant, reference):
-    return eligible_assistants(grant.membership).filter(uuid=_uuid(reference), uuid__in=grant.assistants).first()
+    return eligible_assistants(grant.membership).filter(uuid=_uuid(reference)).first()
 
 
 def _list(grant, values):
-    if values:
+    cursor = values.get("cursor", 0)
+    if values.keys() - {"cursor"} or type(cursor) is not int or not 0 <= cursor <= 2147483647:
         raise ValueError
-    assistants = eligible_assistants(grant.membership).filter(uuid__in=grant.assistants).order_by("name", "uuid")[:100]
-    return {"assistants": [{"id": str(item.uuid), "name": item.name} for item in assistants]}
+    end = cursor + ASSISTANT_PAGE_SIZE
+    assistants = list(eligible_assistants(grant.membership).order_by("name", "uuid")[cursor:end + 1])
+    result = {"assistants": [{"id": str(item.uuid), "name": item.name} for item in assistants[:ASSISTANT_PAGE_SIZE]]}
+    if len(assistants) > ASSISTANT_PAGE_SIZE:
+        result["next_cursor"] = end
+    return result
 
 
 def _ask(grant, values):
@@ -164,7 +162,15 @@ def _descriptor(name, description, properties, required, write=False):
 
 UUID_SCHEMA = {"type": "string", "format": "uuid"}
 TOOLS = {
-    "list_assistants": (_descriptor("list_assistants", "List your available SourceLens assistants.", {}, []), _list),
+    "list_assistants": (
+        _descriptor(
+            "list_assistants",
+            "List your available SourceLens assistants. If next_cursor is present, pass it as cursor for the next page.",
+            {"cursor": {"type": "integer", "minimum": 0, "maximum": 2147483647}},
+            [],
+        ),
+        _list,
+    ),
     "ask_assistant": (
         _descriptor(
             "ask_assistant",

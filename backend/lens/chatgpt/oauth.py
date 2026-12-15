@@ -194,8 +194,6 @@ def live_member(membership, version):
 @transaction.atomic
 def consent(request, request_id):
     """Issue a code only after consent from the normal SourceLens web identity."""
-    from .tools import eligible_assistants
-
     client = configured_client()
     authenticator = AgentRestrictedJWTAuthentication()
     if not authenticator.get_header(request):
@@ -226,16 +224,12 @@ def consent(request, request_id):
     )
     if pending is None:
         return oauth_error("invalid_grant")
-    assistants = list(eligible_assistants(member).values_list("uuid", flat=True)[:100])
-    if not assistants:
-        return oauth_error("access_denied", 403)
     code = secrets.token_urlsafe(32)
     pending.membership = member
     pending.membership_version = member.auth_version
-    pending.assistants = [str(value) for value in assistants]
     pending.code_digest = digest(code)
     pending.expires_at = timezone.now() + timedelta(minutes=2)
-    pending.save(update_fields=["membership", "membership_version", "assistants", "code_digest", "expires_at"])
+    pending.save(update_fields=["membership", "membership_version", "code_digest", "expires_at"])
     query = urlencode({"code": code, "state": pending.state, "iss": client.origin})
     return json_response({"return_url": f"{client.callback}?{query}"})
 
@@ -305,7 +299,6 @@ def token(request):
         grant = ChatGPTGrant(
             membership=pending.membership,
             membership_version=pending.membership_version,
-            assistants=pending.assistants,
             client_id=client.client_id,
             resource=client.resource,
             expires_at=now + timedelta(days=30),

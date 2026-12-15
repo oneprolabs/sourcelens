@@ -34,18 +34,18 @@ const copy = computed(() =>
   locale.value.startsWith('zh')
     ? {
         title: '将 SourceLens 连接到 ChatGPT',
-        description: '允许 ChatGPT 使用当前账号可访问且已启用的助手，提交问题并读取回答。',
+        description: '授权 ChatGPT 使用你在 SourceLens 当前有权访问且支持只读问答的助手。你在 SourceLens 中的权限变化会自动生效。',
         allow: '允许连接',
         return: '返回 ChatGPT',
-        failure: '无法连接。请确认账号有可用助手，并从 ChatGPT 重新发起连接。',
+        failure: '无法连接。请确认已登录 SourceLens，并从 ChatGPT 重新发起连接。',
         cancel: '返回 SourceLens'
       }
     : {
         title: 'Connect SourceLens to ChatGPT',
-        description: 'Allow ChatGPT to use enabled assistants available to your SourceLens account.',
+        description: 'Allow ChatGPT to use assistants your SourceLens account can currently access that support read-only use. Changes to your SourceLens permissions take effect automatically.',
         allow: 'Allow connection',
         return: 'Return to ChatGPT',
-        failure: 'Unable to connect. Check that your account has an available assistant and reconnect from ChatGPT.',
+        failure: 'Unable to connect. Make sure you are signed in to SourceLens and reconnect from ChatGPT.',
         cancel: 'Return to SourceLens'
       }
 )
