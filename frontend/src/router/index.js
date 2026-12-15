@@ -97,6 +97,12 @@ const routes = [
     redirect: '/management/task-management/list'
   },
   {
+    path: '/lens/reports',
+    name: 'LensReports',
+    component: () => import('@/pages/lens/Reports.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/lens/chat',
     name: 'LensSmartChat',
     component: () => import('@/pages/lens/Chat.vue'),

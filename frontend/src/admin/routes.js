@@ -203,6 +203,12 @@ export const adminRoutes = [
     meta: { requiresAuth: true, requiredFeature: 'admin_console' }
   },
   {
+    path: '/management/lens/automations',
+    name: 'LensAutomations',
+    component: () => import('@/admin/pages/lens/Automations.vue'),
+    meta: { requiresAuth: true, tenantAdminOnly: true }
+  },
+  {
     path: '/management/lens/lensnodes',
     redirect: '/management/platform/nodes'
   },

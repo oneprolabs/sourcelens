@@ -55,6 +55,8 @@ from .views import (
     run_stream_view,
 )
 from .views.alerts import MessagePublicationViewSet, PersonalAlertSubscriptionViewSet
+from .views.automation import AutomationTaskViewSet
+from .views.automation_reports import AutomationReportViewSet
 from .views.decisions import DecisionCatalogView, LensNodeDecisionGatewayView
 from .views.evaluation import (
     EvaluationAccessView,
@@ -65,6 +67,8 @@ from .views.evaluation import (
 )
 
 router = DefaultRouter()
+router.register("admin/automation-tasks", AutomationTaskViewSet, basename="lens-admin-automation-tasks")
+router.register("reports", AutomationReportViewSet, basename="lens-reports")
 router.register("assistants", AssistantViewSet, basename="lens-assistants")
 router.register("sessions", SessionViewSet, basename="lens-sessions")
 router.register("runs", RunViewSet, basename="lens-runs")

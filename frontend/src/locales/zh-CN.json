@@ -1,4 +1,26 @@
 {
+  "reportCalendar": {
+    "workspaceView": "工作区视图",
+    "sessions": "会话",
+    "reports": "报告",
+    "title": "报告日历",
+    "search": "搜索任务",
+    "all": "全选",
+    "invert": "反选",
+    "clear": "清空选择",
+    "noTasks": "暂无可见任务",
+    "previous": "上个月",
+    "next": "下个月",
+    "error": "报告日历加载失败。",
+    "retry": "重试",
+    "openDay": "查看 {date} 的报告",
+    "more": "另有 {count} 条",
+    "backToDay": "返回当天列表",
+    "unavailable": "该报告已不可查看。",
+    "preview": "预览",
+    "download": "下载",
+    "emptyDay": "当天暂无报告。"
+  },
   "invitation": {
     "title": "接受邀请",
     "subtitle": "设置密码以加入租户：{tenant}。",

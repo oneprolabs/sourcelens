@@ -70,6 +70,13 @@ export function getManagementEntry(user) {
     : '/management/overview'
 }
 
+export function canManageTenantAutomations(user, delegation) {
+  return isPlatformAdmin(user)
+    ? !!delegation?.delegation_id &&
+        Date.parse(delegation.expires_at) > Date.now()
+    : !!user?.tenant_admin_access
+}
+
 export function getProtectedRouteRedirect(user, meta, delegation = null) {
   const platformAdmin = isPlatformAdmin(user)
   if (meta.console === 'platform' && !platformAdmin) return '/403'
@@ -88,6 +95,7 @@ export function getProtectedRouteRedirect(user, meta, delegation = null) {
   }
 
   if (
+    (meta.tenantAdminOnly && !canManageTenantAutomations(user, delegation)) ||
     (meta.requiredFeature && !hasFeature(user, meta.requiredFeature)) ||
     !hasPermission(user, meta.requiredPermission) ||
     !hasAnyPermission(user, meta.requiredAnyPermission)

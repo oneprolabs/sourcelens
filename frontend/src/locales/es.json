@@ -1,4 +1,26 @@
 {
+  "reportCalendar": {
+    "workspaceView": "Vista del espacio",
+    "sessions": "Sesiones",
+    "reports": "Informes",
+    "title": "Calendario de informes",
+    "search": "Buscar tareas",
+    "all": "Seleccionar todo",
+    "invert": "Invertir",
+    "clear": "Limpiar selección",
+    "noTasks": "No hay tareas visibles",
+    "previous": "Mes anterior",
+    "next": "Mes siguiente",
+    "error": "No se pudo cargar el calendario.",
+    "retry": "Reintentar",
+    "openDay": "Abrir informes del {date}",
+    "more": "{count} más",
+    "backToDay": "Volver al día",
+    "unavailable": "El informe ya no está disponible.",
+    "preview": "Vista previa",
+    "download": "Descargar",
+    "emptyDay": "No hay informes para este día."
+  },
   "invitation": {
     "title": "Aceptar invitación",
     "subtitle": "Establece una contraseña para unirte a {tenant}.",

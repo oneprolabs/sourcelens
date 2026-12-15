@@ -153,7 +153,7 @@ class TenantApiKeyAuthentication(BaseAuthentication):
             return None
         record = (
             TenantApiKey.objects.select_related("tenant")
-            .filter(key_hash=TenantApiKey.digest(raw_token))
+            .filter(key_hash=TenantApiKey.digest(raw_token), purpose=TenantApiKey.Purpose.EXTERNAL)
             .first()
         )
         if record is None:

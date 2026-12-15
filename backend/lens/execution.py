@@ -128,6 +128,10 @@ def _admit_queued_run(run, *, delivery_id=None):
         )
         if locked.status != Run.Status.QUEUED or locked.lensnode_id != run.lensnode_id:
             return locked, False
+        if locked.source == Run.Source.AUTOMATION:
+            from .automation import validate_automation_run
+
+            validate_automation_run(locked)
         if expire_queued_run(locked.pk):
             locked.refresh_from_db()
             return locked, False
@@ -384,7 +388,7 @@ def _lensnode_dispatch(state):
                 lease = lock_live_preprocessing_lease(locked)
                 if lease is None:
                     raise RunAdmissionSuperseded
-            chatgpt_read_only = locked.session.source == Session.Source.CHATGPT
+            chatgpt_read_only = locked.session.source in {Session.Source.CHATGPT, Session.Source.AUTOMATION}
             execution = create_run_execution_snapshot(
                 run,
                 answer_language=resolve_run_answer_language(
@@ -541,6 +545,10 @@ def execute_answer_run(
         ):
             return run
 
+        if run.source == Run.Source.AUTOMATION:
+            from .automation import validate_automation_run
+
+            validate_automation_run(run)
         prepare_options = {"delivery_id": delivery_id} if delivery_id is not None else {}
         if not prepare_run_datasources(run, **prepare_options):
             run.refresh_from_db(fields=["status"])

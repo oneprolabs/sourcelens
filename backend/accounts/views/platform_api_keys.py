@@ -75,7 +75,7 @@ class PlatformApiKeyListView(APIView):
             }
         )
         scope.is_valid(raise_exception=True)
-        queryset = TenantApiKey.objects.select_related("tenant", "created_by").order_by("-created_at", "-uuid")
+        queryset = TenantApiKey.objects.filter(purpose=TenantApiKey.Purpose.EXTERNAL).select_related("tenant", "created_by").order_by("-created_at", "-uuid")
         tenant_uuid = scope.validated_data["tenant"]
         if tenant_uuid:
             queryset = queryset.filter(tenant__uuid=tenant_uuid)
@@ -141,7 +141,7 @@ class PlatformApiKeyDetailView(APIView):
 
     def get(self, request, key_uuid):
         """Return masked metadata and calls from the key's owning tenant."""
-        record = TenantApiKey.objects.select_related("tenant", "created_by").filter(uuid=key_uuid).first()
+        record = TenantApiKey.objects.filter(purpose=TenantApiKey.Purpose.EXTERNAL).select_related("tenant", "created_by").filter(uuid=key_uuid).first()
         if record is None:
             return Response({"detail": "API_KEY_NOT_FOUND"}, status=status.HTTP_404_NOT_FOUND)
         return Response({**_key_payload(record), **detail_insights(record)})
@@ -226,7 +226,7 @@ class PlatformApiKeyActionView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         record = (
-            TenantApiKey.objects.select_for_update(of=("self",)).select_related("tenant").filter(uuid=key_uuid).first()
+            TenantApiKey.objects.filter(purpose=TenantApiKey.Purpose.EXTERNAL).select_for_update(of=("self",)).select_related("tenant").filter(uuid=key_uuid).first()
         )
         if record is None:
             return Response(

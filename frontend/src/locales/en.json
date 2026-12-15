@@ -1,4 +1,26 @@
 {
+  "reportCalendar": {
+    "workspaceView": "Workspace view",
+    "sessions": "Sessions",
+    "reports": "Reports",
+    "title": "Report calendar",
+    "search": "Search tasks",
+    "all": "Select all",
+    "invert": "Invert",
+    "clear": "Clear selection",
+    "noTasks": "No visible tasks",
+    "previous": "Previous month",
+    "next": "Next month",
+    "error": "Could not load the report calendar.",
+    "retry": "Retry",
+    "openDay": "Open reports for {date}",
+    "more": "+{count} more",
+    "backToDay": "Back to day",
+    "unavailable": "This report is no longer available.",
+    "preview": "Preview",
+    "download": "Download",
+    "emptyDay": "No reports for this date."
+  },
   "invitation": {
     "title": "Accept invitation",
     "subtitle": "Set a password to join {tenant}.",

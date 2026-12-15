@@ -613,6 +613,20 @@
                   </p>
                 </div>
               </div>
+              <label class="block text-sm font-medium text-gray-700">
+                {{ t('notificationManagement.channels.automationRecipients') }}
+                <input
+                  :value="form.config.automation_recipients?.join(', ')"
+                  type="text"
+                  class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                  @change="
+                    form.config.automation_recipients = $event.target.value
+                      .split(',')
+                      .map((value) => value.trim())
+                      .filter(Boolean)
+                  "
+                />
+              </label>
             </div>
           </template>
           <div class="rounded-xl border border-gray-200 bg-gray-50/80 p-4">
@@ -849,7 +863,8 @@ const defaultEmailConfig = () => ({
   smtp_password: '',
   from_email: '',
   from_name: '',
-  subject_prefix: ''
+  subject_prefix: '',
+  automation_recipients: []
 })
 
 const form = reactive({
@@ -1237,7 +1252,8 @@ async function submitForm() {
         smtp_password: (form.config.smtp_password || '').trim(),
         from_email: (form.config.from_email || '').trim(),
         from_name: (form.config.from_name || '').trim(),
-        subject_prefix: (form.config.subject_prefix || '').trim()
+        subject_prefix: (form.config.subject_prefix || '').trim(),
+        automation_recipients: form.config.automation_recipients || []
       }
     } else {
       config = form.config && typeof form.config === 'object' ? form.config : {}

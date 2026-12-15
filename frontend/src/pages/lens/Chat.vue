@@ -153,6 +153,7 @@
             </button>
           </div>
 
+          <WorkspaceMode :compact="sidebarCollapsedActive && !isMobile" />
           <button
             v-if="!sidebarCollapsedActive || isMobile"
             type="button"
@@ -2619,6 +2620,7 @@ import CitationToggle from './components/CitationToggle.vue'
 import AnswerReviewStatus from '@/components/lens/AnswerReviewStatus.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
+import WorkspaceMode from '@/components/lens/WorkspaceMode.vue'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import AssistantSwitcher from '@/components/lens/AssistantSwitcher.vue'
 import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'

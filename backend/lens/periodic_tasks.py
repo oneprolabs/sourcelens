@@ -296,6 +296,9 @@ def register_periodic_tasks():
     """Register Lens periodic tasks in the project registry."""
 
     TASK_REGISTRY.add(
+        name="lens-automation-tick", task="lens.automation_tick", schedule=10, queue="lens-v2"
+    )
+    TASK_REGISTRY.add(
         name="lens-alert-dispatch", task="lens.dispatch_alerts", schedule=60, queue="lens", enabled=True
     )
     TASK_REGISTRY.add(

@@ -186,6 +186,21 @@
                 <span>{{ t('lensAdmin.pages.assistants.title') }}</span>
               </router-link>
               <router-link
+                v-if="canManageAutomations"
+                to="/management/lens/automations"
+                class="admin-nav-item admin-nav-item-child"
+                :class="{
+                  'admin-nav-item-active': isActive(
+                    '/management/lens/automations'
+                  )
+                }"
+                @click="isMobile && $emit('close')"
+                @mouseenter="preloadRoute('/management/lens/automations')"
+              >
+                <AdminNavIcon name="activity" />
+                <span>{{ t('automation.title') }}</span>
+              </router-link>
+              <router-link
                 to="/management/lens/runs"
                 class="admin-nav-item admin-nav-item-child"
                 :class="
@@ -757,6 +772,7 @@ import { useIsMobile } from '@/composables/useIsMobile'
 import { useTenantLogo } from '@/composables/useTenantLogo'
 import { useUiStore } from '@/store/ui'
 import { useUserStore } from '@/store/user'
+import { canManageTenantAutomations } from '@/utils/platformAccess'
 
 const props = defineProps({
   showMobileMenu: {
@@ -774,10 +790,14 @@ const router = useRouter()
 const uiStore = useUiStore()
 const userStore = useUserStore()
 const tenantLogo = useTenantLogo(toRef(props, 'logoVersion'))
+const canManageAutomations = computed(() =>
+  canManageTenantAutomations(userStore.userInfo, userStore.delegation)
+)
 const searching = ref(false)
 const searchItems = computed(() =>
   getTenantMenuSearchItems({
     adminConsole: userStore.userHasFeature('admin_console'),
+    automations: canManageAutomations.value,
     evaluations: userStore.userHasFeature('run_evaluations'),
     delegated: !!userStore.delegation
   }).map((item) => ({

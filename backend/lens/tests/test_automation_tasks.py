@@ -1,0 +1,169 @@
+"""Protect the persisted automation configuration and tenant boundaries."""
+
+from agentcore_notifier.adapters.django.models import NotificationChannel
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from accounts.models import AuditLog, Tenant, TenantGroup, TenantMembership
+from lens.models import Assistant, NotificationChannelScope
+
+ROOT = "/api/lens/admin/automation-tasks/"
+
+
+class AutomationTaskTests(TestCase):
+    """Exercise the private tenant management API without running assistants."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.a = Tenant.objects.create(name="Automation A", slug="automation-a")
+        cls.b = Tenant.objects.create(name="Automation B", slug="automation-b")
+        cls.admin = cls.user(cls.a, "automation-admin", "tenant_admin")
+        cls.other = cls.user(cls.b, "automation-other", "tenant_admin")
+        cls.member = cls.user(cls.a, "automation-member", "member")
+        cls.assistant = Assistant.objects.create(tenant=cls.a, name="Project assistant", slug="project-automation")
+        cls.foreign = Assistant.objects.create(tenant=cls.b, name="Foreign assistant", slug="foreign-automation")
+        cls.group = cls.group_for(cls.a, "Project")
+        cls.second_group = cls.group_for(cls.a, "Delivery")
+        cls.foreign_group = cls.group_for(cls.b, "Foreign")
+        cls.channel = cls.channel_for(cls.a, "Reports")
+        cls.email_channel = cls.channel_for(cls.a, "Email reports", kind="email")
+        cls.foreign_channel = cls.channel_for(cls.b, "Foreign")
+        cls.disabled_channel = cls.channel_for(cls.a, "Disabled", enabled=False)
+
+    @staticmethod
+    def user(tenant, username, role):
+        """Create one authenticated tenant principal."""
+        user = get_user_model().objects.create_user(username=username)
+        TenantMembership.objects.create(tenant=tenant, user=user, role=role)
+        return user
+
+    @staticmethod
+    def group_for(tenant, name):
+        """Create a real tenant group."""
+        return TenantGroup.objects.create(tenant=tenant, name=name, auth_group=Group.objects.create(name=name))
+
+    @staticmethod
+    def channel_for(tenant, name, enabled=True, kind="webhook"):
+        """Create a managed channel containing a secret that must not be returned."""
+        channel = NotificationChannel.objects.create(
+            name=name, channel_type=kind, is_active=enabled, config={"secret": "configuration-only"}
+        )
+        NotificationChannelScope.objects.create(channel=channel, tenant=tenant)
+        return channel
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.admin)
+
+    def payload(self, **overrides):
+        """Return a valid configuration unless a test overrides it."""
+        return {
+            "name": "Delivery report",
+            "assistant_uuid": self.assistant.uuid,
+            "instruction": "Summarize the scheduled delivery checks.",
+            "schedule": {
+                "frequency": "weekly",
+                "mode": "fixed",
+                "time_zone": "Asia/Shanghai",
+                "time": "09:30",
+                "weekday": 1,
+            },
+            "audience": "group",
+            "group_uuids": [self.group.uuid, self.second_group.uuid],
+            "channel_uuids": [self.channel.uuid, self.email_channel.uuid],
+            **overrides,
+        }
+
+    def test_create_and_update_configuration(self):
+        response = self.client.post(ROOT, self.payload(), format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        detail_url = f"{ROOT}{response.data['uuid']}/"
+        fetched = self.client.get(detail_url)
+        self.assertEqual(fetched.status_code, 200, fetched.data)
+        self.assertEqual(fetched.data["schedule"]["time"], "09:30")
+        self.assertEqual({row["name"] for row in fetched.data["groups"]}, {"Project", "Delivery"})
+        self.assertEqual({row["name"] for row in fetched.data["channels"]}, {"Reports", "Email reports"})
+        self.assertNotIn("configuration-only", str(fetched.data))
+        changed = self.client.patch(detail_url, {"audience": "assistant", "group_uuids": []}, format="json")
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data["audience"], "assistant")
+        self.assertEqual(changed.data["groups"], [])
+        listed = self.client.get(ROOT, {"search": "Project assistant"})
+        self.assertEqual(listed.data["count"], 1)
+        audit = AuditLog.objects.filter(resource_id=response.data["uuid"]).order_by("created_at")
+        self.assertEqual([entry.action for entry in audit], ["automation_task.create", "automation_task.update"])
+        self.assertTrue(all(entry.tenant_id == self.a.pk and not entry.metadata for entry in audit))
+
+    def test_tenant_owned_references_and_eligible_channels_only(self):
+        for field, value in (
+            ("assistant_uuid", self.foreign.uuid),
+            ("group_uuids", [self.foreign_group.uuid]),
+            ("channel_uuids", [self.foreign_channel.uuid]),
+            ("channel_uuids", [self.disabled_channel.uuid]),
+        ):
+            with self.subTest(field=field, value=value):
+                response = self.client.post(ROOT, self.payload(**{field: value}), format="json")
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertIn(field, response.data)
+        catalog = self.client.get(f"{ROOT}catalog/")
+        self.assertEqual(catalog.status_code, 200, catalog.data)
+        self.assertEqual([row["name"] for row in catalog.data["assistants"]], [self.assistant.name])
+        self.assertEqual(
+            {row["name"] for row in catalog.data["channels"]}, {self.channel.name, self.email_channel.name}
+        )
+        self.assertNotIn("configuration-only", str(catalog.data))
+
+    def test_other_tenants_and_members_cannot_manage_tasks(self):
+        owned = self.client.post(ROOT, self.payload(), format="json")
+        self.assertEqual(owned.status_code, 201, owned.data)
+        detail_url = f"{ROOT}{owned.data['uuid']}/"
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(ROOT).data["count"], 0)
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
+        self.assertEqual(self.client.get(f"{ROOT}{'-' * 36}/").status_code, 404)
+        self.assertEqual(self.client.patch(detail_url, {"name": "Intrusion"}, format="json").status_code, 404)
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(ROOT).status_code, 403)
+        self.assertEqual(self.client.get(f"{ROOT}catalog/").status_code, 403)
+        self.assertEqual(self.client.post(ROOT, self.payload(), format="json").status_code, 403)
+
+    def test_invalid_schedule_or_empty_group_are_rejected(self):
+        response = self.client.post(ROOT, self.payload(group_uuids=[]), format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn("group_uuids", response.data)
+        for schedule in (
+            {"frequency": "weekly", "mode": "fixed", "time_zone": "Asia/Shanghai", "time": "09:00"},
+            {"frequency": "daily", "mode": "fixed", "time_zone": "Mars/Test", "time": "09:00"},
+            {
+                "frequency": "weekdays",
+                "mode": "hourly",
+                "time_zone": "Asia/Shanghai",
+                "window_start": "09:00",
+                "window_end": "09:00",
+                "interval_hours": 2,
+            },
+        ):
+            with self.subTest(schedule=schedule):
+                response = self.client.post(ROOT, self.payload(schedule=schedule), format="json")
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertIn("schedule", response.data)
+
+
+    def test_hourly_schedule_is_normalized_and_patch_requires_complete_schedule(self):
+        schedule = {
+            "frequency": "weekdays",
+            "mode": "hourly",
+            "time_zone": "Asia/Shanghai",
+            "window_start": "22:00",
+            "window_end": "05:00",
+            "interval_hours": 2,
+        }
+        response = self.client.post(ROOT, self.payload(schedule={**schedule, "time": "10:00"}), format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["schedule"], schedule)
+        detail_url = f"{ROOT}{response.data['uuid']}/"
+        rejected = self.client.patch(detail_url, {"schedule": {"window_end": "06:00"}}, format="json")
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        self.assertEqual(self.client.get(detail_url).data["schedule"], schedule)

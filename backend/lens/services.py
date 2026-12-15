@@ -1276,8 +1276,18 @@ def create_execution_run(
     ):
         raise AssistantNotRunnableError
     session.assistant = assistant
+    automation_read_only = session.source == Session.Source.AUTOMATION
     chatgpt_read_only = session.source == Session.Source.CHATGPT
-    if chatgpt_read_only and (
+    read_only = chatgpt_read_only or automation_read_only
+    if automation_read_only:
+        from accounts.models import TenantApiKey
+
+        if (
+            session.api_key_id is None or session.api_key.purpose != TenantApiKey.Purpose.AUTOMATION
+            or retry_of_run is not None or run_source not in (None, Run.Source.AUTOMATION)
+        ):
+            raise AssistantNotRunnableError
+    if read_only and (
         assistant.routing_mode != Assistant.Mode.DIRECT or attachment_uuids or parent_run
     ):
         raise AssistantNotRunnableError
@@ -1321,7 +1331,7 @@ def create_execution_run(
         requested_attachment_uuids,
     )
     use_acp = (
-        not chatgpt_read_only
+        not read_only
         and assistant.use_acp
         and assistant.can_use_acp
         and run_source == Run.Source.USER
@@ -1348,6 +1358,11 @@ def create_execution_run(
         tenant_id=session.tenant_id,
         require_acp=use_acp,
     )
+    if automation_read_only:
+        from .automation import automation_node_allowed
+
+        if not automation_node_allowed(lensnode, session.tenant_id, assistant.capability):
+            raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
     if use_acp and not supports_acp_runtime(lensnode, assistant.capability):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not supports_chatgpt_read_only(lensnode):
@@ -1431,7 +1446,7 @@ def create_execution_run(
         deep_thinking=deep_thinking,
         routing_assistant_uuids=routing_assistant_uuids,
         routing_assistant_explicit=(explicit_routing_assistant_uuids is not None),
-        chatgpt_read_only=chatgpt_read_only,
+        chatgpt_read_only=read_only,
         evaluation_use_acp=use_acp and run_source == Run.Source.EVALUATION,
     )
     if explicit_routing_assistant_uuids:
@@ -1658,10 +1673,19 @@ def _compatible_execution_lensnodes(
     queryset = nodes_available_to_tenant(tenant_id, queryset)
     if run_source == Run.Source.EVALUATION:
         queryset = queryset.filter(pool=LensNode.Pool.EVALUATION)
+    if run_source == Run.Source.AUTOMATION:
+        from .automation import automation_node_allowed
+
+        queryset = queryset.filter(labels__tenant_storage_v1=True, labels__chatgpt_read_only_v1=True)
+
     bound_node_ids = _bound_datasource_lensnode_ids(assistant)
     if bound_node_ids is not None:
         queryset = queryset.filter(pk__in=bound_node_ids)
     for lensnode in queryset:
+        if run_source == Run.Source.AUTOMATION and not automation_node_allowed(
+            lensnode, tenant_id, assistant.capability,
+        ):
+            continue
         if execution_task_for_capability(assistant.capability) not in task_names(
             lensnode
         ):
@@ -2562,7 +2586,7 @@ def validate_run_dispatch(run):
         and run.session.routing_mode != Session.RoutingMode.SMART
     ):
         is_chatgpt = (
-            run.session.source == Session.Source.CHATGPT
+            run.session.source in {Session.Source.CHATGPT, Session.Source.AUTOMATION}
             and (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is True
         )
         if not is_chatgpt and not runtime_skills and not execution.loaded_plugins:
@@ -3447,6 +3471,12 @@ def dispatch_run_to_lensnode(
     the run from its last checkpoint.
     """
 
+    if run.source == Run.Source.AUTOMATION:
+        from .automation import validate_automation_run
+
+        if resume:
+            raise LensNodeDispatchError("AUTOMATION_RESUME_UNSUPPORTED")
+        validate_automation_run(run)
     if run.tenant_id != run.session.tenant_id or not nodes_available_to_tenant(run.tenant_id).filter(
         pk=run.lensnode_id
     ).exists():
@@ -4272,6 +4302,14 @@ def claim_run_dispatch_delivery(
     ).first()
     if attempt is None or attempt.stopped_at is not None:
         return False
+    if run.source == Run.Source.AUTOMATION and not attempt.delivery_connection_id:
+        from .automation import validate_automation_run
+
+        try:
+            validate_automation_run(run)
+        except LensNodeDispatchError as exc:
+            fail_unclaimed_automation_run(run, execution, exc)
+            return False
     protected = requires_protected_run_start(token_hash)
     if protected and (
         expected_admission_id is _UNSPECIFIED_ADMISSION_ID
@@ -4297,6 +4335,21 @@ def claim_run_dispatch_delivery(
     attempt.delivery_workspace_id = workspace_id
     attempt.save(update_fields=["delivery_connection_id", "delivery_executor_instance_id", "delivery_workspace_id"])
     return True
+
+
+def fail_unclaimed_automation_run(run, execution, exc):
+    """End a locked automation Run after its first start grant was denied."""
+
+    now = timezone.now()
+    run.status = Run.Status.FAILED
+    run.error = str(exc)
+    run.finished_at = now
+    run.save(update_fields=["status", "error", "finished_at", "updated_at"])
+    execution.status = RunExecution.Status.FAILED
+    execution.finished_at = now
+    execution.save(update_fields=["status", "finished_at"])
+    release_undispatched_run_reservations(run)
+    fail_running_steps_for_runs([run.id])
 
 
 @transaction.atomic(durable=True)
