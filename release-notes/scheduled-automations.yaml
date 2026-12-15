@@ -1,0 +1,5 @@
+type: feature
+audience: user
+en: Tenant administrators can schedule existing assistants to publish reports in the workspace calendar. Only members with current access to a report's publication scope can open it. Administrators can retry a failed notification without rerunning the assistant. Execution is off by default and must be enabled explicitly.
+zh-CN: 租户管理员可为现有助手设置定时任务，并将报告发布到工作台月历。成员打开报告时须同时符合发布时的可见范围和当前权限。通知失败后可单独重试，无需重新运行助手。自动化执行默认关闭，需显式启用。
+es: Los administradores del inquilino pueden programar asistentes existentes para publicar informes en el calendario del espacio de trabajo. Los miembros solo pueden abrir un informe si cumplen tanto el alcance de publicación como los permisos actuales. Los administradores pueden reintentar una notificación fallida sin volver a ejecutar el asistente. La ejecución está desactivada de forma predeterminada y debe habilitarse explícitamente.
