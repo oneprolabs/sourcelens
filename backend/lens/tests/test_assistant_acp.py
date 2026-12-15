@@ -2,15 +2,30 @@
 
 from uuid import uuid4
 
+from agentcore_metering.adapters.django.models import LLMConfig
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import RequestFactory, TestCase, override_settings
 from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIClient
 
+from accounts.models import Tenant, TenantMembership
 from lens.assistant_runtime import AssistantRuntimeUpdateSerializer
-from lens.models import Assistant, LensNode, Message, Run, RunExecution, Session
-from lens.services import LensNodeDispatchError, select_execution_lensnode
+from lens.models import (
+    Assistant,
+    DataSource,
+    LensNode,
+    LLMConfigScope,
+    MCPServer,
+    Message,
+    Run,
+    RunExecution,
+    Session,
+    Skill,
+)
+from lens.serializers import AssistantSerializer
+from lens.services import LensNodeDispatchError, create_execution_run, select_execution_lensnode
 
 
 class AssistantACPTests(TestCase):
@@ -107,3 +122,145 @@ class AssistantACPTests(TestCase):
         serializer.save()
         assistant.refresh_from_db()
         self.assertTrue(assistant.use_acp)
+
+
+@override_settings(LENS_ACP_OPT_IN_DEFAULT=True)
+class AssistantACPDefaultTests(TestCase):
+    """Select ACP only for newly created assistants that can actually use it."""
+
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="ACP tenant", slug="acp-default")
+        self.node = LensNode.objects.create(
+            name="ACP",
+            owner_tenant=self.tenant,
+            status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
+            labels={"acp_general_chat_v1": True, "acp_code_qa_v1": True},
+            tasks=[{"name": "general_chat"}, {"name": "code_analysis"}],
+        )
+        self.skill = Skill.objects.create(name="Report", tenant=self.tenant)
+        self.model = uuid4()
+
+    def create_assistant(self, **overrides):
+        data = {
+            "name": "New assistant",
+            "slug": str(uuid4()),
+            "tenant": self.tenant,
+            "visibility": Assistant.Visibility.PRIVATE,
+            "capability": Assistant.Capability.GENERAL_CHAT,
+            "agent_model_ref": self.model,
+            "skill_bindings": [{"skill_uuid": self.skill.uuid}],
+        }
+        data.update(overrides)
+        return AssistantSerializer().create(data)
+
+    def test_new_chat_defaults_to_acp_on_a_compatible_tenant_node(self):
+        assistant = self.create_assistant()
+        self.assertTrue(assistant.use_acp)
+        self.assertIsNone(assistant.lensnode)
+        self.assertEqual(select_execution_lensnode(assistant, tenant_id=self.tenant.pk), self.node)
+
+    @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+    def test_tenant_admin_creation_returns_enabled_acp_without_binding_a_node(self):
+        user = get_user_model().objects.create_user(username="acp-creator")
+        TenantMembership.objects.create(user=user, tenant=self.tenant, role=TenantMembership.Role.TENANT_ADMIN)
+        model = LLMConfig.objects.create(scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "chat"})
+        LLMConfigScope.objects.create(config=model, tenant=self.tenant)
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.post(
+            "/api/lens/assistants/",
+            {
+                "name": "API assistant",
+                "slug": "default-acp-api",
+                "capability": "general_chat",
+                "visibility": "private",
+                "agent_model_ref": str(model.uuid),
+                "skill_bindings": [{"skill_uuid": str(self.skill.uuid)}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertTrue(response.data["use_acp"])
+        assistant = Assistant.objects.get(uuid=response.data["uuid"])
+        self.assertIsNone(assistant.lensnode_id)
+        session = Session.objects.create(user=user, tenant=self.tenant, assistant=assistant)
+        run = create_execution_run(session, "Hello", user=user, enqueue=False)
+        self.assertEqual(run.lensnode, self.node)
+        self.assertTrue(run.execution.runtime_snapshot["use_acp"])
+
+    def test_ineligible_assistants_keep_standard_runtime(self):
+        for changes in (
+            {"visibility": Assistant.Visibility.TENANT},
+            {"capability": Assistant.Capability.KNOWLEDGE_QA},
+            {"agent_model_ref": None},
+        ):
+            with self.subTest(changes=changes):
+                self.assertFalse(self.create_assistant(**changes).use_acp)
+
+    def test_no_compatible_or_authorized_node_keeps_standard_runtime(self):
+        self.node.owner_tenant = Tenant.objects.create(name="Other", slug="acp-other")
+        self.node.save(update_fields=["owner_tenant"])
+        self.assertFalse(self.create_assistant().use_acp)
+        self.node.owner_tenant = self.tenant
+        self.node.status = LensNode.Status.OFFLINE
+        self.node.save(update_fields=["owner_tenant", "status"])
+        self.assertFalse(self.create_assistant().use_acp)
+
+    def test_disabled_rollout_keeps_standard_runtime(self):
+        call_command("configure_acp", "prepare-rollback")
+        self.assertFalse(self.create_assistant().use_acp)
+
+    def test_bound_node_and_task_must_be_compatible(self):
+        standard = LensNode.objects.create(
+            name="Standard",
+            owner_tenant=self.tenant,
+            status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
+            tasks=[{"name": "general_chat"}],
+        )
+        self.assertFalse(self.create_assistant(lensnode=standard).use_acp)
+        self.node.tasks = [{"name": "code_analysis"}]
+        self.node.save(update_fields=["tasks"])
+        self.assertFalse(self.create_assistant().use_acp)
+
+    def test_existing_assistant_does_not_switch_when_a_node_appears(self):
+        self.node.status = LensNode.Status.OFFLINE
+        self.node.save(update_fields=["status"])
+        assistant = self.create_assistant()
+        self.node.status = LensNode.Status.ONLINE
+        self.node.save(update_fields=["status"])
+        assistant.refresh_from_db()
+        self.assertFalse(assistant.use_acp)
+
+    def test_editing_existing_assistant_preserves_bound_node_and_runtime(self):
+        assistant = Assistant.objects.create(
+            tenant=self.tenant, name="Existing", slug="existing-runtime", lensnode=self.node,
+            capability=Assistant.Capability.GENERAL_CHAT, visibility=Assistant.Visibility.PRIVATE,
+            agent_model_ref=self.model,
+        )
+        updated = AssistantSerializer().update(assistant, {"name": "Renamed"})
+        self.assertEqual(updated.lensnode_id, self.node.pk)
+        self.assertFalse(updated.use_acp)
+
+    def test_mcp_bindings_do_not_get_silently_dropped(self):
+        mcp = MCPServer.objects.create(name="MCP", tenant=self.tenant, transport="url")
+        assistant = self.create_assistant(mcp_bindings=[{"mcp_uuid": mcp.uuid}])
+        self.assertFalse(assistant.use_acp)
+        self.assertTrue(assistant.mcp_bindings.filter(enabled=True).exists())
+
+    def test_code_analysis_respects_data_location_and_bound_tools(self):
+        self.assertFalse(
+            self.create_assistant(capability=Assistant.Capability.CODE_ANALYSIS, skill_bindings=[]).use_acp
+        )
+        source = DataSource.objects.create(name="Code", tenant=self.tenant, source_type="git", lensnode=self.node)
+        data = {
+            "capability": Assistant.Capability.CODE_ANALYSIS,
+            "skill_bindings": [],
+            "datasource_bindings": [{"datasource": source, "mount_name": "code"}],
+        }
+        self.assertTrue(self.create_assistant(**data).use_acp)
+        self.assertFalse(self.create_assistant(**{**data, "skill_bindings": [{"skill_uuid": self.skill.uuid}]}).use_acp)
+        source.lensnode = LensNode.objects.create(name="Standard", status=LensNode.Status.ONLINE)
+        source.save(update_fields=["lensnode"])
+        self.assertFalse(self.create_assistant(**data).use_acp)

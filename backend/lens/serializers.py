@@ -2006,6 +2006,9 @@ class AssistantSerializer(serializers.ModelSerializer):
                 assistant,
                 collaboration_member_uuids or [],
             )
+        from lens.assistant_runtime import enable_default_acp
+
+        enable_default_acp(assistant)
         check_assistant_model_refs(assistant)
         refresh_routing_description(assistant)
         return assistant

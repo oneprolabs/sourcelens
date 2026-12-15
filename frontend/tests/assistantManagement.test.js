@@ -39,6 +39,7 @@ async function setup(file, overrides = {}) {
     useI18n: () => ({ t: (key) => key, locale: vue.ref('en') }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
     useUserStore: () => ({ delegation: null }),
+    isPlatformAdmin: () => false,
     createLatestRequestRunner,
     assistantManagementIssue,
     assistantVisibility,
@@ -128,6 +129,56 @@ test('management tabs count all rows and model/node filters compose with attenti
   assert.equal(run('filteredAssistants.value.length'), 1)
   run("nodeFilter.value = 'other'")
   assert.equal(run('filteredAssistants.value.length'), 0)
+})
+
+test('tenant administrators see scheduling mode without internal node names', async () => {
+  const { run } = await setup('Assistants.vue', {
+    isPlatformAdmin: () => false,
+    useUserStore: () => ({
+      delegation: null,
+      userInfo: { tenant_role: 'tenant_admin' }
+    })
+  })
+  run(`assistants.value = [
+    {uuid:'a', name:'Bound assistant', status:'active', lensnode:'node', lensnode_name:'prod-report-acp-v2'},
+    {uuid:'b', name:'Automatic assistant', status:'active'}
+  ]; listLoaded.value = true`)
+  assert.equal(
+    run('lensNodeName(assistants.value[0])'),
+    'lensAdmin.assistantPresentation.assignedEnvironment'
+  )
+  assert.equal(
+    run('lensNodeName(assistants.value[1])'),
+    'lensAdmin.assistantPresentation.automaticNode'
+  )
+  assert.equal(run('showNodeDetails.value'), false)
+})
+
+test('platform administrators retain the node name and filter', async () => {
+  const { run } = await setup('Assistants.vue', {
+    isPlatformAdmin: () => true,
+    useUserStore: () => ({ delegation: null, userInfo: { is_superuser: true } })
+  })
+  run(
+    `assistants.value = [{uuid:'a', name:'Assistant', status:'active', lensnode:'node', lensnode_name:'prod-lensnode'}]; listLoaded.value = true`
+  )
+  assert.equal(run('lensNodeName(assistants.value[0])'), 'prod-lensnode')
+  assert.equal(run('showNodeDetails.value'), true)
+})
+
+test('changing to a tenant view clears an inaccessible node filter', async () => {
+  const user = vue.reactive({
+    delegation: null,
+    userInfo: { is_superuser: true }
+  })
+  const { run } = await setup('Assistants.vue', {
+    isPlatformAdmin: (info) => !!info?.is_superuser,
+    useUserStore: () => user
+  })
+  run("nodeFilter.value = 'node'")
+  user.userInfo = { tenant_role: 'tenant_admin' }
+  await vue.nextTick()
+  assert.equal(run('nodeFilter.value'), '')
 })
 
 test('expanding assistant cards appends matches without changing the table page', async () => {

@@ -2498,12 +2498,13 @@
       "needsKnowledge": "Añade y activa una base de conocimiento.",
       "knowledgeStep": "Conocimiento y espacio de trabajo",
       "knowledgeStepHint": "Busca solo en las bases seleccionadas. Define el alcance y añade una guía opcional para el espacio de trabajo.",
-      "quickDefaults": "Presupuesto ilimitado; sin directorios ni extensiones excluidos; sin MCP ni complementos; acceso privado para administradores, con permisos editables después.",
+      "quickDefaults": "Entorno de ejecución seleccionado automáticamente; Codex se usa por defecto cuando corresponde (no admite documentos ni imágenes adjuntos); presupuesto ilimitado; sin directorios ni extensiones excluidos; sin MCP ni complementos; acceso privado para administradores, con permisos editables después.",
       "validationHint": "Revisa los pasos: nombre, identificador, modelo activo, recursos y entornos de Skills."
     },
     "assistantPresentation": {
       "plugins": "Plugins",
       "automaticNode": "Asignación automática",
+      "assignedEnvironment": "Entorno asignado",
       "nodeUnavailable": "Nodo no disponible",
       "noSources": "Sin fuentes seleccionadas",
       "allItems": "Todos los recursos",
@@ -3837,8 +3838,8 @@
       "editTitle": "Editar Asistente"
     },
     "assistantRuntime": {
-      "acp": "Usar ACP",
-      "acpHelp": "Consulta de código de solo lectura con Codex. Requiere un nodo con ACP y un modelo de conversación seleccionado.",
+      "acp": "Usar Codex",
+      "acpHelp": "Usa Codex para este asistente. Requiere un entorno de ejecución compatible y un modelo de conversación seleccionado. No admite documentos ni imágenes adjuntos.",
       "model": "Modelo",
       "defaultModel": "Usar el predeterminado del espacio",
       "thinking": "Modo de razonamiento predeterminado",
@@ -3846,7 +3847,7 @@
       "deep": "Profundo",
       "max_agent_turns": "Máximo de turnos por ejecución",
       "max_tokens": "Presupuesto de tokens",
-      "node": "Nodo de ejecución",
+      "node": "Entorno de ejecución",
       "online": "En línea",
       "unavailable": "No disponible",
       "otherSettings": "Otros ajustes de ejecución",
@@ -3870,7 +3871,7 @@
     "assistantDetail": {
       "owner": "Responsable",
       "resolveIssue": "Resolver",
-      "inspectNode": "Ver nodo",
+      "inspectNode": "Ver entorno de ejecución",
       "basicInformation": "Información básica",
       "executionBudget": "Presupuesto de ejecución",
       "runtime": "Ejecución",

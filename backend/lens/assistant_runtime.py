@@ -11,6 +11,34 @@ from lens.model_checks import build_model_check_settings
 from lens.model_scope import configured_model_ref
 
 
+def enable_default_acp(assistant):
+    """Enable ACP for a new assistant only when its configuration can use it."""
+    if not assistant.tenant_id or not assistant.can_use_acp or not assistant.agent_model_ref:
+        return
+    if assistant.mcp_bindings.filter(enabled=True).exists():
+        return
+    if assistant.capability == "code_analysis" and (
+        not assistant.datasource_bindings.exists()
+        or assistant.skill_bindings.filter(enabled=True).exists()
+        or assistant.plugin_bindings.filter(enabled=True).exists()
+    ):
+        return
+
+    from lens.services import _compatible_execution_lensnodes, supports_acp_runtime
+
+    nodes = _compatible_execution_lensnodes(assistant, tenant_id=assistant.tenant_id)
+    if not any(
+        (not assistant.lensnode_id or node.pk == assistant.lensnode_id)
+        and supports_acp_runtime(node, assistant.capability)
+        for node in nodes
+    ):
+        return
+    if lock_acp_opt_in().value is not True:
+        return
+    assistant.use_acp = True
+    assistant.save(update_fields=["use_acp", "updated_at"])
+
+
 class AssistantRuntimeUpdateSerializer(serializers.Serializer):
     """Accept only the fields displayed in the runtime form."""
 

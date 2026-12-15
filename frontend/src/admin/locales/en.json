@@ -2498,12 +2498,13 @@
       "needsKnowledge": "Add and enable a knowledge base first.",
       "knowledgeStep": "Knowledge & workspace",
       "knowledgeStepHint": "Search only the selected knowledge bases. Choose what to search and optionally add a workspace guide.",
-      "quickDefaults": "Unlimited run budget; no excluded knowledge directories or extensions; no MCP or plugin tools; private access for administrators, with grants editable after creation.",
+      "quickDefaults": "Execution environment selected automatically; Codex is used by default when eligible (document and image attachments are not supported); unlimited run budget; no excluded knowledge directories or extensions; no MCP or plugin tools; private access for administrators, with grants editable after creation.",
       "validationHint": "Check every step: name, slug, active model, required resources, and skill environments."
     },
     "assistantPresentation": {
       "plugins": "Plugins",
       "automaticNode": "Automatic scheduling",
+      "assignedEnvironment": "Assigned environment",
       "nodeUnavailable": "Node unavailable",
       "noSources": "No sources selected",
       "allItems": "All resources",
@@ -3837,8 +3838,8 @@
       "editTitle": "Edit Assistant"
     },
     "assistantRuntime": {
-      "acp": "Use ACP",
-      "acpHelp": "Read-only code Q&A through Codex. Requires an ACP-enabled node and an explicit conversation model.",
+      "acp": "Use Codex",
+      "acpHelp": "Use Codex for this assistant. Requires a compatible execution environment and a selected conversation model. Document and image attachments are not supported.",
       "model": "Model",
       "defaultModel": "Use tenant default",
       "thinking": "Default thinking mode",
@@ -3846,7 +3847,7 @@
       "deep": "Deep",
       "max_agent_turns": "Max turns per run",
       "max_tokens": "Token budget",
-      "node": "Execution node",
+      "node": "Execution environment",
       "online": "Online",
       "unavailable": "Unavailable",
       "otherSettings": "Other runtime settings",
@@ -3870,7 +3871,7 @@
     "assistantDetail": {
       "owner": "Owner",
       "resolveIssue": "Resolve",
-      "inspectNode": "View node",
+      "inspectNode": "View execution environment",
       "basicInformation": "Basic information",
       "executionBudget": "Execution budget",
       "runtime": "Runtime",
