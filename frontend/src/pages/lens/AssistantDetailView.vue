@@ -309,7 +309,7 @@
                 <dd>{{ assistant.max_concurrency ?? emptyValue }}</dd>
               </div>
               <div>
-                <dt>{{ t('lensAdmin.fields.lensnode') }}</dt>
+                <dt>{{ t('lensAdmin.assistantRuntime.node') }}</dt>
                 <dd>
                   {{
                     lensnodeName ||

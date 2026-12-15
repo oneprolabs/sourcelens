@@ -249,7 +249,7 @@
               </option>
             </BaseSelect>
           </div>
-          <div class="filter-control">
+          <div v-if="showNodeDetails" class="filter-control">
             <span>{{ t('lensAdmin.managementChecks.nodeFilter') }}</span>
             <BaseSelect
               v-model="nodeFilter"
@@ -830,6 +830,7 @@ const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
 
 const userStore = useUserStore()
+const showNodeDetails = computed(() => isPlatformAdmin(userStore.userInfo))
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
 const canCreateResources = computed(
   () =>
@@ -846,6 +847,12 @@ const enablementTarget = ref(false)
 const visibilityBatch = ref([])
 const modelFilter = ref('')
 const nodeFilter = ref('')
+watch(showNodeDetails, (visible) => {
+  if (!visible) {
+    nodeFilter.value = ''
+    resetPage()
+  }
+})
 const listError = ref('')
 const listLoaded = ref(false)
 const listRequests = createLatestRequestRunner()
@@ -1236,6 +1243,14 @@ function goNextPage() {
 }
 
 function lensNodeName(value) {
+  if (!showNodeDetails.value) {
+    const uuid = typeof value === 'object' ? value?.lensnode : value
+    return t(
+      uuid
+        ? 'lensAdmin.assistantPresentation.assignedEnvironment'
+        : 'lensAdmin.assistantPresentation.automaticNode'
+    )
+  }
   if (value?.lensnode_name) return value.lensnode_name
   const uuid = typeof value === 'object' ? value?.lensnode : value
   const found = lensnodes.value.find((lensnode) => lensnode.uuid === uuid)
