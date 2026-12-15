@@ -4926,6 +4926,13 @@
     "intro": "{heading} Sigue los pasos para {drawers}. Abre cada paso en el panel lateral; los cambios guardados aparecen aquí. Para empezar, {minimum}. Para consultas y análisis de código, {knowledge}; el chat general puede omitirla. Solo se necesita una conexión si la fuente requiere autenticación. Elige primero el tipo de asistente: las consultas y el análisis añaden conocimiento y espacio de trabajo antes de las herramientas, el chat general va directo a las herramientas y la colaboración inteligente pide colaboradores. Cada ruta acaba con la visibilidad. También puedes usar la creación rápida."
   },
   "automation": {
+    "planStatus": "Estado de la programación",
+    "weeklyDay": "Cada {day}",
+    "nameExample": "Por ejemplo: Informe diario del proyecto",
+    "configuration": "Configuración de la tarea",
+    "scheduleSwitch": "Habilitar ejecuciones programadas: {name}",
+    "openHistory": "Ver historial de ejecuciones: {name}",
+    "stepProgress": "Paso {current} de {total}",
     "viewRun": "Ver ejecución",
     "enableSchedule": "Activar ejecución programada",
     "allStates": "Todos los estados",

@@ -38,20 +38,37 @@ export function calendarDays(month) {
   return days
 }
 
-export function reportColor(id) {
-  const palette = [
-    '#3264ad',
-    '#147a69',
-    '#8e5489',
-    '#a75526',
-    '#6059ab',
-    '#426d38',
-    '#956719',
-    '#28788b'
-  ]
-  const hash = [...id].reduce(
-    (value, char) => (Math.imul(value, 31) + char.charCodeAt(0)) >>> 0,
-    0
-  )
-  return palette[hash % palette.length]
+const reportPalette = [
+  '#2563eb',
+  '#0f766e',
+  '#475569',
+  '#b45309',
+  '#7c3aed',
+  '#be185d',
+  '#4d7c0f',
+  '#0369a1',
+  '#b91c1c',
+  '#4338ca'
+]
+
+export function reportTaskColors(tasks) {
+  const colors = new Map()
+  const used = new Set()
+  const ids = tasks.map(({ uuid }) => uuid).sort()
+  for (const [index, id] of ids.entries()) {
+    const hash = [...id].reduce(
+      (value, char) => (Math.imul(value, 31) + char.charCodeAt(0)) >>> 0,
+      0
+    )
+    let color = `hsl(${(index * 137.508) % 360} 65% 38%)`
+    for (let offset = 0; offset < reportPalette.length; offset++) {
+      const candidate = reportPalette[(hash + offset) % reportPalette.length]
+      if (used.has(candidate)) continue
+      color = candidate
+      break
+    }
+    colors.set(id, color)
+    used.add(color)
+  }
+  return colors
 }

@@ -10,7 +10,7 @@
       :aria-current="reports ? undefined : 'page'"
       :title="t('reportCalendar.sessions')"
     >
-      <MessagesSquare :size="16" aria-hidden="true" />
+      <MessageSquare :size="16" aria-hidden="true" />
       <span>{{ t('reportCalendar.sessions') }}</span>
     </component>
     <component
@@ -19,14 +19,14 @@
       :aria-current="reports ? 'page' : undefined"
       :title="t('reportCalendar.reports')"
     >
-      <CalendarDays :size="16" aria-hidden="true" />
+      <FileText :size="16" aria-hidden="true" />
       <span>{{ t('reportCalendar.reports') }}</span>
     </component>
   </nav>
 </template>
 
 <script setup>
-import { CalendarDays, MessagesSquare } from '@lucide/vue'
+import { FileText, MessageSquare } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -55,28 +55,34 @@ const chatTarget = computed(() => {
 
 <style scoped>
 .workspace-mode {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid var(--color-line, #dbdce0);
-  border-radius: 8px;
-  margin: 6px 0 10px;
+  @apply flex gap-0.5 rounded-lg p-0.5;
+  background: var(--chat-sidebar-shortcut-surface, var(--sl-bg-selected));
 }
 .workspace-mode > * {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 5px;
-  padding: 5px;
-  font-size: 0.8rem;
-  flex: 1;
+  @apply flex min-h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 text-sm font-medium text-theme-secondary;
 }
 .workspace-mode > [aria-current='page'] {
-  @apply bg-surface-sunken font-semibold text-theme;
+  @apply bg-surface font-semibold text-theme shadow-sm;
+}
+.workspace-mode > a:hover {
+  @apply text-theme;
+}
+.workspace-mode > a:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 820px) {
+  .workspace-mode > * {
+    @apply min-h-11;
+  }
 }
 .workspace-mode.compact {
   flex-direction: column;
+  min-width: 0;
+}
+.workspace-mode.compact > * {
+  width: 100%;
+  padding-inline: 0;
 }
 .workspace-mode.compact span span,
 .workspace-mode.compact a span {

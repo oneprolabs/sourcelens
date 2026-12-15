@@ -1,217 +1,328 @@
 <template>
-  <div class="reports-workspace bg-surface text-theme">
-    <aside class="report-sidebar border-line bg-surface">
-      <RouterLink :to="{ name: 'Dashboard' }" class="block py-2">
-        <BrandLogo variant="wordmark" />
-      </RouterLink>
-      <WorkspaceMode reports />
-      <input
-        v-model.trim="search"
-        class="filter-search"
-        type="search"
-        :placeholder="t('reportCalendar.search')"
-        :aria-label="t('reportCalendar.search')"
+  <div
+    class="reports-workspace bg-surface text-theme"
+    :class="{ 'sidebar-collapsed': sidebarCollapsed }"
+  >
+    <aside id="report-sidebar" class="report-sidebar">
+      <div class="report-sidebar-header">
+        <RouterLink :to="{ name: 'Dashboard' }" class="report-brand">
+          <BrandLogo :variant="sidebarCollapsed ? 'mark' : 'wordmark'" />
+        </RouterLink>
+        <WorkspaceMode reports :compact="sidebarCollapsed" />
+      </div>
+      <ReportTaskFilter
+        v-show="!sidebarCollapsed"
+        v-model="selected"
+        :tasks="tasks"
+        :colors="taskColors"
+        class="report-task-filter"
       />
-      <div class="flex flex-wrap gap-2 py-2 text-xs">
-        <button type="button" @click="selectMatches(false)">
-          {{ t('reportCalendar.all') }}
-        </button>
-        <button type="button" @click="selectMatches(true)">
-          {{ t('reportCalendar.invert') }}
-        </button>
-        <button type="button" @click="selected = []">
-          {{ t('reportCalendar.clear') }}
-        </button>
-      </div>
-      <div class="filter-items">
-        <label
-          v-for="task in matchedTasks"
-          :key="task.uuid"
-          class="flex items-start gap-2 py-1.5 text-sm"
-        >
-          <input
-            v-model="selected"
-            type="checkbox"
-            :value="task.uuid"
-            :style="{ accentColor: reportColor(task.uuid) }"
-            class="mt-1"
-          />
-          <span class="break-words">{{ task.name }}</span>
-        </label>
-        <p
-          v-if="!matchedTasks.length && !loading"
-          class="py-3 text-sm text-theme-muted"
-        >
-          {{ t('reportCalendar.noTasks') }}
-        </p>
-      </div>
     </aside>
-    <main class="calendar-main">
-      <header class="calendar-heading">
-        <h1 class="text-xl font-semibold">{{ t('reportCalendar.title') }}</h1>
-        <div class="flex items-center gap-2">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :aria-label="t('reportCalendar.previous')"
-            :disabled="loading || !month"
-            @click="move(-1)"
-          >
-            <ChevronLeft :size="16" aria-hidden="true" />
-          </BaseButton>
-          <span
-            class="min-w-28 text-center text-sm font-medium"
-            aria-live="polite"
-            >{{ monthLabel }}</span
-          >
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :aria-label="t('reportCalendar.next')"
-            :disabled="loading || !month"
-            @click="move(1)"
-          >
-            <ChevronRight :size="16" aria-hidden="true" />
-          </BaseButton>
-        </div>
-      </header>
-      <p v-if="error" role="alert" class="mt-4 text-red-700">
-        {{ t('reportCalendar.error') }}
-        <button type="button" class="underline" @click="load()">
-          {{ t('reportCalendar.retry') }}
+    <main class="report-content">
+      <header class="report-topbar">
+        <button
+          type="button"
+          class="report-sidebar-toggle"
+          :aria-label="
+            t(sidebarCollapsed ? 'common.expand' : 'common.collapse')
+          "
+          :aria-expanded="!sidebarCollapsed"
+          aria-controls="report-sidebar"
+          @click="sidebarCollapsed = !sidebarCollapsed"
+        >
+          <component
+            :is="sidebarCollapsed ? PanelLeftOpen : PanelLeftClose"
+            :size="16"
+            aria-hidden="true"
+          />
         </button>
-      </p>
-      <p v-if="loading" role="status" class="py-2 text-sm text-theme-muted">
-        {{ t('common.loading') }}
-      </p>
-      <div v-if="month" class="calendar-scroll">
-        <div class="calendar-grid border-line" :aria-label="monthLabel">
-          <div
-            v-for="label in weekdays"
-            :key="label"
-            class="weekday bg-surface-sunken"
+      </header>
+      <section
+        class="report-calendar-view"
+        :aria-label="t('reportCalendar.title')"
+      >
+        <div class="calendar-layout">
+          <header class="calendar-heading">
+            <div>
+              <h1 class="text-2xl font-semibold">
+                {{ t('reportCalendar.title') }}
+              </h1>
+              <p class="mt-1 text-sm text-theme-secondary">
+                {{ t('reportCalendar.hint') }}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <BaseButton
+                variant="outline"
+                size="sm"
+                :disabled="loading || !month"
+                @click="load(null)"
+              >
+                {{ t('reportCalendar.currentMonth') }}
+              </BaseButton>
+              <div class="calendar-navigation">
+                <BaseButton
+                  variant="ghost"
+                  size="sm"
+                  :aria-label="t('reportCalendar.previous')"
+                  :disabled="loading || !month"
+                  @click="move(-1)"
+                >
+                  <ChevronLeft :size="18" aria-hidden="true" />
+                </BaseButton>
+                <h2
+                  aria-live="polite"
+                  class="calendar-month text-sm font-semibold"
+                >
+                  {{ monthLabel }}
+                </h2>
+                <BaseButton
+                  variant="ghost"
+                  size="sm"
+                  :aria-label="t('reportCalendar.next')"
+                  :disabled="loading || !month"
+                  @click="move(1)"
+                >
+                  <ChevronRight :size="18" aria-hidden="true" />
+                </BaseButton>
+              </div>
+            </div>
+          </header>
+          <p v-if="error" role="alert" class="mb-2 text-sm text-red-700">
+            {{ t('reportCalendar.error') }}
+            <button type="button" class="underline" @click="load()">
+              {{ t('reportCalendar.retry') }}
+            </button>
+          </p>
+          <p v-if="loading" role="status" class="mb-2 text-sm text-theme-muted">
+            {{ t('common.loading') }}
+          </p>
+          <p
+            v-else-if="month && !error"
+            role="status"
+            class="mb-2 text-xs text-theme-secondary"
           >
-            {{ label }}
-          </div>
-          <div
-            v-for="day in days"
-            :key="day.date"
-            class="day-cell"
-            :class="!day.inMonth && 'bg-surface-sunken text-theme-muted'"
-          >
-            <button
-              v-if="day.inMonth"
-              type="button"
-              class="day-number"
-              :aria-label="t('reportCalendar.openDay', { date: day.date })"
-              @click="openDay(day.date)"
-            >
-              {{ day.day }}
-            </button>
-            <span v-else class="day-number opacity-55">{{ day.day }}</span>
-            <button
-              v-for="report in (byDate[day.date] || []).slice(0, 2)"
-              v-show="day.inMonth"
-              :key="report.uuid"
-              type="button"
-              class="report-entry"
-              :style="{ '--report-color': reportColor(report.task_uuid) }"
-              :title="`${reportTime(report)} · ${report.title}`"
-              @click="openReport(report.uuid)"
-            >
-              <time :datetime="report.scheduled_at">{{
-                reportTime(report)
-              }}</time>
-              <span class="truncate">{{ report.title }}</span>
-            </button>
-            <button
-              v-if="day.inMonth && (byDate[day.date]?.length || 0) > 2"
-              type="button"
-              class="more"
-              @click="openDay(day.date)"
-            >
-              {{
-                t('reportCalendar.more', { count: byDate[day.date].length - 2 })
-              }}
-            </button>
+            {{
+              monthCount
+                ? t(
+                    'reportCalendar.monthCount',
+                    { count: monthCount },
+                    monthCount
+                  )
+                : t('reportCalendar.noReports')
+            }}
+            · {{ zoneLabel }}
+          </p>
+          <div v-if="month" class="calendar-scroll">
+            <table class="calendar-grid" :aria-label="monthLabel">
+              <thead>
+                <tr>
+                  <th v-for="label in weekdays" :key="label" scope="col">
+                    {{ label }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="week in weeks" :key="week[0].date">
+                  <td v-for="day in week" :key="day.date">
+                    <div
+                      v-if="day.inMonth"
+                      class="calendar-day"
+                      :class="{ 'calendar-day-current': day.date === today }"
+                    >
+                      <button
+                        type="button"
+                        class="calendar-date"
+                        :aria-label="
+                          t('reportCalendar.openDay', { date: day.date })
+                        "
+                        :aria-current="day.date === today ? 'date' : undefined"
+                        aria-haspopup="dialog"
+                        @click="openDay(day.date)"
+                      >
+                        <time
+                          class="calendar-day-number"
+                          :datetime="day.date"
+                          >{{ day.day }}</time
+                        >
+                      </button>
+                      <button
+                        v-for="report in (byDate[day.date] || []).slice(0, 2)"
+                        :key="report.uuid"
+                        type="button"
+                        class="calendar-entry"
+                        :style="{
+                          '--report-task-color': taskColors.get(
+                            report.task_uuid
+                          )
+                        }"
+                        :title="`${reportTime(report)} · ${report.title}`"
+                        aria-haspopup="dialog"
+                        @click="openReport(report.uuid, day.date)"
+                      >
+                        <time :datetime="report.scheduled_at">{{
+                          reportTime(report)
+                        }}</time>
+                        <span class="truncate">{{ report.title }}</span>
+                      </button>
+                      <button
+                        v-if="(byDate[day.date]?.length || 0) > 2"
+                        type="button"
+                        class="calendar-more"
+                        aria-haspopup="dialog"
+                        @click="openDay(day.date)"
+                      >
+                        {{
+                          t('reportCalendar.more', {
+                            count: byDate[day.date].length - 2
+                          })
+                        }}
+                      </button>
+                    </div>
+                    <div v-else class="calendar-day calendar-day-adjacent">
+                      <time
+                        class="calendar-day-number"
+                        :datetime="day.date"
+                        :title="day.date"
+                        >{{ day.day }}</time
+                      >
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
-      </div>
+      </section>
     </main>
     <BaseDrawer
       :show="!!openDate || !!detailId"
-      :title="detail?.title || openDate || t('reportCalendar.reports')"
+      :title="
+        t(detailId ? 'reportCalendar.details' : 'reportCalendar.dayReports')
+      "
       :subtitle="
-        detail
-          ? `${dateInZone(detail.scheduled_at, zone)} · ${reportTime(detail)}`
+        openDate
+          ? `${openDate} · ${zoneLabel} · ${t('reportCalendar.reportCount', { count: byDate[openDate]?.length || 0 }, byDate[openDate]?.length || 0)}`
           : undefined
       "
+      width="3xl"
       @close="closeDrawer"
     >
       <template v-if="detailId">
-        <button
+        <BaseButton
           v-if="openDate"
-          type="button"
-          class="mb-4 text-primary-600"
-          @click="closeReport"
+          class="mb-4"
+          ref="backButton"
+          size="sm"
+          variant="ghost"
+          @click="backToDay"
         >
+          <ArrowLeft :size="16" aria-hidden="true" />
           {{ t('reportCalendar.backToDay') }}
-        </button>
+        </BaseButton>
         <p v-if="detailError" role="alert" class="text-sm text-red-700">
           {{ t('reportCalendar.unavailable') }}
         </p>
         <p v-else-if="!detail" role="status">{{ t('common.loading') }}</p>
-        <template v-else>
-          <p class="whitespace-pre-wrap break-words text-sm">
-            {{ detail.summary }}
-          </p>
-          <div class="mt-6 flex flex-wrap gap-2">
+        <article v-else class="grid gap-4">
+          <header>
+            <p class="text-xs text-theme-secondary">
+              {{ dateInZone(detail.scheduled_at, zone) }}
+              {{ reportTime(detail) }} · {{ zone }}
+            </p>
+            <h2 class="mt-1 break-words text-xl font-semibold">
+              {{ detail.title }}
+            </h2>
+          </header>
+          <div class="report-summary">
+            <h3 class="text-xs font-semibold text-theme-secondary">
+              {{ t('reportCalendar.summary') }}
+            </h3>
+            <p
+              class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed"
+            >
+              {{ detail.summary }}
+            </p>
+          </div>
+          <section
+            class="report-file"
+            :aria-label="t('reportCalendar.artifact')"
+          >
+            <FileText
+              :size="20"
+              class="shrink-0 text-theme-secondary"
+              aria-hidden="true"
+            />
+            <div class="min-w-0 flex-1">
+              <h3 class="break-words text-sm font-medium">
+                {{ t('reportCalendar.artifact') }}
+              </h3>
+              <p class="text-xs text-theme-secondary">HTML / Markdown</p>
+            </div>
             <BaseButton
+              size="sm"
               variant="outline"
               :disabled="artifactBusy"
+              aria-haspopup="dialog"
               @click="preview"
               >{{ t('reportCalendar.preview') }}</BaseButton
             >
-            <details>
+            <details class="report-download" @keydown.esc="closeDownloadMenu">
               <summary class="download-label">
                 {{ t('reportCalendar.download') }}
+                <ChevronDown :size="14" aria-hidden="true" />
               </summary>
-              <div class="mt-1 flex gap-2">
-                <BaseButton
+              <div class="report-formats sl-dropdown-panel">
+                <button
                   v-for="format in ['html', 'md']"
                   :key="format"
-                  size="sm"
-                  variant="outline"
+                  type="button"
+                  class="sl-dropdown-item sl-dropdown-list-item w-full px-3 text-left hover:bg-line-soft"
                   :disabled="artifactBusy"
                   @click="download(format)"
-                  >{{ format === 'html' ? 'HTML' : 'Markdown' }}</BaseButton
                 >
+                  {{ format === 'html' ? 'HTML' : 'Markdown' }}
+                </button>
               </div>
             </details>
-          </div>
-        </template>
+          </section>
+        </article>
       </template>
       <template v-else>
-        <p v-if="!byDate[openDate]?.length" class="text-sm text-theme-muted">
+        <ul v-if="byDate[openDate]?.length" ref="dayList" class="space-y-2">
+          <li v-for="report in byDate[openDate]" :key="report.uuid">
+            <button
+              type="button"
+              class="day-report"
+              :data-report-id="report.uuid"
+              @click="openFromDay(report.uuid)"
+            >
+              <span
+                class="size-2 shrink-0 rounded-full"
+                :style="{ backgroundColor: taskColors.get(report.task_uuid) }"
+                aria-hidden="true"
+              />
+              <time
+                class="text-sm tabular-nums text-theme-secondary"
+                :datetime="report.scheduled_at"
+                >{{ reportTime(report) }}</time
+              >
+              <span class="min-w-0 flex-1 break-words text-sm font-medium">{{
+                report.title
+              }}</span>
+              <ChevronRight :size="16" aria-hidden="true" />
+            </button>
+          </li>
+        </ul>
+        <p v-else role="status" class="text-sm text-theme-secondary">
           {{ t('reportCalendar.emptyDay') }}
         </p>
-        <button
-          v-for="report in [...(byDate[openDate] || [])].reverse()"
-          :key="report.uuid"
-          type="button"
-          class="report-entry day-entry"
-          :style="{ '--report-color': reportColor(report.task_uuid) }"
-          @click="openReport(report.uuid)"
-        >
-          <time>{{ reportTime(report) }}</time
-          ><span>{{ report.title }}</span>
-        </button>
       </template>
     </BaseDrawer>
     <BaseModal
       :show="!!previewHtml"
-      :title="detail?.title || t('reportCalendar.preview')"
-      max-width="4xl"
+      :title="t('reportCalendar.previewTitle', { title: detail?.title })"
+      max-width="3xl"
       @close="previewHtml = ''"
     >
       <iframe
@@ -227,8 +338,16 @@
 </template>
 
 <script setup>
-import { ChevronLeft, ChevronRight } from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  PanelLeftClose,
+  PanelLeftOpen
+} from '@lucide/vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -238,6 +357,7 @@ import {
   listAutomationReports
 } from '@/api/automations'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
+import ReportTaskFilter from '@/components/lens/ReportTaskFilter.vue'
 import WorkspaceMode from '@/components/lens/WorkspaceMode.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
@@ -245,7 +365,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import {
   calendarDays,
   dateInZone,
-  reportColor,
+  reportTaskColors,
   shiftMonth
 } from '@/utils/reportCalendar'
 
@@ -258,30 +378,40 @@ const zone = ref('UTC')
 const month = ref('')
 let requestedMonth
 const tasks = ref([])
+const taskColors = computed(() => reportTaskColors(tasks.value))
 const rows = ref([])
 const selected = ref([])
-const search = ref('')
+const sidebarCollapsed = ref(false)
 const openDate = ref('')
 const detailId = ref('')
 const detail = ref(null)
+const dayList = ref(null)
+const backButton = ref(null)
 const detailError = ref(false)
 const artifactBusy = ref(false)
 const previewHtml = ref('')
-const days = computed(() => calendarDays(month.value))
-const matchedTasks = computed(() =>
-  tasks.value.filter((task) =>
-    task.name.toLocaleLowerCase().includes(search.value.toLocaleLowerCase())
+const today = computed(() => dateInZone(Date.now(), zone.value))
+const zoneLabel = computed(() =>
+  zone.value === 'Asia/Shanghai' ? t('reportCalendar.beijingTime') : zone.value
+)
+const weeks = computed(() => {
+  const days = calendarDays(month.value)
+  return Array.from({ length: days.length / 7 }, (_, index) =>
+    days.slice(index * 7, index * 7 + 7)
   )
-)
-const monthLabel = computed(() =>
-  month.value
-    ? new Intl.DateTimeFormat(locale.value, {
-        timeZone: 'UTC',
-        year: 'numeric',
-        month: 'long'
-      }).format(new Date(`${month.value}-01T00:00:00Z`))
-    : ''
-)
+})
+const monthLabel = computed(() => {
+  if (!month.value) return ''
+  if (locale.value === 'zh-CN') {
+    const [year, number] = month.value.split('-')
+    return `${year} 年 ${Number(number)} 月`
+  }
+  return new Intl.DateTimeFormat(locale.value, {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'long'
+  }).format(new Date(`${month.value}-01T00:00:00Z`))
+})
 const weekdays = computed(() =>
   Array.from({ length: 7 }, (_, i) =>
     new Intl.DateTimeFormat(locale.value, {
@@ -293,13 +423,19 @@ const weekdays = computed(() =>
 const byDate = computed(() => {
   const visible = new Set(selected.value)
   const days = {}
-  for (const row of rows.value) {
+  for (const row of [...rows.value].reverse()) {
     if (!visible.has(row.task_uuid)) continue
     const date = dateInZone(row.scheduled_at, zone.value)
     ;(days[date] ??= []).push(row)
   }
   return days
 })
+const monthCount = computed(() =>
+  Object.values(byDate.value).reduce(
+    (count, entries) => count + entries.length,
+    0
+  )
+)
 
 function reportTime(report) {
   return new Intl.DateTimeFormat(locale.value, {
@@ -315,7 +451,7 @@ async function load(target = requestedMonth) {
   loading.value = true
   error.value = false
   try {
-    const data = await listAutomationReports(target)
+    const data = await listAutomationReports(target || undefined)
     const oldTasks = new Set(tasks.value.map(({ uuid }) => uuid))
     const oldSelected = new Set(selected.value)
     tasks.value = data.tasks
@@ -336,21 +472,13 @@ function move(delta) {
   load(shiftMonth(month.value, delta))
 }
 
-function selectMatches(invert) {
-  const retained = new Set(selected.value)
-  for (const { uuid } of matchedTasks.value) {
-    if (invert && retained.has(uuid)) retained.delete(uuid)
-    else retained.add(uuid)
-  }
-  selected.value = [...retained]
-}
-
 function openDay(date) {
   openDate.value = date
   closeReport()
 }
 
-async function openReport(uuid) {
+async function openReport(uuid, date = openDate.value) {
+  openDate.value = date
   detail.value = null
   detailError.value = false
   detailId.value = uuid
@@ -360,6 +488,22 @@ async function openReport(uuid) {
   } catch {
     if (detailId.value === uuid) detailError.value = true
   }
+}
+
+async function openFromDay(uuid) {
+  void openReport(uuid)
+  await nextTick()
+  backButton.value?.$el.focus()
+}
+
+async function backToDay() {
+  const id = detailId.value
+  closeReport()
+  await nextTick()
+  const button =
+    dayList.value?.querySelector(`[data-report-id="${CSS.escape(id)}"]`) ||
+    dayList.value?.querySelector('button')
+  button?.focus()
 }
 
 function closeReport() {
@@ -397,6 +541,14 @@ async function preview() {
   previewHtml.value = (await artifact('html', false)) || ''
 }
 
+function closeDownloadMenu(event) {
+  const menu = event.currentTarget
+  if (!menu.open) return
+  event.stopPropagation()
+  menu.open = false
+  menu.querySelector('summary')?.focus()
+}
+
 async function download(format) {
   const uuid = detailId.value
   const data = await artifact(format, true)
@@ -418,103 +570,285 @@ onMounted(() => {
 <style scoped>
 .reports-workspace {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
-  min-height: 100dvh;
+  grid-template-columns: 282px minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  --report-sidebar-surface: #f3f3f5;
+}
+[data-theme='dark'] .reports-workspace {
+  --report-sidebar-surface: #1b1c20;
+}
+.reports-workspace.sidebar-collapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
 }
 .report-sidebar {
-  border-inline-end-width: 1px;
-  padding: 16px;
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--report-sidebar-surface);
 }
-.filter-search {
-  @apply w-full rounded-md border border-line bg-surface px-2 py-1.5 text-sm;
+.report-sidebar-header {
+  padding: 1rem 0.75rem 0.75rem;
 }
-.filter-items {
-  max-height: 70vh;
+.report-brand {
+  display: flex;
+  align-items: center;
+  height: 3rem;
+  margin-bottom: 0.5rem;
+}
+.sidebar-collapsed .report-brand {
+  justify-content: center;
+}
+.report-task-filter {
+  flex: 1;
+  min-height: 0;
+  margin: 0.75rem 0.5rem;
   overflow-y: auto;
 }
-.calendar-main {
-  padding: clamp(14px, 3vw, 40px);
-  min-width: 0;
-}
-.calendar-heading {
+.report-content {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.report-topbar {
+  display: flex;
+  align-items: center;
+  height: 3.5rem;
+  padding-inline: 0.75rem;
+  flex: none;
+}
+.report-sidebar-toggle {
+  @apply grid size-9 place-items-center rounded-md text-theme-secondary hover:bg-surface-hover;
 }
 .calendar-scroll {
   overflow: auto;
 }
-.calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  border-width: 1px 0 0 1px;
-  min-width: 630px;
+
+.report-calendar-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
-.weekday,
-.day-cell {
-  @apply border-b border-r border-line;
-  padding: 6px;
+.calendar-layout {
+  max-width: 90rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 2.25vw, 1.75rem);
 }
-.weekday {
-  font-size: 0.8rem;
-  text-align: center;
+.calendar-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1rem;
 }
-.day-cell {
-  height: 113px;
-  min-width: 0;
-}
-.day-number {
-  font-size: 0.8rem;
-  display: inline-block;
-  padding: 0 4px;
-}
-button.day-number:hover,
-.more:hover {
-  text-decoration: underline;
-}
-.report-entry {
-  @apply w-full rounded bg-surface-sunken text-left;
+.calendar-navigation {
   display: flex;
   align-items: center;
-  gap: 5px;
-  border-inline-start: 3px solid var(--report-color);
-  padding: 2px 4px;
-  margin-top: 3px;
-  font-size: 0.75rem;
+  gap: 0.375rem;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 0.625rem;
 }
-.report-entry:hover {
-  @apply bg-surface-sunken;
-  text-decoration: underline;
-}
-.report-entry time {
+.calendar-month {
+  min-width: 6.75rem;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.day-entry {
-  padding: 8px;
-  margin-bottom: 6px;
-  font-size: 0.875rem;
+.calendar-grid {
+  --calendar-day-height: 7.75rem;
+  width: 100%;
+  min-width: 28rem;
+  table-layout: fixed;
+  border-collapse: collapse;
 }
-.more {
-  @apply text-theme-muted;
+.calendar-grid :is(th, td) {
+  border: 1px solid var(--sl-border-default);
+}
+.calendar-grid th {
+  padding: 0.45rem 0;
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-secondary);
   font-size: 0.75rem;
-  padding: 2px 4px;
+  font-weight: 500;
+}
+.calendar-grid td {
+  padding: 0;
+  vertical-align: top;
+}
+.calendar-day-adjacent {
+  background: var(--sl-bg-hover);
+  color: var(--sl-text-muted);
+}
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  width: 100%;
+  height: var(--calendar-day-height);
+  padding: 0.4rem;
+  text-align: left;
+}
+.calendar-date,
+.calendar-more {
+  min-height: 1.5rem;
+  border-radius: 0.25rem;
+  text-align: left;
+}
+.calendar-date {
+  display: flex;
+  align-items: flex-start;
+}
+.calendar-date:only-child {
+  flex: 1;
+}
+.calendar-date:hover,
+.calendar-more:hover {
+  background: var(--sl-bg-hover);
+}
+.calendar-day button:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+}
+.calendar-day-number {
+  align-self: start;
+  min-width: 1.35rem;
+  padding: 0.125rem;
+  border-radius: 0.375rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-day-current .calendar-day-number {
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+  font-weight: 700;
+}
+.calendar-entry {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-height: 1.5rem;
+  min-width: 0;
+  overflow: hidden;
+  border-inline-start: 2px solid
+    var(--report-task-color, var(--sl-brand-strong));
+  border-radius: 0.25rem;
+  background: var(--sl-bg-hover);
+  background: color-mix(
+    in srgb,
+    var(--report-task-color, var(--sl-brand-strong)) 14%,
+    var(--sl-bg-surface)
+  );
+  color: var(--sl-text-primary);
+  padding: 0.125rem 0.25rem;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.calendar-entry:hover {
+  box-shadow: inset 0 0 0 1px var(--report-task-color, var(--sl-brand-strong));
+}
+.calendar-entry > :first-child {
+  flex: none;
+  font-weight: 600;
+}
+.calendar-more {
+  padding-inline: 0.25rem;
+  color: var(--sl-text-secondary);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+@media (max-width: 820px) {
+  .calendar-grid {
+    --calendar-day-height: 9rem;
+  }
+  .calendar-day {
+    padding: 0.2rem;
+  }
+  .calendar-entry {
+    display: block;
+  }
+  .calendar-entry > * {
+    display: block;
+  }
+}
+
+.day-report {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 0.625rem;
+  text-align: left;
+}
+.day-report:hover {
+  background: var(--sl-bg-hover);
+}
+.day-report:focus-visible {
+  outline: 2px solid var(--sl-accent);
+}
+
+.report-summary,
+.report-file {
+  border: 1px solid var(--sl-border-default);
+  border-radius: 0.75rem;
+  padding: 0.875rem;
+}
+.report-summary {
+  background: var(--sl-bg-hover);
+}
+.report-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.report-download {
+  position: relative;
 }
 .download-label {
-  @apply cursor-pointer rounded-md border border-line px-4 py-2 text-sm;
+  @apply inline-flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-lg border border-line px-3 text-xs;
+}
+.download-label::-webkit-details-marker {
+  display: none;
+}
+.report-formats {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0;
+  top: calc(100% + 0.25rem);
+  display: grid;
+  min-width: 8rem;
+  padding: 0.25rem;
 }
 @media (max-width: 720px) {
-  .reports-workspace {
+  .reports-workspace,
+  .reports-workspace.sidebar-collapsed {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
-  .report-sidebar {
-    border-inline-end-width: 0;
-    @apply border-b;
+  .report-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
-  .filter-items {
-    max-height: 150px;
+  .report-brand {
+    margin: 0;
+  }
+  .report-task-filter {
+    flex: none;
+    max-height: 11rem;
+  }
+  .report-topbar {
+    height: 2.75rem;
   }
 }
 </style>

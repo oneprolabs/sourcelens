@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   calendarDays,
   dateInZone,
+  reportTaskColors,
   shiftMonth
 } from '../src/utils/reportCalendar.js'
 
@@ -26,4 +27,11 @@ test('report date is computed in the workspace zone across a UTC month boundary'
   assert.equal(dateInZone(instant, 'Asia/Shanghai'), '2027-01-01')
   assert.equal(dateInZone(instant, 'UTC'), '2026-12-31')
   assert.equal(shiftMonth('2026-12', 1), '2027-01')
+})
+
+test('authorized report tasks keep distinct colors when the list order changes', () => {
+  const tasks = Array.from({ length: 13 }, (_, i) => ({ uuid: `task-${i}` }))
+  const colors = reportTaskColors(tasks)
+  assert.equal(new Set(colors.values()).size, tasks.length)
+  assert.deepEqual(reportTaskColors([...tasks].reverse()), colors)
 })

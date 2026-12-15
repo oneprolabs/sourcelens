@@ -4926,6 +4926,13 @@
     "intro": "{heading}把租户从零配到可用的路线，{drawers}：点每一段的按钮，在右侧抽屉里填写，保存后这里立即显示结果。最少只要{minimum}；做「知识问答 / 代码分析」助手时还需要{knowledge}（只用「通用对话」可以跳过）。连接只在知识库需要认证时才用。创建助手时先选类型，再按类型引导（问答 / 代码分析：基础与模型 → 知识库与工作区 → 插件 → 可见性；通用对话：基础与模型 → 插件 → 可见性；智能协作：基础与模型 → 协作成员 → 可见性），也可一键创建。"
   },
   "automation": {
+    "planStatus": "计划状态",
+    "weeklyDay": "每{day}",
+    "nameExample": "例如：项目日报",
+    "configuration": "任务配置",
+    "scheduleSwitch": "启用定时执行：{name}",
+    "openHistory": "查看运行记录：{name}",
+    "stepProgress": "第 {current} 步，共 {total} 步",
     "viewRun": "查看运行详情",
     "enableSchedule": "启用定时执行",
     "allStates": "全部状态",
@@ -4983,10 +4990,10 @@
       "AUTOMATION_NO_OUTPUT": "运行未返回报告内容。"
     },
     "title": "自动化",
-    "description": "为现有助手配置执行计划、报告可见范围和通知渠道。",
-    "create": "新建自动化任务",
-    "edit": "编辑自动化任务",
-    "search": "搜索任务名称或执行助手",
+    "description": "安排助手定时执行，发布站内报告，并按需通知指定渠道。",
+    "create": "新建自动化",
+    "edit": "编辑自动化",
+    "search": "搜索任务或助手",
     "loadError": "无法加载自动化任务。",
     "retry": "重试",
     "noMatches": "没有符合搜索条件的任务。",

@@ -3,32 +3,42 @@
     show
     :close-on-backdrop="false"
     :title="t(task ? 'automation.edit' : 'automation.create')"
-    :subtitle="t('automation.description')"
-    width="3xl"
+    :subtitle="
+      task
+        ? t('automation.description')
+        : t('automation.stepProgress', {
+            current: step + 1,
+            total: steps.length
+          })
+    "
+    panel-class="automation-panel"
     @close="cancel"
   >
-    <template v-if="!task" #tabs>
+    <form id="automation-editor" class="space-y-6" @submit.prevent="advance">
       <ol
-        class="grid grid-cols-2 gap-2 border-b border-line px-6 py-3 text-xs sm:grid-cols-4"
+        v-if="!task"
+        class="grid grid-cols-4 gap-2 border-b border-line pb-4"
+        :aria-label="
+          t('automation.stepProgress', {
+            current: step + 1,
+            total: steps.length
+          })
+        "
       >
         <li
           v-for="(key, index) in steps"
           :key="key"
           :aria-current="index === step ? 'step' : undefined"
-          class="rounded-md px-2 py-1.5"
-          :class="
-            index === step
-              ? 'bg-surface-sunken font-semibold text-theme'
-              : 'text-theme-muted'
-          "
+          class="automation-create-step"
         >
-          {{ index + 1 }}. {{ t(`automation.steps.${key}`) }}
+          <span class="automation-step-number" aria-hidden="true">{{
+            step > index ? '✓' : index + 1
+          }}</span>
+          <span>{{ t(`automation.steps.${key}`) }}</span>
         </li>
       </ol>
-    </template>
-    <form id="automation-editor" class="space-y-6" @submit.prevent="advance">
       <fieldset v-if="task || step === 0" class="space-y-4">
-        <legend class="automation-legend">
+        <legend :class="task ? 'automation-legend' : 'sr-only'">
           {{ t('automation.steps.basic') }}
         </legend>
         <label class="automation-field">
@@ -36,6 +46,7 @@
           <input
             v-model.trim="form.name"
             name="name"
+            :placeholder="t('automation.nameExample')"
             required
             maxlength="160"
             class="automation-control"
@@ -519,5 +530,38 @@ onMounted(loadCatalog)
 }
 .automation-choices label {
   @apply flex items-center gap-2;
+}
+.automation-create-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--sl-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.automation-step-number {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 50%;
+}
+.automation-create-step[aria-current='step'] {
+  color: var(--sl-text-primary);
+  font-weight: 600;
+}
+.automation-create-step[aria-current='step'] .automation-step-number {
+  border-color: var(--sl-accent);
+  background: var(--sl-brand-soft);
+  color: var(--sl-brand-strong);
+}
+@media (max-width: 520px) {
+  .automation-create-step {
+    flex-direction: column;
+    gap: 0.25rem;
+    text-align: center;
+  }
 }
 </style>

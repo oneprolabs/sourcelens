@@ -4926,6 +4926,13 @@
     "intro": "{heading} Follow the steps to {drawers}. Open each step in the side drawer; saved changes appear here. To get started, {minimum}. For knowledge Q&A and code analysis, {knowledge}; general chat can skip it. A connection is only needed when the source requires authentication. Choose an assistant type first: Q&A/code analysis adds knowledge and workspace before tools, general chat goes straight to tools, and smart collaboration asks for collaborators. Each path ends with visibility. You can also use quick creation."
   },
   "automation": {
+    "planStatus": "Schedule status",
+    "weeklyDay": "Every {day}",
+    "nameExample": "For example: Daily project report",
+    "configuration": "Task configuration",
+    "scheduleSwitch": "Enable scheduled runs: {name}",
+    "openHistory": "View run history: {name}",
+    "stepProgress": "Step {current} of {total}",
     "viewRun": "View run",
     "enableSchedule": "Enable scheduled execution",
     "allStates": "All statuses",
