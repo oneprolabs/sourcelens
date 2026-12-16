@@ -186,7 +186,7 @@ def _validation_codes(issues):
 def complete_with_sources(
     payload, call_model, sources, cancel_event, usage, *, max_turns, max_tools, notify, additional_tools=(),
     allowed_source_tools=None, guidance=SOURCE_GUIDANCE, tool_budget=None, validate_candidate=None,
-    capabilities=None,
+    capabilities=None, recover_unavailable_tools=False,
 ):
     """Handle approved source tools here; never forward native tool calls to Codex."""
     messages = [*payload["messages"], {"role": "system", "content": guidance}]
@@ -255,7 +255,8 @@ def complete_with_sources(
             raise ACPFailure(
                 "tool_selection", "tools_not_offered", "ACP source tool budget reached", call_id=call_id,
             )
-        if any(call["function"]["name"] not in source_tools | registered.keys() for call in calls):
+        available = source_tools | registered.keys()
+        if not recover_unavailable_tools and any(call["function"]["name"] not in available for call in calls):
             raise ACPFailure(
                 "tool_selection", "unexpected_tool", "Unexpected ACP source tool", call_id=call_id,
             )
@@ -272,6 +273,15 @@ def complete_with_sources(
                 raise ValueError("ACP run cancelled")
             function = call["function"]
             tool = function["name"]
+            if tool not in available:
+                messages.append({
+                    "role": "tool", "tool_call_id": call["id"],
+                    "content": json.dumps({
+                        "error": "TOOL_NOT_AVAILABLE",
+                        "message": "Use an offered tool or finish if the required work is already complete.",
+                    }),
+                })
+                continue
             tool_call_id = f"acp-tool:{uuid4()}"
             started_at = monotonic()
             notify("tool.started", call_id=tool_call_id, name=tool)
@@ -442,7 +452,9 @@ class LensACPRuntime:
                             "\n\nThis is an unattended tenant automation. Read bound Skills for their "
                             "reporting instructions; do not run their scripts, call Skill APIs, or ask "
                             "for approval. Save each final file with save_automation_file even if a "
-                            "bound Skill describes a different delivery method."
+                            "bound Skill describes a different delivery method. The workspace guide below "
+                            "can be used directly; do not reread it or repeat completed lookups. Once all "
+                            "requested files have been saved successfully, summarize the result and finish."
                         )
                         if command.get("automation_reference_time"):
                             guidance += f" Scheduled time: {command['automation_reference_time']}."
@@ -480,6 +492,7 @@ class LensACPRuntime:
                         tool_budget=tool_budget,
                         capabilities=capabilities if general_chat else None,
                         validate_candidate=validate if general_chat else None,
+                        recover_unavailable_tools=automation,
                     )
 
                 stage = "start_bridge"

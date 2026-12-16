@@ -401,6 +401,28 @@ def test_acp_bridge_applies_policy_to_source_tools(tmp_path):
         )
 
 
+def test_acp_automation_can_finish_after_an_unavailable_tool_call(tmp_path):
+    source = SourceWorkspace({"target_dirs": []})
+    requests = []
+    events = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return {"message": {"tool_calls": [{"id": "rejected", "function": {
+                "name": "run_skill_script", "arguments": "{}",
+            }}]}}
+        assert json.loads(request["messages"][-1]["content"])["error"] == "TOOL_NOT_AVAILABLE"
+        return {"message": {"content": "Completed with the approved tools."}}
+
+    result = complete_with_sources(
+        {"messages": []}, model, source, threading.Event(), {}, max_turns=2, max_tools=1,
+        notify=lambda event, **details: events.append((event, details)), recover_unavailable_tools=True,
+    )
+    assert result["message"]["content"] == "Completed with the approved tools."
+    assert not any(event == "tool.started" for event, _ in events)
+
+
 def test_acp_tool_budget_is_shared_between_model_requests(tmp_path):
     source = SourceWorkspace({"target_dirs": []})
     budget = {"remaining": 1, "lock": threading.Lock()}
