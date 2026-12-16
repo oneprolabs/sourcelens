@@ -1,0 +1,59 @@
+# SourceLens public pages: release review
+
+The hosted SourceLens product at https://sourcelens.oneprocloud.com/ is the intended publishing surface.
+The proposed URLs are implemented as anonymous review routes in the SourceLens frontend. The content is
+a review draft and is not in force. Default release builds exclude both the routes and their copy.
+
+| Page             | Proposed production URL                      | OpenAI listing field |
+| ---------------- | -------------------------------------------- | -------------------- |
+| Support          | `https://sourcelens.oneprocloud.com/support` | `supportURL`         |
+| Privacy policy   | `https://sourcelens.oneprocloud.com/privacy` | `privacyPolicyURL`   |
+| Terms of service | `https://sourcelens.oneprocloud.com/terms`   | `termsOfServiceURL`  |
+
+## Review the pages locally
+
+Run the frontend development server and open `/support`, `/privacy`, or `/terms`. For a local
+preview of the build, run these commands from `frontend`:
+
+```shell
+npm run build -- --mode public-pages-preview
+npm run preview -- --host 127.0.0.1
+```
+
+Each route defaults to English. Select **简体中文** or add `?lang=zh`. The copy for both editions
+is maintained in [frontend/src/pages/public/copy](../frontend/src/pages/public/copy/).
+Edit the Markdown for policy changes. Its opening paragraph introduces the page, and each level-two
+heading appears in the page's contents list. GitBook's [contact](https://www.gitbook.com/contact),
+[privacy](https://gitbook.com/docs/policies/privacy-and-security/statement), and
+[terms](https://gitbook.com/docs/policies/terms) pages were used as structural references.
+
+Do not deploy the review build. Once both editions are approved, replace the review copy and remove
+the preview gate and review labels in a release change. Verify the built application and all three
+production URLs while signed out before updating the plugin manifest or submitting it.
+
+## What to confirm before going live
+
+| Owner                          | What needs an answer                                                                                                                                                                                                                                                                                                                                           | Completion evidence                                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Company representative / Legal | Company legal name and address, privacy contact, directory publisher name, and effective date. Do not infer them from the OpenAI organization name.                                                                                                                                                                                                            | Both languages use the same approved operator and contacts.                                                                  |
+| Customer Support               | A monitored email or support portal, handling of access and deletion requests, and who backs up the mailbox.                                                                                                                                                                                                                                                   | A test request is received and can be routed to its owner. Publish response times only if the team has approved them.        |
+| Engineering / Privacy          | For account and membership records, OAuth grants, sessions and runs, source data, usage, proxy and application logs, support records, and backups: actual fields and purpose, access, recipients, production processing locations, retention and deletion timing. Confirm model provider and any training terms against the live configuration and agreements. | A dated production data inventory and retention schedule support the wording. Token expiry is not a data retention deadline. |
+| Legal / Product                | Account closure versus data removal, customer contract precedence and content rights, service commitments, suspension and termination, liability, applicable law and disputes.                                                                                                                                                                                 | Both language versions approved. No placeholders or internal review notes remain.                                            |
+| Release owner                  | Choose production delivery for the approved pages, retain their cross-links, and verify all three canonical URLs plus the homepage in a signed-out browser.                                                                                                                                                                                                    | Public HTTPS, no login wall, no draft flags, correct publisher and working support; then fill the three listing fields.      |
+
+## Product behavior checked for the drafts
+
+- The [ChatGPT integration guide](chatgpt-integration.md) documents SourceLens sign-in and OAuth consent,
+  current workspace and assistant permissions, grant-bound results, and the sandboxed assistant runtime.
+- The [connector tools](../backend/lens/chatgpt/tools.py) accept a question and an optional session reference,
+  start a run, and return run status or an answer with available citation information. They do not request a
+  full ChatGPT transcript.
+- The [account lifecycle guide](user-lifecycle-and-permissions.md) describes what account closure and member
+  removal do. Disconnecting ChatGPT or withdrawing an assistant permission is distinct from deleting data.
+  Disconnecting in ChatGPT must not be described as automatic SourceLens grant revocation: the prior
+  production review found that the test grant could remain active after the ChatGPT UI disconnected.
+  Text already returned to ChatGPT can remain visible there.
+- The [OpenAI plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines#4-privacy)
+  call for accurate disclosures about collected data, purposes, recipients, retention, and user controls.
+  The public URLs and review requirements are listed in the
+  [submission guide](https://developers.openai.com/plugins/deploy/submission).
