@@ -1075,11 +1075,7 @@
                           {{ t('lensRuns.colCaller') }}
                         </span>
                         <span class="overview-meta-value">
-                          {{
-                            detail.api_key
-                              ? `API Key · ${detail.api_key.name}`
-                              : detail.username || '-'
-                          }}
+                          {{ historyCaller(detail) }}
                         </span>
                       </div>
                       <div class="overview-meta-item">
@@ -2526,7 +2522,10 @@ const historyResultTabs = computed(() => [
   }))
 ])
 function historyCaller(run) {
-  return run.api_key ? `API Key · ${run.api_key.name}` : run.username || '—'
+  return (
+    run.automation_task_name ||
+    (run.api_key ? `API Key · ${run.api_key.name}` : run.username || '—')
+  )
 }
 
 async function copyRunId() {

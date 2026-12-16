@@ -5,7 +5,8 @@ from copy import deepcopy
 
 from django.db import transaction
 
-from lens.models import Connection, ExecutionSnapshot, Run
+from lens.models import Assistant, Connection, ExecutionSnapshot, Run
+from lens.services import _content_hash
 
 from .audit import create_invocation_audit
 from .registry import READ_ONLY_TOOL_CAPABILITIES
@@ -44,6 +45,25 @@ class ToolSnapshotError(ValueError):
         self.code = code
         self.status_code = status_code
         self.reason = reason
+
+
+def automation_connection_allowed(run, connection, scope_hash):
+    """Do not use a tenant connection after its frozen automation grant has changed."""
+
+    if run is None or run.source != Run.Source.AUTOMATION:
+        return True
+    return (
+        connection.tenant_id == run.tenant_id == run.session.tenant_id
+        and _content_hash(connection.allowed_scope) == scope_hash
+        and connection.assistant_bindings.filter(
+            assistant_id=run.session.assistant_id,
+            assistant__tenant_id=run.tenant_id,
+            assistant__is_enabled=True,
+            assistant__status=Assistant.Status.ACTIVE,
+            assistant__use_acp=True,
+            enabled=True,
+        ).exists()
+    )
 
 
 @transaction.atomic
@@ -93,6 +113,8 @@ def create_tool_execution_snapshot(
     if connection is None:
         raise ToolSnapshotError("CONNECTION_UNAVAILABLE", 409)
     if connection.plugin_key != frozen_plugin.get("plugin_key"):
+        raise ToolSnapshotError("TOOL_NOT_AUTHORIZED", 403)
+    if not automation_connection_allowed(run, connection, frozen_plugin.get("allowed_scope_hash")):
         raise ToolSnapshotError("TOOL_NOT_AUTHORIZED", 403)
     if connection.status != Connection.Status.ACTIVE:
         raise ToolSnapshotError("CONNECTION_DISABLED", 409)
@@ -158,6 +180,8 @@ def create_tool_execution_snapshot(
     }
     if source != "model_tool":
         resolved_config["source"] = source
+    if run.source == Run.Source.AUTOMATION:
+        resolved_config["allowed_scope_hash"] = frozen_plugin["allowed_scope_hash"]
     existing = ExecutionSnapshot.objects.filter(
         run=run,
         invocation_id=call_id,

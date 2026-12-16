@@ -46,6 +46,7 @@ from lens.plugins.registry import (
 from lens.plugins.tool_snapshots import (
     ACTIVE_RUN_STATUSES,
     ToolSnapshotError,
+    automation_connection_allowed,
     create_tool_execution_snapshot,
 )
 from lens.serializers import (
@@ -897,6 +898,10 @@ class PluginCredentialLeaseView(
             or snapshot.connection.status != snapshot.connection.Status.ACTIVE
         ):
             return Response({"detail": "CONNECTION_DISABLED"}, status=409)
+        if not automation_connection_allowed(
+            snapshot.run, snapshot.connection, snapshot.resolved_config.get("allowed_scope_hash"),
+        ):
+            return Response({"detail": "TOOL_NOT_AUTHORIZED"}, status=403)
         if (
             snapshot.secret_version is not None
             and snapshot.secret_version.status != "active"
@@ -971,6 +976,10 @@ class PluginCredentialMaterialView(
             != lease.snapshot.connection.Status.ACTIVE
         ):
             return Response({"detail": "CONNECTION_DISABLED"}, status=409)
+        if not automation_connection_allowed(
+            lease.snapshot.run, lease.snapshot.connection, lease.snapshot.resolved_config.get("allowed_scope_hash"),
+        ):
+            return Response({"detail": "TOOL_NOT_AUTHORIZED"}, status=403)
         secret_version = lease.snapshot.secret_version
         if secret_version is not None and secret_version.status != "active":
             return Response({"detail": "SECRET_VERSION_DISABLED"}, status=409)

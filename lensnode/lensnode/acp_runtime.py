@@ -22,7 +22,7 @@ from .acp_poc.codex import codex_env
 from .acp_poc.diagnostics import ACPFailure, log_failure
 from .acp_poc.workspace_tools import SOURCE_TOOLS, SourceWorkspace
 from .agent_tools import build_general_chat_tools
-from .agent_runtime.deliverable import AutomaticDeliverables
+from .agent_runtime.deliverable import AutomaticDeliverables, build_automation_file_tool
 from .agent_runtime.capabilities import CapabilityBoundaryMiddleware
 from .agent_runtime.decision_policy import build_decision_policy
 from .agent_runtime.evidence_gate import _review_status
@@ -95,7 +95,11 @@ def prepare_acp_tools(
     on_provider_response=None,
 ):
     """Build authorized resource tools and apply plugin execution constraints."""
-    tools = build_general_chat_tools(command, resources, config, emit_event=emit_event, http_client=http_client)
+    automation = command.get("automation_deliverables_v1") is True
+    if automation:
+        tools = []
+    else:
+        tools = build_general_chat_tools(command, resources, config, emit_event=emit_event, http_client=http_client)
     skill_workspace = SourceWorkspace({
         "target_dirs": [
             {"name": Path(path).name, "path": str(resources.root / path)} for path in resources.skill_paths
@@ -129,10 +133,14 @@ def prepare_acp_tools(
             command, config, http_client, emit_event=emit_event,
             plugin_http_pool=plugin_http_pool, agent_extensions=extensions, on_provider_response=on_provider_response,
         )
-    tools = [*tools, *plugin_tools, *extensions.tools]
-    extensions.validate_tool_names(tools)
+    tools = [*tools, *plugin_tools, *(() if automation else extensions.tools)]
+    artifact_tool = build_automation_file_tool(resources, config) if automation else None
+    extensions.validate_tool_names([*tools, artifact_tool] if artifact_tool else tools)
     policy = extensions.apply_policy({"route": "plan_execute", "evidence_requirement": "none"}, tools)
-    return extensions.filter_tools(tools), extensions, policy
+    tools = extensions.filter_tools(tools)
+    if artifact_tool:
+        tools.append(artifact_tool)
+    return tools, extensions, policy
 
 
 def assess_acp_coverage(capabilities, required_sources, evidence):
@@ -322,9 +330,13 @@ class LensACPRuntime:
         if not acp_runtime_available(self.config):
             log_failure(run_uuid, "preflight", "adapter_unavailable")
             raise ACPUnavailable("ACP is not configured on this LensNode")
-        general_chat = command.get("task") == "general_chat"
+        automation = command.get("automation_deliverables_v1") is True
+        read_only = command.get("chatgpt_read_only_v1") is True
+        general_chat = command.get("task") == "general_chat" or automation
         if (
             command.get("task") not in {"code_analysis", "general_chat"}
+            or (automation and (not read_only or not command.get("tenant_uuid") or not command.get("admission_id")))
+            or (read_only and not automation)
             or command.get("resume")
             or command.get("routing_mode", "direct") != "direct"
             or command.get("subject_documents")
@@ -425,6 +437,15 @@ class LensACPRuntime:
                     guidance += "\n\n" + "\n\n".join(resources.context_skill_contents)
                     guidance += "\n\n" + "\n\n".join(extensions.guidance)
                     guidance += "\n\n" + str(command.get("workspace_guide") or "")
+                    if automation:
+                        guidance += (
+                            "\n\nThis is an unattended tenant automation. Read bound Skills for their "
+                            "reporting instructions; do not run their scripts, call Skill APIs, or ask "
+                            "for approval. Save each final file with save_automation_file even if a "
+                            "bound Skill describes a different delivery method."
+                        )
+                        if command.get("automation_reference_time"):
+                            guidance += f" Scheduled time: {command['automation_reference_time']}."
 
                     def validate(answer, validation_stage="candidate_validation"):
                         nonlocal last_validation_codes

@@ -1,0 +1,5 @@
+type: feature
+audience: user
+en: ACP assistants can run as scheduled automations and generate reports from data their tenant has approved for read access. Run history shows the automation task name as the execution user.
+zh-CN: ACP 助手可通过平台自动化定时运行，读取租户已授权的数据并生成报告。运行历史的执行用户显示自动化任务名称。
+es: Los asistentes ACP pueden ejecutarse en automatizaciones programadas y generar informes con los datos que el inquilino haya autorizado para lectura. El historial muestra el nombre de la automatización como usuario de ejecución.

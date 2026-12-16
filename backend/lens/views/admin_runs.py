@@ -541,6 +541,7 @@ def _public_admin_run_row(row):
         "termination_detail",
         "username",
         "principal_type",
+        "automation_task_name",
         "api_key",
         "assistant_name",
         "assistant_slug",
@@ -600,6 +601,12 @@ def _admin_run_row(run, request=None):
         counts["total_cost"] = metered_usage["total_cost"]
     execution = run.execution if hasattr(run, "execution") else None
     runtime_snapshot = execution.runtime_snapshot if execution else {}
+    automation = run.source == Run.Source.AUTOMATION
+    task_name = runtime_snapshot.get("automation_task_name") if automation else None
+    if automation and not task_name:
+        occurrence = getattr(run, "automation_execution", None)
+        if occurrence and occurrence.task.tenant_id == run.tenant_id:
+            task_name = occurrence.task.name
     admitted_at = execution.admitted_at if execution else None
     model_refs = runtime_snapshot.get("model_refs") or {}
     max_tokens = execution.token_budget_max_tokens if execution else None
@@ -652,10 +659,11 @@ def _admin_run_row(run, request=None):
         "outcome": run.outcome,
         "termination_detail": sanitize_termination_detail(run.termination_detail),
         "username": user.username if user else None,
-        "principal_type": "tenant_api_key" if session.api_key_id else "user",
+        "principal_type": "automation" if automation else "tenant_api_key" if session.api_key_id else "user",
+        "automation_task_name": task_name,
         "api_key": (
             {"uuid": str(session.api_key_id), "name": session.api_key.name}
-            if session.api_key_id and session.api_key.tenant_id == session.tenant_id else None
+            if not automation and session.api_key_id and session.api_key.tenant_id == session.tenant_id else None
         ),
         "assistant_name": assistant.name if assistant else None,
         "assistant_slug": assistant.slug if assistant else None,
@@ -1253,6 +1261,7 @@ class AdminRunListView(APIView):
                 "output_message",
                 "lensnode",
                 "execution",
+                "automation_execution__task",
                 "retry_of_run",
             )
             .prefetch_related("steps")

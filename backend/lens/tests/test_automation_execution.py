@@ -18,14 +18,18 @@ from lens.automation import dispatch_task, validate_automation_run
 from lens.automation_notifications import deliver_once
 from lens.automation_reports import finalize_execution
 from lens.datasource.snapshots import capture_session_datasources
+from lens.execution import execute_answer_run
 from lens.lensnode_auth import hash_lensnode_token
 from lens.models import (
     Assistant,
     AssistantDataSourceBinding,
+    AssistantPluginBinding,
+    AssistantSkill,
     AutomationDelivery,
     AutomationExecution,
     AutomationReport,
     AutomationTask,
+    Connection,
     DataSource,
     LensNode,
     LLMConfigScope,
@@ -35,6 +39,7 @@ from lens.models import (
     RunOutputFile,
     Session,
     SessionCleanupOperation,
+    Skill,
 )
 from lens.services import LensNodeDispatchError, finish_lensnode_run
 from lens.tasks import automation_tick
@@ -223,6 +228,106 @@ class AutomationExecutionTests(TransactionTestCase):
         self.finish(occurrence, content="Done. See report.md.")
         self.assertEqual(occurrence.status, AutomationExecution.Status.COMPLETED)
         self.assertFalse(AutomationReport.objects.exists())
+
+    def test_run_observation_records_the_task_name_without_a_user_or_api_key(self):
+        occurrence = self.fire()
+        original_name = self.task.name
+        self.task.name = "Renamed task"
+        self.task.save(update_fields=["name"])
+        root = "/api/lens/admin/runs/"
+        detail = self.client.get(f"{root}{occurrence.run.uuid}/")
+        listing = self.client.get(root, {"source": "automation"})
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(listing.status_code, 200, listing.data)
+        for record in (detail.data, listing.data["results"][0]):
+            self.assertEqual(record["automation_task_name"], original_name)
+            self.assertEqual(record["principal_type"], "automation")
+            self.assertIsNone(record["username"])
+            self.assertIsNone(record["api_key"])
+
+    def enable_acp(self, *, unattended=True):
+        node = self.assistant.lensnode
+        node.labels.update(acp_general_chat_v1=True, acp_automation_v1=unattended)
+        node.save(update_fields=["labels"])
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.use_acp = True
+        self.assistant.save(update_fields=["visibility", "use_acp"])
+
+    def test_acp_automation_requires_an_upgraded_node(self):
+        self.enable_acp(unattended=False)
+        occurrence = self.fire()
+        self.assertIsNone(occurrence.run_id)
+        self.assertEqual(occurrence.reason, "AUTOMATION_NODE_UNAVAILABLE")
+
+    def test_acp_automation_dispatches_tenant_tools_and_publishes_html(self):
+        self.enable_acp()
+        connection = Connection.objects.create(
+            tenant=self.tenant, name="Engineering repository", plugin_key="github",
+            endpoint="https://github.com", allowed_scope={"repositories": ["owner/project"]},
+        )
+        binding = AssistantPluginBinding.objects.create(assistant=self.assistant, connection=connection)
+        foreign = Connection.objects.create(
+            tenant=self.other, name="Unrelated repository", plugin_key="github",
+            endpoint="https://github.com", allowed_scope={"repositories": ["foreign/project"]},
+        )
+        AssistantPluginBinding.objects.create(assistant=self.assistant, connection=foreign)
+        skill = Skill.objects.create(
+            tenant=self.tenant, name="Reporting style",
+            definition={"environment": [{"name": "UNUSED", "required": True}], "instructions": "Summarize findings."},
+        )
+        AssistantSkill.objects.create(assistant=self.assistant, skill=skill)
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        self.assertIsNone(occurrence.run.session.user_id)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        event = publish.call_args.args[2]
+        self.assertEqual(event["type"], "lensnode.run_start_v2")
+        command = event["payload"]
+        self.assertTrue(command["use_acp"])
+        self.assertTrue(command["chatgpt_read_only_v1"])
+        self.assertTrue(command["automation_deliverables_v1"])
+        self.assertEqual(command["automation_reference_time"], self.now.isoformat())
+        self.assertEqual(command["tenant_uuid"], str(self.tenant.pk))
+        self.assertEqual(command["loaded_mcps"], [])
+        self.assertEqual([plugin["connection_uuid"] for plugin in command["loaded_plugins"]], [str(connection.uuid)])
+        self.assertTrue(all(tool["side_effect"] == "none" for tool in command["loaded_plugins"][0]["tools"]))
+        report_skill = next(item for item in command["loaded_skills"] if item.get("skill_uuid") == str(skill.uuid))
+        self.assertEqual(report_skill["environment"], {})
+        self.assertNotIn("environment", report_skill["definition"])
+
+        node_client = APIClient()
+        node_client.credentials(HTTP_AUTHORIZATION="Bearer slv2.test-only")
+        url = "/api/lens/plugin-runtime/"
+        payload = {
+            "run_uuid": str(occurrence.run.uuid), "connection_uuid": str(connection.uuid),
+            "tool_key": "github_read_file", "call_id": "acp-read", "arguments": {
+                "repository": "owner/project", "path": "README.md",
+            },
+        }
+        for denied in ({"connection_uuid": str(foreign.uuid)}, {"tool_key": "github_write_file"}):
+            result = node_client.post(f"{url}tool-snapshots/", {**payload, **denied}, format="json")
+            self.assertEqual(result.status_code, 403, result.data)
+        result = node_client.post(f"{url}tool-snapshots/", payload, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        snapshot = {"snapshot_uuid": result.data["snapshot_uuid"]}
+        lease = node_client.post(f"{url}leases/", snapshot, format="json")
+        self.assertEqual(lease.status_code, 201, lease.data)
+        material_url = f"{url}leases/{lease.data['lease_uuid']}/material/"
+        Connection.objects.filter(pk=connection.pk).update(allowed_scope={"repositories": ["other/project"]})
+        self.assertEqual(node_client.post(f"{url}tool-snapshots/", payload, format="json").status_code, 403)
+        self.assertEqual(node_client.post(material_url, {}, format="json").status_code, 403)
+        Connection.objects.filter(pk=connection.pk).update(allowed_scope=connection.allowed_scope)
+        binding.delete()
+        self.assertEqual(node_client.post(f"{url}tool-snapshots/", payload, format="json").status_code, 403)
+        self.assertEqual(node_client.post(f"{url}leases/", snapshot, format="json").status_code, 403)
+        material = node_client.post(material_url, {}, format="json")
+        self.assertEqual(material.status_code, 403, material.data)
+
+        artifact = self.upload(occurrence, "engineering.html", b"<html><body>Engineering report</body></html>")
+        self.finish(occurrence, files=[artifact])
+        self.assertEqual(occurrence.status, AutomationExecution.Status.COMPLETED)
+        self.assertEqual(AutomationReport.objects.get(execution=occurrence).files.get(), artifact)
 
     def test_staged_empty_and_unconfirmed_files_do_not_publish_a_report(self):
         occurrence = self.fire()
