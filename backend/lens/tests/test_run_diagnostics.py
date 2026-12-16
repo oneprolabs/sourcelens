@@ -12,12 +12,14 @@ from rest_framework.test import APIClient
 
 from accounts.models import Role
 from lens.llm import LensLLMResult
+from lens.model_scope import runtime_model_tenant
 from lens.models import (
     Assistant,
     LensNode,
     Run,
     RunDiagnostic,
     RunDiagnosticEvidence,
+    RunDiagnosticTurn,
     RunExecution,
     RunStep,
     Session,
@@ -27,6 +29,7 @@ from lens.run_diagnostics import (
     create_diagnostic_turn,
     create_run_diagnostic,
     execute_diagnostic,
+    execute_diagnostic_follow_up,
     validate_diagnostic_result,
 )
 from lens.services import create_execution_run
@@ -458,6 +461,16 @@ class RunDiagnosticsTests(TestCase):
 
         self.assertEqual(raised.exception.code, "INVALID_EVIDENCE_REFERENCE")
 
+    def scoped_completion(self, payload, usage=None):
+        """Exercise the same Run ownership lookup as model metering."""
+
+        def complete(*, run_uuid, user_id, **kwargs):
+            tenant = runtime_model_tenant({"metadata": {"run_uuid": str(run_uuid)}, "user_id": user_id})
+            self.assertEqual(tenant, self.run.tenant)
+            return LensLLMResult(content=json.dumps(payload), usage=usage or {}, metered=True)
+
+        return complete
+
     @patch("lens.run_diagnostics.run_completion")
     def test_execute_diagnostic_persists_validated_result(self, completion):
         diagnostic, _created = create_run_diagnostic(self.run, self.admin)
@@ -488,11 +501,7 @@ class RunDiagnosticsTests(TestCase):
             ],
             "unknowns": [],
         }
-        completion.return_value = LensLLMResult(
-            content=json.dumps(result),
-            usage={"total_tokens": 321},
-            metered=True,
-        )
+        completion.side_effect = self.scoped_completion(result, usage={"total_tokens": 321})
 
         completed = execute_diagnostic(diagnostic.uuid)
 
@@ -797,6 +806,22 @@ class RunDiagnosticsTests(TestCase):
             format="json",
         )
         self.assertEqual(mismatch.status_code, 404)
+
+    @patch("lens.run_diagnostics.run_completion")
+    def test_execute_follow_up_resolves_run_in_model_scope(self, completion):
+        diagnostic, _created = create_run_diagnostic(self.run, self.admin)
+        diagnostic.status = RunDiagnostic.Status.COMPLETED
+        diagnostic.save(update_fields=["status"])
+        turn, _created = create_diagnostic_turn(diagnostic, self.admin, "Which evidence supports the Run status?")
+        completion.side_effect = self.scoped_completion(
+            {"answer": "The Run ended with an error.", "evidence_refs": ["E-RUN"]}
+        )
+
+        self.assertTrue(execute_diagnostic_follow_up(turn.uuid))
+
+        turn.refresh_from_db()
+        self.assertEqual(turn.status, RunDiagnosticTurn.Status.COMPLETED)
+        self.assertEqual(turn.evidence_refs, ["E-RUN"])
 
     def test_follow_up_question_is_bounded(self):
         diagnostic, _created = create_run_diagnostic(self.run, self.admin)
