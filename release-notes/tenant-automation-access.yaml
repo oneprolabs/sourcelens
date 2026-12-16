@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: Tenant administrators who also have platform administrator access can open Automation in their own tenant console.
+zh-CN: 同时拥有平台管理员权限的租户管理员，现在可以在自己的租户管理台打开「自动化」。
+es: Los administradores de inquilino que también administran la plataforma pueden abrir Automatización en la consola de su propio inquilino.
