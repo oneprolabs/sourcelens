@@ -108,6 +108,51 @@ def test_automatic_delivery_collects_only_final_directory_and_latest_bytes(monke
     assert evidence["answer_artifacts"] == []
 
 
+def test_automation_saves_results_without_gaining_workspace_write_access(monkeypatch, tmp_path):
+    """Only the automation run can create output, which uses the normal upload manifest."""
+
+    source = tmp_path / "source.md"
+    source.write_text("Original")
+    command = {"run_uuid": "run-123", "task": "general_chat", "chatgpt_read_only_v1": True}
+    state = SimpleNamespace(
+        command=command,
+        runtime_mode=SimpleNamespace(general_chat=True, execution_gates=False),
+        resources=_resources(tmp_path),
+        emit_agent_event=None,
+        consulted_sources=None,
+        decision_ranker=None,
+        persist_execution_state=lambda: None,
+    )
+    runtime = agent_runtime.LensDeepAgentRuntime(_config())
+    assert "save_automation_file" not in {tool.name for tool in runtime._build_runtime_tools(state)}
+    command["automation_deliverables_v1"] = True
+    runtime._route_runtime(state)
+    tools = state.capability_middleware._filter_tools(runtime._build_runtime_tools(state))
+    (save,) = [tool for tool in tools if tool.name == "save_automation_file"]
+    assert state.capability_middleware.allowed_tools.isdisjoint({"write_file", "edit_file", "execute", "task"})
+    assert not save.invoke({"filename": "../source.md", "content": "Update"})["ok"]
+    assert not save.invoke({"filename": "empty.md", "content": " "})["ok"]
+    directory = tmp_path / "deliverables"
+    directory.mkdir()
+    alias = directory / "source.md"
+    alias.symlink_to(source)
+    assert not save.invoke({"filename": alias.name, "content": "Update"})["ok"]
+    alias.unlink()
+    uploads = []
+
+    def handler(request):
+        uploads.append(request.read())
+        return httpx.Response(201, json={"uuid": "saved-output"})
+
+    _install_transport(monkeypatch, handler)
+    assert save.invoke({"filename": "report.md", "content": "# Actual results"})["ok"]
+    collector = AutomaticDeliverables(command, state.resources, _config())
+    assert collector.collect() == []
+    assert command["_deliverables"] == {"deliverables/report.md": "saved-output"}
+    assert b"# Actual results" in uploads[0]
+    assert source.read_text() == "Original"
+
+
 def test_large_artifact_snapshot_explicitly_prevents_a_complete_review(monkeypatch, tmp_path):
     """A bounded candidate snapshot cannot silently certify omitted final text."""
 

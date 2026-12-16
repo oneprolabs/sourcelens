@@ -89,6 +89,11 @@ class TargetSerializer(serializers.ModelSerializer):
                 if not merged.get(key) and previous.get(key):
                     merged[key] = previous[key]
                 merged.pop(f"{key}_configured", None)
+            if provider == "email" and "automation_recipients" in merged:
+                recipients = serializers.ListField(child=serializers.EmailField(), max_length=20)
+                merged["automation_recipients"] = list(dict.fromkeys(
+                    recipients.run_validation(merged["automation_recipients"])
+                ))
             attrs["config"] = merged
         if attrs.get("user_id") is not None:
             tenant = self.context["tenant"]

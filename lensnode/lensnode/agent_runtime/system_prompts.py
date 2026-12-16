@@ -36,6 +36,13 @@ def _system_prompt(
             runtime_guidance=runtime_guidance,
         )
     if command.get("chatgpt_read_only_v1") is True:
+        if command.get("automation_deliverables_v1") is True:
+            prompt += (
+                "\n\nWhen the automation produces a finished report or other requested deliverable, "
+                "call save_automation_file with a plain filename and the complete file content "
+                "before giving your final response. A reply, filename, or link alone does not publish a report. "
+                "Use a text reply alone for a status-only update or when no deliverable was produced."
+            )
         return prompt + "\n\n" + _answer_evidence_guidance()
     if mcp_deferred:
         prompt += (
@@ -494,18 +501,28 @@ def _general_chat_system_prompt(
             if command.get("runtime_route") == "plan_execute"
             else ""
         )
+        automation = command.get("automation_deliverables_v1") is True
+        role = (
+            "Run the configured task in SourceLens. "
+            if automation else "Answer the user in text through SourceLens in ChatGPT. "
+        )
+        write_guidance = (
+            "Do not claim to change source records. "
+            if automation else "Do not claim to change records or create files. "
+        )
         return (
             f"{_platform_safety_boundary()}\n"
             f"{language_requirement}\n\n"
             f"{_workspace_guide_prompt(workspace_guide)}"
-            "Answer the user in text through SourceLens in ChatGPT. "
+            f"{role}"
             f"{plan_guidance}"
             "For questions about the assistant's sources, use search_workspace "
             "or find_files to locate relevant material, then use "
             "read_workspace_file to verify it. Use only the mounted sources "
             "reachable through these tools. If no relevant source can be read, "
             "say what could not be verified. For self-contained questions, "
-            "answer directly. Do not claim to change records or create files. "
+            "answer directly. "
+            f"{write_guidance}"
             "When citing a file you read, add [[source: <path>]] using its "
             "path from the tool result; never invent a path.\n\n"
             f"{_confidentiality_guidance()}"

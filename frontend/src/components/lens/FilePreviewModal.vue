@@ -17,7 +17,10 @@ import { escapeHtml } from '@/utils/sanitize'
 const props = defineProps({
   // The delivered file to preview, or null when the modal is closed.
   file: { type: Object, default: null },
-  drawer: { type: Boolean, default: false }
+  drawer: { type: Boolean, default: false },
+  inPageFullscreen: { type: Boolean, default: false },
+  allowHtmlSource: { type: Boolean, default: true },
+  showHtmlPreviewNote: { type: Boolean, default: true }
 })
 
 const emit = defineEmits(['close', 'download'])
@@ -220,18 +223,15 @@ async function load(file) {
       }
       sheetNames.value = names
       selectedSheet.value = names[0] || ''
-    } else if (kind.value === 'text' || kind.value === 'markdown') {
+    } else if (['text', 'markdown', 'html'].includes(kind.value)) {
       const text = await blob.text()
       if (seq !== loadSeq) {
         return
       }
       textContent.value = text
-    } else if (kind.value === 'html') {
-      textContent.value = await blob.text()
-      if (seq !== loadSeq) {
-        return
+      if (kind.value === 'html') {
+        htmlPreviewDocument.value = buildHtmlPreviewDocument(text)
       }
-      htmlPreviewDocument.value = buildHtmlPreviewDocument(textContent.value)
     } else {
       const url = URL.createObjectURL(blob)
       if (seq !== loadSeq) {
@@ -276,7 +276,7 @@ function close() {
 
 async function enterFullscreen() {
   isFullscreen.value = true
-  if (previewPanel.value?.requestFullscreen) {
+  if (!props.inPageFullscreen && previewPanel.value?.requestFullscreen) {
     try {
       await previewPanel.value.requestFullscreen()
     } catch {
@@ -289,7 +289,11 @@ async function enterFullscreen() {
 }
 
 async function exitFullscreen() {
-  if (document.fullscreenElement && document.exitFullscreen) {
+  if (
+    !props.inPageFullscreen &&
+    document.fullscreenElement &&
+    document.fullscreenElement === previewPanel.value
+  ) {
     await document.exitFullscreen().catch(() => {})
   }
   isFullscreen.value = false
@@ -307,6 +311,7 @@ function toggleFullscreen() {
 }
 
 function onFullscreenChange() {
+  if (props.inPageFullscreen) return
   isFullscreen.value = Boolean(document.fullscreenElement)
   if (!props.drawer && kind.value === 'pptx' && pptxBuffer) {
     renderPptx(pptxBuffer, loadSeq)
@@ -475,7 +480,7 @@ onUnmounted(() => {
           </span>
           <div class="preview-tools">
             <button
-              v-if="kind === 'html'"
+              v-if="kind === 'html' && allowHtmlSource"
               type="button"
               class="preview-tool"
               :title="
@@ -532,6 +537,8 @@ onUnmounted(() => {
           </div>
         </header>
 
+        <slot name="navigation" />
+
         <div
           class="preview-body"
           :class="{ 'preview-body--html': kind === 'html' && !showSource }"
@@ -550,7 +557,7 @@ onUnmounted(() => {
           "
         >
           <div
-            v-if="kind === 'html' && !showSource"
+            v-if="showHtmlPreviewNote && kind === 'html' && !showSource"
             class="preview-security-note"
           >
             {{ t('lens.chat.htmlPreviewRestricted') }}
@@ -735,9 +742,11 @@ onUnmounted(() => {
 }
 .preview-panel--fullscreen,
 .preview-panel:fullscreen {
-  width: 100vw;
+  position: fixed;
+  inset: 0;
+  width: 100%;
   max-width: none;
-  height: 100vh;
+  height: 100dvh;
   max-height: none;
   border-radius: 0;
 }

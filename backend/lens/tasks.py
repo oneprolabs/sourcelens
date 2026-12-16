@@ -4660,3 +4660,26 @@ def cleanup_chatgpt_authorizations():
     from lens.models import ChatGPTAuthorization
 
     return ChatGPTAuthorization.objects.filter(expires_at__lte=timezone.now()).delete()[0]
+
+
+@shared_task(name="lens.automation_tick", ignore_result=True)
+def automation_tick():
+    """Dispatch tenant automation occurrences from Celery Beat."""
+
+    from .automation import tick
+    from .automation_notifications import dispatch_deliveries
+    from .automation_reports import reconcile_reports
+
+    if settings.AUTOMATION_EXECUTION_ENABLED:
+        tick()
+    reconcile_reports()
+    dispatch_deliveries()
+
+
+@shared_task(name="lens.automation_deliver", queue="lens-v2", ignore_result=True)
+def automation_deliver(delivery_id):
+    """Send one channel delivery, independently of the Run and other channels."""
+
+    from .automation_notifications import deliver_once
+
+    deliver_once(delivery_id)

@@ -130,6 +130,7 @@ const pageTitle = computed(() => {
     ManagementUsers: t('management.userManagement'),
     ManagementGroups: t('management.groupManagement'),
     ManagementApiKeys: t('management.tenantApiKeyTitle'),
+    LensAutomations: t('automation.title'),
     LensAssistants: t('lensAdmin.pages.assistants.title'),
     LensEnvironmentVariables: t('lensAdmin.pages.environmentVariables.title'),
     LensNodes: t('lensAdmin.pages.lensnodes.title'),

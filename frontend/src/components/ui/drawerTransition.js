@@ -1,17 +1,6 @@
 const TRANSITION_FALLBACK_DELAY = 100
 
-const KEYFRAMES = {
-  enter: {
-    backdrop: [{ opacity: 0 }, { opacity: 1 }],
-    panel: [{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }]
-  },
-  leave: {
-    backdrop: [{ opacity: 1 }, { opacity: 0 }],
-    panel: [{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }]
-  }
-}
-
-export function runDrawerTransition(element, direction, duration, done) {
+export function runDrawerTransition(element, direction, duration, done, side) {
   if (element.ownerDocument?.hidden) {
     done()
     return
@@ -28,10 +17,18 @@ export function runDrawerTransition(element, direction, duration, done) {
       ? 'cubic-bezier(0, 0, 0.2, 1)'
       : 'cubic-bezier(0.4, 0, 1, 1)'
   const options = { duration, easing, fill: 'both' }
-  const frames = KEYFRAMES[direction]
+  const backdropFrames = [{ opacity: 0 }, { opacity: 1 }]
+  const panelFrames = [
+    { transform: side === 'left' ? 'translateX(-100%)' : 'translateX(100%)' },
+    { transform: 'translateX(0)' }
+  ]
+  if (direction === 'leave') {
+    backdropFrames.reverse()
+    panelFrames.reverse()
+  }
   const animations = [
-    element.animate(frames.backdrop, options),
-    panel.animate(frames.panel, options)
+    element.animate(backdropFrames, options),
+    panel.animate(panelFrames, options)
   ]
   let completed = false
 

@@ -59,6 +59,7 @@ export const toggleAdminSidebarMenu = (openMenus, selectedMenu) => {
 export const getTenantMenuSearchItems = ({
   adminConsole,
   evaluations,
+  automations,
   delegated
 }) => {
   if (!adminConsole) return []
@@ -74,6 +75,9 @@ export const getTenantMenuSearchItems = ({
       'lensAdmin.menuTitle',
       [
         ['/management/lens/assistants', 'lensAdmin.pages.assistants.title'],
+        ...(automations
+          ? [['/management/lens/automations', 'automation.title']]
+          : []),
         ['/management/lens/runs', 'lensRuns.menu'],
         ...(evaluations
           ? [['/management/lens/evaluation', 'management.assistantEvaluation']]

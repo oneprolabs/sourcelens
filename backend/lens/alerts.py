@@ -117,7 +117,7 @@ def capture_run_alert(run):
         return None
     # Evaluation cases are synthetic operator traffic; they must not page the
     # production alert channel or spend diagnosis budget.
-    if run.source == Run.Source.EVALUATION:
+    if run.source in {Run.Source.EVALUATION, Run.Source.AUTOMATION}:
         return None
     payload = _run_payload(run)
     if (
@@ -667,7 +667,7 @@ def reconcile_alert_sources(limit=100):
         if subject == "run":
             sources = (
                 Run.objects.filter(status__in=["done", "failed"], finished_at__gte=since, parent_run__isnull=True)
-                .exclude(source=Run.Source.EVALUATION)
+                .exclude(source__in=[Run.Source.EVALUATION, Run.Source.AUTOMATION])
                 .annotate(alert_uuid=Replace(Cast("uuid", CharField()), Value("-"), Value("")))
                 .exclude(alert_uuid__in=known)
                 .order_by("finished_at")[:limit]
@@ -698,7 +698,7 @@ def reconcile_alert_sources(limit=100):
         )
         completed = (
             Run.objects.filter(status__in=["done", "failed"], finished_at__gte=since, parent_run__isnull=True)
-            .exclude(source=Run.Source.EVALUATION)
+            .exclude(source__in=[Run.Source.EVALUATION, Run.Source.AUTOMATION])
             .annotate(
                 alert_uuid=Replace(Cast("uuid", CharField()), Value("-"), Value("")),
                 checked_at=Coalesce(Subquery(checked, output_field=DateTimeField()), "created_at"),
@@ -721,7 +721,7 @@ def reconcile_alert_sources(limit=100):
         )
         runs = (
             Run.objects.filter(status__in=["running", "streaming"], parent_run__isnull=True)
-            .exclude(source=Run.Source.EVALUATION)
+            .exclude(source__in=[Run.Source.EVALUATION, Run.Source.AUTOMATION])
             .annotate(
                 alert_uuid=Replace(Cast("uuid", CharField()), Value("-"), Value("")),
                 checked_at=Coalesce(Subquery(checked, output_field=DateTimeField()), "created_at"),

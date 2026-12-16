@@ -1527,6 +1527,7 @@ class Session(TimestampedUUIDModel):
         USER = "user", "User"
         CHATGPT = "chatgpt", "ChatGPT"
         EVALUATION = "evaluation", "Evaluation"
+        AUTOMATION = "automation", "Automation"
 
     class RoutingMode(models.TextChoices):
         DIRECT = "direct", "Direct"
@@ -1790,6 +1791,7 @@ class Run(models.Model):
     class Source(models.TextChoices):
         USER = "user", "User"
         EVALUATION = "evaluation", "Evaluation"
+        AUTOMATION = "automation", "Automation"
 
     class Outcome(models.TextChoices):
         COMPLETED = "completed", "Completed"
@@ -2983,3 +2985,108 @@ class ChatGPTInvocation(models.Model):
 
     grant = models.ForeignKey(ChatGPTGrant, on_delete=models.CASCADE, related_name="invocations")
     run = models.OneToOneField(Run, on_delete=models.CASCADE, related_name="chatgpt_invocation")
+
+
+class AutomationTask(TimestampedUUIDModel):
+    """Tenant configuration for running an existing assistant on a schedule."""
+
+    class Audience(models.TextChoices):
+        ADMIN = "admin", "Tenant administrators only"
+        GROUP = "group", "Selected groups"
+        ASSISTANT = "assistant", "Follow assistant permissions"
+
+    class NotificationRule(models.TextChoices):
+        SUCCESS = "success", "On success"
+        FAILURE = "failure", "On failure"
+        ALWAYS = "always", "On success or failure"
+
+    tenant = models.ForeignKey("accounts.Tenant", on_delete=models.CASCADE, related_name="automation_tasks")
+    assistant = models.ForeignKey(Assistant, null=True, on_delete=models.SET_NULL, related_name="automation_tasks")
+    name = models.CharField(max_length=160)
+    instruction = models.TextField()
+    schedule = models.JSONField()
+    enabled = models.BooleanField(default=False, db_default=False)
+    next_run_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    schedule_armed_at = models.DateTimeField(null=True, editable=False)
+    execution_key = models.OneToOneField(
+        "accounts.TenantApiKey", null=True, editable=False, on_delete=models.PROTECT,
+        related_name="automation_task",
+    )
+    audience = models.CharField(max_length=16, choices=Audience.choices, default=Audience.ADMIN)
+    groups = models.ManyToManyField("accounts.TenantGroup", blank=True)
+    channels = models.ManyToManyField("agentcore_notifier.NotificationChannel", blank=True)
+    notify_rule = models.CharField(max_length=16, choices=NotificationRule.choices, default=NotificationRule.SUCCESS)
+
+    class Meta:
+        ordering = ["-created_at", "uuid"]
+
+
+class AutomationExecution(TimestampedUUIDModel):
+    """One scheduled occurrence or administrator test against an isolated Run."""
+
+    class Kind(models.TextChoices):
+        SCHEDULED = "scheduled", "Scheduled"
+        TRIAL = "trial", "Trial"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        RUNNING = "running", "Running"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+        SKIPPED = "skipped", "Skipped"
+
+    task = models.ForeignKey(AutomationTask, on_delete=models.CASCADE, related_name="executions")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    scheduled_at = models.DateTimeField(null=True)
+    run = models.OneToOneField(Run, null=True, on_delete=models.SET_NULL, related_name="automation_execution")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    reason = models.CharField(max_length=120, blank=True, default="")
+    finished_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["task", "scheduled_at"], name="lens_automation_unique_slot"),
+            models.CheckConstraint(
+                condition=Q(kind="scheduled", scheduled_at__isnull=False) | Q(kind="trial", scheduled_at__isnull=True),
+                name="lens_automation_slot_kind",
+            ),
+        ]
+        indexes = [models.Index(fields=["task", "kind", "-scheduled_at"], name="lens_automation_recent_idx")]
+
+
+class AutomationReport(TimestampedUUIDModel):
+    """Published artifact and immutable access scope for a successful timer run."""
+
+    execution = models.OneToOneField(AutomationExecution, on_delete=models.CASCADE, related_name="report")
+    assistant = models.ForeignKey(Assistant, null=True, on_delete=models.SET_NULL)
+    title = models.CharField(max_length=160)
+    audience = models.CharField(max_length=16, choices=AutomationTask.Audience.choices)
+    groups = models.ManyToManyField("accounts.TenantGroup", blank=True)
+    files = models.ManyToManyField(RunOutputFile, blank=True, related_name="automation_reports")
+    summary = models.TextField()
+    markdown = models.TextField()
+
+
+class AutomationDelivery(TimestampedUUIDModel):
+    """Independent send state for one scheduled outcome and channel."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        SENDING = "sending", "Sending"
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Failed"
+        SKIPPED = "skipped", "Skipped"
+
+    execution = models.ForeignKey(AutomationExecution, on_delete=models.CASCADE, related_name="deliveries")
+    channel_uuid = models.UUIDField()
+    channel_name = models.CharField(max_length=160)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reason = models.CharField(max_length=80, blank=True, default="")
+    attempts = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["execution", "channel_uuid"], name="lens_automation_delivery_once"),
+        ]
