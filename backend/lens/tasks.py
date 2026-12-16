@@ -4670,8 +4670,7 @@ def automation_tick():
     from .automation_notifications import dispatch_deliveries
     from .automation_reports import reconcile_reports
 
-    if settings.AUTOMATION_EXECUTION_ENABLED:
-        tick()
+    tick()
     reconcile_reports()
     dispatch_deliveries()
 

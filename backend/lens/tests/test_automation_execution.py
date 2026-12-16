@@ -14,7 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
-from lens.automation import dispatch_task, start_trial, validate_automation_run
+from lens.automation import dispatch_task, validate_automation_run
 from lens.automation_notifications import deliver_once
 from lens.automation_reports import finalize_execution
 from lens.datasource.snapshots import capture_session_datasources
@@ -194,24 +194,23 @@ class AutomationExecutionTests(TransactionTestCase):
         key.refresh_from_db()
         self.assertTrue(key.key_hash.startswith("automation:"))
 
-    def test_rollout_gate_stops_new_dispatch_without_stopping_reconciliation(self):
+    def test_tick_dispatches_enabled_due_tasks(self):
+        paused = AutomationTask.objects.create(
+            tenant=self.tenant,
+            assistant=self.assistant,
+            name="Paused check",
+            instruction=self.task.instruction,
+            schedule=self.task.schedule,
+            next_run_at=self.now,
+        )
         with (
-            self.settings(AUTOMATION_EXECUTION_ENABLED=False),
-            patch("lens.automation_reports.reconcile_reports") as reconcile_reports,
-            patch("lens.automation_notifications.dispatch_deliveries") as dispatch_deliveries,
-        ):
-            automation_tick()
-            reconcile_reports.assert_called_once()
-            dispatch_deliveries.assert_called_once()
-        self.assertFalse(self.task.executions.exists())
-        with (
-            self.settings(AUTOMATION_EXECUTION_ENABLED=True),
             patch("lens.automation.timezone.now", return_value=self.now),
             patch("lens.protected_run_delivery.publish_protected_run_enqueue"),
             patch("lens.automation_notifications.dispatch_deliveries"),
         ):
             automation_tick()
         self.assertIsNotNone(self.task.executions.get().run_id)
+        self.assertFalse(paused.executions.exists())
 
     def test_pause_batch_preserves_history_and_stops_unstarted_work(self):
         occurrence = self.fire()
@@ -421,7 +420,9 @@ class AutomationExecutionTests(TransactionTestCase):
         file = self.upload(scheduled, "report.md", b"Completed report")
         self.finish(scheduled, files=[file])
         with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
-            trial = start_trial(self.task)
+            response = self.client.post(f"{ROOT}{self.task.uuid}/trial/", {}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        trial = self.task.executions.get(uuid=response.data["uuid"], kind=AutomationExecution.Kind.TRIAL)
         trial_file = self.upload(trial, "trial.md", b"Trial report")
         self.finish(trial, files=[trial_file])
         self.assertNotEqual(trial.run.session_id, scheduled.run.session_id)
