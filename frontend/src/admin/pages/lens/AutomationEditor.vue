@@ -171,20 +171,18 @@
             </option>
           </BaseSelect>
         </div>
-        <label class="automation-field">
-          {{ t('automation.timeZone') }}
-          <input
-            v-model.trim="form.schedule.time_zone"
-            required
+        <div class="automation-field">
+          <BaseSelect
+            :label="t('automation.timeZone')"
+            v-model="form.schedule.time_zone"
             name="time_zone"
-            list="automation-time-zones"
-            maxlength="64"
-            class="automation-control"
-          />
-          <datalist id="automation-time-zones">
-            <option v-for="zone in timeZones" :key="zone" :value="zone" />
-          </datalist>
-        </label>
+            required
+          >
+            <option v-for="zone in timeZones" :key="zone" :value="zone">
+              {{ zone }}
+            </option>
+          </BaseSelect>
+        </div>
         <div
           v-if="form.schedule.frequency === 'weekly'"
           class="automation-field"
@@ -295,12 +293,16 @@
           <legend class="px-1 text-sm font-medium">
             {{ t('automation.channels') }}
           </legend>
-          <label v-for="channel in channelChoices" :key="channel.uuid">
-            <input
-              v-model="form.channel_uuids"
-              type="checkbox"
+          <label
+            v-for="channel in channelChoices"
+            :key="channel.uuid"
+            class="cursor-pointer"
+          >
+            <BaseCheckbox
+              :model-value="form.channel_uuids.includes(channel.uuid)"
               name="channel_uuids"
               :value="channel.uuid"
+              @update:model-value="setChannelSelected(channel.uuid, $event)"
             />
             <span>
               {{ channel.name
@@ -409,6 +411,7 @@ import {
   saveAutomationTask
 } from '@/api/automations'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 
@@ -429,7 +432,8 @@ const suggestion = ref('')
 let optimizationRequest
 const catalogFailed = ref(false)
 const catalog = ref({ assistants: [], groups: [], channels: [] })
-const timeZones = ['UTC', ...(Intl.supportedValuesOf?.('timeZone') || [])]
+const browserTimeZone =
+  Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const form = reactive({
   name: props.task?.name || '',
   assistant_uuid: props.task?.assistant?.uuid || '',
@@ -438,7 +442,7 @@ const form = reactive({
   schedule: {
     frequency: 'daily',
     mode: 'fixed',
-    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    time_zone: browserTimeZone,
     time: '09:00',
     weekday: 1,
     window_start: '09:00',
@@ -451,6 +455,14 @@ const form = reactive({
   channel_uuids: props.task?.channels.map(({ uuid }) => uuid) || [],
   notify_rule: props.task?.notify_rule || 'success'
 })
+const timeZones = [
+  ...new Set([
+    'UTC',
+    browserTimeZone,
+    form.schedule.time_zone,
+    ...(Intl.supportedValuesOf?.('timeZone') || [])
+  ])
+].filter(Boolean)
 const hourly = computed(
   () => form.schedule.frequency !== 'weekly' && form.schedule.mode === 'hourly'
 )
@@ -477,6 +489,12 @@ const channelChoices = computed(() => [
     )
     .map((channel) => ({ ...channel, unavailable: true }))
 ])
+
+function setChannelSelected(uuid, selected) {
+  form.channel_uuids = selected
+    ? [...form.channel_uuids, uuid]
+    : form.channel_uuids.filter((id) => id !== uuid)
+}
 
 function resetOptimization() {
   optimizationRequest?.abort()
