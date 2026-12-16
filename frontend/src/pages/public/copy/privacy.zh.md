@@ -29,7 +29,7 @@
 
 ## 第三方集成
 
-如果你选择将 SourceLens 连接到 ChatGPT 并发起提问，SourceLens 会收到问句、所选助手，以及需要时的 SourceLens 会话编号。集成不会读取你的完整 ChatGPT 历史。SourceLens 会返回回答和可用的引用信息，例如来源路径和行号；回答正文可能包含来源片段。在 ChatGPT 中断开连接，不保证 SourceLens 端的授权同时撤销，也不会删除两边已有的记录。ChatGPT 历史可在 ChatGPT 内管理。断开连接或在 SourceLens 申请撤权和删除的方法见 [SourceLens 客服](/support?lang=zh)。
+当你授权第三方应用提交问题时，该应用会向 SourceLens 发送问句、所选助手，以及需要时的 SourceLens 会话编号。集成使用为该次请求发送的信息，不读取第三方应用里的完整对话历史。SourceLens 会返回回答和可用的引用信息，例如来源路径和行号；回答可能包含来源片段。在第三方应用中断开连接，不保证 SourceLens 端的授权同时撤销，也不会删除双方已有的记录。第三方保存的副本需在该服务中另行管理。如需在 SourceLens 申请撤权或处理数据请求，请查看 [SourceLens 客服](/support?lang=zh)。
 
 ## 保留和删除
 

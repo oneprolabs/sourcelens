@@ -29,7 +29,7 @@ Authorized workspace personnel can access information within their permissions. 
 
 ## Third-party integrations
 
-When you choose to connect SourceLens to ChatGPT and ask a question, SourceLens receives the question, the selected assistant, and a SourceLens session reference when needed. The integration does not read your full ChatGPT history. SourceLens returns the answer and available citation details, such as source paths and line numbers. The answer itself may include source excerpts. Disconnecting in ChatGPT does not necessarily revoke the authorization in SourceLens or delete records already held in either service. Manage ChatGPT history in ChatGPT. For steps to disconnect or request revocation or deletion in SourceLens, see [SourceLens support](/support).
+When you authorize a third-party application to submit a question, that application sends the question, the selected assistant, and a SourceLens session reference when needed. The integration uses the inputs sent for the request; it does not retrieve your full conversation history from that application. SourceLens returns the answer and available citation details, such as source paths and line numbers. The answer may contain source excerpts. Disconnecting in the third-party application does not necessarily revoke the authorization in SourceLens and does not delete existing records in either service. Manage copies held by the third party through that service. For help with revocation or data requests in SourceLens, see [SourceLens support](/support).
 
 ## Retention and deletion
 

@@ -33,8 +33,8 @@ production URLs while signed out before updating the plugin manifest or submitti
 
 ## Content on each page
 
-- **Support:** covers signing in, connecting or disconnecting ChatGPT, troubleshooting assistants and results, and asking for help with access or data.
-- **Privacy policy:** serves as the general SourceLens privacy policy. One third-party integrations section describes what is exchanged with ChatGPT and how disconnection affects existing records. The general retention section distinguishes the 90-day run cleanup threshold from the retention of session messages.
+- **Support:** covers SourceLens sign-in, workspace access, assistants, results, and data requests.
+- **Privacy policy:** serves as the general SourceLens privacy policy. The third-party integrations section describes the data exchanged with authorized applications and how disconnection affects existing records. The public copy does not name individual connector platforms. The general retention section distinguishes the 90-day run cleanup threshold from the retention of session messages.
 - **Terms of service:** applies to the SourceLens platform and refers to third-party integrations in general. Changes to the operator identity or legal terms still require approval.
 
 The six drafts use the company name, address, and privacy email published in the
