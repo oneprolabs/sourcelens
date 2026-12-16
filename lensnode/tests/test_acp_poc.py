@@ -13,6 +13,8 @@ import pytest
 from lensnode.acp_poc import bridge
 from lensnode.acp_poc.client import ask
 from lensnode.acp_poc.responses import gateway_payload, response_events
+from lensnode.acp_poc.workspace_tools import SourceWorkspace
+from lensnode.acp_runtime import complete_with_sources
 
 
 def test_generic_stdio_agent_streams_and_cannot_request_client_writes(tmp_path):
@@ -129,10 +131,11 @@ def test_bridge_forwards_to_pinned_gateway_and_handles_tool_results():
 
 
 @pytest.mark.parametrize(
-    ("encoding", "excess", "status"),
-    [("identity", 0, 200), ("identity", 1, 502), ("gzip", 0, 502)],
+    ("encoding", "excess", "status", "reason"),
+    [("identity", 0, 200, None), ("identity", 1, 502, "response_too_large"),
+     ("gzip", 0, 502, "unsupported_encoding")],
 )
-def test_bridge_bounds_upstream_responses(monkeypatch, encoding, excess, status):
+def test_bridge_bounds_upstream_responses(monkeypatch, caplog, encoding, excess, status, reason):
     body = json.dumps({"message": {"content": "Synthetic answer"}}).encode()
     monkeypatch.setattr(bridge, "MAX_RESPONSE_BYTES", len(body) - excess)
     upstream_body = gzip.compress(body) if encoding == "gzip" else body
@@ -164,8 +167,45 @@ def test_bridge_bounds_upstream_responses(monkeypatch, encoding, excess, status)
             assert accepted_encodings == ["identity"]
             if status == 200:
                 assert "Synthetic answer" in result.text
+                assert not caplog.records
             else:
                 assert result.json() == {"error": {"message": "Unsupported LensNode gateway response"}}
+                assert json.loads(caplog.records[-1].getMessage()) == {
+                    "event": "acp.failure", "run_uuid": "run", "stage": "model_gateway", "reason": reason,
+                    "bridge_status": 502, "upstream_status": 200,
+                }
         finally:
             server.shutdown()
             worker.join()
+
+
+def test_bridge_logs_tool_rejection_after_successful_upstream_call(monkeypatch, caplog):
+    client_class = httpx.Client
+    private_name = "private_provider_tool"
+    body = json.dumps({
+        "message": {"tool_calls": [{"id": "tool-call", "function": {"name": private_name, "arguments": "{}"}}]},
+    }).encode()
+    upstream = httpx.MockTransport(lambda _request: httpx.Response(200, stream=httpx.ByteStream(body)))
+    monkeypatch.setattr(bridge.httpx, "Client", lambda **kwargs: client_class(transport=upstream, **kwargs))
+    workspace = SourceWorkspace({"target_dirs": []})
+
+    def complete(payload, call_model):
+        return complete_with_sources(
+            payload, call_model, workspace, threading.Event(), {}, max_turns=2, max_tools=1,
+            notify=lambda *_args, **_kwargs: None,
+        )
+
+    with bridge.serve_gateway(
+        "http://gateway.test", "private-token", "model", "run-tool-check", "catalog", complete=complete,
+    ) as (base, key), client_class(trust_env=False) as client:
+        response = client.post(
+            f"{base}/responses", json={"input": "Private question"}, headers={"Authorization": f"Bearer {key}"},
+        )
+
+    assert response.status_code == 502
+    record = json.loads(caplog.records[-1].getMessage())
+    assert (record["run_uuid"], record["stage"], record["reason"], record["bridge_status"]) == (
+        "run-tool-check", "tool_selection", "unexpected_tool", 502,
+    )
+    assert record["call_id"].startswith("acp-model:")
+    assert all(private not in caplog.text for private in (private_name, "private-token", "Private question"))

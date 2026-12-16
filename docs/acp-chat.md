@@ -38,6 +38,19 @@ Other coding agents can reuse the ACP v1 text client. The normal chat integratio
 currently supports Codex; another adapter must separately connect to the Run
 gateway and enforce the same source and tool boundaries before being enabled.
 
+## Diagnosing a failed Run
+
+When a Run reports `ACP_RUNTIME_FAILED`, search the logs of its ACP LensNode
+for JSON events named `acp.failure` with the same `run_uuid`. Read all matching
+events: a bridge failure may be followed by an adapter RPC error for the same
+Run. For example, `stage=tool_selection` and `reason=unexpected_tool` identify a
+model reply rejected after the model call, while `stage=final_validation` and
+`validation_codes=["artifact_delivery_failed"]` identify a failed artifact check.
+
+The events can include bridge and upstream HTTP statuses, the adapter RPC method
+and code, an allowlisted stop reason, and verification codes. They do not include
+prompts, model replies, tool arguments, attachment paths, or adapter stderr.
+
 ## Assistant evaluation
 
 New evaluation batches freeze the assistant's runtime when launched. ACP cases
