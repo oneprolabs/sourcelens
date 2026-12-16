@@ -292,6 +292,23 @@ def publish_protected_run_start(intent_id):
             run, intent.question, [documents[document_uuid] for document_uuid in intent.document_uuids],
             resume=intent.resume, dispatch_id=attempt.dispatch_id, _replay_protected_start=True,
         )
+    except LensNodeDispatchError as exc:
+        if run.source == Run.Source.AUTOMATION and str(exc).startswith("AUTOMATION_"):
+            from .services import _is_unclaimed_protected_dispatch, fail_unclaimed_automation_run
+
+            with transaction.atomic():
+                locked = Run.objects.select_for_update().get(pk=run.pk)
+                current = RunDispatchAttempt.objects.select_for_update().get(pk=attempt.pk)
+                if (
+                    locked.status in {Run.Status.RUNNING, Run.Status.STREAMING}
+                    and locked.admission_id == current.protected_admission_id
+                    and _is_unclaimed_protected_dispatch(current)
+                ):
+                    fail_unclaimed_automation_run(locked, locked.execution, exc)
+                    ProtectedRunStart.objects.filter(pk=intent_id).delete()
+        else:
+            logger.warning("Unable to publish protected Run start %s", attempt.dispatch_id, exc_info=True)
+        return False
     except Exception:
         logger.warning("Unable to publish protected Run start %s", attempt.dispatch_id, exc_info=True)
         return False

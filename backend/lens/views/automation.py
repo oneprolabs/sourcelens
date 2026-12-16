@@ -1,0 +1,196 @@
+"""Tenant administration endpoints for scheduled assistant tasks."""
+
+from accounts.access import get_user_tenant
+from accounts.audit import record_audit
+from accounts.delegation import get_active_delegation
+from accounts.permissions import HasTenantAdminAccess
+from core.paginations import APIPagination
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Prefetch
+from django.utils.functional import cached_property
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
+from rest_framework.filters import SearchFilter
+from rest_framework.response import Response
+
+from ..automation import configure_schedule, start_trial
+from ..automation_serializers import (
+    AutomationBulkSerializer,
+    AutomationDeliverySerializer,
+    AutomationExecutionSerializer,
+    AutomationTaskSerializer,
+    ReferenceSerializer,
+    automation_references,
+)
+from ..models import AutomationDelivery, AutomationExecution, AutomationTask
+
+
+class AutomationTaskViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Manage automation configuration in the effective tenant only."""
+
+    permission_classes = [HasTenantAdminAccess]
+    serializer_class = AutomationTaskSerializer
+    pagination_class = APIPagination
+    lookup_field = "uuid"
+    lookup_value_regex = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    filter_backends = [SearchFilter]
+    search_fields = ["name", "assistant__name"]
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    @cached_property
+    def tenant(self):
+        """Resolve tenant from membership or a validated delegation."""
+
+        return get_user_tenant(self.request.user)
+
+    def get_queryset(self):
+        """Scope task reads and writes to the current tenant."""
+
+        queryset = (
+            AutomationTask.objects.filter(tenant=self.tenant)
+            .select_related("assistant")
+            .prefetch_related("groups", "channels")
+        )
+        if self.action in {"update", "partial_update", "trial", "bulk_enabled"}:
+            return queryset.select_for_update(of=("self",))
+        queryset = queryset.prefetch_related(
+            Prefetch(
+                "executions",
+                queryset=AutomationExecution.objects.filter(kind=AutomationExecution.Kind.SCHEDULED)
+                .select_related("run", "report")
+                .prefetch_related("deliveries")
+                .order_by("-scheduled_at")[:1],
+                to_attr="latest_occurrences",
+            )
+        )
+        state = self.request.query_params.get("state")
+        if self.action == "list" and state in {"enabled", "paused"}:
+            queryset = queryset.filter(enabled=state == "enabled")
+        return queryset
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        """Serialize edits against occurrence creation."""
+
+        return super().update(request, *args, **kwargs)
+
+    @action(detail=False, methods=["post"], url_path="bulk-enabled", filter_backends=[])
+    @transaction.atomic
+    def bulk_enabled(self, request):
+        """Enable or pause all requested tasks atomically."""
+
+        serializer = AutomationBulkSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        task_ids = set(serializer.validated_data["task_uuids"])
+        tasks = list(self.get_queryset().filter(uuid__in=task_ids).order_by("pk"))
+        if len(tasks) != len(task_ids):
+            raise NotFound()
+        enabled = serializer.validated_data["enabled"]
+        for task in tasks:
+            configure_schedule(task, enabled)
+            self.audit("automation_task.enable" if enabled else "automation_task.pause", task)
+        return Response({"updated": len(tasks)})
+
+    @action(detail=True, methods=["get"], filter_backends=[])
+    def runs(self, request, uuid=None):
+        """List scheduled and trial history for this task."""
+
+        task = self.get_object()
+        page = self.paginate_queryset(
+            task.executions.select_related("run__output_message", "report").prefetch_related("deliveries")
+        )
+        return self.get_paginated_response(AutomationExecutionSerializer(page, many=True).data)
+
+    @action(detail=True, methods=["post"], filter_backends=[])
+    @transaction.atomic
+    def trial(self, request, uuid=None):
+        """Run the saved task once with its machine identity."""
+
+        if not settings.AUTOMATION_EXECUTION_ENABLED:
+            return Response(
+                {"detail": "Automation execution has not been enabled on this installation."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        task = self.get_object()
+        execution = start_trial(task)
+        self.audit("automation_task.trial", task)
+        return Response(AutomationExecutionSerializer(execution).data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path=r"deliveries/(?P<delivery_uuid>[0-9a-fA-F-]{36})/retry",
+        filter_backends=[],
+    )
+    @transaction.atomic
+    def retry_delivery(self, request, uuid=None, delivery_uuid=None):
+        """Requeue only a failed channel. A successful send is never retried."""
+
+        from uuid import UUID
+
+        task = self.get_object()
+        try:
+            delivery_uuid = UUID(delivery_uuid)
+        except ValueError:
+            raise NotFound() from None
+        delivery = (
+            AutomationDelivery.objects.select_for_update()
+            .filter(
+                uuid=delivery_uuid,
+                execution__task=task,
+            )
+            .first()
+        )
+        if delivery is None:
+            raise NotFound()
+        if delivery.status != AutomationDelivery.Status.FAILED:
+            return Response({"detail": "Only failed deliveries can be retried."}, status=status.HTTP_409_CONFLICT)
+        delivery.status = AutomationDelivery.Status.PENDING
+        delivery.reason = ""
+        delivery.save(update_fields=["status", "reason", "updated_at"])
+        self.audit("automation_task.retry_delivery", task)
+        return Response(AutomationDeliverySerializer(delivery).data, status=status.HTTP_202_ACCEPTED)
+
+    def perform_create(self, serializer):
+        """Set ownership from the principal and audit creation."""
+
+        task = serializer.save(tenant=self.tenant)
+        self.audit("automation_task.create", task)
+
+    def perform_update(self, serializer):
+        """Audit configuration changes without including task instructions."""
+
+        task = serializer.save()
+        self.audit("automation_task.update", task)
+
+    def audit(self, action_name, task):
+        """Record the actor and task identifier without configuration contents."""
+
+        record_audit(
+            action=action_name,
+            request=self.request,
+            tenant=self.tenant,
+            actor=self.request.user,
+            delegation=get_active_delegation(self.request.user),
+            resource_type="automation_task",
+            resource_id=str(task.uuid),
+        )
+
+    @action(detail=False, methods=["get"], filter_backends=[])
+    def catalog(self, request):
+        """List safe display labels for references available to the tenant."""
+
+        return Response(
+            {
+                key: ReferenceSerializer(queryset.order_by("name", "uuid"), many=True).data
+                for key, queryset in automation_references(self.tenant).items()
+            }
+        )

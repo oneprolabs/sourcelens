@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-12-10T01:10:00.973Z",
         "reason": "Codex: the declaration styles a DOCX blockquote, not a card; git blame attributes it to a8cd2d2bc, before this HTML keyboard fix."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/src/pages/lens/Reports.vue"
+        ],
+        "createdAt": "2026-12-15T12:16:48.079Z",
+        "reason": "Agent: docs/automation-integration.md specifies calendar colors by task. The narrow stripe matches the task filter color in both calendar entries and the daily list; it encodes task identity."
       }
     ]
   }

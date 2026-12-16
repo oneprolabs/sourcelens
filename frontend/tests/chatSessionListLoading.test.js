@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
+import {
+  isWorkspaceSession,
+  readRecentChat,
+  workspaceSessionUuid
+} from '../src/utils/recentChat.js'
 
 const source = await readFile(
   new URL('../src/pages/lens/Chat.vue', import.meta.url),
@@ -80,9 +85,9 @@ function sessionListContext({ archived, mutation, listing }) {
     isSmartCollaborationRoute: ref(false),
     historyOpen: ref(false),
     showArchivedSessions: ref(archived),
-    sessionSearchOpen: ref(false),
-    sessionSearchGeneration: 0,
+    sessionSearchQuery: ref('searched'),
     sessionSearchResults: ref([]),
+    isMobile: ref(false),
     sessionsLoading: ref(false),
     sessionsError: ref(false),
     sessions: ref([session]),
@@ -98,6 +103,10 @@ function sessionListContext({ archived, mutation, listing }) {
     route: { path: '/a/assistant-a', query: {} },
     router: { replace() {} },
     listSessions: () => listing.promise,
+    userStore: { user: null },
+    isWorkspaceSession,
+    readRecentChat,
+    workspaceSessionUuid,
     archiveSession: () => mutation.promise,
     restoreSession: () => mutation.promise,
     clearAttachments() {},
@@ -123,7 +132,7 @@ function sessionListContext({ archived, mutation, listing }) {
     'loadSessions',
     'switchSessionView',
     'selectSearchedSession',
-    'closeSessionSearch',
+    'selectSidebarSession',
     'clearSessionSelection',
     'archiveManagedSession',
     'restoreManagedSession'
@@ -163,6 +172,7 @@ for (const fails of [false, true]) {
     assert.equal(context.showArchivedSessions.value, false)
     assert.equal(context.sessions.value[0].uuid, 'searched-session')
     assert.equal(context.selectedSessionUuid.value, 'searched-session')
+    assert.equal(context.sessionSearchQuery.value, '')
   })
 }
 

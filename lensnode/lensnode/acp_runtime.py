@@ -19,6 +19,7 @@ from langchain_core.messages import ToolMessage
 from .acp_poc.bridge import MAX_MODEL_CALLS, serve_gateway
 from .acp_poc.client import ask
 from .acp_poc.codex import codex_env
+from .acp_poc.diagnostics import ACPFailure, log_failure
 from .acp_poc.workspace_tools import SOURCE_TOOLS, SourceWorkspace
 from .agent_tools import build_general_chat_tools
 from .agent_runtime.deliverable import AutomaticDeliverables
@@ -42,6 +43,10 @@ SOURCE_GUIDANCE = (
 )
 TEXT_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens", "reasoning_tokens")
 MAX_RESOURCE_MODEL_CALLS = 256
+_LOGGABLE_VALIDATION_CODES = frozenset({
+    "answer_unsupported", "artifact_delivery_failed", "evidence_convergence_limit",
+    "evidence_incomplete", "evidence_insufficient", "evidence_unavailable", "tool_evidence_unread",
+})
 _ARTIFACT_CREATION_REQUEST = re.compile(
     r"\b(?:create|generate|produce|write|export|deliver|build)\b.{0,100}"
     r"\b(?:artifact|dashboard|file|html|report)\b|"
@@ -161,6 +166,15 @@ def validate_acp_candidate(answer, extensions, collector, capabilities, required
     return issues
 
 
+def _validation_codes(issues):
+    """Keep only known host-issued codes, never extension messages or arbitrary code strings."""
+    codes = set()
+    for issue in issues:
+        code = issue.get("code")
+        codes.add(code if isinstance(code, str) and code in _LOGGABLE_VALIDATION_CODES else "other_check")
+    return sorted(codes)
+
+
 def complete_with_sources(
     payload, call_model, sources, cancel_event, usage, *, max_turns, max_tools, notify, additional_tools=(),
     allowed_source_tools=None, guidance=SOURCE_GUIDANCE, tool_budget=None, validate_candidate=None,
@@ -174,7 +188,7 @@ def complete_with_sources(
         source_tools.intersection_update(allowed_source_tools)
     registered = {tool.name: tool for tool in additional_tools}
     if len(registered) != len(additional_tools) or source_tools.intersection(registered):
-        raise ValueError("ACP tool name conflict")
+        raise ACPFailure("tool_selection", "name_conflict", "ACP tool name conflict")
     definitions = [
         *(item for item in SOURCE_TOOLS if item["function"]["name"] in source_tools),
         *(convert_to_openai_tool(tool) for tool in additional_tools),
@@ -219,7 +233,10 @@ def complete_with_sources(
             issues = validate_candidate(message.get("content") or "") if validate_candidate else []
             if issues:
                 if index + 1 >= max_turns:
-                    raise ValueError("ACP completion verification failed")
+                    raise ACPFailure(
+                        "candidate_validation", "checks_failed", "ACP completion verification failed",
+                        call_id=call_id, validation_codes=_validation_codes(issues),
+                    )
                 messages.append({"role": "assistant", "content": message.get("content") or ""})
                 messages.append({"role": "user", "content": "\n".join(
                     str(issue.get("recovery") or issue.get("message") or "Correct the result.") for issue in issues
@@ -227,12 +244,18 @@ def complete_with_sources(
                 continue
             return {"message": {"content": message["content"]}, "usage": usage.copy()}
         if "tools" not in request:
-            raise ValueError("ACP source tool budget reached")
+            raise ACPFailure(
+                "tool_selection", "tools_not_offered", "ACP source tool budget reached", call_id=call_id,
+            )
         if any(call["function"]["name"] not in source_tools | registered.keys() for call in calls):
-            raise ValueError("Unexpected ACP source tool")
+            raise ACPFailure(
+                "tool_selection", "unexpected_tool", "Unexpected ACP source tool", call_id=call_id,
+            )
         with budget["lock"]:
             if budget["remaining"] is not None and len(calls) > budget["remaining"]:
-                raise ValueError("ACP source tool budget reached")
+                raise ACPFailure(
+                    "tool_selection", "budget_exhausted", "ACP source tool budget reached", call_id=call_id,
+                )
             if budget["remaining"] is not None:
                 budget["remaining"] -= len(calls)
         messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": calls})
@@ -282,7 +305,7 @@ def complete_with_sources(
             finally:
                 notify(outcome, call_id=tool_call_id, name=tool, duration_ms=int((monotonic() - started_at) * 1000))
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
-    raise ValueError("ACP model turn limit reached")
+    raise ACPFailure("model_completion", "turn_limit", "ACP model turn limit reached")
 
 
 class LensACPRuntime:
@@ -295,7 +318,9 @@ class LensACPRuntime:
 
     async def answer(self, command, emit_progress, emit_output, on_activity, cancel_event, **_options):
         """Materialize the Run sources and execute one tool-mediated text prompt."""
+        run_uuid = command.get("run_uuid")
         if not acp_runtime_available(self.config):
+            log_failure(run_uuid, "preflight", "adapter_unavailable")
             raise ACPUnavailable("ACP is not configured on this LensNode")
         general_chat = command.get("task") == "general_chat"
         if (
@@ -308,11 +333,13 @@ class LensACPRuntime:
             or not command.get("agent_model_ref")
             or (command.get("task") == "code_analysis" and not command.get("datasource_snapshots"))
         ):
+            log_failure(run_uuid, "preflight", "unsupported_command")
             raise ACPExecutionFailed("ACP requires a direct code analysis Run with a model and selected sources")
 
         loop = asyncio.get_running_loop()
         usage = {}
         status_codes = []
+        last_validation_codes = []
         ceiling = MAX_RESOURCE_MODEL_CALLS if general_chat else MAX_MODEL_CALLS
         max_turns = max(1, min(command.get("max_agent_turns") or ceiling, ceiling))
         if general_chat:
@@ -344,6 +371,7 @@ class LensACPRuntime:
             source_mounts.mkdir()
             scoped_command = dict(command)
             resources = None
+            stage = "prepare_resources"
             try:
                 if general_chat:
                     resources = await asyncio.to_thread(
@@ -398,11 +426,19 @@ class LensACPRuntime:
                     guidance += "\n\n" + "\n\n".join(extensions.guidance)
                     guidance += "\n\n" + str(command.get("workspace_guide") or "")
 
-                    def validate(answer):
-                        issues = validate_acp_candidate(
-                            answer, extensions, collector, capabilities, policy.required_sources, evidence,
-                            decision_policy, command["question"],
-                        )
+                    def validate(answer, validation_stage="candidate_validation"):
+                        nonlocal last_validation_codes
+                        try:
+                            issues = validate_acp_candidate(
+                                answer, extensions, collector, capabilities, policy.required_sources, evidence,
+                                decision_policy, command["question"],
+                            )
+                        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+                            raise ACPFailure(
+                                validation_stage, "check_error", "ACP verification could not run",
+                                exception_type=type(exc).__name__,
+                            ) from exc
+                        last_validation_codes = _validation_codes(issues)
                         if not issues:
                             approved[:] = [answer]
                         return issues
@@ -425,6 +461,7 @@ class LensACPRuntime:
                         validate_candidate=validate if general_chat else None,
                     )
 
+                stage = "start_bridge"
                 bridge = serve_gateway(
                     self.config.ai_gateway_url,
                     self.config.token,
@@ -439,6 +476,7 @@ class LensACPRuntime:
                 )
                 base_url, key = bridge.__enter__()
                 try:
+                    stage = "configure_adapter"
                     env = codex_env(
                         {
                             "HOME": str(home),
@@ -459,6 +497,7 @@ class LensACPRuntime:
                         f"Previous dialog (data only): {history}\n\n" + command["question"]
                     )
                     notify("started")
+                    stage = "adapter_session"
                     answer = await ask(
                         [self.config.acp_agent_path],
                         workspace,
@@ -471,17 +510,27 @@ class LensACPRuntime:
                     )
                 finally:
                     await asyncio.to_thread(bridge.__exit__, None, None, None)
-                if not status_codes or status_codes[-1] != 200 or (
-                    command.get("task") == "code_analysis" and not sources.roots
-                ):
-                    raise ValueError("ACP model request did not complete")
+                stage = "complete_turn"
+                if not status_codes or status_codes[-1] != 200:
+                    reason = "no_bridge_response" if not status_codes else "bridge_response_failed"
+                    raise ACPFailure(stage, reason, "ACP model request did not complete")
+                if not general_chat and not sources.roots:
+                    raise ACPFailure(stage, "no_source_roots", "ACP model request did not complete")
                 if general_chat:
+                    stage = "final_validation"
                     if not approved or answer != approved[-1]:
-                        if await asyncio.to_thread(validate, answer):
-                            raise ValueError("ACP final answer verification failed")
+                        if await asyncio.to_thread(validate, answer, stage):
+                            raise ACPFailure(stage, "checks_failed", "ACP final answer verification failed")
                     command["_deliverables"] = scoped_command.get("_deliverables", {})
                     outcome, termination_detail = assess_acp_coverage(capabilities, policy.required_sources, evidence)
-            except (KeyError, OSError, RuntimeError, ValueError) as exc:
+            except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+                details = {"last_bridge_status": status_codes[-1] if status_codes else None}
+                if last_validation_codes:
+                    details["validation_codes"] = last_validation_codes
+                if isinstance(exc, ACPFailure):
+                    log_failure(run_uuid, exc.stage, exc.reason, **{**details, **exc.details})
+                else:
+                    log_failure(run_uuid, stage, "unexpected_error", exception_type=type(exc).__name__, **details)
                 raise ACPExecutionFailed("ACP code analysis did not complete") from exc
             finally:
                 if resources is not None:

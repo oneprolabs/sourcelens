@@ -1,0 +1,275 @@
+"""Schedule and authorize unattended assistant runs."""
+
+from datetime import timedelta
+
+from accounts.models import TenantApiKey
+from accounts.principals import ApiKeyPrincipal
+from django.db import transaction
+from django.utils import timezone
+
+from .assistant_lifecycle import AssistantNotRunnableError, create_assistant_session
+from .automation_schedule import next_occurrence
+from .lensnode_auth import requires_protected_run_start
+from .model_scope import authorized_model_ref
+from .models import Assistant, AutomationExecution, AutomationTask, DataSource, LensNode, Run, Session
+from .node_access import nodes_available_to_tenant
+from .services import LensNodeDispatchError, create_execution_run, task_names
+
+LATE_GRACE = timedelta(minutes=5)
+BUSY_RUNS = (Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.STREAMING)
+
+
+def configure_schedule(task, enabled, *, reset=False, now=None):
+    """Keep an indexed UTC cursor; enabling does not backfill disabled time."""
+
+    if task.enabled == enabled and not reset:
+        return
+    task.enabled = enabled
+    task.schedule_armed_at = (now or timezone.now()) if enabled else None
+    task.next_run_at = next_occurrence(task.schedule, task.schedule_armed_at) if enabled else None
+    task.save(update_fields=["enabled", "next_run_at", "schedule_armed_at", "updated_at"])
+
+
+def _execution_principal(task):
+    """Bind the task to a non-login machine identity scoped to exactly its assistant."""
+
+    assistant_uuid = str(task.assistant.uuid)
+    if task.execution_key_id is None:
+        task.execution_key = TenantApiKey.objects.create(
+            tenant=task.tenant,
+            name=f"Automation {task.uuid}",
+            purpose=TenantApiKey.Purpose.AUTOMATION,
+            key_prefix="automation",
+            key_hash=f"automation:{task.uuid}",
+            scope=TenantApiKey.Scope.SELECTED,
+            assistant_uuids=[assistant_uuid],
+        )
+        task.save(update_fields=["execution_key"])
+    return task.execution_key
+
+
+def validate_automation_assistant(task):
+    """Reject assistants whose tools do not have an unattended permission boundary."""
+
+    assistant = task.assistant
+    if (
+        task.tenant.status != "active"
+        or not assistant
+        or assistant.tenant_id != task.tenant_id
+        or assistant.is_system
+        or not assistant.is_enabled
+        or assistant.status != Assistant.Status.ACTIVE
+    ):
+        raise LensNodeDispatchError("AUTOMATION_ASSISTANT_UNAVAILABLE")
+    if assistant.routing_mode != Assistant.Mode.DIRECT or assistant.use_acp:
+        raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
+    if assistant.plugin_bindings.exists() or assistant.skill_bindings.exists() or assistant.mcp_bindings.exists():
+        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
+    bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
+    for binding in bindings:
+        if (
+            binding.datasource.tenant_id != task.tenant_id
+            or binding.datasource.status != DataSource.Status.ACTIVE
+            or (
+                binding.item
+                and (binding.item.status != "active" or binding.item.datasource_id != binding.datasource_id)
+            )
+        ):
+            raise LensNodeDispatchError("AUTOMATION_DATA_SOURCE_UNAVAILABLE")
+    try:
+        authorized_model_ref(assistant.agent_model_ref, task.tenant)
+    except ValueError:
+        raise LensNodeDispatchError("AUTOMATION_MODEL_UNAVAILABLE") from None
+    return bindings
+
+
+def automation_node_allowed(node, tenant_id, capability):
+    """Require isolated storage, read-only execution and durable admission."""
+
+    return (
+        node is not None
+        and node.status == LensNode.Status.ONLINE
+        and node.is_approved
+        and not node.token_revoked
+        and (node.labels or {}).get("tenant_storage_v1") is True
+        and (node.labels or {}).get("chatgpt_read_only_v1") is True
+        and requires_protected_run_start(node.auth_token_hash)
+        and capability in task_names(node)
+        and nodes_available_to_tenant(tenant_id).filter(pk=node.pk).exists()
+    )
+
+
+def validate_automation_run(run):
+    """Recheck live authorization before preprocessing and before node start."""
+
+    execution = (
+        AutomationExecution.objects.select_related(
+            "task__assistant",
+            "task__tenant",
+            "task__execution_key",
+        )
+        .filter(run=run)
+        .first()
+    )
+    if execution is None:
+        raise LensNodeDispatchError("AUTOMATION_EXECUTION_UNAVAILABLE")
+    task = execution.task
+    if execution.kind == AutomationExecution.Kind.SCHEDULED:
+        if not task.enabled:
+            raise LensNodeDispatchError("AUTOMATION_PAUSED")
+        if task.schedule_armed_at and execution.scheduled_at <= task.schedule_armed_at:
+            raise LensNodeDispatchError("AUTOMATION_SCHEDULE_CHANGED")
+    bindings = validate_automation_assistant(task)
+    principal = run.session.execution_principal
+    if (
+        run.tenant_id != task.tenant_id
+        or run.session.tenant_id != task.tenant_id
+        or run.session.assistant_id != task.assistant_id
+        or run.session.user_id is not None
+        or not isinstance(principal, ApiKeyPrincipal)
+        or run.session.api_key_id != task.execution_key_id
+        or principal.key.purpose != TenantApiKey.Purpose.AUTOMATION
+        or not principal.is_active
+        or principal.tenant.pk != task.tenant_id
+        or principal.key.scope != TenantApiKey.Scope.SELECTED
+        or principal.key.assistant_uuids != [str(task.assistant.uuid)]
+    ):
+        raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
+    if not automation_node_allowed(run.lensnode, task.tenant_id, task.assistant.capability):
+        raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
+    allowed = {(binding.datasource_id, binding.item_id) for binding in bindings}
+    for source in run.session.datasource_snapshots.select_related("item"):
+        if ((source.datasource_id, source.item_id) not in allowed and (source.datasource_id, None) not in allowed) or (
+            source.item and source.item.status != "active"
+        ):
+            raise LensNodeDispatchError("AUTOMATION_DATA_SOURCE_REVOKED")
+
+
+def _record_end(execution, status, reason):
+    """Finalize an occurrence that has no continuing Run."""
+
+    execution.status = status
+    execution.reason = reason
+    execution.finished_at = timezone.now()
+    execution.save(update_fields=["status", "reason", "finished_at", "updated_at"])
+    if status == AutomationExecution.Status.FAILED:
+        from .automation_notifications import create_deliveries
+
+        create_deliveries(execution.task, execution)
+
+
+def _start(execution):
+    """Create the Run and its durable queue intent in the occurrence transaction."""
+
+    task = execution.task
+    try:
+        with transaction.atomic():
+            if task.assistant_id is not None:
+                task.assistant = Assistant.objects.select_for_update().get(pk=task.assistant_id)
+            validate_automation_assistant(task)
+            key = _execution_principal(task)
+            if (
+                key.tenant_id != task.tenant_id
+                or key.purpose != TenantApiKey.Purpose.AUTOMATION
+                or key.scope != TenantApiKey.Scope.SELECTED
+                or key.status != TenantApiKey.Status.ACTIVE
+                or (key.expires_at and key.expires_at <= timezone.now())
+            ):
+                raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
+            selected = [str(task.assistant.uuid)]
+            if key.assistant_uuids != selected:
+                raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
+            principal = ApiKeyPrincipal(key)
+            session = create_assistant_session(
+                task.assistant.uuid, principal, task.name, source=Session.Source.AUTOMATION
+            )
+            run = create_execution_run(session, task.instruction, user=principal, enqueue=True)
+            execution.run = run
+            execution.save(update_fields=["run", "updated_at"])
+    except (AssistantNotRunnableError, Assistant.DoesNotExist):
+        _record_end(execution, AutomationExecution.Status.FAILED, "AUTOMATION_ASSISTANT_UNAVAILABLE")
+    except LensNodeDispatchError as exc:
+        _record_end(execution, AutomationExecution.Status.FAILED, str(exc).split(":", 1)[0][:120])
+    return execution
+
+
+@transaction.atomic
+def start_trial(task):
+    """Run immediately with isolated context and without any scheduled side effects."""
+
+    task = (
+        AutomationTask.objects.select_for_update(of=("self",))
+        .select_related("tenant", "assistant", "execution_key")
+        .get(pk=task.pk)
+    )
+    execution = AutomationExecution.objects.create(task=task, kind=AutomationExecution.Kind.TRIAL)
+    if task.executions.filter(run__status__in=BUSY_RUNS).exists():
+        _record_end(execution, AutomationExecution.Status.SKIPPED, "AUTOMATION_OVERLAP")
+        return execution
+    return _start(execution)
+
+
+@transaction.atomic
+def dispatch_task(task_id, now):
+    """Materialize a due occurrence while holding the task lock across queue intent creation."""
+
+    task = (
+        AutomationTask.objects.select_for_update(skip_locked=True, of=("self",))
+        .select_related("tenant", "assistant", "execution_key")
+        .filter(pk=task_id, enabled=True, next_run_at__lte=now)
+        .first()
+    )
+    if task is None:
+        return None
+    slot = task.next_run_at
+    missed = slot < now - LATE_GRACE
+    task.next_run_at = next_occurrence(task.schedule, now - LATE_GRACE - timedelta(microseconds=1) if missed else slot)
+    task.save(update_fields=["next_run_at"])
+    execution, created = AutomationExecution.objects.get_or_create(
+        task=task,
+        scheduled_at=slot,
+        defaults={"kind": AutomationExecution.Kind.SCHEDULED},
+    )
+    if not created:
+        return execution
+    if missed:
+        _record_end(execution, AutomationExecution.Status.SKIPPED, "AUTOMATION_MISSED")
+    elif task.executions.filter(run__status__in=BUSY_RUNS).exists():
+        _record_end(execution, AutomationExecution.Status.SKIPPED, "AUTOMATION_OVERLAP")
+    else:
+        _start(execution)
+    return execution
+
+
+def project_execution(execution):
+    """Show current Run state even before the background reconciler runs."""
+
+    run = execution.run
+    if run is None or execution.finished_at:
+        return execution.status, execution.reason
+    if run.status == Run.Status.DONE and run.outcome in ("", Run.Outcome.COMPLETED):
+        return AutomationExecution.Status.COMPLETED, ""
+    if run.status == Run.Status.AWAITING_USER_INPUT:
+        return AutomationExecution.Status.FAILED, "AUTOMATION_REQUIRES_INPUT"
+    if run.status in (Run.Status.FAILED, Run.Status.CANCELLED, Run.Status.DONE):
+        if run.error in {"AUTOMATION_PAUSED", "AUTOMATION_SCHEDULE_CHANGED"}:
+            return AutomationExecution.Status.SKIPPED, run.error
+        reason = run.error if run.error.startswith("AUTOMATION_") else "AUTOMATION_RUN_FAILED"
+        return AutomationExecution.Status.FAILED, reason
+    if run.status in (Run.Status.RUNNING, Run.Status.STREAMING):
+        return AutomationExecution.Status.RUNNING, ""
+    return AutomationExecution.Status.PENDING, ""
+
+
+def tick():
+    """Process due work in cursor order using the same Celery Beat job for all tasks."""
+
+    now = timezone.now()
+    keys = list(
+        AutomationTask.objects.filter(enabled=True, next_run_at__lte=now)
+        .order_by("next_run_at", "pk")
+        .values_list("pk", flat=True)[:100]
+    )
+    for key in keys:
+        dispatch_task(key, now)
+    return len(keys)

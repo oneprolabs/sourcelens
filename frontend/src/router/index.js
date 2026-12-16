@@ -5,6 +5,7 @@ import {
   getLandingPath,
   getProtectedRouteRedirect
 } from '@/utils/platformAccess'
+import { prepareWorkspaceEntry } from '@/utils/workspaceNavigation'
 
 const routes = [
   {
@@ -95,6 +96,12 @@ const routes = [
   {
     path: '/task-management/:pathMatch(.*)*',
     redirect: '/management/task-management/list'
+  },
+  {
+    path: '/lens/reports',
+    name: 'LensReports',
+    component: () => import('@/pages/lens/Reports.vue'),
+    meta: { requiresAuth: true }
   },
   {
     path: '/lens/chat',
@@ -259,5 +266,9 @@ router.beforeEach(async (to, from, next) => {
     next()
   }
 })
+
+router.beforeResolve((to, from) =>
+  prepareWorkspaceEntry(to, from, useUserStore())
+)
 
 export default router

@@ -253,6 +253,10 @@ class TenantApiKey(models.Model):
         DISABLED = "disabled", "Disabled"
         REVOKED = "revoked", "Revoked"
 
+    class Purpose(models.TextChoices):
+        EXTERNAL = "external", "External API"
+        AUTOMATION = "automation", "Internal automation"
+
     class Scope(models.TextChoices):
         ALL = "all", "All assistants"
         SELECTED = "selected", "Selected assistants"
@@ -273,6 +277,9 @@ class TenantApiKey(models.Model):
     key_suffix_version = models.PositiveIntegerField(default=0, db_default=0)
     description = models.TextField(max_length=1000, blank=True, default="", db_default="")
     key_hash = models.CharField(max_length=64, unique=True)
+    purpose = models.CharField(
+        max_length=16, choices=Purpose.choices, default=Purpose.EXTERNAL, db_default=Purpose.EXTERNAL,
+    )
     scope = models.CharField(
         max_length=16,
         choices=Scope.choices,
@@ -300,6 +307,12 @@ class TenantApiKey(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-uuid"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(purpose="automation") | models.Q(key_hash__startswith="automation:"),
+                name="acct_internal_automation_not_bearer",
+            ),
+        ]
         indexes = [
             models.Index(
                 fields=["tenant", "status"],

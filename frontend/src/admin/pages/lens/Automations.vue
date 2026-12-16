@@ -1,0 +1,1039 @@
+<template>
+  <AdminLayout>
+    <header class="admin-page-heading admin-page-heading--wrap-actions">
+      <div class="admin-heading-copy">
+        <h1>
+          {{ t('automation.title') }}
+          <span v-if="!loading && !failed" class="admin-heading-count">{{
+            total
+          }}</span>
+        </h1>
+        <p>{{ t('automation.description') }}</p>
+      </div>
+      <BaseButton v-if="canWrite" @click="open('create')">
+        <Plus :size="16" aria-hidden="true" /> {{ t('automation.create') }}
+      </BaseButton>
+    </header>
+
+    <section class="automation-list" :aria-label="t('automation.title')">
+      <form class="automation-list-toolbar" @submit.prevent="search">
+        <label class="automation-search">
+          <Search :size="15" aria-hidden="true" />
+          <input
+            v-model.trim="query"
+            type="search"
+            :aria-label="t('automation.search')"
+            :placeholder="t('automation.search')"
+          />
+        </label>
+        <BaseSelect
+          v-model="stateFilter"
+          class="automation-status-filter"
+          :full-width="false"
+          :aria-label="t('automation.status')"
+          @change="search"
+        >
+          <option value="">{{ t('automation.allStates') }}</option>
+          <option value="enabled">{{ t('automation.enabled') }}</option>
+          <option value="paused">{{ t('automation.paused') }}</option>
+        </BaseSelect>
+      </form>
+      <TableBulkActions
+        v-if="canWrite"
+        class="mx-3"
+        :actions="bulkActions"
+        :selected-count="picked.length"
+        @clear="picked = []"
+        @action="changeEnabled(picked, $event === 'enable')"
+      />
+      <p
+        v-if="actionError && mode !== 'view'"
+        class="px-4 pb-3 text-red-700"
+        role="alert"
+      >
+        {{ t('automation.actionError') }}
+      </p>
+      <p
+        v-if="loading"
+        role="status"
+        class="border-t border-line p-6 text-theme-muted"
+      >
+        {{ t('common.loading') }}
+      </p>
+      <div
+        v-else-if="failed"
+        role="alert"
+        class="flex items-center gap-3 border-t border-line p-6"
+      >
+        {{ t('automation.loadError') }}
+        <BaseButton variant="outline" size="sm" @click="load">{{
+          t('automation.retry')
+        }}</BaseButton>
+      </div>
+      <p
+        v-else-if="!rows.length"
+        class="border-t border-line p-6 text-theme-muted"
+      >
+        {{ t(searchTerm ? 'automation.noMatches' : 'automation.empty') }}
+      </p>
+      <div v-else-if="!isMobile" class="automation-table-wrap">
+        <table class="automation-task-table">
+          <thead>
+            <tr>
+              <th v-if="canWrite" scope="col" class="automation-selection-cell">
+                <BaseCheckbox
+                  :aria-label="t('automation.selectPage')"
+                  :model-value="picked.length === rows.length"
+                  :indeterminate="
+                    picked.length > 0 && picked.length < rows.length
+                  "
+                  @update:model-value="selectPage"
+                />
+              </th>
+              <th v-for="field in columns" :key="field" scope="col">
+                {{ t(`automation.${field}`) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in rows"
+              :key="row.uuid"
+              :class="{ selected: picked.includes(row.uuid) }"
+            >
+              <td v-if="canWrite" class="automation-selection-cell">
+                <BaseCheckbox
+                  :model-value="picked.includes(row.uuid)"
+                  :aria-label="row.name"
+                  @update:model-value="toggleSelected(row.uuid, $event)"
+                />
+              </td>
+              <th scope="row">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  @click="open('view', row)"
+                >
+                  {{ row.name }}
+                </button>
+              </th>
+              <td>{{ row.assistant?.name || '—' }}</td>
+              <td class="automation-audience-cell">{{ audienceLabel(row) }}</td>
+              <td>{{ scheduleLabel(row.schedule) }}</td>
+              <td>
+                <button
+                  v-if="canWrite"
+                  type="button"
+                  role="switch"
+                  class="automation-plan-switch"
+                  :aria-label="
+                    t('automation.scheduleSwitch', { name: row.name })
+                  "
+                  :aria-checked="row.enabled"
+                  :disabled="busy"
+                  @click="changeEnabled([row.uuid], !row.enabled)"
+                >
+                  <span class="automation-switch-track" aria-hidden="true" />
+                  {{ statusLabel(row) }}
+                </button>
+                <span v-else>{{ statusLabel(row) }}</span>
+              </td>
+              <td class="tabular-nums">{{ taskTime(row, row.next_run_at) }}</td>
+              <td>
+                <button
+                  v-if="row.latest_scheduled"
+                  type="button"
+                  class="automation-latest-run"
+                  aria-haspopup="dialog"
+                  :aria-label="t('automation.openHistory', { name: row.name })"
+                  @click="open('view', row, 'runs')"
+                >
+                  <span
+                    class="automation-run-status"
+                    :data-status="row.latest_scheduled.state.status"
+                  >
+                    {{ runLabel(row.latest_scheduled) }}
+                  </span>
+                  <span class="automation-run-time tabular-nums">
+                    {{ taskTime(row, row.latest_scheduled.scheduled_at) }}
+                  </span>
+                </button>
+                <span v-else class="text-theme-muted">{{
+                  t('automation.neverRun')
+                }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else class="admin-group-mobile-list automation-cards">
+        <label v-if="canWrite" class="automation-select-page">
+          <BaseCheckbox
+            :model-value="picked.length === rows.length"
+            :indeterminate="picked.length > 0 && picked.length < rows.length"
+            @update:model-value="selectPage"
+          />
+          {{ t('automation.selectPage') }}
+        </label>
+        <ul role="list">
+          <li
+            v-for="row in rows"
+            :key="row.uuid"
+            class="admin-group-card"
+            :class="{ 'automation-card-selected': picked.includes(row.uuid) }"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <button
+                type="button"
+                class="admin-group-card-heading automation-card-heading"
+                aria-haspopup="dialog"
+                @click="open('view', row)"
+              >
+                <span class="admin-group-thumb" aria-hidden="true">
+                  <CalendarClock :size="18" />
+                </span>
+                <strong class="min-w-0 [overflow-wrap:anywhere]">{{
+                  row.name
+                }}</strong>
+              </button>
+              <button
+                v-if="canWrite"
+                type="button"
+                role="switch"
+                class="automation-plan-switch"
+                :aria-label="t('automation.scheduleSwitch', { name: row.name })"
+                :aria-checked="row.enabled"
+                :disabled="busy"
+                @click="changeEnabled([row.uuid], !row.enabled)"
+              >
+                <span class="automation-switch-track" aria-hidden="true" />
+                {{ statusLabel(row) }}
+              </button>
+              <span v-else class="automation-card-status">{{
+                statusLabel(row)
+              }}</span>
+            </div>
+            <dl>
+              <div
+                v-for="[field, value] in cardFields(row)"
+                :key="field"
+                class="admin-group-card-meta"
+              >
+                <dt>{{ t(`automation.${field}`) }}</dt>
+                <dd class="min-w-0 [overflow-wrap:anywhere]">{{ value }}</dd>
+              </div>
+            </dl>
+            <div class="automation-card-actions">
+              <label v-if="canWrite" class="automation-card-check">
+                <BaseCheckbox
+                  :model-value="picked.includes(row.uuid)"
+                  :aria-label="row.name"
+                  @update:model-value="toggleSelected(row.uuid, $event)"
+                />
+              </label>
+              <button
+                v-if="row.latest_scheduled"
+                type="button"
+                class="automation-latest-run"
+                aria-haspopup="dialog"
+                :aria-label="t('automation.openHistory', { name: row.name })"
+                @click="open('view', row, 'runs')"
+              >
+                <span
+                  class="automation-run-status"
+                  :data-status="row.latest_scheduled.state.status"
+                  >{{ runLabel(row.latest_scheduled) }}</span
+                >
+                <span class="automation-run-time tabular-nums">
+                  {{ taskTime(row, row.latest_scheduled.scheduled_at) }}
+                </span>
+                <ChevronRight :size="14" aria-hidden="true" />
+              </button>
+              <span v-else class="text-theme-muted">{{
+                t('automation.neverRun')
+              }}</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <PaginationBar
+        v-if="!loading && !failed && rows.length"
+        prototype
+        numbered
+        :current-page="page"
+        :page-size="pageSize"
+        :total="total"
+        @update:current-page="goToPage"
+        @update:page-size="resize"
+      />
+    </section>
+
+    <BaseDrawer
+      :show="mode === 'view'"
+      :title="selected?.name"
+      :subtitle="
+        selected
+          ? `${selected.assistant?.name || '—'} · ${statusLabel(selected)}`
+          : ''
+      "
+      panel-class="automation-panel"
+      @close="close"
+    >
+      <template v-if="canWrite" #actions>
+        <BaseButton
+          variant="outline"
+          size="sm"
+          @click="open('edit', selected)"
+          >{{ t('common.edit') }}</BaseButton
+        >
+      </template>
+      <template #tabs>
+        <div
+          class="automation-tabs flex gap-5 border-b border-line px-6"
+          role="group"
+          :aria-label="t('automation.details')"
+        >
+          <button
+            v-for="section in ['overview', 'runs']"
+            :key="section"
+            type="button"
+            :aria-pressed="tab === section"
+            class="border-b-2 py-3 text-sm"
+            :class="
+              tab === section
+                ? 'border-primary-600 font-semibold text-primary-600'
+                : 'border-transparent text-theme-muted'
+            "
+            @click="setTab(section)"
+          >
+            {{ t(`automation.${section}`) }}
+          </button>
+        </div>
+      </template>
+      <template v-if="selected">
+        <p v-if="actionError" class="mb-3 text-sm text-red-700" role="alert">
+          {{ t('automation.actionError') }}
+        </p>
+        <section v-if="tab === 'overview'" class="automation-overview">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <h2 class="break-words text-lg font-semibold">
+                {{ t('automation.configuration') }}
+              </h2>
+              <p class="mt-1 text-sm text-theme-secondary">
+                {{ scheduleLabel(selected.schedule) }} ·
+                {{ selected.schedule.time_zone }}
+              </p>
+            </div>
+            <BaseButton
+              v-if="canWrite"
+              variant="outline"
+              size="sm"
+              :disabled="busy"
+              @click="changeEnabled([selected.uuid], !selected.enabled)"
+            >
+              {{
+                t(selected.enabled ? 'automation.pause' : 'automation.enable')
+              }}
+            </BaseButton>
+          </div>
+          <dl class="automation-task-meta my-4 text-sm">
+            <div v-for="[field, value] in details" :key="field">
+              <dt>{{ t(`automation.${field}`) }}</dt>
+              <dd class="break-words">{{ value }}</dd>
+            </div>
+          </dl>
+          <p
+            class="whitespace-pre-wrap break-words rounded-lg border border-line p-3 text-sm leading-relaxed"
+          >
+            {{ selected.instruction }}
+          </p>
+          <BaseButton
+            v-if="canWrite"
+            class="mt-4"
+            size="sm"
+            :disabled="busy"
+            @click="trial"
+          >
+            {{ t('automation.trial') }}
+          </BaseButton>
+        </section>
+        <section v-else class="space-y-3 text-sm">
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :disabled="historyLoading"
+            @click="loadHistory()"
+          >
+            {{ t('automation.refresh') }}
+          </BaseButton>
+          <p v-if="historyLoading" role="status">{{ t('common.loading') }}</p>
+          <p v-else-if="historyError || actionError" role="alert">
+            {{ t('automation.actionError') }}
+          </p>
+          <p v-else-if="!history.length" class="text-theme-muted">
+            {{ t('automation.neverRun') }}
+          </p>
+          <ul v-else class="divide-y divide-line rounded-lg border border-line">
+            <li
+              v-for="entry in history"
+              :key="entry.uuid"
+              class="space-y-1 px-4 py-3"
+            >
+              <div
+                class="automation-history-meta flex flex-wrap items-center gap-x-4 gap-y-1"
+              >
+                <strong
+                  >{{ t(`automation.runKinds.${entry.kind}`) }} ·
+                  {{ runLabel(entry) }}</strong
+                >
+                <span class="text-theme-muted">{{
+                  taskTime(selected, entry.scheduled_at || entry.created_at)
+                }}</span>
+              </div>
+              <p v-if="entry.state.reason" class="text-theme-muted">
+                {{
+                  t(
+                    `automation.reasons.${entry.state.reason}`,
+                    t('automation.runProblem')
+                  )
+                }}
+              </p>
+              <RouterLink
+                v-if="entry.run_uuid"
+                class="automation-run-link text-primary-600 underline"
+                :to="{
+                  name: 'LensRunObservation',
+                  query: { run: entry.run_uuid }
+                }"
+              >
+                {{ t('automation.viewRun') }}
+              </RouterLink>
+              <p v-if="entry.summary" class="whitespace-pre-wrap break-words">
+                {{ entry.summary }}
+              </p>
+              <ul
+                v-if="entry.deliveries?.length"
+                class="space-y-1 pt-1 text-theme-muted"
+              >
+                <li
+                  v-for="delivery in entry.deliveries"
+                  :key="delivery.uuid"
+                  class="flex flex-wrap items-center gap-2"
+                >
+                  {{ delivery.channel_name }} ·
+                  {{ t(`automation.deliveryStates.${delivery.status}`) }}
+                  <span v-if="delivery.reason"
+                    >({{
+                      t(
+                        `automation.deliveryReasons.${delivery.reason}`,
+                        delivery.reason
+                      )
+                    }})</span
+                  >
+                  <BaseButton
+                    v-if="canWrite && delivery.status === 'failed'"
+                    variant="outline"
+                    size="sm"
+                    :disabled="busy"
+                    @click="retryDelivery(delivery.uuid)"
+                    >{{ t('automation.retry') }}</BaseButton
+                  >
+                </li>
+              </ul>
+            </li>
+          </ul>
+          <PaginationBar
+            v-if="historyTotal > 20"
+            :current-page="historyPage"
+            :page-size="20"
+            :total="historyTotal"
+            @update:current-page="loadHistory"
+          />
+        </section>
+      </template>
+    </BaseDrawer>
+
+    <AutomationEditor
+      v-if="mode === 'create' || mode === 'edit'"
+      :task="selected"
+      @close="selected ? (mode = 'view') : close()"
+      @saved="onSaved"
+    />
+  </AdminLayout>
+</template>
+
+<script setup>
+import { CalendarClock, ChevronRight, Plus, Search } from '@lucide/vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import {
+  getAutomationTask,
+  listAutomationRuns,
+  listAutomationTasks,
+  retryAutomationDelivery,
+  setAutomationsEnabled,
+  trialAutomation
+} from '@/api/automations'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
+import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
+import PaginationBar from '@/components/ui/PaginationBar.vue'
+import TableBulkActions from '@/components/ui/TableBulkActions.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useUserStore } from '@/store/user'
+
+import AutomationEditor from './AutomationEditor.vue'
+
+const { t, locale } = useI18n()
+const userStore = useUserStore()
+const canWrite = computed(() => userStore.delegation?.mode !== 'readonly')
+const { isMobile } = useIsMobile(821)
+const columns = [
+  'name',
+  'assistant',
+  'audience',
+  'schedule',
+  'planStatus',
+  'nextRun',
+  'latestRun'
+]
+const picked = ref([])
+const stateFilter = ref('')
+const busy = ref(false)
+const actionError = ref(false)
+const bulkActions = computed(() => [
+  {
+    key: 'enable',
+    label: t('automation.enableSelected'),
+    disabled: busy.value
+  },
+  { key: 'pause', label: t('automation.pauseSelected'), disabled: busy.value }
+])
+const history = ref([])
+const historyPage = ref(1)
+const historyTotal = ref(0)
+const historyLoading = ref(false)
+const historyError = ref(false)
+let historyRequest = 0
+const rows = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(10)
+const query = ref('')
+const searchTerm = ref('')
+const loading = ref(false)
+const failed = ref(false)
+const mode = ref('')
+const selected = ref(null)
+const tab = ref('overview')
+let request = 0
+
+function audienceLabel(task) {
+  const label = t(`automation.audiences.${task.audience}`)
+  const names = task.groups.map(({ name }) => name)
+  const separator = locale.value === 'zh-CN' ? '、' : ', '
+  return task.audience === 'group' && names.length
+    ? `${label} · ${names.join(separator)}`
+    : label
+}
+
+function scheduleLabel(schedule) {
+  const rate =
+    schedule.frequency === 'weekly'
+      ? t('automation.weeklyDay', {
+          day: t(`automation.days.d${schedule.weekday}`)
+        })
+      : t(`automation.frequencies.${schedule.frequency}`)
+  const time =
+    schedule.mode === 'hourly'
+      ? t('automation.hourlySummary', schedule)
+      : schedule.time
+  return `${rate} ${time}`
+}
+
+const details = computed(() => [
+  ['assistant', selected.value?.assistant?.name || '—'],
+  ['audience', audienceLabel(selected.value)],
+  ['nextRun', taskTime(selected.value, selected.value.next_run_at)],
+  [
+    'channels',
+    selected.value.channels.map(({ name }) => name).join(', ') || '—'
+  ],
+  [
+    'notifyRule',
+    selected.value.channels.length
+      ? t(`automation.rules.${selected.value.notify_rule}`)
+      : '—'
+  ]
+])
+
+async function load() {
+  const id = ++request
+  loading.value = true
+  failed.value = false
+  try {
+    const result = await listAutomationTasks({
+      page: page.value,
+      page_size: pageSize.value,
+      state: stateFilter.value,
+      search: searchTerm.value
+    })
+    if (id !== request) return
+    rows.value = result.results
+    total.value = result.count
+  } catch {
+    if (id === request) failed.value = true
+  } finally {
+    if (id === request) loading.value = false
+  }
+}
+
+function search() {
+  searchTerm.value = query.value
+  goToPage(1)
+}
+
+watch(query, (_, __, onCleanup) => {
+  const timer = setTimeout(() => {
+    if (query.value !== searchTerm.value) search()
+  }, 250)
+  onCleanup(() => clearTimeout(timer))
+})
+
+function toggleSelected(uuid, checked) {
+  picked.value = checked
+    ? [...picked.value, uuid]
+    : picked.value.filter((id) => id !== uuid)
+}
+
+function selectPage(checked) {
+  picked.value = checked ? rows.value.map((row) => row.uuid) : []
+}
+
+function cardFields(row) {
+  return [
+    ['assistant', row.assistant?.name || '—'],
+    ['schedule', scheduleLabel(row.schedule)],
+    ['nextRun', taskTime(row, row.next_run_at)],
+    ['audience', audienceLabel(row)]
+  ]
+}
+
+function goToPage(number) {
+  picked.value = []
+  page.value = number
+  load()
+}
+
+function resize(size) {
+  pageSize.value = size
+  goToPage(1)
+}
+
+function open(next, task = null, section = 'overview') {
+  selected.value = task
+  history.value = []
+  historyTotal.value = 0
+  historyRequest++
+  mode.value = next
+  setTab(section)
+}
+
+function statusLabel(task) {
+  return t(task.enabled ? 'automation.enabled' : 'automation.paused')
+}
+
+function runLabel(entry) {
+  return t(`automation.runStates.${entry.state.status}`)
+}
+
+function taskTime(task, value) {
+  if (!value) return '—'
+  const formatter = new Intl.DateTimeFormat(locale.value, {
+    timeZone: task.schedule.time_zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  })
+  if (locale.value !== 'zh-CN') return formatter.format(new Date(value))
+  const parts = Object.fromEntries(
+    formatter
+      .formatToParts(new Date(value))
+      .map(({ type, value }) => [type, value])
+  )
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`
+}
+
+function setTab(section) {
+  tab.value = section
+  if (section === 'runs') loadHistory(1)
+}
+
+async function loadHistory(number = historyPage.value) {
+  const id = ++historyRequest
+  historyPage.value = number
+  historyLoading.value = true
+  historyError.value = false
+  try {
+    const result = await listAutomationRuns(selected.value.uuid, {
+      page: number,
+      page_size: 20
+    })
+    if (id !== historyRequest) return
+    history.value = result.results
+    historyTotal.value = result.count
+  } catch {
+    if (id === historyRequest) historyError.value = true
+  } finally {
+    if (id === historyRequest) historyLoading.value = false
+  }
+}
+
+async function action(operation) {
+  busy.value = true
+  actionError.value = false
+  try {
+    await operation()
+  } catch {
+    actionError.value = true
+  } finally {
+    busy.value = false
+  }
+}
+
+function changeEnabled(ids, enabled) {
+  return action(async () => {
+    await setAutomationsEnabled(ids, enabled)
+    picked.value = []
+    await load()
+    if (selected.value && ids.includes(selected.value.uuid)) {
+      selected.value = await getAutomationTask(selected.value.uuid)
+    }
+  })
+}
+
+function trial() {
+  const uuid = selected.value.uuid
+  return action(async () => {
+    await trialAutomation(uuid)
+    if (selected.value?.uuid === uuid) setTab('runs')
+  })
+}
+
+function retryDelivery(uuid) {
+  const task = selected.value.uuid
+  return action(async () => {
+    await retryAutomationDelivery(task, uuid)
+    if (selected.value?.uuid === task) await loadHistory()
+  })
+}
+
+function close() {
+  actionError.value = false
+  open('')
+}
+
+function onSaved(task) {
+  const created = mode.value === 'create'
+  open('view', task)
+  if (created) {
+    query.value = ''
+    search()
+  } else {
+    load()
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.automation-list,
+.automation-overview {
+  min-width: 0;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 12px;
+  background: var(--sl-bg-surface);
+  padding: 1rem;
+}
+.automation-list {
+  overflow: hidden;
+  margin-bottom: 1rem;
+  padding: 0;
+}
+.automation-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.75rem;
+}
+.automation-search {
+  position: relative;
+  display: block;
+}
+.automation-search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--sl-text-muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.automation-search input {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 999px;
+  background: var(--sl-bg-surface);
+  padding: 0.3rem 0.65rem 0.3rem 2rem;
+  font-size: 0.8125rem;
+}
+.automation-table-wrap {
+  overflow-x: auto;
+}
+.automation-task-table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.8125rem;
+}
+.automation-task-table :is(th, td) {
+  border-top: 1px solid var(--sl-border-default);
+  padding: 0.65rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+.automation-task-table :is(thead, tr:hover, tr.selected) {
+  background: var(--sl-bg-hover);
+}
+.automation-task-table thead th {
+  color: var(--sl-text-secondary);
+  font-weight: 500;
+}
+.automation-task-table tbody th {
+  font-weight: 600;
+}
+.automation-task-table button {
+  color: var(--sl-brand-strong);
+  text-align: left;
+}
+.automation-task-table button:hover {
+  text-decoration: underline;
+}
+.automation-task-table .automation-selection-cell {
+  box-sizing: content-box;
+  width: 1rem;
+  padding-right: 0;
+}
+.automation-audience-cell {
+  min-width: 8rem;
+}
+.automation-plan-switch {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--sl-text-secondary);
+  white-space: nowrap;
+}
+.automation-switch-track {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--sl-border-strong);
+}
+.automation-switch-track::before {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: white;
+  content: '';
+}
+.automation-plan-switch[aria-checked='true'] .automation-switch-track {
+  background: var(--sl-brand-strong);
+}
+.automation-plan-switch[aria-checked='true'] .automation-switch-track::before {
+  transform: translateX(10px);
+}
+.automation-plan-switch:disabled {
+  opacity: 0.5;
+}
+.automation-task-table button.automation-latest-run {
+  display: grid;
+  gap: 0.15rem;
+  color: var(--sl-text-primary);
+}
+.automation-run-status {
+  font-weight: 600;
+}
+.automation-run-status[data-status='failed'] {
+  @apply text-danger-700;
+}
+.automation-run-status[data-status='skipped'],
+.automation-run-time {
+  color: var(--sl-text-muted);
+}
+.automation-run-time {
+  font-size: 0.75rem;
+}
+
+.automation-task-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
+}
+.automation-task-meta dt {
+  margin-bottom: 0.2rem;
+  font-size: 0.75rem;
+  color: var(--sl-text-muted);
+}
+:global([data-drawer-panel].automation-panel) {
+  max-width: 45rem;
+}
+:global(.automation-panel [data-drawer-footer]) {
+  background: var(--sl-bg-surface);
+}
+@media (max-width: 820px) {
+  .admin-page-heading {
+    margin-bottom: 0.75rem;
+  }
+  .admin-page-heading > button,
+  .automation-search input,
+  .automation-list :deep(button),
+  .automation-list :deep(button[role='combobox']) {
+    min-height: 2.75rem;
+  }
+  .automation-search input {
+    font-size: 1rem;
+  }
+  .automation-cards {
+    border-top: 1px solid var(--sl-border-soft);
+  }
+  .automation-card-selected {
+    background: var(--sl-bg-hover);
+  }
+  .automation-card-heading {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    min-height: 2.75rem;
+    font-size: 0.875rem;
+  }
+  .automation-cards .automation-plan-switch,
+  .automation-card-status {
+    flex: none;
+    font-size: 0.8125rem;
+  }
+  .automation-card-status {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    color: var(--sl-text-secondary);
+  }
+  .automation-select-page,
+  .automation-card-check {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+  }
+  .automation-select-page {
+    padding-inline: 0.875rem;
+    border-bottom: 1px solid var(--sl-border-soft);
+    font-size: 0.8125rem;
+  }
+  .automation-card-check {
+    flex: none;
+    justify-content: center;
+    width: 2.75rem;
+    margin-inline: -0.5rem auto;
+  }
+  .automation-cards .admin-group-card-meta + .admin-group-card-meta {
+    padding-top: 0.25rem;
+  }
+  .automation-cards .admin-group-card-meta dt {
+    width: 5.5rem;
+    overflow-wrap: anywhere;
+  }
+  .automation-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+    border-top: 1px solid var(--sl-border-soft);
+    font-size: 0.8125rem;
+  }
+  .automation-card-actions .automation-latest-run {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.375rem;
+    text-align: end;
+  }
+  .automation-card-actions .automation-latest-run svg {
+    grid-area: 1 / 2 / span 2;
+    color: var(--sl-text-muted);
+  }
+  .automation-card-actions > span {
+    padding-block: 0.625rem;
+  }
+  :global([data-drawer-panel].automation-panel) {
+    max-width: none;
+  }
+  :global(.automation-panel [data-drawer-header]) {
+    padding: 0.75rem 1rem;
+  }
+  :global(.automation-panel [data-drawer-body]) {
+    padding: clamp(1rem, 2.5svh, 1.5rem) 1rem
+      calc(1rem + env(safe-area-inset-bottom));
+  }
+  :global(.automation-panel [data-drawer-header] :is(h2, p)) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :global(.automation-panel [data-drawer-header] > button) {
+    @apply ml-1 grid size-11 place-items-center;
+  }
+  :global(.automation-panel [data-drawer-footer]) {
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  }
+  :global(.automation-panel :is(button, .automation-run-link)) {
+    min-height: 2.75rem;
+  }
+  .automation-tabs {
+    padding-inline: 1rem;
+  }
+  .automation-history-meta {
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
+  }
+  .automation-run-link {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+@media (max-width: 520px) {
+  .automation-list-toolbar .automation-search {
+    flex: 1 1 100%;
+  }
+  .automation-status-filter {
+    width: 100%;
+  }
+}
+</style>

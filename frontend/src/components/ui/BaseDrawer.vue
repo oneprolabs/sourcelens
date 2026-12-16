@@ -4,7 +4,8 @@
       <div
         v-if="show"
         ref="dialogRef"
-        class="fixed inset-0 z-[60] flex justify-end"
+        class="fixed inset-0 z-[60] flex"
+        :class="side === 'left' ? 'justify-start' : 'justify-end'"
         role="dialog"
         aria-modal="true"
         :aria-label="title"
@@ -109,6 +110,7 @@ const props = defineProps({
   title: { type: String, default: '' },
   subtitle: { type: String, default: '' },
   width: { type: String, default: '2xl' },
+  side: { type: String, default: 'right' },
   panelClass: { type: String, default: '' },
   closeOnBackdrop: { type: Boolean, default: true }
 })
@@ -122,6 +124,7 @@ const focusableSelector = [
   'input:not([disabled])',
   'select:not([disabled])',
   'textarea:not([disabled])',
+  'summary',
   '[tabindex]:not([tabindex="-1"])'
 ].join(',')
 
@@ -150,6 +153,7 @@ function handleBackdropClick() {
 function handleKeydown(event) {
   if (!props.show || !isTopDialog(dialogToken)) return
   if (event.key === 'Escape') {
+    if (event.defaultPrevented) return
     event.preventDefault()
     requestClose()
     return
@@ -178,17 +182,24 @@ function requestClose() {
 }
 
 function enterDrawer(element, done) {
-  runDrawerTransition(element, 'enter', 300, done)
+  runDrawerTransition(element, 'enter', 300, done, props.side)
 }
 
 function leaveDrawer(element, done) {
-  runDrawerTransition(element, 'leave', 200, done)
+  runDrawerTransition(element, 'leave', 200, done, props.side)
 }
 
 function getFocusableElements() {
   if (!dialogRef.value) return []
   return [...dialogRef.value.querySelectorAll(focusableSelector)].filter(
-    (element) => element.getClientRects().length > 0
+    (element) => {
+      if (!element.getClientRects().length) return false
+      const closedDetails = element.closest('details:not([open])')
+      return (
+        !closedDetails ||
+        closedDetails.querySelector('summary')?.contains(element)
+      )
+    }
   )
 }
 

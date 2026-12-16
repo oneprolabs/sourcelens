@@ -173,7 +173,7 @@ class TenantApiKeyListView(APIView):
                 {"detail": "TENANT_NOT_FOUND"},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        queryset = TenantApiKey.objects.filter(tenant=tenant).select_related("created_by")
+        queryset = TenantApiKey.objects.filter(purpose=TenantApiKey.Purpose.EXTERNAL).filter(tenant=tenant).select_related("created_by")
         summary = risk_summary(queryset)
         now = timezone.now()
         counts = status_counts(queryset, now)
@@ -309,7 +309,7 @@ class TenantApiKeyDetailView(APIView):
 
     def get(self, request, key_uuid):
         """Read safe metadata and recent actual invocations in the current tenant."""
-        record = TenantApiKey.objects.select_related("created_by").filter(
+        record = TenantApiKey.objects.filter(purpose=TenantApiKey.Purpose.EXTERNAL).select_related("created_by").filter(
             tenant=get_user_tenant(request.user), uuid=key_uuid
         ).first()
         if record is None:
@@ -321,7 +321,7 @@ class TenantApiKeyDetailView(APIView):
         if tenant is None:
             return None
         return (
-            TenantApiKey.objects.select_for_update(of=("self",))
+            TenantApiKey.objects.filter(purpose=TenantApiKey.Purpose.EXTERNAL).select_for_update(of=("self",))
             .filter(
                 tenant=tenant,
                 uuid=key_uuid,

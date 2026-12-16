@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: Diagnose ACP failures by run ID with stage and error codes in LensNode logs.
+zh-CN: 在 LensNode 日志中按运行编号查看 ACP 失败阶段和错误码，便于定位问题。
+es: Diagnostica los fallos de ACP por ID de ejecución con la etapa y el código de error en los registros de LensNode.

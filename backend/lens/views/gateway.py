@@ -956,7 +956,7 @@ class LensNodeDeliverableUploadView(LensNodeAuthMixin, APIView):
         )
         content_type = content_type[:120]
 
-        staged = str(request.data.get("staged") or "").lower() == "true"
+        staged = run.source == Run.Source.AUTOMATION or str(request.data.get("staged") or "").lower() == "true"
         output = RunOutputFile(
             tenant_id=run.tenant_id,
             run=run,
