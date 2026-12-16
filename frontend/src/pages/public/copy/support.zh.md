@@ -1,10 +1,12 @@
-获取 SourceLens 工作区和 ChatGPT 连接的使用帮助。
+获取登录、使用 SourceLens 工作区和管理外部连接的帮助。
 
 ## 登录与工作区权限
 
 先打开 [SourceLens](/)，使用已加入目标工作区的账号登录。如果未收到邀请、账号被停用，或没有使用某个助手的权限，请联系工作区管理员。
 
-如果网页可以登录，但在 ChatGPT 里不能连接，请确认选择的是预期的 SourceLens 账号和工作区。若 ChatGPT 提示连接错误，请回到 ChatGPT 重新发起连接。
+## 在 ChatGPT 中连接 SourceLens
+
+在 ChatGPT 中打开 SourceLens 插件并发起连接。在 SourceLens 网页登录，核对账号和工作区，再同意授权。如果 ChatGPT 提示连接错误，请回到 ChatGPT 重新发起连接。
 
 ## ChatGPT 中的助手和结果
 
@@ -14,9 +16,9 @@
 
 ## 断开连接和数据请求
 
-如果不再使用 ChatGPT 连接，请在 ChatGPT 设置的插件或应用列表找到 SourceLens，断开对应账号。若要管理 ChatGPT 聊天历史，请在 ChatGPT 内操作。在 ChatGPT 端断开只会解除该处的连接，不会删除 SourceLens 的记录或已显示在 ChatGPT 的文字，也不能保证 SourceLens 端的 OAuth 授权已经撤销。如需同时撤销 SourceLens 端的授权，请联系工作区管理员协助处理。
+在 ChatGPT 设置的插件或应用列表中找到 SourceLens，断开对应账号。要删除 ChatGPT 对话，请在 ChatGPT 内操作。要申请撤销 SourceLens 端的授权，请联系工作区管理员协助处理。
 
-如果要处理工作区内容，或提出数据访问、删除请求，请先联系 SourceLens 工作区管理员；正式客服渠道启用后也可通过下方渠道联系。断开和删除的区别见[隐私政策](/privacy?lang=zh)。
+如需处理工作区内容，或申请访问、更正、删除 SourceLens 中的信息，请先联系工作区管理员。断开连接后已有记录如何处理，见 [隐私政策](/privacy?lang=zh)。
 
 ## 联系 SourceLens
 

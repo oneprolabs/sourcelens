@@ -1,10 +1,12 @@
-Get help with your SourceLens workspace and its ChatGPT connection.
+Get help signing in, using your SourceLens workspace, and managing connected services.
 
 ## Sign-in and workspace access
 
 Start at [SourceLens](/) and sign in with the account linked to your workspace. If an invitation is missing, your account is disabled, or an assistant is not shared with you, contact your workspace administrator.
 
-If you can sign in on the website but cannot connect in ChatGPT, check that you selected the intended SourceLens account and workspace. If ChatGPT reports a connection error, return to ChatGPT and start a new connection.
+## Connect SourceLens in ChatGPT
+
+Open the SourceLens plugin in ChatGPT and start the connection. Sign in on the SourceLens website, check that you are using the intended account and workspace, then approve access. If ChatGPT reports a connection error, return to ChatGPT and start the connection again.
 
 ## Assistants and results in ChatGPT
 
@@ -14,9 +16,9 @@ For an unavailable result, confirm you are using the same SourceLens connection 
 
 ## Disconnection and data requests
 
-To stop using SourceLens in ChatGPT, open ChatGPT settings, find SourceLens under Plugins or Apps, and disconnect the linked account. To manage an existing ChatGPT transcript, use the controls in ChatGPT. Disconnecting in ChatGPT removes the connection there. It does not delete SourceLens records or text already shown in ChatGPT, and does not guarantee that the OAuth grant has been revoked in SourceLens. If you also need the SourceLens authorization revoked, contact your workspace administrator for help.
+In ChatGPT settings, find SourceLens under Plugins or Apps and disconnect the linked account. To remove a ChatGPT conversation, use the controls in ChatGPT. To request revocation of the SourceLens authorization, ask your workspace administrator for help.
 
-For questions about workspace content or a data access or deletion request, start with your SourceLens workspace administrator, or contact SourceLens through the support channel below once available. See the [Privacy Policy](/privacy) for the difference between disconnecting and deleting data.
+For workspace content or a data access, correction, or deletion request in SourceLens, start with your workspace administrator. The [Privacy Policy](/privacy) explains what happens to existing records after disconnection.
 
 ## Contact SourceLens
 

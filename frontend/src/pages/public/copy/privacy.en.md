@@ -1,37 +1,37 @@
-How SourceLens handles information on its web platform and when you connect it to ChatGPT.
+How SourceLens handles personal information when you use the service, and how you can manage that information.
 
 ## Scope and operator
 
-This policy covers the hosted SourceLens platform at [sourcelens.oneprocloud.com](/) and the SourceLens connector for ChatGPT. Operator and privacy contact: **company legal name, privacy contact, and effective date pending confirmation**. ChatGPT and third-party source services have their own privacy practices.
+This policy covers the hosted SourceLens platform at [sourcelens.oneprocloud.com](/), including the integrations you choose to use. **The operator's legal name, privacy contact, and effective date are pending confirmation.**
 
 ## Information we handle
 
-- **Account and workspace:** Sign-in email, profile information you provide, workspace membership, roles, and permissions used to identify you and determine what you can access.
-- **Questions and results:** The text sent to a SourceLens assistant, session and run references, answers, and available citations. SourceLens stores the question text and associated session and run records to execute requests and let authorized users retrieve results.
-- **Connected sources:** Information from sources that your workspace has configured and that the selected assistant is allowed to read, to the extent needed for the request. Answers or citations returned to ChatGPT may include excerpts from those sources.
-- **Connection and operations:** OAuth grant and account-linking records, run status, and service or security metadata used for operations. For example, SourceLens may use an IP address to limit repeated authorization requests.
-- **Support:** Information you choose to share when asking for help, such as workspace name, problem description, and any diagnostic references.
+- **Account and workspace:** Sign-in email, profile information you provide, workspace membership, roles, and permissions.
+- **Questions and results:** Questions sent to an assistant, conversation history within SourceLens, run records, answers, and citation information.
+- **Connected sources:** Content from sources your workspace has configured and your assistant can access. An answer may include excerpts from those sources.
+- **Service operation:** Account linking and authorization records, IP addresses and request information for security, model usage records, and error reports. The SourceLens website also uses Google Analytics and analytics cookies to measure site use.
+- **Support:** Information you send us, such as your workspace name, description of the issue, and any diagnostic references you provide.
 
 ## Why we use this information
 
-We use this information to sign you in, apply current workspace and assistant permissions, answer your requests, show results and citations, protect the service, and investigate failures or support requests.
-
-The SourceLens sign-in happens on SourceLens. After you grant access, ChatGPT calls SourceLens using the connected authorization. The connector receives the tool inputs sent for the request; it does not fetch your full ChatGPT history. It sends relevant results and available citations back to ChatGPT.
+We use this information to sign you in, enforce current permissions, answer requests and show results, operate and improve the service, protect accounts, and investigate errors or support requests.
 
 ## Who may receive information
 
-Recipients depend on your workspace configuration and the request: authorized workspace personnel may access information under their permissions; ChatGPT receives the tool results when you use that connection; and the configured model service may process the content needed to generate an answer. Hosting and other providers may process information needed to operate the service or respond to support requests.
+Authorized workspace personnel can access information within their permissions. Hosting, email, analytics, and monitoring providers process information needed for those functions. Configured model services may receive the question and relevant context, including source excerpts, to generate an answer. If you use an integration, the third-party service receives the information needed for that interaction.
 
-**Pending confirmation:** production providers, processing locations, any additional disclosures, and the policies that apply to model processing and training. This draft makes no blanket claim about model training or storage locations.
+**Pending confirmation:** the full list of providers, where they process information, and the data retention and model training terms that apply to them.
+
+## Third-party integrations
+
+When you choose to connect SourceLens to ChatGPT and ask a question, SourceLens receives the question, the selected assistant, and a SourceLens session reference when needed. The integration does not read your full ChatGPT history. SourceLens returns the answer and available citation details, such as source paths and line numbers. The answer itself may include source excerpts. Disconnecting in ChatGPT does not necessarily revoke the authorization in SourceLens or delete records already held in either service. Manage ChatGPT history in ChatGPT. For steps to disconnect or request revocation or deletion in SourceLens, see [SourceLens support](/support).
 
 ## Retention and deletion
 
-Disconnecting in ChatGPT removes the connection there. It does not guarantee revocation of the OAuth grant in SourceLens, delete stored questions, answers, sessions or runs, or erase text already returned to ChatGPT. Closing a SourceLens account stops eligible account access; workspace data or existing shares may remain. Certain data may also remain where the workspace or applicable requirements call for retention.
+The service runs a daily cleanup for eligible runs more than 90 days after they finish. Deleting a run this way leaves the SourceLens session and its messages, including the question and answer, in place. Closing an account ends access; workspace content and published shares can remain.
 
-**Pending confirmation:** the actual retention periods for account and connection records, questions and results, operational and support logs, and backups, including when deletion takes effect.
+**Pending confirmation:** retention and deletion periods for accounts, authorizations, conversations, service and support logs, and backups.
 
 ## Your controls and requests
 
-Use ChatGPT settings to disconnect the SourceLens account. If you need the OAuth grant revoked in SourceLens, contact your workspace administrator for help. Workspace administrators manage assistant access; revoking that access blocks new calls and retrieval of previous results on the next request. Manage ChatGPT transcripts separately in ChatGPT.
-
-To ask for access, correction, or deletion of SourceLens information, contact your workspace administrator or use the [SourceLens support channel](/support). Available options depend on your role, the data involved, and applicable requirements.
+Your workspace administrator manages assistant access. Removing access blocks new requests and retrieval of previous results for that assistant on the next request. You can ask to access, correct, or delete personal information through your workspace administrator or the [SourceLens support page](/support). Available options depend on your role, the type of data, and applicable requirements.
