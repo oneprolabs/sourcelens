@@ -1,0 +1,5 @@
+type: feature
+audience: admin
+en: Tenant administrators can preview suggested instructions for scheduled tasks and delete finished executions along with their output files and published reports.
+zh-CN: 租户管理员可以预览适合定时执行的任务指令建议，也可以删除已结束的执行记录及其产出文件和已发布报告。
+es: Los administradores de inquilino pueden revisar sugerencias de instrucciones para tareas programadas y eliminar ejecuciones finalizadas junto con sus archivos e informes publicados.
