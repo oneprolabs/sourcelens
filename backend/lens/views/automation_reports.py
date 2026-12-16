@@ -11,12 +11,19 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
-from ..automation_reports import REPORT_CSP, can_preview, month_bounds, report_html, safe_markdown, visible_reports
+from ..automation_reports import (
+    REPORT_CSP,
+    can_preview,
+    month_bounds,
+    report_html,
+    safe_markdown,
+    visible_reports,
+)
 from ..models import AutomationReport, AutomationTask
 
 
 class AutomationReportSerializer(serializers.ModelSerializer):
-    """Calendar detail contains a short summary and no raw HTML."""
+    """Expose report metadata and the files available for preview or download."""
 
     task_uuid = serializers.UUIDField(source="execution.task.uuid", read_only=True)
     scheduled_at = serializers.DateTimeField(source="execution.scheduled_at", read_only=True)
@@ -32,7 +39,7 @@ class AutomationReportSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = AutomationReport
-        fields = ["uuid", "title", "task_uuid", "scheduled_at", "summary", "files"]
+        fields = ["uuid", "title", "task_uuid", "scheduled_at", "files"]
 
 
 class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -46,7 +53,10 @@ class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet
         """Return only reports visible at request time."""
 
         reports, _ = visible_reports(self.request.user)
-        return reports.select_related("execution__task")
+        queryset = reports.select_related("execution__task").defer("markdown", "summary")
+        if self.action == "retrieve":
+            queryset = queryset.prefetch_related("files")
+        return queryset
 
     def list(self, request):
         """Return one calendar month plus the set of visible task filters."""
@@ -93,7 +103,7 @@ class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet
         )
 
     def retrieve(self, request, *args, **kwargs):
-        """Prevent sensitive report summaries from persisting in caches."""
+        """Prevent private report details from persisting in caches."""
 
         response = super().retrieve(request, *args, **kwargs)
         response["Cache-Control"] = "private, no-store"

@@ -18,6 +18,9 @@
         :colors="taskColors"
         class="report-task-filter"
       />
+      <div class="report-sidebar-footer">
+        <UserDock :collapsed="sidebarCollapsed" @open-my-shares="openMyShares" />
+      </div>
     </aside>
     <main class="report-content">
       <header class="report-topbar">
@@ -118,22 +121,6 @@
           </p>
           <p v-if="loading" role="status" class="mb-2 text-sm text-theme-muted">
             {{ t('common.loading') }}
-          </p>
-          <p
-            v-else-if="month && !error"
-            role="status"
-            class="mb-2 text-xs text-theme-secondary"
-          >
-            {{
-              monthCount
-                ? t(
-                    'reportCalendar.monthCount',
-                    { count: monthCount },
-                    monthCount
-                  )
-                : t('reportCalendar.noReports')
-            }}
-            · {{ zoneLabel }}
           </p>
           <div v-if="month" class="calendar-scroll">
             <table class="calendar-grid" :aria-label="monthLabel">
@@ -248,6 +235,11 @@
         :tasks="tasks"
         :colors="taskColors"
       />
+      <template #footer>
+        <div class="report-sidebar-footer">
+          <UserDock is-mobile @open-my-shares="openMyShares" />
+        </div>
+      </template>
     </BaseDrawer>
     <BaseDrawer
       :show="!!openDate || !!detailId"
@@ -289,16 +281,6 @@
               {{ detail.title }}
             </h2>
           </header>
-          <div v-if="detail.summary" class="report-summary">
-            <h3 class="text-xs font-semibold text-theme-secondary">
-              {{ t('reportCalendar.summary') }}
-            </h3>
-            <p
-              class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed"
-            >
-              {{ detail.summary }}
-            </p>
-          </div>
           <section
             class="grid gap-2"
             :aria-label="t('reportCalendar.artifact')"
@@ -308,19 +290,29 @@
             </h3>
             <ul class="grid gap-2">
               <li
-                v-for="file in detail.files"
+                v-for="{ file, icon, tone, extension } in reportFileRows"
                 :key="file.uuid"
                 class="report-file"
               >
-                <FileText
-                  :size="20"
-                  class="shrink-0 text-theme-secondary"
-                  aria-hidden="true"
-                />
-                <div class="min-w-0 flex-1">
-                  <p class="break-words text-sm font-medium">
-                    {{ file.filename }}
-                  </p>
+                <div class="report-file-meta">
+                  <span
+                    class="report-file-icon"
+                    :data-tone="tone"
+                    aria-hidden="true"
+                  >
+                    <component :is="icon" :size="20" />
+                  </span>
+                  <div class="min-w-0">
+                    <p class="break-words text-sm font-medium">
+                      {{ file.filename }}
+                    </p>
+                    <span
+                      v-if="extension"
+                      class="text-xs font-medium text-theme-secondary"
+                    >
+                      {{ extension }}
+                    </span>
+                  </div>
                 </div>
                 <BaseButton
                   v-if="file.can_preview"
@@ -329,45 +321,18 @@
                   :disabled="artifactBusy"
                   :aria-label="`${t('reportCalendar.preview')}: ${file.filename}`"
                   aria-haspopup="dialog"
-                  @click="preview(file, $event)"
+                  @click="openPreview(file, $event)"
                 >
                   {{ t('reportCalendar.preview') }}
                 </BaseButton>
-                <details
-                  v-if="file.can_preview"
-                  class="report-download"
-                  @keydown.esc="closeDownloadMenu"
-                >
-                  <summary class="download-label">
-                    {{ t('reportCalendar.download') }}
-                    <ChevronDown :size="14" aria-hidden="true" />
-                  </summary>
-                  <div class="report-formats sl-dropdown-panel">
-                    <button
-                      v-for="format in ['original', 'html']"
-                      :key="format"
-                      type="button"
-                      class="sl-dropdown-item sl-dropdown-list-item w-full px-3 text-left hover:bg-line-soft"
-                      :disabled="artifactBusy"
-                      @click="download(file, format)"
-                    >
-                      {{
-                        format === 'html'
-                          ? 'HTML'
-                          : t('reportCalendar.downloadOriginal')
-                      }}
-                    </button>
-                  </div>
-                </details>
                 <BaseButton
-                  v-else
                   size="sm"
                   variant="outline"
                   :disabled="artifactBusy"
-                  :aria-label="`${t('reportCalendar.download')}: ${file.filename}`"
+                  :aria-label="`${t('reportCalendar.downloadOriginal')}: ${file.filename}`"
                   @click="download(file)"
                 >
-                  {{ t('reportCalendar.download') }}
+                  {{ t('reportCalendar.downloadOriginal') }}
                 </BaseButton>
               </li>
             </ul>
@@ -405,52 +370,88 @@
         </p>
       </template>
     </BaseDrawer>
-    <BaseModal
-      :show="!!previewHtml"
-      :title="t('reportCalendar.previewTitle', { title: previewName })"
-      max-width="3xl"
-      @close="closePreview"
+    <FilePreviewModal
+      :file="previewFile"
+      :allow-html-source="!!previewFile && isHtmlFile(previewFile)"
+      :show-html-preview-note="false"
+      in-page-fullscreen
+      @close="previewIndex = -1"
+      @download="download"
     >
-      <iframe
-        v-if="previewHtml"
-        :srcdoc="previewHtml"
-        sandbox
-        class="report-preview h-[65vh] w-full bg-white"
-        tabindex="-1"
-        :title="t('reportCalendar.preview')"
-      />
-    </BaseModal>
+      <template #navigation>
+        <div v-if="previewFiles.length > 1" class="report-preview-navigation">
+          <BaseButton
+            size="sm"
+            variant="outline"
+            :aria-disabled="previewIndex === 0"
+            @click="selectPreview(previewIndex - 1)"
+          >
+            <ChevronLeft :size="16" aria-hidden="true" />
+            {{ t('reportCalendar.previousAttachment') }}
+          </BaseButton>
+          <span role="status" class="text-xs tabular-nums text-theme-secondary">
+            {{
+              t('reportCalendar.attachmentPosition', {
+                current: previewIndex + 1,
+                total: previewFiles.length
+              })
+            }}
+          </span>
+          <BaseButton
+            size="sm"
+            variant="outline"
+            :aria-disabled="previewIndex === previewFiles.length - 1"
+            @click="selectPreview(previewIndex + 1)"
+          >
+            {{ t('reportCalendar.nextAttachment') }}
+            <ChevronRight :size="16" aria-hidden="true" />
+          </BaseButton>
+        </div>
+      </template>
+    </FilePreviewModal>
   </div>
 </template>
 
 <script setup>
 import {
   ArrowLeft,
-  ChevronDown,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
+  File,
+  FileArchive,
+  FileBraces,
+  FileCode,
+  FileImage,
+  FilePenLine,
+  FileSpreadsheet,
   FileText,
+  FileType,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  Presentation
 } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
-  fetchReportArtifact,
   getAutomationReport,
-  listAutomationReports
+  listAutomationReports,
+  reportArtifactUrl
 } from '@/api/automations'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
+import FilePreviewModal from '@/components/lens/FilePreviewModal.vue'
 import ReportTaskFilter from '@/components/lens/ReportTaskFilter.vue'
+import UserDock from '@/components/lens/UserDock.vue'
 import WorkspaceMode from '@/components/lens/WorkspaceMode.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useWorkspaceSidebar } from '@/composables/useWorkspaceSidebar'
 import { useUserStore } from '@/store/user'
+import { fetchAuthenticatedFile } from '@/utils/authenticatedFile'
+import { extensionOf } from '@/utils/filePreview'
 import {
   calendarDays,
   dateInZone,
@@ -482,13 +483,65 @@ watch(isMobile, (mobile) => {
 const openDate = ref('')
 const detailId = ref('')
 const detail = ref(null)
+const reportFileTypes = [
+  { extensions: ['html', 'htm'], icon: FileCode, tone: 'blue' },
+  { extensions: ['md', 'markdown'], icon: BookOpen, tone: 'purple' },
+  { extensions: ['pdf'], icon: FileType, tone: 'red' },
+  {
+    extensions: ['csv', 'tsv', 'xls', 'xlsx', 'ods'],
+    icon: FileSpreadsheet,
+    tone: 'green'
+  },
+  {
+    extensions: ['json', 'jsonl', 'xml', 'yaml', 'yml'],
+    icon: FileBraces,
+    tone: 'amber'
+  },
+  { extensions: ['doc', 'docx', 'odt', 'rtf'], icon: FilePenLine, tone: 'blue' },
+  { extensions: ['ppt', 'pptx', 'odp'], icon: Presentation, tone: 'amber' },
+  {
+    extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'],
+    icon: FileImage,
+    tone: 'purple'
+  },
+  { extensions: ['zip', 'tar', 'gz', '7z', 'rar'], icon: FileArchive },
+  { extensions: ['txt', 'log'], icon: FileText }
+]
+const reportFileRows = computed(() =>
+  (detail.value?.files ?? []).map((file) => {
+    const extension = extensionOf(file.filename)
+    const type = reportFileTypes.find((entry) =>
+      entry.extensions.includes(extension)
+    )
+    return {
+      file,
+      icon: type?.icon ?? File,
+      tone: type?.tone,
+      extension: /^[a-z0-9]{1,8}$/.test(extension) ? extension.toUpperCase() : ''
+    }
+  })
+)
 const dayList = ref(null)
 const backButton = ref(null)
 const detailError = ref(false)
 const artifactBusy = ref(false)
-const previewHtml = ref('')
-const previewName = ref('')
-let previewTrigger
+const previewIndex = ref(-1)
+const previewFiles = computed(() =>
+  (detail.value?.files ?? []).filter((file) => file.can_preview)
+)
+const previewFile = computed(() => {
+  const file = previewFiles.value[previewIndex.value]
+  if (!file) return null
+  return {
+    ...file,
+    content_type: 'text/html',
+    url: reportArtifactUrl(
+      detailId.value,
+      file.uuid,
+      isHtmlFile(file) ? 'original' : 'html'
+    )
+  }
+})
 const today = computed(() => dateInZone(Date.now(), zone.value))
 const zoneLabel = computed(() =>
   zone.value === 'Asia/Shanghai' ? t('reportCalendar.beijingTime') : zone.value
@@ -529,15 +582,13 @@ const byDate = computed(() => {
   }
   return days
 })
-const monthCount = computed(() =>
-  Object.values(byDate.value).reduce(
-    (count, entries) => count + entries.length,
-    0
-  )
-)
 
 function reportCount(count) {
   return t('reportCalendar.reportCount', { count }, count)
+}
+
+function openMyShares() {
+  return router.push({ name: 'LensSmartChat', query: { panel: 'shares' } })
 }
 
 function reportTime(report) {
@@ -583,6 +634,7 @@ function openDay(date) {
 
 async function openReport(uuid, date = openDate.value) {
   openDate.value = date
+  previewIndex.value = -1
   detail.value = null
   detailError.value = false
   detailId.value = uuid
@@ -614,7 +666,7 @@ function closeReport() {
   detailId.value = ''
   detail.value = null
   detailError.value = false
-  previewHtml.value = ''
+  previewIndex.value = -1
   if (route.query.report) {
     const query = { ...route.query }
     delete query.report
@@ -627,50 +679,41 @@ function closeDrawer() {
   closeReport()
 }
 
-async function artifact(file, format, isDownload) {
-  const uuid = detailId.value
-  artifactBusy.value = true
-  try {
-    const data = await fetchReportArtifact(uuid, file.uuid, format, isDownload)
-    return detailId.value === uuid ? data : null
-  } catch {
-    if (detailId.value === uuid) detailError.value = true
-    return null
-  } finally {
-    artifactBusy.value = false
+function isHtmlFile(file) {
+  return ['html', 'htm'].includes(extensionOf(file.filename))
+}
+
+function openPreview(file, event) {
+  event.currentTarget.focus()
+  selectPreview(previewFiles.value.indexOf(file))
+}
+
+function selectPreview(index) {
+  if (index >= 0 && index < previewFiles.value.length) {
+    previewIndex.value = index
   }
 }
 
-async function preview(file, event) {
-  previewTrigger = event.currentTarget
-  previewName.value = file.filename
-  previewHtml.value = (await artifact(file, 'html', false)) || ''
-}
-
-async function closePreview() {
-  previewHtml.value = ''
-  await nextTick()
-  previewTrigger?.focus()
-}
-
-function closeDownloadMenu(event) {
-  const menu = event.currentTarget
-  if (!menu.open) return
-  event.stopPropagation()
-  menu.open = false
-  menu.querySelector('summary')?.focus()
-}
-
-async function download(file, format = 'original') {
-  const data = await artifact(file, format, true)
-  if (!data) return
-  const url = URL.createObjectURL(data)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download =
-    format === 'original' ? file.filename : `${file.filename}.html`
-  anchor.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+async function download(file) {
+  const uuid = detailId.value
+  if (!uuid || artifactBusy.value) return
+  artifactBusy.value = true
+  try {
+    const data = await fetchAuthenticatedFile(
+      reportArtifactUrl(uuid, file.uuid, 'original')
+    )
+    if (detailId.value !== uuid) return
+    const url = URL.createObjectURL(data)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = file.filename
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch {
+    if (detailId.value === uuid) detailError.value = true
+  } finally {
+    artifactBusy.value = false
+  }
 }
 
 onMounted(() => {
@@ -719,6 +762,9 @@ onMounted(() => {
   min-height: 0;
   margin: 0 0.75rem 0.75rem;
   overflow-y: auto;
+}
+.report-sidebar-footer {
+  @apply mt-auto shrink-0 border-t border-transparent p-2;
 }
 .report-content {
   display: flex;
@@ -894,38 +940,66 @@ onMounted(() => {
   outline: 2px solid var(--sl-accent);
 }
 
-.report-summary,
-.report-file {
-  border: 1px solid var(--sl-border-default);
-  border-radius: 0.75rem;
-  padding: 0.875rem;
+.report-preview-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--sl-border-default);
 }
-.report-summary {
-  background: var(--sl-bg-hover);
+.report-preview-navigation [aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
 }
 .report-file {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  border: 1px solid var(--sl-border-default);
+  border-radius: 0.75rem;
+  padding: 0.875rem;
 }
-.report-download {
-  position: relative;
+.report-file-meta {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
 }
-.download-label {
-  @apply inline-flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-lg border border-line px-3 text-xs;
-}
-.download-label::-webkit-details-marker {
-  display: none;
-}
-.report-formats {
-  position: absolute;
-  z-index: 1;
-  inset-inline-end: 0;
-  top: calc(100% + 0.25rem);
+.report-file-icon {
   display: grid;
-  min-width: 8rem;
-  padding: 0.25rem;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: 0.5rem;
+  color: var(--report-icon-light, var(--sl-text-secondary));
+  background: color-mix(in srgb, currentColor 12%, var(--sl-bg-surface));
+}
+:global([data-theme='dark'] .report-file-icon) {
+  color: var(--report-icon-dark, var(--sl-text-secondary));
+}
+.report-file-icon[data-tone='blue'] {
+  --report-icon-light: #1d4ed8;
+  --report-icon-dark: #93c5fd;
+}
+.report-file-icon[data-tone='purple'] {
+  --report-icon-light: #6d28d9;
+  --report-icon-dark: #c4b5fd;
+}
+.report-file-icon[data-tone='red'] {
+  --report-icon-light: #b91c1c;
+  --report-icon-dark: #fca5a5;
+}
+.report-file-icon[data-tone='green'] {
+  --report-icon-light: #047857;
+  --report-icon-dark: #6ee7b7;
+}
+.report-file-icon[data-tone='amber'] {
+  --report-icon-light: #92400e;
+  --report-icon-dark: #fcd34d;
 }
 @media (max-width: 820px) {
   .reports-workspace,
@@ -970,7 +1044,15 @@ onMounted(() => {
     background: transparent;
   }
   :global(.report-mobile-sidebar [data-drawer-body]) {
-    padding: 0 0.75rem calc(1rem + env(safe-area-inset-bottom));
+    padding: 0 0.75rem 1rem;
+  }
+  :global(.report-mobile-sidebar [data-drawer-footer]) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .report-sidebar-footer {
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
   }
   :global(.report-detail-drawer [data-drawer-body]) {
     padding: clamp(1rem, 2.5svh, 1.5rem) 1rem
@@ -989,8 +1071,7 @@ onMounted(() => {
   .calendar-toolbar button,
   .calendar-layout [role='alert'] button,
   .report-back,
-  .report-file button,
-  .download-label {
+  .report-file button {
     min-height: 2.75rem;
   }
   .calendar-navigation button {
@@ -1032,25 +1113,14 @@ onMounted(() => {
   .day-report {
     min-height: clamp(2.75rem, 6svh, 3.25rem);
   }
-  .report-file > div:first-of-type {
-    flex-basis: calc(100% - 2rem);
+  .report-file-meta {
+    flex-basis: 100%;
   }
-  .report-file > button,
-  .report-download {
+  .report-file > button {
     flex: 1;
   }
-  .download-label {
-    width: 100%;
-    justify-content: center;
-  }
-  .report-preview {
-    height: 60dvh;
-  }
-  :global([data-modal-panel]:has(.report-preview) .modal-close-btn) {
-    @apply size-11;
-  }
-  :global([data-modal-panel]:has(.report-preview) h3) {
-    overflow-wrap: anywhere;
+  .report-preview-navigation button {
+    min-height: 44px;
   }
 }
 @media (max-width: 360px) {

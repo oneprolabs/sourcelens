@@ -54,19 +54,10 @@ export async function getAutomationReport(uuid) {
   return unwrap(await api.get(`${reportsRoot}${uuid}/`))
 }
 
-export async function fetchReportArtifact(
-  uuid,
-  fileUuid,
-  fileFormat,
-  download = false
-) {
-  const response = await api.get(`${reportsRoot}${uuid}/artifact/`, {
-    params: {
-      file_uuid: fileUuid,
-      file_format: fileFormat,
-      download: download ? 1 : 0
-    },
-    responseType: download ? 'blob' : 'text'
+export function reportArtifactUrl(uuid, fileUuid, format) {
+  const query = new URLSearchParams({
+    file_uuid: fileUuid,
+    file_format: format
   })
-  return response.data
+  return `${reportsRoot}${uuid}/artifact/?${query}`
 }

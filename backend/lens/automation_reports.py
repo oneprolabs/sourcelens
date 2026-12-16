@@ -1,7 +1,9 @@
 """Publish and authorize scheduled assistant artifacts."""
 
+import logging
 import re
 from datetime import date, datetime, time
+from html.parser import HTMLParser
 from pathlib import PurePath
 from zoneinfo import ZoneInfo
 
@@ -13,10 +15,12 @@ from accounts.principals import ApiKeyPrincipal
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
-from django.utils.html import escape, strip_tags
+from django.utils.html import escape
 
 from .automation import project_execution
 from .models import Assistant, AutomationExecution, AutomationReport, AutomationTask, Run
+
+logger = logging.getLogger(__name__)
 
 REPORT_TAGS = [
     "h1",
@@ -46,6 +50,45 @@ REPORT_TAGS = [
 REPORT_CSP = "default-src 'none'; sandbox; base-uri 'none'; form-action 'none'"
 PREVIEW_MAX_BYTES = 2 * 1024 * 1024
 PREVIEW_EXTENSIONS = {".md", ".markdown", ".html", ".htm", ".txt", ".csv", ".json"}
+SUMMARY_EXTENSIONS = PREVIEW_EXTENSIONS - {".csv", ".json"}
+SUMMARY_MAX_BYTES = 64 * 1024
+SUMMARY_MAX_CHARS = 600
+
+
+class _ReportTextParser(HTMLParser):
+    """Extract readable text while keeping visible block boundaries."""
+
+    # A head end tag is optional. Skip its non-visible elements rather than the head itself.
+    ignored = {"title", "style", "script", "template", "pre", "svg", "nav", "noscript"}
+    blocks = {
+        "article", "section", "div", "header", "footer", "p", "br", "hr", "blockquote", "li", "tr",
+        "h1", "h2", "h3", "h4", "h5", "h6",
+    }
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.skipped = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.ignored:
+            self.skipped.append(tag)
+        elif not self.skipped:
+            if tag in self.blocks:
+                self.parts.append("\n")
+            elif tag in {"td", "th"}:
+                self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if self.skipped:
+            if self.skipped[-1] == tag:
+                self.skipped.pop()
+        elif tag in self.blocks:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if not self.skipped:
+            self.parts.append(re.sub(r"\s+", " ", data))
 
 
 def safe_markdown(content):
@@ -74,6 +117,32 @@ def can_preview(file):
     """Limit in-browser rendering to small files in supported text formats."""
 
     return file.byte_size <= PREVIEW_MAX_BYTES and PurePath(file.filename).suffix.lower() in PREVIEW_EXTENSIONS
+
+
+def report_summary(files):
+    """Excerpt the first readable artifact without exposing source or data files."""
+
+    for file in files:
+        extension = PurePath(file.filename).suffix.lower()
+        if extension not in SUMMARY_EXTENSIONS:
+            continue
+        try:
+            with file.file.open("rb") as stream:
+                content = stream.read(SUMMARY_MAX_BYTES).decode("utf-8-sig", errors="replace")
+        except FileNotFoundError:
+            continue
+        if extension not in {".html", ".htm"}:
+            content = markdown.markdown(content, extensions=["fenced_code", "tables"])
+        parser = _ReportTextParser()
+        parser.feed(content)
+        parser.close()
+        lines = (" ".join(line.split()) for line in "".join(parser.parts).splitlines())
+        summary = "\n".join(line for line in lines if line)
+        if summary:
+            if len(summary) > SUMMARY_MAX_CHARS:
+                return summary[: SUMMARY_MAX_CHARS - 1].rstrip() + "…"
+            return summary
+    return ""
 
 
 def visible_reports(user):
@@ -170,12 +239,11 @@ def finalize_execution(execution_id):
     if execution.kind != AutomationExecution.Kind.SCHEDULED or not trusted:
         return True
     if files:
-        summary = ""
-        preview = next((file for file in files if can_preview(file)), None)
-        if preview is not None:
-            with preview.file.open("rb") as stream:
-                excerpt = stream.read(4096).decode("utf-8", errors="replace")
-            summary = strip_tags(excerpt.split("\n\n", 1)[0]).strip()[:600]
+        try:
+            summary = report_summary(files)
+        except Exception as exc:
+            logger.warning("Could not summarize automation execution %s (%s)", execution.uuid, type(exc).__name__)
+            summary = ""
         report = AutomationReport.objects.create(
             execution=execution,
             assistant=run.session.assistant,

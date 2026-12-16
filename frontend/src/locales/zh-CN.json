@@ -18,8 +18,7 @@
     "backToDay": "返回当日报告",
     "unavailable": "该报告已不可查看。",
     "preview": "预览",
-    "download": "下载",
-    "downloadOriginal": "原始文件",
+    "downloadOriginal": "下载原始文件",
     "emptyDay": "当天没有符合筛选条件的报告。",
     "tasks": "自动化任务",
     "searchPlaceholder": "搜索任务名称",
@@ -30,15 +29,14 @@
     "hint": "点击日期看当天列表，点击报告直接看详情。",
     "mobileHint": "点击日期查看当天的报告，数字表示报告份数。",
     "currentMonth": "回到本月",
-    "monthCount": "本月 {count} 份报告",
-    "noReports": "本月没有符合筛选条件的报告",
     "beijingTime": "北京时间",
     "dayReports": "当日报告",
     "details": "报告详情",
     "reportCount": "{count} 份报告",
-    "summary": "本期简报",
     "artifact": "详细报告",
-    "previewTitle": "报告预览 · {title}"
+    "previousAttachment": "上一个",
+    "nextAttachment": "下一个",
+    "attachmentPosition": "{current} / {total}"
   },
   "invitation": {
     "title": "接受邀请",

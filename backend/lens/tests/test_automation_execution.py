@@ -287,7 +287,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(len(self.client.get(root).data["reports"]), 1)
         detail = self.client.get(endpoints[0])
         self.assertEqual(detail.status_code, 200)
-        self.assertIn("Actual report", detail.data["summary"])
+        self.assertNotIn("summary", detail.data)
         self.assertCountEqual([file["filename"] for file in detail.data["files"]], ["actual.md", "appendix.pdf"])
         artifact = self.client.get(endpoints[1])
         self.assertEqual(artifact.status_code, 200)
@@ -312,6 +312,58 @@ class AutomationExecutionTests(TransactionTestCase):
         self.client.force_authenticate(self.outsider)
         self.assertEqual(self.client.get(root).data["reports"], [])
         self.assertEqual(self.client.get(endpoints[1]).status_code, 404)
+
+    def test_html_summary_handles_omitted_head_end_tag_and_preserves_original(self):
+        scheduled = self.fire()
+        body = (
+            b"<!doctype html><head><title>File title</title><style>.report { color: green; }</style>"
+            b"<body><h1 class='report'>Daily report</h1><p>API &amp; UI checks <strong>passed</strong>.</p>"
+            b"<script>console.log('hidden');</script><pre>example code</pre></body>"
+        )
+        file = self.upload(scheduled, "daily.html", body)
+        self.finish(scheduled, files=[file])
+        report = AutomationReport.objects.get(execution=scheduled)
+        expected = "Daily report\nAPI & UI checks passed."
+        self.assertEqual(report.summary, expected)
+
+        report.summary = ".report { color: green; }Daily report"
+        report.save(update_fields=["summary"])
+
+        root = f"/api/lens/reports/{report.uuid}/"
+        detail = self.client.get(root)
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotIn("summary", detail.data)
+        self.assertTrue(detail.data["files"][0]["can_preview"])
+        original = self.client.get(f"{root}artifact/", {"file_uuid": file.uuid, "file_format": "original"})
+        self.assertEqual(original.status_code, 200)
+        self.assertEqual(b"".join(original.streaming_content), body)
+
+    def test_markdown_summary_uses_prose_instead_of_data_or_source(self):
+        scheduled = self.fire()
+        data = self.upload(scheduled, "metrics.json", b'{"passed": 12}')
+        body = b"# Daily checks\n\n**All deliveries succeeded.**\n\n```html\n<h1>Example</h1>\n```"
+        prose = self.upload(scheduled, "daily.md", body)
+        self.finish(scheduled, files=[data, prose])
+        report = AutomationReport.objects.get(execution=scheduled)
+        self.assertEqual(report.summary, "Daily checks\nAll deliveries succeeded.")
+
+    def test_summary_failure_still_publishes_report_and_queues_notification(self):
+        channel = AutomationTaskTests.channel_for(self.tenant, "Webhook")
+        self.task.channels.add(channel)
+        self.task.notify_rule = AutomationTask.NotificationRule.SUCCESS
+        self.task.save(update_fields=["notify_rule"])
+        scheduled = self.fire()
+        file = self.upload(scheduled, "daily.md", b"# Daily checks")
+
+        with patch("lens.automation_reports.markdown.markdown", side_effect=ValueError("Cannot render summary")):
+            self.finish(scheduled, files=[file])
+
+        self.assertEqual(scheduled.status, AutomationExecution.Status.COMPLETED)
+        self.assertIsNotNone(scheduled.finished_at)
+        report = AutomationReport.objects.get(execution=scheduled)
+        self.assertEqual(report.summary, "")
+        self.assertEqual(list(report.files.all()), [file])
+        self.assertTrue(scheduled.deliveries.filter(channel_uuid=channel.uuid).exists())
 
     def test_calendar_only_offers_tasks_with_a_published_report(self):
         root = "/api/lens/reports/"

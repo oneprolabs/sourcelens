@@ -153,6 +153,7 @@ function handleBackdropClick() {
 function handleKeydown(event) {
   if (!props.show || !isTopDialog(dialogToken)) return
   if (event.key === 'Escape') {
+    if (event.defaultPrevented) return
     event.preventDefault()
     requestClose()
     return

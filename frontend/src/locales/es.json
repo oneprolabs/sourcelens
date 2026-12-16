@@ -18,8 +18,7 @@
     "backToDay": "Volver al día",
     "unavailable": "El informe ya no está disponible.",
     "preview": "Vista previa",
-    "download": "Descargar",
-    "downloadOriginal": "Archivo original",
+    "downloadOriginal": "Descargar original",
     "emptyDay": "No hay informes para este día.",
     "tasks": "Tareas automatizadas",
     "searchPlaceholder": "Buscar por nombre de tarea",
@@ -30,15 +29,14 @@
     "hint": "Selecciona una fecha para ver sus informes o un informe para ver sus detalles.",
     "mobileHint": "Toca una fecha para ver sus informes. El número indica cuántos hay.",
     "currentMonth": "Este mes",
-    "monthCount": "{count} informe este mes | {count} informes este mes",
-    "noReports": "Ningún informe coincide este mes",
     "beijingTime": "Hora de Pekín",
     "dayReports": "Informes del día",
     "details": "Detalles del informe",
     "reportCount": "{count} informe | {count} informes",
-    "summary": "Resumen",
     "artifact": "Informe completo",
-    "previewTitle": "Vista previa · {title}"
+    "previousAttachment": "Anterior",
+    "nextAttachment": "Siguiente",
+    "attachmentPosition": "{current} / {total}"
   },
   "invitation": {
     "title": "Aceptar invitación",
