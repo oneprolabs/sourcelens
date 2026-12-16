@@ -70,14 +70,17 @@ def test_exact_concurrent_requests_and_resume_reuse_one_authorized_snapshot(tmp_
     assert restored.completion_checks("Ready") == []
 
 
-def test_acp_retries_final_answer_until_real_saved_evidence_is_read(tmp_path):
+def test_acp_automation_retries_until_real_saved_evidence_is_read(tmp_path):
     import threading
     from langchain.tools import tool
     from lensnode.acp_poc.workspace_tools import SourceWorkspace
-    from lensnode.acp_runtime import complete_with_sources, validate_acp_candidate
+    from lensnode.acp_runtime import complete_with_sources, prepare_acp_tools, validate_acp_candidate
     from lensnode.agent_runtime.capabilities import CapabilityBoundaryMiddleware
+    from lensnode.plugin_agent import AgentExtension, AgentExtensions
+    from lensnode.runtime_resources import RuntimeResources
 
-    _, extensions, _, _, invoke = setup_source(tmp_path)
+    command, extensions, _, _, invoke = setup_source(tmp_path)
+    command["automation_deliverables_v1"] = True
 
     @tool
     def jira_activity_summary() -> str:
@@ -85,6 +88,24 @@ def test_acp_retries_final_answer_until_real_saved_evidence_is_read(tmp_path):
         return invoke("jira_activity_summary", {}, SimpleNamespace(tool_call_id="source"))
 
     jira_activity_summary.metadata = {"capability_family": "plugin"}
+
+    @tool
+    def unrelated_plugin_helper() -> str:
+        """An extension tool that is not authorized for automation."""
+        return "not allowed"
+
+    class UnrelatedExtension(AgentExtension):
+        tools = (unrelated_plugin_helper,)
+
+    extensions = AgentExtensions([*extensions.extensions, UnrelatedExtension()])
+    resources = RuntimeResources(
+        root=tmp_path, skill_paths=[], context_skill_contents=[], skill_environments={},
+        mcp_config_path=tmp_path / "mcp.json",
+    )
+    tools, _, _ = prepare_acp_tools(
+        command, resources, SimpleNamespace(), None, None, lambda *_: None,
+        extensions=extensions, plugin_tools=[jira_activity_summary],
+    )
 
     class Collector:
         def collect(self):
@@ -100,6 +121,9 @@ def test_acp_retries_final_answer_until_real_saved_evidence_is_read(tmp_path):
     def model(request):
         turns.append(request)
         if len(turns) == 1:
+            offered = {definition["function"]["name"] for definition in request["tools"]}
+            assert "read_tool_evidence" in offered
+            assert "unrelated_plugin_helper" not in offered
             return {"message": {"tool_calls": [{"id": "source", "function": {
                 "name": "jira_activity_summary", "arguments": "{}",
             }}]}}
@@ -115,7 +139,7 @@ def test_acp_retries_final_answer_until_real_saved_evidence_is_read(tmp_path):
     answer = complete_with_sources(
         {"messages": []}, model, SourceWorkspace({"target_dirs": []}), threading.Event(), {},
         max_turns=5, max_tools=3, notify=lambda *_args, **_kwargs: None,
-        additional_tools=[jira_activity_summary, *extensions.tools], capabilities=capabilities,
+        allowed_source_tools=(), additional_tools=tools, capabilities=capabilities,
         validate_candidate=lambda text: validate_acp_candidate(
             text, extensions, collector, capabilities, ("plugin:jira_activity_summary",), {}, None, "report",
         ),
