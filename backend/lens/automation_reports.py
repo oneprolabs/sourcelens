@@ -197,9 +197,10 @@ def finalize_execution(execution_id):
     execution = (
         AutomationExecution.objects.select_for_update(of=("self",))
         .select_related("run__output_message", "run__session__assistant")
-        .get(pk=execution_id, task=task)
+        .filter(pk=execution_id, task=task)
+        .first()
     )
-    if execution.finished_at:
+    if execution is None or execution.finished_at:
         return False
     status, reason = project_execution(execution)
     if status in (AutomationExecution.Status.PENDING, AutomationExecution.Status.RUNNING):

@@ -11,12 +11,71 @@ from .assistant_lifecycle import AssistantNotRunnableError, create_assistant_ses
 from .automation_schedule import next_occurrence
 from .lensnode_auth import requires_protected_run_start
 from .model_scope import authorized_model_ref
-from .models import Assistant, AutomationExecution, AutomationTask, DataSource, LensNode, Run, Session
+from .models import (
+    Assistant,
+    AutomationDelivery,
+    AutomationExecution,
+    AutomationTask,
+    DataSource,
+    LensNode,
+    Run,
+    Session,
+)
 from .node_access import nodes_available_to_tenant
 from .services import LensNodeDispatchError, create_execution_run, task_names
+from .session_deletion import delete_sessions
 
 LATE_GRACE = timedelta(minutes=5)
 BUSY_RUNS = (Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.STREAMING)
+
+
+class AutomationExecutionDeletionBlocked(Exception):
+    """The execution cannot safely be removed."""
+
+
+def execution_finished(execution):
+    """Require a finalized occurrence and no active underlying Run."""
+
+    return execution.finished_at is not None and (
+        execution.run is None or execution.run.status not in BUSY_RUNS
+    )
+
+
+def delete_automation_execution(task, execution):
+    """Remove one occurrence and its private outputs under the task and execution locks."""
+
+    if not execution_finished(execution):
+        raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_ACTIVE")
+    if execution.run_id:
+        session = (
+            Session.objects.select_for_update()
+            .filter(
+                pk=execution.run.session_id,
+                tenant_id=task.tenant_id,
+                source=Session.Source.AUTOMATION,
+                api_key_id=task.execution_key_id,
+                user__isnull=True,
+            )
+            .first()
+        )
+        if session is None:
+            raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_SCOPE_CHANGED")
+        runs = list(Run.objects.select_for_update().filter(session=session).order_by("pk"))
+        if len(runs) != 1 or runs[0].pk != execution.run_id:
+            raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_SCOPE_CHANGED")
+        run = runs[0]
+        if run.source != Run.Source.AUTOMATION or run.tenant_id != task.tenant_id:
+            raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_SCOPE_CHANGED")
+        if run.status in BUSY_RUNS:
+            raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_ACTIVE")
+
+    # Lock pending deliveries too so a worker cannot claim one during deletion.
+    delivery_states = list(execution.deliveries.select_for_update().order_by("pk").values_list("status", flat=True))
+    if AutomationDelivery.Status.SENDING in delivery_states:
+        raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_ACTIVE")
+    if execution.run_id:
+        delete_sessions(Session.objects.filter(pk=session.pk))
+    execution.delete()
 
 
 def configure_schedule(task, enabled, *, reset=False, now=None):
@@ -48,14 +107,13 @@ def _execution_principal(task):
     return task.execution_key
 
 
-def validate_automation_assistant(task):
-    """Reject assistants whose tools do not have an unattended permission boundary."""
+def validate_automation_assistant(tenant, assistant):
+    """Return the authorized model and bindings for unattended execution."""
 
-    assistant = task.assistant
     if (
-        task.tenant.status != "active"
+        tenant.status != "active"
         or not assistant
-        or assistant.tenant_id != task.tenant_id
+        or assistant.tenant_id != tenant.pk
         or assistant.is_system
         or not assistant.is_enabled
         or assistant.status != Assistant.Status.ACTIVE
@@ -68,7 +126,7 @@ def validate_automation_assistant(task):
     bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
     for binding in bindings:
         if (
-            binding.datasource.tenant_id != task.tenant_id
+            binding.datasource.tenant_id != tenant.pk
             or binding.datasource.status != DataSource.Status.ACTIVE
             or (
                 binding.item
@@ -77,10 +135,10 @@ def validate_automation_assistant(task):
         ):
             raise LensNodeDispatchError("AUTOMATION_DATA_SOURCE_UNAVAILABLE")
     try:
-        authorized_model_ref(assistant.agent_model_ref, task.tenant)
+        model_ref = authorized_model_ref(assistant.agent_model_ref, tenant)
     except ValueError:
         raise LensNodeDispatchError("AUTOMATION_MODEL_UNAVAILABLE") from None
-    return bindings
+    return model_ref, bindings
 
 
 def automation_node_allowed(node, tenant_id, capability):
@@ -119,7 +177,7 @@ def validate_automation_run(run):
             raise LensNodeDispatchError("AUTOMATION_PAUSED")
         if task.schedule_armed_at and execution.scheduled_at <= task.schedule_armed_at:
             raise LensNodeDispatchError("AUTOMATION_SCHEDULE_CHANGED")
-    bindings = validate_automation_assistant(task)
+    _, bindings = validate_automation_assistant(task.tenant, task.assistant)
     principal = run.session.execution_principal
     if (
         run.tenant_id != task.tenant_id
@@ -166,7 +224,7 @@ def _start(execution):
         with transaction.atomic():
             if task.assistant_id is not None:
                 task.assistant = Assistant.objects.select_for_update().get(pk=task.assistant_id)
-            validate_automation_assistant(task)
+            validate_automation_assistant(task.tenant, task.assistant)
             key = _execution_principal(task)
             if (
                 key.tenant_id != task.tenant_id

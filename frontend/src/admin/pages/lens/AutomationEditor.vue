@@ -94,6 +94,7 @@
         <label class="automation-field">
           {{ t('automation.instruction') }}
           <textarea
+            ref="instructionInput"
             v-model.trim="form.instruction"
             name="instruction"
             required
@@ -102,6 +103,47 @@
             class="automation-control"
           />
         </label>
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :disabled="!canOptimize"
+            :loading="optimizing"
+            @click="optimizeInstruction"
+          >
+            {{
+              t(optimizing ? 'automation.optimizing' : 'automation.optimize')
+            }}
+          </BaseButton>
+          <span class="text-xs text-theme-muted">
+            {{ t('automation.optimizeHint') }}
+          </span>
+        </div>
+        <p
+          v-if="optimizationError"
+          role="alert"
+          class="text-sm text-danger-600"
+        >
+          {{ optimizationError }}
+        </p>
+        <div v-if="suggestion" class="automation-choices" role="status">
+          <p class="font-semibold text-theme">
+            {{ t('automation.optimizedSuggestion') }}
+          </p>
+          <p
+            class="max-h-60 overflow-auto whitespace-pre-wrap break-words text-theme"
+          >
+            {{ suggestion }}
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <BaseButton size="sm" :disabled="saving" @click="applySuggestion">
+              {{ t('automation.applySuggestion') }}
+            </BaseButton>
+            <BaseButton size="sm" variant="ghost" @click="discardSuggestion">
+              {{ t('automation.discardSuggestion') }}
+            </BaseButton>
+          </div>
+        </div>
       </fieldset>
 
       <fieldset v-if="task || step === 2" class="grid gap-4 sm:grid-cols-2">
@@ -350,10 +392,22 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { getAutomationCatalog, saveAutomationTask } from '@/api/automations'
+import {
+  getAutomationCatalog,
+  optimizeAutomationInstruction,
+  saveAutomationTask
+} from '@/api/automations'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -362,12 +416,17 @@ const props = defineProps({
   task: { type: Object, default: null }
 })
 const emit = defineEmits(['close', 'saved'])
-const { t } = useI18n()
+const { t, te } = useI18n()
 const steps = ['basic', 'instruction', 'schedule', 'publish']
 const step = ref(0)
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
+const instructionInput = ref(null)
+const optimizing = ref(false)
+const optimizationError = ref('')
+const suggestion = ref('')
+let optimizationRequest
 const catalogFailed = ref(false)
 const catalog = ref({ assistants: [], groups: [], channels: [] })
 const timeZones = ['UTC', ...(Intl.supportedValuesOf?.('timeZone') || [])]
@@ -402,6 +461,13 @@ const missingAssistant = computed(
       ({ uuid }) => uuid === props.task.assistant.uuid
     )
 )
+const canOptimize = computed(
+  () =>
+    !loading.value &&
+    !saving.value &&
+    Boolean(form.instruction.trim()) &&
+    catalog.value.assistants.some(({ uuid }) => uuid === form.assistant_uuid)
+)
 const channelChoices = computed(() => [
   ...catalog.value.channels,
   ...(props.task?.channels || [])
@@ -411,6 +477,60 @@ const channelChoices = computed(() => [
     )
     .map((channel) => ({ ...channel, unavailable: true }))
 ])
+
+function resetOptimization() {
+  optimizationRequest?.abort()
+  optimizationRequest = undefined
+  optimizing.value = false
+  suggestion.value = ''
+  optimizationError.value = ''
+}
+
+watch(
+  [() => form.assistant_uuid, () => form.instruction, step],
+  resetOptimization,
+  {
+    flush: 'sync'
+  }
+)
+onBeforeUnmount(resetOptimization)
+
+async function optimizeInstruction() {
+  if (!canOptimize.value || optimizing.value) return
+  resetOptimization()
+  const request = new AbortController()
+  optimizationRequest = request
+  optimizing.value = true
+  try {
+    const result = await optimizeAutomationInstruction(
+      { assistant_uuid: form.assistant_uuid, instruction: form.instruction },
+      request.signal
+    )
+    if (!request.signal.aborted) suggestion.value = result.instruction
+  } catch (err) {
+    if (request.signal.aborted) return
+    const reason = `automation.reasons.${err.response?.data?.reason}`
+    optimizationError.value = te(reason)
+      ? t(reason)
+      : t('automation.optimizeError')
+  } finally {
+    if (optimizationRequest === request) {
+      optimizationRequest = undefined
+      optimizing.value = false
+    }
+  }
+}
+
+function applySuggestion() {
+  if (!suggestion.value) return
+  form.instruction = suggestion.value
+  discardSuggestion()
+}
+
+function discardSuggestion() {
+  suggestion.value = ''
+  instructionInput.value?.focus()
+}
 
 async function loadCatalog() {
   loading.value = true

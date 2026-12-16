@@ -6,7 +6,8 @@ from accounts.models import TenantApiKey, TenantGroup
 from django.db import transaction
 from rest_framework import serializers
 
-from .automation import configure_schedule, project_execution
+from .automation import configure_schedule, execution_finished, project_execution
+from .automation_instructions import MAX_INSTRUCTION_LENGTH
 from .models import Assistant, AutomationDelivery, AutomationExecution, AutomationTask, Run
 from .notification_scope import channel_queryset
 
@@ -90,6 +91,7 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
     run_uuid = serializers.UUIDField(source="run.uuid", read_only=True, default=None)
     started_at = serializers.DateTimeField(source="run.started_at", read_only=True, default=None)
     completed_at = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
     summary = serializers.SerializerMethodField()
     deliveries = AutomationDeliverySerializer(many=True, read_only=True)
 
@@ -104,6 +106,7 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
             "created_at",
             "started_at",
             "completed_at",
+            "can_delete",
             "summary",
             "deliveries",
         ]
@@ -131,12 +134,26 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
 
         return execution.finished_at or (execution.run and execution.run.finished_at)
 
+    def get_can_delete(self, execution):
+        """Offer deletion only after finalization and delivery handoff."""
+
+        return execution_finished(execution) and not any(
+            delivery.status == AutomationDelivery.Status.SENDING for delivery in execution.deliveries.all()
+        )
+
 
 class AutomationBulkSerializer(serializers.Serializer):
     """Accept identifiers only, scoped by the administrator's task queryset."""
 
     task_uuids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=200)
     enabled = serializers.BooleanField()
+
+
+class AutomationInstructionSerializer(serializers.Serializer):
+    """Accept an unsaved instruction and its selected assistant."""
+
+    assistant_uuid = serializers.UUIDField()
+    instruction = serializers.CharField(max_length=MAX_INSTRUCTION_LENGTH)
 
 
 class AutomationTaskSerializer(serializers.ModelSerializer):
@@ -148,7 +165,7 @@ class AutomationTaskSerializer(serializers.ModelSerializer):
     groups = ReferenceSerializer(many=True, read_only=True)
     channel_uuids = serializers.ListField(child=serializers.UUIDField(), required=False, write_only=True)
     channels = ReferenceSerializer(many=True, read_only=True)
-    instruction = serializers.CharField(max_length=20000)
+    instruction = serializers.CharField(max_length=MAX_INSTRUCTION_LENGTH)
     schedule = AutomationScheduleSerializer()
     latest_scheduled = serializers.SerializerMethodField()
 

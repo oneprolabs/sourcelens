@@ -1,15 +1,35 @@
 """Protect the persisted automation configuration and tenant boundaries."""
 
+import json
+from unittest.mock import patch
+
+from agentcore_metering.adapters.django.models import LLMConfig
 from agentcore_notifier.adapters.django.models import NotificationChannel
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
+from litellm import ModelResponse
 from rest_framework.test import APIClient
 
 from accounts.models import AuditLog, Tenant, TenantGroup, TenantMembership
-from lens.models import Assistant, NotificationChannelScope
+from lens.model_scope import runtime_model_tenant
+from lens.models import (
+    Assistant,
+    AssistantDataSourceBinding,
+    AutomationExecution,
+    AutomationTask,
+    DataSource,
+    DataSourceItem,
+    LLMConfigScope,
+    LLMUsageScope,
+    NotificationChannelScope,
+    Run,
+    Session,
+)
 
 ROOT = "/api/lens/admin/automation-tasks/"
+OPTIMIZE = f"{ROOT}optimize-instruction/"
+PROVIDER = "lens.automation_instructions.LLMTracker.call_and_track"
 
 
 class AutomationTaskTests(TestCase):
@@ -128,6 +148,112 @@ class AutomationTaskTests(TestCase):
         self.assertEqual(self.client.get(ROOT).status_code, 403)
         self.assertEqual(self.client.get(f"{ROOT}catalog/").status_code, 403)
         self.assertEqual(self.client.post(ROOT, self.payload(), format="json").status_code, 403)
+
+    def configure_optimizer_model(self, tenant, name="gpt-4o-mini"):
+        """Set the assistant's model explicitly so ownership is checked on every request."""
+
+        model = LLMConfig.objects.create(
+            scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": name, "api_key": "test-key"}
+        )
+        LLMConfigScope.objects.create(config=model, tenant=tenant)
+        self.assistant.agent_model_ref = model.uuid
+        self.assistant.save(update_fields=["agent_model_ref"])
+        return model
+
+    def optimize(self, **overrides):
+        """Post a draft without creating a task first."""
+
+        return self.client.post(
+            OPTIMIZE,
+            {"assistant_uuid": self.assistant.uuid, "instruction": "检查昨天的交付情况", **overrides},
+            format="json",
+        )
+
+    def test_instruction_optimization_uses_scoped_model_and_only_bound_display_labels(self):
+        foreign_model = self.configure_optimizer_model(self.b, "gpt-4o")
+        model = self.configure_optimizer_model(self.a)
+        if hasattr(model, "fallback"):
+            model.fallback = {"model_uuids": [str(foreign_model.uuid)]}
+            model.save(update_fields=["fallback"])
+        source = DataSource.objects.create(
+            tenant=self.a, name="Delivery tracker", source_type="jira", config={"secret": "source-secret"}
+        )
+        item = DataSourceItem.objects.create(
+            datasource=source,
+            name="Milestones",
+            source_type="jira",
+            storage_key="private/path",
+            config={"secret": "item-secret"},
+        )
+        AssistantDataSourceBinding.objects.create(
+            assistant=self.assistant, datasource=source, item=item, mount_name="tracker"
+        )
+        DataSource.objects.create(tenant=self.a, name="Unbound tracker", source_type="jira")
+
+        def complete(**kwargs):
+            self.assertEqual(runtime_model_tenant({}), self.a)
+            return ModelResponse(
+                model="gpt-4o-mini",
+                choices=[
+                    {
+                        "message": {"role": "assistant", "content": " 检查上一个自然日的交付情况。 "},
+                        "finish_reason": "stop",
+                    }
+                ],
+                usage={"prompt_tokens": 30, "completion_tokens": 12, "total_tokens": 42},
+            )
+
+        tracker = "agentcore_metering.adapters.django.trackers.llm"
+        with (
+            patch("litellm.completion", side_effect=complete) as provider,
+            patch(f"{tracker}.dispatch_chat", create=True) as native_fallback,
+        ):
+            response = self.optimize()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {"instruction": "检查上一个自然日的交付情况。"})
+        provider.assert_called_once()
+        native_fallback.assert_not_called()
+        params = provider.call_args.kwargs
+        self.assertEqual(params["model"].rsplit("/", 1)[-1], "gpt-4o-mini")
+        self.assertLessEqual(params["timeout"], 25)
+        self.assertFalse(params.get("tools"))
+        self.assertEqual(
+            json.loads(params["messages"][1]["content"]),
+            {
+                "draft": "检查昨天的交付情况",
+                "assistant_capability": "general_chat",
+                "read_only_sources": [{"name": "Delivery tracker", "type": "jira", "item": "Milestones"}],
+            },
+        )
+        self.assertTrue(LLMUsageScope.objects.filter(tenant=self.a).exists())
+        for model_class in (AutomationTask, AutomationExecution, Run, Session):
+            self.assertFalse(model_class.objects.exists())
+
+    def test_instruction_optimization_rejects_unscoped_requests_before_provider_call(self):
+        self.configure_optimizer_model(self.b)
+        with patch(PROVIDER) as provider:
+            response = self.optimize(assistant_uuid=self.foreign.uuid)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.data["reason"], "AUTOMATION_ASSISTANT_UNAVAILABLE")
+            self.assertEqual(self.optimize().data["reason"], "AUTOMATION_MODEL_UNAVAILABLE")
+            for draft in ("  ", "a" * 20_001):
+                self.assertEqual(self.optimize(instruction=draft).status_code, 400)
+            self.client.force_authenticate(self.member)
+            self.assertEqual(self.optimize().status_code, 403)
+        provider.assert_not_called()
+
+    def test_instruction_optimization_rejects_failed_or_incomplete_suggestions(self):
+        self.configure_optimizer_model(self.a)
+        results = [
+            RuntimeError("Private provider error"),
+            ({"content": " "}, {}),
+            ({"content": "Partial", "finish_reason": "length"}, {}),
+        ]
+        with patch(PROVIDER, side_effect=results):
+            for _result in results:
+                response = self.optimize()
+                self.assertEqual(response.status_code, 502)
+                self.assertEqual(response.data, {"reason": "INSTRUCTION_OPTIMIZATION_FAILED"})
 
     def test_invalid_schedule_or_empty_group_are_rejected(self):
         response = self.client.post(ROOT, self.payload(group_uuids=[]), format="json")

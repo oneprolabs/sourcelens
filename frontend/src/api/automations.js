@@ -12,6 +12,12 @@ export async function getAutomationCatalog() {
   return unwrap(await api.get(`${root}catalog/`))
 }
 
+export async function optimizeAutomationInstruction(draft, signal) {
+  return unwrap(
+    await api.post(`${root}optimize-instruction/`, draft, { signal })
+  )
+}
+
 export async function saveAutomationTask(uuid, configuration) {
   return unwrap(
     uuid
@@ -32,6 +38,10 @@ export async function getAutomationTask(uuid) {
 
 export async function listAutomationRuns(uuid, params) {
   return unwrap(await api.get(`${root}${uuid}/runs/`, { params }))
+}
+
+export function deleteAutomationRun(taskUuid, executionUuid) {
+  return api.delete(`${root}${taskUuid}/runs/${executionUuid}/`)
 }
 
 export async function trialAutomation(uuid) {
