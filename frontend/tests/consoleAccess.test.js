@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { getTenantMenuSearchItems } from '../src/admin/layout/adminSidebarState.js'
 import { adminRoutes } from '../src/admin/routes.js'
 import { consoleScopeHeaders } from '../src/utils/consoleScope.js'
 
 import {
+  canManageTenantAutomations,
   getProtectedRouteRedirect,
   getManagementEntry,
   hasFeature,
@@ -151,6 +153,40 @@ test('a dual-role platform admin can open their own tenant without delegation', 
     ),
     '/management/lens/assistants'
   )
+})
+
+test('automation appears and opens for administrators in their own tenant or active delegation', () => {
+  const path = '/management/lens/automations'
+  const { meta } = adminRoutes.find((route) => route.path === path)
+  const tenantAdmin = { ...admin, tenant_admin_access: true }
+  const dualRole = { ...tenantAdmin, ...platform }
+  const active = {
+    delegation_id: 'support',
+    expires_at: '2099-01-01T00:00:00Z'
+  }
+  const expired = { ...active, expires_at: '2000-01-01T00:00:00Z' }
+
+  for (const [user, delegation, allowed] of [
+    [tenantAdmin, null, true],
+    [dualRole, null, true],
+    [platform, active, true],
+    [platform, null, false],
+    [dualRole, expired, false],
+    [{ tenant_role: 'member' }, null, false]
+  ]) {
+    const items = getTenantMenuSearchItems({
+      adminConsole: hasFeature(user, 'admin_console'),
+      automations: canManageTenantAutomations(user, delegation)
+    })
+    assert.equal(
+      items.some((item) => item.path === path),
+      allowed
+    )
+    assert.equal(
+      getProtectedRouteRedirect(user, meta, delegation) === null,
+      allowed
+    )
+  }
 })
 
 test('requests distinguish platform, own tenant, and delegated tenant consoles', () => {

@@ -71,10 +71,10 @@ export function getManagementEntry(user) {
 }
 
 export function canManageTenantAutomations(user, delegation) {
-  return isPlatformAdmin(user)
-    ? !!delegation?.delegation_id &&
-        Date.parse(delegation.expires_at) > Date.now()
-    : !!user?.tenant_admin_access
+  if (isPlatformAdmin(user) && delegation?.delegation_id) {
+    return Date.parse(delegation.expires_at) > Date.now()
+  }
+  return !!user?.tenant_admin_access
 }
 
 export function getProtectedRouteRedirect(user, meta, delegation = null) {
