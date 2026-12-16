@@ -642,10 +642,6 @@ CHATGPT_CLIENT_ID = os.environ.get("CHATGPT_CLIENT_ID", "")
 CHATGPT_CLIENT_SECRET = os.environ.get("CHATGPT_CLIENT_SECRET", "")
 CHATGPT_REDIRECT_URI = os.environ.get("CHATGPT_REDIRECT_URI", "")
 
-
-# Enable only after the scheduling and execution workers support automation Sessions.
-AUTOMATION_EXECUTION_ENABLED = os.getenv("AUTOMATION_EXECUTION_ENABLED", "").strip().lower() in {"true", "1", "yes"}
-
 # Operator-managed network destinations for tenant automation transports.
 AUTOMATION_WEBHOOK_HOSTS = frozenset(
     host.strip().casefold().rstrip(".") for host in os.getenv("AUTOMATION_WEBHOOK_HOSTS", "").split(",") if host.strip()

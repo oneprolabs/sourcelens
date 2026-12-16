@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: Tenant administrators can try an automation without an installation-wide switch. New tasks start paused and only run on schedule after an administrator enables them.
+zh-CN: 租户管理员无需开启部署级开关就能试运行自动化任务。新任务默认暂停，管理员启用后才会定时运行。
+es: Los administradores del inquilino pueden probar una automatización sin activar un interruptor global. Las tareas nuevas se crean en pausa y se ejecutan según su programación cuando un administrador las habilita.

@@ -5,7 +5,6 @@ from accounts.audit import record_audit
 from accounts.delegation import get_active_delegation
 from accounts.permissions import HasTenantAdminAccess
 from core.paginations import APIPagination
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils.functional import cached_property
@@ -114,11 +113,6 @@ class AutomationTaskViewSet(
     def trial(self, request, uuid=None):
         """Run the saved task once with its machine identity."""
 
-        if not settings.AUTOMATION_EXECUTION_ENABLED:
-            return Response(
-                {"detail": "Automation execution has not been enabled on this installation."},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
         task = self.get_object()
         execution = start_trial(task)
         self.audit("automation_task.trial", task)
