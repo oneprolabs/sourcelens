@@ -355,7 +355,8 @@ def test_acp_bridge_executes_bound_skill_script(tmp_path):
     )
 
 
-def test_acp_resource_tools_enforce_plugin_execution_policy(tmp_path):
+@pytest.mark.parametrize("automation", [False, True])
+def test_acp_resource_tools_enforce_plugin_execution_policy(tmp_path, automation):
     from langchain_core.tools import tool
     from lensnode.acp_runtime import prepare_acp_tools
     from lensnode.plugin_agent import AgentExecutionPolicy, AgentExtension, AgentExtensions
@@ -367,18 +368,26 @@ def test_acp_resource_tools_enforce_plugin_execution_policy(tmp_path):
         """Return authorized data."""
         return "ok"
 
+    @tool
+    def extension_helper() -> str:
+        """Return data from an extension helper."""
+        return "ok"
+
     class Restricted(AgentExtension):
+        tools = (extension_helper,)
+
         def execution_policy(self, route, tools):
+            assert ("extension_helper" in {item.name for item in tools}) is not automation
             return AgentExecutionPolicy(route, allowed_tool_names=frozenset({"approved_lookup"}))
 
     resources = RuntimeResources(
         root=tmp_path, skill_paths=[], context_skill_contents=[], skill_environments={}, mcp_config_path=tmp_path / "mcp",
     )
     tools, _, _ = prepare_acp_tools(
-        {}, resources, SimpleNamespace(), None, None, lambda *_args: None,
+        {"automation_deliverables_v1": automation}, resources, SimpleNamespace(), None, None, lambda *_args: None,
         extensions=AgentExtensions([Restricted()]), plugin_tools=[approved_lookup],
     )
-    assert [item.name for item in tools] == ["approved_lookup"]
+    assert [item.name for item in tools] == ["approved_lookup"] + (["save_automation_file"] if automation else [])
 
 
 def test_acp_bridge_applies_policy_to_source_tools(tmp_path):
@@ -600,7 +609,8 @@ def test_acp_model_can_correct_candidate_after_evidence_check(tmp_path):
 
 
 @pytest.mark.parametrize("reject_final", [False, True])
-def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path, caplog, reject_final):
+@pytest.mark.parametrize("automation", [False, True])
+def test_acp_general_chat_run_delivers_with_scoped_tools(monkeypatch, tmp_path, caplog, reject_final, automation):
     import asyncio
     from contextlib import contextmanager
     from types import SimpleNamespace
@@ -625,6 +635,16 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path, caplog
     monkeypatch.setattr(acp_runtime, "cleanup_runtime_resources", lambda *_args: None)
     monkeypatch.setattr(acp_runtime, "create_config_ssl_context", lambda *_args: True)
     bridge_state = {}
+    staged = {}
+
+    def make_stager(command, _resources, _config, _emit):
+        def stage(path):
+            staged[path] = (tmp_path / path).read_bytes()
+            command["_deliverables"][path] = "uploaded-report"
+            return '{"ok":true}'
+        return stage
+
+    monkeypatch.setattr("lensnode.agent_tools._build_deliverable_stager", make_stager)
 
     @contextmanager
     def bridge(*_args, complete, observe, **_kwargs):
@@ -633,7 +653,7 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path, caplog
 
     async def fake_ask(_command, _workspace, prompt, _env, _emit, **kwargs):
         assert kwargs["instruction"].startswith("Complete the request")
-        assert "Make a report" in prompt
+        assert ("Generate a report" if automation else "Make a report") in prompt
         assert (tmp_path / "deliverables").is_dir()
         calls = []
 
@@ -642,15 +662,29 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path, caplog
             assert "private" not in repr(request)
             if len(calls) == 1:
                 assert "Use report skill" in request["messages"][-1]["content"]
+                names = {entry["function"]["name"] for entry in request["tools"]}
+                if automation:
+                    assert "save_automation_file" in names
+                    assert not names & {"run_skill_script", "run_skill_transform", "call_skill_api", "append_file"}
+                    assert "2026-12-16T08:30:00+08:00" in request["messages"][-1]["content"]
+                else:
+                    assert "run_skill_script" in names
+                    assert "save_automation_file" not in names
                 return {"message": {"tool_calls": [{"id": "read", "function": {
                     "name": "read_skill_file", "arguments": '{"path":"report/OUTPUT_FORMAT.md"}',
                 }}]}}
             if len(calls) == 2:
                 assert "report format" in request["messages"][-1]["content"]
+                if automation:
+                    return {"message": {"tool_calls": [{"id": "save", "function": {
+                        "name": "save_automation_file",
+                        "arguments": json.dumps({"filename": "report.html", "content": "<html>Report</html>"}),
+                    }}]}}
                 return {"message": {"tool_calls": [{"id": "script", "function": {
                     "name": "run_skill_script", "arguments": '{"skill":"report","script":"scripts/run.sh"}',
                 }}]}}
-            assert json.loads(request["messages"][-1]["content"])["stdout"] == "report-data"
+            result = json.loads(request["messages"][-1]["content"])
+            assert result["filename" if automation else "stdout"] == ("report.html" if automation else "report-data")
             return {"message": {"content": "Report done"}}
 
         result = bridge_state["complete"]({"messages": []}, model)
@@ -671,8 +705,13 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path, caplog
     monkeypatch.setattr(acp_runtime, "serve_gateway", bridge)
     monkeypatch.setattr(acp_runtime, "ask", fake_ask)
     output = []
-    command = {"task": "general_chat", "question": "Make a report",
+    command = {"task": "general_chat", "question": "Generate a report" if automation else "Make a report",
                "run_uuid": "run-1", "agent_model_ref": "model", "target_dirs": []}
+    if automation:
+        command.update(
+            automation_deliverables_v1=True, chatgpt_read_only_v1=True, admission_id="admission",
+            tenant_uuid="tenant", automation_reference_time="2026-12-16T08:30:00+08:00",
+        )
     result = acp_runtime.LensACPRuntime(config).answer(
         command, lambda *_args: None, output.append, lambda: None, threading.Event(),
     )
@@ -690,6 +729,9 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path, caplog
     else:
         assert asyncio.run(result)["answer"] == "Report done"
         assert output == ["Report done"]
+        if automation:
+            assert staged == {"deliverables/report.html": b"<html>Report</html>"}
+            assert command["_deliverables"] == {"deliverables/report.html": "uploaded-report"}
 
 
 def test_acp_runtime_logs_rpc_method_and_code_without_adapter_details(tmp_path, monkeypatch, caplog):

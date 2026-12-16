@@ -2797,6 +2797,7 @@ class LensNodeClient:
                         "run_document_attachments": True,
                         "acp_code_qa_v1": acp_available,
                         "acp_general_chat_v1": acp_available,
+                        "acp_automation_v1": acp_available,
                         "session_datasource_download_v1": True,
                         "health_probe_v1": True,
                         "run_checkpoint_resume": checkpoint_resume_ready,

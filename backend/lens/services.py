@@ -1333,10 +1333,10 @@ def create_execution_run(
         requested_attachment_uuids,
     )
     use_acp = (
-        not read_only
+        not chatgpt_read_only
         and assistant.use_acp
         and assistant.can_use_acp
-        and run_source == Run.Source.USER
+        and run_source in {Run.Source.USER, Run.Source.AUTOMATION}
         and session.routing_mode == Session.RoutingMode.DIRECT
     )
     if run_source == Run.Source.EVALUATION and evaluation_use_acp:
@@ -1363,7 +1363,7 @@ def create_execution_run(
     if automation_read_only:
         from .automation import automation_node_allowed
 
-        if not automation_node_allowed(lensnode, session.tenant_id, assistant.capability):
+        if not automation_node_allowed(lensnode, session.tenant_id, assistant.capability, use_acp=use_acp):
             raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
     if use_acp and not supports_acp_runtime(lensnode, assistant.capability):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
@@ -1690,7 +1690,7 @@ def _compatible_execution_lensnodes(
         queryset = queryset.filter(pk__in=bound_node_ids)
     for lensnode in queryset:
         if run_source == Run.Source.AUTOMATION and not automation_node_allowed(
-            lensnode, tenant_id, assistant.capability,
+            lensnode, tenant_id, assistant.capability, use_acp=assistant.use_acp,
         ):
             continue
         if execution_task_for_capability(assistant.capability) not in task_names(
@@ -2180,7 +2180,7 @@ def build_loaded_mcps(assistant):
     return loaded
 
 
-def build_loaded_plugins(assistant):
+def build_loaded_plugins(assistant, *, freeze_scope=False):
     """Snapshot non-sensitive Plugin tool bindings for LensNode dispatch."""
 
     from lens.catalog import usable_catalog_resources
@@ -2288,6 +2288,8 @@ def build_loaded_plugins(assistant):
                 ),
                 "tools": tools,
             }
+            if freeze_scope:
+                entry["allowed_scope_hash"] = _content_hash(connection.allowed_scope)
             if gate_config:
                 entry["decision_gates"] = resolve_decision_gates(
                     plugin,
@@ -2826,11 +2828,15 @@ def create_run_execution_snapshot(
         routing_assistant_uuids,
         routing_assistant_explicit,
     )
+    automation_acp = run.source == Run.Source.AUTOMATION and assistant.use_acp
     if (
-        not chatgpt_read_only
+        (not chatgpt_read_only or automation_acp)
         and assistant.use_acp
         and assistant.can_use_acp
-        and (run.source == Run.Source.USER or (run.source == Run.Source.EVALUATION and evaluation_use_acp))
+        and (
+            run.source in {Run.Source.USER, Run.Source.AUTOMATION}
+            or (run.source == Run.Source.EVALUATION and evaluation_use_acp)
+        )
         and run.session.routing_mode == Session.RoutingMode.DIRECT
     ):
         runtime_snapshot["use_acp"] = True
@@ -2844,20 +2850,25 @@ def create_run_execution_snapshot(
     if chatgpt_read_only:
         runtime_snapshot["chatgpt_read_only_v1"] = True
         runtime_snapshot["subagents"] = []
+    if automation_acp:
+        from .automation import build_automation_acp_resources
+
+        loaded_plugins, loaded_skills = build_automation_acp_resources(assistant)
+        runtime_snapshot["tool_budget"] = {"max_calls": min(runtime_snapshot["tool_budget"]["max_calls"] or 80, 80)}
+    elif chatgpt_read_only:
         runtime_snapshot["tool_budget"] = {
             "max_calls": min(runtime_snapshot["tool_budget"]["max_calls"] or 20, 20)
         }
         runtime_snapshot["max_agent_turns"] = min(max_turns or 15, 15)
         token_limit = min(max_tokens or 20000, 20000)
         token_budget = {"profile": "standard", "max_tokens": token_limit, "final_reserve_tokens": token_limit // 5}
-    loaded_plugins = [] if chatgpt_read_only else build_loaded_plugins(assistant)
-    loaded_skills = [] if chatgpt_read_only else build_loaded_skills(assistant)
-    loaded_skills.extend(
-        build_loaded_plugin_skills(
-            assistant,
-            loaded_plugins=loaded_plugins,
+        loaded_plugins, loaded_skills = [], []
+    else:
+        loaded_plugins = build_loaded_plugins(assistant)
+        loaded_skills = build_loaded_skills(assistant)
+        loaded_skills.extend(
+            build_loaded_plugin_skills(assistant, loaded_plugins=loaded_plugins)
         )
-    )
     execution, _ = RunExecution.objects.get_or_create(
         run=run,
         defaults={
@@ -3551,10 +3562,11 @@ def dispatch_run_to_lensnode(
     runtime_snapshot = dict(execution.runtime_snapshot or {})
     chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
-    acp_resources = use_acp and execution.task == "general_chat"
+    automation = run.source == Run.Source.AUTOMATION
+    acp_resources = use_acp and (execution.task == "general_chat" or automation)
     if acp_resources and execution.loaded_mcps:
         raise LensNodeDispatchError("ACP_MCP_UNSUPPORTED")
-    if use_acp and chatgpt_read_only:
+    if use_acp and chatgpt_read_only and not automation:
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not LensNode.objects.filter(
         pk=run.lensnode_id, labels__chatgpt_read_only_v1=True,
@@ -3713,7 +3725,10 @@ def dispatch_run_to_lensnode(
                 **({"use_acp": True} if use_acp else {}),
                 "features": features_payload,
                 **({"chatgpt_read_only_v1": True} if chatgpt_read_only else {}),
-                **({"automation_deliverables_v1": True} if run.source == Run.Source.AUTOMATION else {}),
+                **({
+                    "automation_deliverables_v1": True,
+                    "automation_reference_time": runtime_snapshot.get("automation_reference_time"),
+                } if automation else {}),
                 "question": rewritten_question,
                 "image_data_urls": image_data_urls,
                 "answer_language": answer_language,

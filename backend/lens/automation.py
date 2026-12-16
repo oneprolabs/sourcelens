@@ -1,6 +1,7 @@
 """Schedule and authorize unattended assistant runs."""
 
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from accounts.models import TenantApiKey
 from accounts.principals import ApiKeyPrincipal
@@ -22,7 +23,16 @@ from .models import (
     Session,
 )
 from .node_access import nodes_available_to_tenant
-from .services import LensNodeDispatchError, create_execution_run, task_names
+from .plugins.registry import READ_ONLY_TOOL_CAPABILITIES
+from .services import (
+    LensNodeDispatchError,
+    build_loaded_plugin_skills,
+    build_loaded_plugins,
+    build_loaded_skills,
+    create_execution_run,
+    supports_acp_runtime,
+    task_names,
+)
 from .session_deletion import delete_sessions
 
 LATE_GRACE = timedelta(minutes=5)
@@ -119,9 +129,11 @@ def validate_automation_assistant(tenant, assistant):
         or assistant.status != Assistant.Status.ACTIVE
     ):
         raise LensNodeDispatchError("AUTOMATION_ASSISTANT_UNAVAILABLE")
-    if assistant.routing_mode != Assistant.Mode.DIRECT or assistant.use_acp:
+    if assistant.routing_mode != Assistant.Mode.DIRECT or (assistant.use_acp and not assistant.can_use_acp):
         raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
-    if assistant.plugin_bindings.exists() or assistant.skill_bindings.exists() or assistant.mcp_bindings.exists():
+    if assistant.mcp_bindings.filter(enabled=True).exists() or (
+        not assistant.use_acp and (assistant.plugin_bindings.exists() or assistant.skill_bindings.exists())
+    ):
         raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
     for binding in bindings:
@@ -141,7 +153,27 @@ def validate_automation_assistant(tenant, assistant):
     return model_ref, bindings
 
 
-def automation_node_allowed(node, tenant_id, capability):
+def build_automation_acp_resources(assistant):
+    """Freeze only tenant-bound read tools and Skill instructions, without Skill secrets."""
+
+    plugins = build_loaded_plugins(assistant, freeze_scope=True)
+    for plugin in plugins:
+        plugin["tools"] = [
+            tool for tool in plugin["tools"]
+            if tool["side_effect"] == "none" and tool["capability"] in READ_ONLY_TOOL_CAPABILITIES
+        ]
+    skills = build_loaded_skills(assistant)
+    for skill in skills:
+        skill.pop("environment_variable_set_uuid", None)
+        skill["definition"] = {
+            key: value for key, value in skill["definition"].items()
+            if key not in {"environment", "api", "transforms"}
+        }
+    skills.extend(build_loaded_plugin_skills(assistant, loaded_plugins=plugins))
+    return plugins, skills
+
+
+def automation_node_allowed(node, tenant_id, capability, *, use_acp=False):
     """Require isolated storage, read-only execution and durable admission."""
 
     return (
@@ -151,6 +183,9 @@ def automation_node_allowed(node, tenant_id, capability):
         and not node.token_revoked
         and (node.labels or {}).get("tenant_storage_v1") is True
         and (node.labels or {}).get("chatgpt_read_only_v1") is True
+        and (not use_acp or (
+            (node.labels or {}).get("acp_automation_v1") is True and supports_acp_runtime(node, capability)
+        ))
         and requires_protected_run_start(node.auth_token_hash)
         and capability in task_names(node)
         and nodes_available_to_tenant(tenant_id).filter(pk=node.pk).exists()
@@ -193,8 +228,16 @@ def validate_automation_run(run):
         or principal.key.assistant_uuids != [str(task.assistant.uuid)]
     ):
         raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
-    if not automation_node_allowed(run.lensnode, task.tenant_id, task.assistant.capability):
+    runtime = run.execution
+    use_acp = (runtime.runtime_snapshot or {}).get("use_acp") is True
+    if task.assistant.use_acp != use_acp:
+        raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
+    if not automation_node_allowed(run.lensnode, task.tenant_id, task.assistant.capability, use_acp=use_acp):
         raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
+    if use_acp:
+        plugins, skills = build_automation_acp_resources(task.assistant)
+        if runtime.loaded_plugins != plugins or runtime.loaded_skills != skills or runtime.loaded_mcps:
+            raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     allowed = {(binding.datasource_id, binding.item_id) for binding in bindings}
     for source in run.session.datasource_snapshots.select_related("item"):
         if ((source.datasource_id, source.item_id) not in allowed and (source.datasource_id, None) not in allowed) or (
@@ -242,6 +285,12 @@ def _start(execution):
                 task.assistant.uuid, principal, task.name, source=Session.Source.AUTOMATION
             )
             run = create_execution_run(session, task.instruction, user=principal, enqueue=True)
+            reference_time = execution.scheduled_at or execution.created_at
+            run.execution.runtime_snapshot.update(
+                automation_task_name=task.name,
+                automation_reference_time=reference_time.astimezone(ZoneInfo(task.schedule["time_zone"])).isoformat(),
+            )
+            run.execution.save(update_fields=["runtime_snapshot"])
             execution.run = run
             execution.save(update_fields=["run", "updated_at"])
     except (AssistantNotRunnableError, Assistant.DoesNotExist):
