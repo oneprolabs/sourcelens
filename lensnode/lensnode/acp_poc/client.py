@@ -6,27 +6,37 @@ import json
 import os
 import signal
 
+from .diagnostics import ACPFailure
+
+STOP_REASONS = frozenset({"end_turn", "max_tokens", "max_turn_requests", "refusal", "cancelled"})
+
 
 async def ask(command, workspace, question, env, emit, *, timeout=120, instruction=None):
     """Run one text prompt, returning only the selected session's assistant output."""
-    process = await asyncio.create_subprocess_exec(
-        *command,
-        cwd=workspace,
-        env=env,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
-        limit=1024 * 1024,
-        start_new_session=True,
-    )
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            cwd=workspace,
+            env=env,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            limit=1024 * 1024,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        raise ACPFailure("adapter_start", "spawn_failed", "Could not start the ACP agent", errno=exc.errno) from exc
     chunks = []
     session_id = None
+    rpc_method = "initialize"
 
     async def send(**fields):
         process.stdin.write((json.dumps({"jsonrpc": "2.0", **fields}) + "\n").encode())
         await process.stdin.drain()
 
     async def request(request_id, method, **params):
+        nonlocal rpc_method
+        rpc_method = method
         await send(id=request_id, method=method, params=params)
         while line := await process.stdout.readline():
             frame = json.loads(line)
@@ -51,15 +61,26 @@ async def ask(command, workspace, question, env, emit, *, timeout=120, instructi
                     emit(content["text"])
             elif not incoming and frame.get("id") == request_id:
                 if "error" in frame:
-                    raise RuntimeError(f"ACP {method} failed (code {frame['error'].get('code')})")
+                    error = frame["error"]
+                    code = error.get("code") if isinstance(error, dict) else None
+                    code = code if type(code) is int and -(2**31) <= code < 2**31 else None
+                    raise ACPFailure(
+                        "adapter_rpc", "rpc_error", f"ACP {method} failed (code {code})",
+                        rpc_method=method, rpc_code=code,
+                    )
                 return frame["result"]
-        raise RuntimeError(f"ACP agent exited during {method}")
+        raise ACPFailure(
+            "adapter_rpc", "stdout_closed", f"ACP agent exited during {method}",
+            rpc_method=method, exit_status=process.returncode,
+        )
 
     try:
         async with asyncio.timeout(timeout):
             result = await request(1, "initialize", protocolVersion=1, clientCapabilities={})
             if result.get("protocolVersion") != 1:
-                raise RuntimeError("ACP agent did not negotiate v1")
+                raise ACPFailure(
+                    "adapter_rpc", "protocol_version_mismatch", "ACP agent did not negotiate v1", rpc_method=rpc_method,
+                )
             session = await request(2, "session/new", cwd=str(workspace), mcpServers=[])
             session_id = session["sessionId"]
             result = await request(
@@ -77,9 +98,26 @@ async def ask(command, workspace, question, env, emit, *, timeout=120, instructi
                     }
                 ],
             )
-            if result.get("stopReason") != "end_turn" or not "".join(chunks).strip():
-                raise RuntimeError(f"ACP prompt did not produce a complete answer ({result.get('stopReason')})")
-            return "".join(chunks)
+            raw_reason = result.get("stopReason")
+            stop_reason = raw_reason if isinstance(raw_reason, str) and raw_reason in STOP_REASONS else "unknown"
+            answer = "".join(chunks)
+            if stop_reason != "end_turn" or not answer.strip():
+                reason = "incomplete_turn" if stop_reason != "end_turn" else "empty_answer"
+                raise ACPFailure(
+                    "adapter_rpc", reason, "ACP prompt did not produce a complete answer",
+                    rpc_method=rpc_method, stop_reason=stop_reason,
+                )
+            return answer
+    except ACPFailure:
+        raise
+    except TimeoutError as exc:
+        raise ACPFailure("adapter_rpc", "timeout", "ACP request timed out", rpc_method=rpc_method) from exc
+    except OSError as exc:
+        raise ACPFailure("adapter_rpc", "io_error", "ACP stdio failed", rpc_method=rpc_method, errno=exc.errno) from exc
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise ACPFailure(
+            "adapter_rpc", "invalid_frame", "ACP returned an invalid frame", rpc_method=rpc_method,
+        ) from exc
     finally:
         if session_id:
             with contextlib.suppress(OSError, TimeoutError):

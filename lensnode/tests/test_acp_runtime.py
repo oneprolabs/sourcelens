@@ -599,7 +599,8 @@ def test_acp_model_can_correct_candidate_after_evidence_check(tmp_path):
     assert "Read the saved evidence." in messages[-1][-1]["content"]
 
 
-def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path):
+@pytest.mark.parametrize("reject_final", [False, True])
+def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path, caplog, reject_final):
     import asyncio
     from contextlib import contextmanager
     from types import SimpleNamespace
@@ -654,18 +655,88 @@ def test_acp_general_chat_run_executes_bound_skill(monkeypatch, tmp_path):
 
         result = bridge_state["complete"]({"messages": []}, model)
         bridge_state["observe"](200)
-        return result["message"]["content"]
+        return "Private altered answer" if reject_final else result["message"]["content"]
+
+    if reject_final:
+        def verification(answer, *_args):
+            if answer == "Private altered answer":
+                return [
+                    {"code": "artifact_delivery_failed", "message": "Private attachment path"},
+                    {"code": "private_extension_code", "recovery": "Private recovery text"},
+                ]
+            return []
+
+        monkeypatch.setattr(acp_runtime, "validate_acp_candidate", verification)
 
     monkeypatch.setattr(acp_runtime, "serve_gateway", bridge)
     monkeypatch.setattr(acp_runtime, "ask", fake_ask)
     output = []
     command = {"task": "general_chat", "question": "Make a report",
                "run_uuid": "run-1", "agent_model_ref": "model", "target_dirs": []}
-    result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
+    result = acp_runtime.LensACPRuntime(config).answer(
         command, lambda *_args: None, output.append, lambda: None, threading.Event(),
-    ))
-    assert result["answer"] == "Report done"
-    assert output == ["Report done"]
+    )
+    if reject_final:
+        with pytest.raises(acp_runtime.ACPExecutionFailed, match="ACP code analysis did not complete"):
+            asyncio.run(result)
+        assert output == []
+        assert json.loads(caplog.records[-1].getMessage()) == {
+            "event": "acp.failure", "run_uuid": "run-1", "stage": "final_validation", "reason": "checks_failed",
+            "last_bridge_status": 200, "validation_codes": ["artifact_delivery_failed", "other_check"],
+        }
+        assert all(secret not in caplog.text for secret in (
+            "Private altered answer", "Private attachment path", "Private recovery text", "private_extension_code",
+        ))
+    else:
+        assert asyncio.run(result)["answer"] == "Report done"
+        assert output == ["Report done"]
+
+
+def test_acp_runtime_logs_rpc_method_and_code_without_adapter_details(tmp_path, monkeypatch, caplog):
+    import asyncio
+    import sys
+    from types import SimpleNamespace
+
+    from lensnode import acp_runtime
+    from lensnode.acp_poc.client import ask
+
+    adapter = tmp_path / "agent.py"
+    adapter.write_text("""
+import json
+import sys
+for result in ({"protocolVersion": 1}, {"sessionId": "private-session"}):
+    request = json.loads(input())
+    print(json.dumps({"id": request["id"], "result": result}), flush=True)
+request = json.loads(input())
+print("private-stderr", file=sys.stderr, flush=True)
+print(json.dumps({"id": request["id"], "error": {"code": -32603, "message": "private-error"}}), flush=True)
+""")
+    config = SimpleNamespace(
+        acp_agent_path=sys.executable, ai_gateway_url="http://gateway.test", token="private-token", request_timeout_s=20,
+        tool_budget_max_calls=8,
+    )
+
+    async def forward_ask(_command, *args, **kwargs):
+        return await ask([sys.executable, str(adapter)], *args, **kwargs)
+
+    monkeypatch.setattr(acp_runtime, "materialize_datasources", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(acp_runtime, "create_config_ssl_context", lambda *_args: True)
+    monkeypatch.setattr(acp_runtime, "ask", forward_ask)
+    command = {
+        "task": "code_analysis", "question": "Private question", "run_uuid": "run-adapter",
+        "agent_model_ref": "model", "datasource_snapshots": [{}],
+    }
+
+    with pytest.raises(acp_runtime.ACPExecutionFailed, match="ACP code analysis did not complete"):
+        asyncio.run(acp_runtime.LensACPRuntime(config).answer(
+            command, lambda *_args: None, lambda *_args: None, lambda: None, threading.Event(),
+        ))
+
+    assert json.loads(caplog.records[-1].getMessage()) == {
+        "event": "acp.failure", "run_uuid": "run-adapter", "stage": "adapter_rpc", "reason": "rpc_error",
+        "last_bridge_status": None, "rpc_method": "session/prompt", "rpc_code": -32603,
+    }
+    assert all(private not in caplog.text for private in ("private-error", "private-stderr", "Private question"))
 
 
 def test_source_references_render_relative_and_preserve_external_links(tmp_path):

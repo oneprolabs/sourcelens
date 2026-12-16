@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 
+from .diagnostics import ACPFailure, log_failure
 from .responses import gateway_payload, response_events
 
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
@@ -40,25 +41,39 @@ def serve_gateway(
             nonlocal calls
             with call_lock:
                 if calls >= max_model_calls:
-                    raise ValueError("ACP model call limit reached")
+                    raise ACPFailure("model_gateway", "call_limit", "ACP model call limit reached")
                 calls += 1
             headers = {"Authorization": f"Bearer {node_token}", "Accept-Encoding": "identity"}
             with upstream.stream("POST", url, json=payload, headers=headers) as result:
                 result.raise_for_status()
                 if result.headers.get("Content-Encoding", "identity").lower() != "identity":
-                    raise ValueError("Unsupported LensNode gateway response encoding")
+                    raise ACPFailure(
+                        "model_gateway", "unsupported_encoding", "Unsupported LensNode gateway response encoding",
+                        upstream_status=result.status_code,
+                    )
                 body = bytearray()
                 for chunk in result.iter_raw():
                     if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
-                        raise ValueError("LensNode gateway response is too large")
+                        raise ACPFailure(
+                            "model_gateway", "response_too_large", "LensNode gateway response is too large",
+                            upstream_status=result.status_code,
+                        )
                     body.extend(chunk)
-                return json.loads(body)
+                try:
+                    return json.loads(body)
+                except ValueError as exc:
+                    raise ACPFailure(
+                        "model_gateway", "invalid_json", "Invalid LensNode gateway JSON",
+                        upstream_status=result.status_code,
+                    ) from exc
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_args):
                 pass
 
-            def error(self, status, message):
+            def error(self, status, message, *, stage=None, reason=None, **details):
+                if stage is not None:
+                    log_failure(run_uuid, stage, reason, bridge_status=status, **details)
                 observe(status, 0, 0)
                 data = json.dumps({"error": {"message": message}}).encode()
                 self.send_response(status)
@@ -76,32 +91,52 @@ def serve_gateway(
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     if not 0 < length <= MAX_REQUEST_BYTES:
-                        return self.error(413, "Invalid Responses request size")
+                        return self.error(
+                            413, "Invalid Responses request size", stage="bridge_request", reason="invalid_size",
+                        )
                     params = json.loads(self.rfile.read(length))
                     payload = gateway_payload(params, model_ref, run_uuid)
                 except (ValueError, AttributeError, KeyError, TypeError, TimeoutError):
-                    return self.error(400, "Unsupported Responses request")
+                    return self.error(
+                        400, "Unsupported Responses request", stage="bridge_request", reason="invalid_request",
+                    )
+                stage = "model_completion"
                 try:
                     reply = complete(payload, call_model) if complete is not None else call_model(payload)
-                    events = list(response_events(reply, model))
+                    stage = "response_encoding"
+                    body = "".join(
+                        f"event: {event['type']}\ndata: {json.dumps({**event, 'sequence_number': index})}\n\n"
+                        for index, event in enumerate(response_events(reply, model))
+                    ).encode()
                 except httpx.HTTPStatusError as exc:
                     upstream_status = exc.response.status_code
                     status = upstream_status if upstream_status in {401, 403, 404, 409, 429} else 502
-                    return self.error(status, f"LensNode gateway returned HTTP {upstream_status}")
+                    return self.error(
+                        status, f"LensNode gateway returned HTTP {upstream_status}",
+                        stage="model_gateway", reason="http_error", upstream_status=upstream_status,
+                    )
                 except httpx.HTTPError:
-                    return self.error(502, "LensNode gateway unavailable")
-                except (ValueError, KeyError, TypeError):
-                    return self.error(502, "Unsupported LensNode gateway response")
-                body = "".join(
-                    f"event: {event['type']}\ndata: {json.dumps({**event, 'sequence_number': index})}\n\n"
-                    for index, event in enumerate(events)
-                ).encode()
+                    return self.error(
+                        502, "LensNode gateway unavailable", stage="model_gateway", reason="transport_error",
+                    )
+                except ACPFailure as exc:
+                    return self.error(
+                        502, "Unsupported LensNode gateway response",
+                        stage=exc.stage, reason=exc.reason, **exc.details,
+                    )
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    return self.error(
+                        502, "Unsupported LensNode gateway response", stage=stage, reason="invalid_response",
+                    )
                 observe(200, len(payload["messages"]), len(payload.get("tools", [])))
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                except OSError as exc:
+                    log_failure(run_uuid, "response_delivery", "io_error", bridge_status=200, errno=exc.errno)
 
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
