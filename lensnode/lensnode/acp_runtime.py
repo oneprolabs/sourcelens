@@ -34,6 +34,7 @@ from .plugin_tools import build_plugin_tools
 from .runtime_resources import cleanup_runtime_resources, prepare_runtime_resources
 from .session_datasources import materialize_datasources
 from .tls import create_config_ssl_context
+from .tool_evidence import ToolEvidenceExtension
 
 SOURCE_GUIDANCE = (
     "Use only list_source_files and read_source_file to inspect the selected sources. "
@@ -133,7 +134,15 @@ def prepare_acp_tools(
             command, config, http_client, emit_event=emit_event,
             plugin_http_pool=plugin_http_pool, agent_extensions=extensions, on_provider_response=on_provider_response,
         )
-    tools = [*tools, *plugin_tools, *(() if automation else extensions.tools)]
+    helpers = extensions.tools
+    if automation:
+        helpers = tuple(
+            reader
+            for extension in extensions.extensions
+            if type(extension) is ToolEvidenceExtension
+            for reader in extension.tools
+        )
+    tools = [*tools, *plugin_tools, *helpers]
     artifact_tool = build_automation_file_tool(resources, config) if automation else None
     extensions.validate_tool_names([*tools, artifact_tool] if artifact_tool else tools)
     policy = extensions.apply_policy({"route": "plan_execute", "evidence_requirement": "none"}, tools)

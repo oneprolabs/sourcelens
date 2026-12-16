@@ -1,5 +1,5 @@
 type: fix
 audience: user
-en: Scheduled ACP runs can continue with authorized tools if the assistant requests a tool that is unavailable for automation.
-zh-CN: ACP 定时任务遇到不可用工具时，可以用已授权的工具继续执行。
-es: Las ejecuciones programadas de ACP pueden continuar con las herramientas autorizadas si el asistente solicita una herramienta que no está disponible en la automatización.
+en: Scheduled ACP runs can read saved source evidence and continue if the assistant requests an unavailable tool.
+zh-CN: ACP 定时任务可以读取已保存的来源证据，遇到不可用的工具时也能继续执行。
+es: Las ejecuciones programadas de ACP pueden leer las evidencias guardadas y continuar si el asistente solicita una herramienta no disponible.
