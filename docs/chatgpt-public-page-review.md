@@ -10,6 +10,20 @@ a review draft and is not in force. Default release builds exclude both the rout
 | Privacy policy   | `https://sourcelens.oneprocloud.com/privacy` | `privacyPolicyURL`   |
 | Terms of service | `https://sourcelens.oneprocloud.com/terms`   | `termsOfServiceURL`  |
 
+## Scope for ChatGPT directory review
+
+The [OpenAI submission guide](https://developers.openai.com/plugins/deploy/submission#automatically-provide-submission-and-review-information)
+requires all three links for public MCP review, plus the product homepage (`websiteURL`). Use
+public HTTPS URLs that identify the same publisher as the submission. These are SourceLens pages
+for users; reviewer credentials, test cases, and the walkthrough belong in the separate review materials.
+
+The [plugin privacy guidelines](https://developers.openai.com/plugins/plugin-guidelines#privacy-policy)
+require the published policy to explain the categories of personal data collected, why it is used,
+who receives it by category, how long it is kept, and what controls users have. Describe the actual
+data exchanged with connected services. Keep the detailed provider and infrastructure inventory as
+internal evidence for the policy. The support page needs a working contact route, and the terms
+page needs approved terms that apply to the hosted SourceLens service.
+
 ## Review the pages locally
 
 Run the frontend development server and open `/support`, `/privacy`, or `/terms`. For a local
@@ -27,9 +41,9 @@ heading appears in the page's contents list. GitBook's [contact](https://www.git
 [privacy](https://gitbook.com/docs/policies/privacy-and-security/statement), and
 [terms](https://gitbook.com/docs/policies/terms) pages were used as structural references.
 
-Do not deploy the review build. Once both editions are approved, replace the review copy and remove
-the preview gate and review labels in a release change. Verify the built application and all three
-production URLs while signed out before updating the plugin manifest or submitting it.
+The preview omits visible draft labels. Do not deploy the review build. Once both editions are
+approved, apply the confirmed updates and remove the preview gate in a release change. Verify the
+three production pages and the homepage while signed out before updating the plugin manifest or submitting it.
 
 ## Content on each page
 
@@ -37,12 +51,17 @@ production URLs while signed out before updating the plugin manifest or submitti
 - **Privacy policy:** serves as the general SourceLens privacy policy. The third-party integrations section describes the data exchanged with authorized applications and how disconnection affects existing records. The public copy does not name individual connector platforms. The general retention section distinguishes the 90-day run cleanup threshold from the retention of session messages.
 - **Terms of service:** applies to the SourceLens platform and refers to third-party integrations in general. Changes to the operator identity or legal terms still require approval.
 
-The six drafts use the company name, address, and privacy email published in the
-[OnePro Cloud privacy policy](https://oneprocloud.com/privacy-policy). The privacy
-email is listed for privacy requests; the general support and legal inquiries
-channels are still pending. The displayed details do not set an effective date.
+The six concise drafts use the company name, address, and privacy email published in the
+[OnePro Cloud privacy policy](https://oneprocloud.com/privacy-policy). The privacy email is for
+privacy requests only. The preview refers workspace users to their administrators, but still needs
+a monitored public support channel before review. Add that channel to both support pages, along
+with the approved effective dates for the privacy policy and terms. There are no placeholders in
+the preview body; use the checklist below to track what is still missing.
 
 ## What to confirm before going live
+
+Use this table for internal sign-off. Its evidence column describes what the team should verify;
+the public pages need the resulting facts and commitments that apply to users.
 
 | Owner                          | What needs an answer                                                                                                                                                                                                                                                                                                                                           | Completion evidence                                                                                                          |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |

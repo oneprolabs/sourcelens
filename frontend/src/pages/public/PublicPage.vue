@@ -39,9 +39,7 @@
     <main id="page-content" tabindex="-1">
       <div class="hero">
         <div class="wrap">
-          <p class="eyebrow">
-            SourceLens <span class="badge">{{ labels.draft }}</span>
-          </p>
+          <p class="eyebrow">SourceLens</p>
           <h1>{{ labels.pages[page] }}</h1>
           <p>{{ intro }}</p>
         </div>
@@ -69,7 +67,6 @@
     </main>
     <footer>
       <div class="wrap footer-line">
-        <span>{{ labels.notice }}</span>
         <a href="/">{{ labels.back }}</a>
       </div>
     </footer>
@@ -106,8 +103,6 @@ const translations = {
     navigation: 'Document navigation',
     language: 'Page language',
     contents: 'On this page',
-    draft: 'Review draft',
-    notice: 'SourceLens · Review draft, not in force',
     back: 'Back to SourceLens'
   },
   zh: {
@@ -118,8 +113,6 @@ const translations = {
     navigation: '文档导航',
     language: '页面语言',
     contents: '本页内容',
-    draft: '内部审阅草稿',
-    notice: 'SourceLens · 内部审阅草稿，未生效',
     back: '返回 SourceLens'
   }
 }

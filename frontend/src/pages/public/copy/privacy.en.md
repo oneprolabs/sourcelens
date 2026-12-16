@@ -1,42 +1,25 @@
-How SourceLens handles personal information when you use the service, and how you can manage that information.
+This policy explains how OnePro Cloud Pte. Ltd. handles personal information when you use [SourceLens](/) and its integrations.
 
-## Scope and operator
+## What we process and why
 
-This policy covers the hosted SourceLens platform at [sourcelens.oneprocloud.com](/), including the integrations you choose to use.
-
-- **Operator:** OnePro Cloud Pte. Ltd.
-- **Address:** 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
-- **Privacy contact:** [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com)
-- **Effective date:** pending confirmation
-
-## Information we handle
-
-- **Account and workspace:** Sign-in email, profile information you provide, workspace membership, roles, and permissions.
-- **Questions and results:** Questions sent to an assistant, conversation history within SourceLens, run records, answers, and citation information.
-- **Connected sources:** Content from sources your workspace has configured and your assistant can access. An answer may include excerpts from those sources.
-- **Service operation:** Account linking and authorization records, IP addresses and request information for security, model usage records, and error reports. The SourceLens website also uses Google Analytics and analytics cookies to measure site use.
-- **Support:** Information you send us, such as your workspace name, description of the issue, and any diagnostic references you provide.
-
-## Why we use this information
-
-We use this information to sign you in, enforce current permissions, answer requests and show results, operate and improve the service, protect accounts, and investigate errors or support requests.
+- **Accounts and access:** Email, profile details, workspace membership, roles, and authorization records to sign you in and manage access.
+- **Questions, answers, and sources:** Questions, sessions, runs, answers, citations, and excerpts from authorized sources to generate answers, provide citations, and display history.
+- **Operations and support:** IP addresses, request and error logs, model usage, and information you send to support to secure, operate, and troubleshoot the service. The website uses Google Analytics and analytics cookies to measure usage.
 
 ## Who may receive information
 
-Authorized workspace personnel can access information within their permissions. Hosting, email, analytics, and monitoring providers process information needed for those functions. Configured model services may receive the question and relevant context, including source excerpts, to generate an answer. If you use an integration, the third-party service receives the information needed for that interaction.
+Authorized workspace members can access information within their permissions. Hosting, email, website analytics, and monitoring providers process information needed for those services. Configured model providers may process questions, session context, and relevant source excerpts to generate answers.
 
-**Pending confirmation:** the full list of providers, where they process information, and the data retention and model training terms that apply to them.
-
-## Third-party integrations
-
-When you authorize a third-party application to submit a question, that application sends the question, the selected assistant, and a SourceLens session reference when needed. The integration uses the inputs sent for the request; it does not retrieve your full conversation history from that application. SourceLens returns the answer and available citation details, such as source paths and line numbers. The answer may contain source excerpts. Disconnecting in the third-party application does not necessarily revoke the authorization in SourceLens and does not delete existing records in either service. Manage copies held by the third party through that service. For help with revocation or data requests in SourceLens, see [SourceLens support](/support).
+An external app you authorize can send your question, selected assistant, and any needed session ID, and receive answers and available citations. Answers may include source excerpts. SourceLens does not read the app's full conversation history.
 
 ## Retention and deletion
 
-The service runs a daily cleanup for eligible runs more than 90 days after they finish. Deleting a run this way leaves the SourceLens session and its messages, including the question and answer, in place. Closing an account ends access; workspace content and published shares can remain.
+A daily cleanup removes eligible run records more than 90 days after they finish. Model usage records are kept for 365 days, and completed notification and task execution records for 180 days.
 
-**Pending confirmation:** retention and deletion periods for accounts, authorizations, conversations, service and support logs, and backups.
+The 90-day run cleanup does not delete sessions or their messages. You can delete sessions in SourceLens. Published shares and copies held by external services must be handled separately. Disconnecting an external app may leave its SourceLens authorization in place and does not delete existing data.
 
-## Your controls and requests
+## Your choices and contact
 
-Your workspace administrator manages assistant access. Removing access blocks new requests and retrieval of previous results for that assistant on the next request. For requests to access, correct, or delete personal information, contact [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com). For help with workspace access, contact your workspace administrator or see [SourceLens support](/support). Available options depend on your role, the type of data, and applicable requirements.
+Contact your workspace administrator to revoke authorization or change workspace permissions. You can limit analytics cookies in your browser settings. To request access to, correction of, or deletion of your personal information, email [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com). For help using the service, see [Support](/support).
+
+OnePro Cloud Pte. Ltd., 1 Raffles Place #21-01, One Raffles Place, Singapore 048616

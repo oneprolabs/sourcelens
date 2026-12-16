@@ -117,15 +117,6 @@ header {
   font-weight: 700;
   margin: 0 0 0.75rem;
 }
-.badge {
-  display: inline-block;
-  border: 1px solid #a9b9e0;
-  border-radius: 0.25rem;
-  padding: 0.1rem 0.45rem;
-  text-transform: none;
-  letter-spacing: 0;
-  margin-inline-start: 0.65rem;
-}
 h1 {
   color: var(--deep);
   font-size: clamp(2rem, 5vw, 3.5rem);

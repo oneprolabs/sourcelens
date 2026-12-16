@@ -1,43 +1,15 @@
-Terms for using the hosted SourceLens platform.
+These terms apply to the hosted [SourceLens](/) service provided by OnePro Cloud Pte. Ltd. If you have a separate signed workspace agreement, its provisions determine its scope and precedence.
 
-## Who provides the service
+## Accounts and acceptable use
 
-These draft terms cover the SourceLens platform at [sourcelens.oneprocloud.com](/), which helps teams query connected knowledge sources and get answers and citations.
+Protect your account credentials and access only workspaces, assistants, and data you are authorized to use. Do not bypass permissions, disrupt the service, or infringe others' rights. Your workspace administrator may change or withdraw access. SourceLens may restrict or suspend access if you violate these terms.
 
-- **Service provider:** OnePro Cloud Pte. Ltd.
-- **Address:** 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
-- **Effective date:** pending confirmation
+## Content and answers
 
-If your organization has a separate agreement for its workspace, how it applies will be confirmed in the final terms.
+You retain the rights you hold in customer content. Submit only content you are entitled to provide and authorize SourceLens to process to deliver the service. Assistant answers can contain errors. Check the original sources before relying on them. External services you connect are subject to their own terms.
 
-## Accounts and permissions
+## Contact
 
-Use an account you are authorized to access and protect your credentials. Your workspace administrator controls membership, data sources, and assistant permissions. Your access depends on your role and permissions in the workspace.
+For help using SourceLens, see [Support](/support). For information on how we handle personal information and the choices available to you, see the [Privacy Policy](/privacy).
 
-## Customer content and acceptable use
-
-**Content rights pending legal review:** the final terms will explain who retains ownership of customer content and which permissions SourceLens needs to process it, including any terms agreed separately with enterprise customers.
-
-- Use the service lawfully and submit only information you have the right to share and process.
-- Respect other users' privacy and workspace boundaries. Do not attempt to bypass authorization, interfere with the service, or obtain another person's credentials.
-- Do not submit passwords, API secrets, or similar access credentials in assistant questions or support requests.
-
-## Requests, results, and third-party services
-
-The assistant's answers may be incomplete or incorrect; review the relevant sources before relying on an answer for a decision. Citations are provided when available.
-
-If you choose to use a third-party integration, that service is subject to its own terms. See the [Privacy Policy](/privacy) for how SourceLens handles account information, requests, and results.
-
-## Workspace plans and access changes
-
-Available features depend on your workspace plan and permissions. See the applicable SourceLens or workspace agreement for any separately agreed commercial terms.
-
-Your workspace administrator may change permissions or end your workspace access.
-
-## Suspension, liability, and disputes
-
-**Pending legal review:** the final terms will specify the grounds and process for suspension or termination, service commitments and liability limits, and the applicable law and dispute process. The final terms will also specify when a signed enterprise agreement takes precedence.
-
-## Questions about these terms
-
-See [SourceLens support](/support) for help using the service. For privacy requests, contact [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com). The contact for questions about these terms is pending confirmation.
+OnePro Cloud Pte. Ltd., 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
