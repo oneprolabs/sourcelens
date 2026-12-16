@@ -62,7 +62,7 @@ def _shared_qa_default_title(question, limit=60):
 class SharedQAViewSet(BaseAuthenticatedViewSet):
     """List, rename, and revoke the current user's own shared Q&As."""
 
-    queryset = SharedQA.objects.all().select_related("published_by", "assistant")
+    queryset = SharedQA.objects.select_related("assistant", "run")
     serializer_class = SharedQAMineSerializer
     http_method_names = ["get", "patch", "delete", "head", "options"]
 

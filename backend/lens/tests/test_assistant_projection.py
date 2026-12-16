@@ -89,6 +89,70 @@ class AssistantProjectionTests(TestCase):
         self.assert_usage(response.data["results"][0])
         self.assert_usage(self.detail().data)
 
+    def test_workspace_list_keeps_attachment_checks_batched_and_tenant_scoped(self):
+        """Many assistants reuse the same node access checks without changing their results."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        LensNode.objects.filter(pk=self.node.pk).update(
+            status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
+            labels={"run_document_attachments": True},
+            tasks=[{"name": self.assistant.capability}],
+        )
+        foreign_node = LensNode.objects.create(
+            name="Other tenant node",
+            owner_tenant=self.foreign,
+            enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
+            labels={"run_document_attachments": True},
+        )
+        self.client.force_authenticate(self.admin)
+        url = "/api/lens/assistants/?view=workspace&include_disabled=true&page_size=100"
+        with CaptureQueriesContext(connection) as first:
+            self.assertEqual(self.client.get(url).status_code, 200)
+        Assistant.objects.bulk_create(
+            [
+                Assistant(
+                    tenant=self.tenant, name=f"Bound assistant {i}", slug=f"projection-batch-{i}",
+                    lensnode=self.node if i % 2 == 0 else foreign_node, visibility="tenant",
+                )
+                for i in range(12)
+            ]
+        )
+        with CaptureQueriesContext(connection) as batch:
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        rows = {row["slug"]: row for row in response.data["results"]}
+        self.assertLessEqual(len(batch), len(first))
+        self.assert_usage(rows[self.assistant.slug])
+        for i in range(12):
+            self.assertIs(rows[f"projection-batch-{i}"]["supports_document_attachments"], i % 2 == 0)
+
+    def test_workspace_attachment_support_respects_each_unbound_assistants_sources(self):
+        """Matching tasks may have different eligible nodes due to their datasource placement."""
+        from lens.models import DataSourceDeployment
+
+        node = self.node
+        node.status = LensNode.Status.ONLINE
+        node.enrollment_status = LensNode.EnrollmentStatus.APPROVED
+        node.labels = {"run_document_attachments": True}
+        node.tasks = [{"name": self.assistant.capability}]
+        node.save()
+        Assistant.objects.filter(pk=self.assistant.pk).update(lensnode=None)
+        DataSourceDeployment.objects.create(datasource=self.source, lensnode=node)
+        other = Assistant.objects.create(
+            tenant=self.tenant, name="Unavailable data", slug="projection-unbound", visibility="tenant",
+            selected_task=self.assistant.selected_task,
+        )
+        missing = DataSource.objects.create(tenant=self.tenant, name="Undeployed", source_type="upload")
+        AssistantDataSourceBinding.objects.create(assistant=other, datasource=missing, mount_name="missing")
+
+        response = self.client.get("/api/lens/assistants/?view=workspace")
+        self.assertEqual(response.status_code, 200)
+        support = {item["slug"]: item["supports_document_attachments"] for item in response.data["results"]}
+        self.assertIs(support[self.assistant.slug], True)
+        self.assertIs(support[other.slug], False)
+
     def test_management_detail_matches_directory_health_and_scopes_the_owner_name(self):
         """Details reflect catalog checks and expose only the current tenant owner's label."""
         self.admin.first_name = "Local owner"

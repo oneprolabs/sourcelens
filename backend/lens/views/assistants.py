@@ -1,7 +1,7 @@
 """Assistant CRUD and public assistant metadata views."""
 
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, prefetch_related_objects
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import permissions, serializers, status
 from rest_framework.decorators import action
@@ -47,6 +47,8 @@ from lens.serializers import (
     AssistantSerializer,
     AssistantUsageSerializer,
 )
+from lens.services import document_attachment_support_by_assistant
+
 from .base import BaseAuthenticatedViewSet
 
 
@@ -90,20 +92,26 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         page = self.paginate_queryset(queryset)
         rows = list(page if page is not None else queryset)
         context = self.get_serializer_context()
+        smart_rows = [row for row in rows if row.mode_handler.supports_members]
+        prefetch_related_objects(smart_rows, "collaboration_members")
         context["collaboration_member_uuids"] = {
-            str(member.uuid)
-            for row in rows
-            if row.mode_handler.supports_members
-            for member in row.collaboration_members.all()
+            str(member.uuid) for row in smart_rows for member in row.collaboration_members.all()
         }
         if tenant is not None:
             context["management_checks"] = management_checks(rows, tenant, include_usage=True)
-        management = self.get_serializer(context=context)
+        viewer_tenant = get_user_tenant(request.user)
+        context["document_attachment_support"] = document_attachment_support_by_assistant(
+            rows, tenant_id=viewer_tenant.pk if viewer_tenant else None,
+        )
         usage = AssistantUsageSerializer(context=context)
-        data = [
-            (management if can_read_assistant_configuration(request, row) else usage).to_representation(row)
-            for row in rows
-        ]
+        if self._workspace_projection():
+            data = [usage.to_representation(row) for row in rows]
+        else:
+            management = self.get_serializer(context=context)
+            data = [
+                (management if can_read_assistant_configuration(request, row) else usage).to_representation(row)
+                for row in rows
+            ]
         return self.get_paginated_response(data) if page is not None else Response(data)
 
     def _management_detail(self, assistant):
@@ -304,10 +312,17 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
             management_tenant(request, write=not serializer.validated_data["preview"])
         return Response(replace_assistant_models(user=request.user, **serializer.validated_data))
 
+    def _workspace_projection(self):
+        """Let chat request only usage fields; preserve the management list."""
+        params = self.request.query_params
+        return params.get("view") == "workspace" and params.get("managed", "").lower() != "true"
+
     def get_queryset(self):
         """Scope assistants to those the caller may see."""
 
-        if self.action == "list":
+        if self.action == "list" and self._workspace_projection():
+            queryset = Assistant.objects.all()
+        elif self.action == "list":
             queryset = Assistant.objects.select_related("lensnode").prefetch_related(
                 "skill_bindings__skill",
                 "mcp_bindings__mcp",

@@ -6,6 +6,7 @@ import logging
 import math
 import re
 import uuid
+from collections import defaultdict
 from datetime import timedelta
 from functools import partial
 from time import sleep
@@ -16,7 +17,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.db.models import Count, Exists, F, Max, OuterRef, Q
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, prefetch_related_objects
 from django.utils import timezone
 
 from accounts.models import normalize_answer_language
@@ -53,6 +54,7 @@ from .llm import (
 )
 from .models import (
     Assistant,
+    DataSourceDeployment,
     EnvironmentVariableSet,
     GlobalSetting,
     LensNode,
@@ -1644,6 +1646,15 @@ def _bound_datasource_lensnode_ids(assistant):
     return node_ids
 
 
+def _execution_ready_node_filter():
+    """Match online nodes eligible for automatic Run placement."""
+    return Q(
+        status=LensNode.Status.ONLINE,
+        enrollment_status__in=LensNode.approved_statuses(),
+        token_revoked=False,
+    )
+
+
 def _compatible_execution_lensnodes(
     assistant,
     *,
@@ -1654,11 +1665,7 @@ def _compatible_execution_lensnodes(
     """Return online nodes that can execute an unbound Assistant."""
 
     candidates = []
-    queryset = LensNode.objects.filter(
-        status=LensNode.Status.ONLINE,
-        enrollment_status__in=LensNode.approved_statuses(),
-        token_revoked=False,
-    ).annotate(
+    queryset = LensNode.objects.filter(_execution_ready_node_filter()).annotate(
         active_runs=Count(
             "runs",
             filter=Q(
@@ -1911,6 +1918,55 @@ def assistant_supports_document_attachments(assistant, *, tenant_id=None):
             tenant_id=tenant_id,
         )
     )
+
+
+def document_attachment_support_by_assistant(assistants, *, tenant_id=None):
+    """Check node grants and datasource placement for a page of assistants."""
+    candidates = [assistant for assistant in assistants if not assistant.use_acp]
+    if not candidates:
+        return {}
+    unbound = [assistant for assistant in candidates if not assistant.lensnode_id]
+    bound_ids = {assistant.lensnode_id for assistant in candidates if assistant.lensnode_id}
+    scope = Q(pk__in=bound_ids)
+    if unbound:
+        scope |= _execution_ready_node_filter()
+    nodes = nodes_available_to_tenant(tenant_id).filter(
+        scope, **{f"labels__{DOCUMENT_ATTACHMENT_CAPABILITY}": True}
+    ).annotate(execution_ready=_execution_ready_node_filter()).only("tasks")
+    available_ids = set()
+    node_ids_by_task = defaultdict(set)
+    for node in nodes:
+        available_ids.add(node.pk)
+        if node.execution_ready:
+            for task in task_names(node):
+                node_ids_by_task[task].add(node.pk)
+
+    # Datasource placement is needed only for assistants without a pinned node.
+    prefetch_related_objects(unbound, "datasource_bindings__datasource")
+    sources = {
+        binding.datasource_id: binding.datasource
+        for assistant in unbound
+        for binding in assistant.datasource_bindings.all()
+    }
+    node_ids_by_source = {
+        pk: {source.lensnode_id} & available_ids for pk, source in sources.items()
+    }
+    for source_id, node_id in DataSourceDeployment.objects.filter(
+        datasource_id__in=sources, lensnode_id__in=available_ids,
+    ).values_list("datasource_id", "lensnode_id"):
+        node_ids_by_source[source_id].add(node_id)
+
+    support = {}
+    for assistant in candidates:
+        if assistant.lensnode_id:
+            support[assistant.pk] = assistant.lensnode_id in available_ids
+            continue
+        task = execution_task_for_capability(assistant.capability)
+        eligible = node_ids_by_task[task].copy()
+        for binding in assistant.datasource_bindings.all():
+            eligible.intersection_update(node_ids_by_source[binding.datasource_id])
+        support[assistant.pk] = bool(eligible)
+    return support
 
 
 def supports_run_checkpoint_resume(lensnode):

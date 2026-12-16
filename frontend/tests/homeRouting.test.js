@@ -17,6 +17,7 @@ async function home(options = {}) {
   let mounted
   let unmount
   const router = options.router || { replace() {}, push() {} }
+  const user = options.user === null ? null : options.user || {}
   const state = {
     ...vue,
     onMounted: (callback) => {
@@ -28,11 +29,14 @@ async function home(options = {}) {
     useI18n: () => ({ t: (key) => key }),
     useRouter: () => router,
     useUserStore: () => ({
-      user: options.user === null ? null : options.user || {},
+      user,
       userHasFeature: options.userHasFeature || (() => false),
       checkAuth: options.checkAuth
     }),
-    listAssistants: options.listAssistants || (async () => []),
+    useLensStore: () => ({
+      stageWorkspaceEntry: options.stageWorkspaceEntry || (() => () => {})
+    }),
+    listWorkspaceAssistants: options.listAssistants || (async () => []),
     readRecentChat: () => null,
     pickRecentAssistant: options.pickRecentAssistant || ((items) => items[0]),
     setTimeout: options.setTimeout || setTimeout,
@@ -56,6 +60,29 @@ test('home enters the recent assistant when the list has one', async () => {
     router: { replace: (path) => routes.push(path), push() {} }
   })
   assert.deepEqual(routes, ['/lens/assistants/docs/chat'])
+})
+
+test('home stages the same workspace list for chat and skips disabled landing targets', async () => {
+  const user = { id: 42 }
+  const rows = [{ slug: 'disabled', is_enabled: false }, { slug: 'active' }]
+  const events = []
+  await home({
+    user,
+    listAssistants: async () => rows,
+    stageWorkspaceEntry: (viewer, delegation, slug, list) => {
+      assert.equal(viewer, user)
+      assert.equal(delegation, undefined)
+      assert.equal(list, rows)
+      events.push(slug)
+      return () => events.push('discard')
+    },
+    router: { replace: (path) => events.push(path) }
+  })
+  assert.deepEqual(events, [
+    'active',
+    '/lens/assistants/active/chat',
+    'discard'
+  ])
 })
 
 test('home retries a temporary profile failure before reading assistants', async () => {

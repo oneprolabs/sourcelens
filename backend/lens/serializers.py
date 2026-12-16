@@ -925,21 +925,12 @@ class AssistantListSerializer(serializers.ModelSerializer):
         """Return whether an Assistant can execute with Run documents."""
         if assistant.use_acp:
             return False
-
+        support = self.context.get("document_attachment_support")
+        if support is not None:
+            return support.get(assistant.pk, False)
         request = self.context.get("request")
         tenant = get_user_tenant(getattr(request, "user", None))
-        tenant_id = getattr(tenant, "pk", None)
-        if assistant.lensnode_id:
-            return assistant_supports_document_attachments(assistant, tenant_id=tenant_id)
-        cache = getattr(self, "_document_capability_cache", None)
-        if cache is None:
-            cache = {}
-            self._document_capability_cache = cache
-        if assistant.capability not in cache:
-            cache[assistant.capability] = assistant_supports_document_attachments(
-                assistant, tenant_id=tenant_id
-            )
-        return cache[assistant.capability]
+        return assistant_supports_document_attachments(assistant, tenant_id=getattr(tenant, "pk", None))
 
     def _vision_capability(self, assistant):
         """Cache model capability resolution for the current response."""
@@ -1149,6 +1140,9 @@ class AssistantSerializer(serializers.ModelSerializer):
     def get_supports_document_attachments(self, assistant):
         """Return whether the Assistant can execute with Run documents."""
 
+        support = self.context.get("document_attachment_support")
+        if support is not None:
+            return support.get(assistant.pk, False)
         request = self.context.get("request")
         tenant = get_user_tenant(getattr(request, "user", None))
         tenant_id = getattr(tenant, "pk", None)
@@ -4730,6 +4724,7 @@ class MessageSerializer(serializers.ModelSerializer):
         source="run.status", read_only=True, allow_null=True
     )
     thinking = serializers.SerializerMethodField()
+    share = serializers.SerializerMethodField()
     completed_at = serializers.SerializerMethodField()
     feedback = serializers.SerializerMethodField()
     feedback_updated_at = serializers.SerializerMethodField()
@@ -4748,6 +4743,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "run",
             "run_status",
             "thinking",
+            "share",
             "completed_at",
             "feedback",
             "feedback_updated_at",
@@ -4765,6 +4761,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "run",
             "run_status",
             "thinking",
+            "share",
             "completed_at",
             "feedback",
             "feedback_updated_at",
@@ -4774,6 +4771,13 @@ class MessageSerializer(serializers.ModelSerializer):
             "planned_evidence",
             "created_at",
         ]
+
+    @extend_schema_field(serializers.JSONField(allow_null=True))
+    def get_share(self, obj):
+        """Return the current viewer's link metadata without the shared text."""
+        if obj.role == Message.Role.ASSISTANT:
+            return self.context.get("shares_by_run", {}).get(obj.run_id)
+        return None
 
     def get_citations(self, obj):
         """Return trusted citation metadata without captured source text."""

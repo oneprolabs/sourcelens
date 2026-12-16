@@ -31,17 +31,19 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'
 import { useUserStore } from '@/store/user'
-import { listAssistants } from '@/api/lens'
+import { listWorkspaceAssistants } from '@/api/lens'
+import { useLensStore } from '@/store/lens'
 import { readRecentChat, pickRecentAssistant } from '@/utils/recentChat'
 
 const router = useRouter()
 const userStore = useUserStore()
+const lensStore = useLensStore()
 const { t } = useI18n()
 
 const state = ref('loading')
@@ -83,15 +85,32 @@ const loadAssistants = async () => {
         showWorkspaceLink.value = true
       }, 5000)
     }
-    const assistants = await listAssistants()
-    if (canceled) return
+    const { user, delegation } = userStore
+    const assistants = await listWorkspaceAssistants()
+    if (
+      canceled ||
+      user !== userStore.user ||
+      delegation !== userStore.delegation
+    )
+      return
     errorStatus.value = null
     const target = pickRecentAssistant(
-      assistants || [],
-      readRecentChat(userStore.user)
+      (assistants || []).filter((item) => item.is_enabled !== false),
+      readRecentChat(user)
     )
     if (target) {
-      await router.replace(`/lens/assistants/${target.slug}/chat`)
+      const discard = lensStore.stageWorkspaceEntry(
+        user,
+        delegation,
+        target.slug,
+        assistants
+      )
+      try {
+        await router.replace(`/lens/assistants/${target.slug}/chat`)
+        await nextTick()
+      } finally {
+        discard()
+      }
       return
     }
     variant.value = userStore.userHasFeature('admin_console')

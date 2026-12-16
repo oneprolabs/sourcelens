@@ -385,11 +385,28 @@ class SessionViewSet(BaseAuthenticatedViewSet):
             ],
             fail_silently=True,
         )
+        shares_by_run = {}
+        if session.user_id is not None and session.user_id == request.user.pk:
+            run_uuids = {
+                message.run_id: str(message.run.uuid) for message in messages
+                if message.role == Message.Role.ASSISTANT and message.run_id is not None
+            }
+            for run_id, share_uuid, token, title, require_login in SharedQA.objects.filter(
+                published_by_id=session.user_id, run_id__in=run_uuids,
+            ).values_list("run_id", "uuid", "token", "title", "require_login"):
+                shares_by_run[run_id] = {
+                    "uuid": str(share_uuid),
+                    "run_uuid": run_uuids[run_id],
+                    "token": token,
+                    "title": title,
+                    "require_login": require_login,
+                }
         serializer = MessageSerializer(
             messages,
             many=True,
             context={
                 "document_attachments_by_run": documents_by_run,
+                "shares_by_run": shares_by_run,
             },
         )
         return Response(serializer.data)

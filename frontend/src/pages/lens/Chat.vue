@@ -2765,8 +2765,7 @@ import {
   getRunCitationSource,
   getRunPdf,
   getSession,
-  listMyShares,
-  listAssistants,
+  listWorkspaceAssistants,
   listMessages,
   listSessions,
   pinSession,
@@ -2975,7 +2974,6 @@ const shareAnswer = ref('')
 const shareQuestion = ref('')
 const shareExisting = ref(null)
 const sharesByRun = ref({})
-let shareStateRequest = null
 const shareRevision = ref(0)
 const mySharesOpen = ref(false)
 const sharesFromRoute = computed(
@@ -4537,7 +4535,6 @@ async function bootstrap({ retry = false } = {}) {
   clarificationErrors.value = {}
   mySharesOpen.value = false
   sharesByRun.value = {}
-  shareStateRequest = null
   showArchivedSessions.value =
     route.query.archived === 'true' && !historyOpen.value
   resetStreamState()
@@ -4570,7 +4567,13 @@ async function bootstrap({ retry = false } = {}) {
 
   try {
     const loadedAssistants = await (initial?.assistants ||
-      listAssistants({ include_disabled: true }))
+      (!retry &&
+        lensStore.takeWorkspaceEntry(
+          userStore.user,
+          userStore.delegation,
+          route.params.slug
+        )) ||
+      listWorkspaceAssistants())
     if (generation !== bootstrapGeneration) return
     assistants.value = loadedAssistants
     assistantLoadStatus.value = null
@@ -4647,22 +4650,6 @@ watch(booted, async (ready) => {
   }
 })
 
-watch(
-  [booted, showMyShares],
-  ([ready, showingShares]) => {
-    if (
-      ready &&
-      userStore.isAuthenticated &&
-      hasAssistant.value &&
-      !showingShares &&
-      !historyOpen.value
-    ) {
-      void ensureMyShareState()
-    }
-  },
-  { flush: 'post' }
-)
-
 function requireLogin() {
   showLoginModal.value = true
 }
@@ -4729,31 +4716,6 @@ function historyDeleted(uuids) {
 
 function onLoginSuccess() {
   showLoginModal.value = false
-}
-
-function ensureMyShareState() {
-  if (shareStateRequest) return shareStateRequest
-  const generation = bootstrapGeneration
-  const revision = shareRevision.value
-  shareStateRequest = (async () => {
-    try {
-      const shares = await listMyShares()
-      if (generation !== bootstrapGeneration) return
-      if (revision !== shareRevision.value) {
-        shareStateRequest = null
-        return
-      }
-      sharesByRun.value = Object.fromEntries(
-        shares
-          .filter((share) => share.run_uuid)
-          .map((share) => [share.run_uuid, share])
-      )
-    } catch {
-      // A failed share lookup must not affect the conversation.
-      if (generation === bootstrapGeneration) shareStateRequest = null
-    }
-  })()
-  return shareStateRequest
 }
 
 async function loadSessions(
@@ -6292,15 +6254,9 @@ function nativeSharePayload(share) {
 
 async function openShare(message, sourceMessages = messages.value) {
   const runUuid = message.run || ''
-  const knownShare = sharesByRun.value[runUuid]
-  if (runUuid && !knownShare) {
-    const generation = sessionLoadGeneration
-    await ensureMyShareState()
-    if (generation !== sessionLoadGeneration) return
-  }
-
+  const knownShare = shareForMessage(message)
   shareRunUuid.value = runUuid
-  shareExisting.value = sharesByRun.value[runUuid] || null
+  shareExisting.value = knownShare
   shareAnswer.value = message.content || ''
   shareQuestion.value =
     precedingUserMessage(sourceMessages, message)?.content || ''
@@ -6308,7 +6264,9 @@ async function openShare(message, sourceMessages = messages.value) {
   // Native share requires the user activation from the original click.
   if (
     knownShare &&
-    isMobile.value && shareExisting.value && supportsNativeShare()
+    isMobile.value &&
+    shareExisting.value &&
+    supportsNativeShare()
   ) {
     const result = await shareWithNative(
       nativeSharePayload(shareExisting.value)
@@ -6389,8 +6347,15 @@ async function exportQa(message) {
   }
 }
 
+function shareForMessage(message) {
+  if (Object.hasOwn(sharesByRun.value, message.run)) {
+    return sharesByRun.value[message.run]
+  }
+  return message.share || null
+}
+
 function isMessageShared(message) {
-  return Boolean(message.run && sharesByRun.value[message.run])
+  return Boolean(shareForMessage(message))
 }
 
 function handleShareUpdated(share) {
@@ -6409,9 +6374,7 @@ function handleShareRemoved(share) {
   if (!share?.run_uuid) {
     return
   }
-  const next = { ...sharesByRun.value }
-  delete next[share.run_uuid]
-  sharesByRun.value = next
+  sharesByRun.value = { ...sharesByRun.value, [share.run_uuid]: null }
   shareExisting.value = null
   shareRevision.value += 1
 }

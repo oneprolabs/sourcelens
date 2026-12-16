@@ -2,9 +2,9 @@ import { listAutomationReports } from '@/api/automations'
 import {
   getArchivedAssistantLink,
   getSession,
-  listAssistants,
   listMessages,
-  listSessions
+  listSessions,
+  listWorkspaceAssistants
 } from '@/api/lens'
 import {
   isWorkspaceSession,
@@ -35,9 +35,7 @@ export async function prepareWorkspaceEntry(to, from, userStore) {
     const smart = to.name === 'LensSmartChat'
     const slug = to.params.slug || ''
     const archived = to.query.archived === 'true'
-    const assistants = await (entry.assistants = listAssistants({
-      include_disabled: true
-    }))
+    const assistants = await (entry.assistants = listWorkspaceAssistants())
     const assistant = assistants.find((item) => item.slug === slug)
     if (!smart && !assistant) {
       await (entry.archivedAssistant = getArchivedAssistantLink(slug))

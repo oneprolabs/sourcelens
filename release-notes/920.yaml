@@ -1,0 +1,5 @@
+type: improvement
+audience: user
+en: The workspace opens faster by loading the assistant list once and retrieving share indicators with the conversation.
+zh-CN: 工作台只加载一次助手列表，并随会话读取分享状态，打开更快。
+es: El espacio de trabajo se abre más rápido al cargar la lista de asistentes una sola vez y recuperar el estado de los enlaces compartidos con la conversación.
