@@ -7,7 +7,7 @@ from threading import Barrier
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from accounts.models import Tenant, TenantApiKey
+from accounts.models import AuditLog, Tenant, TenantApiKey
 from agentcore_metering.adapters.django.models import LLMConfig
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -29,9 +29,12 @@ from lens.models import (
     DataSource,
     LensNode,
     LLMConfigScope,
+    Message,
     ProtectedRunEnqueue,
     Run,
     RunOutputFile,
+    Session,
+    SessionCleanupOperation,
 )
 from lens.services import LensNodeDispatchError, finish_lensnode_run
 from lens.tasks import automation_tick
@@ -119,6 +122,101 @@ class AutomationExecutionTests(TransactionTestCase):
         )
         finalize_execution(occurrence.pk)
         occurrence.refresh_from_db()
+
+    def run_url(self, execution):
+        """Address an individual execution under its task's history."""
+
+        return f"{ROOT}{self.task.uuid}/runs/{execution.uuid}/"
+
+    def test_delete_execution_removes_report_calendar_entry_and_all_output_bytes(self):
+        self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Reports"))
+        older = self.fire()
+        older_file = self.upload(older, "previous.md", b"Previous report")
+        self.finish(older, files=[older_file])
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            occurrence = dispatch_task(self.task.pk, self.now + timedelta(days=1))
+        artifact = self.upload(occurrence, "report.md", b"Published report")
+        draft = self.upload(occurrence, "draft.md", b"Unpublished draft")
+        self.finish(occurrence, files=[artifact])
+        report = occurrence.report
+        run = occurrence.run
+        session = run.session
+        self.task.refresh_from_db()
+        next_run = self.task.next_run_at
+        delivery = occurrence.deliveries.get()
+        report_root = "/api/lens/reports/"
+        detail = f"{report_root}{report.uuid}/"
+        download = f"{detail}artifact/?file_uuid={artifact.uuid}&file_format=original"
+        month = occurrence.scheduled_at.astimezone(ZoneInfo(self.tenant.timezone)).strftime("%Y-%m")
+        member = APIClient()
+        member.force_authenticate(self.member)
+        self.assertEqual(member.get(detail).status_code, 200)
+        response = member.get(download)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"Published report")
+        response.close()
+        self.assertIn(report.uuid, [row["uuid"] for row in member.get(report_root, {"month": month}).data["reports"]])
+
+        with patch("lens.tasks.session_workspace_cleanup_task.delay"):
+            response = self.client.delete(self.run_url(occurrence))
+        self.assertEqual(response.status_code, 204, response.data)
+        self.assertFalse(Run.objects.filter(pk=run.pk).exists())
+        self.assertFalse(Session.objects.filter(pk=session.pk).exists())
+        self.assertFalse(Message.objects.filter(session=session).exists())
+        self.assertTrue(SessionCleanupOperation.objects.filter(session_uuid=session.uuid).exists())
+        self.assertFalse(AutomationDelivery.objects.filter(pk=delivery.pk).exists())
+        self.assertFalse(AutomationReport.objects.filter(pk=report.pk).exists())
+        for file in (artifact, draft):
+            self.assertFalse(RunOutputFile.objects.filter(pk=file.pk).exists())
+            self.assertFalse(file.file.storage.exists(file.file.name))
+        self.assertTrue(older_file.file.storage.exists(older_file.file.name))
+        self.assertEqual(member.get(detail).status_code, 404)
+        self.assertEqual(member.get(download).status_code, 404)
+        self.assertNotIn(
+            report.uuid, [row["uuid"] for row in member.get(report_root, {"month": month}).data["reports"]]
+        )
+        self.assertEqual(member.get(f"{report_root}{older.report.uuid}/").status_code, 200)
+        self.assertFalse(finalize_execution(occurrence.pk))
+        self.assertEqual(self.client.delete(self.run_url(occurrence)).status_code, 404)
+        self.assertTrue(
+            AuditLog.objects.filter(action="automation_execution.delete", resource_id=occurrence.uuid).exists()
+        )
+        task = self.client.get(f"{ROOT}{self.task.uuid}/").data
+        self.assertEqual(task["latest_scheduled"]["uuid"], str(older.uuid))
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.next_run_at, next_run)
+
+    def test_delete_execution_is_scoped_and_refuses_active_work(self):
+        self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Reports"))
+        occurrence = self.fire()
+        response = self.client.delete(self.run_url(occurrence))
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "AUTOMATION_DELETE_ACTIVE")
+        self.finish(occurrence)
+        delivery = occurrence.deliveries.get()
+        occurrence.deliveries.update(status=AutomationDelivery.Status.SENDING)
+        history = self.client.get(f"{ROOT}{self.task.uuid}/runs/").data["results"]
+        self.assertFalse(history[0]["can_delete"])
+        self.assertEqual(self.client.delete(self.run_url(occurrence)).status_code, 409)
+        occurrence.deliveries.update(status=AutomationDelivery.Status.SENT)
+        for user, code in ((self.member, 403), (self.outsider, 404)):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.delete(self.run_url(occurrence)).status_code, code)
+        self.assertTrue(AutomationDelivery.objects.filter(pk=delivery.pk).exists())
+        self.assertTrue(AutomationExecution.objects.filter(pk=occurrence.pk).exists())
+
+    def test_delete_trial_clears_unpublished_output(self):
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            response = self.client.post(f"{ROOT}{self.task.uuid}/trial/")
+        self.assertEqual(response.status_code, 201)
+        occurrence = self.task.executions.get(kind=AutomationExecution.Kind.TRIAL)
+        output = self.upload(occurrence, "trial.md", b"Trial report")
+        self.finish(occurrence, files=[output])
+        self.assertFalse(AutomationReport.objects.exists())
+        with patch("lens.tasks.session_workspace_cleanup_task.delay"):
+            self.assertEqual(self.client.delete(self.run_url(occurrence)).status_code, 204)
+        self.assertFalse(output.file.storage.exists(output.file.name))
+        self.assertFalse(self.task.executions.exists())
 
     def test_text_reply_does_not_publish_a_report(self):
         occurrence = self.fire()

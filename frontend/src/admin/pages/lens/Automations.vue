@@ -390,6 +390,16 @@
                 <span class="text-theme-muted">{{
                   taskTime(selected, entry.scheduled_at || entry.created_at)
                 }}</span>
+                <BaseButton
+                  v-if="canWrite && entry.can_delete"
+                  class="ml-auto"
+                  variant="danger-outline"
+                  size="sm"
+                  :disabled="busy"
+                  @click="askDeleteRun(entry)"
+                >
+                  {{ t('automation.deleteRun') }}
+                </BaseButton>
               </div>
               <p v-if="entry.state.reason" class="text-theme-muted">
                 {{
@@ -460,6 +470,19 @@
       @close="selected ? (mode = 'view') : close()"
       @saved="onSaved"
     />
+    <ConfirmDeleteModal
+      :show="canWrite && Boolean(deleteRunTarget)"
+      :title="t('automation.deleteRunTitle')"
+      :message="t('automation.deleteRunMessage')"
+      :name="deleteRunTarget?.label"
+      :loading="deletingRun"
+      @confirm="confirmDeleteRun"
+      @cancel="clearDeleteRun"
+    >
+      <p v-if="deleteRunError" class="text-sm text-danger-600" role="alert">
+        {{ t(`automation.${deleteRunError}`) }}
+      </p>
+    </ConfirmDeleteModal>
   </AdminLayout>
 </template>
 
@@ -470,6 +493,7 @@ import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
+  deleteAutomationRun,
   getAutomationTask,
   listAutomationRuns,
   listAutomationTasks,
@@ -481,6 +505,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import TableBulkActions from '@/components/ui/TableBulkActions.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
@@ -505,6 +530,9 @@ const picked = ref([])
 const stateFilter = ref('')
 const busy = ref(false)
 const actionError = ref(false)
+const deleteRunTarget = ref(null)
+const deletingRun = ref(false)
+const deleteRunError = ref('')
 const bulkActions = computed(() => [
   {
     key: 'enable',
@@ -635,6 +663,7 @@ function resize(size) {
 }
 
 function open(next, task = null, section = 'overview') {
+  clearDeleteRun()
   selected.value = task
   history.value = []
   historyTotal.value = 0
@@ -733,6 +762,50 @@ function retryDelivery(uuid) {
     await retryAutomationDelivery(task, uuid)
     if (selected.value?.uuid === task) await loadHistory()
   })
+}
+
+function askDeleteRun(entry) {
+  if (!canWrite.value || !entry.can_delete || busy.value) return
+  deleteRunError.value = ''
+  const task = selected.value
+  const time = taskTime(task, entry.scheduled_at || entry.created_at)
+  deleteRunTarget.value = {
+    taskUuid: task.uuid,
+    executionUuid: entry.uuid,
+    label: `${task.name} · ${time}`
+  }
+}
+
+function clearDeleteRun() {
+  deleteRunTarget.value = null
+  deleteRunError.value = ''
+}
+
+async function confirmDeleteRun() {
+  if (!canWrite.value || !deleteRunTarget.value || deletingRun.value) return
+  const target = deleteRunTarget.value
+  deletingRun.value = true
+  deleteRunError.value = ''
+  try {
+    await deleteAutomationRun(target.taskUuid, target.executionUuid)
+    if (deleteRunTarget.value === target) clearDeleteRun()
+    await Promise.all([
+      load(),
+      selected.value?.uuid === target.taskUuid && tab.value === 'runs'
+        ? loadHistory(
+            Math.max(1, historyPage.value - Number(history.value.length === 1))
+          )
+        : undefined
+    ])
+  } catch (error) {
+    if (deleteRunTarget.value !== target) return
+    deleteRunError.value =
+      error.response?.data?.code === 'AUTOMATION_DELETE_ACTIVE'
+        ? 'deleteRunActive'
+        : 'deleteRunError'
+  } finally {
+    deletingRun.value = false
+  }
 }
 
 function close() {

@@ -11,12 +11,71 @@ from .assistant_lifecycle import AssistantNotRunnableError, create_assistant_ses
 from .automation_schedule import next_occurrence
 from .lensnode_auth import requires_protected_run_start
 from .model_scope import authorized_model_ref
-from .models import Assistant, AutomationExecution, AutomationTask, DataSource, LensNode, Run, Session
+from .models import (
+    Assistant,
+    AutomationDelivery,
+    AutomationExecution,
+    AutomationTask,
+    DataSource,
+    LensNode,
+    Run,
+    Session,
+)
 from .node_access import nodes_available_to_tenant
 from .services import LensNodeDispatchError, create_execution_run, task_names
+from .session_deletion import delete_sessions
 
 LATE_GRACE = timedelta(minutes=5)
 BUSY_RUNS = (Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.STREAMING)
+
+
+class AutomationExecutionDeletionBlocked(Exception):
+    """The execution cannot safely be removed."""
+
+
+def execution_finished(execution):
+    """Require a finalized occurrence and no active underlying Run."""
+
+    return execution.finished_at is not None and (
+        execution.run is None or execution.run.status not in BUSY_RUNS
+    )
+
+
+def delete_automation_execution(task, execution):
+    """Remove one occurrence and its private outputs under the task and execution locks."""
+
+    if not execution_finished(execution):
+        raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_ACTIVE")
+    if execution.run_id:
+        session = (
+            Session.objects.select_for_update()
+            .filter(
+                pk=execution.run.session_id,
+                tenant_id=task.tenant_id,
+                source=Session.Source.AUTOMATION,
+                api_key_id=task.execution_key_id,
+                user__isnull=True,
+            )
+            .first()
+        )
+        if session is None:
+            raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_SCOPE_CHANGED")
+        runs = list(Run.objects.select_for_update().filter(session=session).order_by("pk"))
+        if len(runs) != 1 or runs[0].pk != execution.run_id:
+            raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_SCOPE_CHANGED")
+        run = runs[0]
+        if run.source != Run.Source.AUTOMATION or run.tenant_id != task.tenant_id:
+            raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_SCOPE_CHANGED")
+        if run.status in BUSY_RUNS:
+            raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_ACTIVE")
+
+    # Lock pending deliveries too so a worker cannot claim one during deletion.
+    delivery_states = list(execution.deliveries.select_for_update().order_by("pk").values_list("status", flat=True))
+    if AutomationDelivery.Status.SENDING in delivery_states:
+        raise AutomationExecutionDeletionBlocked("AUTOMATION_DELETE_ACTIVE")
+    if execution.run_id:
+        delete_sessions(Session.objects.filter(pk=session.pk))
+    execution.delete()
 
 
 def configure_schedule(task, enabled, *, reset=False, now=None):

@@ -40,6 +40,10 @@ export async function listAutomationRuns(uuid, params) {
   return unwrap(await api.get(`${root}${uuid}/runs/`, { params }))
 }
 
+export function deleteAutomationRun(taskUuid, executionUuid) {
+  return api.delete(`${root}${taskUuid}/runs/${executionUuid}/`)
+}
+
 export async function trialAutomation(uuid) {
   return unwrap(await api.post(`${root}${uuid}/trial/`))
 }

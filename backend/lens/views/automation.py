@@ -14,7 +14,12 @@ from rest_framework.exceptions import NotFound
 from rest_framework.filters import SearchFilter
 from rest_framework.response import Response
 
-from ..automation import configure_schedule, start_trial
+from ..automation import (
+    AutomationExecutionDeletionBlocked,
+    configure_schedule,
+    delete_automation_execution,
+    start_trial,
+)
 from ..automation_instructions import InstructionOptimizationError, optimize_automation_instruction
 from ..automation_serializers import (
     AutomationBulkSerializer,
@@ -27,6 +32,7 @@ from ..automation_serializers import (
 )
 from ..models import AutomationDelivery, AutomationExecution, AutomationTask
 from ..services import LensNodeDispatchError
+from ..session_deletion import SessionDeletionBlocked
 
 
 class AutomationTaskViewSet(
@@ -45,7 +51,7 @@ class AutomationTaskViewSet(
     lookup_value_regex = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
     filter_backends = [SearchFilter]
     search_fields = ["name", "assistant__name"]
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     @cached_property
     def tenant(self):
@@ -61,7 +67,7 @@ class AutomationTaskViewSet(
             .select_related("assistant")
             .prefetch_related("groups", "channels")
         )
-        if self.action in {"update", "partial_update", "trial", "bulk_enabled"}:
+        if self.action in {"update", "partial_update", "trial", "bulk_enabled", "delete_run"}:
             return queryset.select_for_update(of=("self",))
         queryset = queryset.prefetch_related(
             Prefetch(
@@ -110,6 +116,40 @@ class AutomationTaskViewSet(
             task.executions.select_related("run__output_message", "report").prefetch_related("deliveries")
         )
         return self.get_paginated_response(AutomationExecutionSerializer(page, many=True).data)
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=f"runs/(?P<execution_uuid>{lookup_value_regex})",
+        filter_backends=[],
+    )
+    @transaction.atomic
+    def delete_run(self, request, uuid=None, execution_uuid=None):
+        """Delete one finished execution, including its report and artifacts."""
+
+        task = self.get_object()
+        execution = (
+            task.executions.select_for_update(of=("self",)).select_related("run").filter(uuid=execution_uuid).first()
+        )
+        if execution is None:
+            raise NotFound()
+        try:
+            delete_automation_execution(task, execution)
+        except AutomationExecutionDeletionBlocked as exc:
+            return Response({"code": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except SessionDeletionBlocked:
+            return Response({"code": "AUTOMATION_DELETE_ACTIVE"}, status=status.HTTP_409_CONFLICT)
+        record_audit(
+            action="automation_execution.delete",
+            request=request,
+            tenant=self.tenant,
+            actor=request.user,
+            delegation=get_active_delegation(request.user),
+            resource_type="automation_execution",
+            resource_id=execution_uuid,
+            metadata={"task_uuid": str(task.uuid)},
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], filter_backends=[])
     @transaction.atomic
