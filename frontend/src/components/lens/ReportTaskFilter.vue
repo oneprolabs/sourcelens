@@ -1,18 +1,17 @@
 <template>
   <fieldset class="report-filters">
-    <legend class="px-2 text-xs font-semibold text-theme-secondary">
+    <legend class="sr-only">
       {{ t('reportCalendar.tasks') }}
     </legend>
     <div v-if="tasks.length" class="report-filter-controls">
-      <label class="report-filter-search">
-        <Search :size="15" aria-hidden="true" />
+      <WorkspaceSidebarSearch class="report-filter-search">
         <input
           v-model.trim="search"
           type="search"
           :aria-label="t('reportCalendar.search')"
           :placeholder="t('reportCalendar.searchPlaceholder')"
         />
-      </label>
+      </WorkspaceSidebarSearch>
       <div
         class="report-filter-actions"
         role="group"
@@ -85,10 +84,11 @@
 </template>
 
 <script setup>
-import { Check, Search } from '@lucide/vue'
+import { Check } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import WorkspaceSidebarSearch from '@/components/lens/WorkspaceSidebarSearch.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 
 const props = defineProps({
@@ -124,34 +124,7 @@ function selectMatches(invert) {
 .report-filter-controls {
   display: grid;
   gap: 0.5rem;
-  margin: 0.5rem 0.5rem 0.375rem;
-}
-.report-filter-search {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.25rem;
-  padding-inline: 0.625rem;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 0.5rem;
-  background: var(--sl-bg-surface);
-  color: var(--sl-text-secondary);
-}
-.report-filter-search:focus-within {
-  outline: 2px solid var(--sl-accent);
-  outline-offset: 1px;
-}
-.report-filter-search svg {
-  flex: none;
-}
-.report-filter-search input {
-  width: 100%;
-  min-width: 0;
-  padding-block: 0.375rem;
-  background: transparent;
-  color: var(--sl-text-primary);
-  font-size: 0.875rem;
-  outline: none;
+  margin: 5px 0 0.375rem;
 }
 .report-filter-actions {
   display: grid;
@@ -227,14 +200,11 @@ function selectMatches(invert) {
   outline-offset: 2px;
 }
 @media (max-width: 820px) {
-  .report-filter-search,
+  .report-filter-controls {
+    margin-top: 13px;
+  }
   .report-filter-actions > button {
     min-height: 2.75rem;
-  }
-  .report-filter-search input {
-    font-size: 1rem;
-  }
-  .report-filter-actions > button {
     white-space: normal;
   }
 }

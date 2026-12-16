@@ -863,7 +863,6 @@
         "callingTool": "调用工具 {name}..."
       },
       "searchSessions": "搜索会话",
-      "searchSessionsPlaceholder": "搜索会话标题",
       "noSearchResults": "没有找到匹配的会话",
       "searchSessionsFailed": "暂时无法加载会话，请重试。",
       "progress": {

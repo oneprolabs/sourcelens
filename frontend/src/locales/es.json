@@ -863,7 +863,6 @@
         "callingTool": "Llamando a {name}..."
       },
       "searchSessions": "Buscar conversaciones",
-      "searchSessionsPlaceholder": "Buscar títulos de conversaciones",
       "noSearchResults": "No hay conversaciones que coincidan",
       "searchSessionsFailed": "No se pudieron cargar las conversaciones. Vuelve a intentarlo.",
       "progress": {

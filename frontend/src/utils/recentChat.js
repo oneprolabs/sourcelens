@@ -50,3 +50,18 @@ export function pickRecentSession(sessions, recent, assistantSlug) {
   if (recent?.assistantSlug !== assistantSlug) return ''
   return sessions.find((item) => item.uuid === recent.sessionUuid)?.uuid || ''
 }
+
+export function workspaceSessionUuid(sessions, requested, recent, slug) {
+  return (
+    requested ||
+    (recent && pickRecentSession(sessions, recent, slug)) ||
+    sessions[0]?.uuid
+  )
+}
+
+export function isWorkspaceSession(session, { archived, smart, slug }) {
+  return (
+    session.status === (archived ? 'archived' : 'active') &&
+    (smart ? session.routing_mode === 'smart' : session.assistant_slug === slug)
+  )
+}

@@ -5,6 +5,7 @@ import {
   getLandingPath,
   getProtectedRouteRedirect
 } from '@/utils/platformAccess'
+import { prepareWorkspaceEntry } from '@/utils/workspaceNavigation'
 
 const routes = [
   {
@@ -265,5 +266,9 @@ router.beforeEach(async (to, from, next) => {
     next()
   }
 })
+
+router.beforeResolve((to, from) =>
+  prepareWorkspaceEntry(to, from, useUserStore())
+)
 
 export default router

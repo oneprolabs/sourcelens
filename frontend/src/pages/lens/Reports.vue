@@ -239,13 +239,14 @@
           <BrandLogo variant="wordmark" />
         </RouterLink>
       </template>
-      <WorkspaceMode reports />
+      <template #tabs>
+        <WorkspaceMode reports />
+      </template>
       <ReportTaskFilter
         v-model="selected"
         v-model:search="taskSearch"
         :tasks="tasks"
         :colors="taskColors"
-        class="mt-4"
       />
     </BaseDrawer>
     <BaseDrawer
@@ -448,16 +449,20 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useWorkspaceSidebar } from '@/composables/useWorkspaceSidebar'
+import { useUserStore } from '@/store/user'
 import {
   calendarDays,
   dateInZone,
   reportTaskColors,
   shiftMonth
 } from '@/utils/reportCalendar'
+import { takeWorkspaceEntry } from '@/utils/workspaceNavigation'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const loading = ref(false)
 const error = ref(false)
 const zone = ref('UTC')
@@ -468,7 +473,7 @@ const taskColors = computed(() => reportTaskColors(tasks.value))
 const rows = ref([])
 const selected = ref([])
 const taskSearch = ref('')
-const sidebarCollapsed = ref(false)
+const { sidebarCollapsed } = useWorkspaceSidebar()
 const { isMobile } = useIsMobile(821)
 const mobileSidebarOpen = ref(false)
 watch(isMobile, (mobile) => {
@@ -544,12 +549,13 @@ function reportTime(report) {
   }).format(new Date(report.scheduled_at))
 }
 
-async function load(target = requestedMonth) {
+async function load(target = requestedMonth, initialReports) {
   requestedMonth = target
   loading.value = true
   error.value = false
   try {
-    const data = await listAutomationReports(target || undefined)
+    const data = await (initialReports ||
+      listAutomationReports(target || undefined))
     const oldTasks = new Set(tasks.value.map(({ uuid }) => uuid))
     const oldSelected = new Set(selected.value)
     tasks.value = data.tasks
@@ -668,7 +674,8 @@ async function download(file, format = 'original') {
 }
 
 onMounted(() => {
-  load()
+  const initial = takeWorkspaceEntry(router.currentRoute.value, userStore)
+  load(undefined, initial?.reports)
   if (typeof route.query.report === 'string') openReport(route.query.report)
 })
 </script>
@@ -693,14 +700,16 @@ onMounted(() => {
   min-height: 0;
   background: var(--report-sidebar-surface);
 }
+.sidebar-collapsed .report-sidebar {
+  border-right: 1px solid var(--sl-border-default);
+}
 .report-sidebar-header {
-  padding: 1rem 0.75rem 0.75rem;
+  padding: 1rem 0.75rem 0;
 }
 .report-brand {
   display: flex;
   align-items: center;
   height: 3rem;
-  margin-bottom: 0.5rem;
 }
 .sidebar-collapsed .report-brand {
   justify-content: center;
@@ -708,7 +717,7 @@ onMounted(() => {
 .report-task-filter {
   flex: 1;
   min-height: 0;
-  margin: 0.75rem 0.5rem;
+  margin: 0 0.75rem 0.75rem;
   overflow-y: auto;
 }
 .report-content {
@@ -933,13 +942,17 @@ onMounted(() => {
     @apply size-11 shrink-0;
   }
   :global([data-drawer-panel].report-mobile-sidebar) {
-    max-width: min(17.625rem, calc(100% - 2rem));
+    max-width: min(86vw, 18rem);
     background: #f3f3f5;
   }
   :global([data-theme='dark'] .report-mobile-sidebar) {
     background: #1b1c20;
   }
-  :global(.report-mobile-sidebar [data-drawer-header]),
+  :global(.report-mobile-sidebar [data-drawer-header]) {
+    height: 3.5rem;
+    padding: 0.375rem 0.75rem;
+    border-bottom: 0;
+  }
   :global(.report-detail-drawer [data-drawer-header]) {
     min-height: 3.5rem;
     padding: 0.375rem 1rem;
@@ -952,7 +965,13 @@ onMounted(() => {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  :global(.report-mobile-sidebar [data-drawer-body]),
+  :global(.report-mobile-sidebar [data-drawer-tabs]) {
+    padding-inline: 0.75rem;
+    background: transparent;
+  }
+  :global(.report-mobile-sidebar [data-drawer-body]) {
+    padding: 0 0.75rem calc(1rem + env(safe-area-inset-bottom));
+  }
   :global(.report-detail-drawer [data-drawer-body]) {
     padding: clamp(1rem, 2.5svh, 1.5rem) 1rem
       calc(1rem + env(safe-area-inset-bottom));

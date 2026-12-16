@@ -863,7 +863,6 @@
         "callingTool": "Calling {name}..."
       },
       "searchSessions": "Search conversations",
-      "searchSessionsPlaceholder": "Search conversation titles",
       "noSearchResults": "No conversations match your search",
       "searchSessionsFailed": "Could not load conversations. Please try again.",
       "progress": {

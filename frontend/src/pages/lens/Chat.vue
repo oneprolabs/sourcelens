@@ -154,17 +154,22 @@
           </div>
 
           <WorkspaceMode :compact="sidebarCollapsedActive && !isMobile" />
-          <button
+          <WorkspaceSidebarSearch
             v-if="!sidebarCollapsedActive || isMobile"
-            type="button"
             class="sidebar-search"
-            :aria-keyshortcuts="isMobile ? undefined : '/'"
-            @click="openSessionSearch"
           >
-            <Search :size="15" :stroke-width="2" aria-hidden="true" />
-            <span>{{ t('lens.chat.searchSessions') }}</span>
+            <input
+              ref="sessionSearchInput"
+              v-model="sessionSearchQuery"
+              type="search"
+              :disabled="!booted || !hasAssistant"
+              :placeholder="t('lens.chat.searchSessions')"
+              :aria-label="t('lens.chat.searchSessions')"
+              :aria-keyshortcuts="isMobile ? undefined : '/'"
+              @keydown.esc="clearSessionSearchOnEscape"
+            />
             <kbd v-if="!isMobile" aria-hidden="true">/</kbd>
-          </button>
+          </WorkspaceSidebarSearch>
           <button
             ref="newChatButton"
             class="new-chat-btn"
@@ -188,15 +193,59 @@
             class="sessions-section"
           >
             <div
-              v-if="selectedAssistant && !isSmartCollaborationConversation"
-              class="sidebar-assistant-scope"
-              :title="assistantName"
+              v-if="sessionSearchActive"
+              class="sessions-list"
+              :aria-busy="sessionSearchStatus === 'loading'"
             >
-              <Bot :size="12" aria-hidden="true" />
-              <span>{{ assistantName }}</span>
+              <p
+                v-if="sessionSearchStatus === 'loading'"
+                class="session-list-empty"
+                role="status"
+              >
+                {{ t('common.loading') }}
+              </p>
+              <div
+                v-else-if="sessionSearchStatus === 'error'"
+                class="session-list-error"
+                role="alert"
+              >
+                <p>{{ t('lens.chat.searchSessionsFailed') }}</p>
+                <button type="button" @click="retrySessionSearch">
+                  {{ t('lens.chat.retryAction') }}
+                </button>
+              </div>
+              <p
+                v-else-if="!searchedSessions.length"
+                class="session-list-empty"
+                role="status"
+              >
+                {{ t('lens.chat.noSearchResults') }}
+              </p>
+              <template v-else>
+                <button
+                  v-for="session in searchedSessions"
+                  :key="session.uuid"
+                  type="button"
+                  class="session-search-result"
+                  @click="selectSearchedSession(session)"
+                >
+                  <span class="truncate">
+                    {{ session.title || t('lens.chat.untitledSession') }}
+                  </span>
+                  <span class="session-search-result-state">
+                    {{
+                      t(
+                        session.archived
+                          ? 'lens.chat.archivedSessions'
+                          : 'lens.chat.sessions'
+                      )
+                    }}
+                  </span>
+                </button>
+              </template>
             </div>
             <div
-              v-if="sessionHistoryCollapsed && !isMobile"
+              v-else-if="sessionHistoryCollapsed && !isMobile"
               class="sessions-collapsed"
             >
               <button
@@ -419,72 +468,6 @@
         />
       </div>
     </aside>
-
-    <BaseModal
-      :show="!isAnonymous && sessionSearchOpen"
-      :title="t('lens.chat.searchSessions')"
-      initial-focus-selector="input[type=search]"
-      @close="closeSessionSearch"
-    >
-      <input
-        ref="sessionSearchInput"
-        v-model="sessionSearchQuery"
-        type="search"
-        class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-theme outline-none focus:border-primary-500"
-        :placeholder="t('lens.chat.searchSessionsPlaceholder')"
-        :aria-label="t('lens.chat.searchSessions')"
-      />
-      <div class="mt-3 max-h-[50vh] space-y-1 overflow-y-auto">
-        <p
-          v-if="sessionSearchStatus === 'loading'"
-          class="session-list-empty"
-          role="status"
-        >
-          {{ t('common.loading') }}
-        </p>
-        <div
-          v-else-if="sessionSearchStatus === 'error'"
-          class="session-list-empty"
-        >
-          <p role="status">{{ t('lens.chat.searchSessionsFailed') }}</p>
-          <BaseButton
-            size="sm"
-            variant="outline"
-            class="mt-2"
-            @click="retrySessionSearch"
-          >
-            {{ t('lens.chat.retryAction') }}
-          </BaseButton>
-        </div>
-        <p
-          v-else-if="!searchedSessions.length"
-          class="session-list-empty"
-          role="status"
-        >
-          {{ t('lens.chat.noSearchResults') }}
-        </p>
-        <template v-else>
-          <button
-            v-for="session in searchedSessions"
-            :key="session.uuid"
-            type="button"
-            class="session-search-result"
-            @click="selectSearchedSession(session)"
-          >
-            <span class="truncate">
-              {{ session.title || t('lens.chat.untitledSession') }}
-            </span>
-            <span class="session-search-result-state">
-              {{
-                session.archived
-                  ? t('lens.chat.archivedSessions')
-                  : t('lens.chat.sessions')
-              }}
-            </span>
-          </button>
-        </template>
-      </div>
-    </BaseModal>
 
     <main
       class="main-shell"
@@ -2598,7 +2581,6 @@ import {
   Pin,
   PinOff,
   RotateCw,
-  Search,
   Share2,
   ThumbsDown,
   ThumbsUp,
@@ -2621,6 +2603,7 @@ import AnswerReviewStatus from '@/components/lens/AnswerReviewStatus.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import WorkspaceMode from '@/components/lens/WorkspaceMode.vue'
+import WorkspaceSidebarSearch from '@/components/lens/WorkspaceSidebarSearch.vue'
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import AssistantSwitcher from '@/components/lens/AssistantSwitcher.vue'
 import AssistantEmptyState from '@/components/lens/AssistantEmptyState.vue'
@@ -2653,6 +2636,7 @@ import { shareWithNative, supportsNativeShare } from '@/utils/nativeShare'
 import { useToast } from '@/composables/useToast'
 import { useSessionActivity } from '@/composables/useSessionActivity'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useWorkspaceSidebar } from '@/composables/useWorkspaceSidebar'
 import { useTenantLogo } from '@/composables/useTenantLogo'
 import apiConfig from '@/config/api'
 import { useLensStore } from '@/store/lens'
@@ -2775,10 +2759,12 @@ import {
 } from '@/api/lens'
 
 import {
+  isWorkspaceSession,
   readRecentChat,
   saveRecentChat,
-  pickRecentSession
+  workspaceSessionUuid
 } from '@/utils/recentChat'
+import { takeWorkspaceEntry } from '@/utils/workspaceNavigation'
 
 const route = useRoute()
 const router = useRouter()
@@ -2887,22 +2873,31 @@ const sessionCreationInProgress = ref(false)
 
 const streamController = ref(null)
 const sidebarOpen = ref(false)
-const sidebarCollapsed = ref(false)
+const { sidebarCollapsed } = useWorkspaceSidebar()
 const sessionHistoryCollapsed = ref(false)
 const showArchivedSessions = ref(false)
-const sessionSearchOpen = ref(false)
 const sessionSearchQuery = ref('')
 const sessionSearchInput = ref(null)
 const sessionSearchResults = ref([])
 const sessionSearchStatus = ref('loading')
 let sessionSearchGeneration = 0
-const searchedSessions = computed(() => {
-  const query = sessionSearchQuery.value.trim().toLocaleLowerCase()
-  if (!query) return sessionSearchResults.value
-  return sessionSearchResults.value.filter((session) =>
-    (session.title || '').toLocaleLowerCase().includes(query)
+const sessionSearchTerm = computed(() =>
+  sessionSearchQuery.value.trim().toLocaleLowerCase()
+)
+const sessionSearchActive = computed(() => Boolean(sessionSearchTerm.value))
+const searchedSessions = computed(() =>
+  sessionSearchResults.value.filter((session) =>
+    (session.title || '').toLocaleLowerCase().includes(sessionSearchTerm.value)
   )
-})
+)
+watch(
+  sessionSearchActive,
+  (active) => {
+    if (active) void loadSessionSearch()
+    else sessionSearchGeneration += 1
+  },
+  { flush: 'sync' }
+)
 const deleteSessionTarget = ref(null)
 const deletingSession = ref(false)
 const renamingSessionUuid = ref('')
@@ -4199,7 +4194,6 @@ function handleSessionNavigationKey(event) {
     event.key === 'Escape' &&
     isMobile.value &&
     sidebarOpen.value &&
-    !sessionSearchOpen.value &&
     !event.target?.closest?.('[role="dialog"][aria-modal="true"]')
   ) {
     event.preventDefault()
@@ -4213,7 +4207,8 @@ function handleSessionNavigationKey(event) {
     event.metaKey ||
     isMobile.value ||
     sidebarCollapsedActive.value ||
-    sessionSearchOpen.value ||
+    !booted.value ||
+    !hasAssistant.value ||
     !userStore.isAuthenticated ||
     event.target?.isContentEditable ||
     event.target?.closest?.('input, textarea, select, [role="dialog"]')
@@ -4221,7 +4216,14 @@ function handleSessionNavigationKey(event) {
     return
 
   event.preventDefault()
-  void openSessionSearch()
+  sessionSearchInput.value?.focus()
+}
+
+function clearSessionSearchOnEscape(event) {
+  if (event.isComposing || !sessionSearchQuery.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  sessionSearchQuery.value = ''
 }
 
 async function closeMobileSidebar() {
@@ -4481,6 +4483,8 @@ function syncMobileViewport() {
 }
 
 async function bootstrap({ retry = false } = {}) {
+  const initial = takeWorkspaceEntry(router.currentRoute.value, userStore)
+  const focusComposer = !retry && !initial
   const generation = ++bootstrapGeneration
   if (!retry) {
     archivedAssistantName.value = null
@@ -4489,7 +4493,7 @@ async function bootstrap({ retry = false } = {}) {
   }
   sessionListGeneration += 1
   sessionLoadGeneration += 1
-  closeSessionSearch()
+  sessionSearchQuery.value = ''
   // Reset transient chat state up front so the previous assistant's draft,
   // active-run/stream state, or messages cannot leak across an assistant
   // switch (this runs on every slug change, before the async session load
@@ -4540,7 +4544,8 @@ async function bootstrap({ retry = false } = {}) {
   }
 
   try {
-    const loadedAssistants = await listAssistants({ include_disabled: true })
+    const loadedAssistants = await (initial?.assistants ||
+      listAssistants({ include_disabled: true }))
     if (generation !== bootstrapGeneration) return
     assistants.value = loadedAssistants
     assistantLoadStatus.value = null
@@ -4551,7 +4556,7 @@ async function bootstrap({ retry = false } = {}) {
     if (isSmartCollaborationRoute.value) {
       selectedAssistantUuid.value = ''
       routingScopeDraft.value = []
-      await loadSessions('', { focusComposer: !retry })
+      await loadSessions('', { focusComposer, initial })
       if (generation !== bootstrapGeneration) return
       booted.value = true
       return
@@ -4562,7 +4567,8 @@ async function bootstrap({ retry = false } = {}) {
     )
 
     if (!current) {
-      const archived = await getArchivedAssistantLink(route.params.slug)
+      const archived = await (initial?.archivedAssistant ||
+        getArchivedAssistantLink(route.params.slug))
       if (generation !== bootstrapGeneration) return
       if (!archived) {
         await router.replace({ name: 'Home' })
@@ -4578,7 +4584,7 @@ async function bootstrap({ retry = false } = {}) {
       (current.mode || current.routing_mode) === 'smart'
         ? (current.collaboration_members || []).map((member) => member.uuid)
         : []
-    await loadSessions('', { focusComposer: !retry })
+    await loadSessions('', { focusComposer, initial })
     if (generation !== bootstrapGeneration) return
     archivedAssistantName.value = null
     booted.value = true
@@ -4727,7 +4733,7 @@ function ensureMyShareState() {
 
 async function loadSessions(
   selectUuid = '',
-  { useRouteSession = true, focusComposer = true } = {}
+  { useRouteSession = true, focusComposer = true, initial } = {}
 ) {
   if (!selectedAssistant.value && !isSmartCollaborationConversation.value) {
     return
@@ -4740,10 +4746,11 @@ async function loadSessions(
   sessionsError.value = false
   let loadedSessions
   try {
-    loadedSessions = await listSessions(selectedAssistant.value?.slug || '', {
-      routingMode: isSmartCollaborationConversation.value ? 'smart' : '',
-      archived
-    })
+    loadedSessions = await (initial?.sessions ||
+      listSessions(selectedAssistant.value?.slug || '', {
+        routingMode: isSmartCollaborationConversation.value ? 'smart' : '',
+        archived
+      }))
   } catch {
     if (loadGeneration === sessionListGeneration) {
       sessionsLoading.value = false
@@ -4767,31 +4774,34 @@ async function loadSessions(
 
   const requestedUuid =
     selectUuid || (useRouteSession ? route.query.session || '' : '')
-  const rememberedUuid =
+  const recent =
     useRouteSession && !isSmartCollaborationRoute.value
-      ? pickRecentSession(
-          sessions.value,
-          readRecentChat(userStore.user),
-          selectedAssistant.value?.slug
-        )
-      : ''
-  let targetUuid = requestedUuid || rememberedUuid || sessions.value[0]?.uuid
+      ? readRecentChat(userStore.user)
+      : null
+  const targetUuid = workspaceSessionUuid(
+    sessions.value,
+    requestedUuid,
+    recent,
+    selectedAssistant.value?.slug
+  )
   if (
     requestedUuid &&
     !sessions.value.some((session) => session.uuid === requestedUuid)
   ) {
     try {
-      const requested = await getSession(requestedUuid)
+      const requested = await (initial?.requestedSession ||
+        getSession(requestedUuid))
       if (
         loadGeneration !== sessionListGeneration ||
         selectionGeneration !== sessionLoadGeneration
       )
         return
       if (
-        requested.status === (archived ? 'archived' : 'active') &&
-        (isSmartCollaborationRoute.value
-          ? requested.routing_mode === 'smart'
-          : requested.assistant_slug === selectedAssistant.value?.slug)
+        isWorkspaceSession(requested, {
+          archived,
+          smart: isSmartCollaborationRoute.value,
+          slug: selectedAssistant.value?.slug
+        })
       ) {
         sessions.value = [requested, ...sessions.value]
       } else {
@@ -4811,17 +4821,13 @@ async function loadSessions(
   const updateRoute =
     route.name !== 'LensSmartChat' || route.query.panel !== 'shares'
   if (targetUuid) {
-    await selectSession({ uuid: targetUuid }, updateRoute)
+    const loaded =
+      initial?.messageSession === targetUuid ? initial.messages : null
+    await selectSession({ uuid: targetUuid }, updateRoute, loaded)
   } else {
     clearSessionSelection(updateRoute)
   }
   if (focusComposer) await nextTick(() => composerRef.value?.focus())
-}
-
-function openSessionSearch() {
-  sessionSearchOpen.value = true
-  sessionSearchQuery.value = ''
-  void loadSessionSearch()
 }
 
 async function loadSessionSearch() {
@@ -4852,20 +4858,15 @@ function retrySessionSearch() {
   void loadSessionSearch()
 }
 
-function closeSessionSearch() {
-  sessionSearchOpen.value = false
-  sessionSearchGeneration += 1
-}
-
 async function selectSearchedSession(session) {
-  closeSessionSearch()
   if (showArchivedSessions.value !== session.archived) {
     showArchivedSessions.value = session.archived
     sessions.value = sessionSearchResults.value.filter(
       (item) => item.archived === session.archived
     )
   }
-  await selectSession(session)
+  sessionSearchQuery.value = ''
+  await selectSidebarSession(session)
 }
 
 function sessionCreateErrorMessage(error) {
@@ -5405,7 +5406,7 @@ async function handlePrimaryAction() {
   await submit()
 }
 
-async function selectSession(session, updateRoute = true) {
+async function selectSession(session, updateRoute = true, initialMessages) {
   if (historyOpen.value) {
     openHistorySession(session)
     return
@@ -5436,7 +5437,7 @@ async function selectSession(session, updateRoute = true) {
   }
   let loadedMessages
   try {
-    loadedMessages = await listMessages(session.uuid)
+    loadedMessages = await (initialMessages || listMessages(session.uuid))
   } catch (error) {
     if (!isCurrentLoad()) return
     finishRunStatusResolution()
@@ -6547,8 +6548,6 @@ onBeforeUnmount(() => {
   --chat-header-edge: #dcdce1;
   --chat-header-hover: #f1f1f4;
   --chat-sidebar-surface: #f3f3f5;
-  --chat-sidebar-search-surface: #fff;
-  --chat-sidebar-search-edge: #e8e8ec;
   --chat-sidebar-shortcut-surface: #ececf0;
   background: var(--sl-bg-surface);
   color: var(--sl-text-primary);
@@ -6556,7 +6555,6 @@ onBeforeUnmount(() => {
 
 .mobile-topbar,
 .chat-header,
-.sidebar-search,
 .chat-welcome,
 .thread-empty-state {
   font-family:
@@ -6617,8 +6615,8 @@ onBeforeUnmount(() => {
   transition: height 300ms ease-in-out;
 }
 
-.sidebar-brand-collapsed:has(.sidebar-collapse-btn) {
-  height: 96px;
+.sidebar-brand-collapsed:has(.sidebar-collapse-btn) + .workspace-mode {
+  margin-bottom: 3rem;
 }
 
 .sidebar-brand-link {
@@ -6692,7 +6690,8 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-brand-collapsed .sidebar-collapse-btn {
-  @apply left-1/2 right-auto top-14;
+  @apply left-1/2 right-auto;
+  top: calc(3rem + 4.375rem + 0.25rem);
   transform: translateX(-50%);
 }
 
@@ -6723,16 +6722,8 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-search {
-  @apply flex h-[38px] w-full items-center gap-2 rounded-full border px-3 text-left text-[13.5px] transition-colors;
   margin-top: 5px;
   margin-bottom: 14px;
-  background: var(--chat-sidebar-search-surface);
-  border-color: var(--chat-sidebar-search-edge);
-  color: var(--chat-muted-ink);
-}
-
-.sidebar-search span {
-  flex: 1;
 }
 
 .sidebar-search kbd {
@@ -6743,12 +6734,6 @@ onBeforeUnmount(() => {
     500 11px/1 'JetBrains Mono',
     ui-monospace,
     monospace;
-}
-
-.sidebar-search:hover,
-.sidebar-search:focus-visible {
-  border-color: var(--sl-border-strong);
-  color: var(--sl-text-primary);
 }
 
 .side-scroll {
@@ -6772,25 +6757,6 @@ onBeforeUnmount(() => {
 .side-scroll::-webkit-scrollbar-thumb {
   border-radius: 4px;
   background: var(--sl-border-strong);
-}
-
-.sidebar-assistant-scope {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 7px;
-  padding: 2px 8px 6px;
-  color: var(--sl-text-muted);
-  font-size: 11px;
-  line-height: 1.3;
-}
-
-.sidebar-assistant-scope svg {
-  flex: none;
-}
-
-.sidebar-assistant-scope span {
-  @apply truncate;
 }
 
 .sidebar-session-group {
@@ -6819,7 +6785,7 @@ onBeforeUnmount(() => {
 }
 
 .session-search-result {
-  @apply flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2
+  @apply flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2
     text-left text-sm text-theme transition-colors;
 }
 
@@ -8595,8 +8561,6 @@ onBeforeUnmount(() => {
   --chat-header-edge: #3a3c44;
   --chat-header-hover: #26272c;
   --chat-sidebar-surface: #1b1c20;
-  --chat-sidebar-search-surface: #222328;
-  --chat-sidebar-search-edge: #2e3036;
   --chat-sidebar-shortcut-surface: #2c2e35;
   --chat-pane-surface: #222328;
   --chat-stream-accent: #849df7;
@@ -9479,7 +9443,6 @@ onBeforeUnmount(() => {
   }
 
   .sidebar-search {
-    @apply h-11;
     margin-top: 13px;
     margin-bottom: 8px;
   }
@@ -9491,10 +9454,6 @@ onBeforeUnmount(() => {
   .session-item,
   .session-select {
     min-height: 44px;
-  }
-
-  .sidebar-assistant-scope {
-    padding-top: 4px;
   }
 
   .session-filters {
