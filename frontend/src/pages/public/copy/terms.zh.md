@@ -2,7 +2,13 @@
 
 ## 服务提供者和适用范围
 
-本条款草稿适用于 [sourcelens.oneprocloud.com](/) 的 SourceLens 托管平台。SourceLens 帮助团队查询已连接的知识来源，获取回答和引用。服务提供主体和生效日期：**公司法定名称和日期待确认**。如果你的组织另有工作区协议，该协议与本条款的适用关系将在正式条款中明确。
+本条款草稿适用于 [sourcelens.oneprocloud.com](/) 的 SourceLens 托管平台。SourceLens 帮助团队查询已连接的知识来源，获取回答和引用。
+
+- **服务提供主体：** OnePro Cloud Pte. Ltd.
+- **地址：** 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
+- **生效日期：** 待确认
+
+如果你的组织另有工作区协议，该协议与本条款的适用关系将在正式条款中明确。
 
 ## 账号和权限
 
@@ -34,4 +40,4 @@
 
 ## 联系与法律审阅
 
-如需使用帮助，请查看 [SourceLens 客服](/support?lang=zh)。条款咨询渠道待确认。
+如需使用帮助，请查看 [SourceLens 客服](/support?lang=zh)。如有隐私请求，请联系 [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com)。条款咨询渠道待确认。

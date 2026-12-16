@@ -2,7 +2,12 @@ How SourceLens handles personal information when you use the service, and how yo
 
 ## Scope and operator
 
-This policy covers the hosted SourceLens platform at [sourcelens.oneprocloud.com](/), including the integrations you choose to use. **The operator's legal name, privacy contact, and effective date are pending confirmation.**
+This policy covers the hosted SourceLens platform at [sourcelens.oneprocloud.com](/), including the integrations you choose to use.
+
+- **Operator:** OnePro Cloud Pte. Ltd.
+- **Address:** 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
+- **Privacy contact:** [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com)
+- **Effective date:** pending confirmation
 
 ## Information we handle
 
@@ -34,4 +39,4 @@ The service runs a daily cleanup for eligible runs more than 90 days after they 
 
 ## Your controls and requests
 
-Your workspace administrator manages assistant access. Removing access blocks new requests and retrieval of previous results for that assistant on the next request. You can ask to access, correct, or delete personal information through your workspace administrator or the [SourceLens support page](/support). Available options depend on your role, the type of data, and applicable requirements.
+Your workspace administrator manages assistant access. Removing access blocks new requests and retrieval of previous results for that assistant on the next request. For requests to access, correct, or delete personal information, contact [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com). For help with workspace access, contact your workspace administrator or see [SourceLens support](/support). Available options depend on your role, the type of data, and applicable requirements.

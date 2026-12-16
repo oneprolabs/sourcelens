@@ -2,7 +2,13 @@ Terms for using the hosted SourceLens platform.
 
 ## Who provides the service
 
-These draft terms cover the SourceLens platform at [sourcelens.oneprocloud.com](/), which helps teams query connected knowledge sources and get answers and citations. Service provider and effective date: **company legal name and date pending confirmation**. If your organization has a separate agreement for its workspace, how it applies will be confirmed in the final terms.
+These draft terms cover the SourceLens platform at [sourcelens.oneprocloud.com](/), which helps teams query connected knowledge sources and get answers and citations.
+
+- **Service provider:** OnePro Cloud Pte. Ltd.
+- **Address:** 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
+- **Effective date:** pending confirmation
+
+If your organization has a separate agreement for its workspace, how it applies will be confirmed in the final terms.
 
 ## Accounts and permissions
 
@@ -34,4 +40,4 @@ Your workspace administrator may change permissions or end your workspace access
 
 ## Questions about these terms
 
-See [SourceLens support](/support) for help using the service. The contact for questions about these terms is pending confirmation.
+See [SourceLens support](/support) for help using the service. For privacy requests, contact [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com). The contact for questions about these terms is pending confirmation.

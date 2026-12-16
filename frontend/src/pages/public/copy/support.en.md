@@ -18,9 +18,12 @@ For an unavailable result, confirm you are using the same SourceLens connection 
 
 In ChatGPT settings, find SourceLens under Plugins or Apps and disconnect the linked account. To remove a ChatGPT conversation, use the controls in ChatGPT. To request revocation of the SourceLens authorization, ask your workspace administrator for help.
 
-For workspace content or a data access, correction, or deletion request in SourceLens, start with your workspace administrator. The [Privacy Policy](/privacy) explains what happens to existing records after disconnection.
+For help with workspace content, contact your workspace administrator. To request access to, correction of, or deletion of personal information, contact [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com). The [Privacy Policy](/privacy) explains what happens to existing records after disconnection.
 
 ## Contact SourceLens
+
+- **Service provider:** OnePro Cloud Pte. Ltd.
+- **Address:** 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
 
 **Support channel: pending confirmation.** For this preview, contact your workspace administrator for live help with SourceLens access. For an issue specific to the ChatGPT interface or account, visit the [OpenAI Help Center](https://help.openai.com/).
 

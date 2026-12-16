@@ -2,7 +2,12 @@
 
 ## 适用范围和运营主体
 
-本政策适用于 [sourcelens.oneprocloud.com](/) 的 SourceLens 托管平台，以及你选择使用的集成。**运营主体的法定名称、隐私联系方式和生效日期待确认。**
+本政策适用于 [sourcelens.oneprocloud.com](/) 的 SourceLens 托管平台，以及你选择使用的集成。
+
+- **运营主体：** OnePro Cloud Pte. Ltd.
+- **地址：** 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
+- **隐私联系邮箱：** [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com)
+- **生效日期：** 待确认
 
 ## 我们处理哪些信息
 
@@ -34,4 +39,4 @@
 
 ## 你可以如何管理数据
 
-工作区管理员负责助手权限。撤权后，下一次请求就无法再调用该助手或读取之前的结果。如需访问、更正或删除个人信息，可联系工作区管理员或查看 [SourceLens 客服页面](/support?lang=zh)。具体可用操作取决于你的角色、数据类型及适用要求。
+工作区管理员负责助手权限。撤权后，下一次请求就无法再调用该助手或读取之前的结果。如需访问、更正或删除个人信息，请联系 [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com)。工作区访问问题可咨询管理员，或查看 [SourceLens 客服页面](/support?lang=zh)。具体可用操作取决于你的角色、数据类型及适用要求。

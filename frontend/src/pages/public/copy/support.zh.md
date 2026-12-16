@@ -18,9 +18,12 @@
 
 在 ChatGPT 设置的插件或应用列表中找到 SourceLens，断开对应账号。要删除 ChatGPT 对话，请在 ChatGPT 内操作。要申请撤销 SourceLens 端的授权，请联系工作区管理员协助处理。
 
-如需处理工作区内容，或申请访问、更正、删除 SourceLens 中的信息，请先联系工作区管理员。断开连接后已有记录如何处理，见 [隐私政策](/privacy?lang=zh)。
+如需处理工作区内容，请联系工作区管理员。如需申请访问、更正或删除个人信息，请联系 [privacy@oneprocloud.com](mailto:privacy@oneprocloud.com)。断开连接后已有记录如何处理，见 [隐私政策](/privacy?lang=zh)。
 
 ## 联系 SourceLens
+
+- **服务提供主体：** OnePro Cloud Pte. Ltd.
+- **地址：** 1 Raffles Place #21-01, One Raffles Place, Singapore 048616
 
 **正式客服渠道：待确认。** 预览阶段，SourceLens 账号和权限问题可先找工作区管理员。ChatGPT 界面或 ChatGPT 账号问题请查阅 [OpenAI 帮助中心](https://help.openai.com/)。
 
