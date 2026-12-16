@@ -1,6 +1,6 @@
 <template>
   <AdminLayout>
-    <header class="admin-page-heading admin-page-heading--wrap-actions">
+    <header class="admin-page-heading admin-page-heading--wrap-actions mb-4">
       <div class="admin-heading-copy">
         <h1>
           {{ t('automation.title') }}
@@ -981,9 +981,6 @@ onMounted(load)
   background: var(--sl-bg-surface);
 }
 @media (max-width: 820px) {
-  .admin-page-heading {
-    margin-bottom: 0.75rem;
-  }
   .admin-page-heading > button,
   .automation-search input,
   .automation-list :deep(button),

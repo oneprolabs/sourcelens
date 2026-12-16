@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: The automation list has more space below the create button, and the editor uses a consistent time zone dropdown and visible checkboxes for notification channels.
+zh-CN: 自动化列表增加了新建按钮下方的间距，创建和编辑表单统一了时区下拉样式，并用带勾选标记的复选框显示通知渠道。
+es: La lista de automatizaciones deja más espacio bajo el botón de creación, y el editor usa un selector de zona horaria uniforme y casillas visibles para los canales de notificación.
