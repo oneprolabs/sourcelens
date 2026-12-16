@@ -12,6 +12,12 @@ export async function getAutomationCatalog() {
   return unwrap(await api.get(`${root}catalog/`))
 }
 
+export async function optimizeAutomationInstruction(draft, signal) {
+  return unwrap(
+    await api.post(`${root}optimize-instruction/`, draft, { signal })
+  )
+}
+
 export async function saveAutomationTask(uuid, configuration) {
   return unwrap(
     uuid

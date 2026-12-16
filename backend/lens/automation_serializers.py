@@ -7,6 +7,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .automation import configure_schedule, project_execution
+from .automation_instructions import MAX_INSTRUCTION_LENGTH
 from .models import Assistant, AutomationDelivery, AutomationExecution, AutomationTask, Run
 from .notification_scope import channel_queryset
 
@@ -139,6 +140,13 @@ class AutomationBulkSerializer(serializers.Serializer):
     enabled = serializers.BooleanField()
 
 
+class AutomationInstructionSerializer(serializers.Serializer):
+    """Accept an unsaved instruction and its selected assistant."""
+
+    assistant_uuid = serializers.UUIDField()
+    instruction = serializers.CharField(max_length=MAX_INSTRUCTION_LENGTH)
+
+
 class AutomationTaskSerializer(serializers.ModelSerializer):
     """Persist scoped task data while keeping channel configuration private."""
 
@@ -148,7 +156,7 @@ class AutomationTaskSerializer(serializers.ModelSerializer):
     groups = ReferenceSerializer(many=True, read_only=True)
     channel_uuids = serializers.ListField(child=serializers.UUIDField(), required=False, write_only=True)
     channels = ReferenceSerializer(many=True, read_only=True)
-    instruction = serializers.CharField(max_length=20000)
+    instruction = serializers.CharField(max_length=MAX_INSTRUCTION_LENGTH)
     schedule = AutomationScheduleSerializer()
     latest_scheduled = serializers.SerializerMethodField()
 

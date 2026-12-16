@@ -48,14 +48,13 @@ def _execution_principal(task):
     return task.execution_key
 
 
-def validate_automation_assistant(task):
-    """Reject assistants whose tools do not have an unattended permission boundary."""
+def validate_automation_assistant(tenant, assistant):
+    """Return the authorized model and bindings for unattended execution."""
 
-    assistant = task.assistant
     if (
-        task.tenant.status != "active"
+        tenant.status != "active"
         or not assistant
-        or assistant.tenant_id != task.tenant_id
+        or assistant.tenant_id != tenant.pk
         or assistant.is_system
         or not assistant.is_enabled
         or assistant.status != Assistant.Status.ACTIVE
@@ -68,7 +67,7 @@ def validate_automation_assistant(task):
     bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
     for binding in bindings:
         if (
-            binding.datasource.tenant_id != task.tenant_id
+            binding.datasource.tenant_id != tenant.pk
             or binding.datasource.status != DataSource.Status.ACTIVE
             or (
                 binding.item
@@ -77,10 +76,10 @@ def validate_automation_assistant(task):
         ):
             raise LensNodeDispatchError("AUTOMATION_DATA_SOURCE_UNAVAILABLE")
     try:
-        authorized_model_ref(assistant.agent_model_ref, task.tenant)
+        model_ref = authorized_model_ref(assistant.agent_model_ref, tenant)
     except ValueError:
         raise LensNodeDispatchError("AUTOMATION_MODEL_UNAVAILABLE") from None
-    return bindings
+    return model_ref, bindings
 
 
 def automation_node_allowed(node, tenant_id, capability):
@@ -119,7 +118,7 @@ def validate_automation_run(run):
             raise LensNodeDispatchError("AUTOMATION_PAUSED")
         if task.schedule_armed_at and execution.scheduled_at <= task.schedule_armed_at:
             raise LensNodeDispatchError("AUTOMATION_SCHEDULE_CHANGED")
-    bindings = validate_automation_assistant(task)
+    _, bindings = validate_automation_assistant(task.tenant, task.assistant)
     principal = run.session.execution_principal
     if (
         run.tenant_id != task.tenant_id
@@ -166,7 +165,7 @@ def _start(execution):
         with transaction.atomic():
             if task.assistant_id is not None:
                 task.assistant = Assistant.objects.select_for_update().get(pk=task.assistant_id)
-            validate_automation_assistant(task)
+            validate_automation_assistant(task.tenant, task.assistant)
             key = _execution_principal(task)
             if (
                 key.tenant_id != task.tenant_id

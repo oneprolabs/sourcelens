@@ -15,15 +15,18 @@ from rest_framework.filters import SearchFilter
 from rest_framework.response import Response
 
 from ..automation import configure_schedule, start_trial
+from ..automation_instructions import InstructionOptimizationError, optimize_automation_instruction
 from ..automation_serializers import (
     AutomationBulkSerializer,
     AutomationDeliverySerializer,
     AutomationExecutionSerializer,
+    AutomationInstructionSerializer,
     AutomationTaskSerializer,
     ReferenceSerializer,
     automation_references,
 )
 from ..models import AutomationDelivery, AutomationExecution, AutomationTask
+from ..services import LensNodeDispatchError
 
 
 class AutomationTaskViewSet(
@@ -188,3 +191,27 @@ class AutomationTaskViewSet(
                 for key, queryset in automation_references(self.tenant).items()
             }
         )
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="optimize-instruction",
+        serializer_class=AutomationInstructionSerializer,
+        filter_backends=[],
+    )
+    def optimize_instruction(self, request):
+        """Generate a draft suggestion without saving or scheduling a task."""
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        assistant = automation_references(self.tenant)["assistants"].filter(uuid=data["assistant_uuid"]).first()
+        try:
+            suggestion = optimize_automation_instruction(
+                tenant=self.tenant, assistant=assistant, instruction=data["instruction"], user_id=request.user.pk
+            )
+        except LensNodeDispatchError as exc:
+            return Response({"reason": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except InstructionOptimizationError:
+            return Response({"reason": "INSTRUCTION_OPTIMIZATION_FAILED"}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response({"instruction": suggestion})
