@@ -272,6 +272,10 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
+                    "files",
+                    models.ManyToManyField(blank=True, related_name="automation_reports", to="lens.runoutputfile"),
+                ),
+                (
                     "groups",
                     models.ManyToManyField(blank=True, to="accounts.tenantgroup"),
                 ),
