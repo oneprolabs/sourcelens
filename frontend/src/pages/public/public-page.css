@@ -1,0 +1,225 @@
+.public-page {
+  color-scheme: light;
+  --ink: #111827;
+  --muted: #4b5563;
+  --line: #dbe2ef;
+  --brand: #2440c5;
+  --deep: #0e1b4f;
+  --pale: #eef4fe;
+  --paper: #fff;
+  font:
+    100%/1.65 system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  color: var(--ink);
+}
+* {
+  box-sizing: border-box;
+}
+.public-page {
+  min-height: 100vh;
+  background: var(--paper);
+}
+a,
+.copy :deep(a) {
+  color: var(--brand);
+  text-underline-offset: 0.2em;
+}
+a:focus-visible,
+.copy :deep(a:focus-visible) {
+  outline: 3px solid var(--brand);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.wrap {
+  max-width: 70rem;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+  margin-inline: auto;
+}
+.skip {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 2;
+  background: var(--paper);
+  padding: 0.5rem 0.75rem;
+}
+.skip:not(:focus) {
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+.header-line,
+.footer-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  flex-wrap: wrap;
+  padding-block: 1rem;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--deep);
+  text-decoration: none;
+  font-size: 1.1rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.navigation,
+.languages {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  flex-wrap: wrap;
+}
+.navigation a {
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.875rem;
+}
+.navigation a:hover,
+.navigation a[aria-current='page'] {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.navigation a[aria-current='page'] {
+  font-weight: 650;
+}
+.languages {
+  font-size: 0.8125rem;
+}
+.languages [aria-current='true'] {
+  color: var(--ink);
+  font-weight: 750;
+  text-decoration: none;
+}
+.hero {
+  background: var(--pale);
+  padding-block: clamp(1.75rem, 6vw, 4rem);
+}
+.hero p,
+.hero h1 {
+  max-width: 49rem;
+}
+.eyebrow {
+  color: var(--deep);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  margin: 0 0 0.75rem;
+}
+h1 {
+  color: var(--deep);
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  line-height: 1.12;
+  margin: 0 0 0.85rem;
+  letter-spacing: -0.035em;
+}
+.hero p:last-child {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(9rem, 13rem) minmax(0, 44rem);
+  gap: clamp(1.5rem, 5vw, 4.5rem);
+  padding-block: 2rem 4rem;
+}
+.toc {
+  align-self: start;
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 1rem;
+}
+.toc strong {
+  font-size: 0.875rem;
+  color: var(--deep);
+}
+.toc ul {
+  padding: 0;
+  margin: 0.5rem 0 0;
+  list-style: none;
+}
+.toc a {
+  display: inline-block;
+  padding-block: 0.3rem;
+  font-size: 0.875rem;
+}
+article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+article section {
+  padding-block: 1.35rem;
+  border-bottom: 1px solid var(--line);
+}
+article section:first-of-type {
+  padding-top: 0;
+}
+article h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.3rem;
+  color: var(--deep);
+  scroll-margin-top: 1rem;
+}
+article :deep(p) {
+  margin: 0.45rem 0;
+}
+article :deep(ul),
+article :deep(ol) {
+  margin: 0.5rem 0;
+  padding-inline-start: 1.35rem;
+  list-style: disc;
+}
+article :deep(li + li) {
+  margin-top: 0.35rem;
+}
+footer {
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+@media (max-width: 42rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toc {
+    padding: 0.75rem 1rem;
+    background: #f7f9fc;
+  }
+  .toc ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+  }
+}
+@media print {
+  .wrap {
+    max-width: none;
+  }
+  .skip,
+  header,
+  .toc {
+    display: none;
+  }
+  .hero {
+    background: none;
+    padding-block: 0.5rem 1rem;
+  }
+  .layout {
+    display: block;
+    padding-block: 0.5rem;
+  }
+  article section {
+    break-inside: avoid;
+  }
+}

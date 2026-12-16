@@ -7,7 +7,19 @@ import {
 } from '@/utils/platformAccess'
 import { prepareWorkspaceEntry } from '@/utils/workspaceNavigation'
 
+// The review copy must stay out of the default release build until approved.
+const publicPagePreviews =
+  import.meta.env.DEV || import.meta.env.MODE === 'public-pages-preview'
+    ? ['support', 'privacy', 'terms'].map((page) => ({
+        path: `/${page}`,
+        component: () => import('@/pages/public/PublicPage.vue'),
+        props: { page },
+        meta: { allowAnonymous: true, publicPagePreview: true }
+      }))
+    : []
+
 const routes = [
+  ...publicPagePreviews,
   {
     path: '/',
     name: 'Home',
@@ -214,7 +226,8 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior() {
+  scrollBehavior(to) {
+    if (to.meta.publicPagePreview && to.hash) return { el: to.hash }
     // Always scroll to top on route change for better UX
     return { top: 0 }
   }
