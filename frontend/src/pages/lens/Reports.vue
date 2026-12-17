@@ -57,7 +57,7 @@
             aria-hidden="true"
           />
         </button>
-        <h1 v-if="isMobile" class="text-base font-semibold">
+        <h1 class="font-semibold" :class="isMobile ? 'text-base' : 'text-2xl'">
           {{ t('reportCalendar.title') }}
         </h1>
       </header>
@@ -68,9 +68,6 @@
         <div class="calendar-layout">
           <header class="calendar-heading">
             <div>
-              <h1 v-if="!isMobile" class="text-2xl font-semibold">
-                {{ t('reportCalendar.title') }}
-              </h1>
               <p class="mt-1 text-sm text-theme-secondary">
                 {{
                   t(
@@ -806,6 +803,7 @@ onActivated(() => {
 .report-topbar {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   height: 3.5rem;
   padding-inline: 0.75rem;
   flex: none;
@@ -826,6 +824,7 @@ onActivated(() => {
   max-width: 90rem;
   margin-inline: auto;
   padding: clamp(0.75rem, 2.25vw, 1.75rem);
+  padding-block-start: 0.5rem;
 }
 .calendar-heading {
   display: flex;
@@ -1038,7 +1037,6 @@ onActivated(() => {
     grid-template-columns: minmax(0, 1fr);
   }
   .report-topbar {
-    gap: 0.5rem;
     padding-inline: 0.5rem;
     border-bottom: 1px solid var(--sl-border-default);
     background: var(--sl-bg-surface);
