@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: Tenant console forms use a consistent order for Next, Back, Save, and Cancel. Automation, assistant, and knowledge base editors confirm before discarding unsaved changes.
+zh-CN: 租户控制台统一了表单底部「下一步」「上一步」「保存」和「取消」的排列规则。自动化、助手和知识库编辑时，放弃未保存的修改前会提示确认。
+es: Los formularios de la consola del tenant ordenan Siguiente, Anterior, Guardar y Cancelar de forma coherente. Los editores de automatizaciones, asistentes y bases de conocimiento piden confirmación antes de descartar cambios.

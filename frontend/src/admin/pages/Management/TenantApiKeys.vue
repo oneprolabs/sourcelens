@@ -780,28 +780,34 @@
           </fieldset>
         </form>
         <template #footer>
-          <div class="flex gap-2">
-            <BaseButton
-              variant="primary"
-              size="sm"
-              type="submit"
-              form="tenant-api-key-form"
-              :loading="createSaving"
-              :disabled="createSaving"
-            >
-              {{
-                t(editingKey ? 'common.save' : 'management.apiKeyCreateButton')
-              }}
-            </BaseButton>
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="createSaving"
-              @click="closeCreate"
-            >
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
+          <AdminFormActions>
+            <template #primary>
+              <BaseButton
+                variant="primary"
+                size="sm"
+                type="submit"
+                form="tenant-api-key-form"
+                :loading="createSaving"
+                :disabled="createSaving"
+              >
+                {{
+                  t(
+                    editingKey ? 'common.save' : 'management.apiKeyCreateButton'
+                  )
+                }}
+              </BaseButton>
+            </template>
+            <template #cancel>
+              <BaseButton
+                variant="outline"
+                size="sm"
+                :disabled="createSaving"
+                @click="closeCreate"
+              >
+                {{ t('common.cancel') }}
+              </BaseButton>
+            </template>
+          </AdminFormActions>
         </template>
       </BaseDrawer>
 
@@ -896,6 +902,7 @@ import {
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'

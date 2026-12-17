@@ -1769,20 +1769,60 @@
     </div>
 
     <template #footer>
-      <div
-        class="flex flex-wrap items-center justify-between gap-3"
-        :class="
-          embedded ? 'datasource-setup-footer' : 'datasource-wizard-footer'
-        "
-      >
-        <div class="flex items-center gap-2">
+      <AdminFormActions>
+        <template v-if="embedded || activeStepKey !== 'basic'" #primary>
+          <BaseButton
+            v-if="wizardStep < wizardStepCount"
+            :disabled="!canProceedWizard"
+            @click="nextWizardStep"
+          >
+            {{ t('lensAdmin.wizard.next') }}
+          </BaseButton>
+          <BaseButton
+            v-else
+            :loading="saving"
+            :disabled="
+              !canProceedWizard ||
+              (!isManagedWorkspace && connectionResult?.status !== 'success')
+            "
+            @click="$emit('save', Boolean(continueLabel))"
+          >
+            {{
+              continueLabel ||
+              t(
+                isFileUpload && mode === 'create' && uploadFiles.length
+                  ? 'lensAdmin.actions.uploadFile'
+                  : 'common.save'
+              )
+            }}
+          </BaseButton>
+        </template>
+        <template v-if="wizardStep > 1" #back>
           <BaseButton
             variant="outline"
             :disabled="saving"
-            @click="wizardStep > 1 ? prevWizardStep() : $emit('close')"
+            @click="prevWizardStep"
+          >
+            {{ t('lensAdmin.wizard.back') }}
+          </BaseButton>
+        </template>
+        <template #secondary>
+          <BaseButton
+            v-if="continueLabel && wizardStep === wizardStepCount"
+            variant="outline"
+            :loading="saving"
+            :disabled="
+              !canProceedWizard ||
+              (!isManagedWorkspace && connectionResult?.status !== 'success')
+            "
+            @click="$emit('save')"
           >
             {{
-              wizardStep > 1 ? t('lensAdmin.wizard.back') : t('common.cancel')
+              t(
+                isFileUpload && mode === 'create' && uploadFiles.length
+                  ? 'lensAdmin.actions.uploadFile'
+                  : 'common.save'
+              )
             }}
           </BaseButton>
           <BaseButton
@@ -1793,50 +1833,17 @@
           >
             {{ skipLabel }}
           </BaseButton>
-        </div>
-        <div
-          v-if="embedded || activeStepKey !== 'basic'"
-          class="flex flex-wrap items-center gap-3"
-        >
+        </template>
+        <template #cancel>
           <BaseButton
-            v-if="wizardStep < wizardStepCount"
-            variant="primary"
-            :disabled="!canProceedWizard"
-            @click="nextWizardStep"
+            variant="outline"
+            :disabled="saving"
+            @click="$emit('close')"
           >
-            {{ t('lensAdmin.wizard.next') }}
+            {{ t('common.cancel') }}
           </BaseButton>
-          <template v-else>
-            <BaseButton
-              :variant="continueLabel ? 'outline' : 'primary'"
-              :loading="saving"
-              :disabled="
-                !canProceedWizard ||
-                (!isManagedWorkspace && connectionResult?.status !== 'success')
-              "
-              @click="$emit('save')"
-            >
-              {{
-                isFileUpload && mode === 'create' && uploadFiles.length
-                  ? t('lensAdmin.actions.uploadFile')
-                  : mode === 'create'
-                    ? t('lensAdmin.wizard.finish')
-                    : t('common.save')
-              }}
-            </BaseButton>
-            <BaseButton
-              v-if="continueLabel"
-              :loading="saving"
-              :disabled="
-                !canProceedWizard ||
-                (!isManagedWorkspace && connectionResult?.status !== 'success')
-              "
-              @click="$emit('save', true)"
-              >{{ continueLabel }}</BaseButton
-            >
-          </template>
-        </div>
-      </div>
+        </template>
+      </AdminFormActions>
     </template>
   </BaseDrawer>
 
@@ -1879,6 +1886,7 @@ import {
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -3306,44 +3314,6 @@ function datasourceConnectionConfigSignature() {
 :global(:root[data-theme='dark'] .datasource-wizard-lead) {
   background: #151619;
 }
-.datasource-setup-footer,
-.datasource-setup-footer > div {
-  gap: 8px;
-}
-.datasource-wizard-footer :deep([data-ui-button]) {
-  position: relative;
-  line-height: 1;
-}
-.datasource-wizard-footer :deep([data-variant='outline']) {
-  background: var(--sl-bg-surface);
-  border-color: var(--sl-border-strong);
-}
-.datasource-wizard-footer :deep([data-variant='outline']:hover:not(:disabled)) {
-  background: var(--sl-bg-hover);
-}
-@media (max-width: 820px), (any-pointer: coarse), (hover: none) {
-  .datasource-wizard-footer :deep([data-ui-button])::after {
-    position: absolute;
-    inset: -6px 0;
-    content: '';
-  }
-}
-@media (max-width: 820px) {
-  .datasource-wizard-footer {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-  .datasource-wizard-footer:has(> div + div) {
-    gap: 16px;
-  }
-  .datasource-wizard-footer > div {
-    display: contents;
-  }
-  .datasource-wizard-footer > :only-child :deep(button) {
-    margin-inline-end: 8px;
-  }
-}
 @media (min-width: 821px) {
   :global(.knowledge-form-drawer[data-drawer-panel]) {
     border-inline-start: 1px solid var(--sl-border-default);
@@ -3367,19 +3337,6 @@ function datasourceConnectionConfigSignature() {
 @media (max-width: 820px) {
   :global(.knowledge-setup-drawer [data-drawer-footer]) {
     padding-block: 5px;
-  }
-  .datasource-setup-footer > div {
-    display: contents;
-  }
-  .datasource-setup-footer :deep(button) {
-    flex: 1 1 44px;
-    max-width: 100%;
-  }
-  .datasource-setup-footer > :first-child :deep(button + button) {
-    flex-grow: 3;
-  }
-  .datasource-setup-footer :deep(button[data-variant='primary']) {
-    flex-grow: 4;
   }
 }
 .datasource-source-lead {

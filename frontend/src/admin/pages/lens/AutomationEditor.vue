@@ -367,44 +367,52 @@
           {{ t('automation.retry') }}
         </button>
       </p>
-      <div class="admin-record-actions">
-        <BaseButton
-          size="sm"
-          type="submit"
-          form="automation-editor"
-          :disabled="loading || catalogFailed"
-          :loading="saving"
-        >
-          {{
-            t(
-              task
-                ? 'common.save'
-                : step < 3
-                  ? 'automation.next'
-                  : 'automation.create'
-            )
-          }}
-        </BaseButton>
-        <BaseButton
-          v-if="!task && step > 0"
-          size="sm"
-          variant="outline"
-          :disabled="saving"
-          @click="back"
-        >
-          {{ t('automation.back') }}
-        </BaseButton>
-        <BaseButton
-          size="sm"
-          variant="outline"
-          :disabled="saving"
-          @click="cancel"
-        >
-          {{ t('common.cancel') }}
-        </BaseButton>
-      </div>
+      <AdminFormActions>
+        <template #primary>
+          <BaseButton
+            size="sm"
+            type="submit"
+            form="automation-editor"
+            :disabled="loading || catalogFailed"
+            :loading="saving"
+          >
+            {{
+              t(
+                !task && step < steps.length - 1
+                  ? 'lensAdmin.wizard.next'
+                  : 'common.save'
+              )
+            }}
+          </BaseButton>
+        </template>
+        <template v-if="!task && step > 0" #back>
+          <BaseButton
+            size="sm"
+            variant="outline"
+            :disabled="saving"
+            @click="back"
+          >
+            {{ t('lensAdmin.wizard.back') }}
+          </BaseButton>
+        </template>
+        <template #cancel>
+          <BaseButton
+            size="sm"
+            variant="outline"
+            :disabled="saving"
+            @click="cancel"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
+        </template>
+      </AdminFormActions>
     </template>
   </BaseDrawer>
+  <UnsavedChangesDialog
+    :show="discardConfirmOpen"
+    @discard="emit('close')"
+    @keep="discardConfirmOpen = false"
+  />
 </template>
 
 <script setup>
@@ -424,8 +432,10 @@ import {
   optimizeAutomationInstruction,
   saveAutomationTask
 } from '@/api/automations'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 
 const props = defineProps({
@@ -437,6 +447,7 @@ const steps = ['basic', 'instruction', 'schedule', 'publish']
 const step = ref(0)
 const loading = ref(true)
 const saving = ref(false)
+const discardConfirmOpen = ref(false)
 const error = ref('')
 const instructionInput = ref(null)
 const optimizing = ref(false)
@@ -468,6 +479,7 @@ const form = reactive({
   channel_uuids: props.task?.channels.map(({ uuid }) => uuid) || [],
   notify_rule: props.task?.notify_rule || 'success'
 })
+const formBaseline = JSON.parse(JSON.stringify(form))
 const timeZones = [
   ...new Set([
     'UTC',
@@ -564,6 +576,9 @@ async function loadCatalog() {
     catalog.value = await getAutomationCatalog()
     const ids = new Set(catalog.value.groups.map(({ uuid }) => uuid))
     form.group_uuids = form.group_uuids.filter((uuid) => ids.has(uuid))
+    formBaseline.group_uuids = formBaseline.group_uuids.filter((uuid) =>
+      ids.has(uuid)
+    )
   } catch {
     catalogFailed.value = true
   } finally {
@@ -585,7 +600,12 @@ function back() {
 }
 
 function cancel() {
-  if (!saving.value) emit('close')
+  if (saving.value) return
+  if (JSON.stringify(form) !== JSON.stringify(formBaseline)) {
+    discardConfirmOpen.value = true
+    return
+  }
+  emit('close')
 }
 
 function validateStep(index) {
@@ -628,7 +648,7 @@ async function advance() {
     error.value = t(`automation.${issue}`)
     return
   }
-  if (!props.task && step.value < 3) {
+  if (!props.task && step.value < steps.length - 1) {
     await changeStep(step.value + 1)
     return
   }

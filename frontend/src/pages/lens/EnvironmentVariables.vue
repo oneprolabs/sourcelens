@@ -503,27 +503,36 @@
           </p>
         </form>
         <template #footer>
-          <div class="env-edit-footer flex items-center gap-2">
-            <BaseButton
-              form="environment-set-form"
-              type="submit"
-              :loading="saving"
-            >
-              {{ t('common.save') }}
-            </BaseButton>
-            <BaseButton variant="outline" @click="closeDrawer">
-              {{ t('common.cancel') }}
-            </BaseButton>
-            <BaseButton
-              v-if="mode === 'edit' && editTarget"
-              class="ml-auto"
-              variant="outline"
-              @click="requestDelete(editTarget)"
-            >
-              <Trash2 :size="13" aria-hidden="true" />
-              {{ t('common.delete') }}
-            </BaseButton>
-          </div>
+          <AdminFormActions>
+            <template #primary>
+              <BaseButton
+                form="environment-set-form"
+                type="submit"
+                :loading="saving"
+              >
+                {{ t('common.save') }}
+              </BaseButton>
+            </template>
+            <template #cancel>
+              <BaseButton
+                variant="outline"
+                :disabled="saving"
+                @click="closeDrawer"
+              >
+                {{ t('common.cancel') }}
+              </BaseButton>
+            </template>
+            <template v-if="mode === 'edit' && editTarget" #danger>
+              <BaseButton
+                variant="danger-outline"
+                :disabled="saving"
+                @click="requestDelete(editTarget)"
+              >
+                <Trash2 :size="13" aria-hidden="true" />
+                {{ t('common.delete') }}
+              </BaseButton>
+            </template>
+          </AdminFormActions>
         </template>
       </BaseDrawer>
 
@@ -741,6 +750,7 @@ import {
   revealEnvironmentVariableSet,
   updateEnvironmentVariableSet
 } from '@/api/lens'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -1561,8 +1571,7 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 .env-value-row button svg,
-.env-value-actions button svg,
-.env-edit-footer button svg {
+.env-value-actions button svg {
   flex: none;
 }
 @media (not (any-pointer: coarse)) {
@@ -2174,16 +2183,6 @@ onBeforeUnmount(() => {
   ) {
     height: 42px;
     font-size: 15px;
-  }
-
-  .env-edit-footer > button {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 44px;
-    margin-inline-start: 0;
-    padding-inline: 7px;
-    white-space: normal;
-    line-height: 1.25;
   }
 
   .env-list {

@@ -34,6 +34,12 @@ async function renderFooter(file, values) {
       )
   )
   const markup = footer.children.map((node) => node.loc.source).join('')
+  const { descriptor: actions } = parse(
+    await readFile(
+      new URL('../src/components/ui/AdminFormActions.vue', import.meta.url),
+      'utf8'
+    )
+  )
   const body = `<template>${markup}</template><script setup>
     defineProps(${JSON.stringify(Object.keys(values))})
     const t = (key) => key
@@ -60,6 +66,9 @@ async function renderFooter(file, values) {
   const context = vm.createContext(helpers)
   vm.runInContext(script, context)
   const app = vue.createSSRApp(context.component, values)
+  app.component('AdminFormActions', {
+    render: vue.compile(actions.template.content)
+  })
   app.component('BaseButton', {
     props: ['disabled', 'loading'],
     render() {
@@ -77,10 +86,7 @@ for (const file of [
   'AssistantFormDrawerDirectEnvironment.vue',
   'DataSourceFormDrawer.vue'
 ]) {
-  const createLabel =
-    file === 'AssistantFormDrawerDirectEnvironment.vue'
-      ? 'lensAdmin.creation.create'
-      : 'lensAdmin.wizard.finish'
+  const saveLabel = 'common.save'
   const defaults = {
     embedded: true,
     wizardStep: 1,
@@ -102,10 +108,10 @@ for (const file of [
     const first = await renderFooter(file, defaults)
     assert.match(first, /lensAdmin.wizard.next/)
     assert.doesNotMatch(first, /Save and continue/)
-    assert.ok(!first.includes(createLabel))
+    assert.ok(!first.includes(saveLabel))
     const final = await renderFooter(file, { ...defaults, wizardStep: 4 })
     assert.match(final, /Save and continue to next stage/)
-    assert.ok(final.includes(createLabel))
+    assert.ok(final.includes(saveLabel))
     const standalone = await renderFooter(file, {
       ...defaults,
       embedded: false,
@@ -113,14 +119,11 @@ for (const file of [
       continueLabel: ''
     })
     assert.doesNotMatch(standalone, /Save and continue/)
-    if (file === 'AssistantFormDrawerDirectEnvironment.vue') {
-      assert.match(
-        standalone,
-        /common\.cancel[\s\S]+lensAdmin\.wizard\.back[\s\S]+lensAdmin\.creation\.create/
-      )
-    } else {
-      assert.equal((standalone.match(/<button/g) || []).length, 2)
-    }
+    const buttons = [...standalone.matchAll(/<button[^>]*>(.*?)<\/button>/g)]
+    assert.deepEqual(
+      buttons.map((match) => match[1]),
+      ['common.save', 'lensAdmin.wizard.back', 'common.cancel']
+    )
     const saving = await renderFooter(file, {
       ...defaults,
       wizardStep: 4,
@@ -145,7 +148,7 @@ test('datasource continuation is disabled by the same connection validation as o
     continueLabel: 'Save and continue',
     skipLabel: ''
   })
-  assert.match(html, /<button disabled[^>]*>lensAdmin.wizard.finish/)
+  assert.match(html, /<button disabled[^>]*>common.save/)
   assert.match(html, /<button disabled[^>]*>Save and continue/)
 })
 
@@ -220,13 +223,13 @@ test('assistant footer handles three steps, the picker and quick creation with o
     continueLabel: 'Continue setup'
   }
   const final = await renderFooter(file, values)
-  assert.match(final, /<button disabled[^>]*>lensAdmin\.creation\.create/)
+  assert.match(final, /<button disabled[^>]*>common\.save/)
   assert.match(final, /<button disabled[^>]*>Continue setup/)
   assert.doesNotMatch(final, /lensAdmin.wizard.next/)
   const picker = await renderFooter(file, { ...values, typePickerOpen: true })
   assert.doesNotMatch(
     picker,
-    /lensAdmin\.creation\.create|Continue setup|lensAdmin.wizard.next/
+    /common\.save|Continue setup|lensAdmin.wizard.next/
   )
   const quick = await renderFooter(file, {
     ...values,
@@ -235,7 +238,7 @@ test('assistant footer handles three steps, the picker and quick creation with o
     canSaveAssistant: true
   })
   assert.match(quick, /lensAdmin.creation.switchToSteps/)
-  assert.match(quick, /<button(?![^>]*disabled)[^>]*>lensAdmin.creation.create/)
+  assert.match(quick, /<button(?![^>]*disabled)[^>]*>common.save/)
   assert.match(quick, /<button(?![^>]*disabled)[^>]*>Continue setup/)
   assert.doesNotMatch(quick, /lensAdmin.wizard.next/)
 })

@@ -374,48 +374,47 @@
       <p v-if="current && error" class="fallback-error" role="alert">
         {{ error }}
       </p>
-      <div class="fallback-footer">
-        <button
-          v-if="!readOnly"
-          type="button"
-          class="fallback-button fallback-clear"
-          :disabled="saving || loading || !draft.length"
-          @click="clear"
-        >
-          {{ t('llm.config.fallbackClear') }}
-        </button>
-        <button
-          v-if="conflicted"
-          type="button"
-          class="fallback-button"
-          :disabled="loading"
-          @click="loadOrder"
-        >
-          {{ t('llm.config.fallbackReload') }}
-        </button>
-        <button
-          type="button"
-          class="fallback-button fallback-cancel"
-          :disabled="saving"
-          @click="emit('close')"
-        >
-          {{ t(readOnly ? 'common.close' : 'common.cancel') }}
-        </button>
-        <button
-          v-if="!readOnly"
-          type="button"
-          class="fallback-button fallback-save"
-          :disabled="!canSave"
-          @click="save"
-        >
-          {{ t(saving ? 'common.saving' : 'common.save') }}
-        </button>
-      </div>
+      <AdminFormActions>
+        <template v-if="!readOnly" #primary>
+          <BaseButton :loading="saving" :disabled="!canSave" @click="save">
+            {{ t('common.save') }}
+          </BaseButton>
+        </template>
+        <template #secondary>
+          <BaseButton
+            v-if="!readOnly"
+            variant="outline"
+            :disabled="saving || loading || !draft.length"
+            @click="clear"
+          >
+            {{ t('llm.config.fallbackClear') }}
+          </BaseButton>
+          <BaseButton
+            v-if="conflicted"
+            variant="outline"
+            :disabled="loading"
+            @click="loadOrder"
+          >
+            {{ t('llm.config.fallbackReload') }}
+          </BaseButton>
+        </template>
+        <template #cancel>
+          <BaseButton
+            variant="outline"
+            :disabled="saving"
+            @click="emit('close')"
+          >
+            {{ t(readOnly ? 'common.close' : 'common.cancel') }}
+          </BaseButton>
+        </template>
+      </AdminFormActions>
     </template>
   </BaseDrawer>
 </template>
 
 <script setup>
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import { ArrowDown, ArrowUp, Check, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -934,7 +933,6 @@ input:focus-visible + .fallback-check {
 .fallback-primary,
 .fallback-row,
 .fallback-add,
-.fallback-footer,
 .fallback-row-actions {
   display: flex;
   align-items: center;
@@ -1030,35 +1028,18 @@ input:focus-visible + .fallback-check {
 .fallback-row-actions button:hover:not(:disabled) {
   background: var(--sl-bg-hover);
 }
-.fallback-content :is(button, input, select):focus-visible,
-.fallback-footer button:focus-visible {
+.fallback-content :is(button, input, select):focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: 1px;
 }
-.fallback-content :disabled,
-.fallback-footer :disabled {
+.fallback-content :disabled {
   cursor: default;
   opacity: 0.48;
-}
-.fallback-cancel {
-  margin-inline-start: auto;
-}
-.fallback-clear {
-  border-color: transparent;
-}
-.fallback-save,
-.fallback-save:hover:not(:disabled) {
-  border-color: var(--sl-accent);
-  background: var(--sl-accent);
-  color: var(--sl-on-accent);
 }
 .fallback-error {
   margin-bottom: 8px;
   color: var(--sl-text-primary);
   font-size: 13px;
-}
-.fallback-footer {
-  flex-wrap: wrap;
 }
 @media (max-width: 820px) {
   :global(.llm-fallback-drawer [data-drawer-header]),
@@ -1094,11 +1075,6 @@ input:focus-visible + .fallback-check {
   }
   .fallback-check {
     border-radius: 4px;
-  }
-  .fallback-footer > button {
-    flex: 1 1 0;
-    margin-inline-start: 0;
-    border-color: var(--sl-border-default);
   }
 }
 @media (max-width: 520px) {

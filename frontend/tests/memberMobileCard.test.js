@@ -218,6 +218,7 @@ test('member page binds cards to the shared selection, details and disable confi
     useI18n: () => ({ t: (key) => key }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
     AdminLayout: wrapper,
+    AdminFormActions: wrapper,
     BaseButton: wrapper,
     BaseSelect: wrapper,
     RowActionMenu: menu,

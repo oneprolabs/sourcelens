@@ -685,15 +685,10 @@
       v-on="resourceEditor.listeners"
     />
 
-    <ConfirmDeleteModal
+    <UnsavedChangesDialog
       :show="discardConfirmOpen"
-      :title="t('lensAdmin.messages.unsavedChanges')"
-      icon-type="warning"
-      variant="primary"
-      :confirm-text="t('lensAdmin.messages.discardChanges')"
-      :cancel-text="t('common.cancel')"
-      @confirm="confirmDiscardDrawer"
-      @cancel="discardConfirmOpen = false"
+      @discard="confirmDiscardDrawer"
+      @keep="discardConfirmOpen = false"
     />
 
     <BaseModal
@@ -788,7 +783,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import AssistantSummaryCard from './AssistantSummaryCard.vue'

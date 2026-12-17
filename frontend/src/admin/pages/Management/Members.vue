@@ -730,25 +730,29 @@
         </div>
 
         <template #footer>
-          <div class="admin-record-actions">
-            <BaseButton
-              variant="primary"
-              size="sm"
-              :loading="detailSaving"
-              :disabled="detailSaving"
-              @click="saveDetail"
-            >
-              {{ t('common.save') }}
-            </BaseButton>
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="detailSaving"
-              @click="detailMember = null"
-            >
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
+          <AdminFormActions>
+            <template #primary>
+              <BaseButton
+                variant="primary"
+                size="sm"
+                :loading="detailSaving"
+                :disabled="detailSaving"
+                @click="saveDetail"
+              >
+                {{ t('common.save') }}
+              </BaseButton>
+            </template>
+            <template #cancel>
+              <BaseButton
+                variant="outline"
+                size="sm"
+                :disabled="detailSaving"
+                @click="detailMember = null"
+              >
+                {{ t('common.cancel') }}
+              </BaseButton>
+            </template>
+          </AdminFormActions>
         </template>
       </BaseDrawer>
     </div>
@@ -840,6 +844,7 @@ import {
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'

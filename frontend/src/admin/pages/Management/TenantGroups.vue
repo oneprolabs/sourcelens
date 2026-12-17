@@ -423,20 +423,29 @@
           </p>
         </form>
         <template #footer>
-          <div class="flex justify-end gap-2">
-            <BaseButton variant="outline" size="sm" @click="closeCreate">
-              {{ t('common.cancel') }}
-            </BaseButton>
-            <BaseButton
-              variant="primary"
-              size="sm"
-              :loading="createSaving"
-              :disabled="createSaving"
-              @click="createGroup"
-            >
-              {{ t('management.groupCreate') }}
-            </BaseButton>
-          </div>
+          <AdminFormActions>
+            <template #primary>
+              <BaseButton
+                variant="primary"
+                size="sm"
+                :loading="createSaving"
+                :disabled="createSaving"
+                @click="createGroup"
+              >
+                {{ t('common.save') }}
+              </BaseButton>
+            </template>
+            <template #cancel>
+              <BaseButton
+                variant="outline"
+                size="sm"
+                :disabled="createSaving"
+                @click="closeCreate"
+              >
+                {{ t('common.cancel') }}
+              </BaseButton>
+            </template>
+          </AdminFormActions>
         </template>
       </BaseDrawer>
 
@@ -724,34 +733,33 @@
         </div>
 
         <template #footer>
-          <div
-            class="flex gap-2"
-            :class="detailMode === 'members' ? 'justify-start' : 'justify-end'"
-          >
-            <BaseButton
-              :variant="detailMode === 'members' ? 'primary' : 'outline'"
-              size="sm"
-              @click="closeDetail"
-            >
-              {{
-                t(
-                  detailMode === 'members'
-                    ? 'management.groupDone'
-                    : 'common.cancel'
-                )
-              }}
-            </BaseButton>
-            <BaseButton
-              v-if="detailMode === 'settings'"
-              variant="primary"
-              size="sm"
-              :loading="detailSaving"
-              :disabled="detailSaving || detailLoading || !detailLoaded"
-              @click="saveDetail"
-            >
-              {{ t('common.save') }}
-            </BaseButton>
-          </div>
+          <AdminFormActions>
+            <template #primary>
+              <BaseButton
+                v-if="detailMode === 'settings'"
+                variant="primary"
+                size="sm"
+                :loading="detailSaving"
+                :disabled="detailSaving || detailLoading || !detailLoaded"
+                @click="saveDetail"
+              >
+                {{ t('common.save') }}
+              </BaseButton>
+              <BaseButton v-else size="sm" @click="closeDetail">{{
+                t('management.groupDone')
+              }}</BaseButton>
+            </template>
+            <template #cancel>
+              <BaseButton
+                v-if="detailMode === 'settings'"
+                variant="outline"
+                size="sm"
+                :disabled="detailSaving"
+                @click="closeDetail"
+                >{{ t('common.cancel') }}</BaseButton
+              >
+            </template>
+          </AdminFormActions>
         </template>
       </BaseDrawer>
     </div>
@@ -783,6 +791,7 @@ import {
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import GroupDeleteDialog from './GroupDeleteDialog.vue'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'

@@ -137,6 +137,15 @@ test('rendered invitation outcomes escape addresses and keep partial failures vi
     }
   }
   Object.assign(context, {
+    AdminFormActions: {
+      render() {
+        return vue.h('div', [
+          this.$slots.primary?.(),
+          this.$slots.back?.(),
+          this.$slots.cancel?.()
+        ])
+      }
+    },
     BaseDrawer: wrapper,
     BaseButton: button,
     BaseSelect: wrapper

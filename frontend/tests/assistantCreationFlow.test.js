@@ -136,6 +136,13 @@ async function drawer(
   if (!loadAccess) run('initializeAccessSelectors = () => {}')
   props.show = true
   await vue.nextTick()
+  const { descriptor: actions } = parse(
+    await readFile(
+      new URL('../src/components/ui/AdminFormActions.vue', import.meta.url),
+      'utf8'
+    )
+  )
+  const AdminFormActions = { render: vue.compile(actions.template.content) }
   const render = async () => {
     const { descriptor } = parse(source)
     const { bindings } = compileScript(descriptor, { id: 'assistant' })
@@ -143,6 +150,7 @@ async function drawer(
     const state = run(
       `({${names.map((name) => `${name}: typeof ${name} === 'undefined' ? undefined : ${name}`).join(',')}})`
     )
+    state.AdminFormActions = AdminFormActions
     for (const name of names.filter(
       (name) => /^[A-Z]/.test(name) && !state[name]
     )) {
@@ -459,7 +467,7 @@ test('the full drawer renders the picker, each type-specific step and quick requ
     (picker.match(/lensAdmin.creation.quickCreate/g) || []).length,
     4
   )
-  assert.doesNotMatch(picker, /lensAdmin\.creation\.create\b/)
+  assert.doesNotMatch(picker, /common\.save\b/)
   for (const type of [
     'knowledge_qa',
     'code_analysis',
@@ -483,7 +491,7 @@ test('the full drawer renders the picker, each type-specific step and quick requ
       )
       if (type === 'smart')
         assert.doesNotMatch(html, /lensAdmin.wizard.skillsSection/)
-      if (step === count) assert.match(html, /lensAdmin\.creation\.create\b/)
+      if (step === count) assert.match(html, /common\.save\b/)
     }
     run(`selectAssistantType('${type}', true)`)
     await vue.nextTick()
