@@ -38,7 +38,7 @@
           aria-haspopup="dialog"
           @click="mobileSidebarOpen = true"
         >
-          <PanelLeftOpen :size="20" aria-hidden="true" />
+          <PanelLeftOpen :size="20" :stroke-width="2.1" aria-hidden="true" />
         </button>
         <button
           v-else
@@ -53,7 +53,8 @@
         >
           <component
             :is="sidebarCollapsed ? PanelLeftOpen : PanelLeftClose"
-            :size="16"
+            :size="20"
+            :stroke-width="2.1"
             aria-hidden="true"
           />
         </button>
