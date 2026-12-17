@@ -1,0 +1,5 @@
+type: improvement
+audience: user
+en: Confirmation dialogs explain what will happen and name the action on the button. When you have unsaved changes, you can keep editing or discard them.
+zh-CN: 确认弹窗会说明操作后果，按钮直接标明操作。修改尚未保存时，可选择继续编辑或放弃修改。
+es: Los cuadros de confirmación explican las consecuencias y nombran la acción en el botón. Si tienes cambios sin guardar, puedes seguir editando o descartarlos.

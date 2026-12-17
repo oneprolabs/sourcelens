@@ -138,7 +138,10 @@ test('assistant list delegates lower-frequency data to a drawer', async () => {
   assert.match(page, /data-testid="assistant-tool-counts"/)
   assert.match(page, /:aria-label="skillCountLabel\(row\)"/)
   assert.match(page, /:aria-label="mcpCountLabel\(row\)"/)
-  assert.match(page, /<BaseModal[\s\S]*archiveTitle/)
+  assert.match(
+    page,
+    /<ConfirmDeleteModal\s+:show="Boolean\(archiveConfirmRow\)"[\s\S]*?@confirm="archive\(archiveConfirmRow\)"/
+  )
   assert.match(page, /variant="danger-outline"/)
   assert.match(button, /'danger-outline'/)
   assert.doesNotMatch(page, /archiveConfirmUuid/)

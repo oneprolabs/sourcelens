@@ -1253,11 +1253,15 @@
       <BaseModal
         :show="showDeleteModal"
         :title="t('lensAdmin.skills.deleteTitle')"
-        icon-type="error"
+        :icon="Trash2"
+        :description-id="deleteDescriptionId"
+        :close-on-backdrop="!deleting"
+        confirmation
+        fit-visual-viewport
         @close="closeDeleteModal"
       >
         <div v-if="deleteTarget" class="space-y-4">
-          <p class="text-sm leading-6 text-ink-600">
+          <p :id="deleteDescriptionId" class="confirmation-description">
             {{
               t('lensAdmin.skills.deleteRiskMessage', {
                 name: deleteTarget.name
@@ -1316,19 +1320,22 @@
           </FormRow>
         </div>
         <template #footer>
-          <div class="flex flex-row-reverse gap-2">
-            <BaseButton
-              variant="danger"
-              :loading="deleting"
-              :disabled="deleteConfirmation !== deleteTarget?.name"
-              @click="confirmForceDelete"
-            >
-              {{ t('common.delete') }}
-            </BaseButton>
-            <BaseButton variant="outline" @click="closeDeleteModal">
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
+          <BaseButton
+            data-confirm-cancel
+            variant="outline"
+            :disabled="deleting"
+            @click="closeDeleteModal"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
+          <BaseButton
+            variant="danger"
+            :loading="deleting"
+            :disabled="deleteConfirmation !== deleteTarget?.name"
+            @click="confirmForceDelete"
+          >
+            {{ t('common.delete') }}
+          </BaseButton>
         </template>
       </BaseModal>
     </div>
@@ -1336,7 +1343,15 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, toValue, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  toValue,
+  useId,
+  watch
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import {
@@ -1348,6 +1363,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Trash2,
   Upload as UploadIcon,
   UploadCloud as UploadCloudIcon,
   X as XIcon
@@ -1503,6 +1519,7 @@ const packageFile = ref(null)
 const packageInput = ref(null)
 const packageDragging = ref(false)
 const environmentChanged = ref(false)
+const deleteDescriptionId = useId()
 const deleteTarget = ref(null)
 const deleteImpact = ref({})
 const deleteConfirmation = ref('')

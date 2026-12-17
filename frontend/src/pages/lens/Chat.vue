@@ -2527,39 +2527,19 @@
       @unshared="handleShareRemoved"
     />
 
-    <BaseModal
+    <ConfirmDeleteModal
       v-if="chatRouteActive"
       :show="Boolean(deleteSessionTarget)"
       :title="t('lens.chat.deleteSessionTitle')"
-      :close-on-backdrop="!deletingSession"
-      @close="closeDeleteSession"
-    >
-      <p class="text-sm text-ink-600">
-        {{
-          t('lens.chat.deleteSessionConfirm', {
-            title: deleteSessionTarget?.title || t('lens.chat.untitledSession')
-          })
-        }}
-      </p>
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <BaseButton
-            variant="outline"
-            :disabled="deletingSession"
-            @click="closeDeleteSession"
-          >
-            {{ t('common.cancel') }}
-          </BaseButton>
-          <BaseButton
-            variant="danger"
-            :loading="deletingSession"
-            @click="doDeleteSession"
-          >
-            {{ t('common.delete') }}
-          </BaseButton>
-        </div>
-      </template>
-    </BaseModal>
+      :message="
+        t('lens.chat.deleteSessionConfirm', {
+          title: deleteSessionTarget?.title || t('lens.chat.untitledSession')
+        })
+      "
+      :loading="deletingSession"
+      @confirm="doDeleteSession"
+      @cancel="closeDeleteSession"
+    />
 
     <FilePreviewModal
       v-if="chatRouteActive"
@@ -2637,7 +2617,7 @@ import ErrorPage from '@/components/ui/ErrorPage.vue'
 import DeepThinkingToggle from './components/DeepThinkingToggle.vue'
 import CitationToggle from './components/CitationToggle.vue'
 import AnswerReviewStatus from '@/components/lens/AnswerReviewStatus.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import WorkspaceMode from '@/components/lens/WorkspaceMode.vue'
 import WorkspaceSidebarSearch from '@/components/lens/WorkspaceSidebarSearch.vue'

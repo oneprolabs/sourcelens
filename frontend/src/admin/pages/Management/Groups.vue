@@ -238,35 +238,20 @@
         </template>
       </BaseDrawer>
 
-      <BaseModal
+      <ConfirmDeleteModal
         :show="!!deleteTarget"
         :title="t('management.deleteGroup')"
-        @close="deleteTarget = null"
-      >
-        <p class="text-sm leading-6 text-ink-700">
-          {{
-            t('management.deleteGroupConfirm', {
-              name: deleteTarget?.name,
-              members: deleteTarget?.user_count ?? 0,
-              assistants: deleteTarget?.assistant_grant_count ?? 0
-            })
-          }}
-        </p>
-        <template #footer>
-          <div class="flex flex-row-reverse gap-2">
-            <BaseButton
-              variant="danger"
-              :loading="deletingId === deleteTarget?.id"
-              @click="confirmDelete"
-            >
-              {{ t('common.delete') }}
-            </BaseButton>
-            <BaseButton variant="outline" @click="deleteTarget = null">
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
-        </template>
-      </BaseModal>
+        :message="
+          t('management.deleteGroupConfirm', {
+            name: deleteTarget?.name,
+            members: deleteTarget?.user_count ?? 0,
+            assistants: deleteTarget?.assistant_grant_count ?? 0
+          })
+        "
+        :loading="Boolean(deleteTarget && deletingId === deleteTarget.id)"
+        @confirm="confirmDelete"
+        @cancel="deleteTarget = null"
+      />
     </div>
   </AdminLayout>
 </template>
@@ -283,7 +268,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import TableBulkActions from '@/components/ui/TableBulkActions.vue'

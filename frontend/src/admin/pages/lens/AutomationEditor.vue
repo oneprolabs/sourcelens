@@ -3,34 +3,21 @@
     show
     :close-on-backdrop="false"
     :title="t(task ? 'automation.edit' : 'automation.create')"
-    :subtitle="
-      task
-        ? t('automation.description')
-        : t('automation.stepProgress', {
-            current: step + 1,
-            total: steps.length
-          })
-    "
+    :subtitle="stepProgress"
     width="5xl"
     panel-class="admin-record-drawer"
     @close="cancel"
   >
     <form id="automation-editor" class="space-y-6" @submit.prevent="advance">
       <ol
-        v-if="!task"
         class="grid grid-cols-4 gap-2 border-b border-line pb-4"
-        :aria-label="
-          t('automation.stepProgress', {
-            current: step + 1,
-            total: steps.length
-          })
-        "
+        :aria-label="stepProgress"
       >
         <li
           v-for="(key, index) in steps"
           :key="key"
           :aria-current="index === step ? 'step' : undefined"
-          class="automation-create-step"
+          class="automation-step"
         >
           <span class="automation-step-number" aria-hidden="true">{{
             step > index ? '✓' : index + 1
@@ -38,8 +25,8 @@
           <span>{{ t(`automation.steps.${key}`) }}</span>
         </li>
       </ol>
-      <fieldset v-if="task || step === 0" class="space-y-4">
-        <legend :class="task ? 'automation-legend' : 'sr-only'">
+      <fieldset v-if="step === 0" class="space-y-4">
+        <legend class="sr-only">
           {{ t('automation.steps.basic') }}
         </legend>
         <label class="automation-field">
@@ -88,7 +75,7 @@
         </p>
       </fieldset>
 
-      <fieldset v-if="task || step === 1" class="space-y-4">
+      <fieldset v-else-if="step === 1" class="space-y-4">
         <legend class="automation-legend">
           {{ t('automation.steps.instruction') }}
         </legend>
@@ -180,7 +167,7 @@
         </div>
       </fieldset>
 
-      <fieldset v-if="task || step === 2" class="grid gap-4 sm:grid-cols-2">
+      <fieldset v-else-if="step === 2" class="grid gap-4 sm:grid-cols-2">
         <legend class="automation-legend">
           {{ t('automation.steps.schedule') }}
         </legend>
@@ -291,7 +278,7 @@
         </template>
       </fieldset>
 
-      <fieldset v-if="task || step === 3" class="space-y-4">
+      <fieldset v-else class="space-y-4">
         <legend class="automation-legend">
           {{ t('automation.steps.publish') }}
         </legend>
@@ -409,16 +396,10 @@
             :disabled="loading || catalogFailed"
             :loading="saving"
           >
-            {{
-              t(
-                !task && step < steps.length - 1
-                  ? 'lensAdmin.wizard.next'
-                  : 'common.save'
-              )
-            }}
+            {{ t(isLastStep ? 'common.save' : 'lensAdmin.wizard.next') }}
           </BaseButton>
         </template>
-        <template v-if="!task && step > 0" #back>
+        <template v-if="step > 0" #back>
           <BaseButton
             size="sm"
             variant="outline"
@@ -479,6 +460,13 @@ const emit = defineEmits(['close', 'saved'])
 const { t, te } = useI18n()
 const steps = ['basic', 'instruction', 'schedule', 'publish']
 const step = ref(0)
+const isLastStep = computed(() => step.value === steps.length - 1)
+const stepProgress = computed(() =>
+  t('automation.stepProgress', {
+    current: step.value + 1,
+    total: steps.length
+  })
+)
 const loading = ref(true)
 const saving = ref(false)
 const discardConfirmOpen = ref(false)
@@ -699,14 +687,17 @@ function validateStep(index) {
 async function advance() {
   if (loading.value || catalogFailed.value || saving.value) return
   error.value = ''
-  const sections = props.task ? [0, 1, 2, 3] : [step.value]
-  const issue = sections.map(validateStep).find(Boolean)
-  if (issue) {
+  const index = step.value
+  const first = isLastStep.value ? 0 : index
+  for (let section = first; section <= index; section++) {
+    const issue = validateStep(section)
+    if (!issue) continue
+    if (section !== index) await changeStep(section)
     error.value = t(`automation.${issue}`)
     return
   }
-  if (!props.task && step.value < steps.length - 1) {
-    await changeStep(step.value + 1)
+  if (!isLastStep.value) {
+    await changeStep(index + 1)
     return
   }
   saving.value = true
@@ -757,7 +748,7 @@ onMounted(loadCatalog)
 .automation-choices label {
   @apply flex items-center gap-2;
 }
-.automation-create-step {
+.automation-step {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -774,11 +765,11 @@ onMounted(loadCatalog)
   border: 1px solid var(--sl-border-default);
   border-radius: 50%;
 }
-.automation-create-step[aria-current='step'] {
+.automation-step[aria-current='step'] {
   color: var(--sl-text-primary);
   font-weight: 600;
 }
-.automation-create-step[aria-current='step'] .automation-step-number {
+.automation-step[aria-current='step'] .automation-step-number {
   border-color: var(--sl-accent);
   background: var(--sl-brand-soft);
   color: var(--sl-brand-strong);
@@ -801,7 +792,7 @@ onMounted(loadCatalog)
   }
 }
 @media (max-width: 520px) {
-  .automation-create-step {
+  .automation-step {
     flex-direction: column;
     gap: 0.25rem;
     text-align: center;

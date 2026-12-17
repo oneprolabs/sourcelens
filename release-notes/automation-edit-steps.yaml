@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: Editing an automation now follows the same four steps as creating one. Existing settings are filled in, and changes are saved in the last step.
+zh-CN: 编辑自动化与新建使用同样的四步流程。现有配置会自动填入，在最后一步保存修改。
+es: Al editar una automatización se siguen los mismos cuatro pasos que al crearla. Se carga la configuración existente y los cambios se guardan en el último paso.

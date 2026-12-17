@@ -352,7 +352,7 @@ async function saveConfig(event) {
 }
 
 onBeforeRouteLeave(
-  () => !dirty.value || window.confirm(t('llm.dataSettings.confirmLeave'))
+  () => !dirty.value || window.confirm(t('lensAdmin.messages.unsavedChanges'))
 )
 function beforeUnload(event) {
   if (!dirty.value) return

@@ -31,7 +31,7 @@ test('reprocess uses a modal confirmation instead of a native prompt', async () 
 
   assert.match(
     page,
-    /import BaseModal from '@\/components\/ui\/BaseModal\.vue'/
+    /<ConfirmDeleteModal\s+:show="Boolean\(reprocessConfirmRow\)"[\s\S]*?@confirm="confirmReprocess"/
   )
   assert.match(page, /reprocessConfirmRow/)
   assert.match(page, /:show="Boolean\(reprocessConfirmRow\)"/)

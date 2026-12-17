@@ -4,72 +4,89 @@
     :title="title"
     :icon="iconComponent"
     :icon-type="iconType"
-    max-width="md"
+    :description-id="message || name || warning ? descriptionId : undefined"
+    initial-focus-selector="[data-confirm-cancel]"
     :close-on-backdrop="!loading"
+    confirmation
+    fit-visual-viewport
     @close="handleCancel"
   >
-    <p v-if="message" class="text-sm leading-6 text-ink-600">
-      {{ message }}
-    </p>
-    <p v-if="name" class="mt-2 break-all text-sm font-medium text-ink-900">
-      {{ name }}
-    </p>
-
-    <p
-      v-if="warning"
-      class="mt-3 text-sm leading-6 text-warning-700"
-      role="alert"
+    <div
+      v-if="message || name || warning"
+      :id="descriptionId"
+      class="space-y-2"
     >
-      {{ warning }}
-    </p>
+      <p v-if="message" class="confirmation-description">{{ message }}</p>
+      <p
+        v-if="name"
+        class="text-sm font-medium text-theme [overflow-wrap:anywhere]"
+      >
+        {{ name }}
+      </p>
+      <p v-if="warning" class="text-sm leading-6 text-warning-700">
+        {{ warning }}
+      </p>
+    </div>
 
     <div v-if="$slots.default" class="mt-3">
       <slot />
     </div>
 
     <div v-if="confirmLabel" class="mt-4">
-      <label class="block text-sm font-medium text-ink-700">
+      <label :for="inputId" class="block text-sm font-medium text-ink-700">
         {{ confirmLabel }}
       </label>
       <input
+        :id="inputId"
         v-model="typedConfirmation"
         class="form-input mt-1"
         :placeholder="confirmPlaceholder || name"
         :disabled="loading"
+        :aria-describedby="confirmHint ? hintId : undefined"
         autocomplete="off"
       />
-      <p v-if="confirmHint" class="mt-1 text-xs leading-5 text-ink-500">
+      <p
+        v-if="confirmHint"
+        :id="hintId"
+        class="mt-1 text-xs leading-5 text-ink-500"
+      >
         {{ confirmHint }}
       </p>
     </div>
 
     <template #footer>
-      <div class="flex flex-row-reverse gap-2">
-        <BaseButton
-          :variant="variant"
-          :loading="loading"
-          :disabled="!canConfirm"
-          @click="handleConfirm"
-        >
-          {{ confirmText }}
-        </BaseButton>
-        <BaseButton variant="outline" :disabled="loading" @click="handleCancel">
-          {{ cancelText }}
-        </BaseButton>
-      </div>
+      <BaseButton
+        data-confirm-cancel
+        variant="outline"
+        :disabled="loading"
+        @click="handleCancel"
+      >
+        {{ cancelText }}
+      </BaseButton>
+      <BaseButton
+        :variant="variant"
+        :loading="loading"
+        :disabled="!canConfirm"
+        @click="handleConfirm"
+      >
+        {{ confirmText }}
+      </BaseButton>
     </template>
   </BaseModal>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { AlertTriangle, Trash2 } from '@lucide/vue'
+import { AlertTriangle, Check, Info, Trash2 } from '@lucide/vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from './BaseButton.vue'
 import BaseModal from './BaseModal.vue'
 
 const { t } = useI18n()
+const descriptionId = useId()
+const inputId = useId()
+const hintId = useId()
 
 const props = defineProps({
   show: {
@@ -145,9 +162,13 @@ const canConfirm = computed(
 const confirmText = computed(() => props.confirmText || t('common.delete'))
 const cancelText = computed(() => props.cancelText || t('common.cancel'))
 
-const iconComponent = computed(() =>
-  props.iconType === 'warning' ? AlertTriangle : Trash2
-)
+const icons = {
+  info: Info,
+  success: Check,
+  warning: AlertTriangle,
+  error: Trash2
+}
+const iconComponent = computed(() => icons[props.iconType])
 
 watch(
   () => props.show,

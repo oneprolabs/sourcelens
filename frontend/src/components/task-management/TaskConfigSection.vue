@@ -300,8 +300,7 @@ function beforeUnload(event) {
   event.returnValue = ''
 }
 onBeforeRouteLeave(
-  () =>
-    !dirty.value || window.confirm(t('taskManagement.settings.confirmLeave'))
+  () => !dirty.value || window.confirm(t('lensAdmin.messages.unsavedChanges'))
 )
 onMounted(() => {
   loadConfig()

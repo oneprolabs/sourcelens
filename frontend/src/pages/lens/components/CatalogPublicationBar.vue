@@ -35,7 +35,7 @@
       {{ t('catalog.publication.unpublish') }}
     </button>
   </div>
-  <BaseModal
+  <ConfirmDeleteModal
     :show="confirming !== null"
     :title="
       t(
@@ -44,36 +44,37 @@
           : 'catalog.publication.unpublishTitle'
       )
     "
-    @close="close"
+    :message="
+      t(
+        confirming
+          ? 'catalog.publication.publishHint'
+          : 'catalog.publication.unpublishHint',
+        { count: selected.length }
+      )
+    "
+    :confirm-text="
+      t(
+        confirming
+          ? 'catalog.publication.publish'
+          : 'catalog.publication.unpublish'
+      )
+    "
+    :icon-type="confirming ? 'info' : 'warning'"
+    variant="primary"
+    :loading="saving"
+    @confirm="submit"
+    @cancel="close"
   >
-    <p class="text-sm text-ink-600">
-      {{
-        t(
-          confirming
-            ? 'catalog.publication.publishHint'
-            : 'catalog.publication.unpublishHint',
-          { count: selected.length }
-        )
-      }}
-    </p>
     <p
       v-if="errorKey"
       ref="publicationError"
       role="alert"
       tabindex="-1"
-      class="mt-3 text-sm text-danger-600"
+      class="text-sm text-danger-600"
     >
       {{ t(errorKey) }}
     </p>
-    <template #footer>
-      <BaseButton :loading="saving" :disabled="saving" @click="submit">{{
-        t('common.confirm')
-      }}</BaseButton>
-      <BaseButton variant="outline" :disabled="saving" @click="close">{{
-        t('common.cancel')
-      }}</BaseButton>
-    </template>
-  </BaseModal>
+  </ConfirmDeleteModal>
 </template>
 
 <script setup>
@@ -81,8 +82,7 @@ import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from '@lucide/vue'
 import { bulkCatalogPublication } from '@/api/lens'
-import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import { useToast } from '@/composables/useToast'
 
 const props = defineProps({

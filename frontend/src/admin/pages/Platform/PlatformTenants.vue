@@ -414,7 +414,7 @@
         "
         :confirm-text="bulkActionLabel"
         :variant="bulkAction === 'suspend' ? 'danger' : 'primary'"
-        icon-type="warning"
+        :icon-type="bulkAction === 'suspend' ? 'warning' : 'success'"
         :loading="bulkLoading"
         @confirm="submitBulk"
         @cancel="closeStatusConfirmation"

@@ -1622,7 +1622,8 @@
       "active": "Active",
       "enable": "Enable",
       "disable": "Disable",
-      "confirmDeleteConfig": "Delete this config?",
+      "confirmDeleteConfig": "This model configuration will no longer be available.",
+      "deleteConfigTitle": "Delete model configuration?",
       "capabilities": "Capabilities",
       "modelSelect": "Select model",
       "modelCustom": "Custom…",
@@ -1764,7 +1765,6 @@
       "saveChanges": "Save",
       "saveSuccess": "Saved successfully",
       "saveFailed": "Save failed",
-      "confirmLeave": "Leave with unsaved changes?",
       "configNote": "Save to apply these settings.",
       "schedules": {
         "cleanupTitle": "Clean up expired records",
@@ -1921,8 +1921,7 @@
       "reviewFields": "Review the highlighted settings and try saving again.",
       "invalidCrontab": "Enter a valid five-field cron schedule.",
       "invalidRange": "Enter a whole number from 1 to {max}.",
-      "runtimeDisabled": "This task is disabled in the runtime configuration. Update the service configuration to enable it.",
-      "confirmLeave": "Discard unsaved task settings and leave?"
+      "runtimeDisabled": "This task is disabled in the runtime configuration. Update the service configuration to enable it."
     }
   },
   "alertManagement": {
@@ -2319,7 +2318,8 @@
       "actions": "Actions",
       "edit": "Edit",
       "delete": "Delete",
-      "confirmDelete": "Delete this channel?",
+      "confirmDelete": "This channel will no longer deliver notifications.",
+      "deleteTitle": "Delete notification channel?",
       "typeWebhook": "Webhook",
       "typeEmail": "Email",
       "typeSms": "SMS",
@@ -2408,7 +2408,6 @@
       "targetLanguageDesc": "Language for test messages. Alert content follows the subscription target’s language."
     },
     "settings": {
-      "confirmLeave": "Leave with unsaved notification settings?",
       "menuTitle": "Settings",
       "title": "Settings",
       "subtitle": "Set retention and cleanup for notification records.",
@@ -3369,7 +3368,7 @@
       "validationFailed": "Connection validation failed",
       "validationConnectionPaused": "The connection is disabled. Enable it and try again.",
       "validationCredentialUnavailable": "The connection no longer has an active credential. Update its credential and try again.",
-      "deleteConfirm": "Delete this Connection?",
+      "deleteConfirm": "Delete connection?",
       "deleteConfirmMessage": "This Connection will be permanently removed. Its run history is kept for auditing.",
       "deleteSuccess": "Connection deleted",
       "deleteFailed": "Failed to delete Connection",
@@ -3817,8 +3816,8 @@
       "edit": "Edit"
     },
     "deleteConfirm": {
-      "title": "Delete Node",
-      "message": "Delete node \"{name}\"? This cannot be undone."
+      "title": "Delete node?",
+      "message": "Node “{name}” will be deleted. This action cannot be undone."
     },
     "drawer": {
       "createTitle": "Create Assistant",
@@ -3877,8 +3876,8 @@
       "noMcps": "No MCP Servers bound",
       "noAuthorizedUsers": "No directly authorized users",
       "noAuthorizedGroups": "No authorized groups",
-      "archiveTitle": "Archive assistant",
-      "archiveMessage": "Archive {name}? Links stop working until restored.",
+      "archiveTitle": "Archive assistant?",
+      "archiveMessage": "Links to “{name}” will stop working until you restore the assistant.",
       "skillCount": "{count} Skill | {count} Skills",
       "mcpCount": "{count} MCP Server | {count} MCP Servers",
       "collaborationMembers": "Collaboration members",
@@ -3943,7 +3942,7 @@
       "loadingGitScope": "Loading repositories and branches...",
       "loadingFeishuScope": "Validating Feishu Drive folder...",
       "credentialChangeTitle": "Change credentials?",
-      "credentialChangeWarning": "Changing Credentials will clear the selected repositories and branches. You will need to select them again. Continue?",
+      "credentialChangeWarning": "This clears the selected repositories and branches. You will need to select them again.",
       "credentialChangeConfirm": "Change credentials",
       "gitOrganizationReposTitle": "Namespace repositories",
       "gitOrganizationReposHint": "{count} repositories found. Selected repositories will sync as one namespace datasource.",
@@ -4412,8 +4411,11 @@
     "messages": {
       "invalidVisionModel": "The selected multimodal model is not confirmed to accept image input. Choose a vision model or clear this field.",
       "loadFailed": "Failed to load Lens admin data",
-      "unsavedChanges": "You have unsaved changes. Close this drawer anyway?",
+      "unsavedChanges": "You have unsaved changes. Discard these changes?",
       "discardChanges": "Discard changes",
+      "discardTitle": "Discard unsaved changes?",
+      "discardMessage": "If you leave now, your changes will be lost.",
+      "keepEditing": "Keep editing",
       "saveSuccess": "Saved successfully",
       "saveFailed": "Save failed",
       "uploadStarted": "Upload started",
@@ -4447,8 +4449,8 @@
       "syncCancelFailed": "Failed to cancel sync task",
       "availabilityRefreshed": "Path availability refreshed",
       "availabilityRefreshFailed": "Couldn't check path availability. Try again.",
-      "reprocessTitle": "Reprocess data source",
-      "reprocessConfirm": "Reprocess this data source with its current processing policy? Files already converted with the same policy are skipped.",
+      "reprocessTitle": "Reprocess data source?",
+      "reprocessConfirm": "The current processing policy will be used. Files already converted with the same policy will be skipped.",
       "reprocessConfirmAction": "Reprocess",
       "reprocessStarted": "Processing task triggered",
       "reprocessFailed": "Failed to trigger processing task"

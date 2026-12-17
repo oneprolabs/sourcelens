@@ -316,8 +316,11 @@ function activateDialog() {
   nextTick(() => {
     if (!dialogActive || !isTopDialog(dialogToken)) return
     const elements = getFocusableElements()
-    const first = props.initialFocusSelector
-      ? elements.find((element) => element.matches(props.initialFocusSelector))
+    const focusSelector =
+      props.initialFocusSelector ||
+      (props.confirmation ? '.modal-footer [data-variant="outline"]' : null)
+    const first = focusSelector
+      ? elements.find((element) => element.matches(focusSelector))
       : null
     ;(first || elements[0] || dialogRef.value)?.focus()
   })
@@ -468,15 +471,18 @@ onBeforeUnmount(() => {
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.018em;
+  overflow-wrap: anywhere;
 }
 .modal-confirmation .modal-body :deep(.confirmation-description) {
   color: var(--confirmation-text);
   font-size: 13px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 .modal-confirmation .modal-footer {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 12px 24px;
@@ -484,12 +490,18 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 .modal-confirmation .modal-footer :deep([data-ui-button]) {
-  height: 34px;
-  padding: 0 14px;
+  height: auto;
+  min-height: 34px;
+  padding: 7px 14px;
   border-radius: 8px;
   font-size: 12.5px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.modal-confirmation .modal-footer :deep([data-ui-button]:focus-visible) {
+  outline: 2px solid var(--sl-brand-strong);
+  outline-offset: 2px;
 }
 .modal-confirmation .modal-footer :deep([data-variant='outline']) {
   border-color: var(--confirmation-edge);
@@ -522,6 +534,9 @@ onBeforeUnmount(() => {
     flex-direction: column-reverse;
     gap: 4px;
     padding: 4px 16px max(6px, env(safe-area-inset-bottom));
+  }
+  .modal-confirmation .modal-footer:has(> [data-confirm-cancel]) {
+    flex-direction: column;
   }
 }
 @media (max-width: 820px), (any-pointer: coarse), (hover: none) {

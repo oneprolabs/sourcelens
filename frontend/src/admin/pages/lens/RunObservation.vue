@@ -1817,7 +1817,7 @@
               :loading="baselineLoading"
               @click="saveBaseline"
             >
-              {{ t('common.confirm') }}
+              {{ t('evaluation.baseline.action') }}
             </BaseButton>
           </div>
         </template>
