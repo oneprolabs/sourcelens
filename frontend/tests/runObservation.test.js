@@ -13,22 +13,24 @@ const source = () =>
 
 test('history menu opens the matching run detail tab', async () => {
   const contents = await source()
-  const start = contents.indexOf('function openHistoryAction(')
+  const start = contents.indexOf('function openRunAction(')
   const end = contents.indexOf('\n}', start) + 2
   assert.ok(start >= 0 && end > start)
   const context = vm.createContext({
-    activeDetailTab: { value: '' },
-    openDetail: (uuid) => {
-      context.selectedUuid = uuid
+    openDetail: (uuid, tab) => {
+      context.opened = [uuid, tab]
     }
   })
   vm.runInContext(contents.slice(start, end), context)
-  context.openHistoryAction('trace', { uuid: 'run-a' })
-  assert.equal(context.selectedUuid, 'run-a')
-  assert.equal(context.activeDetailTab.value, 'execution')
-  context.openHistoryAction('answer', { uuid: 'run-b' })
-  assert.equal(context.selectedUuid, 'run-b')
-  assert.equal(context.activeDetailTab.value, 'results')
+  context.openRunAction('trace', { uuid: 'run-a' })
+  assert.equal(context.opened, undefined)
+  context.openRunAction('trace', {
+    uuid: 'run-a',
+    available_actions: { inspect_configuration: true }
+  })
+  assert.deepEqual(context.opened, ['run-a', 'execution'])
+  context.openRunAction('answer', { uuid: 'run-b' })
+  assert.deepEqual(context.opened, ['run-b', 'results'])
 })
 
 test('closing a history detail restores focus to its originating control', async () => {
@@ -186,7 +188,7 @@ test('run overview separates executor status from business outcome', async () =>
   assert.match(contents, /lensRuns\.businessOutcome/)
 })
 
-test('run history presents Q&A first while monitoring presents overview first', async () => {
+test('run history presents Q&A first and limits troubleshooting tabs by permission', async () => {
   const vue = await import('vue')
   const { compile, parse } = await import('@vue/compiler-dom')
   const { parse: parseSfc } = await import('@vue/compiler-sfc')
@@ -210,34 +212,21 @@ test('run history presents Q&A first while monitoring presents overview first', 
   assert.ok(tabs)
   const render = new Function('Vue', compile(tabs).code)(vue)
 
-  for (const [
-    isHistoryDetail,
-    canInspectConfiguration,
-    canDiagnoseRun,
-    expected
-  ] of [
+  for (const [canInspectConfiguration, canDiagnoseRun, expected] of [
     [
-      true,
       true,
       true,
       ['historyDetailTab', 'tabTrace', 'diagnosisSection', 'tabOverview']
     ],
-    [true, true, false, ['historyDetailTab', 'tabTrace', 'tabOverview']],
-    [true, false, false, ['historyDetailTab', 'tabOverview']],
-    [
-      false,
-      true,
-      true,
-      ['tabOverview', 'tabTrace', 'diagnosisSection', 'tabResultsAndArtifacts']
-    ]
+    [true, false, ['historyDetailTab', 'tabTrace', 'tabOverview']],
+    [false, false, ['historyDetailTab', 'tabOverview']]
   ]) {
     const html = await renderToString(
       vue.createSSRApp({
         data: () => ({
-          isHistoryDetail,
           canInspectConfiguration,
           canDiagnoseRun,
-          activeDetailTab: isHistoryDetail ? 'results' : 'overview',
+          activeDetailTab: 'results',
           detail: { event_count: 0 },
           t: (key) => key
         }),
@@ -274,38 +263,6 @@ test('run detail tabs stay single-line and scroll on narrow screens', async () =
   )
 })
 
-test('the Run action footer appears only for actions the viewer can use', async () => {
-  const contents = await source()
-  const start = contents.indexOf('const showDetailActions = computed(')
-  const end = contents.indexOf('\nconst advancedFiltersOpen', start)
-  const state = {
-    computed: (get) => get,
-    detail: { value: null },
-    canOperateRuns: { value: false },
-    canSetBaseline: { value: false },
-    ref: (value) => ({ value })
-  }
-  assert.ok(start >= 0 && end > start)
-  const visible = vm.runInNewContext(
-    contents.slice(start, end) + '\nshowDetailActions',
-    state
-  )
-  assert.equal(visible(), false)
-  state.detail.value = {
-    status: 'done',
-    outcome: 'completed',
-    available_actions: { retry: true }
-  }
-  assert.equal(visible(), false)
-  state.canOperateRuns.value = true
-  assert.equal(visible(), true)
-  state.canOperateRuns.value = false
-  state.canSetBaseline.value = true
-  assert.equal(visible(), true)
-  state.detail.value = { status: 'failed', available_actions: { retry: true } }
-  assert.equal(visible(), false)
-})
-
 test('diagnosis and trajectory have separate drawer views', async () => {
   const contents = await source()
 
@@ -339,7 +296,8 @@ test('operations center shows summary, node and model filters, and metrics', asy
   assert.match(contents, /data-testid="run-status-summary"/)
   assert.match(contents, /filters\.lensnode/)
   assert.match(contents, /filters\.model/)
-  assert.match(contents, /formatOperationMetric\(r\.total_tokens\)/)
+  assert.match(contents, /detail\.total_tokens/)
+  assert.match(contents, /durationText\(detail\.duration_seconds\)/)
   assert.match(contents, /detail\.tool_call_count/)
   assert.match(contents, /detail\.retry_count/)
 })
@@ -375,7 +333,7 @@ test('summary cards do not turn unknown metrics into zero while loading', async 
 test('run actions use server-provided availability and confirmations', async () => {
   const contents = await source()
 
-  const start = contents.indexOf('function monitorActions(')
+  const start = contents.indexOf('function runActions(')
   const end = contents.indexOf('\n}', start) + 2
   assert.ok(start >= 0 && end > start)
   const context = vm.createContext({
@@ -395,11 +353,11 @@ test('run actions use server-provided availability and confirmations', async () 
     }
   }
   const menuKeys = (row) =>
-    Array.from(context.monitorActions(row), (entry) => entry.key)
-  assert.deepEqual(menuKeys(run), ['overview', 'trace', 'operations', 'retry'])
+    Array.from(context.runActions(row), (entry) => entry.key)
+  assert.deepEqual(menuKeys(run), ['answer', 'trace', 'operations', 'retry'])
   context.canOperateRuns.value = false
-  assert.deepEqual(menuKeys(run), ['overview', 'trace'])
-  assert.deepEqual(menuKeys({}), ['overview'])
+  assert.deepEqual(menuKeys(run), ['answer', 'trace'])
+  assert.deepEqual(menuKeys({}), ['answer'])
   assert.match(contents, /detail\.available_actions\?\.resume/)
   assert.match(contents, /description-id="run-action-description"/)
   assert.match(contents, /cancelAdminRun/)
@@ -423,10 +381,6 @@ test('detail groups progress, evidence, artifacts, and diagnostics by task', asy
   assert.doesNotMatch(contents, /data-testid="run-files-tab"/)
   assert.match(contents, /detail\.citations/)
   assert.match(contents, /detail\.output_files/)
-  assert.match(
-    contents,
-    /\(detail\.citations \|\| \[\]\)\.length\s*\+\s*\(detail\.output_files \|\| \[\]\)\.length/
-  )
   assert.match(contents, /citation\.supports/)
 })
 
@@ -456,7 +410,7 @@ test('run statuses are localized consistently across list and detail', async () 
 test('opening a run from a notification loads that run even when the drawer is already open', async () => {
   const { default: vm } = await import('node:vm')
   const contents = await source()
-  const start = contents.indexOf('function openDetail(uuid)')
+  const start = contents.indexOf('function openDetail(')
   const end = contents.indexOf('\n}', start) + 2
   const ref = (value) => ({ value })
   const loaded = []
@@ -475,7 +429,7 @@ test('opening a run from a notification loads that run even when the drawer is a
   assert.equal(context.selectedUuid.value, 'notification-run')
   assert.equal(context.detailVisible.value, true)
   assert.equal(context.detail.value, null)
-  assert.equal(context.activeDetailTab.value, 'overview')
+  assert.equal(context.activeDetailTab.value, 'results')
   assert.deepEqual(loaded, ['notification-run'])
 })
 
@@ -701,10 +655,8 @@ test('delegated run requests exclude directory filters from bookmarked URLs', as
     runs: ref([]),
     total: ref(0),
     statusSummary: ref(null),
-    resultSummary: ref(null),
     monitorSummary: ref(null),
     stalledRunCount: ref(0),
-    historyView: ref('history'),
     isDelegated: ref(true),
     filters: ref({
       username: 'private-member',
@@ -733,14 +685,12 @@ test('delegated run requests exclude directory filters from bookmarked URLs', as
   assert.equal(requests[1].username, 'private-member')
   assert.equal(requests[1].user_id, '17')
   assert.equal(context.runs.value[0].uuid, 'run')
-  context.historyView.value = 'monitor'
-  context.filters.value.status = 'blocked'
+  context.filters.value.status = 'running'
   await context.fetchRuns()
-  assert.equal(requests[2].monitor_status, 'blocked')
+  assert.equal(requests[2].monitor_status, 'running')
   assert.equal(requests[2].status, undefined)
-  context.historyView.value = 'history'
-  context.filters.value.status = 'done'
+  context.filters.value.status = 'unanswered'
   await context.fetchRuns()
-  assert.equal(requests[3].status, 'done')
+  assert.equal(requests[3].result, 'failed')
   assert.equal(requests[3].monitor_status, undefined)
 })

@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: Q&A History now combines answer review and run troubleshooting in one list, with quick filters for running and failed runs.
+zh-CN: 问答历史合并为一张列表，可直接回看问答、查看运行轨迹，并快速筛选运行中和失败的记录。
+es: El historial de preguntas y respuestas reúne la revisión y el diagnóstico en una sola lista, con filtros rápidos para las ejecuciones activas y fallidas.

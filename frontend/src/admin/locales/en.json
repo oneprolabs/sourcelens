@@ -255,10 +255,9 @@
     "trajectoryDiagnostic_late_event": "Event after call closed",
     "trajectoryDiagnostic_after_run_finished": "Event after run ended",
     "trajectoryDiagnostic_parent_context_mismatch": "Parent context mismatch",
-    "menu": "Run Operations",
+    "menu": "Q&A history",
     "title": "Q&A history",
     "subtitle": "Monitor, inspect, and safely operate agent runs across users and LensNodes.",
-    "filterKeyword": "Search question…",
     "filterUsername": "Username",
     "filterLensNode": "LensNode name or ID",
     "filterModel": "Model reference",
@@ -267,6 +266,7 @@
     "statusAll": "All status",
     "statusDone": "Done",
     "statusFailed": "Failed",
+    "statusUnanswered": "Unanswered (failed or blocked)",
     "statusRunning": "Running",
     "statusQueued": "Queued",
     "statusCancelled": "Cancelled",
@@ -277,7 +277,6 @@
     "loading": "Loading Run operations…",
     "loadErrorTitle": "Unable to load Run operations",
     "retry": "Retry",
-    "noRuns": "No runs found",
     "monitorEmpty": {
       "title": "No runs yet",
       "description": "When users ask an assistant a question, the run appears here for troubleshooting and auditing.",
@@ -290,9 +289,6 @@
     "colUser": "User",
     "colAssistant": "Assistant",
     "colExecutor": "Assistant / LensNode",
-    "colUserAssistant": "User / Assistant",
-    "colTokens": "Tokens",
-    "colQuestion": "Question",
     "colStatus": "Status",
     "executorStatus": "Executor status",
     "businessOutcome": "Business outcome",
@@ -682,16 +678,13 @@
       "INVALID_EVIDENCE_REFERENCE": "The model cited evidence outside this snapshot.",
       "MODEL_CALL_FAILED": "The diagnostic model call failed."
     },
-    "monitorTitle": "Run monitoring",
     "stallWarning": {
       "message": "{lead}. It may be stalled. | {lead}. They may be stalled.",
       "lead": "{count} run with no activity for over 10 minutes | {count} runs with no activity for over 10 minutes",
       "showRunning": "Show running only",
       "suspected": "Possibly stalled"
     },
-    "allQuestions": "All Q&A",
-    "historySubtitle": "Review tenant questions and answers by assistant and caller; open Run monitoring to troubleshoot.",
-    "monitorSubtitle": "Inspect and operate agent runs; switch to All Q&A to review conversations.",
+    "historySubtitle": "Review tenant questions and answers, and inspect individual runs.",
     "historySearch": "Search questions / answers…",
     "historyDetailTab": "Q&A",
     "historyDetailInfo": "Basic information",
@@ -704,13 +697,7 @@
     "viewQuestionAnswer": "View Q&A",
     "viewTrace": "View run trace",
     "startDate": "Start date",
-    "endDate": "End date",
-    "historyResults": {
-      "completed": "Answered",
-      "failed": "Unanswered",
-      "partial": "Partial answer",
-      "awaiting_user_input": "Needs input"
-    }
+    "endDate": "End date"
   },
   "management": {
     "searchMenu": "Search menus",
