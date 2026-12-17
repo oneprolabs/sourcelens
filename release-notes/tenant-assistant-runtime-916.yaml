@@ -1,5 +1,0 @@
-type: improvement
-audience: admin
-en: Assistant setup now selects an execution environment automatically and uses Codex by default when compatible. Existing assistants keep their current settings.
-zh-CN: 新建助手自动选择运行环境，符合条件时默认使用 Codex。已有助手保留当前配置。
-es: La creación de asistentes selecciona automáticamente un entorno de ejecución y usa Codex por defecto cuando es compatible. Los asistentes existentes conservan su configuración.

@@ -2485,7 +2485,7 @@
       "needsKnowledge": "Añade y activa una base de conocimiento.",
       "knowledgeStep": "Conocimiento y espacio de trabajo",
       "knowledgeStepHint": "Busca solo en las bases seleccionadas. Define el alcance y añade una guía opcional para el espacio de trabajo.",
-      "quickDefaults": "Entorno de ejecución seleccionado automáticamente; Codex se usa por defecto cuando corresponde (no admite documentos ni imágenes adjuntos); presupuesto ilimitado; sin directorios ni extensiones excluidos; sin MCP ni complementos; acceso privado para administradores, con permisos editables después.",
+      "quickDefaults": "Entorno de ejecución seleccionado automáticamente; presupuesto ilimitado; sin directorios ni extensiones excluidos; sin MCP ni complementos; acceso privado para administradores, con permisos editables después.",
       "validationHint": "Revisa los pasos: nombre, identificador, modelo activo, recursos y entornos de Skills."
     },
     "assistantPresentation": {
@@ -3825,8 +3825,8 @@
       "editTitle": "Editar Asistente"
     },
     "assistantRuntime": {
-      "acp": "Usar Codex",
-      "acpHelp": "Usa Codex para este asistente. Requiere un entorno de ejecución compatible y un modelo de conversación seleccionado. No admite documentos ni imágenes adjuntos.",
+      "executionMode": "Modo de ejecución",
+      "codexHelp": "Codex requiere un entorno de ejecución compatible y un modelo de conversación seleccionado. No admite documentos ni imágenes adjuntos.",
       "model": "Modelo",
       "defaultModel": "Usar el predeterminado del espacio",
       "thinking": "Modo de razonamiento predeterminado",

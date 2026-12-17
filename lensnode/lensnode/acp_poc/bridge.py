@@ -87,7 +87,7 @@ def serve_gateway(
                 if self.path != "/v1/responses":
                     return self.error(404, "Unknown endpoint")
                 if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {key}".encode()):
-                    return self.error(401, "Invalid PoC credential")
+                    return self.error(401, "Invalid bridge credential")
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     if not 0 < length <= MAX_REQUEST_BYTES:

@@ -47,22 +47,17 @@
             {{ t('lensAdmin.assistantRuntime.deep') }}
           </option>
         </BaseSelect>
-        <label v-if="showAcp">
-          <span>{{ t('lensAdmin.assistantRuntime.acp') }}</span>
-          <span>
-            <input
-              v-model="draft.use_acp"
-              type="checkbox"
-              role="switch"
-              :aria-label="t('lensAdmin.assistantRuntime.acp')"
-              :disabled="locked"
-              :aria-describedby="`${formId}-acp-help`"
-            />
-            <small :id="`${formId}-acp-help`">
-              {{ t('lensAdmin.assistantRuntime.acpHelp') }}
-            </small>
-          </span>
-        </label>
+        <BaseSelect
+          v-if="showRuntime"
+          v-model="runtimeChoice"
+          variant="unstyled"
+          :label="t('lensAdmin.assistantRuntime.executionMode')"
+          :help="draft.use_acp ? t('lensAdmin.assistantRuntime.codexHelp') : ''"
+          :disabled="locked"
+        >
+          <option value="deep-agents">Deep Agents</option>
+          <option value="codex">Codex</option>
+        </BaseSelect>
         <label v-for="field in budgetFields" :key="field">
           <span>{{ t(`lensAdmin.assistantRuntime.${field}`) }}</span>
           <input
@@ -193,13 +188,19 @@ const changes = computed(() =>
     )
   )
 )
-const showAcp = computed(
+const showRuntime = computed(
   () =>
     props.assistant.visibility === 'private' &&
     ['code_analysis', 'general_chat'].includes(props.assistant.capability) &&
     (props.assistant.mode || props.assistant.routing_mode || 'direct') ===
       'direct'
 )
+const runtimeChoice = computed({
+  get: () => (draft.value.use_acp ? 'codex' : 'deep-agents'),
+  set: (value) => {
+    draft.value.use_acp = value === 'codex'
+  }
+})
 const dirty = computed(() => Object.keys(changes.value).length > 0)
 const canSave = computed(
   () => !locked.value && Boolean(baselineVersion.value) && dirty.value
