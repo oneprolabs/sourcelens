@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: GitHub daily reports retry incomplete activity queries and preserve collected evidence when coverage remains partial.
+zh-CN: GitHub 日报会自动补查未完成的活动查询，覆盖仍不完整时也会保留已取得的证据。
+es: Los informes diarios de GitHub reintentan las consultas de actividad incompletas y conservan los datos recopilados aunque la cobertura siga siendo parcial.

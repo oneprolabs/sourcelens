@@ -841,12 +841,14 @@ class GracefulDeadlineAgent:
         cancel_event=None,
         wrapup_event=None,
     ):
-        del command, emit_progress, emit_output
+        del emit_progress, emit_output
+        self.provider_deadline = command["_plugin_tool_deadline"]
         self.cancel_event = cancel_event
         self.wrapup_event = wrapup_event
         while not wrapup_event.is_set():
             await asyncio.sleep(0.01)
             on_activity()
+        self.wrapup_observed_at = time.monotonic()
         return {"answer": "best effort before timeout", "samples": []}
 
 
@@ -876,6 +878,7 @@ def test_executor_requests_wrapup_before_hard_deadline(monkeypatch):
     assert done[-1]["status"] == "done"
     assert agent.wrapup_event is not None
     assert agent.wrapup_event.is_set()
+    assert agent.provider_deadline <= agent.wrapup_observed_at
     assert not agent.cancel_event.is_set()
     assert any(
         event.get("detail", {}).get("agent_event")

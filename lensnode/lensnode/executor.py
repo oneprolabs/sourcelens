@@ -3,6 +3,7 @@ import logging
 import math
 import re
 import threading
+import time
 from datetime import datetime, timezone
 
 from .acp_runtime import LensACPRuntime
@@ -576,6 +577,8 @@ class LensNodeExecutor:
                 answer_options["on_checkpoint_ready"] = (
                     emit_checkpoint_ready
                 )
+            # Budget provider work against the same cutoff as the Run's tool-free wrapup.
+            command["_plugin_tool_deadline"] = time.monotonic() + (wrapup_at - loop.time())
             answer_task = asyncio.create_task(
                 agent.answer(command, **answer_options)
             )

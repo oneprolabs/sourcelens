@@ -48,10 +48,23 @@ def _source_scope(source):
     coverage = source["coverage"]
     resources = coverage.get("resources", [])
     missing = [entry for entry in resources if entry.get("complete") is not True]
+    if source["provider"] == "github":
+        issue_gaps = [
+            {
+                "resource": entry["resource"][:160],
+                "queries": {field: status for field, status in entry["issue_coverage"].items()
+                            if status not in {"complete", "empty", "disabled"}},
+            }
+            for entry in missing if entry.get("issue_coverage")
+        ]
+        details = {"issue_gaps": [gap for gap in issue_gaps if gap["queries"]][:3]}
+    else:
+        details = {}
     return {
         "snapshot_id": source["snapshot_id"], "provider": source["provider"], "tool": source["tool"],
         "coverage": {
             "complete": coverage["complete"],
+            **details,
             "scope": coverage.get("scope", {}),
             "resource_count": len(resources),
             "incomplete_resource_count": len(missing),

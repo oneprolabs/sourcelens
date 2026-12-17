@@ -48,6 +48,10 @@ def build_plugin_tools(
     if not isinstance(loaded_plugins, list):
         raise PluginToolError("PLUGIN_BINDINGS_INVALID")
     tools = []
+    run_deadline = command.get("_plugin_tool_deadline")
+    remaining = command.get("remaining_run_timeout_s")
+    if run_deadline is None and remaining is not None:
+        run_deadline = time.monotonic() + max(0, remaining - 1)
     seen_keys = set()
     result_cache = {}
     result_cache_lock = threading.Lock()
@@ -85,6 +89,9 @@ def build_plugin_tools(
             if not callable(contract.build_tool):
                 raise PluginToolError("PLUGIN_TOOL_INVALID")
 
+            use_run_budget = (contract.tool_metadata or {}).get(tool_key, {}).get("run_budget") is True
+            tool_budget = {"run_deadline": run_deadline, "max_bytes": RESULT_MAX_BYTES} if use_run_budget else None
+
             def executor(
                 selected_tool_key,
                 arguments,
@@ -95,6 +102,7 @@ def build_plugin_tools(
                 _plugin_key=plugin_key,
                 _plugin_version=plugin_version,
                 _bound_key=tool_key,
+                _tool_budget=tool_budget,
             ):
                 if selected_tool_key != _bound_key:
                     raise PluginToolError("PLUGIN_TOOL_BINDING_MISMATCH")
@@ -118,6 +126,7 @@ def build_plugin_tools(
                     project_tool_result=_contract.project_tool_result,
                     runtime_identity=_contract.runtime_identity,
                     on_provider_response=on_provider_response,
+                    tool_budget=_tool_budget,
                 )
 
             executor._lens_runtime_identity = contract.runtime_identity
@@ -168,6 +177,7 @@ def _execute_plugin_tool(
     project_tool_result=None,
     runtime_identity=None,
     on_provider_response=None,
+    tool_budget=None,
 ):
     """Authorize, lease, and execute one Tool without exposing secret."""
 
@@ -289,6 +299,7 @@ def _execute_plugin_tool(
             material["value"],
             endpoint,
             connection_config,
+            **(tool_budget or {}),
         )
         if callable(project_tool_result) and isinstance(result, dict) and result.get("ok") is not False:
             result = project_tool_result(tool_key, result, RESULT_MAX_BYTES)

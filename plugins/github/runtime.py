@@ -5,9 +5,12 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextvars import ContextVar
+from copy import deepcopy
 from datetime import datetime
 from email.utils import parsedate_to_datetime
+from hashlib import sha256
 from pathlib import PurePosixPath
+from threading import Lock
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -20,7 +23,7 @@ from lensnode.plugin_runtime import PluginRuntimeError
 PLUGIN_API_VERSION = 1
 PLUGIN_KEY = "github"
 PLUGIN_VERSION = "1.0.0"
-TOOL_METADATA = {"github_activity_summary": {"durable_evidence": True}}
+TOOL_METADATA = {"github_activity_summary": {"durable_evidence": True, "run_budget": True}}
 API_URL = "https://api.github.com"
 API_VERSION = "2022-11-28"
 READ_MAX_BYTES = 200_000
@@ -30,6 +33,7 @@ BODY_MAX_CHARS = 12_000
 GET_MAX_ATTEMPTS = 3
 GET_RETRY_DELAY_SECONDS = 0.25
 GET_MAX_RETRY_WAIT_SECONDS = 65.0
+ACTIVITY_DEFAULT_TIMEOUT_SECONDS = 120.0
 ACTIVITY_DEFAULT_PER_PAGE = 50
 ACTIVITY_MAX_PAGES = 10
 ACTIVITY_PULL_REQUEST_PER_PAGE = 10
@@ -43,6 +47,50 @@ ACTIVITY_RESOURCE_MAX = {
     "issues": 500,
 }
 _REQUEST_METRICS = ContextVar("github_request_metrics", default=None)
+_ACTIVITY_DEADLINE = ContextVar("github_activity_deadline", default=None)
+_ACTIVITY_SUPPLEMENT = ContextVar("github_activity_supplement", default=False)
+_ACTIVITY_RATE_LIMITS = ContextVar("github_activity_rate_limits", default=None)
+_ISSUE_SEARCH_FIELDS = ("updated", "created", "closed")
+_ISSUE_COVERED = {"complete", "empty", "disabled"}
+
+
+class _RetryableGet(PluginRuntimeError):
+    """Carry the earliest safe time for the next request."""
+
+    def __init__(self, code, retry_at):
+        super().__init__(code)
+        self.retry_at = retry_at
+
+
+class _ActivityRateLimits:
+    """Share a Connection's GitHub cooldowns among the workers of one tool call."""
+
+    def __init__(self):
+        self.repairing = False
+        self._lock = Lock()
+        self._retry_at = {}
+
+    def retry_at(self, bucket):
+        """Read the latest cooldown for a request bucket."""
+
+        with self._lock:
+            return self._retry_at.get(bucket, 0)
+
+    def defer(self, bucket, retry_at):
+        """Keep the latest provider hint when in-flight requests finish together."""
+
+        with self._lock:
+            self._retry_at[bucket] = max(retry_at, self._retry_at.get(bucket, 0))
+            return self._retry_at[bucket]
+
+    def check(self, bucket):
+        """Defer throttled work on the first pass and honor newer hints on retry."""
+
+        while (retry_at := self.retry_at(bucket)) > time.monotonic():
+            if not self.repairing or not _await_activity_retry(retry_at):
+                raise _RetryableGet("GITHUB_RATE_LIMITED", retry_at)
+
+
 TOOL_KEYS = frozenset(
     {
         "github_read_file",
@@ -90,7 +138,7 @@ def build_tool(definition, executor):
     )(invoke)
 
 
-def execute_tool(key, client, arguments, secret, endpoint, config):
+def execute_tool(key, client, arguments, secret, endpoint, config, *, run_deadline=None, max_bytes=None):
     """Execute one bounded GitHub REST request."""
 
     _endpoint(endpoint)
@@ -98,7 +146,7 @@ def execute_tool(key, client, arguments, secret, endpoint, config):
         raise PluginRuntimeError("PLUGIN_TOOL_UNSUPPORTED")
     _validate_runtime_arguments(key, arguments, config)
     if key == "github_activity_summary":
-        return _activity_summary(client, arguments, secret, config)
+        return _activity_summary(client, arguments, secret, config, run_deadline, max_bytes)
     if key == "github_read_file":
         return _read_file(client, arguments, secret)
     if key == "github_search_code":
@@ -282,23 +330,52 @@ def execute_tool(key, client, arguments, secret, endpoint, config):
     raise PluginRuntimeError("PLUGIN_TOOL_UNSUPPORTED")
 
 
-def _activity_summary(client, arguments, secret, config):
-    """Return compact activity from approved repositories in one Tool call."""
+def _activity_summary(client, arguments, secret, config, run_deadline, max_bytes):
+    """Fetch activity and supplement transient gaps before publishing evidence."""
+
+    deadline = run_deadline if run_deadline is not None else time.monotonic() + ACTIVITY_DEFAULT_TIMEOUT_SECONDS
+    rate_limits = _ActivityRateLimits()
+    first = _activity_pass(client, arguments, secret, config, deadline, rate_limits)
+    baseline = _without_activity_cursors(first)
+    if not first["_resume"] or time.monotonic() >= deadline:
+        return baseline
+
+    rate_limits.repairing = True
+    completed = _without_activity_cursors(
+        _activity_pass(client, arguments, secret, config, deadline, rate_limits, first)
+    )
+    if max_bytes is None or _activity_result_size(completed) <= max_bytes:
+        return completed
+
+    prefixes = {
+        (group["repository"], resource): len(group[resource])
+        for group in baseline["repositories"]
+        for resource in ACTIVITY_RESOURCE_MAX
+    }
+    return project_tool_result("github_activity_summary", completed, max_bytes, preserve_prefixes=prefixes)
+
+
+def _activity_pass(client, arguments, secret, config, deadline, rate_limits, previous=None):
+    """Fetch approved resources, continuing only transient gaps on the second pass."""
 
     started = time.monotonic()
-    repositories, coverage = _resolve_activity_repositories(client, arguments["repositories"], secret, config)
+    deadline_token = _ACTIVITY_DEADLINE.set(deadline)
+    supplement_token = _ACTIVITY_SUPPLEMENT.set(previous is not None)
+    rate_limit_token = _ACTIVITY_RATE_LIMITS.set(rate_limits)
+    try:
+        repositories, coverage = _resolve_activity_repositories(
+            client, arguments["repositories"], secret, config, previous and previous["coverage"],
+        )
+    finally:
+        _ACTIVITY_RATE_LIMITS.reset(rate_limit_token)
+        _ACTIVITY_SUPPLEMENT.reset(supplement_token)
+        _ACTIVITY_DEADLINE.reset(deadline_token)
     discovery_ms = int((time.monotonic() - started) * 1000)
-    since = arguments["since"]
-    until = arguments["until"]
-    per_page = _page_value(
-        arguments,
-        "per_page",
-        1,
-        100,
-        ACTIVITY_DEFAULT_PER_PAGE,
-    )
+    since, until = arguments["since"], arguments["until"]
+    per_page = _page_value(arguments, "per_page", 1, 100, ACTIVITY_DEFAULT_PER_PAGE)
+    saved = {group["repository"]: group for group in previous["repositories"]} if previous else {}
     results = {
-        repository: {
+        repository: deepcopy(saved[repository]) if repository in saved else {
             "repository": repository,
             "commits": [],
             "pull_requests": [],
@@ -307,26 +384,51 @@ def _activity_summary(client, arguments, secret, config):
         }
         for repository in repositories
     }
+    changed = previous is None or coverage != previous["coverage"]
+    jobs = [
+        (repository, resource)
+        for repository in repositories
+        for resource in ACTIVITY_RESOURCE_MAX
+        if repository not in saved or resource in results[repository].get("_pending", {})
+    ]
+    if previous is not None:
+        # Start ordinary REST repairs before Search workers can occupy the pool waiting for reset.
+        jobs.sort(key=lambda job: job[1] == "issues")
     with ThreadPoolExecutor(max_workers=8) as executor:
         futures = {
-            executor.submit(_timed_activity_resource, client, repository, resource, since, until, per_page, secret): (
-                repository, resource,
-            )
-            for repository in repositories
-            for resource in ("commits", "pull_requests", "issues")
+            executor.submit(
+                _timed_activity_resource, client, repository, resource, since, until, per_page, secret,
+                results[repository], deadline, rate_limits,
+            ): (repository, resource)
+            for repository, resource in jobs
         }
         for future in as_completed(futures):
             repository, resource = futures[future]
-            try:
-                items, possibly_truncated, metrics = future.result()
-            except (PluginRuntimeError, httpx.HTTPError) as exc:
-                error = str(exc) if isinstance(exc, PluginRuntimeError) else "GITHUB_REQUEST_FAILED"
-                results[repository].setdefault("errors", {})[resource] = error
+            update = future.result()
+            if update is None:
                 continue
-            results[repository][resource] = items
-            results[repository]["possibly_truncated"][resource] = possibly_truncated
-            results[repository].setdefault("resource_duration_ms", {})[resource] = metrics["duration_ms"]
-            results[repository].setdefault("request_metrics", {})[resource] = metrics
+            changed = True
+            items, possibly_truncated, details, metrics = update
+            result = results[repository]
+            result[resource] = items
+            result["possibly_truncated"][resource] = possibly_truncated
+            for name, value in (("errors", details.get("error")), ("_pending", details.get("pending"))):
+                entries = result.setdefault(name, {})
+                if value:
+                    entries[resource] = value
+                else:
+                    entries.pop(resource, None)
+                    if not entries:
+                        result.pop(name)
+            if resource == "issues":
+                result["issue_coverage"] = details["issue_coverage"]
+            prior_metrics = result.get("request_metrics", {}).get(resource, {})
+            metrics = {key: value + prior_metrics.get(key, 0) for key, value in metrics.items()}
+            result.setdefault("resource_duration_ms", {})[resource] = metrics["duration_ms"]
+            result.setdefault("request_metrics", {})[resource] = metrics
+    if previous is not None and not changed:
+        return previous
+    pending = bool(coverage.get("_discovery_pending")) or any(result.get("_pending") for result in results.values())
     source_complete = not coverage["repositories_truncated"] and all(
         not result.get("errors") and not any(result["possibly_truncated"].values()) for result in results.values()
     )
@@ -338,8 +440,13 @@ def _activity_summary(client, arguments, secret, config):
         "repositories": [results[repository] for repository in repositories],
         "repositories_truncated": coverage["repositories_truncated"],
         "source_coverage_complete": source_complete,
+        "_resume": pending,
         "coverage": coverage,
-        "performance": {"discovery_ms": discovery_ms, "total_ms": int((time.monotonic() - started) * 1000)},
+        "performance": {
+            "discovery_ms": (previous["performance"]["discovery_ms"] if previous else 0) + discovery_ms,
+            "total_ms": (previous["performance"]["total_ms"] if previous else 0)
+            + int((time.monotonic() - started) * 1000),
+        },
     }
 
 
@@ -368,47 +475,53 @@ def _selector_matches(selector, repository):
     )
 
 
-def _discover_activity_pages(client, selector, secret):
-    """Yield validated repository pages within a shared per-selector budget."""
+def _discover_activity_pages(client, selector, secret, cursor):
+    """Yield validated repository pages, saving the cursor of a failed request."""
 
     owner = quote(selector[:-2], safe="")
     org_path = f"/orgs/{owner}/repos"
-    paths = ["/user/repos" if selector == "*" else org_path]
-    pages_read = 0
-    for path in paths:
-        seen = set()
-        page = 1
-        while True:
-            if pages_read >= ACTIVITY_DISCOVERY_MAX_PAGES:
-                raise PluginRuntimeError("GITHUB_DISCOVERY_PAGE_LIMIT")
-            params = {"per_page": ACTIVITY_DISCOVERY_PAGE_SIZE, "page": page, "sort": "full_name"}
-            if path == "/user/repos":
-                params["affiliation"] = "owner,collaborator,organization_member"
-            try:
-                payload = _json_get(client, path, secret, params)
-            except PluginRuntimeError as exc:
-                if path == org_path and page == 1 and str(exc) == "GITHUB_NOT_FOUND":
-                    paths.append(f"/users/{owner}/repos")
-                    if secret:
-                        paths.append("/user/repos")
-                    break
-                raise
-            pages_read += 1
-            items = _items(payload)
-            repositories = [_repository_identity(item.get("full_name")) for item in items]
-            if any(repository is None for repository in repositories):
-                raise PluginRuntimeError("GITHUB_RESPONSE_INVALID")
-            yield repositories
-            if len(items) < ACTIVITY_DISCOVERY_PAGE_SIZE:
-                break
-            identities = {repository.casefold() for repository in repositories}
-            if not identities.difference(seen):
-                raise PluginRuntimeError("GITHUB_DISCOVERY_STALLED")
-            seen.update(identities)
-            page += 1
+    default_paths = ["/user/repos" if selector == "*" else org_path]
+    paths = cursor.get("paths", default_paths)
+    pages_read = cursor.get("pages_read", 0)
+    path_index = cursor.get("path_index", 0)
+    page = cursor.get("page", 1)
+    seen = set(cursor.get("seen", []))
+    while path_index < len(paths):
+        if pages_read >= ACTIVITY_DISCOVERY_MAX_PAGES:
+            raise PluginRuntimeError("GITHUB_DISCOVERY_PAGE_LIMIT")
+        path = paths[path_index]
+        params = {"per_page": ACTIVITY_DISCOVERY_PAGE_SIZE, "page": page, "sort": "full_name"}
+        if path == "/user/repos":
+            params["affiliation"] = "owner,collaborator,organization_member"
+        cursor.update(paths=paths, path_index=path_index, page=page, pages_read=pages_read)
+        try:
+            payload = _json_get(client, path, secret, params)
+        except (PluginRuntimeError, httpx.HTTPError) as exc:
+            if path == org_path and page == 1 and str(exc) == "GITHUB_NOT_FOUND":
+                paths = [*paths, f"/users/{owner}/repos", *(["/user/repos"] if secret else [])]
+                path_index += 1
+                continue
+            cursor["seen"] = sorted(seen)
+            raise
+        pages_read += 1
+        items = _items(payload)
+        repositories = [_repository_identity(item.get("full_name")) for item in items]
+        if any(repository is None for repository in repositories):
+            raise PluginRuntimeError("GITHUB_RESPONSE_INVALID")
+        yield repositories
+        if len(items) < ACTIVITY_DISCOVERY_PAGE_SIZE:
+            path_index += 1
+            page = 1
+            seen.clear()
+            continue
+        identities = {sha256(repository.casefold().encode()).hexdigest()[:24] for repository in repositories}
+        if not identities.difference(seen):
+            raise PluginRuntimeError("GITHUB_DISCOVERY_STALLED")
+        seen.update(identities)
+        page += 1
 
 
-def _resolve_activity_repositories(client, selectors, secret, config):
+def _resolve_activity_repositories(client, selectors, secret, config, previous=None):
     """Expand selectors inside the frozen scope and disclose bounded discovery."""
 
     selectors = [_activity_selector(value) for value in selectors]
@@ -424,7 +537,7 @@ def _resolve_activity_repositories(client, selectors, secret, config):
             reason="OWNER_SELECTOR_REQUIRED",
             hint="Anonymous access with an all-repositories Connection requires owner/* or explicit repositories.",
         )
-    coverage = {
+    coverage = deepcopy(previous) if previous is not None else {
         "requested_selectors": selectors,
         "resolved_repositories": [],
         "discovery_complete": True,
@@ -437,6 +550,10 @@ def _resolve_activity_repositories(client, selectors, secret, config):
         },
     }
     repositories = {}
+    pending = coverage.pop("_discovery_pending", {})
+    errors = {entry["selector"]: entry["error"] for entry in coverage["discovery_errors"]}
+    if "discovery_failed" in coverage["reasons"]:
+        coverage["reasons"].remove("discovery_failed")
 
     def add(repository):
         """Keep a bounded, deterministic set of approved repository identities."""
@@ -452,24 +569,37 @@ def _resolve_activity_repositories(client, selectors, secret, config):
             repositories[identity] = repository
         return True
 
-    for selector in selectors:
-        if "*" not in selector:
-            add(selector)
+    for repository in coverage["resolved_repositories"]:
+        add(repository)
+    if previous is None:
+        for selector in selectors:
+            if "*" not in selector:
+                add(selector)
     if not unrestricted:
         for repository in scope:
             repository = _repository_identity(repository)
             if any(_selector_matches(selector, repository) for selector in selectors):
                 add(repository)
     else:
-        discovery_selectors = list(dict.fromkeys(selector for selector in selectors if "*" in selector))
+        discovery_selectors = list(pending) if previous is not None else dict.fromkeys(
+            selector for selector in selectors if "*" in selector
+        )
         for selector in discovery_selectors:
+            cursor = pending.get(selector, {})
+            if "repository_limit" in coverage["reasons"]:
+                pending.clear()
+                break
+            if previous is not None and not _await_activity_retry(cursor["retry_at"]):
+                continue
+            pending.pop(selector, None)
+            errors.pop(selector, None)
             try:
-                for discovered in _discover_activity_pages(client, selector, secret):
+                for discovered in _discover_activity_pages(client, selector, secret, cursor):
                     for repository in discovered:
                         if _selector_matches(selector, repository) and not add(repository):
                             break
                     if "repository_limit" in coverage["reasons"]:
-                        coverage["discovery_complete"] = False
+                        pending.clear()
                         break
             except (PluginRuntimeError, httpx.HTTPError) as exc:
                 error = str(exc) if isinstance(exc, PluginRuntimeError) else "GITHUB_REQUEST_FAILED"
@@ -477,84 +607,102 @@ def _resolve_activity_repositories(client, selectors, secret, config):
                     "GITHUB_DISCOVERY_PAGE_LIMIT": "discovery_page_limit",
                     "GITHUB_DISCOVERY_STALLED": "discovery_stalled",
                 }.get(error, "discovery_failed")
-                coverage["reasons"].append(reason)
-                coverage["discovery_complete"] = False
                 if reason == "discovery_failed":
-                    coverage["discovery_errors"].append({"selector": selector, "error": error})
-            if "repository_limit" in coverage["reasons"]:
-                break
-    coverage["repositories_truncated"] |= not coverage["discovery_complete"]
+                    errors[selector] = error
+                    if previous is None and isinstance(exc, (_RetryableGet, httpx.TransportError)):
+                        pending[selector] = {**cursor, "retry_at": getattr(exc, "retry_at", 0)}
+                else:
+                    coverage["reasons"].append(reason)
+    if errors:
+        coverage["reasons"].append("discovery_failed")
+    if pending:
+        coverage["_discovery_pending"] = pending
+    coverage["discovery_errors"] = [{"selector": selector, "error": error} for selector, error in errors.items()]
+    discovery_reasons = set(coverage["reasons"]) - (set() if unrestricted else {"repository_limit"})
+    coverage["discovery_complete"] = not discovery_reasons
+    coverage["repositories_truncated"] = bool(coverage["reasons"])
     coverage["reasons"] = list(dict.fromkeys(coverage["reasons"]))
     coverage["resolved_repositories"] = list(repositories.values())
     return coverage["resolved_repositories"], coverage
 
 
-def _timed_activity_resource(*args):
-    """Measure execution separately from waiting in the bounded shared pool."""
+def _timed_activity_resource(
+    client, repository, resource, since, until, per_page, secret, previous, deadline, rate_limits=None,
+):
+    """Measure requests and keep retry context local to each worker."""
 
     started = time.monotonic()
     metrics = {"requests": 0, "rate_limits": 0, "retry_wait_ms": 0}
-    token = _REQUEST_METRICS.set(metrics)
+    metrics_token = _REQUEST_METRICS.set(metrics)
+    deadline_token = _ACTIVITY_DEADLINE.set(deadline)
+    supplement_token = _ACTIVITY_SUPPLEMENT.set(resource in previous.get("_pending", {}))
+    rate_limit_token = _ACTIVITY_RATE_LIMITS.set(rate_limits)
     try:
-        items, truncated = _activity_resource(*args)
+        result = _activity_resource(client, repository, resource, since, until, per_page, secret, previous)
         metrics["duration_ms"] = int((time.monotonic() - started) * 1000)
-        return items, truncated, metrics
+        return (*result, metrics) if result is not None else None
     finally:
-        _REQUEST_METRICS.reset(token)
+        _ACTIVITY_RATE_LIMITS.reset(rate_limit_token)
+        _ACTIVITY_SUPPLEMENT.reset(supplement_token)
+        _ACTIVITY_DEADLINE.reset(deadline_token)
+        _REQUEST_METRICS.reset(metrics_token)
 
 
-def _activity_resource(
-    client,
-    repository,
-    resource,
-    since,
-    until,
-    per_page,
-    secret,
-):
-    """Read and project one activity resource within the requested window."""
+def _await_activity_retry(retry_at):
+    """Wait for GitHub only when the wait fits within the supplemental budget."""
+
+    deadline = _ACTIVITY_DEADLINE.get()
+    now = time.monotonic()
+    delay = max(0, retry_at - now)
+    if deadline is not None and delay >= deadline - now:
+        return False
+    if delay:
+        _retry_wait(delay)
+    return True
+
+
+def _activity_error(exc, page, seen, resuming):
+    """Keep a cursor only for transient failures from the original pass."""
+
+    error = str(exc) if isinstance(exc, PluginRuntimeError) else "GITHUB_REQUEST_FAILED"
+    pending = None
+    if not resuming and isinstance(exc, (_RetryableGet, httpx.TransportError)):
+        pending = {"page": page, "seen": sorted(seen, key=str), "retry_at": getattr(exc, "retry_at", 0)}
+    return error, pending
+
+
+def _activity_resource(client, repository, resource, since, until, per_page, secret, previous):
+    """Read one resource, continuing from the last confirmed page if needed."""
 
     repository_path = quote(repository, safe="/")
     page_size = min(per_page, ACTIVITY_RESOURCE_MAX[resource])
     max_pages = ACTIVITY_MAX_PAGES
-    if resource == "pull_requests":
-        page_size = min(page_size, ACTIVITY_PULL_REQUEST_PER_PAGE)
-        max_pages = ACTIVITY_PULL_REQUEST_MAX_PAGES
+    cursor = previous.get("_pending", {}).get(resource)
     if resource == "issues":
-        return _activity_issues(
-            client,
-            repository,
-            since,
-            until,
-            page_size,
-            secret,
-        )
-    params = {"page": 1, "per_page": page_size}
+        return _activity_issues(client, repository, since, until, page_size, secret, previous, cursor)
+    if cursor and not _await_activity_retry(cursor["retry_at"]):
+        return None
     if resource == "commits":
-        params.update({"since": since, "until": until})
+        params = {"since": since, "until": until}
         path = f"/repos/{repository_path}/commits"
         projector = _activity_commit_summary
-    elif resource == "pull_requests":
-        params.update(
-            {
-                "state": "all",
-                "sort": "updated",
-                "direction": "desc",
-            }
-        )
+    else:
+        page_size = min(page_size, ACTIVITY_PULL_REQUEST_PER_PAGE)
+        max_pages = ACTIVITY_PULL_REQUEST_MAX_PAGES
+        params = {"state": "all", "sort": "updated", "direction": "desc"}
         path = f"/repos/{repository_path}/pulls"
         projector = _activity_pull_request_summary
-    items = []
-    seen = set()
+    params["per_page"] = page_size
+    items = list(previous[resource])
+    seen = set(cursor["seen"]) if cursor else set()
     result_limit = ACTIVITY_RESOURCE_MAX[resource]
-    for page in range(1, max_pages + 1):
+    for page in range(cursor["page"] if cursor else 1, max_pages + 1):
         params["page"] = page
         try:
             raw_payload = _items(_json_get(client, path, secret, params))
-        except (PluginRuntimeError, httpx.HTTPError):
-            if page == 1:
-                raise
-            return items[:result_limit], True
+        except (PluginRuntimeError, httpx.HTTPError) as exc:
+            error, pending = _activity_error(exc, page, seen, cursor is not None)
+            return items[:result_limit], True, {"error": error, "pending": pending}
         new_count = 0
         for item in raw_payload:
             identity = item.get("sha") if resource == "commits" else item.get("number")
@@ -579,91 +727,127 @@ def _activity_resource(
             if in_window:
                 items.append(projector(item))
         if not _activity_possibly_truncated(raw_payload, resource, since, page_size):
-            return items[:result_limit], len(items) > result_limit
+            return items[:result_limit], len(items) > result_limit, {}
         if len(items) >= result_limit or not new_count:
-            return items[:result_limit], True
-    return items[:result_limit], True
+            return items[:result_limit], True, {}
+    return items[:result_limit], True, {}
 
 
-def _activity_issues(
-    client,
-    repository,
-    since,
-    until,
-    page_size,
-    secret,
-):
-    """Search only issues so pull requests cannot consume the result limit."""
+def _search_activity_page(client, secret, params):
+    """Keep observed items if GitHub returns partial results before a failed retry."""
 
-    items = []
-    seen = set()
-    incomplete = False
+    observed = {}
+    attempts = 1 if _ACTIVITY_SUPPLEMENT.get() else GET_MAX_ATTEMPTS
+    for attempt in range(attempts):
+        try:
+            payload = _json_get(client, "/search/issues", secret, params, max_bytes=SEARCH_MAX_BYTES)
+            if (
+                not isinstance(payload, dict)
+                or type(payload.get("total_count")) is not int
+                or payload["total_count"] < 0
+                or not isinstance(payload.get("incomplete_results"), bool)
+            ):
+                raise PluginRuntimeError("GITHUB_RESPONSE_INVALID")
+            items = _items(payload.get("items"))
+            if any(type(item.get("number")) is not int or item["number"] <= 0 for item in items):
+                raise PluginRuntimeError("GITHUB_RESPONSE_INVALID")
+        except (PluginRuntimeError, httpx.HTTPError) as exc:
+            return list(observed.values()), None, exc
+        observed.update((item["number"], item) for item in items)
+        if not payload["incomplete_results"]:
+            return list(observed.values()), payload, None
+        delay = GET_RETRY_DELAY_SECONDS * (attempt + 1)
+        deadline = _ACTIVITY_DEADLINE.get()
+        if attempt + 1 < attempts and (deadline is None or delay < deadline - time.monotonic()):
+            _retry_wait(delay)
+        else:
+            break
+    return list(observed.values()), None, _RetryableGet("GITHUB_SEARCH_INCOMPLETE", 0)
+
+
+def _issues_disabled(client, repository, secret):
+    """Treat only explicit repository metadata as proof that Issues are disabled."""
+
+    try:
+        metadata = _json_get(client, f"/repos/{quote(repository, safe='/')}", secret, attempts=1)
+    except (PluginRuntimeError, httpx.HTTPError):
+        return False
+    return isinstance(metadata, dict) and metadata.get("has_issues") is False
+
+
+def _activity_issues(client, repository, since, until, page_size, secret, previous, cursors):
+    """Resume missing search pages without repeating completed activity qualifiers."""
+
+    items = {item["number"]: item for item in previous["issues"]}
+    coverage = dict(previous.get("issue_coverage", {}))
+    pending = dict(cursors or {})
+    repository_issues_disabled = None
     result_limit = ACTIVITY_RESOURCE_MAX["issues"]
-    for field in ("updated", "created", "closed"):
-        query_seen = set()
+    changed = False
+    for field in _ISSUE_SEARCH_FIELDS:
+        cursor = pending.get(field)
+        if cursors is not None:
+            if not cursor:
+                continue
+            if not _await_activity_retry(cursor["retry_at"]):
+                continue
+        changed = True
+        pending.pop(field, None)
+        query_seen = set(cursor["seen"]) if cursor else set()
         query = f"repo:{repository} is:issue {field}:{since}..{until}"
-        for page in range(1, ACTIVITY_MAX_PAGES + 1):
-            partial_payload = None
-            try:
-                for attempt in range(GET_MAX_ATTEMPTS):
-                    try:
-                        payload = _json_get(
-                            client,
-                            "/search/issues",
-                            secret,
-                            {"q": query, "sort": "updated", "direction": "desc", "page": page, "per_page": page_size},
-                            max_bytes=SEARCH_MAX_BYTES,
-                        )
-                        if (
-                            not isinstance(payload, dict)
-                            or type(payload.get("total_count")) is not int
-                            or payload["total_count"] < 0
-                            or not isinstance(payload.get("incomplete_results"), bool)
-                        ):
-                            raise PluginRuntimeError("GITHUB_RESPONSE_INVALID")
-                        _items(payload.get("items"))
-                    except (PluginRuntimeError, httpx.HTTPError):
-                        if partial_payload is None:
-                            raise
-                        payload = partial_payload
-                        break
-                    if not payload["incomplete_results"]:
-                        break
-                    partial_payload = payload
-                    if attempt + 1 < GET_MAX_ATTEMPTS:
-                        _retry_wait(GET_RETRY_DELAY_SECONDS * (attempt + 1))
-            except (PluginRuntimeError, httpx.HTTPError) as exc:
-                if isinstance(exc, PluginRuntimeError) and str(exc) == "GITHUB_ACCESS_DENIED":
-                    return items[:result_limit], incomplete
-                if field == "updated" and page == 1:
-                    raise
-                return items[:result_limit], True
-            raw_items = _items(payload.get("items"))
-            incomplete = incomplete or payload["incomplete_results"]
-            new_count = 0
-            for item in raw_items:
-                identity = item.get("number")
-                if identity not in query_seen:
-                    query_seen.add(identity)
-                    new_count += 1
-                if identity in seen:
-                    continue
-                seen.add(identity)
+        coverage[field] = "pagination_incomplete"
+        for page in range(cursor["page"] if cursor else 1, ACTIVITY_MAX_PAGES + 1):
+            if len(items) >= result_limit:
+                break
+            observed, payload, exc = _search_activity_page(client, secret, {
+                "q": query, "sort": "updated", "direction": "desc", "page": page, "per_page": page_size,
+            })
+            for item in observed:
                 if any(
                     _timestamp_in_window(item.get(stamp), since, until)
                     for stamp in ("updated_at", "created_at", "closed_at")
                 ):
-                    items.append(_activity_issue_summary(item))
+                    items.setdefault(item["number"], _activity_issue_summary(item))
+            if exc is not None:
+                error, retry = _activity_error(exc, page, query_seen, cursor is not None)
+                coverage[field] = {
+                    "GITHUB_ACCESS_DENIED": "access_denied",
+                    "GITHUB_RATE_LIMITED": "rate_limited",
+                    "GITHUB_SEARCH_INCOMPLETE": "pagination_incomplete",
+                    "GITHUB_ACTIVITY_BUDGET_EXHAUSTED": "budget_exhausted",
+                }.get(error, "request_failed")
+                if error == "GITHUB_ACCESS_DENIED" and repository_issues_disabled is None:
+                    repository_issues_disabled = _issues_disabled(client, repository, secret)
+                if repository_issues_disabled:
+                    return list(items.values())[:result_limit], False, {
+                        "issue_coverage": dict.fromkeys(_ISSUE_SEARCH_FIELDS, "disabled"),
+                    }
+                if retry:
+                    pending[field] = retry
+                break
+            new = {item["number"] for item in payload["items"]} - query_seen
+            query_seen.update(new)
             if len(query_seen) >= payload["total_count"]:
+                if len(items) <= result_limit:
+                    coverage[field] = "complete" if query_seen else "empty"
                 break
-            if len(items) >= result_limit or not new_count:
-                incomplete = True
+            if not new:
                 break
-        else:
-            incomplete = True
-        if len(items) >= result_limit:
-            return items[:result_limit], True
-    return items, incomplete
+    if not changed:
+        return None
+    statuses = set(coverage.values())
+    errors = {
+        "access_denied": "GITHUB_ACCESS_DENIED",
+        "rate_limited": "GITHUB_RATE_LIMITED",
+        "request_failed": "GITHUB_REQUEST_FAILED",
+        "budget_exhausted": "GITHUB_ACTIVITY_BUDGET_EXHAUSTED",
+    }
+    details = {
+        "issue_coverage": coverage,
+        "pending": pending,
+        "error": next((error for status, error in errors.items() if status in statuses), None),
+    }
+    return list(items.values())[:result_limit], bool(statuses - _ISSUE_COVERED), details
 
 
 def _activity_possibly_truncated(payload, resource, since, per_page):
@@ -1561,7 +1745,18 @@ def _labels(value):
 def _get(client, url, token, params, accept, max_bytes, truncate, *, attempts=GET_MAX_ATTEMPTS, timeout=15.0):
     """Retry transient failures within a bounded wait and preserve permanent errors."""
 
+    deadline = _ACTIVITY_DEADLINE.get()
+    supplement = _ACTIVITY_SUPPLEMENT.get()
+    rate_limits = _ACTIVITY_RATE_LIMITS.get()
+    bucket = "search" if url.startswith(f"{API_URL}/search/") else "core"
     for attempt in range(attempts):
+        if rate_limits is not None:
+            rate_limits.check(bucket)
+        request_timeout = timeout
+        if deadline is not None:
+            request_timeout = min(timeout, deadline - time.monotonic())
+            if request_timeout <= 0:
+                raise PluginRuntimeError("GITHUB_ACTIVITY_BUDGET_EXHAUSTED")
         metrics = _REQUEST_METRICS.get()
         if metrics is not None:
             metrics["requests"] += 1
@@ -1570,7 +1765,7 @@ def _get(client, url, token, params, accept, max_bytes, truncate, *, attempts=GE
                 "GET",
                 url,
                 params=params,
-                timeout=timeout,
+                timeout=request_timeout,
                 follow_redirects=False,
                 headers={
                     "Accept": accept,
@@ -1582,25 +1777,36 @@ def _get(client, url, token, params, accept, max_bytes, truncate, *, attempts=GE
                 if response.is_redirect:
                     raise PluginRuntimeError("GITHUB_REDIRECT_REJECTED")
                 rate_limited = response.status_code == 429 or (
-                    response.status_code == 403
-                    and (response.headers.get("X-RateLimit-Remaining") == "0" or response.headers.get("Retry-After"))
+                    response.status_code == 403 and (
+                        response.headers.get("X-RateLimit-Remaining") == "0"
+                        or response.headers.get("Retry-After")
+                        or _secondary_rate_limit(response)
+                    )
                 )
                 if rate_limited and metrics is not None:
                     metrics["rate_limits"] += 1
-                retryable = rate_limited or response.status_code in {408, 500, 502, 503, 504}
-                delay = GET_RETRY_DELAY_SECONDS * (attempt + 1)
-                if retryable:
-                    delay = _retry_delay(response.headers, delay, rate_limited)
-                    if attempt + 1 < attempts and delay <= GET_MAX_RETRY_WAIT_SECONDS:
+                if rate_limited or response.status_code in {408, 500, 502, 503, 504}:
+                    delay = _retry_delay(response.headers, GET_RETRY_DELAY_SECONDS * (attempt + 1), rate_limited)
+                    retry_at = time.monotonic() + delay
+                    if rate_limited and rate_limits is not None:
+                        retry_at = rate_limits.defer(bucket, retry_at)
+                        if rate_limits.repairing and attempt + 1 < attempts:
+                            continue
+                        raise _RetryableGet("GITHUB_RATE_LIMITED", retry_at)
+                    if (
+                        not supplement and attempt + 1 < attempts and delay <= GET_MAX_RETRY_WAIT_SECONDS
+                        and (deadline is None or delay < deadline - time.monotonic())
+                    ):
                         response.close()
                         _retry_wait(delay)
                         continue
-                if rate_limited:
-                    raise PluginRuntimeError("GITHUB_RATE_LIMITED")
+                    raise _RetryableGet("GITHUB_RATE_LIMITED" if rate_limited else "GITHUB_REQUEST_FAILED", retry_at)
                 if response.status_code >= 400:
                     return response.status_code, b"", False
                 body = bytearray()
                 for chunk in response.iter_bytes():
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise PluginRuntimeError("GITHUB_ACTIVITY_BUDGET_EXHAUSTED")
                     remaining = max_bytes - len(body)
                     if len(chunk) <= remaining:
                         body.extend(chunk)
@@ -1611,10 +1817,23 @@ def _get(client, url, token, params, accept, max_bytes, truncate, *, attempts=GE
                     raise PluginRuntimeError("GITHUB_RESPONSE_TOO_LARGE")
             return response.status_code, bytes(body), False
         except httpx.TransportError:
-            if attempt + 1 == attempts:
+            delay = GET_RETRY_DELAY_SECONDS * (attempt + 1)
+            if supplement or attempt + 1 == attempts or (deadline is not None and delay >= deadline - time.monotonic()):
                 raise
-            _retry_wait(GET_RETRY_DELAY_SECONDS * (attempt + 1))
+            _retry_wait(delay)
     raise AssertionError("unreachable")
+
+
+def _secondary_rate_limit(response):
+    """Recognize GitHub's headerless limit errors without exposing provider text."""
+
+    body = next(response.iter_bytes(chunk_size=8192), b"")
+    try:
+        payload = json.loads(body)
+    except (UnicodeDecodeError, ValueError):
+        return False
+    message = _string(payload.get("message"), 8192).casefold() if isinstance(payload, dict) else ""
+    return any(text in message for text in ("secondary rate limit", "abuse detection", "api rate limit exceeded"))
 
 
 def _retry_wait(delay):
@@ -1630,7 +1849,8 @@ def _retry_delay(headers, fallback, rate_limited):
     """Honor GitHub retry hints without polling before the indicated reset."""
 
     delays = [fallback]
-    for key in (("Retry-After", "X-RateLimit-Reset") if rate_limited else ("Retry-After",)):
+    keys = ("Retry-After", "X-RateLimit-Reset") if headers.get("X-RateLimit-Remaining") == "0" else ("Retry-After",)
+    for key in keys:
         try:
             hint = headers[key]
         except KeyError:
@@ -1660,14 +1880,33 @@ def _status(status):
     raise PluginRuntimeError(errors.get(status, "GITHUB_REQUEST_FAILED"))
 
 
-def project_tool_result(tool_key, result, max_bytes):
+def project_tool_result(tool_key, result, max_bytes, *, preserve_prefixes=None):
     """Declare source evidence coverage without host-side provider knowledge."""
 
     from lensnode.plugin_package_loader import load_plugin_support
 
     return load_plugin_support("activity_evidence").project_activity_result(
-        tool_key, result, max_bytes, TOOL_METADATA
+        tool_key, result, max_bytes, TOOL_METADATA, preserve_prefixes=preserve_prefixes,
     )
+
+
+def _activity_result_size(result):
+    """Measure the compact JSON returned to the host."""
+
+    envelope = {**result, "_evidence": {"complete": False}}
+    return len(json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def _without_activity_cursors(result):
+    """Return report evidence without the plugin's private continuation state."""
+
+    return {
+        **{key: value for key, value in result.items() if key != "_resume"},
+        "coverage": {key: value for key, value in result["coverage"].items() if key != "_discovery_pending"},
+        "repositories": [
+            {key: value for key, value in group.items() if key != "_pending"} for group in result["repositories"]
+        ],
+    }
 
 
 def project_tool_evidence(tool_key, result, connection_uuid):

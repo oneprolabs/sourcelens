@@ -145,11 +145,11 @@ def _record(provider, connection, resource, kind, item, since, until):
     }
 
 
-def bound_activity_result(result, max_bytes):
-    """Keep a usable bounded result and disclose every dropped resource tail."""
+def bound_activity_result(result, max_bytes, *, preserve_prefixes=None):
+    """Bound the result, trimming supplemental rows before the original evidence."""
 
     result = json.loads(_json(result))
-    while len(_json(result).encode()) > max_bytes:
+    while (excess := len(_json(result).encode()) - max_bytes) > 0:
         candidates = []
         if isinstance(result.get("items"), list) and result["items"]:
             candidates.append((result, "items"))
@@ -159,8 +159,31 @@ def bound_activity_result(result, max_bytes):
                     candidates.append((group, key))
         if not candidates:
             raise ValueError("Activity coverage metadata exceeds result budget")
-        group, key = max(candidates, key=lambda pair: len(_json(pair[0][pair[1]])))
-        group[key] = group[key][: len(group[key]) // 2]
+        supplemental = []
+        if preserve_prefixes:
+            for group, key in candidates:
+                floor = preserve_prefixes.get((group.get("repository"), key), 0)
+                if len(group[key]) > floor:
+                    supplemental.append((group, key, floor))
+        if supplemental:
+            group, key, floor = max(supplemental, key=lambda tail: len(_json(tail[0][tail[1]][tail[2]:])))
+        else:
+            group, key = max(candidates, key=lambda pair: len(_json(pair[0][pair[1]])))
+            floor = 0
+        if preserve_prefixes is not None:
+            keep = len(group[key])
+            while keep > floor and excess > 0:
+                keep -= 1
+                excess -= len(_json(group[key][keep]).encode()) + (1 if keep else 0)
+        else:
+            keep = len(group[key]) // 2
+        if key == "issues" and (coverage := group.get("issue_coverage")):
+            for field, status in coverage.items():
+                if status == "complete" and any(
+                    _in_window(item.get(f"{field}_at"), result["since"], result["until"]) for item in group[key][keep:]
+                ):
+                    coverage[field] = "result_truncated"
+        group[key] = group[key][:keep]
         if key == "items":
             group["possibly_truncated"] = True
         else:
@@ -183,7 +206,10 @@ def activity_evidence(provider, result, connection=""):
     resources = []
     for group in groups:
         resource = str(group.get("repository", group.get("project", "")))
-        resources.append({"resource": resource, "complete": not _limited(group), "errors": group.get("errors", [])})
+        coverage = {"resource": resource, "complete": not _limited(group), "errors": group.get("errors", [])}
+        if "issue_coverage" in group:
+            coverage["issue_coverage"] = group["issue_coverage"]
+        resources.append(coverage)
         for kind in ("commits", "pull_requests", "merge_requests", "issues"):
             for item in group.get(kind, []):
                 record = _record(provider, connection, resource, kind, item, since, until)
@@ -207,7 +233,7 @@ def activity_evidence(provider, result, connection=""):
     }
 
 
-def project_activity_result(tool_key, result, max_bytes, metadata):
+def project_activity_result(tool_key, result, max_bytes, metadata, *, preserve_prefixes=None):
     """Keep source facts and coverage inside the existing tool-result budget."""
 
     if metadata.get(tool_key, {}).get("durable_evidence") is not True:
@@ -216,7 +242,7 @@ def project_activity_result(tool_key, result, max_bytes, metadata):
     groups = result.get("repositories", result.get("projects", []))
     complete = not any(_limited(source) for source in [result, *groups])
     result["_evidence"] = {"complete": complete}
-    result = bound_activity_result(result, max_bytes)
+    result = bound_activity_result(result, max_bytes, preserve_prefixes=preserve_prefixes)
     groups = result.get("repositories", result.get("projects", []))
     result["_evidence"] = {"complete": complete and not any(_limited(source) for source in [result, *groups])}
-    return bound_activity_result(result, max_bytes)
+    return bound_activity_result(result, max_bytes, preserve_prefixes=preserve_prefixes)

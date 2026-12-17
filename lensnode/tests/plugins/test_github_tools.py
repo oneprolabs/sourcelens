@@ -1094,8 +1094,9 @@ def test_activity_metrics_attribute_rate_limit_wait_to_the_resource(monkeypatch)
         return httpx.Response(200, json=[])
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        items, truncated, metrics = module['_timed_activity_resource'](
-            client, 'owner/repo', 'commits', '2026-10-15T00:00:00Z', '2026-10-16T00:00:00Z', 50, 'secret'
+        items, truncated, _, metrics = module['_timed_activity_resource'](
+            client, 'owner/repo', 'commits', '2026-10-15T00:00:00Z', '2026-10-16T00:00:00Z', 50, 'secret',
+            {"commits": []}, None,
         )
     assert items == []
     assert truncated is False
