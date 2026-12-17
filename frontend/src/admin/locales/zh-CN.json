@@ -258,7 +258,6 @@
     "menu": "问答历史",
     "title": "问答历史",
     "subtitle": "跨用户与 LensNode 监控、检查并安全操作 Agent 运行。",
-    "filterKeyword": "搜索问题…",
     "filterUsername": "用户名",
     "filterLensNode": "LensNode 名称或 ID",
     "filterModel": "模型引用",
@@ -267,6 +266,7 @@
     "statusAll": "全部状态",
     "statusDone": "完成",
     "statusFailed": "失败",
+    "statusUnanswered": "未能回答（失败或阻断）",
     "statusRunning": "运行中",
     "statusQueued": "排队中",
     "statusCancelled": "已取消",
@@ -277,7 +277,6 @@
     "loading": "正在加载 Run 运维数据…",
     "loadErrorTitle": "无法加载 Run 运维数据",
     "retry": "重试",
-    "noRuns": "没有找到记录",
     "monitorEmpty": {
       "title": "还没有运行记录",
       "description": "用户向助手提问后，每次运行都会在这里留痕，可用于排障与审计。",
@@ -290,9 +289,6 @@
     "colUser": "用户",
     "colAssistant": "助手",
     "colExecutor": "助手 / LensNode",
-    "colUserAssistant": "用户 / 助手",
-    "colTokens": "Token",
-    "colQuestion": "问题",
     "colStatus": "状态",
     "executorStatus": "执行器状态",
     "businessOutcome": "业务结果",
@@ -682,16 +678,13 @@
       "INVALID_EVIDENCE_REFERENCE": "模型引用了当前快照之外的证据。",
       "MODEL_CALL_FAILED": "诊断模型调用失败。"
     },
-    "monitorTitle": "运行监控",
     "stallWarning": {
       "message": "{lead}，可能已卡住。",
       "lead": "{count} 个 Run 超过 10 分钟无活动",
       "showRunning": "只看运行中",
       "suspected": "疑似卡住"
     },
-    "allQuestions": "全部问答",
-    "historySubtitle": "租户内所有提问与回答的历史，可按助手、用户查看；需要排障时去“运行监控”",
-    "monitorSubtitle": "监控、检查并安全操作 Agent 运行（排障用；日常回看问答请切到“全部问答”）",
+    "historySubtitle": "查看租户内的问答记录，并排查单次运行。",
     "historySearch": "搜索问题 / 回答…",
     "historyDetailTab": "问答",
     "historyDetailInfo": "基本信息",
@@ -704,13 +697,7 @@
     "viewQuestionAnswer": "查看问答",
     "viewTrace": "查看运行轨迹",
     "startDate": "开始日期",
-    "endDate": "结束日期",
-    "historyResults": {
-      "completed": "已回答",
-      "failed": "未能回答",
-      "partial": "部分回答",
-      "awaiting_user_input": "待补充"
-    }
+    "endDate": "结束日期"
   },
   "management": {
     "searchMenu": "搜索菜单",

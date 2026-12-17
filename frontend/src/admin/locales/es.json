@@ -255,10 +255,9 @@
     "trajectoryDiagnostic_late_event": "Evento posterior al cierre de la llamada",
     "trajectoryDiagnostic_after_run_finished": "Evento posterior al fin de la ejecución",
     "trajectoryDiagnostic_parent_context_mismatch": "Contexto superior inconsistente",
-    "menu": "Operaciones de ejecución",
+    "menu": "Historial de preguntas y respuestas",
     "title": "Historial de preguntas y respuestas",
     "subtitle": "Monitorear, inspeccionar y operar de manera segura las ejecuciones de agentes entre usuarios y LensNodes.",
-    "filterKeyword": "Buscar pregunta…",
     "filterUsername": "Nombre de usuario",
     "filterLensNode": "Nombre o ID de LensNode",
     "filterModel": "Referencia del modelo",
@@ -267,6 +266,7 @@
     "statusAll": "Todo el estado",
     "statusDone": "Hecho",
     "statusFailed": "Fallido",
+    "statusUnanswered": "Sin respuesta (fallida o bloqueada)",
     "statusRunning": "En ejecución",
     "statusQueued": "En cola",
     "statusCancelled": "Cancelado",
@@ -277,7 +277,6 @@
     "loading": "Cargando operaciones de ejecución…",
     "loadErrorTitle": "No se pueden cargar las operaciones de ejecución",
     "retry": "Reintentar",
-    "noRuns": "No se encontraron ejecuciones",
     "monitorEmpty": {
       "title": "Aún no hay ejecuciones",
       "description": "Cuando un usuario hace una pregunta a un asistente, la ejecución aparece aquí para su revisión y auditoría.",
@@ -290,9 +289,6 @@
     "colUser": "Usuario",
     "colAssistant": "Asistente",
     "colExecutor": "Asistente / Nodo de Lentes",
-    "colUserAssistant": "Usuario / asistente",
-    "colTokens": "Tokens",
-    "colQuestion": "Pregunta",
     "colStatus": "Estado",
     "executorStatus": "Estado del ejecutor",
     "businessOutcome": "Resultado empresarial",
@@ -682,16 +678,13 @@
       "INVALID_EVIDENCE_REFERENCE": "El modelo citó evidencia fuera de esta instantánea.",
       "MODEL_CALL_FAILED": "La llamada al modelo de diagnóstico falló."
     },
-    "monitorTitle": "Supervisión de ejecuciones",
     "stallWarning": {
       "message": "{lead}. Puede estar bloqueada. | {lead}. Pueden estar bloqueadas.",
       "lead": "{count} ejecución sin actividad durante más de 10 minutos | {count} ejecuciones sin actividad durante más de 10 minutos",
       "showRunning": "Ver solo en curso",
       "suspected": "Posible bloqueo"
     },
-    "allQuestions": "Todas las preguntas",
-    "historySubtitle": "Consulta las preguntas y respuestas del inquilino por asistente y usuario; abre Supervisión para investigar problemas.",
-    "monitorSubtitle": "Inspecciona y gestiona ejecuciones; vuelve a Todas las preguntas para consultar conversaciones.",
+    "historySubtitle": "Consulta las preguntas y respuestas del inquilino e inspecciona cada ejecución.",
     "historySearch": "Buscar preguntas / respuestas…",
     "historyDetailTab": "Preguntas y respuestas",
     "historyDetailInfo": "Información básica",
@@ -704,13 +697,7 @@
     "viewQuestionAnswer": "Ver pregunta y respuesta",
     "viewTrace": "Ver traza",
     "startDate": "Fecha de inicio",
-    "endDate": "Fecha de fin",
-    "historyResults": {
-      "completed": "Respondidas",
-      "failed": "Sin respuesta",
-      "partial": "Respuesta parcial",
-      "awaiting_user_input": "Requiere información"
-    }
+    "endDate": "Fecha de fin"
   },
   "management": {
     "searchMenu": "Buscar menús",

@@ -1149,7 +1149,7 @@ test('history sends the key source with other filters and clears it through the 
   await run('fetchRuns()')
   assert.equal(params[0].api_key, 'one')
   assert.equal(params[0].assistant, 'chat')
-  assert.equal(params[0].status, 'failed')
+  assert.equal(params[0].monitor_status, 'failed')
   run('clearApiKeyFilter()')
   assert.deepEqual(JSON.parse(JSON.stringify(replacements[0].query)), {
     assistant: 'chat'
