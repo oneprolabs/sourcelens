@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: The Automation menu item now has a calendar and clock icon to distinguish it from Q&A History.
+zh-CN: 租户控制台的「自动化」使用日历时钟图标，与「问答历史」区分。
+es: La opción Automatización usa un icono de calendario con reloj para diferenciarla del historial de preguntas y respuestas.

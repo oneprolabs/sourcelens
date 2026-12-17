@@ -88,6 +88,7 @@ function sessionListContext({ archived, mutation, listing }) {
     sessionSearchQuery: ref('searched'),
     sessionSearchResults: ref([]),
     isMobile: ref(false),
+    chatRouteActive: ref(true),
     sessionsLoading: ref(false),
     sessionsError: ref(false),
     sessions: ref([session]),
@@ -133,6 +134,7 @@ function sessionListContext({ archived, mutation, listing }) {
     'switchSessionView',
     'selectSearchedSession',
     'selectSidebarSession',
+    'replaceChatLocation',
     'clearSessionSelection',
     'archiveManagedSession',
     'restoreManagedSession'

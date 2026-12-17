@@ -7,6 +7,7 @@
     <label class="admin-member-card-selection" @click.stop>
       <input
         type="checkbox"
+        class="admin-record-checkbox"
         :checked="selected"
         :disabled="disabled"
         :aria-label="

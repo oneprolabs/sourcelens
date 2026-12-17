@@ -46,8 +46,7 @@ const chatTarget = computed(() => {
   const chat = route.query.chat
   if (typeof chat === 'string' && chat.startsWith('/lens/')) {
     const target = router.resolve(chat)
-    if (['LensSmartChat', 'LensAssistantChat'].includes(target.name))
-      return target.fullPath
+    if (target.meta.workspaceView === 'chat') return target.fullPath
   }
   return { name: 'Dashboard' }
 })
@@ -55,7 +54,7 @@ const chatTarget = computed(() => {
 
 <style scoped>
 .workspace-mode {
-  @apply flex gap-0.5 rounded-lg p-0.5;
+  @apply mt-1 flex gap-0.5 rounded-lg p-0.5;
   background: var(--chat-sidebar-shortcut-surface, var(--sl-bg-selected));
 }
 .workspace-mode > * {

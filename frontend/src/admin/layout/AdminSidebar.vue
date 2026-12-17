@@ -197,7 +197,7 @@
                 @click="isMobile && $emit('close')"
                 @mouseenter="preloadRoute('/management/lens/automations')"
               >
-                <AdminNavIcon name="activity" />
+                <CalendarClock :stroke-width="1.8" aria-hidden="true" />
                 <span>{{ t('automation.title') }}</span>
               </router-link>
               <router-link
@@ -756,7 +756,7 @@
 </template>
 
 <script setup>
-import { ChevronDown } from '@lucide/vue'
+import { CalendarClock, ChevronDown } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

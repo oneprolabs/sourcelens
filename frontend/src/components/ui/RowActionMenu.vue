@@ -82,7 +82,7 @@
 
 <script setup>
 import { MoreVertical } from '@lucide/vue'
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onDeactivated, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { rowActionMenuPosition } from './rowActionMenuPosition'
 
@@ -241,6 +241,9 @@ function handleMenuKeydown(event) {
 }
 
 onBeforeUnmount(() => closeMenu())
+onDeactivated(() => {
+  if (open.value) closeMenu()
+})
 </script>
 
 <style scoped>

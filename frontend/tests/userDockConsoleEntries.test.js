@@ -63,7 +63,8 @@ async function dock({
     endTenantDelegation: endDelegation,
     Ellipsis: { render: () => null },
     LogIn: { render: () => null },
-    Shield: { render: () => null },
+    Building2: { render: () => null },
+    Globe: { render: () => null },
     CircleHelp: { render: () => null },
     BaseButton: { render: () => null },
     BaseModal: { render: () => null }
@@ -94,7 +95,8 @@ async function dock({
   for (const name of [
     'Ellipsis',
     'LogIn',
-    'Shield',
+    'Building2',
+    'Globe',
     'CircleHelp',
     'BaseButton',
     'BaseModal'
@@ -112,11 +114,11 @@ test('dual-role users see separate platform and own-tenant entries', async () =>
     }
   })
   assert.match(result.html, /management\.platformConsole/)
-  assert.match(result.html, /management\.myTenant/)
+  assert.match(result.html, /management\.tenantConsole/)
   assert.match(result.html, /href="\/management\/platform\/overview"/)
   assert.match(
     result.html,
-    /<button[^>]*>[\s\S]*?management\.myTenant<\/span><\/button>/
+    /<button[^>]*>[\s\S]*?management\.tenantConsole<\/span><\/button>/
   )
   await vm.runInContext('openMyTenant()', result.context)
   assert.equal(result.paths[0].path, '/management/overview')
@@ -128,19 +130,16 @@ test('single-role users do not get an unauthorized extra entry', async () => {
     user: { platform_role: 'super_admin', tenant_admin_access: false }
   })
   assert.match(platform.html, /management\.platformConsole/)
-  assert.doesNotMatch(platform.html, /management\.myTenant/)
+  assert.doesNotMatch(platform.html, /management\.tenantConsole/)
   const tenant = await dock({
     user: { tenant_role: 'tenant_admin', tenant_admin_access: true }
   })
-  assert.match(tenant.html, /management\.tenantManagement/)
-  assert.doesNotMatch(
-    tenant.html,
-    /management\.myTenant|management\.platformConsole/
-  )
+  assert.match(tenant.html, /management\.tenantConsole/)
+  assert.doesNotMatch(tenant.html, /management\.platformConsole/)
   const member = await dock({ user: { tenant_role: 'member' } })
   assert.doesNotMatch(
     member.html,
-    /management\.myTenant|management\.platformConsole|management\.tenantManagement/
+    /management\.tenantConsole|management\.platformConsole/
   )
 })
 

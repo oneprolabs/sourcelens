@@ -3,8 +3,10 @@
 from datetime import timedelta
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -118,8 +120,6 @@ class CurrentTenantApiTests(TestCase):
         self.assertEqual(self.member_client.get("/api/v1/tenant/logo").status_code, 403)
 
     def test_logo_upload_updates_tenant_logo(self):
-        from django.core.files.uploadedfile import SimpleUploadedFile
-
         upload = SimpleUploadedFile(
             "logo.png",
             b"\x89PNG\r\n\x1a\nfake",
@@ -146,8 +146,6 @@ class CurrentTenantApiTests(TestCase):
         )
 
     def test_logo_rejects_unsupported_type(self):
-        from django.core.files.uploadedfile import SimpleUploadedFile
-
         upload = SimpleUploadedFile(
             "logo.txt",
             b"not an image",
@@ -162,9 +160,24 @@ class CurrentTenantApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("logo", response.data)
 
-    def test_uploaded_logo_is_retrievable_only_for_its_tenant(self):
-        from django.core.files.uploadedfile import SimpleUploadedFile
+    def test_platform_admin_can_read_own_tenant_logo_from_workspace(self):
+        platform = get_user_model().objects.create_superuser(username="logo-dual-admin")
+        TenantMembership.objects.create(tenant=self.tenant, user=platform, role=TenantMembership.Role.TENANT_ADMIN)
+        workspace = APIClient()
+        workspace.force_authenticate(platform)
+        content = b"\x89PNG\r\n\x1a\nown tenant logo"
+        with TemporaryDirectory() as directory, self.settings(MEDIA_ROOT=directory):
+            upload = SimpleUploadedFile("logo.png", content, content_type="image/png")
+            self.assertEqual(
+                self.admin_client.post("/api/v1/tenant/logo", {"logo": upload}, format="multipart").status_code, 200
+            )
+            image = workspace.get("/api/v1/tenant/logo")
+            self.assertEqual(image.status_code, 200)
+            self.assertEqual(b"".join(image.streaming_content), content)
+            self.assertEqual(workspace.post("/api/v1/tenant/logo", {}, format="multipart").status_code, 403)
+            self.assertEqual(workspace.get("/api/v1/tenant/logo", HTTP_X_DELEGATION_ID=str(uuid4())).status_code, 403)
 
+    def test_uploaded_logo_is_retrievable_only_for_its_tenant(self):
         content = b"\x89PNG\r\n\x1a\nexample"
         with TemporaryDirectory() as directory, self.settings(MEDIA_ROOT=directory):
             upload = SimpleUploadedFile("logo.png", content, content_type="image/png")

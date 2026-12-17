@@ -18,7 +18,6 @@ const props = defineProps({
   // The delivered file to preview, or null when the modal is closed.
   file: { type: Object, default: null },
   drawer: { type: Boolean, default: false },
-  inPageFullscreen: { type: Boolean, default: false },
   allowHtmlSource: { type: Boolean, default: true },
   showHtmlPreviewNote: { type: Boolean, default: true }
 })
@@ -276,7 +275,7 @@ function close() {
 
 async function enterFullscreen() {
   isFullscreen.value = true
-  if (!props.inPageFullscreen && previewPanel.value?.requestFullscreen) {
+  if (previewPanel.value?.requestFullscreen) {
     try {
       await previewPanel.value.requestFullscreen()
     } catch {
@@ -290,7 +289,6 @@ async function enterFullscreen() {
 
 async function exitFullscreen() {
   if (
-    !props.inPageFullscreen &&
     document.fullscreenElement &&
     document.fullscreenElement === previewPanel.value
   ) {
@@ -311,7 +309,6 @@ function toggleFullscreen() {
 }
 
 function onFullscreenChange() {
-  if (props.inPageFullscreen) return
   isFullscreen.value = Boolean(document.fullscreenElement)
   if (!props.drawer && kind.value === 'pptx' && pptxBuffer) {
     renderPptx(pptxBuffer, loadSeq)

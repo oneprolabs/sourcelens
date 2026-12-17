@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Fullscreen previews in the report calendar now fill the screen, just like HTML attachments in chat.
+zh-CN: 报告日历的全屏预览现在会铺满屏幕，与问答中的 HTML 附件一致。
+es: La vista previa del calendario de informes ahora ocupa toda la pantalla, igual que los adjuntos HTML del chat.

@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: The workspace now shows the tenant logo for platform administrators who are also active members of that tenant.
+zh-CN: 平台管理员同时是租户的有效成员时，工作台可以正常显示该租户的标志。
+es: El espacio de trabajo muestra el logotipo del tenant a los administradores de plataforma que también son miembros activos de ese tenant.

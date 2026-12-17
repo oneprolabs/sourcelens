@@ -461,6 +461,7 @@
 
       <div class="sidebar-footer">
         <UserDock
+          v-if="chatRouteActive"
           :collapsed="sidebarCollapsedActive"
           :is-mobile="isMobile"
           @require-login="requireLogin"
@@ -2502,12 +2503,14 @@
     </main>
 
     <LoginModal
+      v-if="chatRouteActive"
       :show="showLoginModal"
       @close="showLoginModal = false"
       @success="onLoginSuccess"
     />
 
     <QaShareModal
+      v-if="chatRouteActive"
       :open="shareOpen"
       :run-uuid="shareRunUuid"
       :existing-share="shareExisting"
@@ -2522,6 +2525,7 @@
     />
 
     <BaseModal
+      v-if="chatRouteActive"
       :show="Boolean(deleteSessionTarget)"
       :title="t('lens.chat.deleteSessionTitle')"
       :close-on-backdrop="!deletingSession"
@@ -2555,12 +2559,14 @@
     </BaseModal>
 
     <FilePreviewModal
+      v-if="chatRouteActive"
       :file="previewFile"
       @close="closePreview"
       @download="downloadOutputFile"
     />
 
     <CodeCitationDrawer
+      v-if="chatRouteActive"
       :show="citationDrawerOpen"
       :citation="citationSource"
       :loading="citationSourceLoading"
@@ -2572,7 +2578,18 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  provide,
+  ref,
+  shallowReactive,
+  watch
+} from 'vue'
 import {
   Archive,
   ArchiveRestore,
@@ -2607,7 +2624,7 @@ import {
   X
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { routeLocationKey, useRouter } from 'vue-router'
 
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import AuthImage from '@/components/ui/AuthImage.vue'
@@ -2782,10 +2799,14 @@ import {
   saveRecentChat,
   workspaceSessionUuid
 } from '@/utils/recentChat'
-import { takeWorkspaceEntry } from '@/utils/workspaceNavigation'
 
-const route = useRoute()
 const router = useRouter()
+const route = shallowReactive({ ...router.currentRoute.value })
+const chatRouteActive = computed(
+  () => router.currentRoute.value.meta.workspaceView === 'chat'
+)
+provide(routeLocationKey, route)
+let pendingChatLocation
 const { t } = useI18n()
 const { showError, showSuccess, showWarning } = useToast()
 const userStore = useUserStore()
@@ -2923,6 +2944,7 @@ const renameDraft = ref('')
 const composerRef = ref(null)
 watch(composerRef, autoResizeTextarea, { flush: 'post' })
 const scrollRef = ref(null)
+let savedThreadScroll
 const composerWrapRef = ref(null)
 const mobileViewportStyle = ref({})
 const visualViewportConstrained = ref(false)
@@ -2938,7 +2960,7 @@ const elapsedSeconds = ref(0)
 let elapsedTimer = null
 let reviewingUnreadSession = false
 const answerAutoScroller = createConversationAutoScroller({
-  getElement: () => scrollRef.value,
+  getElement: () => (chatRouteActive.value ? scrollRef.value : null),
   waitForRender: nextTick,
   schedule: (callback) => window.setTimeout(callback, 100),
   cancel: (timerId) => window.clearTimeout(timerId)
@@ -4212,7 +4234,9 @@ async function openMobileSidebar() {
 }
 
 function handleSessionNavigationKey(event) {
-  if (event.defaultPrevented || event.isComposing) return
+  if (!chatRouteActive.value || event.defaultPrevented || event.isComposing) {
+    return
+  }
   if (
     event.key === 'Escape' &&
     isMobile.value &&
@@ -4319,6 +4343,7 @@ function handleCompletionStorage(event) {
 function handleCompletionVisibility() {
   const sessionUuid = selectedSessionUuid.value
   if (
+    !chatRouteActive.value ||
     reviewingUnreadSession ||
     !shouldReviewUnreadSession({
       documentRef: document,
@@ -4505,9 +4530,7 @@ function syncMobileViewport() {
   }
 }
 
-async function bootstrap({ retry = false } = {}) {
-  const initial = takeWorkspaceEntry(router.currentRoute.value, userStore)
-  const focusComposer = !retry && !initial
+async function bootstrap({ retry = false, focusComposer = !retry } = {}) {
   const generation = ++bootstrapGeneration
   if (!retry) {
     archivedAssistantName.value = null
@@ -4566,13 +4589,14 @@ async function bootstrap({ retry = false } = {}) {
   }
 
   try {
-    const loadedAssistants = await (initial?.assistants ||
-      (!retry &&
-        lensStore.takeWorkspaceEntry(
-          userStore.user,
-          userStore.delegation,
-          route.params.slug
-        )) ||
+    const stagedAssistants =
+      !retry &&
+      lensStore.takeWorkspaceEntry(
+        userStore.user,
+        userStore.delegation,
+        route.params.slug
+      )
+    const loadedAssistants = await (stagedAssistants ||
       listWorkspaceAssistants())
     if (generation !== bootstrapGeneration) return
     assistants.value = loadedAssistants
@@ -4584,7 +4608,7 @@ async function bootstrap({ retry = false } = {}) {
     if (isSmartCollaborationRoute.value) {
       selectedAssistantUuid.value = ''
       routingScopeDraft.value = []
-      await loadSessions('', { focusComposer, initial })
+      await loadSessions('', { focusComposer })
       if (generation !== bootstrapGeneration) return
       booted.value = true
       return
@@ -4595,11 +4619,10 @@ async function bootstrap({ retry = false } = {}) {
     )
 
     if (!current) {
-      const archived = await (initial?.archivedAssistant ||
-        getArchivedAssistantLink(route.params.slug))
+      const archived = await getArchivedAssistantLink(route.params.slug)
       if (generation !== bootstrapGeneration) return
       if (!archived) {
-        await router.replace({ name: 'Home' })
+        replaceChatLocation({ name: 'Home' })
         return
       }
       archivedAssistantName.value = archived.name
@@ -4612,7 +4635,7 @@ async function bootstrap({ retry = false } = {}) {
       (current.mode || current.routing_mode) === 'smart'
         ? (current.collaboration_members || []).map((member) => member.uuid)
         : []
-    await loadSessions('', { focusComposer, initial })
+    await loadSessions('', { focusComposer })
     if (generation !== bootstrapGeneration) return
     archivedAssistantName.value = null
     booted.value = true
@@ -4720,7 +4743,7 @@ function onLoginSuccess() {
 
 async function loadSessions(
   selectUuid = '',
-  { useRouteSession = true, focusComposer = true, initial } = {}
+  { useRouteSession = true, focusComposer = true } = {}
 ) {
   if (!selectedAssistant.value && !isSmartCollaborationConversation.value) {
     return
@@ -4733,11 +4756,10 @@ async function loadSessions(
   sessionsError.value = false
   let loadedSessions
   try {
-    loadedSessions = await (initial?.sessions ||
-      listSessions(selectedAssistant.value?.slug || '', {
-        routingMode: isSmartCollaborationConversation.value ? 'smart' : '',
-        archived
-      }))
+    loadedSessions = await listSessions(selectedAssistant.value?.slug || '', {
+      routingMode: isSmartCollaborationConversation.value ? 'smart' : '',
+      archived
+    })
   } catch {
     if (loadGeneration === sessionListGeneration) {
       sessionsLoading.value = false
@@ -4776,8 +4798,7 @@ async function loadSessions(
     !sessions.value.some((session) => session.uuid === requestedUuid)
   ) {
     try {
-      const requested = await (initial?.requestedSession ||
-        getSession(requestedUuid))
+      const requested = await getSession(requestedUuid)
       if (
         loadGeneration !== sessionListGeneration ||
         selectionGeneration !== sessionLoadGeneration
@@ -4808,13 +4829,13 @@ async function loadSessions(
   const updateRoute =
     route.name !== 'LensSmartChat' || route.query.panel !== 'shares'
   if (targetUuid) {
-    const loaded =
-      initial?.messageSession === targetUuid ? initial.messages : null
-    await selectSession({ uuid: targetUuid }, updateRoute, loaded)
+    await selectSession({ uuid: targetUuid }, updateRoute)
   } else {
     clearSessionSelection(updateRoute)
   }
-  if (focusComposer) await nextTick(() => composerRef.value?.focus())
+  if (focusComposer && chatRouteActive.value && !isMobile.value) {
+    await nextTick(() => composerRef.value?.focus())
+  }
 }
 
 async function loadSessionSearch() {
@@ -4947,7 +4968,7 @@ async function createNewSession(
   messages.value = []
   currentRun.value = null
   resetStreamState()
-  router.replace({
+  replaceChatLocation({
     path: route.path,
     query: { session: session.uuid }
   })
@@ -4979,7 +5000,7 @@ function clearSessionSelection(updateRoute = true) {
   clarificationAnswers.value = {}
   clarificationErrors.value = {}
   resetStreamState()
-  if (updateRoute) router.replace({ path: route.path })
+  if (updateRoute) replaceChatLocation({ path: route.path })
 }
 
 async function switchSessionView(archived) {
@@ -5396,7 +5417,7 @@ async function handlePrimaryAction() {
   await submit()
 }
 
-async function selectSession(session, updateRoute = true, initialMessages) {
+async function selectSession(session, updateRoute = true) {
   if (historyOpen.value) {
     openHistorySession(session)
     return
@@ -5427,7 +5448,7 @@ async function selectSession(session, updateRoute = true, initialMessages) {
   }
   let loadedMessages
   try {
-    loadedMessages = await (initialMessages || listMessages(session.uuid))
+    loadedMessages = await listMessages(session.uuid)
   } catch (error) {
     if (!isCurrentLoad()) return
     finishRunStatusResolution()
@@ -5452,7 +5473,7 @@ async function selectSession(session, updateRoute = true, initialMessages) {
   booted.value = true
   activateDraft(draftKeyForSession(session.uuid))
   if (updateRoute) {
-    router.replace({
+    replaceChatLocation({
       path: route.path,
       query: {
         session: session.uuid,
@@ -6453,10 +6474,46 @@ async function doDeleteSession() {
   }
 }
 
+function replaceChatLocation(location) {
+  if (chatRouteActive.value) {
+    void router.replace(location)
+  } else {
+    pendingChatLocation = { from: route.fullPath, location }
+  }
+}
+
+watch(
+  router.currentRoute,
+  (next, previous) => {
+    if (next.meta.workspaceView !== 'chat') {
+      const thread = scrollRef.value
+      if (next.meta.workspaceView === 'reports' && thread) {
+        const { scrollTop, scrollHeight, clientHeight } = thread
+        savedThreadScroll = {
+          generation: sessionLoadGeneration,
+          top: scrollHeight - clientHeight - scrollTop <= 1 ? null : scrollTop
+        }
+      }
+      return
+    }
+    // A hidden conversation keeps its own route while the report is active.
+    const changedSession =
+      previous.meta.workspaceView === 'reports' &&
+      next.path === route.path &&
+      ['session', 'archived', 'new'].some(
+        (key) => next.query[key] !== route.query[key]
+      )
+    Object.assign(route, next)
+    if (changedSession) void bootstrap({ focusComposer: false })
+  },
+  { flush: 'sync' }
+)
+
 watch(
   () => route.query.session,
   (sessionUuid) => {
     if (
+      !booted.value ||
       !['LensAssistantChat', 'LensSmartChat'].includes(route.name) ||
       (!isSmartCollaborationRoute.value &&
         route.params.slug !== selectedAssistant.value?.slug) ||
@@ -6487,6 +6544,23 @@ watch(
 )
 
 watch([() => userStore.isAuthenticated, draftOwner], () => bootstrap())
+
+onActivated(() => {
+  const thread = scrollRef.value
+  if (thread && savedThreadScroll?.generation === sessionLoadGeneration) {
+    thread.scrollTop = savedThreadScroll.top ?? thread.scrollHeight
+    answerAutoScroller.handleScroll()
+  }
+  savedThreadScroll = undefined
+  if (pendingChatLocation?.from === route.fullPath) {
+    void router.replace(pendingChatLocation.location)
+  }
+  pendingChatLocation = undefined
+})
+
+onDeactivated(() => {
+  sidebarOpen.value = false
+})
 
 function syncOnlineStatus() {
   isOffline.value = !navigator.onLine

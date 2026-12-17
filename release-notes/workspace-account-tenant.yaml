@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: The workspace account button shows the current tenant name. Its menu lists Tenant console above Platform console, with a different icon for each.
+zh-CN: 工作台账户按钮显示当前租户名称，菜单中「租户控制台」位于「平台控制台」上方，两个入口各有独立图标。
+es: El botón de la cuenta muestra el nombre de la organización actual. El menú muestra su consola encima de la consola de plataforma, con un icono distinto para cada una.

@@ -5,7 +5,6 @@ import {
   getLandingPath,
   getProtectedRouteRedirect
 } from '@/utils/platformAccess'
-import { prepareWorkspaceEntry } from '@/utils/workspaceNavigation'
 
 // The review copy must stay out of the default release build until approved.
 const publicPagePreviews =
@@ -113,13 +112,13 @@ const routes = [
     path: '/lens/reports',
     name: 'LensReports',
     component: () => import('@/pages/lens/Reports.vue'),
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, workspaceView: 'reports' }
   },
   {
     path: '/lens/chat',
     name: 'LensSmartChat',
     component: () => import('@/pages/lens/Chat.vue'),
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, workspaceView: 'chat' }
   },
   {
     path: '/lens/assistants/:slug',
@@ -132,7 +131,7 @@ const routes = [
     props: (route) => ({
       assistantSlug: route.params.slug
     }),
-    meta: { allowAnonymous: true }
+    meta: { allowAnonymous: true, workspaceView: 'chat' }
   },
   {
     path: '/lens/assistants/:slug/qa',
@@ -164,7 +163,7 @@ const routes = [
             replace: true
           }
         : true,
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, workspaceView: 'chat' }
   },
   {
     path: '/lens/admin/:pathMatch(.*)*',
@@ -279,9 +278,5 @@ router.beforeEach(async (to, from, next) => {
     next()
   }
 })
-
-router.beforeResolve((to, from) =>
-  prepareWorkspaceEntry(to, from, useUserStore())
-)
 
 export default router

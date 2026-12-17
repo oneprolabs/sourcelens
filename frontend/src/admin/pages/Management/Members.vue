@@ -137,12 +137,12 @@
 
           <div
             v-if="selectedMembers.length"
-            class="admin-bulk-toolbar member-bulk-toolbar"
+            class="admin-bulk-toolbar admin-record-bulk-toolbar"
           >
-            <div class="member-bulk-count">
+            <div class="admin-record-bulk-count">
               <BaseButton
                 variant="ghost"
-                class="member-bulk-clear"
+                class="admin-record-bulk-clear"
                 :aria-label="t('common.clearSelection')"
                 :title="t('common.clearSelection')"
                 @click="clearBulkSelection"
@@ -153,7 +153,7 @@
                 t('common.selectedCount', { count: selectedMembers.length })
               }}</span>
             </div>
-            <span class="member-bulk-separator" aria-hidden="true" />
+            <span class="admin-record-bulk-separator" aria-hidden="true" />
             <BaseButton
               v-for="(icon, action) in bulkActions"
               :key="action"
@@ -241,7 +241,7 @@
           </div>
 
           <div v-else class="admin-list-table relative min-h-0 min-w-0">
-            <div class="member-mobile-list lg:hidden">
+            <div class="admin-record-mobile-list lg:hidden">
               <label
                 class="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink-700"
               >
@@ -252,7 +252,7 @@
                     selectedMembers.length > 0 && !allPageSelected
                   "
                   :disabled="loading"
-                  class="h-4 w-4 rounded border-line text-brand-600"
+                  class="admin-record-checkbox h-4 w-4 rounded border-line text-brand-600"
                   @change="togglePageSelection"
                 />
                 {{ t('management.memberBulk.selectPage') }}
@@ -292,6 +292,7 @@
                   <th class="table-head">
                     <input
                       type="checkbox"
+                      class="admin-record-checkbox"
                       :checked="allPageSelected"
                       :indeterminate="
                         selectedMembers.length > 0 && !allPageSelected
@@ -360,6 +361,7 @@
                   <td class="px-4 py-3" @click.stop>
                     <input
                       type="checkbox"
+                      class="admin-record-checkbox"
                       :checked="
                         selectedMembers.some((row) => row.id === member.id)
                       "
@@ -504,12 +506,12 @@
         :title="detailMember?.display_name || detailMember?.username || ''"
         :subtitle="detailMember?.email || ''"
         width="5xl"
-        panel-class="member-detail-drawer"
+        panel-class="admin-record-drawer"
         @close="detailMember = null"
       >
         <template #tabs>
           <div
-            class="member-detail-tabs"
+            class="admin-record-tabs"
             role="tablist"
             :aria-label="t('management.memberDetailTabs')"
           >
@@ -667,7 +669,7 @@
                       v-model="detailForm.groupIds"
                       type="checkbox"
                       :value="group.id"
-                      class="h-4 w-4 shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
+                      class="admin-record-checkbox h-4 w-4 shrink-0 rounded border-line text-brand-600 focus:ring-brand-500"
                     />
                     <span class="min-w-0 [overflow-wrap:anywhere]">{{
                       group.name
@@ -728,7 +730,7 @@
         </div>
 
         <template #footer>
-          <div class="member-detail-footer">
+          <div class="admin-record-actions">
             <BaseButton
               variant="primary"
               size="sm"
@@ -1738,59 +1740,6 @@ onMounted(() => {
     opacity: 1;
   }
 }
-.member-bulk-toolbar {
-  gap: 10px;
-  padding: 8px 14px;
-}
-.member-bulk-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--sl-brand-strong);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.member-bulk-separator {
-  width: 1px;
-  height: 18px;
-  flex: none;
-  background: var(--sl-accent);
-  opacity: 0.25;
-}
-.member-bulk-toolbar :deep([data-ui-button]) {
-  min-height: 28px;
-  height: auto;
-  gap: 6px;
-  border-radius: 8px;
-  padding: 3px 10px;
-  font-size: 12px;
-  font-weight: 500;
-}
-.member-bulk-toolbar :deep(.member-bulk-clear) {
-  width: 28px;
-  min-width: 28px;
-  padding: 0;
-}
-.member-bulk-toolbar :deep([data-variant='outline']) {
-  border-color: var(--sl-border-strong);
-  background: var(--sl-bg-surface);
-}
-.member-bulk-toolbar :deep([data-variant='outline']:hover) {
-  background: var(--sl-bg-hover);
-}
-@media (max-width: 640px) {
-  .member-bulk-toolbar {
-    padding: 10px 16px;
-  }
-}
-@media (max-width: 820px) and (any-pointer: coarse) {
-  .member-bulk-toolbar :deep([data-ui-button]) {
-    min-height: 44px;
-  }
-  .member-bulk-toolbar :deep(.member-bulk-clear) {
-    width: 44px;
-  }
-}
 @media (max-width: 820px) {
   .member-list-toolbar .admin-toolbar-search {
     height: 36px;
@@ -1865,54 +1814,6 @@ onMounted(() => {
   }
 }
 
-:global(:root:has(.layout-admin) [data-drawer-panel].member-detail-drawer) {
-  max-width: 860px;
-  border-radius: 0;
-}
-:global(
-  :root[data-theme='dark'] .member-detail-drawer button[role='combobox']
-) {
-  border-color: var(--sl-border-strong);
-}
-:global(.member-detail-drawer [data-drawer-header]) {
-  min-height: 68px;
-  padding: 14px 18px;
-}
-:global(.member-detail-drawer [data-drawer-body]) {
-  padding: 16px 18px;
-}
-:global(.member-detail-drawer [data-drawer-footer]) {
-  padding: 12px 18px;
-}
-
-.member-detail-tabs {
-  display: flex;
-  gap: 18px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--sl-border-default);
-  padding: 0 18px;
-}
-.member-detail-tabs button {
-  display: flex;
-  height: 38px;
-  flex: none;
-  align-items: center;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  color: var(--sl-text-muted);
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.member-detail-tabs button[aria-selected='true'] {
-  border-bottom-color: var(--sl-accent);
-  color: var(--sl-brand-strong);
-  font-weight: 600;
-}
-.member-detail-tabs button:focus-visible {
-  outline: 2px solid var(--sl-accent);
-  outline-offset: -2px;
-}
 .member-login-unavailable {
   display: grid;
   min-height: 160px;
@@ -1927,12 +1828,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.member-detail-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
 }
 .member-detail-section {
   display: flex;
@@ -1979,17 +1874,11 @@ onMounted(() => {
   gap: 14px;
 }
 @media (max-width: 820px) {
-  :global(:root:has(.layout-admin) [data-drawer-panel].member-detail-drawer) {
-    max-width: 100%;
-  }
   .member-detail-kv {
     grid-template-columns: 88px minmax(0, 1fr);
   }
   .member-detail-fields {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .member-detail-footer > * {
-    flex: 1;
   }
 }
 </style>
