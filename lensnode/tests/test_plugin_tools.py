@@ -815,3 +815,115 @@ def test_snapshot_validation_failure_reaches_model_with_safe_recovery_hint():
     assert result["error"] == "TOOL_ARGUMENTS_INVALID"
     assert result["error_type"] == "request"
     assert "owner/repository" in result["hint"]
+
+
+@pytest.mark.parametrize("remaining", [20, 60])
+def test_github_activity_tool_repairs_missing_pages_within_the_run_budget(tmp_path, monkeypatch, remaining):
+    """Repair a missing page before saving evidence, unless GitHub's wait exceeds the Run budget."""
+    from lensnode.plugin_agent import prepare_agent_extensions
+
+    clock = [1000.0]
+    waits = []
+    monkeypatch.setattr("time.time", lambda: clock[0])
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+
+    def sleep(delay):
+        waits.append(delay)
+        clock[0] += delay
+
+    monkeypatch.setattr("time.sleep", sleep)
+    arguments = {
+        "repositories": ["owner/repository"],
+        "since": "2026-09-01T00:00:00Z",
+        "until": "2026-09-02T23:59:59Z",
+        "per_page": 1,
+    }
+    command = {**_command(), "remaining_run_timeout_s": 60}
+    if remaining == 20:
+        command["_plugin_tool_deadline"] = clock[0] + remaining
+    definition = {
+        "key": "github_activity_summary",
+        "description": "Read repository activity.",
+        "capability": "repository.read",
+        "side_effect": "none",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "repositories": {"type": "array", "items": {"type": "string"}},
+                "since": {"type": "string"},
+                "until": {"type": "string"},
+                "per_page": {"type": "integer"},
+            },
+            "required": list(arguments),
+        },
+    }
+    command["loaded_plugins"][0]["tools"] = [definition]
+    requests = []
+    failed_until = clock[0] + 24
+    page_failures = 0
+
+    class ActivityClient(GitHubRuntimeClient):
+        def get(self, url, **kwargs):
+            nonlocal page_failures
+            if "/plugin-runtime/snapshots/" in url:
+                response = super().get(url, **kwargs).json()
+                response["tool_key"] = definition["key"]
+                response["resolved_config"]["arguments"] = arguments
+                return httpx.Response(200, json=response)
+            if not url.endswith("/search/issues"):
+                requests.append(url.rsplit("/", 1)[-1])
+                return httpx.Response(200, json=[])
+            params = kwargs["params"]
+            field = params["q"].split()[2].split(":")[0]
+            page = params["page"]
+            requests.append((field, page))
+            if field != "closed":
+                return httpx.Response(200, json={
+                    "total_count": 1, "incomplete_results": False,
+                    "items": [{"number": {"updated": 3, "created": 4}[field],
+                               f"{field}_at": "2026-09-02T08:00:00Z"}],
+                })
+            if page == 2 and clock[0] < failed_until:
+                page_failures += 1
+                return httpx.Response(429, headers={"Retry-After": "8" if remaining == 60 else "60"})
+            return httpx.Response(200, json={
+                "total_count": 2, "incomplete_results": False,
+                "items": [{"number": page, "closed_at": "2026-09-02T08:00:00Z"}],
+            })
+
+    extensions = prepare_agent_extensions(command, tmp_path)
+    client = ActivityClient()
+    activity, = build_plugin_tools(command, _config(), client, agent_extensions=extensions)
+
+    def invoke(call_id):
+        return json.loads(activity.func(SimpleNamespace(tool_call_id=call_id), **arguments))
+
+    first = invoke("first")
+    assert "retryable" not in first
+    complete = remaining == 60
+    assert first["record_count"] == (4 if complete else 3)
+    assert first["_evidence"]["complete"] is complete
+    assert waits == ([8.0, 8.0, 8.0] if complete else [])
+    assert page_failures == (3 if complete else 1)
+    assert requests.count(("closed", 2)) == (4 if complete else 1)
+    assert set(requests) == {"commits", "pulls", ("updated", 1), ("created", 1), ("closed", 1), ("closed", 2)}
+    assert len(requests) == (9 if complete else 6)
+    assert [url for _, url, _ in client.requests if "/snapshots/" in url] == [
+        "http://gateway/api/lens/plugin-runtime/snapshots/snapshot-first/",
+    ]
+    evidence_page = json.loads(extensions.tools[0].invoke({}))
+    expected_events = {"1": "closed", "3": "updated", "4": "created"}
+    if complete:
+        expected_events["2"] = "closed"
+    assert {item["id"]: item["event"] for item in evidence_page["records"]} == expected_events
+    if complete:
+        extensions = prepare_agent_extensions(command, tmp_path)
+        activity, = build_plugin_tools(command, _config(), client, agent_extensions=extensions)
+        requests.clear()
+        assert invoke("second") == first
+        assert requests == []
+    else:
+        summary = json.loads(extensions.tools[0].invoke({"view": "activity_summary"}))
+        assert summary["sources"][0]["coverage"]["issue_gaps"] == [
+            {"resource": "owner/repository", "queries": {"closed": "rate_limited"}},
+        ]

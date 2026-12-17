@@ -9,7 +9,7 @@ from lensnode.plugin_runtime import PluginRuntimeError
 GITHUB_RUNTIME = load_runtime_contract("github", "1.0.0")
 
 
-def _execute(selectors, allowed_repositories, handler, token="github-secret"):
+def _execute(selectors, allowed_repositories, handler, token="github-secret", **budget):
     """Execute the public activity tool against a mocked GitHub boundary."""
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         return GITHUB_RUNTIME.execute_tool(
@@ -23,6 +23,7 @@ def _execute(selectors, allowed_repositories, handler, token="github-secret"):
             token,
             "https://github.com",
             {"__allowed_scope": {"repositories": allowed_repositories}},
+            **budget,
         )
 
 
@@ -34,6 +35,9 @@ def _empty_activity(request, permitted_repositories):
         assert repository in permitted_repositories
         return httpx.Response(200, json={"total_count": 0, "items": [], "incomplete_results": False})
     segments = request.url.path.strip("/").split("/")
+    if len(segments) == 3 and segments[0] == "repos":
+        assert "/".join(segments[1:]) in permitted_repositories
+        return httpx.Response(200, json={"has_issues": True})
     assert len(segments) == 4 and segments[0] == "repos"
     assert segments[-1] in {"commits", "pulls"}
     assert "/".join(segments[1:3]) in permitted_repositories
@@ -432,13 +436,14 @@ def test_all_activity_failures_retain_repository_error_details():
     assert result["repositories"][0]["errors"] == {
         "commits": "GITHUB_ACCESS_DENIED",
         "pull_requests": "GITHUB_ACCESS_DENIED",
+        "issues": "GITHUB_ACCESS_DENIED",
     }
 
 
 @pytest.mark.parametrize("status", [401, 403])
 @pytest.mark.parametrize("denied_field", ["updated", "created", "closed"])
-def test_issue_access_denied_is_ignored_without_discarding_collected_activity(status, denied_field):
-    """Inaccessible issue searches do not mark otherwise readable activity as incomplete."""
+def test_issue_access_denied_is_a_gap_without_discarding_collected_activity(status, denied_field):
+    """Inaccessible queries leave a gap while other queries still contribute evidence."""
 
     permitted = ["oneprolabs/devify-home"]
 
@@ -460,16 +465,18 @@ def test_issue_access_denied_is_ignored_without_discarding_collected_activity(st
     result = _execute(permitted, permitted, handler)
 
     repository = result["repositories"][0]
-    assert "errors" not in repository
-    assert [item["number"] for item in repository["issues"]] == ([] if denied_field == "updated" else [10])
-    assert repository["possibly_truncated"]["issues"] is False
-    assert result["source_coverage_complete"] is True
+    assert repository["errors"]["issues"] == "GITHUB_ACCESS_DENIED"
+    assert [item["number"] for item in repository["issues"]] == [10]
+    assert repository["issue_coverage"][denied_field] == "access_denied"
+    assert repository["possibly_truncated"]["issues"] is True
+    assert result["source_coverage_complete"] is False
 
 
 @pytest.mark.parametrize(
     "status,headers,error",
     [
         (429, {}, "GITHUB_RATE_LIMITED"),
+        (403, {}, "GITHUB_RATE_LIMITED"),
         (403, {"X-RateLimit-Remaining": "0"}, "GITHUB_RATE_LIMITED"),
         (403, {"Retry-After": "60"}, "GITHUB_RATE_LIMITED"),
         (500, {}, "GITHUB_REQUEST_FAILED"),
@@ -479,11 +486,19 @@ def test_issue_errors_other_than_access_denied_remain_coverage_gaps(monkeypatch,
     """Skipping issue permissions must not conceal rate limits or provider failures."""
 
     permitted = ["oneprolabs/devify-deploy"]
-    monkeypatch.setattr("time.sleep", lambda delay: None)
+    clock = [1000.0]
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+
+    def sleep(delay):
+        clock[0] += delay
+
+    monkeypatch.setattr("time.sleep", sleep)
 
     def handler(request):
         if request.url.path == "/search/issues":
-            return httpx.Response(status, headers=headers, json={"message": "unavailable"})
+            return httpx.Response(
+                status, headers=headers, json={"message": "You have exceeded a secondary rate limit."},
+            )
         return _empty_activity(request, permitted)
 
     result = _execute(permitted, permitted, handler)
@@ -518,7 +533,7 @@ def test_incomplete_issue_search_is_retried_before_declaring_a_coverage_gap(monk
 
     result = _execute(permitted, permitted, handler)
 
-    assert len(attempts) == (2 if recovers else 3)
+    assert len(attempts) == (2 if recovers else 4)
     assert delays == ([0.25] if recovers else [0.25, 0.5])
     assert result["source_coverage_complete"] is recovers
     repository = result["repositories"][0]
@@ -588,7 +603,7 @@ def test_shared_pool_does_not_wait_for_a_slow_repository_batch(monkeypatch):
                 assert later_repository_started.wait(3), 'Later repositories were blocked behind a batch barrier'
             if repository == repositories[-1]:
                 later_repository_started.set()
-            return [], False
+            return [], False, {"issue_coverage": {}} if kind == "issues" else {}
         finally:
             with lock:
                 active -= 1
@@ -601,3 +616,168 @@ def test_shared_pool_does_not_wait_for_a_slow_repository_batch(monkeypatch):
     assert all(set(item['resource_duration_ms']) == {'commits', 'pull_requests', 'issues'}
                for item in result['repositories'])
     assert result['performance']['total_ms'] >= result['performance']['discovery_ms']
+
+
+@pytest.mark.parametrize("disabled", [True, False])
+def test_explicitly_disabled_issues_are_distinct_from_a_successful_empty_search(disabled):
+    """Only explicit repository metadata can turn denied search into disabled coverage."""
+    permitted = ["oneprolabs/a"]
+
+    def handler(request):
+        if request.url.path == "/repos/oneprolabs/a":
+            assert disabled
+            return httpx.Response(200, json={"has_issues": False})
+        if request.url.path == "/search/issues" and disabled:
+            return httpx.Response(403, json={"message": "denied"})
+        return _empty_activity(request, permitted)
+
+    result = _execute(permitted, permitted, handler)
+    assert result["source_coverage_complete"] is True
+    repository = result["repositories"][0]
+    assert repository["issues"] == []
+    assert set(repository["issue_coverage"].values()) == ({"disabled"} if disabled else {"empty"})
+
+
+def test_discovery_wait_does_not_start_new_activity_after_the_budget_expires(monkeypatch):
+    """Discovery and activity queries spend time against the same deadline."""
+    clock = [1000.0]
+    requests = []
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+
+    def handler(request):
+        requests.append(request.url.path)
+        if request.url.path == "/orgs/oneprolabs/repos":
+            clock[0] += 5
+            return httpx.Response(200, json=[{"full_name": "oneprolabs/new"}])
+        pytest.fail("The plugin started repository activity after the deadline")
+
+    result = _execute(["oneprolabs/a", "oneprolabs/*"], ["*"], handler, run_deadline=1004)
+    assert requests == ["/orgs/oneprolabs/repos"]
+    assert result["source_coverage_complete"] is False
+    assert result["coverage"]["resolved_repositories"] == ["oneprolabs/a"]
+    assert set(result["repositories"][0]["issue_coverage"].values()) == {"budget_exhausted"}
+
+
+def test_transient_discovery_failure_resumes_the_missing_page_only(monkeypatch):
+    """Preserve the repositories and activity already collected before discovery failed."""
+    first_page = [f"oneprolabs/repo-{number}" for number in range(100)]
+    last_repo = "oneprolabs/new"
+    allowed = [*first_page, last_repo]
+    pages = []
+    activities = []
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    def handler(request):
+        if request.url.path == "/orgs/oneprolabs/repos":
+            page = int(request.url.params["page"])
+            pages.append(page)
+            if page == 2 and len(pages) <= 4:
+                return httpx.Response(503)
+            return httpx.Response(200, json=[
+                {"full_name": name} for name in (first_page if page == 1 else [last_repo])
+            ])
+        activities.append((request.url.path, request.url.params.get("q")))
+        return _empty_activity(request, allowed)
+
+    completed = _execute(["oneprolabs/*"], ["*"], handler)
+    assert pages == [1, 2, 2, 2, 2]
+    assert len(activities) == len(set(activities)) == 5 * len(allowed)
+    assert completed["coverage"]["resolved_repositories"] == allowed
+    assert completed["source_coverage_complete"] is True
+
+
+def test_supplement_overflow_keeps_prior_records_and_other_successful_repairs(monkeypatch):
+    """Fit new rows in the remaining budget without restoring stale query errors."""
+    permitted = ["oneprolabs/a", "oneprolabs/b"]
+    closed_requests = dict.fromkeys(permitted, 0)
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    def handler(request):
+        if request.url.path != "/search/issues":
+            return _empty_activity(request, permitted)
+        selector, _, qualifier = request.url.params["q"].split()
+        repository = selector.removeprefix("repo:")
+        field = qualifier.split(":")[0]
+        page = int(request.url.params["page"])
+        if field == "closed" and page == 1:
+            closed_requests[repository] += 1
+            if closed_requests[repository] <= 3:
+                return httpx.Response(503)
+        numbers = []
+        if repository == permitted[0]:
+            numbers = range(171, 301) if field == "closed" else range(1, 171)
+        items = [
+            {"number": number, "title": "x" * 300, "labels": ["x" * 240] * 16, f"{field}_at": "2026-09-02T08:00:00Z"}
+            for number in numbers[(page - 1) * 50:page * 50]
+        ]
+        return httpx.Response(200, json={"total_count": len(numbers), "items": items, "incomplete_results": False})
+
+    result = _execute(permitted, permitted, handler, max_bytes=900_000)
+    projected = GITHUB_RUNTIME.project_tool_result("github_activity_summary", result, 900_000)
+    assert closed_requests == dict.fromkeys(permitted, 4)
+    assert projected["_evidence"]["complete"] is False
+    first, second = projected["repositories"]
+    assert [item["number"] for item in first["issues"][:170]] == list(range(1, 171))
+    assert 170 < len(first["issues"]) < 300
+    assert first["issue_coverage"]["closed"] == "result_truncated"
+    assert second["issue_coverage"]["closed"] == "empty"
+    assert all("errors" not in group for group in (first, second))
+
+
+def test_search_rate_limit_is_shared_across_repository_workers(monkeypatch):
+    """Only already-started searches may reach GitHub after a shared bucket is throttled."""
+    permitted = [f"oneprolabs/repo-{number}" for number in range(20)]
+    search_requests, rest_requests = [], []
+    monkeypatch.setattr("time.monotonic", lambda: 1000.0)
+
+    def sleep(_):
+        pytest.fail("The provider's wait exceeds the remaining Run budget")
+
+    monkeypatch.setattr("time.sleep", sleep)
+
+    def handler(request):
+        if request.url.path == "/search/issues":
+            search_requests.append(request.url.params["q"])
+            return httpx.Response(429, headers={"Retry-After": "60", "X-RateLimit-Resource": "search"})
+        rest_requests.append(request.url.path)
+        return _empty_activity(request, permitted)
+
+    result = _execute(permitted, permitted, handler, run_deadline=1020)
+    assert 1 <= len(search_requests) <= 8
+    assert set(rest_requests) == {f"/repos/{repo}/{kind}" for repo in permitted for kind in ("commits", "pulls")}
+    assert result["source_coverage_complete"] is False
+    assert all(set(group["issue_coverage"].values()) == {"rate_limited"} for group in result["repositories"])
+
+    fresh = _execute(permitted, permitted, lambda request: _empty_activity(request, permitted), run_deadline=1020)
+    assert fresh["source_coverage_complete"] is True
+
+
+@pytest.mark.parametrize("remaining,recovers", [(89, False), (120, True)])
+def test_long_search_backoff_uses_the_run_deadline(monkeypatch, remaining, recovers):
+    """Wait beyond the generic GET limit when the activity Run has time to recover."""
+    permitted = ["oneprolabs/a"]
+    clock = [1000.0]
+    waits, searches = [], []
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("time.time", lambda: clock[0])
+
+    def sleep(delay):
+        waits.append(delay)
+        clock[0] += delay
+
+    monkeypatch.setattr("time.sleep", sleep)
+
+    def handler(request):
+        if request.url.path == "/search/issues":
+            searches.append(request.url.params["q"].split()[2].split(":")[0])
+            if clock[0] < 1090:
+                assert len(searches) == 1, "GitHub was queried before Retry-After elapsed"
+                return httpx.Response(429, headers={"Retry-After": "90"})
+        return _empty_activity(request, permitted)
+
+    result = _execute(permitted, permitted, handler, run_deadline=1000 + remaining)
+    assert waits == ([90.0] if recovers else [])
+    assert searches == (["updated", "updated", "created", "closed"] if recovers else ["updated"])
+    assert result["source_coverage_complete"] is recovers
+    expected = "empty" if recovers else "rate_limited"
+    assert set(result["repositories"][0]["issue_coverage"].values()) == {expected}

@@ -89,7 +89,7 @@ def test_commit_activity_collects_multiple_pages(provider):
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         if provider == "github":
-            items, truncated = _function(provider, "_activity_resource")(
+            items, truncated, _ = _function(provider, "_activity_resource")(
                 client,
                 "owner/repo",
                 "commits",
@@ -97,6 +97,7 @@ def test_commit_activity_collects_multiple_pages(provider):
                 UNTIL,
                 50,
                 "",
+                {"commits": []},
             )
         else:
             items, truncated = _function(provider, "_gitlab_activity_resource")(
@@ -134,7 +135,9 @@ def test_github_closed_issue_is_included_even_if_updated_after_the_window():
         return httpx.Response(200, json={"total_count": len(items), "incomplete_results": False, "items": items})
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        items, truncated = _function("github", "_activity_issues")(client, "owner/repo", SINCE, UNTIL, 50, "")
+        items, truncated, _ = _function("github", "_activity_issues")(
+            client, "owner/repo", SINCE, UNTIL, 50, "", {"issues": []}, None,
+        )
     assert [item["number"] for item in items] == [7]
     assert len(queries) == 3
     assert truncated is False
@@ -237,7 +240,7 @@ def test_invalid_later_page_keeps_first_page_and_marks_partial(provider):
             payload = {
                 "total_count": 100,
                 "incomplete_results": False,
-                "items": [{"number": i, "updated_at": STAMP} for i in range(50)],
+                "items": [{"number": i + 1, "updated_at": STAMP} for i in range(50)],
             }
         return httpx.Response(200, json=payload)
 
@@ -254,6 +257,8 @@ def test_invalid_later_page_keeps_first_page_and_marks_partial(provider):
                 ZoneInfo("UTC"),
             )
         else:
-            items, truncated = _function(provider, "_activity_issues")(client, "owner/repo", SINCE, UNTIL, 50, "")
+            items, truncated, _ = _function(provider, "_activity_issues")(
+                client, "owner/repo", SINCE, UNTIL, 50, "", {"issues": []}, None,
+            )
     assert len(items) == (100 if provider == "jira" else 50)
     assert truncated is True
