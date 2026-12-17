@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: The report calendar and conversations now use the same size for sidebar collapse and expand icons.
+zh-CN: 报告日历和会话的侧栏收起与展开图标现在尺寸一致。
+es: Los iconos para contraer y expandir la barra lateral tienen el mismo tamaño en el calendario de informes y en las conversaciones.

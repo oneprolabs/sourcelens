@@ -624,8 +624,11 @@
               aria-controls="chat-sidebar"
               @click="sidebarCollapsed = !sidebarCollapsed"
             >
-              <PanelLeftOpen v-if="sidebarCollapsedActive" aria-hidden="true" />
-              <PanelLeftClose v-else aria-hidden="true" />
+              <component
+                :is="sidebarCollapsedActive ? PanelLeftOpen : PanelLeftClose"
+                :stroke-width="2.1"
+                aria-hidden="true"
+              />
             </button>
             <div class="chat-header-assistant">
               <AssistantSwitcher
@@ -7124,10 +7127,6 @@ onBeforeUnmount(() => {
 .chat-header-sidebar-toggle {
   @apply static h-[30px] w-[30px] rounded-lg transition-colors;
   color: var(--chat-muted-ink);
-}
-
-.chat-header-sidebar-toggle svg {
-  @apply h-4 w-4;
 }
 
 .chat-header-assistant {
