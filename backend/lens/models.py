@@ -3056,7 +3056,7 @@ class AutomationExecution(TimestampedUUIDModel):
 
 
 class AutomationReport(TimestampedUUIDModel):
-    """Published artifact and immutable access scope for a successful timer run."""
+    """Published artifact and immutable access scope for a scheduled run."""
 
     execution = models.OneToOneField(AutomationExecution, on_delete=models.CASCADE, related_name="report")
     assistant = models.ForeignKey(Assistant, null=True, on_delete=models.SET_NULL)
