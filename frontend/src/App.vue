@@ -1,9 +1,20 @@
 <template>
   <div id="app" class="min-h-screen bg-surface-sunken">
     <ErrorBoundary>
-      <router-view
-        :key="$route.meta.notificationScope || $route.meta.modelScope"
-      />
+      <router-view v-slot="{ Component, route }">
+        <KeepAlive
+          v-if="route.meta.workspaceView"
+          :key="workspaceScope"
+          :include="workspaceViews"
+        >
+          <component :is="Component" />
+        </KeepAlive>
+        <component
+          :is="Component"
+          v-else
+          :key="route.meta.notificationScope || route.meta.modelScope"
+        />
+      </router-view>
     </ErrorBoundary>
     <Teleport to="body">
       <UserSettingsModal
@@ -19,6 +30,7 @@
 
 <script setup>
 import {
+  computed,
   defineAsyncComponent,
   onBeforeUnmount,
   onMounted,
@@ -49,6 +61,25 @@ const router = useRouter()
 const uiStore = useUiStore()
 const preferencesStore = usePreferencesStore()
 const sessionActivity = useSessionActivity()
+const workspaceScope = ref(0)
+const workspaceViews = computed(() => {
+  const workspace = router.currentRoute.value.meta.workspaceView
+  const { delegation, isAuthenticated } = userStore
+  return workspace &&
+    isAuthenticated &&
+    (!delegation || Date.parse(delegation.expires_at) > Date.now())
+    ? ['Chat', 'Reports']
+    : []
+})
+watch(
+  [() => userStore.user, () => userStore.delegation],
+  ([, delegation], [previousUser, previousDelegation]) => {
+    if (previousUser || delegation !== previousDelegation) {
+      workspaceScope.value += 1
+    }
+  },
+  { flush: 'sync' }
+)
 const settingsRequested = ref(false)
 watch(
   () => uiStore.settingsOpen,

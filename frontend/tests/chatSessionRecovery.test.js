@@ -52,6 +52,7 @@ function chatContext(overrides = {}) {
     seenStepEventCounts: new Map(),
     streamTextBuffer: { flush() {}, clear() {} },
     route: { path: '/chat' },
+    chatRouteActive: ref(true),
     router: { replace() {} },
     window: { localStorage: {} },
     listMessages: async () => [],
@@ -88,6 +89,7 @@ function chatContext(overrides = {}) {
   })
   const names = [
     'selectSession',
+    'replaceChatLocation',
     'maybeResumeActiveRun',
     'finishSubmittedRun',
     'handleEvent',
@@ -124,6 +126,19 @@ test('switching sessions immediately detaches the old run while history is loadi
   assert.equal(oldController.signal.aborted, true)
   history.resolve([])
   await loading
+})
+
+test('a session loaded while reports are open does not navigate away from reports', async () => {
+  const history = deferred()
+  const context = chatContext({ listMessages: () => history.promise })
+  context.router.replace = () => assert.fail('The report route was replaced')
+  const loading = context.selectSession({ uuid: 'b' })
+
+  context.chatRouteActive.value = false
+  history.resolve([{ role: 'user', content: 'A question' }])
+  await loading
+
+  assert.equal(context.messages.value[0].content, 'A question')
 })
 
 test('session sharing waits for the selected history and uses its latest answer', async () => {

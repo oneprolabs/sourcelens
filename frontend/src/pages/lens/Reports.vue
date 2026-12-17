@@ -11,6 +11,7 @@
         <WorkspaceMode reports :compact="sidebarCollapsed" />
       </div>
       <ReportTaskFilter
+        v-if="month"
         v-show="!sidebarCollapsed"
         v-model="selected"
         v-model:search="taskSearch"
@@ -19,7 +20,11 @@
         class="report-task-filter"
       />
       <div class="report-sidebar-footer">
-        <UserDock :collapsed="sidebarCollapsed" @open-my-shares="openMyShares" />
+        <UserDock
+          v-if="reportRouteActive"
+          :collapsed="sidebarCollapsed"
+          @open-my-shares="openMyShares"
+        />
       </div>
     </aside>
     <main class="report-content">
@@ -119,7 +124,11 @@
               {{ t('reportCalendar.retry') }}
             </button>
           </p>
-          <p v-if="loading" role="status" class="mb-2 text-sm text-theme-muted">
+          <p
+            v-if="loading && !month"
+            role="status"
+            class="mb-2 text-sm text-theme-muted"
+          >
             {{ t('common.loading') }}
           </p>
           <div v-if="month" class="calendar-scroll">
@@ -215,6 +224,7 @@
       </section>
     </main>
     <BaseDrawer
+      v-if="reportRouteActive"
       :show="isMobile && mobileSidebarOpen"
       :title="t('reportCalendar.tasks')"
       side="left"
@@ -230,6 +240,7 @@
         <WorkspaceMode reports />
       </template>
       <ReportTaskFilter
+        v-if="month"
         v-model="selected"
         v-model:search="taskSearch"
         :tasks="tasks"
@@ -242,6 +253,7 @@
       </template>
     </BaseDrawer>
     <BaseDrawer
+      v-if="reportRouteActive"
       :show="!!openDate || !!detailId"
       :title="
         t(detailId ? 'reportCalendar.details' : 'reportCalendar.dayReports')
@@ -371,10 +383,10 @@
       </template>
     </BaseDrawer>
     <FilePreviewModal
+      v-if="reportRouteActive"
       :file="previewFile"
       :allow-html-source="!!previewFile && isHtmlFile(previewFile)"
       :show-html-preview-note="false"
-      in-page-fullscreen
       @close="previewIndex = -1"
       @download="download"
     >
@@ -431,7 +443,7 @@ import {
   PanelLeftOpen,
   Presentation
 } from '@lucide/vue'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -449,7 +461,6 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useWorkspaceSidebar } from '@/composables/useWorkspaceSidebar'
-import { useUserStore } from '@/store/user'
 import { fetchAuthenticatedFile } from '@/utils/authenticatedFile'
 import { extensionOf } from '@/utils/filePreview'
 import {
@@ -458,17 +469,18 @@ import {
   reportTaskColors,
   shiftMonth
 } from '@/utils/reportCalendar'
-import { takeWorkspaceEntry } from '@/utils/workspaceNavigation'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const userStore = useUserStore()
+const reportRouteActive = computed(() => route.name === 'LensReports')
+const CALENDAR_MAX_AGE_MS = 60_000
 const loading = ref(false)
 const error = ref(false)
 const zone = ref('UTC')
 const month = ref('')
 let requestedMonth
+let calendarLoadedAt = 0
 const tasks = ref([])
 const taskColors = computed(() => reportTaskColors(tasks.value))
 const rows = ref([])
@@ -600,13 +612,12 @@ function reportTime(report) {
   }).format(new Date(report.scheduled_at))
 }
 
-async function load(target = requestedMonth, initialReports) {
+async function load(target = requestedMonth) {
   requestedMonth = target
   loading.value = true
   error.value = false
   try {
-    const data = await (initialReports ||
-      listAutomationReports(target || undefined))
+    const data = await listAutomationReports(target || undefined)
     const oldTasks = new Set(tasks.value.map(({ uuid }) => uuid))
     const oldSelected = new Set(selected.value)
     tasks.value = data.tasks
@@ -616,6 +627,7 @@ async function load(target = requestedMonth, initialReports) {
     month.value = data.month
     zone.value = data.time_zone
     rows.value = data.reports
+    calendarLoadedAt = Date.now()
   } catch {
     error.value = true
   } finally {
@@ -662,11 +674,15 @@ async function backToDay() {
   button?.focus()
 }
 
-function closeReport() {
+function clearReport() {
   detailId.value = ''
   detail.value = null
   detailError.value = false
   previewIndex.value = -1
+}
+
+function closeReport() {
+  clearReport()
   if (route.query.report) {
     const query = { ...route.query }
     delete query.report
@@ -716,10 +732,25 @@ async function download(file) {
   }
 }
 
-onMounted(() => {
-  const initial = takeWorkspaceEntry(router.currentRoute.value, userStore)
-  load(undefined, initial?.reports)
-  if (typeof route.query.report === 'string') openReport(route.query.report)
+watch(
+  () => (reportRouteActive.value ? route.query.report : false),
+  (uuid, previous) => {
+    if (typeof uuid === 'string') {
+      void openReport(uuid)
+    } else if (uuid === false || typeof previous === 'string') {
+      mobileSidebarOpen.value = false
+      openDate.value = ''
+      clearReport()
+    }
+  },
+  { immediate: true }
+)
+
+onMounted(() => load())
+onActivated(() => {
+  if (!loading.value && Date.now() - calendarLoadedAt >= CALENDAR_MAX_AGE_MS) {
+    void load()
+  }
 })
 </script>
 

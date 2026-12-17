@@ -169,7 +169,7 @@ test('ignores a stale session list after switching to archived sessions', async 
   const source = await chatSource()
 
   assert.match(source, /const loadGeneration = \+\+sessionListGeneration/)
-  assert.match(source, /loadedSessions = await \(initial\?\.sessions \|\|\s*listSessions\(/)
+  assert.match(source, /loadedSessions = await listSessions\(/)
   assert.match(source, /if \(loadGeneration !== sessionListGeneration\) return/)
   assert.match(
     source,
