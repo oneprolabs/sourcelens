@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 
 from accounts.access import get_user_membership, get_user_tenant
 from accounts.audit import record_audit
-from accounts.permissions import HasPlatformSuperAdmin, HasTenantAdminAccess
+from accounts.permissions import HasTenantAdminAccess
 from accounts.principals import ApiKeyPrincipal
 from accounts.serializers import CurrentTenantSerializer
 from accounts.services.member_management import CanManageTenantMembers, member_version, require_member_authority
@@ -80,15 +80,12 @@ class CanReadTenantLogo(BasePermission):
     """Allow active tenant members and valid delegations to read their logo."""
 
     def has_permission(self, request, view):
-        from accounts.delegation import can_manage_membership_tenant, is_delegated_request
+        from accounts.delegation import can_manage_membership_tenant
 
         user = request.user
         if not user or not user.is_authenticated or not user.is_active or isinstance(user, ApiKeyPrincipal):
             return False
-        if is_delegated_request():
-            return HasTenantAdminAccess().has_permission(request, view)
-        membership = get_user_membership(user)
-        return not HasPlatformSuperAdmin().has_permission(request, view) and can_manage_membership_tenant(membership)
+        return can_manage_membership_tenant(get_user_membership(user))
 
 
 class TenantLogoView(APIView):

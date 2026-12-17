@@ -61,27 +61,30 @@
         </span>
       </div>
       <template v-if="isAdmin">
-        <router-link
-          :to="getManagementEntry(userStore.userInfo)"
-          class="dock-link sl-dropdown-item sl-dropdown-list-item"
-          @click="openAdminConsole"
-        >
-          <Shield :size="18" aria-hidden="true" />
-          <span>{{ t(managementLabel) }}</span>
-        </router-link>
         <button
           v-if="
-            isPlatformAdmin(userStore.userInfo) &&
-            userStore.userInfo?.tenant_admin_access
+            isPlatformAdministrator && userStore.userInfo?.tenant_admin_access
           "
           type="button"
           class="dock-link sl-dropdown-item sl-dropdown-list-item"
           :disabled="enteringMyTenant"
           @click="openMyTenant"
         >
-          <Shield :size="18" aria-hidden="true" />
-          <span>{{ t('management.myTenant') }}</span>
+          <Building2 :size="18" aria-hidden="true" />
+          <span>{{ t('management.tenantConsole') }}</span>
         </button>
+        <router-link
+          :to="getManagementEntry(userStore.userInfo)"
+          class="dock-link sl-dropdown-item sl-dropdown-list-item"
+          @click="openAdminConsole"
+        >
+          <component
+            :is="isPlatformAdministrator ? Globe : Building2"
+            :size="18"
+            aria-hidden="true"
+          />
+          <span>{{ t(managementLabel) }}</span>
+        </router-link>
         <hr />
       </template>
       <button
@@ -228,7 +231,7 @@ import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { onClickOutside, useElementSize } from '@vueuse/core'
-import { CircleHelp, Ellipsis, LogIn, Shield } from '@lucide/vue'
+import { Building2, CircleHelp, Ellipsis, Globe, LogIn } from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { endTenantDelegation } from '@/api/platform'
@@ -264,10 +267,13 @@ const { height: dockHeight } = useElementSize(dockMenuRef)
 const isCollapsed = computed(() => props.collapsed && !props.isMobile)
 const isAnonymous = computed(() => !userStore.isAuthenticated)
 const isAdmin = computed(() => userStore.userHasFeature('admin_console'))
-const managementLabel = computed(() =>
+const isPlatformAdministrator = computed(() =>
   isPlatformAdmin(userStore.userInfo)
+)
+const managementLabel = computed(() =>
+  isPlatformAdministrator.value
     ? 'management.platformConsole'
-    : 'management.tenantManagement'
+    : 'management.tenantConsole'
 )
 const accountEmail = computed(() => userStore.userInfo?.email || '')
 
@@ -285,22 +291,12 @@ const userInitial = computed(
   () => Array.from(displayName.value.trim())[0]?.toUpperCase() || 'U'
 )
 
-const subtitle = computed(() => {
-  const { tenant, tenant_role: role } = userStore.userInfo || {}
-  if (isPlatformAdmin(userStore.userInfo))
-    return t('management.platformConsole')
-  if (!tenant?.name) return t('platforms.workspace')
-  return [
-    role === 'tenant_admin'
-      ? t('management.tenantAdminRole')
-      : role === 'member'
-        ? t('management.memberRole')
-        : '',
-    tenant.name
-  ]
-    .filter(Boolean)
-    .join(' · ')
-})
+const subtitle = computed(
+  () =>
+    userStore.delegation?.tenant?.name ||
+    userStore.userInfo?.tenant?.name ||
+    t('platforms.workspace')
+)
 
 watch(
   () => props.isMobile,
