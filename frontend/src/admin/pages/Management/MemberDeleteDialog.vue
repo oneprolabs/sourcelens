@@ -2,10 +2,15 @@
   <BaseModal
     :show="targets.length > 0"
     :title="t('management.memberDelete.title')"
+    :icon="result ? undefined : Trash2"
+    :description-id="result ? undefined : descriptionId"
+    :close-on-backdrop="!saving"
+    confirmation
+    fit-visual-viewport
     @close="close"
   >
     <div class="space-y-4">
-      <p class="text-sm text-danger-700">
+      <p v-if="!result" :id="descriptionId" class="confirmation-description">
         {{ t('management.memberDelete.warning') }}
       </p>
       <BaseLoading v-if="loading" />
@@ -108,7 +113,8 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { Trash2 } from '@lucide/vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
@@ -119,6 +125,7 @@ import { operationSkipMessage } from '@/utils/operationSkipMessages'
 const props = defineProps({ targets: { type: Array, default: () => [] } })
 const emit = defineEmits(['close', 'applied'])
 const { t } = useI18n()
+const descriptionId = useId()
 const snapshot = ref([])
 const review = ref(null)
 const confirmations = ref({})

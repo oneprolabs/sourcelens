@@ -691,37 +691,23 @@
       @keep="discardConfirmOpen = false"
     />
 
-    <BaseModal
+    <ConfirmDeleteModal
       :show="Boolean(archiveConfirmRow)"
       :title="t('lensAdmin.assistantDetail.archiveTitle')"
+      :message="
+        t('lensAdmin.assistantDetail.archiveMessage', {
+          name: archiveConfirmRow?.name || ''
+        })
+      "
+      :confirm-text="t('lensAdmin.pages.assistants.archive')"
+      :loading="
+        Boolean(archiveConfirmRow && actionUuid === archiveConfirmRow.uuid)
+      "
       icon-type="warning"
-      @close="closeArchiveConfirmation"
-    >
-      <p class="text-sm text-ink-600">
-        {{
-          t('lensAdmin.assistantDetail.archiveMessage', {
-            name: archiveConfirmRow?.name || ''
-          })
-        }}
-      </p>
-      <template #footer>
-        <BaseButton
-          variant="danger"
-          :loading="actionUuid === archiveConfirmRow?.uuid"
-          @click="archive(archiveConfirmRow)"
-        >
-          {{ t('common.confirm') }}
-        </BaseButton>
-        <BaseButton
-          variant="outline"
-          class="mr-3"
-          :disabled="actionUuid === archiveConfirmRow?.uuid"
-          @click="closeArchiveConfirmation"
-        >
-          {{ t('common.cancel') }}
-        </BaseButton>
-      </template>
-    </BaseModal>
+      variant="primary"
+      @confirm="archive(archiveConfirmRow)"
+      @cancel="closeArchiveConfirmation"
+    />
   </component>
 </template>
 
@@ -781,7 +767,7 @@ import {
 import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'

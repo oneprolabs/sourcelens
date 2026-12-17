@@ -1,5 +1,14 @@
 <template>
-  <BaseModal :show="true" :title="t(`${prefix}.title`)" @close="close">
+  <BaseModal
+    :show="true"
+    :title="t(`${prefix}.title`)"
+    :icon="result ? undefined : Trash2"
+    :description-id="result ? undefined : descriptionId"
+    :close-on-backdrop="!busy"
+    confirmation
+    fit-visual-viewport
+    @close="close"
+  >
     <div v-if="result" role="status" class="space-y-3 text-sm">
       <p>{{ t(`${prefix}.result`, result) }}</p>
       <ul v-if="result.skipped_items?.length" class="space-y-2">
@@ -12,7 +21,9 @@
       </ul>
     </div>
     <div v-else class="space-y-4 text-sm">
-      <p class="text-danger-700">{{ t(`${prefix}.warning`) }}</p>
+      <p :id="descriptionId" class="confirmation-description">
+        {{ t(`${prefix}.warning`) }}
+      </p>
       <p v-if="busy && !review" role="status">{{ t('common.loading') }}</p>
       <ul v-if="review" class="max-h-96 space-y-3 overflow-auto">
         <li
@@ -47,6 +58,14 @@
     </p>
     <template #footer>
       <BaseButton
+        data-confirm-cancel
+        variant="outline"
+        :disabled="busy"
+        @click="close"
+      >
+        {{ t(result ? 'common.close' : 'common.cancel') }}
+      </BaseButton>
+      <BaseButton
         v-if="!result && !review"
         variant="outline"
         :loading="busy"
@@ -62,15 +81,13 @@
         @click="save"
         >{{ t(`${prefix}.confirm`) }}</BaseButton
       >
-      <BaseButton variant="outline" :disabled="busy" @click="close">
-        {{ t(result ? 'common.close' : 'common.cancel') }}
-      </BaseButton>
     </template>
   </BaseModal>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { Trash2 } from '@lucide/vue'
+import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bulkDeleteAssistants, listAssistants } from '@/api/lens'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -82,6 +99,7 @@ import { operationSkipMessage } from '@/utils/operationSkipMessages'
 const props = defineProps({ assistants: { type: Array, required: true } })
 const emit = defineEmits(['close', 'updated'])
 const { t } = useI18n()
+const descriptionId = useId()
 const userStore = useUserStore()
 const prefix = 'lensAdmin.deletion'
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')

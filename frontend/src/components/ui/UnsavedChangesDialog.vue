@@ -1,11 +1,11 @@
 <template>
   <ConfirmDeleteModal
     :show="show"
-    :title="t('lensAdmin.messages.unsavedChanges')"
+    :title="t('lensAdmin.messages.discardTitle')"
+    :message="t('lensAdmin.messages.discardMessage')"
     icon-type="warning"
-    variant="primary"
     :confirm-text="t('lensAdmin.messages.discardChanges')"
-    :cancel-text="t('common.cancel')"
+    :cancel-text="t('lensAdmin.messages.keepEditing')"
     @confirm="$emit('discard')"
     @cancel="$emit('keep')"
   />

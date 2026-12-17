@@ -715,28 +715,15 @@
         </template>
       </BaseDrawer>
 
-      <BaseModal
+      <ConfirmDeleteModal
         :show="showDeleteConfirm"
-        :title="t('notificationManagement.channels.delete')"
-        @close="showDeleteConfirm = false"
-      >
-        <p class="channel-modal-copy text-sm text-gray-700 mb-4">
-          {{ t('notificationManagement.channels.confirmDelete') }}
-        </p>
-        <div class="flex flex-wrap items-center justify-end gap-3">
-          <BaseButton variant="outline" @click="showDeleteConfirm = false">
-            {{ t('common.cancel') }}
-          </BaseButton>
-          <BaseButton
-            variant="primary"
-            :loading="deleting"
-            class="bg-red-600 hover:bg-red-700"
-            @click="doDelete"
-          >
-            {{ t('common.delete') }}
-          </BaseButton>
-        </div>
-      </BaseModal>
+        :title="t('notificationManagement.channels.deleteTitle')"
+        :message="t('notificationManagement.channels.confirmDelete')"
+        :name="deleteTarget?.name"
+        :loading="deleting"
+        @confirm="doDelete"
+        @cancel="showDeleteConfirm = false"
+      />
 
       <BaseModal
         :show="showValidateEmailModal"
@@ -817,6 +804,7 @@ import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'

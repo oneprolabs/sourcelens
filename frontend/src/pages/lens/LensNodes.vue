@@ -638,29 +638,15 @@
       </BaseDrawer>
 
       <!-- Delete node confirmation -->
-      <BaseModal
+      <ConfirmDeleteModal
         :show="!!deleteTarget"
         :title="t('lensAdmin.deleteConfirm.title')"
-        @close="deleteTarget = null"
-      >
-        <p class="text-sm text-ink-600">
-          {{
-            t('lensAdmin.deleteConfirm.message', {
-              name: deleteTarget?.name
-            })
-          }}
-        </p>
-        <template #footer>
-          <div class="flex flex-row-reverse gap-2">
-            <BaseButton variant="danger" @click="confirmDeleteNode">
-              {{ t('common.delete') }}
-            </BaseButton>
-            <BaseButton variant="outline" @click="deleteTarget = null">
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
-        </template>
-      </BaseModal>
+        :message="
+          t('lensAdmin.deleteConfirm.message', { name: deleteTarget?.name })
+        "
+        @confirm="confirmDeleteNode"
+        @cancel="deleteTarget = null"
+      />
     </div>
   </AdminLayout>
 </template>
@@ -704,7 +690,7 @@ import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'

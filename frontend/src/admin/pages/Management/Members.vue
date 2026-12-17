@@ -759,9 +759,14 @@
     <BaseModal
       :show="!!disableTarget"
       :title="t('management.disableMemberTitle')"
+      :description-id="disableDescriptionId"
+      :icon="AlertTriangle"
+      icon-type="warning"
+      :close-on-backdrop="!disableSaving"
+      confirmation
       @close="closeDisableDialog"
     >
-      <p class="text-sm text-ink-700">
+      <p :id="disableDescriptionId" class="confirmation-description">
         {{ t('management.disableMemberKeysHint') }}
       </p>
       <p v-if="disableError" class="mt-3 text-sm text-danger-700">
@@ -784,6 +789,7 @@
             {{ t('management.disableMemberOnly') }}
           </BaseButton>
           <BaseButton
+            variant="danger"
             :loading="disableSaving"
             :disabled="disableSaving"
             @click="confirmDisable(true)"
@@ -839,7 +845,8 @@ import {
   nextTick,
   onMounted,
   reactive,
-  ref
+  ref,
+  useId
 } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -1046,6 +1053,7 @@ const selectedGroupName = computed(
     groups.value.find((group) => String(group.id) === groupFilter.value)?.name
 )
 
+const disableDescriptionId = useId()
 const disableTarget = ref(null)
 const disableSaving = ref(false)
 const disableError = ref('')

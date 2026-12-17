@@ -610,25 +610,15 @@
         </div>
       </section>
 
-      <BaseModal
+      <ConfirmDeleteModal
         :show="canManageModels && !!deleteTarget"
-        :title="t('common.delete')"
-        @close="deleteTarget = null"
-      >
-        <p class="text-sm text-gray-700">
-          {{ t('llm.config.confirmDeleteConfig') }}
-        </p>
-        <template #footer>
-          <div class="flex flex-row-reverse gap-2">
-            <BaseButton variant="danger" @click="confirmDeleteConfig">
-              {{ t('common.delete') }}
-            </BaseButton>
-            <BaseButton variant="outline" @click="deleteTarget = null">
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
-        </template>
-      </BaseModal>
+        :title="t('llm.config.deleteConfigTitle')"
+        :message="t('llm.config.confirmDeleteConfig')"
+        :name="deleteTarget?.config?.model"
+        :loading="deletingConfig"
+        @confirm="confirmDeleteConfig"
+        @cancel="deleteTarget = null"
+      />
 
       <BaseModal
         :show="canManageModels && showTestModal"
@@ -1431,6 +1421,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import MarkdownRenderer from '@/components/ui/MarkdownRenderer.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
@@ -1545,6 +1536,7 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const bulkLoadingKey = ref('')
 const deleteTarget = ref(null)
+const deletingConfig = ref(false)
 const modelsData = ref({ providers: [], capability_labels: {} })
 const providerSchemas = ref({})
 const metadataReady = computed(
@@ -2710,7 +2702,8 @@ async function deleteConfig(row) {
 
 async function confirmDeleteConfig() {
   const row = deleteTarget.value
-  if (!canManageModels.value || !row) return
+  if (!canManageModels.value || !row || deletingConfig.value) return
+  deletingConfig.value = true
   try {
     await deleteConfig(row)
     deleteTarget.value = null
@@ -2718,6 +2711,8 @@ async function confirmDeleteConfig() {
     await loadAll()
   } catch (e) {
     showError(formErrorMessage(e, t('lensAdmin.messages.deleteFailed')))
+  } finally {
+    deletingConfig.value = false
   }
 }
 

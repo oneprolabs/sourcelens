@@ -2,9 +2,14 @@
   <BaseModal
     :show="true"
     :title="t(`${prefix}.${enabled ? 'enable' : 'disable'}`)"
+    :icon="result ? undefined : enabled ? Check : AlertTriangle"
+    :icon-type="enabled ? 'success' : 'warning'"
+    :description-id="result ? undefined : descriptionId"
+    :close-on-backdrop="!busy"
+    confirmation
     @close="close"
   >
-    <p v-if="!result" class="text-sm text-ink-600">
+    <p v-if="!result" :id="descriptionId" class="confirmation-description">
       {{
         t(`${prefix}.${enabled ? 'enableHint' : 'disableHint'}`, {
           count: assistants.length
@@ -34,6 +39,14 @@
     </p>
     <template #footer>
       <BaseButton
+        data-confirm-cancel
+        variant="outline"
+        :disabled="busy"
+        @click="close"
+      >
+        {{ t(result ? 'common.close' : 'common.cancel') }}
+      </BaseButton>
+      <BaseButton
         v-if="!result"
         :variant="enabled ? 'primary' : 'danger'"
         :loading="busy"
@@ -42,15 +55,13 @@
       >
         {{ t(`${prefix}.${enabled ? 'enable' : 'disable'}`) }}
       </BaseButton>
-      <BaseButton variant="outline" :disabled="busy" @click="close">
-        {{ t(result ? 'common.close' : 'common.cancel') }}
-      </BaseButton>
     </template>
   </BaseModal>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { AlertTriangle, Check } from '@lucide/vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bulkUpdateAssistantEnablement } from '@/api/lens'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -64,6 +75,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'updated'])
 const { t } = useI18n()
+const descriptionId = useId()
 const userStore = useUserStore()
 const prefix = 'lensAdmin.enablement'
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')

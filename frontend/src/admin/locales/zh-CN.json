@@ -1622,7 +1622,8 @@
       "active": "启用",
       "enable": "启用",
       "disable": "停用",
-      "confirmDeleteConfig": "确定删除该配置？",
+      "confirmDeleteConfig": "删除后，这项模型配置将无法再使用。",
+      "deleteConfigTitle": "删除模型配置？",
       "capabilities": "能力",
       "modelSelect": "选择模型",
       "modelCustom": "自定义…",
@@ -1764,7 +1765,6 @@
       "saveChanges": "保存",
       "saveSuccess": "保存成功",
       "saveFailed": "保存失败",
-      "confirmLeave": "有未保存的更改，确定离开吗？",
       "configNote": "调整保留与调度规则，保存后生效。",
       "schedules": {
         "cleanupTitle": "清理过期明细",
@@ -1921,8 +1921,7 @@
       "reviewFields": "请检查标出的设置后重新保存。",
       "invalidCrontab": "请输入有效的五段式 Cron 表达式。",
       "invalidRange": "请输入 1 到 {max} 之间的整数。",
-      "runtimeDisabled": "运行配置已停用此任务，启用前需调整服务配置。",
-      "confirmLeave": "有未保存的任务设置，确定离开并放弃修改吗？"
+      "runtimeDisabled": "运行配置已停用此任务，启用前需调整服务配置。"
     }
   },
   "alertManagement": {
@@ -2319,7 +2318,8 @@
       "actions": "操作",
       "edit": "编辑",
       "delete": "删除",
-      "confirmDelete": "确定删除该渠道？",
+      "confirmDelete": "删除后，此渠道将不再发送通知。",
+      "deleteTitle": "删除通知渠道？",
       "typeWebhook": "Webhook",
       "typeEmail": "邮件",
       "typeSms": "短信",
@@ -2408,7 +2408,6 @@
       "targetLanguageDesc": "用于测试通知。告警内容按订阅目标设置的语言发送。"
     },
     "settings": {
-      "confirmLeave": "有未保存的通知设置，仍要离开吗？",
       "menuTitle": "通知设置",
       "title": "通知设置",
       "subtitle": "设置通知发送记录的保留期限、自动清理开关和定时执行时间。",
@@ -3369,7 +3368,7 @@
       "validationFailed": "连接验证失败",
       "validationConnectionPaused": "连接已停用，请启用连接后重试。",
       "validationCredentialUnavailable": "连接缺少可用的凭据，请更新连接凭据后重试。",
-      "deleteConfirm": "确定删除这个连接？",
+      "deleteConfirm": "删除连接？",
       "deleteConfirmMessage": "该连接将被永久删除，其运行历史记录会保留用于审计。",
       "deleteSuccess": "连接已删除",
       "deleteFailed": "连接删除失败",
@@ -3817,8 +3816,8 @@
       "edit": "编辑"
     },
     "deleteConfirm": {
-      "title": "删除节点",
-      "message": "确定删除节点「{name}」？此操作不可恢复。"
+      "title": "删除节点？",
+      "message": "节点「{name}」将被删除，无法恢复。"
     },
     "drawer": {
       "createTitle": "创建助手",
@@ -3877,8 +3876,8 @@
       "noMcps": "未绑定 MCP Server",
       "noAuthorizedUsers": "暂无直接授权用户",
       "noAuthorizedGroups": "暂无授权组",
-      "archiveTitle": "归档助手",
-      "archiveMessage": "归档「{name}」？恢复前链接将无法使用。",
+      "archiveTitle": "归档助手？",
+      "archiveMessage": "归档后，访问「{name}」的链接将暂时失效，恢复助手后可继续使用。",
       "skillCount": "{count} 个 Skill",
       "mcpCount": "{count} 个 MCP Server",
       "collaborationMembers": "协作成员",
@@ -3942,9 +3941,9 @@
       "branchCount": "已获取 {count} 个分支",
       "loadingGitScope": "正在获取仓库和分支信息...",
       "loadingFeishuScope": "正在验证飞书 Drive 目录...",
-      "credentialChangeTitle": "切换 Credentials？",
-      "credentialChangeWarning": "切换 Credentials 会清空当前已选择的仓库和分支，需要重新选择。是否继续？",
-      "credentialChangeConfirm": "切换 Credentials",
+      "credentialChangeTitle": "切换凭据？",
+      "credentialChangeWarning": "切换后，当前选中的仓库和分支会清空，需要重新选择。",
+      "credentialChangeConfirm": "切换凭据",
       "gitOrganizationReposTitle": "命名空间仓库",
       "gitOrganizationReposHint": "已发现 {count} 个仓库，选择后会作为一条命名空间数据源同步。",
       "gitOrganizationSelectedHint": "已选择 {count} 个仓库。",
@@ -4412,8 +4411,11 @@
     "messages": {
       "invalidVisionModel": "当前多模态模型未确认支持图片输入，请选择视觉模型或清空该字段。",
       "loadFailed": "加载 Lens 管理数据失败",
-      "unsavedChanges": "当前有未保存的修改，仍要关闭抽屉吗？",
+      "unsavedChanges": "有未保存的修改。要放弃这些修改吗？",
       "discardChanges": "放弃修改",
+      "discardTitle": "放弃未保存的修改？",
+      "discardMessage": "如果现在离开，本次修改将丢失。",
+      "keepEditing": "继续编辑",
       "saveSuccess": "保存成功",
       "saveFailed": "保存失败",
       "uploadStarted": "上传任务已开始",
@@ -4447,8 +4449,8 @@
       "syncCancelFailed": "同步任务取消失败",
       "availabilityRefreshed": "路径可用性已刷新",
       "availabilityRefreshFailed": "无法检查路径是否可用，请重试。",
-      "reprocessTitle": "重新处理数据源",
-      "reprocessConfirm": "使用当前处理策略重新处理该数据源？已按相同策略处理完成的文件会被跳过。",
+      "reprocessTitle": "重新处理数据源？",
+      "reprocessConfirm": "将按当前处理策略重新处理此数据源。已按同一策略转换的文件会跳过。",
       "reprocessConfirmAction": "重新处理",
       "reprocessStarted": "处理任务已触发",
       "reprocessFailed": "触发处理任务失败"

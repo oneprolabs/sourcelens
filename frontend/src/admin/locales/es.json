@@ -1622,7 +1622,8 @@
       "active": "Activo",
       "enable": "Habilitar",
       "disable": "Desactivar",
-      "confirmDeleteConfig": "¿Eliminar esta configuración?",
+      "confirmDeleteConfig": "Esta configuración del modelo dejará de estar disponible.",
+      "deleteConfigTitle": "¿Eliminar la configuración del modelo?",
       "capabilities": "Capacidades",
       "modelSelect": "Seleccionar modelo",
       "modelCustom": "Personalizado…",
@@ -1764,7 +1765,6 @@
       "saveChanges": "Guardar",
       "saveSuccess": "Guardado con éxito",
       "saveFailed": "Error al guardar",
-      "confirmLeave": "¿Salir sin guardar los cambios?",
       "configNote": "Guarda los cambios.",
       "schedules": {
         "cleanupTitle": "Limpiar registros caducados",
@@ -1921,8 +1921,7 @@
       "reviewFields": "Revisa los ajustes marcados y vuelve a guardar.",
       "invalidCrontab": "Introduce una expresión cron válida de cinco campos.",
       "invalidRange": "Introduce un número entero del 1 al {max}.",
-      "runtimeDisabled": "Esta tarea está desactivada en la configuración del servicio. Actualícela para habilitarla.",
-      "confirmLeave": "¿Descartar los ajustes de tareas sin guardar y salir?"
+      "runtimeDisabled": "Esta tarea está desactivada en la configuración del servicio. Actualícela para habilitarla."
     }
   },
   "alertManagement": {
@@ -2319,7 +2318,8 @@
       "actions": "Acciones",
       "edit": "Editar",
       "delete": "Eliminar",
-      "confirmDelete": "¿Eliminar este canal?",
+      "confirmDelete": "Este canal dejará de enviar notificaciones.",
+      "deleteTitle": "¿Eliminar el canal de notificaciones?",
       "typeWebhook": "Webhook",
       "typeEmail": "Correo electrónico",
       "typeSms": "SMS",
@@ -2408,7 +2408,6 @@
       "targetLanguageDesc": "Idioma para mensajes de prueba. Las alertas usan el idioma del destino de suscripción."
     },
     "settings": {
-      "confirmLeave": "¿Salir con ajustes de notificación sin guardar?",
       "menuTitle": "Configuraciones",
       "title": "Configuraciones",
       "subtitle": "Ajusta la retención y la limpieza de las notificaciones.",
@@ -3369,7 +3368,7 @@
       "validationFailed": "Falló la validación de la conexión",
       "validationConnectionPaused": "La conexión está desactivada. Actívala y vuelve a intentarlo.",
       "validationCredentialUnavailable": "La conexión no tiene una credencial activa. Actualiza la credencial y vuelve a intentarlo.",
-      "deleteConfirm": "¿Eliminar esta conexión?",
+      "deleteConfirm": "¿Eliminar la conexión?",
       "deleteConfirmMessage": "Esta conexión se eliminará de forma permanente. Su historial de ejecución se conserva para auditoría.",
       "deleteSuccess": "Conexión eliminada",
       "deleteFailed": "No se pudo eliminar la conexión",
@@ -3817,8 +3816,8 @@
       "edit": "Editar"
     },
     "deleteConfirm": {
-      "title": "Eliminar Nodo",
-      "message": "¿Eliminar el nodo \"{name}\"? Esto no se puede deshacer."
+      "title": "¿Eliminar el nodo?",
+      "message": "Se eliminará el nodo «{name}». Esta acción no se puede deshacer."
     },
     "drawer": {
       "createTitle": "Crear Asistente",
@@ -3877,8 +3876,8 @@
       "noMcps": "No hay servidores MCP vinculados",
       "noAuthorizedUsers": "No hay usuarios autorizados directamente",
       "noAuthorizedGroups": "No hay grupos autorizados",
-      "archiveTitle": "Asistente de archivo",
-      "archiveMessage": "¿Archivar {name}? Los enlaces dejan de funcionar hasta que se restauren.",
+      "archiveTitle": "¿Archivar el asistente?",
+      "archiveMessage": "Los enlaces a «{name}» dejarán de funcionar hasta que restaures el asistente.",
       "skillCount": "{count} Skill | {count} Skills",
       "mcpCount": "{count} Servidor MCP | {count} Servidores MCP",
       "collaborationMembers": "Miembros de colaboración",
@@ -3942,8 +3941,8 @@
       "branchCount": "{count} sucursales cargadas",
       "loadingGitScope": "Cargando repositorios y ramas...",
       "loadingFeishuScope": "Validando carpeta de Feishu Drive...",
-      "credentialChangeTitle": "¿Cambiar credenciales?",
-      "credentialChangeWarning": "Cambiar credenciales borrará los repositorios y ramas seleccionados. Necesitará seleccionarlos de nuevo. ¿Desea continuar?",
+      "credentialChangeTitle": "¿Cambiar las credenciales?",
+      "credentialChangeWarning": "Se borrará la selección de repositorios y ramas. Tendrás que seleccionarlos de nuevo.",
       "credentialChangeConfirm": "Cambiar credenciales",
       "gitOrganizationReposTitle": "Repositorios de espacios de nombres",
       "gitOrganizationReposHint": "{count} repositorios encontrados. Los repositorios seleccionados se sincronizarán como una fuente de datos de un solo espacio de nombres.",
@@ -4412,8 +4411,11 @@
     "messages": {
       "invalidVisionModel": "No se ha confirmado que el modelo multimodal seleccionado acepte entrada de imágenes. Elija un modelo de visión o borre este campo.",
       "loadFailed": "Error al cargar datos de administrador de Lens",
-      "unsavedChanges": "Hay cambios sin guardar. ¿Cerrar el panel de todos modos?",
+      "unsavedChanges": "Tienes cambios sin guardar. ¿Quieres descartarlos?",
       "discardChanges": "Descartar cambios",
+      "discardTitle": "¿Descartar los cambios sin guardar?",
+      "discardMessage": "Si sales ahora, se perderán tus cambios.",
+      "keepEditing": "Seguir editando",
       "saveSuccess": "Guardado con éxito",
       "saveFailed": "Error al guardar",
       "uploadStarted": "Inicio de subida",
@@ -4447,8 +4449,8 @@
       "syncCancelFailed": "No se pudo cancelar la tarea de sincronización",
       "availabilityRefreshed": "Disponibilidad de la ruta actualizada",
       "availabilityRefreshFailed": "No se pudo comprobar la disponibilidad de la ruta. Inténtalo de nuevo.",
-      "reprocessTitle": "Reprocesar fuente de datos",
-      "reprocessConfirm": "¿Reprocesar esta fuente de datos con su política de procesamiento actual? Los archivos ya convertidos con la misma política se omitirán.",
+      "reprocessTitle": "¿Volver a procesar la fuente de datos?",
+      "reprocessConfirm": "Se usará la política de procesamiento actual. Se omitirán los archivos ya convertidos con esa política.",
       "reprocessConfirmAction": "Reprocesar",
       "reprocessStarted": "Tarea de procesamiento iniciada",
       "reprocessFailed": "No se pudo iniciar la tarea de procesamiento"

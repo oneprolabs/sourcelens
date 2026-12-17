@@ -860,41 +860,18 @@
         @upload="openUpload"
       />
 
-      <BaseModal
+      <ConfirmDeleteModal
         :show="Boolean(reprocessConfirmRow)"
         :title="t('lensAdmin.messages.reprocessTitle')"
+        :message="t('lensAdmin.messages.reprocessConfirm')"
+        :name="reprocessConfirmRow?.name"
+        :confirm-text="t('lensAdmin.messages.reprocessConfirmAction')"
+        :loading="reprocessing"
         icon-type="warning"
-        max-width="md"
-        :close-on-backdrop="!reprocessing"
-        @close="closeReprocessConfirmation"
-      >
-        <p class="text-sm text-ink-600">
-          {{ t('lensAdmin.messages.reprocessConfirm') }}
-        </p>
-        <p
-          v-if="reprocessConfirmRow"
-          class="mt-2 text-sm font-medium text-ink-900"
-        >
-          {{ reprocessConfirmRow.name }}
-        </p>
-        <template #footer>
-          <BaseButton
-            variant="primary"
-            :loading="reprocessing"
-            @click="confirmReprocess"
-          >
-            {{ t('lensAdmin.messages.reprocessConfirmAction') }}
-          </BaseButton>
-          <BaseButton
-            variant="outline"
-            class="mr-3"
-            :disabled="reprocessing"
-            @click="closeReprocessConfirmation"
-          >
-            {{ t('common.cancel') }}
-          </BaseButton>
-        </template>
-      </BaseModal>
+        variant="primary"
+        @confirm="confirmReprocess"
+        @cancel="closeReprocessConfirmation"
+      />
     </div>
   </component>
 </template>
@@ -980,7 +957,7 @@ import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import CatalogTile from './components/CatalogTile.vue'

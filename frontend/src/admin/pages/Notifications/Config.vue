@@ -247,10 +247,7 @@ function assignFromValue(raw) {
 }
 
 async function load() {
-  if (
-    dirty.value &&
-    !window.confirm(t('notificationManagement.settings.confirmLeave'))
-  )
+  if (dirty.value && !window.confirm(t('lensAdmin.messages.unsavedChanges')))
     return
   loading.value = true
   loadFailed.value = false
@@ -332,9 +329,7 @@ function beforeUnload(event) {
   event.returnValue = ''
 }
 onBeforeRouteLeave(
-  () =>
-    !dirty.value ||
-    window.confirm(t('notificationManagement.settings.confirmLeave'))
+  () => !dirty.value || window.confirm(t('lensAdmin.messages.unsavedChanges'))
 )
 onMounted(() => {
   load()
