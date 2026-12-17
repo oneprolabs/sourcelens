@@ -8,7 +8,7 @@ from agentcore_notifier.adapters.django.models import NotificationChannel
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
-from litellm import ModelResponse
+from litellm import ModelResponse, Timeout
 from rest_framework.test import APIClient
 
 from accounts.models import AuditLog, Tenant, TenantGroup, TenantMembership
@@ -190,8 +190,14 @@ class AutomationTaskTests(TestCase):
         )
         DataSource.objects.create(tenant=self.a, name="Unbound tracker", source_type="jira")
 
+        now = 0
+
         def complete(**kwargs):
+            nonlocal now
             self.assertEqual(runtime_model_tenant({}), self.a)
+            now += 35
+            if kwargs["timeout"] <= now:
+                raise Timeout("Provider timed out", model="gpt-4o-mini", llm_provider="openai")
             return ModelResponse(
                 model="gpt-4o-mini",
                 choices=[
@@ -207,27 +213,58 @@ class AutomationTaskTests(TestCase):
         with (
             patch("litellm.completion", side_effect=complete) as provider,
             patch(f"{tracker}.dispatch_chat", create=True) as native_fallback,
+            patch("lens.automation_instructions.time") as optimizer_clock,
+            patch("lens.model_failover_budget.time") as budget_clock,
         ):
-            response = self.optimize()
+            optimizer_clock.monotonic.side_effect = budget_clock.monotonic.side_effect = lambda: now
+            response = self.optimize(optimization_focus="  明确统计窗口  ")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data, {"instruction": "检查上一个自然日的交付情况。"})
         provider.assert_called_once()
         native_fallback.assert_not_called()
         params = provider.call_args.kwargs
         self.assertEqual(params["model"].rsplit("/", 1)[-1], "gpt-4o-mini")
-        self.assertLessEqual(params["timeout"], 25)
+        self.assertLessEqual(params["timeout"], 90)
+        self.assertNotIn("reasoning_effort", params)
         self.assertFalse(params.get("tools"))
         self.assertEqual(
             json.loads(params["messages"][1]["content"]),
             {
+                "assistant": {"name": self.assistant.name, "capability": "general_chat"},
                 "draft": "检查昨天的交付情况",
-                "assistant_capability": "general_chat",
+                "optimization_focus": "明确统计窗口",
                 "read_only_sources": [{"name": "Delivery tracker", "type": "jira", "item": "Milestones"}],
             },
         )
         self.assertTrue(LLMUsageScope.objects.filter(tenant=self.a).exists())
         for model_class in (AutomationTask, AutomationExecution, Run, Session):
             self.assertFalse(model_class.objects.exists())
+
+    def test_instruction_optimization_disables_deepseek_v4_thinking_for_the_rewrite_only(self):
+        model = self.configure_optimizer_model(self.a, "deepseek/deepseek-v4.1-flash-1017/bcace")
+        model.provider = "agione"
+        model.config = {**model.config, "api_base": "https://gateway.example.test/api"}
+        model.save(update_fields=["provider", "config"])
+        result = ModelResponse(
+            model="deepseek/deepseek-v4.1-flash-1017/bcace",
+            choices=[
+                {
+                    "message": {"role": "assistant", "content": "检查上一个自然日的交付情况。"},
+                    "finish_reason": "stop",
+                }
+            ],
+            usage={"prompt_tokens": 30, "completion_tokens": 12, "total_tokens": 42},
+        )
+        with patch("litellm.completion", return_value=result) as provider:
+            response = self.optimize()
+        self.assertEqual(response.status_code, 200, response.data)
+        provider.assert_called_once()
+        params = provider.call_args.kwargs
+        self.assertEqual(params["model"], "openai/deepseek/deepseek-v4.1-flash-1017/bcace")
+        self.assertEqual(params["extra_body"]["thinking"], {"type": "disabled"})
+        self.assertLessEqual(params["timeout"], 45)
+        model.refresh_from_db()
+        self.assertNotIn("thinking", model.config)
 
     def test_instruction_optimization_rejects_unscoped_requests_before_provider_call(self):
         self.configure_optimizer_model(self.b)
@@ -238,6 +275,7 @@ class AutomationTaskTests(TestCase):
             self.assertEqual(self.optimize().data["reason"], "AUTOMATION_MODEL_UNAVAILABLE")
             for draft in ("  ", "a" * 20_001):
                 self.assertEqual(self.optimize(instruction=draft).status_code, 400)
+            self.assertEqual(self.optimize(optimization_focus="a" * 501).status_code, 400)
             self.client.force_authenticate(self.member)
             self.assertEqual(self.optimize().status_code, 403)
         provider.assert_not_called()
@@ -254,6 +292,14 @@ class AutomationTaskTests(TestCase):
                 response = self.optimize()
                 self.assertEqual(response.status_code, 502)
                 self.assertEqual(response.data, {"reason": "INSTRUCTION_OPTIMIZATION_FAILED"})
+
+    def test_instruction_optimization_reports_provider_timeout(self):
+        self.configure_optimizer_model(self.a)
+        error = Timeout("Private provider timeout", model="gpt-4o-mini", llm_provider="openai")
+        with patch(PROVIDER, side_effect=error):
+            response = self.optimize()
+        self.assertEqual(response.status_code, 504)
+        self.assertEqual(response.data, {"reason": "INSTRUCTION_OPTIMIZATION_TIMEOUT"})
 
     def test_invalid_schedule_or_empty_group_are_rejected(self):
         response = self.client.post(ROOT, self.payload(group_uuids=[]), format="json")

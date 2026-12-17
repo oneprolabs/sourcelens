@@ -104,21 +104,54 @@
             class="automation-control"
           />
         </label>
+        <BaseButton
+          v-if="
+            originalInstruction !== null &&
+            form.instruction !== originalInstruction
+          "
+          size="sm"
+          variant="ghost"
+          :disabled="saving"
+          @click="restoreOriginal"
+        >
+          <Undo2 :size="14" aria-hidden="true" />
+          {{ t('automation.restoreOriginal') }}
+        </BaseButton>
+        <label class="automation-field">
+          {{ t('automation.optimizationFocus') }}
+          <input
+            v-model.trim="optimizationFocus"
+            type="text"
+            maxlength="500"
+            :placeholder="t('automation.optimizationFocusPlaceholder')"
+            class="automation-control"
+          />
+        </label>
         <div class="flex flex-wrap items-center gap-2">
           <BaseButton
             variant="secondary"
             size="sm"
-            :disabled="!canOptimize"
-            :loading="optimizing"
+            :disabled="!canOptimize || optimizing"
             @click="optimizeInstruction"
           >
-            {{
-              t(optimizing ? 'automation.optimizing' : 'automation.optimize')
-            }}
+            {{ t('automation.optimize') }}
           </BaseButton>
           <span class="text-xs text-theme-muted">
             {{ t('automation.optimizeHint') }}
           </span>
+        </div>
+        <div role="status" class="empty:sr-only">
+          <div
+            v-if="optimizing"
+            class="flex items-center gap-2 rounded-lg border border-line bg-line-soft p-3 text-sm text-theme"
+          >
+            <LoaderCircle
+              class="shrink-0 text-primary-600 motion-safe:animate-spin"
+              :size="16"
+              aria-hidden="true"
+            />
+            {{ t('automation.optimizing') }}
+          </div>
         </div>
         <p
           v-if="optimizationError"
@@ -416,6 +449,7 @@
 </template>
 
 <script setup>
+import { LoaderCircle, Undo2 } from '@lucide/vue'
 import {
   computed,
   nextTick,
@@ -451,8 +485,10 @@ const discardConfirmOpen = ref(false)
 const error = ref('')
 const instructionInput = ref(null)
 const optimizing = ref(false)
+const optimizationFocus = ref('')
 const optimizationError = ref('')
 const suggestion = ref('')
+const originalInstruction = ref(null)
 let optimizationRequest
 const catalogFailed = ref(false)
 const catalog = ref({ assistants: [], groups: [], channels: [] })
@@ -524,7 +560,7 @@ function resetOptimization() {
 }
 
 watch(
-  [() => form.assistant_uuid, () => form.instruction, step],
+  [() => form.assistant_uuid, () => form.instruction, optimizationFocus, step],
   resetOptimization,
   {
     flush: 'sync'
@@ -540,12 +576,23 @@ async function optimizeInstruction() {
   optimizing.value = true
   try {
     const result = await optimizeAutomationInstruction(
-      { assistant_uuid: form.assistant_uuid, instruction: form.instruction },
+      {
+        assistant_uuid: form.assistant_uuid,
+        instruction: form.instruction,
+        optimization_focus: optimizationFocus.value
+      },
       request.signal
     )
     if (!request.signal.aborted) suggestion.value = result.instruction
   } catch (err) {
     if (request.signal.aborted) return
+    if (
+      err.response?.status === 504 ||
+      ['ECONNABORTED', 'ETIMEDOUT'].includes(err.code)
+    ) {
+      optimizationError.value = t('automation.optimizeTimeout')
+      return
+    }
     const reason = `automation.reasons.${err.response?.data?.reason}`
     optimizationError.value = te(reason)
       ? t(reason)
@@ -559,9 +606,19 @@ async function optimizeInstruction() {
 }
 
 function applySuggestion() {
-  if (!suggestion.value) return
-  form.instruction = suggestion.value
+  if (!suggestion.value || saving.value) return
+  if (suggestion.value !== form.instruction) {
+    originalInstruction.value ??= form.instruction
+    form.instruction = suggestion.value
+  }
   discardSuggestion()
+}
+
+function restoreOriginal() {
+  if (originalInstruction.value === null || saving.value) return
+  form.instruction = originalInstruction.value
+  originalInstruction.value = null
+  instructionInput.value?.focus()
 }
 
 function discardSuggestion() {
