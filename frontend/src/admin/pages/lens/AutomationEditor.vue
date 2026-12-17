@@ -11,7 +11,8 @@
             total: steps.length
           })
     "
-    panel-class="automation-panel"
+    width="5xl"
+    panel-class="admin-record-drawer"
     @close="cancel"
   >
     <form id="automation-editor" class="space-y-6" @submit.prevent="advance">
@@ -153,7 +154,11 @@
         <label
           class="automation-schedule-toggle flex items-center gap-2 sm:col-span-2"
         >
-          <input v-model="form.enabled" type="checkbox" />
+          <input
+            v-model="form.enabled"
+            type="checkbox"
+            class="admin-record-checkbox size-4"
+          />
           {{ t('automation.enableSchedule') }}
         </label>
         <div class="automation-field">
@@ -280,6 +285,7 @@
             <input
               v-model="form.group_uuids"
               type="checkbox"
+              class="admin-record-checkbox size-4"
               name="group_uuids"
               :value="group.uuid"
             />
@@ -298,11 +304,12 @@
             :key="channel.uuid"
             class="cursor-pointer"
           >
-            <BaseCheckbox
-              :model-value="form.channel_uuids.includes(channel.uuid)"
+            <input
+              v-model="form.channel_uuids"
+              type="checkbox"
+              class="admin-record-checkbox size-4"
               name="channel_uuids"
               :value="channel.uuid"
-              @update:model-value="setChannelSelected(channel.uuid, $event)"
             />
             <span>
               {{ channel.name
@@ -360,19 +367,9 @@
           {{ t('automation.retry') }}
         </button>
       </p>
-      <div class="automation-editor-actions flex justify-end gap-2">
-        <BaseButton variant="ghost" :disabled="saving" @click="cancel">{{
-          t('common.cancel')
-        }}</BaseButton>
+      <div class="admin-record-actions">
         <BaseButton
-          v-if="!task && step > 0"
-          variant="outline"
-          :disabled="saving"
-          @click="back"
-        >
-          {{ t('automation.back') }}
-        </BaseButton>
-        <BaseButton
+          size="sm"
           type="submit"
           form="automation-editor"
           :disabled="loading || catalogFailed"
@@ -387,6 +384,23 @@
                   : 'automation.create'
             )
           }}
+        </BaseButton>
+        <BaseButton
+          v-if="!task && step > 0"
+          size="sm"
+          variant="outline"
+          :disabled="saving"
+          @click="back"
+        >
+          {{ t('automation.back') }}
+        </BaseButton>
+        <BaseButton
+          size="sm"
+          variant="outline"
+          :disabled="saving"
+          @click="cancel"
+        >
+          {{ t('common.cancel') }}
         </BaseButton>
       </div>
     </template>
@@ -411,7 +425,6 @@ import {
   saveAutomationTask
 } from '@/api/automations'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 
@@ -489,12 +502,6 @@ const channelChoices = computed(() => [
     )
     .map((channel) => ({ ...channel, unavailable: true }))
 ])
-
-function setChannelSelected(uuid, selected) {
-  form.channel_uuids = selected
-    ? [...form.channel_uuids, uuid]
-    : form.channel_uuids.filter((id) => id !== uuid)
-}
 
 function resetOptimization() {
   optimizationRequest?.abort()
@@ -714,16 +721,6 @@ onMounted(loadCatalog)
   }
   .automation-channel-link {
     @apply inline-flex min-h-11 items-center;
-  }
-  .automation-editor-actions {
-    flex-wrap: wrap;
-  }
-  .automation-editor-actions > button {
-    max-width: 100%;
-    white-space: normal;
-  }
-  .automation-editor-actions > button[type='submit'] {
-    flex: 1 0 auto;
   }
 }
 @media (max-width: 520px) {
