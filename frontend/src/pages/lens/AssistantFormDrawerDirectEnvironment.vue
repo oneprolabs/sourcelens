@@ -2023,95 +2023,78 @@
       >
         {{ formError }}
       </p>
-      <div
-        class="assistant-form-actions flex flex-wrap items-center justify-between gap-3"
-        :class="{
-          'assistant-form-step-actions':
-            mode === 'create' &&
-            !embedded &&
-            !typePickerOpen &&
-            !quickCreate &&
-            wizardStep > 1
-        }"
-      >
-        <BaseButton
-          :variant="mode === 'create' && !embedded ? 'ghost' : 'outline'"
-          :disabled="saving"
-          @click="
-            (mode !== 'create' || embedded) &&
-            !typePickerOpen &&
-            !quickCreate &&
-            wizardStep > 1
-              ? prevWizardStep()
-              : $emit('close')
-          "
-        >
-          {{
-            (mode !== 'create' || embedded) &&
-            !typePickerOpen &&
-            !quickCreate &&
-            wizardStep > 1
-              ? t('lensAdmin.wizard.back')
-              : t('common.cancel')
-          }}
-        </BaseButton>
-        <div class="flex flex-wrap items-center gap-3">
-          <span v-if="typePickerOpen" class="text-xs text-ink-500">{{
-            t('lensAdmin.creation.chooseTypeFooter')
-          }}</span>
+      <p v-if="typePickerOpen" class="mb-2 text-xs text-ink-500">
+        {{ t('lensAdmin.creation.chooseTypeFooter') }}
+      </p>
+      <AdminFormActions>
+        <template v-if="!typePickerOpen" #primary>
           <BaseButton
-            v-else-if="quickCreate"
-            variant="outline"
-            :disabled="saving"
-            @click="useStepByStep"
-            >{{ t('lensAdmin.creation.switchToSteps') }}</BaseButton
-          >
-          <span
-            v-else-if="mode === 'edit' || embedded"
-            class="text-xs text-ink-400"
-            >{{ wizardStep }} / {{ wizardStepCount }}</span
-          >
-          <BaseButton
-            v-else-if="wizardStep > 1"
-            variant="ghost"
-            :disabled="saving"
-            @click="prevWizardStep"
-          >
-            {{ t('lensAdmin.wizard.back') }}
-          </BaseButton>
-          <BaseButton
-            v-if="
-              !typePickerOpen && !quickCreate && wizardStep < wizardStepCount
-            "
-            variant="primary"
+            v-if="!quickCreate && wizardStep < wizardStepCount"
             :disabled="saving || !canProceedWizard"
             @click="nextWizardStep"
           >
             {{ t('lensAdmin.wizard.next') }}
           </BaseButton>
-          <template v-else-if="!typePickerOpen">
-            <BaseButton
-              :variant="continueLabel ? 'outline' : 'primary'"
-              :loading="saving"
-              :disabled="!canSaveAssistant"
-              @click="submitAssistant()"
-            >
-              {{
-                mode === 'create'
-                  ? t('lensAdmin.creation.create')
-                  : t('common.save')
-              }}
-            </BaseButton>
-            <BaseButton
-              v-if="continueLabel"
-              :loading="saving"
-              :disabled="!canSaveAssistant"
-              @click="submitAssistant(true)"
-              >{{ continueLabel }}</BaseButton
-            >
-          </template>
-        </div>
-      </div>
+          <BaseButton
+            v-else-if="continueLabel"
+            :loading="saving"
+            :disabled="!canSaveAssistant"
+            @click="submitAssistant(true)"
+          >
+            {{ continueLabel }}
+          </BaseButton>
+          <BaseButton
+            v-else
+            :loading="saving"
+            :disabled="!canSaveAssistant"
+            @click="submitAssistant()"
+          >
+            {{ t('common.save') }}
+          </BaseButton>
+        </template>
+        <template
+          v-if="!typePickerOpen && !quickCreate && wizardStep > 1"
+          #back
+        >
+          <BaseButton
+            variant="outline"
+            :disabled="saving"
+            @click="prevWizardStep"
+          >
+            {{ t('lensAdmin.wizard.back') }}
+          </BaseButton>
+        </template>
+        <template v-if="!typePickerOpen" #secondary>
+          <BaseButton
+            v-if="quickCreate"
+            variant="outline"
+            :disabled="saving"
+            @click="useStepByStep"
+          >
+            {{ t('lensAdmin.creation.switchToSteps') }}
+          </BaseButton>
+          <BaseButton
+            v-if="
+              continueLabel && (quickCreate || wizardStep === wizardStepCount)
+            "
+            variant="outline"
+            :loading="saving"
+            :disabled="!canSaveAssistant"
+            @click="submitAssistant()"
+          >
+            {{ t('common.save') }}
+          </BaseButton>
+        </template>
+        <template #cancel>
+          <BaseButton
+            variant="outline"
+            :disabled="saving"
+            @click="$emit('close')"
+          >
+            {{ t('common.cancel') }}
+          </BaseButton>
+        </template>
+      </AdminFormActions>
     </template>
   </BaseDrawer>
 </template>
@@ -2142,6 +2125,7 @@ import {
 import { useI18n } from 'vue-i18n'
 
 import { listAssistantAccessSubjects } from '@/api/lens'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import AssistantResourceAction from './AssistantResourceAction.vue'

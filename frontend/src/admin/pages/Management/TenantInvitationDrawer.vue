@@ -367,34 +367,39 @@
       </div>
     </form>
     <template #footer>
-      <div class="invite-drawer-actions flex flex-wrap justify-end gap-3">
-        <BaseButton variant="outline" :disabled="saving" @click="close">{{
-          t(result ? 'common.close' : 'common.cancel')
-        }}</BaseButton>
-        <BaseButton
-          v-if="review && !result"
-          variant="outline"
-          :disabled="saving"
-          @click="editDraft"
-          >{{ t('invitations.bulk.edit') }}</BaseButton
-        >
-        <BaseButton
-          v-if="!result"
-          class="invite-drawer-submit"
-          type="submit"
-          form="tenant-invitation-form"
-          :loading="saving"
-          :disabled="!canSubmit"
-        >
-          {{
-            reinvite
-              ? t('invitations.bulk.reinvite')
-              : review
-                ? t('invitations.bulk.sendCount', { count: validCount })
-                : t('invitations.bulk.review')
-          }}
-        </BaseButton>
-      </div>
+      <AdminFormActions>
+        <template #primary>
+          <BaseButton
+            v-if="!result"
+            type="submit"
+            form="tenant-invitation-form"
+            :loading="saving"
+            :disabled="!canSubmit"
+          >
+            {{
+              reinvite
+                ? t('invitations.bulk.reinvite')
+                : review
+                  ? t('invitations.bulk.sendCount', { count: validCount })
+                  : t('invitations.bulk.review')
+            }}
+          </BaseButton>
+        </template>
+        <template #back>
+          <BaseButton
+            v-if="review && !result"
+            variant="outline"
+            :disabled="saving"
+            @click="editDraft"
+            >{{ t('invitations.bulk.edit') }}</BaseButton
+          >
+        </template>
+        <template #cancel>
+          <BaseButton variant="outline" :disabled="saving" @click="close">{{
+            t(result ? 'common.close' : 'common.cancel')
+          }}</BaseButton>
+        </template>
+      </AdminFormActions>
     </template>
   </BaseDrawer>
 </template>
@@ -409,6 +414,7 @@ import {
   bulkInviteTenantMembers,
   inviteTenantMember
 } from '@/api/tenant'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -933,16 +939,6 @@ onBeforeUnmount(() => {
   height: 16px;
   flex: none;
 }
-.member-invitation-drawer .invite-drawer-actions {
-  gap: 8px;
-}
-.member-invitation-drawer .invite-drawer-actions :deep([data-ui-button]) {
-  min-height: 34px;
-  height: 34px;
-  border-radius: 8px;
-  padding-inline: 14px;
-  font-size: 13px;
-}
 
 @media (max-width: 820px) {
   :global(
@@ -957,22 +953,8 @@ onBeforeUnmount(() => {
   .tenant-invitation-defaults {
     grid-template-columns: minmax(0, 1fr);
   }
-  .member-invitation-drawer .invite-drawer-actions {
-    reading-flow: flex-visual;
-  }
   .member-invitation-role :deep(button[role='combobox']) {
     height: 42px;
-  }
-  .member-invitation-drawer .invite-drawer-actions :deep([data-ui-button]) {
-    min-height: 44px;
-    height: auto;
-    flex: 1 1 0;
-  }
-  .member-invitation-drawer
-    .invite-drawer-actions
-    :deep(.invite-drawer-submit) {
-    order: -1;
-    flex-basis: 100%;
   }
 }
 

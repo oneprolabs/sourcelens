@@ -72,29 +72,33 @@
     </div>
 
     <template #footer>
-      <div class="key-extension-actions">
-        <BaseButton
-          ref="closeButton"
-          variant="outline"
-          :disabled="busy"
-          @click="$emit('close')"
+      <AdminFormActions>
+        <template #primary
+          ><BaseButton
+            v-if="!result"
+            ref="submitButton"
+            :loading="busy"
+            :disabled="stale"
+            @click="$emit('submit')"
+          >
+            {{
+              review.eligible
+                ? t(`${prefix}.submit`, { count: review.eligible })
+                : t(`${prefix}.checkResult`)
+            }}
+          </BaseButton></template
         >
-          {{ t(result || stale ? 'common.close' : 'common.cancel') }}
-        </BaseButton>
-        <BaseButton
-          v-if="!result"
-          ref="submitButton"
-          :loading="busy"
-          :disabled="stale"
-          @click="$emit('submit')"
+        <template #cancel
+          ><BaseButton
+            ref="closeButton"
+            variant="outline"
+            :disabled="busy"
+            @click="$emit('close')"
+          >
+            {{ t(result || stale ? 'common.close' : 'common.cancel') }}
+          </BaseButton></template
         >
-          {{
-            review.eligible
-              ? t(`${prefix}.submit`, { count: review.eligible })
-              : t(`${prefix}.checkResult`)
-          }}
-        </BaseButton>
-      </div>
+      </AdminFormActions>
     </template>
   </BaseDrawer>
 </template>
@@ -103,6 +107,7 @@
 import { Clock, Info } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import { operationSkipMessage } from '@/utils/operationSkipMessages'
@@ -344,19 +349,6 @@ watch(
   color: var(--key-extension-error);
   font-size: 13px;
 }
-.tenant-key-extension .key-extension-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.tenant-key-extension .key-extension-actions [data-ui-button] {
-  height: 34px;
-  min-height: 34px;
-  padding: 0 14px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  line-height: 1;
-}
 @media (max-width: 820px) {
   :root:has(.layout-admin) .tenant-key-extension[data-drawer-panel] {
     border-inline-start: 0;
@@ -364,18 +356,12 @@ watch(
   .tenant-key-extension .key-extension-options {
     grid-template-columns: 1fr;
   }
-  .tenant-key-extension .key-extension-actions {
-    flex-direction: column-reverse;
-  }
 }
 @media (max-width: 820px), (pointer: coarse) {
   .tenant-key-extension [data-drawer-header] button::after {
     position: absolute;
     inset: -7px;
     content: '';
-  }
-  .tenant-key-extension .key-extension-actions [data-ui-button] {
-    min-height: 44px;
   }
 }
 </style>

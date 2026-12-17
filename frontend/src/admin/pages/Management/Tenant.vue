@@ -270,31 +270,37 @@
             </section>
 
             <div class="admin-settings-save">
+              <AdminFormActions class="tenant-save-actions">
+                <template #primary
+                  ><BaseButton
+                    ref="saveButton"
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    :loading="saving"
+                    :disabled="!dirty || saving"
+                  >
+                    {{ t('common.save') }}
+                  </BaseButton></template
+                >
+                <template #secondary
+                  ><BaseButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :disabled="!dirty || saving"
+                    @click="reset"
+                  >
+                    {{ t('management.resetChanges') }}
+                  </BaseButton></template
+                >
+              </AdminFormActions>
               <span class="tenant-save-status" role="status">
                 <span v-if="dirty" class="tenant-save-dot" aria-hidden="true" />
                 {{
                   dirty ? t('management.unsavedChanges') : t('management.saved')
                 }}
               </span>
-              <BaseButton
-                type="button"
-                variant="outline"
-                size="sm"
-                :disabled="!dirty || saving"
-                @click="reset"
-              >
-                {{ t('management.resetChanges') }}
-              </BaseButton>
-              <BaseButton
-                ref="saveButton"
-                type="submit"
-                variant="primary"
-                size="sm"
-                :loading="saving"
-                :disabled="!dirty || saving"
-              >
-                {{ t('common.save') }}
-              </BaseButton>
             </div>
           </form>
         </div>
@@ -304,6 +310,7 @@
 </template>
 
 <script setup>
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import {
   computed,
@@ -741,6 +748,10 @@ onBeforeUnmount(() => {
     0 18px 48px rgb(23 24 28 / 8%);
 }
 
+.admin-settings-save .tenant-save-actions {
+  width: auto;
+}
+
 .admin-settings-save > .tenant-save-status {
   flex: 1;
   color: var(--sl-text-muted);
@@ -862,7 +873,7 @@ onBeforeUnmount(() => {
 
   .admin-settings-save {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr);
     padding-block: 8px;
     border-radius: 18px;
   }

@@ -806,7 +806,7 @@
         :skip-label="embedded ? skipLabel : ''"
         :form-error="toValue(formError)"
         :upload-files="pendingUploadFiles"
-        @close="!saving && !connectionEditorOpen && closeDrawer()"
+        @close="requestCloseDrawer"
         @skip="!saving && !connectionEditorOpen && emit('skip')"
         @create-connection="openConnectionEditor"
         @refresh-connections="refreshConnections"
@@ -821,6 +821,11 @@
         @refresh-dirs="refreshDirectories"
         @request-resource-options="loadPluginResourceOptions"
         @load-more-repositories="loadMorePluginRepositories"
+      />
+      <UnsavedChangesDialog
+        :show="discardConfirmOpen"
+        @discard="closeDrawer"
+        @keep="discardConfirmOpen = false"
       />
       <ConnectionEditor
         v-if="connectionEditorOpen"
@@ -974,6 +979,7 @@ import {
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/store/user'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
@@ -1071,6 +1077,8 @@ const form = ref({})
 const formError = ref('')
 const syncingSourceIds = ref(new Set())
 const showDrawer = ref(false)
+const discardConfirmOpen = ref(false)
+let formBaseline = ''
 const showDatasourceDetailDrawer = ref(false)
 
 const dataSources = ref([])
@@ -2184,6 +2192,7 @@ function startCreate(preselectedSource = '') {
   uploadBaselineNames.value = []
   syncIntervalSeconds.value = 86400
   form.value = defaultForm(preselectedSource)
+  formBaseline = drawerSnapshot()
   showDrawer.value = true
 }
 
@@ -2216,10 +2225,37 @@ async function startEdit(row) {
     }
   }
   datasourceConnectionResult.value = cachedDatasourceConnectionResult(row)
+  formBaseline = drawerSnapshot()
   showDrawer.value = true
 }
 
+function drawerSnapshot() {
+  return JSON.stringify({
+    form: form.value,
+    config: datasourceConfig.value,
+    syncInterval: syncIntervalSeconds.value,
+    syncMode: syncPolicyMode.value,
+    cron: syncCron.value,
+    timezone: syncTimezone.value,
+    files: pendingUploadFiles.value.map(({ name, size, lastModified }) => [
+      name,
+      size,
+      lastModified
+    ])
+  })
+}
+
+function requestCloseDrawer() {
+  if (saving.value || connectionEditorOpen.value) return
+  if (drawerSnapshot() !== formBaseline) {
+    discardConfirmOpen.value = true
+    return
+  }
+  closeDrawer()
+}
+
 function closeDrawer() {
+  discardConfirmOpen.value = false
   createdUuids = []
   feishuValidation.reset()
   datasourceConnectionRequestId++

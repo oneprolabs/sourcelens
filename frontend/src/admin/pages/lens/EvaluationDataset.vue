@@ -643,19 +643,23 @@
         </p>
       </div>
       <template #footer>
-        <div class="flex justify-end gap-2">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="saving"
-            @click="closeCaseForm"
-          >
-            {{ t('common.cancel') }}
-          </BaseButton>
-          <BaseButton size="sm" :loading="saving" @click="submitCaseForm">
-            {{ t('common.save') }}
-          </BaseButton>
-        </div>
+        <AdminFormActions>
+          <template #primary>
+            <BaseButton size="sm" :loading="saving" @click="submitCaseForm">
+              {{ t('common.save') }}
+            </BaseButton>
+          </template>
+          <template #cancel>
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :disabled="saving"
+              @click="closeCaseForm"
+            >
+              {{ t('common.cancel') }}
+            </BaseButton>
+          </template>
+        </AdminFormActions>
       </template>
     </BaseModal>
 
@@ -701,7 +705,9 @@
               ? 'evaluation-import-error'
               : 'evaluation-import-hint'
           "
-          :placeholder="t('evaluation.cases.importPlaceholder', { example: importExample })"
+          :placeholder="
+            t('evaluation.cases.importPlaceholder', { example: importExample })
+          "
         />
         <p
           v-if="!importErrors.length"
@@ -738,19 +744,23 @@
         </div>
       </div>
       <template #footer>
-        <div class="evaluation-import-actions">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="importing"
-            @click="closeImport"
-          >
-            {{ t('common.cancel') }}
-          </BaseButton>
-          <BaseButton size="sm" :loading="importing" @click="submitImport">
-            {{ t('evaluation.cases.import') }}
-          </BaseButton>
-        </div>
+        <AdminFormActions>
+          <template #primary>
+            <BaseButton size="sm" :loading="importing" @click="submitImport">
+              {{ t('evaluation.cases.import') }}
+            </BaseButton>
+          </template>
+          <template #cancel>
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :disabled="importing"
+              @click="closeImport"
+            >
+              {{ t('common.cancel') }}
+            </BaseButton>
+          </template>
+        </AdminFormActions>
       </template>
     </BaseDrawer>
 
@@ -851,6 +861,7 @@ import {
 } from '@lucide/vue'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
@@ -983,7 +994,10 @@ const deletingBulk = ref(false)
 
 const importOpen = ref(false)
 const importText = ref('')
-const importExample = JSON.stringify({ input: '...', expected_sources: ['report.md'] })
+const importExample = JSON.stringify({
+  input: '...',
+  expected_sources: ['report.md']
+})
 const importFormat = ref('jsonl')
 const importFile = ref(null)
 const importIssues = ref([])
@@ -1816,10 +1830,6 @@ onBeforeUnmount(() => {
 
 .evaluation-import-error svg {
   @apply mt-0.5 shrink-0;
-}
-
-.evaluation-import-actions {
-  @apply flex justify-end gap-2;
 }
 
 .evaluation-detail-tabs + .admin-data-panel {

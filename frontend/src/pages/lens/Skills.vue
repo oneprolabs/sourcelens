@@ -763,23 +763,27 @@
           </fieldset>
         </form>
         <template #footer>
-          <div class="flex flex-row-reverse gap-2">
-            <BaseButton
-              :loading="saving"
-              variant="primary"
-              type="submit"
-              form="skill-form"
-            >
-              {{ saveButtonLabel }}
-            </BaseButton>
-            <BaseButton
-              variant="outline"
-              :disabled="saving"
-              @click="closeModal"
-            >
-              {{ t('common.cancel') }}
-            </BaseButton>
-          </div>
+          <AdminFormActions>
+            <template #primary>
+              <BaseButton
+                :loading="saving"
+                variant="primary"
+                type="submit"
+                form="skill-form"
+              >
+                {{ saveButtonLabel }}
+              </BaseButton>
+            </template>
+            <template #cancel>
+              <BaseButton
+                variant="outline"
+                :disabled="saving"
+                @click="closeModal"
+              >
+                {{ t('common.cancel') }}
+              </BaseButton>
+            </template>
+          </AdminFormActions>
         </template>
       </BaseDrawer>
 
@@ -1368,6 +1372,7 @@ import {
   uploadSkill
 } from '@/api/lens'
 import { useToast } from '@/composables/useToast'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'

@@ -327,6 +327,10 @@ test('knowledge source entry resets the draft and initializes the selected plugi
     datasourceConnectionResult: ref({ status: 'success' }),
     pendingUploadFiles: ref([{ name: 'old.md' }]),
     uploadBaselineNames: ref(['old.md']),
+    syncPolicyMode: ref('interval'),
+    syncCron: ref(''),
+    syncTimezone: ref('UTC'),
+    formBaseline: '',
     syncIntervalSeconds: ref(3600),
     showDrawer: ref(false),
     datasourcePlugins: ref([{ key: 'github' }, { key: 'feishu' }]),
@@ -343,7 +347,13 @@ test('knowledge source entry resets the draft and initializes the selected plugi
   }
   const run = await handler(
     'DataSources.vue',
-    ['startSource', 'startCreate', 'defaultForm', 'handleDatasourceTypeChange'],
+    [
+      'startSource',
+      'startCreate',
+      'drawerSnapshot',
+      'defaultForm',
+      'handleDatasourceTypeChange'
+    ],
     state
   )
   state.loading.value = true

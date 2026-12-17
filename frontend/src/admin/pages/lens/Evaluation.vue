@@ -291,25 +291,29 @@
         </p>
       </form>
       <template #footer>
-        <div class="evaluation-create-actions flex gap-2">
-          <BaseButton
-            size="sm"
-            type="submit"
-            form="evaluation-create-form"
-            :loading="saving"
-            @click.prevent="submitCreate"
-          >
-            {{ t('common.create') }}
-          </BaseButton>
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="saving"
-            @click="closeCreate"
-          >
-            {{ t('common.cancel') }}
-          </BaseButton>
-        </div>
+        <AdminFormActions>
+          <template #primary>
+            <BaseButton
+              size="sm"
+              type="submit"
+              form="evaluation-create-form"
+              :loading="saving"
+              @click.prevent="submitCreate"
+            >
+              {{ t('common.create') }}
+            </BaseButton>
+          </template>
+          <template #cancel>
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :disabled="saving"
+              @click="closeCreate"
+            >
+              {{ t('common.cancel') }}
+            </BaseButton>
+          </template>
+        </AdminFormActions>
       </template>
     </BaseDrawer>
 
@@ -345,6 +349,7 @@ import {
 } from './evaluationFailureMessages.js'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'

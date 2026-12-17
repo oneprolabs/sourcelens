@@ -266,18 +266,25 @@
         >
           {{ error }}
         </p>
-        <div class="rule-editor-footer flex gap-3">
-          <BaseButton type="submit" form="alert-rule-form" :loading="saving">{{
-            t('common.save')
-          }}</BaseButton>
-          <BaseButton
-            type="button"
-            variant="outline"
-            :disabled="saving"
-            @click="close"
-            >{{ t('common.cancel') }}</BaseButton
-          >
-        </div>
+        <AdminFormActions>
+          <template #primary>
+            <BaseButton
+              type="submit"
+              form="alert-rule-form"
+              :loading="saving"
+              >{{ t('common.save') }}</BaseButton
+            >
+          </template>
+          <template #cancel>
+            <BaseButton
+              type="button"
+              variant="outline"
+              :disabled="saving"
+              @click="close"
+              >{{ t('common.cancel') }}</BaseButton
+            >
+          </template>
+        </AdminFormActions>
       </div>
     </template>
   </BaseDrawer>
@@ -289,6 +296,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { alertsAdminApi } from '@/admin/api'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import AlertScopeSelect from './AlertScopeSelect.vue'
@@ -498,9 +506,6 @@ async function submit() {
     width: 44px;
     height: 44px;
   }
-  .rule-editor-footer :deep([data-ui-button]) {
-    min-height: 44px;
-  }
 }
 @media (min-width: 821px) and (pointer: coarse) {
   :global(.alert-rule-editor-drawer [data-drawer-footer]) {
@@ -517,10 +522,6 @@ async function submit() {
   }
   :global(.alert-rule-editor-drawer [data-drawer-footer]) {
     padding-inline: 16px;
-  }
-  .rule-editor-footer :deep([data-ui-button]) {
-    min-width: 0;
-    flex: 1 1 0;
   }
   .rule-editor-name :deep(input) {
     height: 42px;

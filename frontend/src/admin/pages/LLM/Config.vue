@@ -1321,67 +1321,67 @@
           >
             {{ formMessage }}
           </div>
-          <div
-            class="llm-config-form-actions"
-            :class="{ 'is-setup': embedded }"
-          >
-            <BaseButton
-              v-if="embedded"
-              type="button"
-              variant="outline"
-              :disabled="formSaving"
-              @click="closeConfigModal"
-            >
-              {{ t('common.cancel') }}
-            </BaseButton>
-            <BaseButton
-              type="submit"
-              form="llm-config-form"
-              :variant="continueLabel ? 'outline' : 'primary'"
-              :loading="formSaving"
-              :disabled="submitDisabled"
-              @click.prevent="submitConfigForm()"
-            >
-              {{
-                !embedded || editingId
-                  ? t('common.save')
-                  : t('llm.config.addConfig')
-              }}
-            </BaseButton>
-            <BaseButton
-              v-if="!embedded"
-              type="button"
-              variant="outline"
-              class="llm-config-test-trigger"
-              :aria-disabled="testLoading"
-              :aria-busy="testLoading"
-              @click="testConnection"
-            >
-              <RefreshCw
-                :size="14"
-                :class="{ 'motion-safe:animate-spin': testLoading }"
-                aria-hidden="true"
-              />
-              {{ t('llm.config.testConnection') }}
-            </BaseButton>
-            <BaseButton
-              v-if="!embedded"
-              type="button"
-              variant="outline"
-              :disabled="formSaving"
-              @click="closeConfigModal"
-            >
-              {{ t('common.cancel') }}
-            </BaseButton>
-            <BaseButton
-              v-if="continueLabel"
-              type="button"
-              :loading="formSaving"
-              :disabled="submitDisabled"
-              @click="submitConfigForm(true)"
-              >{{ continueLabel }}</BaseButton
-            >
-          </div>
+          <AdminFormActions>
+            <template #primary>
+              <BaseButton
+                v-if="continueLabel"
+                type="button"
+                :loading="formSaving"
+                :disabled="submitDisabled"
+                @click="submitConfigForm(true)"
+                >{{ continueLabel }}</BaseButton
+              >
+              <BaseButton
+                type="submit"
+                form="llm-config-form"
+                v-else
+                :loading="formSaving"
+                :disabled="submitDisabled"
+                @click.prevent="submitConfigForm()"
+              >
+                {{ t('common.save') }}
+              </BaseButton>
+            </template>
+            <template #secondary>
+              <BaseButton
+                v-if="continueLabel"
+                type="submit"
+                form="llm-config-form"
+                variant="outline"
+                :loading="formSaving"
+                :disabled="submitDisabled"
+                @click.prevent="submitConfigForm()"
+              >
+                {{ t('common.save') }}
+              </BaseButton>
+              <BaseButton
+                v-if="!embedded"
+                type="button"
+                variant="outline"
+                class="llm-config-test-trigger"
+                :aria-disabled="testLoading"
+                :aria-busy="testLoading"
+                @click="testConnection"
+              >
+                <RefreshCw
+                  :size="14"
+                  :class="{ 'motion-safe:animate-spin': testLoading }"
+                  aria-hidden="true"
+                />
+                {{ t('llm.config.testConnection') }}
+              </BaseButton>
+            </template>
+            <template #cancel>
+              <BaseButton
+                type="button"
+                variant="outline"
+                :disabled="formSaving"
+                @click="closeConfigModal"
+              >
+                {{ t('common.cancel') }}
+              </BaseButton>
+            </template>
+          </AdminFormActions>
         </template>
       </BaseDrawer>
     </div>
@@ -1426,6 +1426,7 @@ import {
   selectableChatModels,
   selectableDecisionModels
 } from '@/components/llm/providerModels.js'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
@@ -3158,26 +3159,6 @@ onMounted(async () => {
   background: rgba(73, 211, 154, 0.12);
   color: #75e5b4;
 }
-.llm-config-form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.llm-config-form-actions > [data-ui-button] {
-  height: auto;
-  min-height: 34px;
-  gap: 6px;
-  padding: 4px 14px;
-  border-radius: 8px;
-  line-height: 1.25;
-}
-.llm-config-form-actions
-  > [data-ui-button][data-variant='outline']:not(:hover) {
-  border-color: var(--sl-border-strong);
-}
-.llm-config-form-actions.is-setup > button:first-child {
-  margin-inline-end: auto;
-}
 .llm-config-setup-test {
   display: flex;
   flex-wrap: wrap;
@@ -3254,7 +3235,6 @@ onMounted(async () => {
 }
 @media (max-width: 820px), (pointer: coarse) {
   .llm-config-setup-test > button,
-  .llm-config-form-actions > [data-ui-button],
   :global(.llm-config-drawer [data-drawer-header] > button),
   :global(.llm-setup-drawer [data-drawer-header] > button) {
     min-width: 44px;
@@ -3303,26 +3283,9 @@ onMounted(async () => {
   :global(.llm-setup-drawer [data-drawer-footer]) {
     padding: 5px 12px;
   }
-  .llm-config-form-actions.is-setup {
-    display: grid;
-    grid-template-columns: minmax(44px, 1fr) minmax(64px, 1.3fr) minmax(
-        44px,
-        2.5fr
-      );
-  }
-  .llm-config-form-actions.is-setup > button {
-    margin: 0;
-    padding: 4px 8px;
-    overflow-wrap: anywhere;
-  }
   .llm-config-provider-model {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 12px;
-  }
-  .llm-config-form-actions > [data-ui-button] {
-    flex: 1 1 0;
-    padding-inline: 8px;
-    overflow-wrap: anywhere;
   }
   .llm-config-metadata-error button {
     min-height: 44px;

@@ -890,55 +890,64 @@
         >
           {{ formError }}
         </p>
-        <div
-          class="connection-form-actions flex flex-wrap justify-end gap-2"
-          :class="{ 'connection-edit-actions': connectionEditLayout }"
-        >
-          <BaseButton
-            v-if="!compactConnectionLayout"
-            variant="outline"
-            :disabled="saving"
-            @click="cancelEditor"
-          >
-            {{ t('common.cancel') }}
-          </BaseButton>
-          <BaseButton
-            :variant="continueLabel ? 'outline' : 'primary'"
-            :loading="saving"
-            :disabled="!canSave || (connectionEditLayout && !!validatingUuid)"
-            @click="save()"
-          >
-            {{
-              embedded && form.status === 'active'
-                ? t('lensAdmin.connections.saveAndValidate')
-                : t('common.save')
-            }}
-          </BaseButton>
-          <BaseButton
-            v-if="continueLabel"
-            :loading="saving"
-            :disabled="!canSave"
-            @click="save(true)"
-          >
-            {{ continueLabel }}
-          </BaseButton>
-          <BaseButton
-            v-if="connectionEditLayout"
-            variant="danger-outline"
-            :disabled="!canRemoveConnection(editedConnection)"
-            @click="requestRemoveRow(editedConnection)"
-          >
-            {{ t('common.delete') }}
-          </BaseButton>
-          <BaseButton
-            v-if="compactConnectionLayout"
-            variant="outline"
-            :disabled="saving"
-            @click="cancelEditor"
-          >
-            {{ t('common.cancel') }}
-          </BaseButton>
-        </div>
+        <AdminFormActions>
+          <template #primary>
+            <BaseButton
+              v-if="continueLabel"
+              :loading="saving"
+              :disabled="!canSave || (connectionEditLayout && !!validatingUuid)"
+              @click="save(true)"
+            >
+              {{ continueLabel }}
+            </BaseButton>
+            <BaseButton
+              v-else
+              :loading="saving"
+              :disabled="!canSave || (connectionEditLayout && !!validatingUuid)"
+              @click="save()"
+            >
+              {{
+                embedded && form.status === 'active'
+                  ? t('lensAdmin.connections.saveAndValidate')
+                  : t('common.save')
+              }}
+            </BaseButton>
+          </template>
+          <template v-if="continueLabel" #secondary>
+            <BaseButton
+              variant="outline"
+              :loading="saving"
+              :disabled="!canSave"
+              @click="save()"
+            >
+              {{
+                t(
+                  embedded && form.status === 'active'
+                    ? 'lensAdmin.connections.saveAndValidate'
+                    : 'common.save'
+                )
+              }}
+            </BaseButton>
+          </template>
+          <template #cancel>
+            <BaseButton
+              variant="outline"
+              :disabled="saving"
+              @click="cancelEditor"
+            >
+              {{ t('common.cancel') }}
+            </BaseButton>
+          </template>
+          <template v-if="connectionEditLayout" #danger>
+            <BaseButton
+              variant="danger-outline"
+              :disabled="!canRemoveConnection(editedConnection)"
+              @click="requestRemoveRow(editedConnection)"
+            >
+              {{ t('common.delete') }}
+            </BaseButton>
+          </template>
+        </AdminFormActions>
       </template>
     </BaseDrawer>
 
@@ -971,6 +980,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -2480,22 +2490,6 @@ onBeforeUnmount(() => {
   padding: 12px 18px;
   background: var(--sl-bg-surface);
 }
-.connection-compact-drawer .connection-form-actions {
-  justify-content: space-between;
-}
-.connection-compact-drawer .connection-edit-actions {
-  justify-content: flex-start;
-}
-.connection-compact-drawer .connection-edit-actions [data-variant='primary'] {
-  min-width: 92.5px;
-}
-.connection-compact-drawer .connection-form-actions [data-ui-button] {
-  height: 34px;
-  min-height: 34px;
-  padding-inline: 14px;
-  border-radius: 8px;
-  font-size: 12.5px;
-}
 .connection-edit-error {
   margin-bottom: 8px;
   color: rgb(var(--sl-error-rgb));
@@ -2530,12 +2524,6 @@ onBeforeUnmount(() => {
   .connection-compact-drawer .manifest-resource-entry button {
     margin-block: -1px;
   }
-  .connection-compact-drawer .connection-form-actions [data-ui-button] {
-    flex: 1;
-  }
-  .connection-compact-drawer .connection-edit-actions [data-ui-button] {
-    min-width: 0;
-  }
 }
 @media (max-width: 400px) {
   .connection-compact-drawer .connection-plugin-version {
@@ -2557,9 +2545,6 @@ onBeforeUnmount(() => {
     [data-drawer-header]
     > :is(button, div:has(.connection-edit-details)) {
     margin-block: -3px;
-  }
-  .connection-compact-drawer .connection-form-actions [data-ui-button] {
-    min-height: 44px;
   }
 }
 </style>

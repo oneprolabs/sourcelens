@@ -670,43 +670,48 @@
           </div>
         </form>
         <template #footer>
-          <div
-            class="channel-form-actions flex flex-wrap items-center justify-end gap-3"
+          <p
+            v-if="formMessageKey"
+            class="channel-form-feedback"
+            :class="{ 'is-success': formMessageSuccess }"
+            :role="formMessageSuccess ? 'status' : 'alert'"
           >
-            <p
-              v-if="formMessageKey"
-              class="channel-form-feedback"
-              :class="{ 'is-success': formMessageSuccess }"
-              :role="formMessageSuccess ? 'status' : 'alert'"
+            {{ t(`notificationManagement.channels.${formMessageKey}`) }}
+          </p>
+          <AdminFormActions>
+            <template #primary
+              ><BaseButton
+                type="submit"
+                form="notification-channel-form"
+                variant="primary"
+                :loading="saving"
+                :disabled="submitDisabled"
+              >
+                {{ t('common.save') }}
+              </BaseButton></template
             >
-              {{ t(`notificationManagement.channels.${formMessageKey}`) }}
-            </p>
-            <BaseButton
-              type="button"
-              variant="outline"
-              :loading="validating"
-              :disabled="validationSuccess"
-              @click="validateForm"
+            <template #secondary
+              ><BaseButton
+                type="button"
+                variant="outline"
+                :loading="validating"
+                :disabled="validationSuccess"
+                @click="validateForm"
+              >
+                {{ t('notificationManagement.channels.validate') }}
+              </BaseButton></template
             >
-              {{ t('notificationManagement.channels.validate') }}
-            </BaseButton>
-            <BaseButton type="button" variant="outline" @click="closeModal">
-              {{ t('common.cancel') }}
-            </BaseButton>
-            <BaseButton
-              type="submit"
-              form="notification-channel-form"
-              variant="primary"
-              :loading="saving"
-              :disabled="submitDisabled"
+            <template #cancel
+              ><BaseButton
+                type="button"
+                variant="outline"
+                :disabled="saving"
+                @click="closeModal"
+              >
+                {{ t('common.cancel') }}
+              </BaseButton></template
             >
-              {{
-                editingId
-                  ? t('common.save')
-                  : t('notificationManagement.channels.addChannel')
-              }}
-            </BaseButton>
-          </div>
+          </AdminFormActions>
         </template>
       </BaseDrawer>
 
@@ -808,6 +813,7 @@ import {
   notificationTestFailureKey
 } from '@/admin/utils/notificationTargets'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -1426,10 +1432,6 @@ onBeforeUnmount(() => {
   padding: 11px 18px;
   background: var(--sl-bg-surface);
 }
-:global(.channel-form-drawer .channel-form-actions) {
-  justify-content: flex-start;
-  gap: 8px;
-}
 .channel-form-feedback {
   flex: 1 1 100%;
   max-height: 20vh;
@@ -1447,13 +1449,6 @@ onBeforeUnmount(() => {
 }
 :global(:root[data-theme='dark'] .channel-form-feedback.is-success) {
   color: #67d6a2;
-}
-:global(.channel-form-drawer .channel-form-actions [data-ui-button]) {
-  min-height: 36px;
-  height: auto;
-  padding: 4px 16px;
-  border-radius: 999px;
-  line-height: 1.25;
 }
 #notification-channel-form > div > label,
 .channel-form-row > div > label {
@@ -1741,14 +1736,9 @@ onBeforeUnmount(() => {
 @media (max-width: 820px), (any-pointer: coarse) {
   .channels-actions :deep(button[data-ui-button]),
   .channels-empty :deep(button[data-ui-button]),
-  :global(.channel-form-drawer .channel-form-actions [data-ui-button]),
   :global(.channel-form-drawer [data-drawer-header] > button) {
     min-width: 44px;
     min-height: 44px;
-  }
-  :global(.channel-form-drawer .channel-form-actions [data-ui-button]) {
-    padding-inline: 10px;
-    white-space: normal;
   }
   :global(.channel-form-drawer [data-drawer-header] > button) {
     display: grid;

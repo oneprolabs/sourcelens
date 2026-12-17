@@ -193,40 +193,44 @@
       </div>
     </div>
     <template #footer>
-      <div class="setup-node-actions flex justify-between gap-2">
-        <BaseButton variant="outline" :disabled="saving" @click="close">{{
-          t('common.cancel')
-        }}</BaseButton>
-        <BaseButton
-          v-if="tab === 'shared'"
-          :disabled="
-            loading ||
-            saving ||
-            [
-              'tenantSetup.nodeSelection.loadError',
-              'tenantSetup.nodeSelection.conflict'
-            ].includes(error)
-          "
-          @click="save"
-          >{{ t('tenantSetup.nodeSelection.save') }}</BaseButton
-        >
-        <BaseButton
-          v-else
-          :disabled="
-            saving ||
-            (!created &&
-              (!privateName || privateLoading || privateError || dirty))
-          "
-          @click="savePrivate"
-          >{{
-            t(
-              created
-                ? 'tenantSetup.nodeSelection.finish'
-                : 'tenantSetup.nodeSelection.createCommand'
-            )
-          }}</BaseButton
-        >
-      </div>
+      <AdminFormActions>
+        <template #primary>
+          <BaseButton
+            v-if="tab === 'shared'"
+            :disabled="
+              loading ||
+              saving ||
+              [
+                'tenantSetup.nodeSelection.loadError',
+                'tenantSetup.nodeSelection.conflict'
+              ].includes(error)
+            "
+            @click="save"
+            >{{ t('tenantSetup.nodeSelection.save') }}</BaseButton
+          >
+          <BaseButton
+            v-else
+            :disabled="
+              saving ||
+              (!created &&
+                (!privateName || privateLoading || privateError || dirty))
+            "
+            @click="savePrivate"
+            >{{
+              t(
+                created
+                  ? 'tenantSetup.nodeSelection.finish'
+                  : 'tenantSetup.nodeSelection.createCommand'
+              )
+            }}</BaseButton
+          >
+        </template>
+        <template #cancel>
+          <BaseButton variant="outline" :disabled="saving" @click="close">{{
+            t('common.cancel')
+          }}</BaseButton>
+        </template>
+      </AdminFormActions>
     </template>
   </BaseDrawer>
 </template>
@@ -244,6 +248,7 @@ import {
 } from '@/api/lens'
 import { copyToClipboard } from '@/utils/clipboard'
 import { DEFAULT_NODE_IMAGE } from '@/pages/lens/adminHelpers'
+import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 
