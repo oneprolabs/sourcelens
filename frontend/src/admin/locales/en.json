@@ -2485,7 +2485,7 @@
       "needsKnowledge": "Add and enable a knowledge base first.",
       "knowledgeStep": "Knowledge & workspace",
       "knowledgeStepHint": "Search only the selected knowledge bases. Choose what to search and optionally add a workspace guide.",
-      "quickDefaults": "Execution environment selected automatically; Codex is used by default when eligible (document and image attachments are not supported); unlimited run budget; no excluded knowledge directories or extensions; no MCP or plugin tools; private access for administrators, with grants editable after creation.",
+      "quickDefaults": "Execution environment selected automatically; unlimited run budget; no excluded knowledge directories or extensions; no MCP or plugin tools; private access for administrators, with grants editable after creation.",
       "validationHint": "Check every step: name, slug, active model, required resources, and skill environments."
     },
     "assistantPresentation": {
@@ -3825,8 +3825,8 @@
       "editTitle": "Edit Assistant"
     },
     "assistantRuntime": {
-      "acp": "Use Codex",
-      "acpHelp": "Use Codex for this assistant. Requires a compatible execution environment and a selected conversation model. Document and image attachments are not supported.",
+      "executionMode": "Execution mode",
+      "codexHelp": "Codex requires a compatible execution environment and an explicit conversation model. Document and image attachments are not supported.",
       "model": "Model",
       "defaultModel": "Use tenant default",
       "thinking": "Default thinking mode",

@@ -5,6 +5,7 @@ import json
 
 def codex_env(env, base_url, key, model, *, outer_sandbox=False, reasoning_effort="low"):
     """Configure the trusted Codex adapter to use the per-Run bridge."""
+    provider = "sourcelens"
     return {
         **env,
         "NO_BROWSER": "1",
@@ -12,14 +13,14 @@ def codex_env(env, base_url, key, model, *, outer_sandbox=False, reasoning_effor
         "INITIAL_AGENT_MODE": "agent-full-access" if outer_sandbox else "read-only",
         "DEFAULT_AUTH_REQUEST": json.dumps({"methodId": "api-key"}),
         "CODEX_API_KEY": key,
-        "MODEL_PROVIDER": "sourcelens_poc",
+        "MODEL_PROVIDER": provider,
         "CODEX_CONFIG": json.dumps(
             {
                 "model": model,
-                "model_provider": "sourcelens_poc",
+                "model_provider": provider,
                 "model_providers": {
-                    "sourcelens_poc": {
-                        "name": "SourceLens PoC",
+                    provider: {
+                        "name": "SourceLens",
                         "base_url": base_url,
                         "wire_api": "responses",
                         "env_key": "CODEX_API_KEY",
