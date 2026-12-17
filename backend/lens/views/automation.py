@@ -20,7 +20,11 @@ from ..automation import (
     delete_automation_execution,
     start_trial,
 )
-from ..automation_instructions import InstructionOptimizationError, optimize_automation_instruction
+from ..automation_instructions import (
+    InstructionOptimizationError,
+    InstructionOptimizationTimeout,
+    optimize_automation_instruction,
+)
 from ..automation_serializers import (
     AutomationBulkSerializer,
     AutomationDeliverySerializer,
@@ -248,10 +252,16 @@ class AutomationTaskViewSet(
         assistant = automation_references(self.tenant)["assistants"].filter(uuid=data["assistant_uuid"]).first()
         try:
             suggestion = optimize_automation_instruction(
-                tenant=self.tenant, assistant=assistant, instruction=data["instruction"], user_id=request.user.pk
+                tenant=self.tenant,
+                assistant=assistant,
+                instruction=data["instruction"],
+                optimization_focus=data["optimization_focus"],
+                user_id=request.user.pk,
             )
         except LensNodeDispatchError as exc:
             return Response({"reason": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except InstructionOptimizationTimeout:
+            return Response({"reason": "INSTRUCTION_OPTIMIZATION_TIMEOUT"}, status=status.HTTP_504_GATEWAY_TIMEOUT)
         except InstructionOptimizationError:
             return Response({"reason": "INSTRUCTION_OPTIMIZATION_FAILED"}, status=status.HTTP_502_BAD_GATEWAY)
         return Response({"instruction": suggestion})

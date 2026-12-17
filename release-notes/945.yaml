@@ -1,0 +1,5 @@
+type: fix
+audience: admin
+en: Automation instruction optimization shows when a suggestion is being prepared and lets you specify what to improve or restore the original instruction while editing. AGIOne DeepSeek V4 models return suggestions faster.
+zh-CN: 自动化任务指令优化会显示生成状态，支持指定优化方向，并可在编辑时恢复原始指令。使用 AGIOne DeepSeek V4 模型时，生成建议更快。
+es: La optimización de instrucciones muestra cuándo se está preparando una sugerencia y permite indicar qué mejorar o restaurar la instrucción original durante la edición. Los modelos AGIOne DeepSeek V4 sugieren mejoras más rápido.

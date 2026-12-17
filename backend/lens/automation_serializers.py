@@ -150,10 +150,11 @@ class AutomationBulkSerializer(serializers.Serializer):
 
 
 class AutomationInstructionSerializer(serializers.Serializer):
-    """Accept an unsaved instruction and its selected assistant."""
+    """Accept an unsaved instruction, its selected assistant, and an optional focus."""
 
     assistant_uuid = serializers.UUIDField()
     instruction = serializers.CharField(max_length=MAX_INSTRUCTION_LENGTH)
+    optimization_focus = serializers.CharField(max_length=500, allow_blank=True, default="")
 
 
 class AutomationTaskSerializer(serializers.ModelSerializer):

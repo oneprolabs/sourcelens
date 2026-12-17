@@ -14,7 +14,10 @@ export async function getAutomationCatalog() {
 
 export async function optimizeAutomationInstruction(draft, signal) {
   return unwrap(
-    await api.post(`${root}optimize-instruction/`, draft, { signal })
+    await api.post(`${root}optimize-instruction/`, draft, {
+      signal,
+      timeout: 100_000
+    })
   )
 }
 
