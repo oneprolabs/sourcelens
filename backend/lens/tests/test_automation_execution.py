@@ -48,6 +48,14 @@ from rest_framework.test import APIClient
 from .test_automation_tasks import ROOT, AutomationTaskTests
 
 
+COVERAGE_ONLY = {
+    "reason": "source_coverage_incomplete",
+    "error_type": "verification",
+    "assessment": {"execution": "completed", "coverage": "incomplete", "review": "not_requested"},
+    "warnings": ["evidence_incomplete"],
+}
+
+
 class AutomationExecutionTests(TransactionTestCase):
     def setUp(self):
         media = TemporaryDirectory()
@@ -118,10 +126,15 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return RunOutputFile.objects.get(uuid=response.json()["data"]["uuid"])
 
-    def finish(self, occurrence, status=Run.Status.DONE, content="No exceptions found.", files=()):
+    def finish(
+        self, occurrence, status=Run.Status.DONE, content="No exceptions found.", files=(), *,
+        outcome="", termination_detail=None,
+    ):
         finish_lensnode_run(
             occurrence.run.uuid,
             status,
+            outcome=outcome,
+            termination_detail=termination_detail,
             final_content=content,
             deliverable_uuids=[str(file.uuid) for file in files],
         )
@@ -228,6 +241,66 @@ class AutomationExecutionTests(TransactionTestCase):
         self.finish(occurrence, content="Done. See report.md.")
         self.assertEqual(occurrence.status, AutomationExecution.Status.COMPLETED)
         self.assertFalse(AutomationReport.objects.exists())
+
+    def test_coverage_only_partial_report_appears_in_calendar_with_original_file(self):
+        occurrence = self.fire()
+        original = b"<html><body><h1>Engineering report</h1></body></html>"
+        file = self.upload(occurrence, "engineering-report.html", original)
+        self.finish(occurrence, files=[file], outcome=Run.Outcome.PARTIAL, termination_detail=COVERAGE_ONLY)
+        self.assertEqual(occurrence.status, AutomationExecution.Status.FAILED)
+        self.assertFalse(finalize_execution(occurrence.pk))
+
+        report = AutomationReport.objects.get(execution=occurrence)
+        month = occurrence.scheduled_at.astimezone(ZoneInfo(self.tenant.timezone)).strftime("%Y-%m")
+        root = "/api/lens/reports/"
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(root, {"month": month}).data["reports"], [{
+            "uuid": report.uuid,
+            "title": f"{self.task.name} · 部分覆盖",
+            "task_uuid": self.task.uuid,
+            "scheduled_at": occurrence.scheduled_at,
+        }])
+        url = f"{root}{report.uuid}/artifact/"
+        query = {"file_format": "original", "file_uuid": file.uuid, "download": 1}
+        download = self.client.get(url, query)
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(b"".join(download.streaming_content), original)
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(url, query).status_code, 404)
+
+    def test_native_coverage_only_partial_report_preserves_label_for_long_names(self):
+        self.tenant.default_language = "en-US"
+        self.tenant.save(update_fields=["default_language"])
+        self.task.name = "A" * 160
+        self.task.save(update_fields=["name"])
+        occurrence = self.fire()
+        file = self.upload(occurrence, "report.md", b"Report with some missing sources")
+        detail = {
+            **COVERAGE_ONLY,
+            "assessment": {**COVERAGE_ONLY["assessment"], "execution": "partial", "review": "supported"},
+            "blocking_reasons": ["source_coverage_incomplete"],
+        }
+        self.finish(occurrence, files=[file], outcome=Run.Outcome.PARTIAL, termination_detail=detail)
+        title = AutomationReport.objects.get(execution=occurrence).title
+        self.assertTrue(title.endswith(" · Partial coverage"))
+        self.assertEqual(len(title), 160)
+
+    def test_partial_reports_with_missing_files_or_other_blockers_do_not_publish(self):
+        scenarios = (
+            (COVERAGE_ONLY, False),
+            ({**COVERAGE_ONLY, "reason": "evidence_insufficient"}, True),
+            ({**COVERAGE_ONLY, "trigger": "turn_limit"}, True),
+            ({**COVERAGE_ONLY, "blocking_reasons": ["source_coverage_incomplete", "evidence_insufficient"]}, True),
+        )
+        for index, (detail, attach) in enumerate(scenarios):
+            with self.subTest(detail=detail, attach=attach):
+                with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+                    occurrence = dispatch_task(self.task.pk, self.now + timedelta(days=index))
+                file = self.upload(occurrence, "report.md", b"The report")
+                self.finish(
+                    occurrence, files=[file] if attach else [], outcome=Run.Outcome.PARTIAL, termination_detail=detail,
+                )
+                self.assertFalse(AutomationReport.objects.filter(execution=occurrence).exists())
 
     def test_run_observation_records_the_task_name_without_a_user_or_api_key(self):
         occurrence = self.fire()

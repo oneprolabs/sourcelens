@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: When incomplete source coverage is the only issue, scheduled reports with usable files appear in the calendar with a partial coverage label.
+zh-CN: 定时报告有可用附件，且唯一问题是来源覆盖不全时，日历会发布报告并标注「部分覆盖」。
+es: Cuando el único problema es la cobertura incompleta, los informes programados con archivos disponibles aparecen en el calendario con una etiqueta de cobertura parcial.

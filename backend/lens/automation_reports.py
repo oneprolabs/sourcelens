@@ -53,6 +53,7 @@ PREVIEW_EXTENSIONS = {".md", ".markdown", ".html", ".htm", ".txt", ".csv", ".jso
 SUMMARY_EXTENSIONS = PREVIEW_EXTENSIONS - {".csv", ".json"}
 SUMMARY_MAX_BYTES = 64 * 1024
 SUMMARY_MAX_CHARS = 600
+SOURCE_COVERAGE_INCOMPLETE = "source_coverage_incomplete"
 
 
 class _ReportTextParser(HTMLParser):
@@ -184,6 +185,34 @@ def month_bounds(month, zone):
     return datetime.combine(start, time.min, tz), datetime.combine(end, time.min, tz)
 
 
+def _can_publish_partial(run, assessment):
+    """Allow an otherwise usable result with source gaps as its only blocker."""
+
+    detail = run.termination_detail
+    return (
+        run.status == Run.Status.DONE
+        and run.outcome == Run.Outcome.PARTIAL
+        and not run.error
+        and detail.get("reason") == SOURCE_COVERAGE_INCOMPLETE
+        and assessment.get("coverage") == "incomplete"
+        and assessment.get("execution") in {"completed", "partial"}
+        and assessment.get("review") in {"supported", "not_requested"}
+        and not detail.get("trigger")
+        and not detail.get("completion_issues")
+        and all(reason == SOURCE_COVERAGE_INCOMPLETE for reason in detail.get("blocking_reasons", []))
+    )
+
+
+def _report_title(task, assessment):
+    """Keep the coverage label visible in calendar entries and report details."""
+
+    if assessment.get("coverage") != "incomplete":
+        return task.name
+    suffix = " · 部分覆盖" if task.tenant.default_language == "zh-CN" else " · Partial coverage"
+    max_length = AutomationReport._meta.get_field("title").max_length
+    return task.name[:max_length - len(suffix)].rstrip() + suffix
+
+
 @transaction.atomic
 def finalize_execution(execution_id):
     """Finalize once and freeze published scope and delivery targets together."""
@@ -217,8 +246,13 @@ def finalize_execution(execution_id):
     )
     if not trusted:
         status, reason = AutomationExecution.Status.FAILED, "AUTOMATION_SCOPE_CHANGED"
+    scheduled = execution.kind == AutomationExecution.Kind.SCHEDULED
+    assessment = run.termination_detail.get("assessment", {}) if trusted else {}
     files = []
-    if status == AutomationExecution.Status.COMPLETED and run.output_message_id:
+    if (
+        status == AutomationExecution.Status.COMPLETED
+        or (trusted and scheduled and _can_publish_partial(run, assessment))
+    ) and run.output_message_id:
         files = [
             file for file in run.output_files.filter(
                 message_id=run.output_message_id,
@@ -237,7 +271,7 @@ def finalize_execution(execution_id):
     execution.reason = reason
     execution.finished_at = (run and run.finished_at) or timezone.now()
     execution.save(update_fields=["status", "reason", "finished_at", "updated_at"])
-    if execution.kind != AutomationExecution.Kind.SCHEDULED or not trusted:
+    if not scheduled or not trusted:
         return True
     if files:
         try:
@@ -248,7 +282,7 @@ def finalize_execution(execution_id):
         report = AutomationReport.objects.create(
             execution=execution,
             assistant=run.session.assistant,
-            title=task.name,
+            title=_report_title(task, assessment),
             audience=task.audience,
             summary=summary,
             markdown="",
