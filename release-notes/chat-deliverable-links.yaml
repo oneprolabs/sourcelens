@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: "Report links in chat answers open the published file's preview or download."
+zh-CN: "聊天回答正文中的报告链接可打开已发布文件的预览或下载。"
+es: "Los enlaces a informes en las respuestas del chat abren la vista previa o descarga del archivo publicado."
