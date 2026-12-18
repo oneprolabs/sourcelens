@@ -63,6 +63,7 @@ from .shares import (
     SharedQAViewSet,
 )
 from .skills import MCPServerViewSet, SkillViewSet
+from .tenant_settings import TenantSettingViewSet
 
 __all__ = [
     "AdminGroupAccessDetailView",
@@ -114,6 +115,7 @@ __all__ = [
     "SharedQAPolicyView",
     "SharedQAViewSet",
     "SkillViewSet",
+    "TenantSettingViewSet",
     "_admin_run_step_counts",
     "run_stream_view",
 ]

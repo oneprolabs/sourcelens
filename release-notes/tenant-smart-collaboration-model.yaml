@@ -1,0 +1,5 @@
+type: feature
+audience: admin
+en: Smart Collaboration model selection now lives in Tenant Console Resource Settings and applies per tenant. Choose an active LLM from the current tenant; when unset, Smart Collaboration falls back to the tenant's default LLM.
+zh-CN: 智能协作模型配置移至租户控制台「资源设置」，按租户独立生效。可选择当前租户已启用的 LLM；未配置时回退到租户默认大模型。
+es: La selección del modelo de Colaboración inteligente ahora se encuentra en la Configuración de recursos de la consola del tenant y se aplica por tenant. Elige un LLM activo del tenant actual; si no se configura, usa el LLM predeterminado del tenant.

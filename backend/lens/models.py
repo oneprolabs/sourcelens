@@ -2410,6 +2410,28 @@ class GlobalSetting(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class TenantSetting(models.Model):
+    """Tenant-scoped JSON setting managed by tenant administrators."""
+
+    tenant = models.ForeignKey(
+        "accounts.Tenant",
+        on_delete=models.CASCADE,
+        related_name="tenant_settings",
+    )
+    key = models.CharField(max_length=190)
+    value = models.JSONField(default=dict, blank=True)
+    description = models.CharField(max_length=255, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "key"],
+                name="lens_tenant_setting_unique_key",
+            ),
+        ]
+
+
 class SharedQA(TimestampedUUIDModel):
     """Immutable snapshot of one Q&A turn shared with eligible viewers.
 

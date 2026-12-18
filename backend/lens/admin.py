@@ -16,6 +16,7 @@ from .models import (
     Session,
     SessionCleanupOperation,
     Skill,
+    TenantSetting,
 )
 
 
@@ -83,3 +84,4 @@ admin.site.register(RunStep)
 admin.site.register(RunExecution)
 admin.site.register(ScheduledTask)
 admin.site.register(GlobalSetting)
+admin.site.register(TenantSetting)

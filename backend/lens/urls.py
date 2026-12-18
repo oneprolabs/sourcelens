@@ -51,6 +51,7 @@ from .views import (
     SharedQAPolicyView,
     SharedQAViewSet,
     SkillViewSet,
+    TenantSettingViewSet,
     admin_run_trajectory_stream_view,
     run_stream_view,
 )
@@ -122,6 +123,11 @@ router.register(
     "admin/global-settings",
     GlobalSettingViewSet,
     basename="lens-admin-global-settings",
+)
+router.register(
+    "admin/tenant-settings",
+    TenantSettingViewSet,
+    basename="lens-admin-tenant-settings",
 )
 router.register(
     "admin/alert-rules",

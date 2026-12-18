@@ -19,6 +19,10 @@ EXPECTED_MODELS = {
     "AssistantSkill",
     "AssistantMCP",
     "AssistantPluginBinding",
+    "AutomationDelivery",
+    "AutomationExecution",
+    "AutomationReport",
+    "AutomationTask",
     "ChatGPTAuthorization",
     "ChatGPTGrant",
     "ChatGPTInvocation",
@@ -79,6 +83,7 @@ EXPECTED_MODELS = {
     "SharedQA",
     "SharedQAFile",
     "Skill",
+    "TenantSetting",
 }
 
 

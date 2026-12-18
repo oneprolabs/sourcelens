@@ -3728,8 +3728,6 @@
       "retentionIntervalDesc": "Execution interval for the run retention cleanup task, in seconds.",
       "skillGeneratorModelTitle": "Skill Generator Model",
       "skillGeneratorModelDesc": "Default LLM configuration used when SourceLens generates Workspace Guide Skills. Leave empty to use template-only generation.",
-      "smartCollaborationModelTitle": "Smart Collaboration Model",
-      "smartCollaborationModelDesc": "Interprets requests, selects available assistants, and coordinates collaboration. Falls back to the default global LLM when unset.",
       "secondsUnit": "sec",
       "daysUnit": "days",
       "reset": "Reset",
@@ -3795,8 +3793,11 @@
       "max_extracted_files": "Extracted file limit",
       "max_extracted_filesDesc": "Maximum number of files in an archive.",
       "groups": {
-        "datasource": "Data Source Sync"
+        "datasource": "Data Source Sync",
+        "smart": "Smart Collaboration"
       },
+      "smartCollaborationModelTitle": "Smart Collaboration Model",
+      "smartCollaborationModelDesc": "Interprets requests, selects available assistants, and coordinates collaboration. Only active LLMs in this tenant can be selected. Falls back to the tenant's default LLM when unset.",
       "syncTimeoutTitle": "Sync Timeout",
       "syncTimeoutDesc": "Maximum time SourceLens waits for LensNode to finish a data source sync. It is also used as the sync lock TTL.",
       "syncWorkersTitle": "Sync Workers",
