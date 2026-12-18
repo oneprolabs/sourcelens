@@ -1,0 +1,5 @@
+type: improvement
+audience: user
+en: Administration settings no longer show internal configuration keys next to setting names.
+zh-CN: 管理端设置页不再在设置项名称旁显示内部配置键。
+es: La configuración de administración ya no muestra claves internas de configuración junto a los nombres de los ajustes.

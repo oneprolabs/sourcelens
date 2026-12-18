@@ -7,7 +7,7 @@ from django.db import transaction
 from accounts.access import get_user_tenant
 from accounts.principals import ApiKeyPrincipal, session_owner_filter, session_owner_values
 
-from .models import Assistant, GlobalSetting, Session
+from .models import Assistant, Session, TenantSetting
 
 
 SMART_COLLABORATION_SLUG = "__system-smart-collaboration__"
@@ -192,40 +192,96 @@ def smart_collaboration_assistants(
 
 
 def _smart_collaboration_model_ref(tenant=None):
-    """Return the coordinator model, falling back to the default LLM."""
+    """Return the tenant's coordinator model, falling back to its default LLM."""
 
-    setting = GlobalSetting.objects.filter(
-        key=SMART_COLLABORATION_MODEL_SETTING
+    if tenant is None:
+        return ""
+    from .model_scope import authorized_model_ref
+
+    setting = TenantSetting.objects.filter(
+        tenant=tenant,
+        key=SMART_COLLABORATION_MODEL_SETTING,
     ).first()
     model_ref = str(setting.value or "") if setting else ""
-    from lens.model_scope import default_model_ref, model_queryset
+    if model_ref:
+        try:
+            return authorized_model_ref(model_ref, tenant)
+        except ValueError:
+            pass
+    try:
+        return authorized_model_ref("", tenant)
+    except ValueError:
+        return ""
 
-    if model_ref and model_queryset(tenant).filter(uuid=model_ref, is_active=True).exists():
-        return model_ref
-    return str(default_model_ref(tenant) or "")
+
+def _smart_collaboration_coordinator_slugs(tenant):
+    """Return current and legacy hidden coordinator slugs for one tenant."""
+
+    if tenant is None:
+        return [SMART_COLLABORATION_SLUG]
+    return [f"{SMART_COLLABORATION_SLUG}-{tenant.pk}", SMART_COLLABORATION_SLUG]
+
+
+def _smart_collaboration_coordinators(tenant, *, lock=False):
+    """Return hidden coordinators owned by the tenant."""
+
+    queryset = Assistant.objects.filter(
+        slug__in=_smart_collaboration_coordinator_slugs(tenant),
+    )
+    if tenant is None:
+        queryset = queryset.filter(tenant__isnull=True)
+    else:
+        queryset = queryset.filter(tenant=tenant)
+    queryset = queryset.order_by("pk")
+    if lock:
+        queryset = queryset.select_for_update()
+    return list(queryset)
+
+
+def sync_smart_collaboration_assistant(tenant):
+    """Refresh the hidden coordinator after its tenant model setting changes."""
+
+    if tenant is None:
+        return None
+    model_ref = _smart_collaboration_model_ref(tenant)
+    coordinators = _smart_collaboration_coordinators(tenant, lock=True)
+    for assistant in coordinators:
+        update_fields = []
+        if str(assistant.agent_model_ref or "") != model_ref:
+            assistant.agent_model_ref = model_ref or None
+            update_fields.append("agent_model_ref")
+        if not assistant.is_system:
+            assistant.is_system = True
+            update_fields.append("is_system")
+        if assistant.capability != Assistant.Capability.GENERAL_CHAT:
+            assistant.capability = Assistant.Capability.GENERAL_CHAT
+            update_fields.append("capability")
+        if update_fields:
+            assistant.save(update_fields=[*update_fields, "updated_at"])
+    if coordinators:
+        return coordinators[0]
+    if not model_ref:
+        return None
+    return Assistant.objects.create(
+        tenant=tenant,
+        slug=f"{SMART_COLLABORATION_SLUG}-{tenant.pk}",
+        name="Smart Collaboration",
+        description="Internal Smart Collaboration coordinator.",
+        capability=Assistant.Capability.GENERAL_CHAT,
+        agent_model_ref=model_ref,
+        is_system=True,
+    )
 
 
 def _smart_collaboration_assistant(tenant=None):
-    """Return the hidden coordinator backed by the configured global model."""
+    """Return the hidden coordinator backed by the tenant's configured model."""
 
     model_ref = _smart_collaboration_model_ref(tenant)
     if not model_ref:
         raise SmartCollaborationModelNotConfiguredError
-    assistant, _ = Assistant.objects.get_or_create(
-        slug=f"{SMART_COLLABORATION_SLUG}-{tenant.pk}" if tenant else SMART_COLLABORATION_SLUG,
-        defaults={
-            "name": "Smart Collaboration",
-            "description": "Internal Smart Collaboration coordinator.",
-            "capability": Assistant.Capability.GENERAL_CHAT,
-            "agent_model_ref": model_ref,
-            "is_system": True,
-            "tenant": tenant,
-        },
-    )
-    if assistant.agent_model_ref != model_ref or not assistant.is_system:
-        assistant.agent_model_ref = model_ref
-        assistant.is_system = True
-        assistant.save(update_fields=["agent_model_ref", "is_system", "updated_at"])
+    assistant = sync_smart_collaboration_assistant(tenant)
+    if assistant is None:
+        raise SmartCollaborationModelNotConfiguredError
     return assistant
 
 

@@ -62,6 +62,7 @@ from lens.models import (
     SecretVersion,
     SharedQA,
     Skill,
+    TenantSetting,
 )
 from lens.serializers import (
     AssistantSerializer,
@@ -322,6 +323,21 @@ class LensApiTests(TestCase):
         )
         LLMConfigScope.objects.get_or_create(config=config, defaults={"tenant": tenant})
         return config
+
+    def use_smart_tenant(self):
+        """Switch the fixture user to a fresh tenant-admin scope."""
+
+        from accounts.models import Tenant, TenantMembership
+
+        tenant = Tenant.objects.create(
+            name="Smart tenant",
+            slug=f"smart-tenant-{uuid.uuid4().hex[:8]}",
+        )
+        TenantMembership.objects.create(user=self.user, tenant=tenant, role="tenant_admin")
+        self.user.__dict__.pop("_membership_cache", None)
+        self.user.profile.platform_role = ""
+        self.user.profile.save(update_fields=["platform_role"])
+        return tenant
 
     def model_run(self, model_ref="016d5cf7-2245-4015-b242-d6323e795b58"):
         """Freeze a configured model in a Run before gateway protocol tests."""
@@ -2670,9 +2686,11 @@ class LensApiTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("allowed_assistant_uuids", serializer.errors)
 
-    def test_smart_collaboration_session_uses_global_model_and_allowed_range(self):
-        self.own_model("11111111-1111-1111-1111-111111111111")
-        GlobalSetting.objects.create(
+    def test_smart_collaboration_session_uses_tenant_model_and_allowed_range(self):
+        tenant = self.use_smart_tenant()
+        self.own_model("11111111-1111-1111-1111-111111111111", tenant=tenant)
+        TenantSetting.objects.create(
+            tenant=tenant,
             key="lens.smart_collaboration.model_ref",
             value="11111111-1111-1111-1111-111111111111",
         )
@@ -2689,12 +2707,14 @@ class LensApiTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         session = serializer.save()
 
+        self.assertEqual(session.tenant, tenant)
         self.assertEqual(session.routing_mode, Session.RoutingMode.SMART)
         self.assertEqual(
             session.allowed_assistant_uuids,
             [str(self.assistant.uuid)],
         )
         self.assertTrue(session.assistant.is_system)
+        self.assertEqual(session.assistant.tenant, tenant)
         self.assertEqual(
             str(session.assistant.agent_model_ref),
             "11111111-1111-1111-1111-111111111111",
@@ -2713,8 +2733,10 @@ class LensApiTests(TestCase):
     def test_smart_collaboration_session_defaults_to_empty_range(self):
         """An empty range is a valid state that freezes no delegate."""
 
-        self.own_model("11111111-1111-1111-1111-111111111111")
-        GlobalSetting.objects.create(
+        tenant = self.use_smart_tenant()
+        self.own_model("11111111-1111-1111-1111-111111111111", tenant=tenant)
+        TenantSetting.objects.create(
+            tenant=tenant,
             key="lens.smart_collaboration.model_ref",
             value="11111111-1111-1111-1111-111111111111",
         )
@@ -2743,11 +2765,12 @@ class LensApiTests(TestCase):
         self.assertEqual(snapshot["routing_assistant_uuids"], [])
         self.assertEqual(snapshot["subagents"], [])
 
-    def test_smart_collaboration_rejects_legacy_model_setting(self):
-        """Only the final Smart Collaboration model setting is accepted."""
+    def test_smart_collaboration_ignores_platform_model_setting(self):
+        """A legacy platform setting cannot configure tenant Smart Collaboration."""
 
+        tenant = self.use_smart_tenant()
         GlobalSetting.objects.create(
-            key="lens.smart_router.model_ref",
+            key="lens.smart_collaboration.model_ref",
             value="11111111-1111-1111-1111-111111111111",
         )
         self.assistant.visibility = Assistant.Visibility.PUBLIC
@@ -2760,18 +2783,15 @@ class LensApiTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         with self.assertRaises(PermissionDenied):
             serializer.save()
+        self.assertFalse(
+            Session.objects.filter(tenant=tenant, routing_mode=Session.RoutingMode.SMART).exists()
+        )
 
     def test_smart_collaboration_falls_back_to_default_llm(self):
-        """An unset coordinator model reuses the default global LLM config."""
+        """An unset coordinator model reuses the tenant's default LLM config."""
 
-        config = LLMConfig.objects.create(
-            scope=LLMConfig.Scope.GLOBAL,
-            provider="openai",
-            model_type=LLMConfig.MODEL_TYPE_LLM,
-            config={"model": "gpt-4o-mini"},
-            is_active=True,
-        )
-        self.own_model(config.uuid)
+        tenant = self.use_smart_tenant()
+        config = self.own_model("11111111-1111-1111-1111-111111111111", tenant=tenant)
         self.assistant.visibility = Assistant.Visibility.PUBLIC
         self.assistant.save(update_fields=["visibility"])
         serializer = SessionCreateSerializer(
@@ -2792,8 +2812,9 @@ class LensApiTests(TestCase):
         )
 
     def test_smart_collaboration_without_any_llm_reports_unconfigured(self):
-        """No coordinator setting and no global LLM surfaces a distinct code."""
+        """No tenant setting and no tenant LLM surfaces a distinct code."""
 
+        self.use_smart_tenant()
         serializer = SessionCreateSerializer(
             data={"routing_mode": "smart"},
             context={"request": SimpleNamespace(user=self.user)},
@@ -2810,8 +2831,10 @@ class LensApiTests(TestCase):
     def test_smart_session_run_allows_hidden_coordinator(self):
         """Smart sessions may run through their hidden system coordinator."""
 
-        self.own_model("11111111-1111-1111-1111-111111111111")
-        GlobalSetting.objects.create(
+        tenant = self.use_smart_tenant()
+        self.own_model("11111111-1111-1111-1111-111111111111", tenant=tenant)
+        TenantSetting.objects.create(
+            tenant=tenant,
             key="lens.smart_collaboration.model_ref",
             value="11111111-1111-1111-1111-111111111111",
         )
@@ -2825,7 +2848,7 @@ class LensApiTests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(session_response.status_code, 201)
+        self.assertEqual(session_response.status_code, 201, session_response.data)
 
         run_response = self.client.post(
             f"/api/lens/sessions/{session_response.data['uuid']}/runs/",
@@ -2836,7 +2859,7 @@ class LensApiTests(TestCase):
             format="json",
         )
 
-        self.assertEqual(run_response.status_code, 201)
+        self.assertEqual(run_response.status_code, 201, run_response.data)
         self.assertEqual(run_response.data["execution"]["task"], "general_chat")
         run = Run.objects.get(uuid=run_response.data["uuid"])
         self.assertFalse(run.execution.runtime_snapshot["routing_assistant_explicit"])
@@ -2875,8 +2898,10 @@ class LensApiTests(TestCase):
     def test_smart_run_can_limit_one_run_without_updating_session_scope(self):
         """A routing assistant override belongs to the Run snapshot only."""
 
-        self.own_model("11111111-1111-1111-1111-111111111111")
-        GlobalSetting.objects.create(
+        tenant = self.use_smart_tenant()
+        self.own_model("11111111-1111-1111-1111-111111111111", tenant=tenant)
+        TenantSetting.objects.create(
+            tenant=tenant,
             key="lens.smart_collaboration.model_ref",
             value="11111111-1111-1111-1111-111111111111",
         )
@@ -2940,8 +2965,10 @@ class LensApiTests(TestCase):
     def test_smart_run_can_explicitly_route_to_multiple_assistants(self):
         """A single message can explicitly request several assistants."""
 
-        self.own_model("11111111-1111-1111-1111-111111111111")
-        GlobalSetting.objects.create(
+        tenant = self.use_smart_tenant()
+        self.own_model("11111111-1111-1111-1111-111111111111", tenant=tenant)
+        TenantSetting.objects.create(
+            tenant=tenant,
             key="lens.smart_collaboration.model_ref",
             value="11111111-1111-1111-1111-111111111111",
         )

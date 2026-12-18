@@ -27,7 +27,7 @@
         </div>
 
         <div class="px-5 py-4">
-          <BaseLoading v-if="loading && settingDefinitions.length === 0" />
+          <BaseLoading v-if="loading" />
 
           <template v-else>
             <div class="space-y-4">
@@ -66,16 +66,9 @@
                         <div
                           class="settings-control flex w-full items-center justify-end gap-3"
                         >
-                          <input
-                            v-if="setting.type === 'number'"
-                            v-model.number="settingsForm[setting.key]"
-                            type="number"
-                            min="1"
-                            class="settings-input w-full max-w-40 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-                          />
                           <BaseSelect
-                            v-else-if="setting.type === 'model_ref'"
                             v-model="settingsForm[setting.key]"
+                            :aria-label="setting.label"
                           >
                             <option value="">
                               {{ t('lensAdmin.placeholders.noModel') }}
@@ -88,16 +81,6 @@
                               {{ formatLLMConfigLabel(config) }}
                             </option>
                           </BaseSelect>
-                          <input
-                            v-else
-                            v-model="settingsForm[setting.key]"
-                            type="text"
-                            class="settings-input w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-                            :placeholder="setting.placeholder"
-                          />
-                          <span class="settings-unit w-16 text-sm text-ink-500">
-                            {{ setting.unit }}
-                          </span>
                         </div>
                       </td>
                     </tr>
@@ -142,17 +125,20 @@ import { useI18n } from 'vue-i18n'
 
 import { llmAdminApi } from '@/admin/api/llmAdmin'
 import {
-  createGlobalSetting,
-  listGlobalSettings,
-  updateGlobalSetting
+  createTenantSetting,
+  listTenantSettings,
+  updateTenantSetting
 } from '@/api/lens'
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import { useToast } from '@/composables/useToast'
+import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLoading from '@/components/ui/BaseLoading.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 
 import { formatLLMConfigLabel, normalizeList } from './adminHelpers'
+
+const SMART_COLLABORATION_MODEL_KEY = 'lens.smart_collaboration.model_ref'
 
 const { t } = useI18n()
 const { showSuccess, showError } = useToast()
@@ -160,71 +146,24 @@ const { showSuccess, showError } = useToast()
 const loading = ref(false)
 const saving = ref(false)
 const formError = ref('')
-const globalSettings = ref([])
+const tenantSettings = ref([])
 const llmConfigOptions = ref([])
 
-const defaultSettings = {
-  'lens.datasource_upload.max_bytes': 52428800,
-  'lens.datasource_upload.max_extracted_bytes': 104857600,
-  'lens.datasource_upload.max_extracted_files': 300,
-  'lens.datasource_sync.timeout_s': 360,
-  'lens.datasource_sync.workers': 4,
-  'lens.datasource_conversion.vision_model_ref': '',
-  'lens.datasource_conversion.document_model_ref': ''
-}
+const settingsForm = ref({ [SMART_COLLABORATION_MODEL_KEY]: '' })
+const initialSettings = ref({ [SMART_COLLABORATION_MODEL_KEY]: '' })
 
-const settingsForm = ref({ ...defaultSettings })
-const initialSettings = ref({ ...defaultSettings })
+const settingDefinitions = computed(() => [
+  {
+    key: SMART_COLLABORATION_MODEL_KEY,
+    group: 'smart',
+    label: t('lensAdmin.resourceSettings.smartCollaborationModelTitle'),
+    description: t('lensAdmin.resourceSettings.smartCollaborationModelDesc'),
+    type: 'model_ref',
+    unit: ''
+  }
+])
 
-const settingDefinitions = computed(() => {
-  return [
-    ...['max_bytes', 'max_extracted_bytes', 'max_extracted_files'].map(
-      (key) => ({
-        key: `lens.datasource_upload.${key}`,
-        group: 'datasource',
-        label: t(`lensAdmin.resourceSettings.${key}`),
-        description: t(`lensAdmin.resourceSettings.${key}Desc`),
-        type: 'number',
-        unit: key === 'max_extracted_files' ? '' : 'bytes'
-      })
-    ),
-    {
-      key: 'lens.datasource_sync.timeout_s',
-      group: 'datasource',
-      label: t('lensAdmin.resourceSettings.syncTimeoutTitle'),
-      description: t('lensAdmin.resourceSettings.syncTimeoutDesc'),
-      type: 'number',
-      unit: t('lensAdmin.resourceSettings.minutesUnit'),
-      storage: 'seconds'
-    },
-    {
-      key: 'lens.datasource_sync.workers',
-      group: 'datasource',
-      label: t('lensAdmin.resourceSettings.syncWorkersTitle'),
-      description: t('lensAdmin.resourceSettings.syncWorkersDesc'),
-      type: 'number',
-      unit: t('lensAdmin.resourceSettings.workersUnit')
-    },
-    {
-      key: 'lens.datasource_conversion.vision_model_ref',
-      group: 'datasource',
-      label: t('lensAdmin.resourceSettings.visionModelTitle'),
-      description: t('lensAdmin.resourceSettings.visionModelDesc'),
-      type: 'model_ref',
-      unit: ''
-    },
-    {
-      key: 'lens.datasource_conversion.document_model_ref',
-      group: 'datasource',
-      label: t('lensAdmin.resourceSettings.documentModelTitle'),
-      description: t('lensAdmin.resourceSettings.documentModelDesc'),
-      type: 'model_ref',
-      unit: ''
-    }
-  ]
-})
-
-const settingGroupOrder = ['datasource']
+const settingGroupOrder = ['smart']
 
 const groupedSettings = computed(() =>
   settingGroupOrder
@@ -241,11 +180,13 @@ async function load() {
   formError.value = ''
   try {
     const [settingRows, llmRows] = await Promise.all([
-      listGlobalSettings(),
-      llmAdminApi.getLLMConfigAll({ scope: 'global' }).catch(() => [])
+      listTenantSettings(),
+      llmAdminApi.getLLMConfigAll().catch(() => [])
     ])
-    globalSettings.value = normalizeList(settingRows)
-    llmConfigOptions.value = normalizeList(llmRows)
+    tenantSettings.value = normalizeList(settingRows)
+    llmConfigOptions.value = normalizeList(llmRows).filter(
+      (config) => config.is_active !== false
+    )
     hydrateSettingsForm()
   } catch (error) {
     showError(t('lensAdmin.messages.loadFailed'))
@@ -255,28 +196,15 @@ async function load() {
 }
 
 function hydrateSettingsForm() {
-  const next = { ...defaultSettings }
-  globalSettings.value.forEach((setting) => {
-    if (setting.key in next) {
-      const definition = settingDefinitions.value.find(
-        (item) => item.key === setting.key
-      )
-      if (setting.value === null || setting.value === undefined) {
-        return
-      }
-      if (['text', 'model_ref'].includes(definition?.type)) {
-        next[setting.key] = String(setting.value || '')
-        return
-      }
-      const value = Number(setting.value)
-      if (Number.isFinite(value) && value > 0) {
-        next[setting.key] =
-          definition?.storage === 'seconds' ? Math.ceil(value / 60) : value
-      }
-    }
-  })
-  settingsForm.value = { ...next }
-  initialSettings.value = { ...next }
+  const setting = tenantSettings.value.find(
+    (item) => item.key === SMART_COLLABORATION_MODEL_KEY
+  )
+  const value =
+    setting?.value === null || setting?.value === undefined
+      ? ''
+      : String(setting.value)
+  settingsForm.value = { [SMART_COLLABORATION_MODEL_KEY]: value }
+  initialSettings.value = { [SMART_COLLABORATION_MODEL_KEY]: value }
 }
 
 function resetSettingsForm() {
@@ -285,42 +213,37 @@ function resetSettingsForm() {
 }
 
 async function saveSettings() {
+  if (saving.value) return
   saving.value = true
   formError.value = ''
   try {
-    for (const setting of settingDefinitions.value) {
-      const value =
-        setting.type === 'text' || setting.type === 'model_ref'
-          ? String(settingsForm.value[setting.key] || '').trim()
-          : numericSettingValue(setting)
-      const payload = {
-        key: setting.key,
-        value,
-        description: setting.description
-      }
-      const exists = globalSettings.value.some((row) => row.key === setting.key)
-      if (exists) {
-        await updateGlobalSetting(setting.key, payload)
-      } else {
-        await createGlobalSetting(payload)
-      }
+    const payload = {
+      key: SMART_COLLABORATION_MODEL_KEY,
+      value: String(
+        settingsForm.value[SMART_COLLABORATION_MODEL_KEY] || ''
+      ).trim(),
+      description: t('lensAdmin.resourceSettings.smartCollaborationModelDesc')
+    }
+    const exists = tenantSettings.value.some(
+      (row) => row.key === SMART_COLLABORATION_MODEL_KEY
+    )
+    if (exists) {
+      await updateTenantSetting(SMART_COLLABORATION_MODEL_KEY, payload)
+    } else {
+      await createTenantSetting(payload)
     }
     showSuccess(t('lensAdmin.messages.saveSuccess'))
     await load()
   } catch (error) {
-    formError.value = t('lensAdmin.messages.saveFailed')
+    formError.value = lensConfigurationErrorMessage(
+      error,
+      t,
+      t('lensAdmin.messages.saveFailed')
+    )
     showError(formError.value)
   } finally {
     saving.value = false
   }
-}
-
-function numericSettingValue(setting) {
-  const formValue = Math.max(
-    1,
-    Math.round(Number(settingsForm.value[setting.key]) || 1)
-  )
-  return setting.storage === 'seconds' ? formValue * 60 : formValue
 }
 
 onMounted(load)
@@ -363,15 +286,6 @@ onMounted(load)
 
   .settings-control {
     @apply flex-col items-stretch gap-2;
-  }
-
-  .settings-control .settings-input {
-    min-width: 0;
-    max-width: none;
-  }
-
-  .settings-unit {
-    @apply w-auto;
   }
 }
 </style>

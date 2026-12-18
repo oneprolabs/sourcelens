@@ -3728,8 +3728,6 @@
       "retentionIntervalDesc": "Intervalo de ejecución para la tarea de limpieza de retención de ejecución, en segundos.",
       "skillGeneratorModelTitle": "Modelo generador de Skills",
       "skillGeneratorModelDesc": "Configuración predeterminada de LLM utilizada cuando SourceLens genera Skills de Guía de Espacio de Trabajo. Dejar vacío para usar solo generación de plantilla.",
-      "smartCollaborationModelTitle": "Modelo de colaboración inteligente",
-      "smartCollaborationModelDesc": "Interpreta solicitudes, selecciona asistentes disponibles y coordina la colaboración. Usa el LLM global predeterminado cuando no se configura.",
       "secondsUnit": "seg",
       "daysUnit": "días",
       "reset": "Restablecer",
@@ -3795,8 +3793,11 @@
       "max_extracted_files": "Límite de archivos extraídos",
       "max_extracted_filesDesc": "Número máximo de archivos en el archivo comprimido.",
       "groups": {
-        "datasource": "Sincronización de la fuente de datos"
+        "datasource": "Sincronización de la fuente de datos",
+        "smart": "Colaboración inteligente"
       },
+      "smartCollaborationModelTitle": "Modelo de colaboración inteligente",
+      "smartCollaborationModelDesc": "Interpreta solicitudes, selecciona asistentes disponibles y coordina la colaboración. Solo se pueden elegir LLM activos de este tenant; si no se configura, usa el LLM predeterminado del tenant.",
       "syncTimeoutTitle": "Tiempo de espera de sincronización",
       "syncTimeoutDesc": "Tiempo máximo que SourceLens espera a que LensNode termine la sincronización de una fuente de datos. También se utiliza como TTL para el bloqueo de sincronización.",
       "syncWorkersTitle": "Trabajadores de sincronización",

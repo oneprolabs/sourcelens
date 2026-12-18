@@ -106,8 +106,6 @@
                           {{ setting.label
                           }}<span v-if="setting.unit"
                             >（{{ setting.unit }}）</span
-                          ><span
-                            >（{{ setting.field?.key || setting.key }}）</span
                           >
                         </div>
                         <p class="mt-1 text-sm leading-6 text-ink-500">
@@ -415,7 +413,6 @@ const defaultSettings = {
   'lensnode_health.interval_seconds': 60,
   'run_retention.interval_seconds': 86400,
   'lens.skills.generator_model_ref': '',
-  'lens.smart_collaboration.model_ref': '',
   'lens.history_budget': { pairs: 20, message_chars: 2000, total_chars: 32000 },
   'lens.datasource_upload.max_bytes': 52428800,
   'lens.datasource_upload.max_extracted_bytes': 104857600,
@@ -511,14 +508,6 @@ const settingDefinitions = computed(() => {
       description: t('management.nodeAbsoluteTimeoutHint'),
       type: 'number',
       unit: t('lensAdmin.settings.secondsUnit')
-    },
-    {
-      key: 'lens.smart_collaboration.model_ref',
-      group: 'runtime',
-      label: t('lensAdmin.settings.smartCollaborationModelTitle'),
-      description: t('lensAdmin.settings.smartCollaborationModelDesc'),
-      type: 'model_ref',
-      unit: ''
     },
     {
       key: 'evaluation.execution_pool',
@@ -735,7 +724,6 @@ const globalSettingGroups = {
   'lens.datasource_sync.max_concurrent': 'knowledge_sync',
   'lens.datasource_conversion.vision_model_ref': 'knowledge_conversion',
   'lens.datasource_conversion.document_model_ref': 'knowledge_conversion',
-  'lens.smart_collaboration.model_ref': 'models',
   'lens.skills.generator_model_ref': 'models',
   'evaluation.execution_pool': 'evaluation',
   'evaluation.judge_model_ref': 'evaluation',

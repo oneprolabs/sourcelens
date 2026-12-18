@@ -26,6 +26,7 @@ from accounts.services.registration_policy import POLICY_KEY, validate_policy
 from .alert_serializers import AlertEventSerializer as AlertEventSerializer
 from .alert_serializers import AlertRuleSerializer as AlertRuleSerializer
 from .assistant_lifecycle import (
+    SMART_COLLABORATION_MODEL_SETTING,
     AssistantNotRunnableError,
     SmartCollaborationModelNotConfiguredError,
     create_assistant_session,
@@ -87,6 +88,7 @@ from .models import (
     SharedQA,
     SharedQAFile,
     Skill,
+    TenantSetting,
     assistant_mode_for,
 )
 from .node_access import nodes_available_to_tenant
@@ -4557,6 +4559,11 @@ class GlobalSettingSerializer(serializers.ModelSerializer):
         key = attrs.get("key", getattr(self.instance, "key", ""))
         value = attrs.get("value", getattr(self.instance, "value", {}))
 
+        if key == SMART_COLLABORATION_MODEL_SETTING:
+            raise serializers.ValidationError(
+                {"key": "Smart Collaboration model is configured per tenant."}
+            )
+
         if key == POLICY_KEY:
             try:
                 attrs["value"] = validate_policy(value)
@@ -4588,7 +4595,6 @@ class GlobalSettingSerializer(serializers.ModelSerializer):
                 )
 
         model_ref_keys = {
-            "lens.smart_collaboration.model_ref": "model_ref",
             "lens.skills.generator_model_ref": "generator_model_ref",
             "lens.datasource_conversion.vision_model_ref": ("vision_model_ref"),
             "lens.datasource_conversion.document_model_ref": ("document_model_ref"),
@@ -4653,6 +4659,54 @@ class GlobalSettingBatchSerializer(serializers.Serializer):
         if len({item["key"] for item in settings}) != len(settings):
             raise serializers.ValidationError("Each setting key must appear only once.")
         return settings
+
+
+TENANT_SETTING_KEYS = frozenset({SMART_COLLABORATION_MODEL_SETTING})
+
+
+class TenantSettingSerializer(serializers.ModelSerializer):
+    """Validate tenant-scoped settings against the current tenant's models."""
+
+    value = serializers.JSONField(required=False, default="")
+
+    class Meta:
+        model = TenantSetting
+        fields = ["key", "value", "description", "updated_at"]
+        read_only_fields = ["updated_at"]
+
+    def validate(self, attrs):
+        """Allow only known tenant settings and active tenant-owned models."""
+
+        key = attrs.get("key", getattr(self.instance, "key", ""))
+        if self.instance is not None and attrs.get("key", self.instance.key) != self.instance.key:
+            raise serializers.ValidationError({"key": "Setting key cannot be changed."})
+        if key not in TENANT_SETTING_KEYS:
+            raise serializers.ValidationError({"key": "Unsupported tenant setting."})
+        tenant = self.context["tenant"]
+        if (
+            self.instance is None
+            and TenantSetting.objects.filter(tenant=tenant, key=key).exists()
+        ):
+            raise serializers.ValidationError(
+                {"key": "This tenant setting already exists."}
+            )
+
+        value = attrs.get("value", getattr(self.instance, "value", ""))
+        if key == SMART_COLLABORATION_MODEL_SETTING:
+            if value in (None, ""):
+                attrs["value"] = ""
+            elif not isinstance(value, str):
+                raise serializers.ValidationError(
+                    {"value": "model_ref must be a string or empty"}
+                )
+            else:
+                from .model_scope import authorized_model_ref
+
+                try:
+                    attrs["value"] = authorized_model_ref(value, tenant)
+                except ValueError as exc:
+                    raise serializers.ValidationError({"value": str(exc)}) from exc
+        return attrs
 
 
 class MessageAttachmentSerializer(serializers.ModelSerializer):

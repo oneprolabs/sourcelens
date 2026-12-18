@@ -1246,6 +1246,24 @@ export async function updateGlobalSettings(settings) {
   return unwrapResponse(response)
 }
 
+export async function listTenantSettings() {
+  const response = await api.get('/lens/admin/tenant-settings/')
+  return unwrapList(unwrapResponse(response))
+}
+
+export async function createTenantSetting(payload) {
+  const response = await api.post('/lens/admin/tenant-settings/', payload)
+  return unwrapResponse(response)
+}
+
+export async function updateTenantSetting(key, payload) {
+  const response = await api.patch(
+    `/lens/admin/tenant-settings/${encodeURIComponent(key)}/`,
+    payload
+  )
+  return unwrapResponse(response)
+}
+
 export async function getSystemHealth() {
   const response = await api.get('/lens/admin/global-settings/system-health/')
   return unwrapList(unwrapResponse(response))

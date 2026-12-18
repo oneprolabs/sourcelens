@@ -3728,8 +3728,6 @@
       "retentionIntervalDesc": "Run 保留清理任务的执行间隔，单位为秒。",
       "skillGeneratorModelTitle": "提示词生成辅助模型",
       "skillGeneratorModelDesc": "用于用户前端生成提示词、Skills 等内容的辅助 LLM 配置。留空则使用模板生成。",
-      "smartCollaborationModelTitle": "智能协作模型",
-      "smartCollaborationModelDesc": "用于理解问题、选择可用助手并协调多助手协作。未配置时将使用默认的全局大模型。",
       "secondsUnit": "秒",
       "daysUnit": "天",
       "reset": "重置",
@@ -3795,8 +3793,11 @@
       "max_extracted_files": "解压文件数上限",
       "max_extracted_filesDesc": "压缩包中允许的最大文件数量。",
       "groups": {
-        "datasource": "数据源同步"
+        "datasource": "数据源同步",
+        "smart": "智能协作"
       },
+      "smartCollaborationModelTitle": "智能协作模型",
+      "smartCollaborationModelDesc": "用于理解问题、选择可用助手并协调多助手协作。仅可选择本租户已启用的 LLM；未配置时使用本租户默认大模型。",
       "syncTimeoutTitle": "同步超时时间",
       "syncTimeoutDesc": "SourceLens 等待 LensNode 完成数据源同步的最长时间，同时作为同步锁的有效期。",
       "syncWorkersTitle": "同步并发数",
