@@ -92,6 +92,7 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
     started_at = serializers.DateTimeField(source="run.started_at", read_only=True, default=None)
     completed_at = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
+    tuning_available = serializers.SerializerMethodField()
     summary = serializers.SerializerMethodField()
     deliveries = AutomationDeliverySerializer(many=True, read_only=True)
 
@@ -100,6 +101,7 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
         fields = [
             "uuid",
             "kind",
+            "tuning_variant",
             "state",
             "run_uuid",
             "scheduled_at",
@@ -107,6 +109,7 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
             "started_at",
             "completed_at",
             "can_delete",
+            "tuning_available",
             "summary",
             "deliveries",
         ]
@@ -141,6 +144,11 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
             delivery.status == AutomationDelivery.Status.SENDING for delivery in execution.deliveries.all()
         )
 
+    def get_tuning_available(self, execution):
+        """Offer the workbench once historical evidence has settled."""
+
+        return bool(execution.run_id and execution.finished_at and not execution.tuning_variant)
+
 
 class AutomationBulkSerializer(serializers.Serializer):
     """Accept identifiers only, scoped by the administrator's task queryset."""
@@ -155,6 +163,38 @@ class AutomationInstructionSerializer(serializers.Serializer):
     assistant_uuid = serializers.UUIDField()
     instruction = serializers.CharField(max_length=MAX_INSTRUCTION_LENGTH)
     optimization_focus = serializers.CharField(max_length=500, allow_blank=True, default="")
+
+
+class TuningActionSerializer(serializers.Serializer):
+    """Validate only permitted actions and their version references."""
+
+    operation = serializers.ChoiceField(choices=("analyze", "baseline", "candidate", "apply", "restore"))
+    base = serializers.RegexField(r"\A[0-9a-f]{64}\Z")
+    focus = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
+    instruction = serializers.CharField(max_length=MAX_INSTRUCTION_LENGTH, required=False)
+    baseline_uuid = serializers.UUIDField(required=False)
+    trial_uuid = serializers.UUIDField(required=False)
+    restore_uuid = serializers.UUIDField(required=False)
+
+    def validate(self, attrs):
+        required = {
+            "candidate": ("instruction",),
+            "apply": ("baseline_uuid", "trial_uuid"),
+            "restore": ("restore_uuid",),
+        }
+        operation = attrs["operation"]
+        allowed = {*required.get(operation, ()), "base", "operation"}
+        if operation == "analyze":
+            allowed.add("focus")
+        elif not attrs["focus"] and "focus" not in self.initial_data:
+            attrs.pop("focus")
+        unexpected = (set(self.initial_data) | set(attrs)) - allowed
+        if unexpected:
+            raise serializers.ValidationError({name: "Unexpected for this action." for name in unexpected})
+        missing = set(required.get(operation, ())) - set(attrs)
+        if missing:
+            raise serializers.ValidationError({name: "Required for this action." for name in missing})
+        return attrs
 
 
 class AutomationTaskSerializer(serializers.ModelSerializer):

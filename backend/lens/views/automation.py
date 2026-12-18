@@ -23,6 +23,7 @@ from ..automation import (
 from ..automation_instructions import (
     InstructionOptimizationError,
     InstructionOptimizationTimeout,
+    analyze_automation_instruction,
     optimize_automation_instruction,
 )
 from ..automation_serializers import (
@@ -32,7 +33,18 @@ from ..automation_serializers import (
     AutomationInstructionSerializer,
     AutomationTaskSerializer,
     ReferenceSerializer,
+    TuningActionSerializer,
     automation_references,
+)
+from ..automation_tuning import (
+    TERMINAL,
+    TuningConflict,
+    apply_revision,
+    require_base,
+    run_trial,
+    scoped_runs,
+    suggestion_context,
+    workbench,
 )
 from ..models import AutomationDelivery, AutomationExecution, AutomationTask
 from ..services import LensNodeDispatchError
@@ -120,6 +132,58 @@ class AutomationTaskViewSet(
             task.executions.select_related("run__output_message", "report").prefetch_related("deliveries")
         )
         return self.get_paginated_response(AutomationExecutionSerializer(page, many=True).data)
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path=f"runs/(?P<execution_uuid>{lookup_value_regex})/tuning",
+        filter_backends=[],
+        serializer_class=TuningActionSerializer,
+    )
+    def tuning(self, request, uuid=None, execution_uuid=None):
+        """Inspect a finished run or act on a task instruction draft."""
+
+        task = self.get_object()
+        source = scoped_runs(task).filter(uuid=execution_uuid, tuning_variant="").first()
+        if source is None:
+            raise NotFound()
+        if source.finished_at is None or source.run.status not in TERMINAL:
+            return Response({"reason": "AUTOMATION_TUNING_RUN_ACTIVE"}, status=status.HTTP_409_CONFLICT)
+        if request.method in ("GET", "HEAD"):
+            return Response(workbench(task, source))
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        operation = data.pop("operation")
+        try:
+            if operation == "analyze":
+                require_base(task, data["base"])
+                result = analyze_automation_instruction(
+                    tenant=self.tenant, assistant=task.assistant, user_id=request.user.pk,
+                    context=suggestion_context(task, source, data["focus"]),
+                )
+                return Response(result)
+            with transaction.atomic():
+                task = self.get_queryset().select_for_update(of=("self",)).get(pk=task.pk)
+                source = scoped_runs(task).select_for_update(of=("self",)).filter(pk=source.pk).first()
+                if source is None:
+                    raise NotFound()
+                if operation in ("baseline", "candidate"):
+                    result = run_trial(task, source, variant=operation, **{"instruction": None, **data})
+                    code = status.HTTP_201_CREATED
+                else:
+                    result = apply_revision(task, source, request.user, **data)
+                    code = status.HTTP_200_OK
+                self.audit(f"automation_tuning.{operation}", task)
+            return Response(result, status=code)
+        except TuningConflict as exc:
+            return Response({"reason": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except LensNodeDispatchError as exc:
+            return Response({"reason": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except InstructionOptimizationTimeout:
+            return Response({"reason": "INSTRUCTION_OPTIMIZATION_TIMEOUT"}, status=status.HTTP_504_GATEWAY_TIMEOUT)
+        except InstructionOptimizationError:
+            return Response({"reason": "INSTRUCTION_OPTIMIZATION_FAILED"}, status=status.HTTP_502_BAD_GATEWAY)
 
     @action(
         detail=True,

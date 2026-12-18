@@ -259,7 +259,7 @@ def _record_end(execution, status, reason):
         create_deliveries(execution.task, execution)
 
 
-def _start(execution):
+def _start(execution, *, instruction=None, tuning=None):
     """Create the Run and its durable queue intent in the occurrence transaction."""
 
     task = execution.task
@@ -284,12 +284,19 @@ def _start(execution):
             session = create_assistant_session(
                 task.assistant.uuid, principal, task.name, source=Session.Source.AUTOMATION
             )
-            run = create_execution_run(session, task.instruction, user=principal, enqueue=True)
+            run = create_execution_run(
+                session, task.instruction if instruction is None else instruction, user=principal, enqueue=True
+            )
             reference_time = execution.scheduled_at or execution.created_at
             run.execution.runtime_snapshot.update(
                 automation_task_name=task.name,
                 automation_reference_time=reference_time.astimezone(ZoneInfo(task.schedule["time_zone"])).isoformat(),
             )
+            if tuning is not None:
+                run.execution.runtime_snapshot.update(
+                    automation_reference_time=tuning["reference_time"],
+                    automation_tuning=tuning,
+                )
             run.execution.save(update_fields=["runtime_snapshot"])
             execution.run = run
             execution.save(update_fields=["run", "updated_at"])
@@ -301,7 +308,7 @@ def _start(execution):
 
 
 @transaction.atomic
-def start_trial(task):
+def start_trial(task, *, instruction=None, tuning=None):
     """Run immediately with isolated context and without any scheduled side effects."""
 
     task = (
@@ -309,11 +316,13 @@ def start_trial(task):
         .select_related("tenant", "assistant", "execution_key")
         .get(pk=task.pk)
     )
-    execution = AutomationExecution.objects.create(task=task, kind=AutomationExecution.Kind.TRIAL)
+    execution = AutomationExecution.objects.create(
+        task=task, kind=AutomationExecution.Kind.TRIAL, tuning_variant=tuning["variant"] if tuning else ""
+    )
     if task.executions.filter(run__status__in=BUSY_RUNS).exists():
         _record_end(execution, AutomationExecution.Status.SKIPPED, "AUTOMATION_OVERLAP")
         return execution
-    return _start(execution)
+    return _start(execution, instruction=instruction, tuning=tuning)
 
 
 @transaction.atomic
@@ -341,7 +350,7 @@ def dispatch_task(task_id, now):
         return execution
     if missed:
         _record_end(execution, AutomationExecution.Status.SKIPPED, "AUTOMATION_MISSED")
-    elif task.executions.filter(run__status__in=BUSY_RUNS).exists():
+    elif task.executions.filter(tuning_variant="", run__status__in=BUSY_RUNS).exists():
         _record_end(execution, AutomationExecution.Status.SKIPPED, "AUTOMATION_OVERLAP")
     else:
         _start(execution)

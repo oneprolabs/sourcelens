@@ -3039,6 +3039,7 @@ class AutomationExecution(TimestampedUUIDModel):
     kind = models.CharField(max_length=12, choices=Kind.choices)
     scheduled_at = models.DateTimeField(null=True)
     run = models.OneToOneField(Run, null=True, on_delete=models.SET_NULL, related_name="automation_execution")
+    tuning_variant = models.CharField(max_length=12, blank=True, default="", db_default="")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     reason = models.CharField(max_length=120, blank=True, default="")
     finished_at = models.DateTimeField(null=True)
@@ -3053,6 +3054,23 @@ class AutomationExecution(TimestampedUUIDModel):
             ),
         ]
         indexes = [models.Index(fields=["task", "kind", "-scheduled_at"], name="lens_automation_recent_idx")]
+
+
+class AutomationInstructionRevision(TimestampedUUIDModel):
+    """One audited application or restoration of a task's instructions."""
+
+    task = models.ForeignKey(AutomationTask, on_delete=models.CASCADE, related_name="instruction_revisions")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    source_execution = models.ForeignKey(AutomationExecution, null=True, on_delete=models.SET_NULL, related_name="+")
+    baseline = models.ForeignKey(AutomationExecution, null=True, on_delete=models.SET_NULL, related_name="+")
+    trial = models.ForeignKey(AutomationExecution, null=True, on_delete=models.SET_NULL, related_name="+")
+    restored_revision = models.ForeignKey("self", null=True, on_delete=models.SET_NULL, related_name="+")
+    before = models.TextField()
+    after = models.TextField()
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["task", "-created_at"], name="lens_automation_revisions_idx")]
 
 
 class AutomationReport(TimestampedUUIDModel):

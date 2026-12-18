@@ -1,0 +1,5 @@
+type: feature
+audience: user
+en: Tenant administrators can analyze a past automation run, compare instruction trials, and apply or restore the task instructions.
+zh-CN: 租户管理员可以从历史执行分析自动化任务，对照试跑候选指令，再应用或恢复任务指令。
+es: Los administradores del espacio pueden analizar una ejecución anterior, comparar pruebas y aplicar o restaurar las instrucciones.

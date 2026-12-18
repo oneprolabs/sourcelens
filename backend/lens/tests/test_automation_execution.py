@@ -1,5 +1,6 @@
 """Exercise real scheduled queue intent, report policy, and isolated deliveries in PostgreSQL."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from tempfile import TemporaryDirectory
@@ -145,6 +146,112 @@ class AutomationExecutionTests(TransactionTestCase):
         """Address an individual execution under its task's history."""
 
         return f"{ROOT}{self.task.uuid}/runs/{execution.uuid}/"
+
+    def tuning_call(self, source, operation, base, **fields):
+        """Call tuning under a historical execution."""
+
+        return self.client.post(
+            f"{self.run_url(source)}tuning/", {"operation": operation, "base": base, **fields}, format="json",
+        )
+
+    def test_tuning_requires_scoped_finished_history_and_sends_only_projected_evidence(self):
+        self.assistant.workspace_guide = "Keep original scope.\nAuthorization: never-send-this"
+        self.assistant.save(update_fields=["workspace_guide"])
+        source = self.fire()
+        url = f"{self.run_url(source)}tuning/"
+        self.assertEqual(self.client.get(url).status_code, 409)
+        self.finish(source)
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_authenticate(self.admin)
+        self.assistant.workspace_guide = "This is not the historical guide."
+        self.assistant.save(update_fields=["workspace_guide"])
+        view = self.client.get(url)
+        self.assertEqual(view.status_code, 200, view.data)
+        self.assertEqual(view.data["source"]["instruction"], self.task.instruction)
+        model_output = {
+            "instruction_review": "Clarify the coverage rule.",
+            "workspace_review": "The guide preserves scope.",
+            "skill_review": "No recorded skill instructions.",
+            "instruction": "Write a brief report and label coverage gaps.",
+        }
+        with patch("lens.automation_instructions.LLMTracker.call_and_track") as provider:
+            provider.return_value = ({"content": json.dumps(model_output)}, {})
+            result = self.tuning_call(source, "analyze", view.data["base"], focus="Check coverage.")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data, model_output)
+        context = json.loads(provider.call_args.kwargs["messages"][1]["content"])
+        self.assertEqual(context["historical_workspace_guide"], "Keep original scope.\n[omitted]")
+        self.assertNotIn("never-send-this", json.dumps(context))
+        self.assertNotIn(self.assistant.workspace_guide, json.dumps(context))
+
+    def test_tuning_compares_trials_applies_exact_instruction_and_restores_without_rescheduling(self):
+        source = self.fire()
+        self.finish(source)
+        url = f"{self.run_url(source)}tuning/"
+        base = self.client.get(url).data["base"]
+        old = self.task.instruction
+        candidate = "List gaps separately from empty sources."
+        self.task.refresh_from_db()
+        next_run = self.task.next_run_at
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            control = self.tuning_call(source, "baseline", base)
+        self.assertEqual(control.status_code, 201, control.data)
+        baseline = self.task.executions.get(uuid=control.data["uuid"])
+        self.assertEqual(baseline.run.input_message.content, old)
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            blocked = self.tuning_call(source, "candidate", base, instruction=candidate)
+        self.assertEqual(blocked.data["status"], "skipped")
+        self.finish(baseline)
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            result = self.tuning_call(source, "candidate", base, instruction=candidate)
+        self.assertEqual(result.status_code, 201, result.data)
+        trial = self.task.executions.get(uuid=result.data["uuid"])
+        self.assertEqual(trial.run.input_message.content, candidate)
+        for entry in (baseline, trial):
+            self.assertEqual(
+                entry.run.execution.runtime_snapshot["automation_reference_time"],
+                source.run.execution.runtime_snapshot["automation_reference_time"],
+            )
+            self.assertEqual(entry.kind, AutomationExecution.Kind.TRIAL)
+            self.assertFalse(AutomationReport.objects.filter(execution=entry).exists())
+            self.assertFalse(entry.deliveries.exists())
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.instruction, old)
+        self.assertEqual(self.task.next_run_at, next_run)
+        args = {"baseline_uuid": str(baseline.uuid), "trial_uuid": str(trial.uuid)}
+        self.assertEqual(self.tuning_call(source, "apply", base, **args).status_code, 409)
+        self.finish(trial)
+        applied = self.tuning_call(source, "apply", base, **args)
+        self.assertEqual(applied.status_code, 200, applied.data)
+        self.assertEqual(self.tuning_call(source, "apply", base, **args).data["reason"], "AUTOMATION_TUNING_STALE")
+        updated = self.client.get(url).data
+        self.assertEqual(updated["instruction"], candidate)
+        self.assertEqual(updated["revisions"][0]["before"], old)
+        restored = self.tuning_call(source, "restore", updated["base"], restore_uuid=str(applied.data["uuid"]))
+        self.assertEqual(restored.status_code, 200, restored.data)
+        self.assertTrue(restored.data["is_rollback"])
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.instruction, old)
+        self.assertEqual(self.task.next_run_at, next_run)
+
+    def test_due_automation_runs_while_tuning_trial_is_active(self):
+        source = self.fire()
+        self.finish(source)
+        base = self.client.get(f"{self.run_url(source)}tuning/").data["base"]
+        self.task.refresh_from_db()
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            result = self.tuning_call(source, "baseline", base)
+            self.assertEqual(result.status_code, 201, result.data)
+            trial = self.task.executions.get(uuid=result.data["uuid"])
+            self.assertIsNone(trial.finished_at)
+            scheduled = dispatch_task(self.task.pk, self.task.next_run_at)
+
+        self.assertEqual(scheduled.kind, AutomationExecution.Kind.SCHEDULED)
+        self.assertIsNotNone(scheduled.run_id)
+        self.assertEqual(scheduled.run.input_message.content, self.task.instruction)
 
     def test_delete_execution_removes_report_calendar_entry_and_all_output_bytes(self):
         self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Reports"))

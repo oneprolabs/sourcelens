@@ -47,6 +47,18 @@ export function deleteAutomationRun(taskUuid, executionUuid) {
   return api.delete(`${root}${taskUuid}/runs/${executionUuid}/`)
 }
 
+const tuningUrl = (uuid, run) => `${root}${uuid}/runs/${run}/tuning/`
+
+export async function getAutomationTuning(uuid, run, signal) {
+  return unwrap(await api.get(tuningUrl(uuid, run), { signal }))
+}
+
+export async function actOnAutomationTuning(uuid, run, action, signal) {
+  return unwrap(
+    await api.post(tuningUrl(uuid, run), action, { signal, timeout: 100_000 })
+  )
+}
+
 export async function trialAutomation(uuid) {
   return unwrap(await api.post(`${root}${uuid}/trial/`))
 }

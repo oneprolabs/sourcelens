@@ -421,12 +421,25 @@
                 class="automation-history-meta flex flex-wrap items-center gap-x-4 gap-y-1"
               >
                 <strong
-                  >{{ t(`automation.runKinds.${entry.kind}`) }} ·
-                  {{ runLabel(entry) }}</strong
+                  >{{
+                    entry.tuning_variant
+                      ? t(`automation.tuning.${entry.tuning_variant}`)
+                      : t(`automation.runKinds.${entry.kind}`)
+                  }}
+                  · {{ runLabel(entry) }}</strong
                 >
                 <span class="text-theme-muted">{{
                   taskTime(selected, entry.scheduled_at || entry.created_at)
                 }}</span>
+                <BaseButton
+                  v-if="entry.tuning_available"
+                  variant="outline"
+                  size="sm"
+                  :disabled="busy"
+                  @click="openTuning(entry)"
+                >
+                  {{ t('automation.tuning.open') }}
+                </BaseButton>
                 <BaseButton
                   v-if="canWrite && entry.can_delete"
                   class="ml-auto"
@@ -528,6 +541,15 @@
       </template>
     </BaseDrawer>
 
+    <AutomationTuning
+      v-if="mode === 'tuning' && tuningRun"
+      :task="selected"
+      :execution="tuningRun"
+      :can-write="canWrite"
+      @close="closeTuning"
+      @changed="refreshTuningTask"
+    />
+
     <AutomationEditor
       v-if="mode === 'create' || mode === 'edit'"
       :task="selected"
@@ -582,6 +604,7 @@ import { useIsMobile } from '@/composables/useIsMobile'
 import { useUserStore } from '@/store/user'
 
 import AutomationEditor from './AutomationEditor.vue'
+import AutomationTuning from './AutomationTuning.vue'
 
 const { t, locale } = useI18n()
 const userStore = useUserStore()
@@ -620,6 +643,7 @@ const loading = ref(false)
 const failed = ref(false)
 const mode = ref('')
 const selected = ref(null)
+const tuningRun = ref(null)
 const tab = ref('overview')
 let request = 0
 
@@ -739,6 +763,28 @@ function open(next, task = null, section = 'overview') {
   historyRequest++
   mode.value = next
   setTab(section)
+}
+
+function openTuning(entry) {
+  tuningRun.value = entry
+  mode.value = 'tuning'
+}
+
+function closeTuning() {
+  mode.value = 'view'
+  tuningRun.value = null
+  loadHistory()
+}
+
+async function refreshTuningTask() {
+  const uuid = selected.value.uuid
+  try {
+    const next = await getAutomationTask(uuid)
+    if (selected.value?.uuid === uuid) selected.value = next
+    load()
+  } catch {
+    actionError.value = true
+  }
 }
 
 function statusLabel(task) {
