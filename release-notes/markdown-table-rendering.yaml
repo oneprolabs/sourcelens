@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Answers with Markdown tables now render as formatted tables instead of falling back to raw text.
+zh-CN: 包含 Markdown 表格的回答现在会正常渲染为表格，不再回退为原始文本。
+es: Las respuestas con tablas de Markdown ahora se muestran como tablas con formato en lugar de texto sin procesar.

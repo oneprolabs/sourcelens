@@ -10,11 +10,20 @@ const rendererSource = readFileSync(
 test('Markdown tables render inside a bounded horizontal scroll container', () => {
   assert.match(
     rendererSource,
-    /<div class="markdown-table-scroll">[\s\S]*?renderTable\(token\)/
+    /<div class="markdown-table-scroll">[\s\S]*?renderTable\.call\(this, token\)/
   )
   assert.match(
     rendererSource,
     /\.markdown-content :deep\(\.markdown-table-scroll\) \{[\s\S]*?max-w-full[\s\S]*?overflow-x-auto/
+  )
+})
+
+test('Markdown table wrapper preserves the marked renderer parser binding', () => {
+  assert.match(rendererSource, /const renderTable = renderer\.table\n/)
+  assert.doesNotMatch(rendererSource, /renderer\.table\.bind\(renderer\)/)
+  assert.match(
+    rendererSource,
+    /renderer\.table = function table\(token\) \{[\s\S]*?renderTable\.call\(this, token\)/
   )
 })
 

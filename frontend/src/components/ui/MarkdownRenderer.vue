@@ -121,9 +121,13 @@ function highlightCode(text, declaredLanguage) {
   }
 }
 
-const renderTable = renderer.table.bind(renderer)
-renderer.table = (token) => {
-  return '<div class="markdown-table-scroll">' + renderTable(token) + '</div>'
+const renderTable = renderer.table
+renderer.table = function table(token) {
+  return (
+    '<div class="markdown-table-scroll">' +
+    renderTable.call(this, token) +
+    '</div>'
+  )
 }
 
 // Open answer links in a new tab so clicking a doc link never replaces the
