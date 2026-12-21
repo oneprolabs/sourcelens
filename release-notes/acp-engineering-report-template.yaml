@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Scheduled engineering reports use the fixed HTML template for consistent styling across runs.
+zh-CN: 定时研发日报使用固定 HTML 模板，多次运行保持一致的样式。
+es: Los informes de ingeniería programados usan una plantilla HTML fija para mantener el mismo estilo en cada ejecución.

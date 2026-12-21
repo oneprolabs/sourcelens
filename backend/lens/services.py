@@ -3727,6 +3727,7 @@ def dispatch_run_to_lensnode(
                 **({"chatgpt_read_only_v1": True} if chatgpt_read_only else {}),
                 **({
                     "automation_deliverables_v1": True,
+                    "automation_task_name": runtime_snapshot.get("automation_task_name"),
                     "automation_reference_time": runtime_snapshot.get("automation_reference_time"),
                 } if automation else {}),
                 "question": rewritten_question,

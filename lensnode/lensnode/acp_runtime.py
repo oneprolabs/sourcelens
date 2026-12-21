@@ -22,9 +22,15 @@ from .acp_poc.codex import codex_env
 from .acp_poc.diagnostics import ACPFailure, log_failure
 from .acp_poc.workspace_tools import SOURCE_TOOLS, SourceWorkspace
 from .agent_tools import build_general_chat_tools
-from .agent_runtime.deliverable import AutomaticDeliverables, build_automation_file_tool
+from .agent_runtime.automation_report import (
+    FILENAME as ENGINEERING_REPORT_FILENAME,
+    bound_report_skill,
+    build_automation_report_tool,
+    requires_engineering_report,
+)
 from .agent_runtime.capabilities import CapabilityBoundaryMiddleware
 from .agent_runtime.decision_policy import build_decision_policy
+from .agent_runtime.deliverable import AutomaticDeliverables, build_automation_file_tool
 from .agent_runtime.evidence_gate import _review_status
 from .agent_runtime.limits import resolve_tool_call_budget
 from .agent_runtime.outcomes import _finalize_runtime_outcome
@@ -143,13 +149,21 @@ def prepare_acp_tools(
             for reader in extension.tools
         )
     tools = [*tools, *plugin_tools, *helpers]
-    artifact_tool = build_automation_file_tool(resources, config) if automation else None
-    extensions.validate_tool_names([*tools, artifact_tool] if artifact_tool else tools)
+    artifact_tools = []
+    if automation:
+        report_skill = bound_report_skill(resources)
+        required_report = requires_engineering_report(command, report_skill)
+        artifact_tools.append(build_automation_file_tool(
+            resources, config,
+            reserved_filename=ENGINEERING_REPORT_FILENAME if report_skill else None,
+            rendered_html_only=required_report,
+        ))
+        if report_skill:
+            artifact_tools.append(build_automation_report_tool(resources, config, report_skill))
+    extensions.validate_tool_names([*tools, *artifact_tools])
     policy = extensions.apply_policy({"route": "plan_execute", "evidence_requirement": "none"}, tools)
     tools = extensions.filter_tools(tools)
-    if artifact_tool:
-        tools.append(artifact_tool)
-    return tools, extensions, policy
+    return [*tools, *artifact_tools], extensions, policy
 
 
 def assess_acp_coverage(capabilities, required_sources, evidence):
@@ -428,7 +442,11 @@ class LensACPRuntime:
                             loop.call_soon_threadsafe(on_activity)
 
                     evidence = {}
-                    collector = AutomaticDeliverables(scoped_command, resources, self.config, evidence=evidence)
+                    required_report = automation and requires_engineering_report(command, bound_report_skill(resources))
+                    collector = AutomaticDeliverables(
+                        scoped_command, resources, self.config, evidence=evidence,
+                        required_filename=ENGINEERING_REPORT_FILENAME if required_report else None,
+                    )
                     capabilities = CapabilityBoundaryMiddleware(required_capabilities=[])
                     tools, extensions, policy = await asyncio.to_thread(
                         prepare_acp_tools, scoped_command, resources, self.config, self.http_client,
@@ -459,11 +477,13 @@ class LensACPRuntime:
                     if automation:
                         guidance += (
                             "\n\nThis is an unattended tenant automation. Read bound Skills for their "
-                            "reporting instructions; do not run their scripts, call Skill APIs, or ask "
-                            "for approval. Save each final file with save_automation_file even if a "
-                            "bound Skill describes a different delivery method. The workspace guide below "
+                            "reporting instructions. When run_skill_script is offered, use it for the approved "
+                            "renderer required by the bound Skill. Correct invalid renderer inputs or report the failure; "
+                            "do not hand-write HTML to replace a required renderer. Use save_automation_file "
+                            "for deliverables that do not require a renderer. Do not call Skill APIs or ask "
+                            "for approval. The workspace guide "
                             "can be used directly; do not reread it or repeat completed lookups. Once all "
-                            "requested files have been saved successfully, summarize the result and finish."
+                            "requested files have been generated successfully, summarize the result and finish."
                         )
                         if command.get("automation_reference_time"):
                             guidance += f" Scheduled time: {command['automation_reference_time']}."
