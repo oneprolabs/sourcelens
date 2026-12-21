@@ -2492,7 +2492,7 @@ def _content_hash(value):
     return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def resolve_loaded_skill_environment(loaded_skills):
+def resolve_loaded_skill_environment(loaded_skills, *, tenant_id=None):
     """Add decrypted per-Skill values to an ephemeral runtime payload."""
 
     runtime_skills = []
@@ -2501,10 +2501,10 @@ def resolve_loaded_skill_environment(loaded_skills):
         variable_set_uuid = skill.get("environment_variable_set_uuid")
         variable_set = None
         if variable_set_uuid:
-            variable_set = EnvironmentVariableSet.objects.filter(
-                uuid=variable_set_uuid,
-                enabled=True,
-            ).first()
+            candidates = EnvironmentVariableSet.objects.filter(uuid=variable_set_uuid, enabled=True)
+            if tenant_id is not None:
+                candidates = candidates.filter(tenant_id=tenant_id)
+            variable_set = candidates.first()
         values = variable_set.get_values() if variable_set else {}
         declarations = (skill.get("definition") or {}).get("environment") or []
         declared_names = {
@@ -3563,6 +3563,7 @@ def dispatch_run_to_lensnode(
     chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
     automation = run.source == Run.Source.AUTOMATION
+    testplanit_automation = automation and runtime_snapshot.get("testplanit_automation_v1") is True
     acp_resources = use_acp and (execution.task == "general_chat" or automation)
     if acp_resources and execution.loaded_mcps:
         raise LensNodeDispatchError("ACP_MCP_UNSUPPORTED")
@@ -3727,6 +3728,7 @@ def dispatch_run_to_lensnode(
                 **({"chatgpt_read_only_v1": True} if chatgpt_read_only else {}),
                 **({
                     "automation_deliverables_v1": True,
+                    **({"testplanit_automation_v1": True} if testplanit_automation else {}),
                     "automation_task_name": runtime_snapshot.get("automation_task_name"),
                     "automation_reference_time": runtime_snapshot.get("automation_reference_time"),
                 } if automation else {}),
@@ -3758,7 +3760,7 @@ def dispatch_run_to_lensnode(
                 ),
                 "subagents": _runtime_subagents(runtime_snapshot.get("subagents", [])),
                 "loaded_skills": [] if use_acp and not acp_resources else resolve_loaded_skill_environment(
-                    execution.loaded_skills
+                    execution.loaded_skills, tenant_id=run.tenant_id if testplanit_automation else None,
                 ),
                 "loaded_mcps": [] if use_acp else resolve_loaded_mcp_environment(execution.loaded_mcps),
                 "loaded_plugins": [] if use_acp and not acp_resources else execution.loaded_plugins,

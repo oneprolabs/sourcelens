@@ -263,6 +263,12 @@ def finalize_execution(execution_id):
             ).exclude(file="")
             if file.file.storage.exists(file.file.name)
         ]
+    snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) if trusted else {}
+    if status == AutomationExecution.Status.COMPLETED and (snapshot or {}).get("testplanit_automation_v1") is True:
+        names = {file.filename for file in files}
+        if not {"00-testplanit-dashboard.html", "daily-report-manifest.json"} <= names or len(names) < 3:
+            files = []
+            status, reason = AutomationExecution.Status.FAILED, "AUTOMATION_NO_OUTPUT"
     if status == AutomationExecution.Status.COMPLETED and not files and not (
         run.output_message_id and run.output_message.content.strip()
     ):

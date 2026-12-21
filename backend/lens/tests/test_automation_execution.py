@@ -14,7 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
-from lens.automation import dispatch_task, validate_automation_run
+from lens.automation import TESTPLANIT_PACKAGE, TESTPLANIT_PACKAGE_HASH, dispatch_task, validate_automation_run
 from lens.automation_notifications import deliver_once
 from lens.automation_reports import finalize_execution
 from lens.datasource.snapshots import capture_session_datasources
@@ -31,6 +31,7 @@ from lens.models import (
     AutomationTask,
     Connection,
     DataSource,
+    EnvironmentVariableSet,
     LensNode,
     LLMConfigScope,
     Message,
@@ -325,6 +326,67 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assistant.visibility = Assistant.Visibility.PRIVATE
         self.assistant.use_acp = True
         self.assistant.save(update_fields=["visibility", "use_acp"])
+
+    def configure_testplanit(self, *, digest=TESTPLANIT_PACKAGE_HASH, tenant=None):
+        """Bind the reviewed package to an encrypted environment for the scheduled task."""
+
+        node = self.assistant.lensnode
+        node.labels["testplanit_automation_v1"] = True
+        node.save(update_fields=["labels"])
+        self.task.name = "测试质量日报"
+        self.task.save(update_fields=["name"])
+        env = EnvironmentVariableSet(tenant=tenant or self.tenant, name="QA")
+        env.set_values({"TESTPLANIT_TOKEN": "test-token", "UNAPPROVED": "private"})
+        env.save()
+        skill = Skill.objects.create(
+            tenant=self.tenant, name=TESTPLANIT_PACKAGE, package_name=TESTPLANIT_PACKAGE, package_hash=digest,
+            definition={"environment": [{"name": "UNAPPROVED"}], "api": {"method": "POST"}},
+        )
+        AssistantSkill.objects.create(assistant=self.assistant, skill=skill, environment_variable_set=env)
+        return env
+
+    def test_testplanit_dispatches_only_the_approved_skill_on_the_protected_node(self):
+        env = self.configure_testplanit()
+        other = Skill.objects.create(tenant=self.tenant, name="Unrelated skill")
+        AssistantSkill.objects.create(assistant=self.assistant, skill=other)
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        execution = occurrence.run.execution
+        self.assertNotIn("test-token", str(execution.loaded_skills))
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        event = publish.call_args.args[2]
+        self.assertEqual(event["type"], "lensnode.run_start_v2")
+        command = event["payload"]
+        self.assertTrue(command["testplanit_automation_v1"])
+        self.assertTrue(command["chatgpt_read_only_v1"])
+        self.assertEqual(command["loaded_plugins"], [])
+        self.assertEqual(command["loaded_mcps"], [])
+        self.assertEqual(len(command["loaded_skills"]), 1)
+        self.assertEqual(command["loaded_skills"][0]["environment"], {"TESTPLANIT_TOKEN": "test-token"})
+
+        env.enabled = False
+        env.save(update_fields=["enabled"])
+        with self.assertRaisesRegex(LensNodeDispatchError, "AUTOMATION_TOOL_GRANT_REQUIRED"):
+            validate_automation_run(occurrence.run)
+
+    def test_testplanit_cannot_use_a_nonapproved_package_or_foreign_environment(self):
+        for overrides in ({"digest": "unreviewed"}, {"tenant": self.other}):
+            with self.subTest(overrides=overrides), transaction.atomic():
+                self.configure_testplanit(**overrides)
+                result = self.fire()
+                self.assertIsNone(result.run_id)
+                self.assertEqual(result.reason, "AUTOMATION_TOOL_GRANT_REQUIRED")
+                transaction.set_rollback(True)
+
+    def test_testplanit_does_not_publish_an_incomplete_report_set(self):
+        self.configure_testplanit()
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        wrong = self.upload(occurrence, "unrelated.html", b"<html><p>Not the dashboard</p></html>")
+        self.finish(occurrence, files=[wrong])
+        self.assertEqual(occurrence.reason, "AUTOMATION_NO_OUTPUT")
+        self.assertFalse(AutomationReport.objects.filter(execution=occurrence).exists())
 
     def test_acp_automation_requires_an_upgraded_node(self):
         self.enable_acp(unattended=False)

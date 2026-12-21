@@ -1,0 +1,5 @@
+type: feature
+audience: admin
+en: Admins can schedule TestPlanIt quality reports and open the dashboard and project details from the report calendar.
+zh-CN: 管理员可定时生成 TestPlanIt 测试质量日报，并从报告日历打开看板和项目明细。
+es: Los administradores pueden programar informes de calidad de TestPlanIt y abrir el panel y los detalles de cada proyecto desde el calendario de informes.
