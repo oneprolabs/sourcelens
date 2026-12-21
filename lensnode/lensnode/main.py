@@ -18,6 +18,7 @@ import httpx
 from websockets.asyncio.client import connect
 
 from .acp_runtime import acp_runtime_available
+from .agent_runtime.testplanit_automation import testplanit_automation_available
 from .checkpoint import (
     checkpoint_enabled,
     checkpoint_ttl_hours,
@@ -2805,6 +2806,7 @@ class LensNodeClient:
                         "run_checkpoint_ttl_hours": checkpoint_ttl_hours(),
                         "tenant_storage_v1": True,
                         "chatgpt_read_only_v1": True,
+                        "testplanit_automation_v1": testplanit_automation_available(),
                     },
                 },
                 ensure_ascii=False,

@@ -37,6 +37,13 @@ from .session_deletion import delete_sessions
 
 LATE_GRACE = timedelta(minutes=5)
 BUSY_RUNS = (Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.STREAMING)
+TESTPLANIT_TASK_NAMES = {"测试质量日报", "TestPlanIt Quality Report"}
+TESTPLANIT_PACKAGE = "testplanit-quality-dashboard"
+TESTPLANIT_PACKAGE_HASH = "c16d79433f048ae3727b4e215af5e1d7f617417af026dd2bf563ea93bb23470e"
+TESTPLANIT_ENV_NAMES = (
+    "TESTPLANIT_URL", "TESTPLANIT_TOKEN", "GITHUB_PROJECT", "GITHUB_TOKEN",
+    "JIRA_URL", "JIRA_NAME", "JIRA_PWD", "QUALITY_PROJECT_MAP",
+)
 
 
 class AutomationExecutionDeletionBlocked(Exception):
@@ -117,7 +124,40 @@ def _execution_principal(task):
     return task.execution_key
 
 
-def validate_automation_assistant(tenant, assistant):
+def automation_testplanit_skill(task):
+    """Freeze the approved package and its active tenant credential binding."""
+
+    if task.name.strip() not in TESTPLANIT_TASK_NAMES:
+        return None
+    if task.assistant is None or task.assistant.capability != "general_chat" or task.assistant.use_acp:
+        raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
+
+    skills = [
+        skill for skill in build_loaded_skills(task.assistant)
+        if skill["skill_package_name"] == TESTPLANIT_PACKAGE and skill["package_hash"] == TESTPLANIT_PACKAGE_HASH
+    ]
+    if len(skills) != 1:
+        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
+    skill = skills[0]
+    if not task.assistant.skill_bindings.filter(
+        enabled=True,
+        skill__uuid=skill["skill_uuid"],
+        environment_variable_set__uuid=skill["environment_variable_set_uuid"],
+        environment_variable_set__tenant_id=task.tenant_id,
+        environment_variable_set__enabled=True,
+    ).exists():
+        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
+    return {
+        "skill_uuid": skill["skill_uuid"],
+        "skill_package_name": TESTPLANIT_PACKAGE,
+        "package_hash": TESTPLANIT_PACKAGE_HASH,
+        "content_hash": TESTPLANIT_PACKAGE_HASH,
+        "environment_variable_set_uuid": skill["environment_variable_set_uuid"],
+        "definition": {"environment": [{"name": name} for name in TESTPLANIT_ENV_NAMES]},
+    }
+
+
+def validate_automation_assistant(tenant, assistant, *, testplanit=False):
     """Return the authorized model and bindings for unattended execution."""
 
     if (
@@ -132,7 +172,8 @@ def validate_automation_assistant(tenant, assistant):
     if assistant.routing_mode != Assistant.Mode.DIRECT or (assistant.use_acp and not assistant.can_use_acp):
         raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
     if assistant.mcp_bindings.filter(enabled=True).exists() or (
-        not assistant.use_acp and (assistant.plugin_bindings.exists() or assistant.skill_bindings.exists())
+        not assistant.use_acp and not testplanit
+        and (assistant.plugin_bindings.exists() or assistant.skill_bindings.exists())
     ):
         raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
@@ -212,7 +253,8 @@ def validate_automation_run(run):
             raise LensNodeDispatchError("AUTOMATION_PAUSED")
         if task.schedule_armed_at and execution.scheduled_at <= task.schedule_armed_at:
             raise LensNodeDispatchError("AUTOMATION_SCHEDULE_CHANGED")
-    _, bindings = validate_automation_assistant(task.tenant, task.assistant)
+    testplanit_skill = automation_testplanit_skill(task)
+    _, bindings = validate_automation_assistant(task.tenant, task.assistant, testplanit=bool(testplanit_skill))
     principal = run.session.execution_principal
     if (
         run.tenant_id != task.tenant_id
@@ -229,7 +271,15 @@ def validate_automation_run(run):
     ):
         raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
     runtime = run.execution
-    use_acp = (runtime.runtime_snapshot or {}).get("use_acp") is True
+    snapshot = runtime.runtime_snapshot or {}
+    use_acp = snapshot.get("use_acp") is True
+    if (snapshot.get("testplanit_automation_v1") is True) != bool(testplanit_skill):
+        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
+    if testplanit_skill:
+        if (run.lensnode.labels or {}).get("testplanit_automation_v1") is not True:
+            raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
+        if runtime.loaded_skills != [testplanit_skill] or runtime.loaded_plugins or runtime.loaded_mcps:
+            raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     if task.assistant.use_acp != use_acp:
         raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
     if not automation_node_allowed(run.lensnode, task.tenant_id, task.assistant.capability, use_acp=use_acp):
@@ -267,7 +317,8 @@ def _start(execution):
         with transaction.atomic():
             if task.assistant_id is not None:
                 task.assistant = Assistant.objects.select_for_update().get(pk=task.assistant_id)
-            validate_automation_assistant(task.tenant, task.assistant)
+            testplanit_skill = automation_testplanit_skill(task)
+            validate_automation_assistant(task.tenant, task.assistant, testplanit=bool(testplanit_skill))
             key = _execution_principal(task)
             if (
                 key.tenant_id != task.tenant_id
@@ -290,7 +341,16 @@ def _start(execution):
                 automation_task_name=task.name,
                 automation_reference_time=reference_time.astimezone(ZoneInfo(task.schedule["time_zone"])).isoformat(),
             )
-            run.execution.save(update_fields=["runtime_snapshot"])
+            fields = ["runtime_snapshot"]
+            if testplanit_skill:
+                if (run.lensnode.labels or {}).get("testplanit_automation_v1") is not True:
+                    raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
+                run.execution.runtime_snapshot["testplanit_automation_v1"] = True
+                run.execution.loaded_skills = [testplanit_skill]
+                run.execution.loaded_plugins = []
+                run.execution.loaded_mcps = []
+                fields += ["loaded_skills", "loaded_plugins", "loaded_mcps"]
+            run.execution.save(update_fields=fields)
             execution.run = run
             execution.save(update_fields=["run", "updated_at"])
     except (AssistantNotRunnableError, Assistant.DoesNotExist):

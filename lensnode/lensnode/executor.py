@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from .acp_runtime import LensACPRuntime
 from .agent_runtime import LensDeepAgentRuntime
+from .agent_runtime.testplanit_automation import answer_testplanit_automation
 from .checkpoint import cleanup_run_checkpoint
 from .tenant_storage import scoped_config
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
@@ -376,15 +377,17 @@ class LensNodeExecutor:
             })
             return
         use_acp = command.get("use_acp") is True
+        testplanit = command.get("testplanit_automation_v1") is True
         agent = self.agent
-        if use_acp:
+        if use_acp and not testplanit:
             agent = LensACPRuntime(
                 config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
             )
-        elif config is not self.agent.config:
+        elif config is not self.agent.config and not testplanit:
             agent = LensDeepAgentRuntime(
                 config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
             )
+        runtime_name = "TestPlanIt" if testplanit else "ACP" if use_acp else "Deep Agents"
         started_at = utc_now()
         run_uuid = command["run_uuid"]
         trajectory = RunTrajectory(
@@ -470,7 +473,7 @@ class LensNodeExecutor:
             progress_message = task_log(
                 (
                     f"Running command {task}({run_uuid}). Current status is "
-                    f"running {'ACP' if use_acp else 'Deep Agents'}. Elapsed time so far: "
+                    f"running {runtime_name}. Elapsed time so far: "
                     f"{elapsed_since(started_at)}. Remaining Timeout: "
                     f"{format_duration(remaining_timeout_s)}."
                 )
@@ -580,7 +583,8 @@ class LensNodeExecutor:
             # Budget provider work against the same cutoff as the Run's tool-free wrapup.
             command["_plugin_tool_deadline"] = time.monotonic() + (wrapup_at - loop.time())
             answer_task = asyncio.create_task(
-                agent.answer(command, **answer_options)
+                answer_testplanit_automation(command, config, **answer_options)
+                if testplanit else agent.answer(command, **answer_options)
             )
 
             async def emit_run_activity():
@@ -694,8 +698,7 @@ class LensNodeExecutor:
             sample_paths = [item["path"] for item in samples]
             retrieval_done_message = task_log(
                 (
-                    ("Finish running ACP for " if use_acp else "Finish running Deep Agents for ")
-                    + f"{task}({run_uuid}). "
+                    f"Finish running {runtime_name} for {task}({run_uuid}). "
                     f"Actual duration: {elapsed_since(started_at)}."
                 ),
                 details=[

@@ -315,12 +315,9 @@ def _lensnode_dispatch(state):
     validate_assistant_dispatch(assistant)
     question = run_execution_question(run)
     execution = RunExecution.objects.filter(run=run).first()
-    selected_image_uuids = set(
-        (execution.runtime_snapshot if execution else {}).get(
-            "session_attachment_uuids",
-            [],
-        )
-    )
+    snapshot = execution.runtime_snapshot if execution else {}
+    testplanit_automation = run.source == Run.Source.AUTOMATION and snapshot.get("testplanit_automation_v1") is True
+    selected_image_uuids = set(snapshot.get("session_attachment_uuids", []))
     has_images = MessageAttachment.objects.filter(
         session=run.session,
         kind=MessageAttachment.Kind.IMAGE,
@@ -354,7 +351,7 @@ def _lensnode_dispatch(state):
             }
             if analysis.get("usage"):
                 step.detail["usage"] = analysis["usage"]
-    elif assistant.preprocess_model_ref and (question or "").strip():
+    elif not testplanit_automation and assistant.preprocess_model_ref and (question or "").strip():
         with run_step(run, RunStep.StepType.QUERY_REWRITE, 0) as step:
             rewrite = rewrite_query(run)
             question = rewrite["question"]
@@ -402,7 +399,9 @@ def _lensnode_dispatch(state):
             if chatgpt_read_only:
                 if (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is not True:
                     raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-                if locked.source != Run.Source.AUTOMATION or not execution_uses_acp(execution):
+                if locked.source != Run.Source.AUTOMATION or not (
+                    execution_uses_acp(execution) or testplanit_automation
+                ):
                     execution.loaded_plugins = []
                     execution.loaded_skills = []
                     execution.loaded_mcps = []
